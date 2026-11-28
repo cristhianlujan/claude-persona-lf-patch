@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fail-closed byte-integrity gate for F3 host transport harness.
 
-This module proves the local host contract only. It does not attest a real
-provider call, production host, or historical execution channel.
+This module proves the host-side byte-integrity contract. It does not attest a
+real provider call, provider receipt, production native runtime, or image
+generation.
 """
 from __future__ import annotations
 
@@ -34,6 +35,8 @@ def verify_then_transmit(
     expected_sha256: str,
     downloaded_bytes: bytes,
     provider_send: Callable[[bytes], Any],
+    *,
+    transmit_on_match: bool = True,
 ) -> HostIntegrityResult:
     if not reference or not isinstance(reference, str):
         raise ValueError("HOST_REFERENCE_REQUIRED")
@@ -41,11 +44,25 @@ def verify_then_transmit(
         raise ValueError("HOST_EXPECTED_SHA256_INVALID")
     if not isinstance(downloaded_bytes, bytes):
         raise TypeError("HOST_DOWNLOADED_BYTES_REQUIRED")
+    if not isinstance(transmit_on_match, bool):
+        raise TypeError("HOST_TRANSMIT_ON_MATCH_BOOL_REQUIRED")
 
     actual = hashlib.sha256(downloaded_bytes).hexdigest()
     if actual != expected_sha256:
         return HostIntegrityResult(
             status="BLOCKED_HASH_MISMATCH",
+            reference=reference,
+            expected_sha256=expected_sha256,
+            downloaded_sha256=actual,
+            byte_count=len(downloaded_bytes),
+            provider_calls=0,
+            native_transmitted=False,
+            provider_receipt=None,
+        )
+
+    if not transmit_on_match:
+        return HostIntegrityResult(
+            status="VERIFIED_NOT_TRANSMITTED",
             reference=reference,
             expected_sha256=expected_sha256,
             downloaded_sha256=actual,

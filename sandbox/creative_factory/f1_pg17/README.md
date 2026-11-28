@@ -5,4 +5,4 @@ T09, T14 and T15 are functional PG17 cases independent of PR2. T09 reuses the ex
 
 T01–T06 and T10–T13 remain NOT_PROVEN placeholders until their integrated LF candidate fixtures/assertions can be implemented without the withheld PR2. Candidate absence is NOT_RUN, not a functional success. With a candidate, run_matrix.py attempts every case and fails if any case is not proven. No production credentials or writes.
 
-The workflow also runs the PR2-independent T09/T14/T15 cases and the F3 host integrity/AUTH-EXEC01 harness in a separate PG17 job. HOST01/HOST02 outputs are local harness evidence only, not final native-host/provider attestation.
+The workflow also runs the PR2-independent T09/T14/T15 cases and the F3 host integrity/AUTH-EXEC01 harness in a separate PG17 job. HOST01/HOST02 use the real 4,934-byte LF brand asset fixture and are deterministic verify-only integrity evidence; they do not attest a real provider/native transport. AUTH-EXEC01 remains NO_ACREDITADO_HISTORICAMENTE unless material native-runtime evidence exists.
