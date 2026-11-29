@@ -52,23 +52,23 @@ CREATE OR REPLACE FUNCTION saly.creative_lf_item_context_v1(bigint)
 RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT '{"fixture":"ctx"}'::jsonb $$;
 
 CREATE OR REPLACE FUNCTION saly.creative_lf_prompt_compile_v1(p_item_id bigint)
-RETURNS jsonb LANGUAGE sql STABLE AS $
+RETURNS jsonb LANGUAGE sql STABLE AS $$
  SELECT jsonb_build_object(
   'schema_version','LF_PROMPT_COMPILE_F3A_V1',
   'qa_score','10/10',
   'ready_for_independent_review',true,
   'prompt_text','PROMPT_LEGACY',
   'prompt_sha256',encode(extensions.digest(convert_to('PROMPT_LEGACY','UTF8'),'sha256'),'hex'))
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION saly.creative_execution_policy_for_item_v1(
  p_asof timestamptz,p_order_id bigint,p_item_id bigint,p_attempt integer)
-RETURNS jsonb LANGUAGE sql STABLE AS $
+RETURNS jsonb LANGUAGE sql STABLE AS $$
  SELECT '{"MAX_ATTEMPTS":3,"QUEUE_MAX":5,"QUEUE_TIMEOUT_SECONDS":600}'::jsonb
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION saly.creative_assert_run_snapshot_v1(bigint,jsonb)
-RETURNS void LANGUAGE sql STABLE AS $ SELECT $;
+RETURNS void LANGUAGE sql STABLE AS $$ SELECT $$;
 
 INSERT INTO saly.proyecto VALUES(3,'LF');
 INSERT INTO saly.creative_orders VALUES
