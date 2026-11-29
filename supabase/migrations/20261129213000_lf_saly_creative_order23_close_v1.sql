@@ -99,8 +99,10 @@ BEGIN
   THEN RAISE EXCEPTION 'LF23_FINAL_IMAGE_READBACK_DRIFT'; END IF;
 
   v_detection:=saly.creative_run_detection_record_v1(c.claim_token,14,1);
-  IF v_detection->>'status' IS DISTINCT FROM 'DETECTED'
-     OR v_detection->>'artifact_sha256' IS DISTINCT FROM v_artifact_sha
+  IF v_detection->>'status' IS DISTINCT FROM 'READY_DETECTED'
+     OR v_detection->>'sha256' IS DISTINCT FROM v_artifact_sha
+     OR v_detection->>'artifact_ref' IS DISTINCT FROM v_artifact_ref
+     OR v_detection->>'check_count' IS DISTINCT FROM '1'
   THEN RAISE EXCEPTION 'LF23_FINAL_DETECTION_DRIFT:%',v_detection; END IF;
 
   SELECT jsonb_agg(jsonb_build_object(
