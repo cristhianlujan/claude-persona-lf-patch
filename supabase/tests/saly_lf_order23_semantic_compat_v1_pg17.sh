@@ -20,9 +20,19 @@ CREATE ROLE authenticated NOLOGIN;
 CREATE ROLE service_role NOLOGIN;
 
 CREATE TABLE saly.proyecto(id bigint PRIMARY KEY,codigo text NOT NULL);
-CREATE TABLE saly.creative_orders(id bigint PRIMARY KEY,project_id bigint NOT NULL,scope_json jsonb NOT NULL);
-CREATE TABLE saly.creative_order_items(id bigint PRIMARY KEY,order_id bigint NOT NULL,status text NOT NULL,acceptance_json jsonb NOT NULL);
-CREATE TABLE saly.creative_runs(item_id bigint,state text);
+CREATE TABLE saly.creative_orders(
+ id bigint PRIMARY KEY,project_id bigint NOT NULL,status text NOT NULL,scope_json jsonb NOT NULL
+);
+CREATE TABLE saly.creative_order_items(
+ id bigint PRIMARY KEY,order_id bigint NOT NULL,status text NOT NULL,acceptance_json jsonb NOT NULL
+);
+CREATE TABLE saly.creative_runs(
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ order_id bigint NOT NULL,item_id bigint NOT NULL,attempt_number integer NOT NULL,
+ idempotency_key text NOT NULL,state text NOT NULL,input_snapshot jsonb NOT NULL,
+ execution_policy jsonb NOT NULL DEFAULT '{}'::jsonb,deadline_at timestamptz,
+ worker_ref text,started_at timestamptz,finished_at timestamptz
+);
 CREATE TABLE saly.config_global(scope text,config_key text,value_type text,value_status text,valid_from timestamptz,config_value text);
 CREATE TABLE saly.creative_lf_prompt_seal_v1(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -42,21 +52,33 @@ CREATE OR REPLACE FUNCTION saly.creative_lf_item_context_v1(bigint)
 RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT '{"fixture":"ctx"}'::jsonb $$;
 
 CREATE OR REPLACE FUNCTION saly.creative_lf_prompt_compile_v1(p_item_id bigint)
-RETURNS jsonb LANGUAGE sql STABLE AS $$
+RETURNS jsonb LANGUAGE sql STABLE AS $
  SELECT jsonb_build_object(
   'schema_version','LF_PROMPT_COMPILE_F3A_V1',
   'qa_score','10/10',
   'ready_for_independent_review',true,
   'prompt_text','PROMPT_LEGACY',
   'prompt_sha256',encode(extensions.digest(convert_to('PROMPT_LEGACY','UTF8'),'sha256'),'hex'))
-$$;
+$;
+
+CREATE OR REPLACE FUNCTION saly.creative_execution_policy_for_item_v1(
+ p_asof timestamptz,p_order_id bigint,p_item_id bigint,p_attempt integer)
+RETURNS jsonb LANGUAGE sql STABLE AS $
+ SELECT '{"MAX_ATTEMPTS":3,"QUEUE_MAX":5,"QUEUE_TIMEOUT_SECONDS":600}'::jsonb
+$;
+
+CREATE OR REPLACE FUNCTION saly.creative_assert_run_snapshot_v1(bigint,jsonb)
+RETURNS void LANGUAGE sql STABLE AS $ SELECT $;
 
 INSERT INTO saly.proyecto VALUES(3,'LF');
 INSERT INTO saly.creative_orders VALUES
- (23,3,'{}'),(24,3,'{}');
+ (23,3,'EN_PROCESO','{"review_only":false,"render_authorized":true,"rendering_authority":true}'),
+ (24,3,'EN_PROCESO','{"review_only":false,"render_authorized":true,"rendering_authority":true}'),
+ (25,3,'EN_PROCESO','{"review_only":false,"render_authorized":true,"rendering_authority":true}');
 INSERT INTO saly.creative_order_items VALUES
  (27,23,'PRODUCIENDO','{"semantic_qa":{"schema_version":"LF_SEMANTIC_QA_L3C_V1","original_request_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}'),
- (28,24,'PRODUCIENDO','{"semantic_qa":{"schema_version":"SALY_SEMANTIC_QA_L3C_V1","original_request_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}');
+ (28,24,'PRODUCIENDO','{"semantic_qa":{"schema_version":"SALY_SEMANTIC_QA_L3C_V1","original_request_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}'),
+ (29,25,'PRODUCIENDO','{"semantic_qa":{"schema_version":"LF_SEMANTIC_QA_L3C_V1","original_request_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}');
 INSERT INTO saly.config_global VALUES
  ('CREATIVE_FACTORY_LF','PROMPT_SEAL_AGENT_REFS','JSON','REAL',clock_timestamp()-interval '1 day','["GPT_NATIVE","CLAUDE_NATIVE"]');
 SQL
@@ -75,6 +97,10 @@ psql -X -v ON_ERROR_STOP=1 <<'SQL'
 CREATE TRIGGER trg_test_lf23_seal
 BEFORE INSERT OR UPDATE OR DELETE ON saly.creative_lf_prompt_seal_v1
 FOR EACH ROW EXECUTE FUNCTION saly.creative_lf_prompt_seal_guard_v1();
+
+CREATE TRIGGER trg_test_lf23_run
+BEFORE INSERT OR UPDATE ON saly.creative_runs
+FOR EACH ROW EXECUTE FUNCTION saly.creative_run_guard_l1();
 
 DO $$
 DECLARE
@@ -119,12 +145,33 @@ BEGIN
   IF (SELECT count(*) FROM saly.creative_lf_prompt_seal_v1)<>2
   THEN RAISE EXCEPTION 'LF23_SEAL_COUNT_DRIFT'; END IF;
 
+  INSERT INTO saly.creative_runs(order_id,item_id,attempt_number,idempotency_key,state,input_snapshot)
+  VALUES
+   (23,27,1,'legacy-pass','EN_COLA','{}'::jsonb),
+   (24,28,1,'canonical-pass','EN_COLA','{}'::jsonb);
+
+  BEGIN
+    INSERT INTO saly.creative_runs(order_id,item_id,attempt_number,idempotency_key,state,input_snapshot)
+    VALUES (25,29,1,'legacy-no-seal','EN_COLA','{}'::jsonb);
+    RAISE EXCEPTION 'LF23_RUN_WITHOUT_SEAL_UNEXPECTED_PASS';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM='LF23_RUN_WITHOUT_SEAL_UNEXPECTED_PASS' THEN RAISE; END IF;
+    IF position('LF_RUN_LEGACY_SEAL_NOT_READY' in SQLERRM)=0 THEN RAISE; END IF;
+  END;
+
+  IF (SELECT count(*) FROM saly.creative_runs)<>2
+  THEN RAISE EXCEPTION 'LF23_RUN_ADMISSION_COUNT_DRIFT'; END IF;
+
   IF has_function_privilege('anon','saly.creative_lf_prompt_seal_guard_v1()','EXECUTE')
     OR has_function_privilege('authenticated','saly.creative_lf_prompt_seal_guard_v1()','EXECUTE')
     OR has_function_privilege('service_role','saly.creative_lf_prompt_seal_guard_v1()','EXECUTE')
+    OR has_function_privilege('anon','saly.creative_run_guard_l1()','EXECUTE')
+    OR has_function_privilege('authenticated','saly.creative_run_guard_l1()','EXECUTE')
+    OR has_function_privilege('service_role','saly.creative_run_guard_l1()','EXECUTE')
   THEN RAISE EXCEPTION 'LF23_GUARD_ACL_REGRESSION'; END IF;
 END $$;
 SQL
 
-md5="$(psql -XAt -c "select md5(pg_get_functiondef('saly.creative_lf_prompt_seal_guard_v1()'::regprocedure))")"
-echo "LF23_SEAL_COMPAT|PASS|canonical=PASS|legacy=PASS|negative=PASS|md5=$md5"
+seal_md5="$(psql -XAt -c "select md5(pg_get_functiondef('saly.creative_lf_prompt_seal_guard_v1()'::regprocedure))")"
+run_md5="$(psql -XAt -c "select md5(pg_get_functiondef('saly.creative_run_guard_l1()'::regprocedure))")"
+echo "LF23_SEAL_COMPAT|PASS|canonical=PASS|legacy=PASS|negative=PASS|run_legacy=PASS|run_canonical=PASS|run_no_seal=PASS|seal_md5=$seal_md5|run_md5=$run_md5"
