@@ -181,17 +181,66 @@ REVOKE ALL ON FUNCTION saly.creative_item_work_packet_l2c(bigint) FROM PUBLIC;
 REVOKE ALL ON FUNCTION saly.creative_item_work_packet_l2c(bigint) FROM anon,authenticated;
 GRANT EXECUTE ON FUNCTION saly.creative_item_work_packet_l2c(bigint) TO postgres,service_role;
 
+CREATE OR REPLACE FUNCTION saly.creative_item_source_guard_l2a()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO 'pg_catalog', 'saly', 'visual'
+AS $function$
+DECLARE v_row record; v_source record;
+BEGIN
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'CREATIVE_SOURCE_LINK_IMMUTABLE'; END IF;
+ SELECT o.design_mode,i.status,o.project_id INTO v_row
+ FROM saly.creative_order_items i JOIN saly.creative_orders o ON o.id=i.order_id
+ WHERE i.id=NEW.item_id AND i.order_id=NEW.order_id FOR UPDATE OF i;
+
+ IF NOT FOUND OR (
+   v_row.status NOT IN ('PENDIENTE','LISTO')
+   AND NOT (
+     v_row.status='PRODUCIENDO'
+     AND EXISTS (
+       SELECT 1 FROM saly.creative_queue_claims_v1 qc
+       WHERE qc.order_id=NEW.order_id
+         AND qc.item_id=NEW.item_id
+         AND qc.state='ACTIVE'
+         AND qc.lease_until>statement_timestamp()
+     )
+     AND NOT EXISTS (
+       SELECT 1 FROM saly.creative_runs r
+       WHERE r.order_id=NEW.order_id
+         AND r.item_id=NEW.item_id
+         AND r.state IN ('EN_COLA','EJECUTANDO','EXITOSO')
+     )
+   )
+ ) THEN RAISE EXCEPTION 'CREATIVE_SOURCE_ITEM_NOT_ELIGIBLE'; END IF;
+
+ SELECT brand_code,approval_status,independent_sha_verified,source_sha256 INTO v_source
+ FROM visual.source_assets WHERE id=NEW.source_asset_id;
+ IF NOT FOUND OR v_source.brand_code<>'SALY'
+ OR NOT v_source.independent_sha_verified OR v_source.source_sha256 IS NULL
+ OR v_source.approval_status NOT IN ('CANDIDATE','APPROVED')
+ OR v_row.design_mode<>'EXPLORE'
+ OR v_row.project_id<>(SELECT id FROM saly.proyecto WHERE codigo='SALY-001')
+ THEN RAISE EXCEPTION 'CREATIVE_SOURCE_NOT_VERIFIED_FOR_SALY_EXPLORE'; END IF;
+ NEW.source_sha256:=v_source.source_sha256;
+ RETURN NEW;
+END $function$
+;
+
+REVOKE ALL ON FUNCTION saly.creative_item_source_guard_l2a() FROM PUBLIC;
+REVOKE ALL ON FUNCTION saly.creative_item_source_guard_l2a() FROM anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION saly.creative_item_source_guard_l2a() TO postgres;
+
 INSERT INTO transversal.error_knowledge
 (codigo,categoria,titulo,descripcion,causa_raiz,patron,prevencion,validacion,severidad,frecuencia,lote_origen,estado,evidencia,lifecycle_phase,consumer_role,root_cause_family,detectability,source_context,source_ref)
 SELECT
- 'SALY-L2C-RECOVERED-PRODUCIENDO-NOT-HANDOFF-20261129-001',
+ 'SALY-L2A-L2C-RECOVERED-PRODUCIENDO-NOT-HANDOFF-20261129-001',
  'QUEUE_RECOVERY',
- 'L2C rechazaba PRODUCIENDO recuperado aunque el claim nuevo estuviera vigente',
- 'La recuperación de lease deja el ítem en PRODUCIENDO por diseño, pero creative_item_work_packet_l2c solo admitía PENDIENTE/LISTO.',
- 'El contrato L2C no fue actualizado junto con la recuperación fail-closed de claims vencidos.',
- 'RECOVERED_ITEM_CLAIMED_BUT_L2C_ITEM_NOT_ELIGIBLE',
- 'L2C admite PRODUCIENDO únicamente si existe claim ACTIVE vigente para el mismo order/item y no hay RUN activo; sin claim devuelve PRODUCING_WITHOUT_ACTIVE_CLAIM.',
- 'Pedido 11: claim 1 vencido -> claim nuevo ACTIVE -> packet READY; control negativo queda fail-closed sin claim.',
+ 'L2A/L2C rechazaban PRODUCIENDO recuperado aunque el claim nuevo estuviera vigente',
+ 'La recuperación de lease deja el ítem en PRODUCIENDO por diseño, pero source guard L2A y work packet L2C solo admitían PENDIENTE/LISTO.',
+ 'Los contratos L2A/L2C no fueron actualizados junto con la recuperación fail-closed de claims vencidos.',
+ 'RECOVERED_ITEM_CLAIMED_BUT_L2A_L2C_ITEM_NOT_ELIGIBLE',
+ 'L2A y L2C admiten PRODUCIENDO únicamente con claim ACTIVE vigente para el mismo order/item y sin RUN activo; sin claim siguen fail-closed.',
+ 'Pedido 11: claim 1 vencido -> claim nuevo ACTIVE -> source link verificado -> packet READY; sin claim ambos guards siguen fail-closed.',
  'HIGH',1,'SALY_ORDER11_NATIVE_20261129','ACTIVO',
  'Readback preflight: order11/item15 PRODUCIENDO, claim1 ACTIVE vencido, 0 RUN; L2C desplegado restringía estado a PENDIENTE/LISTO.',
  'IMPLEMENTATION',
@@ -202,7 +251,7 @@ SELECT
  'TRASPASO_7_ORDER11_20261129'
 WHERE NOT EXISTS (
  SELECT 1 FROM transversal.error_knowledge
- WHERE codigo='SALY-L2C-RECOVERED-PRODUCIENDO-NOT-HANDOFF-20261129-001'
+ WHERE codigo='SALY-L2A-L2C-RECOVERED-PRODUCIENDO-NOT-HANDOFF-20261129-001'
 );
 
 DO $order11$
@@ -366,12 +415,6 @@ BEGIN
              'cta_anchored_or_not_applicable',true,'max_3_accents',true))
  WHERE id=15 AND order_id=11 AND status='PRODUCIENDO';
 
- INSERT INTO saly.creative_item_sources(order_id,item_id,source_asset_id,purpose,source_sha256)
- SELECT 11,15,src.id,'VISUAL_REFERENCE',src.source_sha256
- WHERE NOT EXISTS (
-   SELECT 1 FROM saly.creative_item_sources WHERE order_id=11 AND item_id=15
- );
-
  cl:=saly.creative_queue_claim_by_id_v1(11,'GPT_NATIVE_ORDER11_20261129',NULL);
  IF cl->>'status' IS DISTINCT FROM 'CLAIMED'
     OR cl->>'order_id' IS DISTINCT FROM '11'
@@ -383,6 +426,12 @@ BEGIN
     SELECT 1 FROM saly.creative_queue_claims_v1
     WHERE id=1 AND state='EXPIRED' AND note='LEASE_EXPIRED' AND finished_at IS NOT NULL)
  THEN RAISE EXCEPTION 'SALY11_OLD_CLAIM_HISTORY_DRIFT'; END IF;
+
+ INSERT INTO saly.creative_item_sources(order_id,item_id,source_asset_id,purpose,source_sha256)
+ SELECT 11,15,src.id,'VISUAL_REFERENCE',src.source_sha256
+ WHERE NOT EXISTS (
+   SELECT 1 FROM saly.creative_item_sources WHERE order_id=11 AND item_id=15
+ );
 
  packet:=saly.creative_item_work_packet_l2c(15);
  IF packet->>'readiness_code' IS DISTINCT FROM 'READY_FOR_NATIVE_HANDOFF'
