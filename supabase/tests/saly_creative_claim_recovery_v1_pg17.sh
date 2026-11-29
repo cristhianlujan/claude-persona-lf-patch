@@ -50,7 +50,12 @@ CREATE TABLE transversal.error_knowledge(
   codigo text PRIMARY KEY,categoria text,titulo text,descripcion text,causa_raiz text,patron text,
   prevencion text,validacion text,severidad text,frecuencia integer,lote_origen text,estado text,
   evidencia text,lifecycle_phase text,consumer_role text[],root_cause_family text,detectability text,
-  source_context text,source_ref text
+  source_context text,source_ref text,
+  CONSTRAINT lf_error_knowledge_root_cause_family_chk CHECK (
+    root_cause_family IS NULL OR root_cause_family = ANY (
+      ARRAY['R1_NO_SABE','R2_NO_VE','R3_NO_PRIORIZA','R4_NO_CUESTIONA','R5_EROSION_PROCESO','UNCLASSIFIED_WITH_REASON']::text[]
+    )
+  )
 );
 
 CREATE OR REPLACE FUNCTION saly.creative_execution_policy_v1(timestamptz)
