@@ -225,16 +225,16 @@ BEGIN
  PERFORM pg_advisory_xact_lock(hashtextextended('saly:creative:serial:v1',0));
 
  SELECT * INTO STRICT o FROM saly.creative_orders
- WHERE id=11 AND project_id=2 AND code='SALY_SOLICITAR_ADELANTO_V1_20261124'
+ WHERE id=11 AND project_id=2 AND code='SALY_SOLICITAR_ADELANTO_01_SOLICITAR_20261124'
    AND status='EN_PROCESO' AND request_kind='APP_SCREEN_SINGLE'
    AND scope_json->>'queue_mode'='SERIAL_V1'
-   AND scope_json->>'review_only'='false'
+   AND coalesce(scope_json->>'review_only','false')='false'
    AND scope_json->>'rendering_authority'='true'
    AND scope_json->>'render_authorized'='true'
  FOR UPDATE;
 
  SELECT * INTO STRICT i FROM saly.creative_order_items
- WHERE id=15 AND order_id=11 AND code='SCREEN_01' AND status='PRODUCIENDO'
+ WHERE id=15 AND order_id=11 AND code='SOLICITAR' AND status='PRODUCIENDO'
  FOR UPDATE;
 
  IF EXISTS (SELECT 1 FROM saly.creative_runs WHERE order_id=11 OR item_id=15)
