@@ -247,13 +247,15 @@ BEGIN
  ) THEN RAISE EXCEPTION 'SALY11_EXPIRED_CLAIM1_NOT_FOUND'; END IF;
 
  IF o.scope_json->>'literal_request' NOT LIKE '%S/ 575.00%'
-    OR o.scope_json->>'literal_request' NOT LIKE '%S/ 100%'
-    OR o.scope_json->>'literal_request' NOT LIKE '%S/ 200%'
-    OR o.scope_json->>'literal_request' NOT LIKE '%S/ 300%'
-    OR o.scope_json->>'literal_request' NOT LIKE '%S/ 97.00%'
-    OR o.scope_json->>'literal_request' NOT LIKE '%S/ 3.00%'
-    OR o.scope_json->>'literal_request' NOT LIKE '%Solicitar adelanto%'
+    OR o.scope_json->>'literal_request' NOT LIKE '%S/ 20 Emergencia%'
+    OR o.scope_json->>'literal_request' NOT LIKE '%S/ 299 Recomendado%'
+    OR o.scope_json->>'literal_request' NOT LIKE '%S/ 555.10 Máximo%'
+    OR o.scope_json->>'literal_request' NOT LIKE '%S/ 300 pagas S/ 9.90%'
+    OR o.scope_json->>'literal_request' NOT LIKE '%Comisión + IGV  S/ 9.90%'
+    OR o.scope_json->>'literal_request' NOT LIKE '%Disponible restante  S/ 266.10%'
+    OR o.scope_json->>'literal_request' NOT LIKE '%boton "Continuar"%'
     OR o.scope_json->>'literal_request' NOT LIKE '%Ver tarifario%'
+    OR o.scope_json->>'literal_request' NOT LIKE '%Sin resumen, sin dias, sin fecha%'
  THEN RAISE EXCEPTION 'SALY11_OWNER_LITERAL_DRIFT'; END IF;
 
  SELECT * INTO STRICT src
@@ -278,32 +280,33 @@ BEGIN
    'intent','Solicitar adelanto en una sola pantalla iPhone 16 Pro, fintech compacta y legible.',
    'art','Pantalla móvil frontal, composición limpia, profesional y funcional; usar la referencia solo como dirección visual.',
    'hierarchy',jsonb_build_array(
-      'Volver + logo oficial + Solicitar adelanto + información',
-      'Disponible para adelantar y cobertura monto + comisión',
-      'Avance del período y Período actual',
-      'Selector de monto con S/ 100 seleccionado',
-      'Recibes hoy + Comisión',
-      'Solicitar adelanto + Ver tarifario',
-      'Avisos',
-      'Navegación inferior'),
+      'Logo oficial + Solicitar adelanto',
+      'Disponible: S/ 575.00',
+      '¿Cuánto necesitas?',
+      'Opciones S/ 20 · S/ 299 Recomendado · S/ 555.10',
+      'Ingresa otro monto · S/ 299',
+      'Hasta S/ 300 pagas S/ 9.90 de comisión + IGV · Ver tarifario',
+      'Comisión + IGV S/ 9.90 · Disponible restante S/ 266.10',
+      'Continuar'),
    'layout_lock','iPhone 16 Pro 390x844; márgenes 20 px; tipografía e iconos de escala normal; sin sobredimensionar; CTA primario de 50-54 px.',
    'visual_lock','Componer logo oficial saly.brand_assets id 9, SHA-256 5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995, sin redibujar. CTA exacto #008200 con texto blanco. Identidad #00C853 solo branding/acento.',
    'copy_locked',jsonb_build_object(
-      'base','Usar únicamente los textos funcionales literales del pedido 11; sin subtítulo ni texto adicional.',
+      'base','Usar únicamente el literal vigente del pedido 11; sin resumen, días, fecha ni texto adicional.',
       'overrides',jsonb_build_array(
-        jsonb_build_object('component','Nav','value','Inicio · Historial · Explorar · Perfil'),
-        jsonb_build_object('component','Header','value','Volver · Solicitar adelanto'),
-        jsonb_build_object('component','Disponible','value','Disponible para adelantar · S/ 575.00 · Tu disponible cubre monto + comisión'),
-        jsonb_build_object('component','Avance','value','Avance del período · 15 de 30 días'),
-        jsonb_build_object('component','Periodo','value','Período actual · 1 de noviembre - 30 de noviembre'),
-        jsonb_build_object('component','Selector','value','S/ 100 · S/ 200 · S/ 300 · Otro'),
-        jsonb_build_object('component','Resumen','value','Recibes hoy · S/ 97.00 · Comisión · S/ 3.00'),
-        jsonb_build_object('component','CTA','value','Solicitar adelanto'),
+        jsonb_build_object('component','Title','value','Solicitar adelanto'),
+        jsonb_build_object('component','Disponible','value','Disponible: S/ 575.00'),
+        jsonb_build_object('component','Pregunta','value','¿Cuánto necesitas?'),
+        jsonb_build_object('component','Emergencia','value','S/ 20 Emergencia'),
+        jsonb_build_object('component','Recomendado','value','S/ 299 Recomendado'),
+        jsonb_build_object('component','Maximo','value','S/ 555.10 Máximo'),
+        jsonb_build_object('component','OtroMonto','value','Ingresa otro monto · S/ 299'),
+        jsonb_build_object('component','Tarifa','value','Hasta S/ 300 pagas S/ 9.90 de comisión + IGV'),
         jsonb_build_object('component','Tarifario','value','Ver tarifario'),
-        jsonb_build_object('component','Aviso1','value','El adelanto no genera intereses'),
-        jsonb_build_object('component','Aviso2','value','Se descontará automáticamente de tu próxima remuneración')
+        jsonb_build_object('component','Comision','value','Comisión + IGV  S/ 9.90'),
+        jsonb_build_object('component','Restante','value','Disponible restante  S/ 266.10'),
+        jsonb_build_object('component','CTA','value','Continuar')
       )),
-   'cta','Solicitar adelanto',
+   'cta','Continuar',
    'output',jsonb_build_object('count',1,'format','PNG','dimensions',jsonb_build_array(390,844)),
    'bindings',jsonb_build_object(
       'CTA fondo','color.action.primary.bg',
@@ -313,16 +316,16 @@ BEGIN
    'restrictions',jsonb_build_array(
       'Una sola imagen PNG 390x844.',
       'No inventar montos ni datos financieros.',
-      'S/ 100 debe quedar seleccionado.',
-      'Sin rayos decorativos, emojis, subtítulo ni texto adicional.',
+      'S/ 299 Recomendado debe quedar seleccionado con check.',
+      'Sin resumen, días, fecha, subtítulo, rayos decorativos, emojis ni texto adicional.',
       'Logo oficial exacto sin redibujar.',
       'CTA #008200; no usar brand #00C853 como CTA.'),
    'guided',jsonb_build_array(
       'Mantener jerarquía clara y densidad fintech compacta.',
-      'Inicio es la pestaña activa.',
-      'Acceso a información puede representarse con icono sin texto adicional.'),
+      'S/ 299 Recomendado es la selección dominante.',
+      'Ver tarifario es enlace secundario, no CTA competidor.'),
    'free','[]'::jsonb
- );
+ )
 
  SELECT jsonb_object_agg(k,bp->k) INTO lock_data
  FROM unnest(ARRAY['cta','output','bindings','hierarchy','copy_locked','layout_lock','visual_lock','restrictions','reference_sha256']) k;
@@ -347,11 +350,15 @@ BEGIN
           'qa_checklist',jsonb_build_object(
              'literal_copy_exact',true,
              'amounts_exact',true,
-             'selector_s100_selected',true,
-             'cta_exact',true,
+             'recommended_s299_selected',true,
+             'max_s555_10_visible',true,
+             'commission_s9_90_exact',true,
+             'remaining_s266_10_exact',true,
+             'cta_continuar_exact',true,
              'cta_token_008200',true,
              'logo_official_asset_9',true,
-             'navigation_exact',true,
+             'tarifario_visible',true,
+             'no_summary_days_date',true,
              'one_image',true),
           'design_qa_v1',jsonb_build_object(
              'visual_anchor',true,'single_hero',true,
@@ -387,7 +394,11 @@ BEGIN
     OR vc#>>'{contract,production_manifest,dispatch_readiness}' IS DISTINCT FROM 'READY_FOR_NATIVE_HANDOFF'
     OR vc#>>'{contract,production_manifest,source_refs,0,source_sha256}' IS DISTINCT FROM src.source_sha256
     OR vc#>>'{contract,production_manifest,prompt_utf8}' NOT LIKE '%S/ 575.00%'
-    OR vc#>>'{contract,production_manifest,prompt_utf8}' NOT LIKE '%S/ 100%'
+    OR vc#>>'{contract,production_manifest,prompt_utf8}' NOT LIKE '%S/ 299 Recomendado%'
+    OR vc#>>'{contract,production_manifest,prompt_utf8}' NOT LIKE '%S/ 555.10 Máximo%'
+    OR vc#>>'{contract,production_manifest,prompt_utf8}' NOT LIKE '%S/ 9.90%'
+    OR vc#>>'{contract,production_manifest,prompt_utf8}' NOT LIKE '%S/ 266.10%'
+    OR vc#>>'{contract,production_manifest,prompt_utf8}' NOT LIKE '%Continuar%'
     OR vc#>>'{contract,production_manifest,prompt_utf8}' NOT LIKE '%#008200%'
     OR vc#>>'{contract,production_manifest,prompt_utf8}' NOT LIKE '%5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995%'
  THEN RAISE EXCEPTION 'SALY11_VISUAL_CONTRACT_NOT_READY'; END IF;
