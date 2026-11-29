@@ -1,0 +1,31 @@
+name: SALY LF Order23 semantic compatibility PG17
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/*_lf_saly_creative_order23_native_admit_v1.sql'
+      - 'supabase/tests/saly_lf_order23_semantic_compat_v1_pg17.sh'
+      - '.github/workflows/saly-lf-order23-semantic-compat-pg17.yml'
+jobs:
+  lf23-semantic-compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate canonical plus historical LF semantic contracts
+        run: bash supabase/tests/saly_lf_order23_semantic_compat_v1_pg17.sh
