@@ -86,6 +86,7 @@ INSERT INTO saly.creative_queue_claims_v1(id,order_id,item_id,worker_ref,state,c
 (6,22,26,'OLD22','ACTIVE',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour'),
 (8,24,28,'LIVE24','ACTIVE',clock_timestamp(),clock_timestamp()+interval '10 minutes'),
 (9,31,31,'OLD31','ACTIVE',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour');
+SELECT setval(pg_get_serial_sequence('saly.creative_queue_claims_v1','id'),9,true);
 
 INSERT INTO saly.creative_runs(order_id,item_id,state) VALUES
 (22,26,'EXITOSO'),
