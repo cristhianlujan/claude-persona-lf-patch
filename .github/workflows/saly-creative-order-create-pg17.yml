@@ -755,3 +755,29 @@ jobs:
       - name: AUTH-EXEC01 CI provenance probe
         working-directory: sandbox/creative_factory/f3_host
         run: python3 auth_exec01_probe_v1.py
+
+
+  pg17-claim-recovery:
+    name: Creative claim recovery PG17
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGDATABASE: postgres
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Expired claim recovery regression
+        run: bash supabase/tests/saly_creative_claim_recovery_v1_pg17.sh
