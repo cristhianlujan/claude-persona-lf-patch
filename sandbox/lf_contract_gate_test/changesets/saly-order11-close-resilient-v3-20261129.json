@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-order11-close-resilient-v3-20261129",
+  "paths": {
+    "supabase/migrations/20261129235500_lf_saly_creative_order11_close_resilient_v3.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-order11-close-resilient-v3-20261129.json": "CHANGESET_MANIFEST"
+  }
+}
