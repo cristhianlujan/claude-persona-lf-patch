@@ -325,7 +325,7 @@ BEGIN
       'S/ 299 Recomendado es la selección dominante.',
       'Ver tarifario es enlace secundario, no CTA competidor.'),
    'free','[]'::jsonb
- )
+ );
 
  SELECT jsonb_object_agg(k,bp->k) INTO lock_data
  FROM unnest(ARRAY['cta','output','bindings','hierarchy','copy_locked','layout_lock','visual_lock','restrictions','reference_sha256']) k;
