@@ -184,7 +184,7 @@ SELECT
   'Defecto confirmado por readback de función desplegada md5=51b5cc020b4ea514442718ccad58c65d; claims 7/1 ACTIVE vencidos y items 27/15 PRODUCIENDO sin RUN al preflight.',
   'IMPLEMENTATION',
   ARRAY['GPT_NATIVE','CLAUDE_NATIVE','PROGRAMADOR'],
-  'RUNTIME_STATE_MACHINE',
+  'R5_EROSION_PROCESO',
   'PROCESS_DEPENDENT',
   'Saly Fabrica Digital creative queue',
   'TRASPASO_7_20261129'
