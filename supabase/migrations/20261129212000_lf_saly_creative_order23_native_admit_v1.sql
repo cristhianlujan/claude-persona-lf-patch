@@ -127,6 +127,125 @@ REVOKE ALL ON FUNCTION saly.creative_lf_prompt_seal_guard_v1() FROM PUBLIC;
 REVOKE ALL ON FUNCTION saly.creative_lf_prompt_seal_guard_v1() FROM anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION saly.creative_lf_prompt_seal_guard_v1() TO postgres;
 
+-- The second governed Train attempt proved the same compatibility gap at RUN admission.
+-- Preserve all run-state invariants and require the already-sealed F3-A bytes for historical LF.
+CREATE OR REPLACE FUNCTION saly.creative_run_guard_l1()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'saly'
+AS $function$
+DECLARE v_item_status text; v_order_status text; v_scope jsonb; v_next_attempt bigint; v_now timestamptz; v_policy jsonb; v_acceptance jsonb; v_comp jsonb;
+BEGIN
+ IF TG_OP='UPDATE' THEN
+   IF OLD.state IN ('EXITOSO','FALLIDO','BLOQUEADO','CANCELADO')
+   THEN RAISE EXCEPTION 'CREATIVE_TERMINAL_RUN_IMMUTABLE'; END IF;
+   IF NEW.id IS DISTINCT FROM OLD.id OR NEW.order_id IS DISTINCT FROM OLD.order_id
+      OR NEW.item_id IS DISTINCT FROM OLD.item_id OR NEW.attempt_number IS DISTINCT FROM OLD.attempt_number
+      OR NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key
+   THEN RAISE EXCEPTION 'CREATIVE_RUN_BINDING_IMMUTABLE'; END IF;
+   IF NEW.input_snapshot IS DISTINCT FROM OLD.input_snapshot
+   THEN RAISE EXCEPTION 'CREATIVE_RUN_SNAPSHOT_IMMUTABLE'; END IF;
+   IF NEW.execution_policy IS DISTINCT FROM OLD.execution_policy
+      OR NEW.deadline_at IS DISTINCT FROM OLD.deadline_at
+   THEN RAISE EXCEPTION 'CREATIVE_RUN_DEADLINE_IMMUTABLE'; END IF;
+   IF OLD.state='EJECUTANDO' AND (NEW.worker_ref IS DISTINCT FROM OLD.worker_ref
+      OR NEW.started_at IS DISTINCT FROM OLD.started_at)
+   THEN RAISE EXCEPTION 'CREATIVE_RUN_WORKER_IMMUTABLE'; END IF;
+   IF NEW.state<>OLD.state
+     AND NOT ((OLD.state='EN_COLA' AND NEW.state IN ('EJECUTANDO','BLOQUEADO','CANCELADO'))
+       OR (OLD.state='EJECUTANDO' AND NEW.state IN ('EXITOSO','FALLIDO','BLOQUEADO','CANCELADO')))
+   THEN RAISE EXCEPTION 'CREATIVE_RUN_INVALID_TRANSITION'; END IF;
+ END IF;
+ -- Only admissions contend on the queue capacity lock.
+ IF TG_OP='INSERT' THEN
+   -- A transaction-wide stale snapshot cannot enforce an aggregate queue cap.
+   IF current_setting('transaction_isolation') NOT IN ('read committed','read uncommitted')
+   THEN RAISE EXCEPTION 'CREATIVE_ADMISSION_REQUIRES_READ_COMMITTED'; END IF;
+   PERFORM pg_advisory_xact_lock(hashtextextended('saly.creative_runs:queue_capacity',0));
+ END IF;
+ SELECT i.status,o.status,o.scope_json,i.acceptance_json INTO v_item_status,v_order_status,v_scope,v_acceptance
+ FROM saly.creative_order_items i JOIN saly.creative_orders o ON o.id=i.order_id
+ WHERE i.id=NEW.item_id AND i.order_id=NEW.order_id FOR UPDATE OF i,o;
+ -- Measure time only after waiting for the actual admission and parent locks.
+ v_now:=clock_timestamp();
+ IF v_item_status IS NULL OR
+    ((v_item_status IN ('APROBADO','OMITIDO') OR v_order_status IN ('COMPLETADO','CANCELADO'))
+     AND (TG_OP='INSERT' OR NEW.state NOT IN ('FALLIDO','BLOQUEADO','CANCELADO')))
+ THEN RAISE EXCEPTION 'CREATIVE_RUN_ITEM_NOT_ELIGIBLE'; END IF;
+ -- Review-only and explicitly disabled orders cannot enter or progress render.
+ -- Permit cancellation/failure of an existing run so a revoked order can stop.
+ IF (TG_OP='INSERT' OR NEW.state IN ('EN_COLA','EJECUTANDO','EXITOSO'))
+ AND (v_scope->'review_only'='true'::jsonb
+   OR (v_scope ? 'render_authorized' AND v_scope->'render_authorized' IS DISTINCT FROM 'true'::jsonb)
+   OR (v_scope ? 'rendering_authority' AND v_scope->'rendering_authority' IS DISTINCT FROM 'true'::jsonb))
+ THEN RAISE EXCEPTION 'CREATIVE_RENDER_NOT_AUTHORIZED'; END IF;
+ -- The existing item row lock serializes attempt admission; existing unique
+ -- indexes remain the authoritative idempotency and single-active constraints.
+ IF TG_OP='INSERT' THEN
+   IF NEW.state IS DISTINCT FROM 'EN_COLA' THEN RAISE EXCEPTION 'CREATIVE_RUN_INITIAL_STATE'; END IF;
+   SELECT coalesce(max(attempt_number)::bigint,0)+1 INTO v_next_attempt
+   FROM saly.creative_runs WHERE item_id=NEW.item_id;
+   IF NEW.attempt_number IS DISTINCT FROM v_next_attempt
+   THEN RAISE EXCEPTION 'CREATIVE_RUN_ATTEMPT_OUT_OF_SEQUENCE'; END IF;
+   v_policy:=saly.creative_execution_policy_for_item_v1(v_now,NEW.order_id,NEW.item_id,NEW.attempt_number);
+   IF NEW.attempt_number>(v_policy->>'MAX_ATTEMPTS')::integer
+   THEN RAISE EXCEPTION 'CREATIVE_RUN_ATTEMPT_LIMIT'; END IF;
+   IF EXISTS(SELECT 1 FROM saly.creative_runs WHERE item_id=NEW.item_id AND idempotency_key=NEW.idempotency_key)
+   THEN RAISE EXCEPTION 'CREATIVE_RUN_IDEMPOTENCY_REPLAY'; END IF;
+   IF EXISTS(SELECT 1 FROM saly.creative_runs WHERE item_id=NEW.item_id AND state IN ('EN_COLA','EJECUTANDO'))
+   THEN RAISE EXCEPTION 'CREATIVE_RUN_ALREADY_ACTIVE'; END IF;
+   IF (SELECT count(*) FROM saly.creative_runs WHERE state='EN_COLA') >= (v_policy->>'QUEUE_MAX')::integer
+   THEN RAISE EXCEPTION 'CREATIVE_QUEUE_FULL'; END IF;
+   -- Legacy items without a semantic contract retain the existing behavior.
+   -- A sealed semantic item cannot enter with a substitute contract or snapshot.
+   IF EXISTS (SELECT 1 FROM saly.creative_orders oo JOIN saly.proyecto pp ON pp.id=oo.project_id WHERE oo.id=NEW.order_id AND pp.codigo='LF') THEN
+     IF NOT (v_acceptance ? 'semantic_qa') THEN RAISE EXCEPTION 'LF_RUN_SEMANTIC_QA_REQUIRED'; END IF;
+     IF v_acceptance#>>'{semantic_qa,schema_version}'='LF_SEMANTIC_QA_L3C_V1' THEN
+       v_comp:=saly.creative_lf_prompt_compile_v1(NEW.item_id);
+       IF v_comp->>'schema_version' IS DISTINCT FROM 'LF_PROMPT_COMPILE_F3A_V1'
+          OR v_comp->>'qa_score' IS DISTINCT FROM '10/10'
+          OR v_comp->'ready_for_independent_review' IS DISTINCT FROM 'true'::jsonb
+          OR NOT EXISTS (
+            SELECT 1
+            FROM saly.creative_lf_prompt_seal_v1 s
+            WHERE s.order_id=NEW.order_id
+              AND s.item_id=NEW.item_id
+              AND s.prompt_sha256=v_comp->>'prompt_sha256'
+              AND s.prompt_utf8=v_comp->>'prompt_text'
+              AND s.literal_sha256=v_acceptance#>>'{semantic_qa,original_request_sha256}'
+          )
+       THEN RAISE EXCEPTION 'LF_RUN_LEGACY_SEAL_NOT_READY'; END IF;
+     ELSE
+       PERFORM saly.creative_lf_assert_semantic_qa_v1(v_acceptance,v_scope);
+     END IF;
+   END IF;
+   IF v_acceptance ? 'semantic_qa' THEN
+     PERFORM saly.creative_assert_run_snapshot_v1(NEW.item_id,NEW.input_snapshot);
+   END IF;
+   NEW.execution_policy:=v_policy;
+   NEW.deadline_at:=v_now+make_interval(secs=>(v_policy->>'QUEUE_TIMEOUT_SECONDS')::integer);
+   NEW.started_at:=NULL;
+   NEW.finished_at:=NULL;
+ ELSE
+   IF NEW.state IN ('EN_COLA','EJECUTANDO','EXITOSO') AND OLD.deadline_at<=v_now
+   THEN RAISE EXCEPTION 'CREATIVE_RUN_DEADLINE_EXPIRED'; END IF;
+   IF OLD.state='EN_COLA' AND NEW.state='EJECUTANDO' THEN
+     IF nullif(btrim(NEW.worker_ref),'') IS NULL THEN RAISE EXCEPTION 'CREATIVE_RUN_WORKER_REQUIRED'; END IF;
+     NEW.started_at:=v_now;
+     NEW.deadline_at:=CASE WHEN OLD.order_id=22 AND OLD.item_id=26 AND OLD.attempt_number IN (3,4) THEN v_now+interval '24 hours' WHEN OLD.execution_policy ? 'EXECUTION_WINDOW_SECONDS' THEN v_now+make_interval(secs=>(OLD.execution_policy->>'EXECUTION_WINDOW_SECONDS')::integer) ELSE v_now+make_interval(secs=>(OLD.execution_policy->>'LEASE_SECONDS')::integer) END;
+   ELSIF NEW.started_at IS DISTINCT FROM OLD.started_at THEN
+     RAISE EXCEPTION 'CREATIVE_RUN_STARTED_AT_IMMUTABLE';
+   END IF;
+   IF NEW.state IN ('EXITOSO','FALLIDO','BLOQUEADO','CANCELADO') THEN NEW.finished_at:=v_now; END IF;
+ END IF;
+ RETURN NEW;
+END $function$
+;
+
+REVOKE ALL ON FUNCTION saly.creative_run_guard_l1() FROM PUBLIC;
+REVOKE ALL ON FUNCTION saly.creative_run_guard_l1() FROM anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION saly.creative_run_guard_l1() TO postgres;
+
 INSERT INTO transversal.error_knowledge
 (codigo,categoria,titulo,descripcion,causa_raiz,patron,prevencion,validacion,severidad,frecuencia,lote_origen,estado,evidencia,lifecycle_phase,consumer_role,root_cause_family,detectability,source_context,source_ref)
 SELECT
@@ -136,10 +255,10 @@ SELECT
  'F3-A compilaba LF_SEMANTIC_QA_L3C_V1 del pedido 23, pero el guard del sello delegaba en un validador que solo aceptaba el esquema canónico SALY.',
  'La compatibilidad histórica quedó implementada en el compilador pero no en el guard de persistencia del sello.',
  'COMPILER_PASS_SEAL_REJECT_SAME_GOVERNED_CONTRACT',
- 'Para LF histórico, el guard exige compile F3-A 10/10 y bytes/hash idénticos al prompt a sellar; para SALY canónico conserva el validador compartido.',
+ 'Para LF histórico, tanto el guard de sello como la admisión de RUN exigen compile F3-A 10/10, sello persistido y bytes/hash/literal idénticos; para SALY canónico conservan el validador compartido.',
  'PG17 prueba ruta canónica, ruta LF histórica y negativo por drift de prompt; Train aplica readback real del ítem 27.',
  'HIGH',1,'SALY_LF_ORDER23_NATIVE_20261129','ACTIVO',
- 'Train 46311847802 falló al sellar después de F3-A 10/10; rollback verificado: seal=0, run=0, claim7 ACTIVE vencido, ledger=0.',
+ 'Train 46311847802 falló al sellar; Train 46312415365 avanzó hasta creative_queue_admit_run_v1 y falló en el mismo validador canónico-only. Ambos rollbacks verificados: seal=0, run=0, claim7 ACTIVE vencido, ledger=0.',
  'IMPLEMENTATION',
  ARRAY['GPT_NATIVE','CLAUDE_NATIVE','PROGRAMADOR'],
  'R5_EROSION_PROCESO',
@@ -157,6 +276,10 @@ BEGIN
      OR has_function_privilege('authenticated','saly.creative_lf_prompt_seal_guard_v1()','EXECUTE')
      OR has_function_privilege('service_role','saly.creative_lf_prompt_seal_guard_v1()','EXECUTE')
   THEN RAISE EXCEPTION 'LF23_PROMPT_SEAL_GUARD_ACL_REGRESSION'; END IF;
+  IF has_function_privilege('anon','saly.creative_run_guard_l1()','EXECUTE')
+     OR has_function_privilege('authenticated','saly.creative_run_guard_l1()','EXECUTE')
+     OR has_function_privilege('service_role','saly.creative_run_guard_l1()','EXECUTE')
+  THEN RAISE EXCEPTION 'LF23_RUN_GUARD_ACL_REGRESSION'; END IF;
 END
 $guard_readback$;
 
