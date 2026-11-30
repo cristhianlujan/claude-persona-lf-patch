@@ -47,9 +47,17 @@ THEME_SHAPE = {
 def theme_of(spec: dict) -> dict:
     biz = business_of(spec)
     tokens = spec.get("tokens") or {}
-    t = dict(THEME_SHAPE[biz])
+    roles = spec.get("theme_roles", THEME_ROLES.get(biz))
+    shape = spec.get("theme_shape", THEME_SHAPE.get(biz))
+    if not isinstance(roles, dict) or not isinstance(shape, dict):
+        raise SystemExit("RENDER_THEME_UNCONFIGURED:" + biz)
+    required_roles = set(THEME_ROLES["SALY"])
+    required_shape = set(THEME_SHAPE["SALY"])
+    if not required_roles <= roles.keys() or not required_shape <= shape.keys():
+        raise SystemExit("RENDER_THEME_INCOMPLETE:" + biz)
+    t = dict(shape)
     missing = []
-    for role, name in THEME_ROLES[biz].items():
+    for role, name in roles.items():
         v = tokens.get(name)
         if not v:
             missing.append(name)
@@ -61,7 +69,7 @@ def theme_of(spec: dict) -> dict:
 
 def business_of(spec: dict) -> str:
     if spec.get("business"):
-        return "LF" if spec["business"] == "LF" else "SALY"
+        return str(spec["business"]).upper()
     return "LF" if str(spec.get("layout", "")).startswith("LF_") else "SALY"
 
 
@@ -401,8 +409,17 @@ def _home(spec, t, logo, variant):
     slot = b_slot([("wallet", t["accent"], t["tint"]), ("clock", t["accent"], t["tint"]),
                    ("star", t["reward_icon"], t["reward_bg"]), ("grid", t["benefits_icon"], t["benefits_bg"])])
     help_row = b_iconrow("chat", t["ink"], c["Ayuda"])
+    components = spec.get("components", {})
+    if "access" in components:
+        ac = components["access"]
+        slot = b_access(ac["items"], t, ac.get("columns", 4), ac.get("enriched", False))
+    if "banner" in components and components["banner"] is not None:
+        banner = components["banner"]
+        blocks.append(b_banner(banner["title"], t, banner.get("detail", ""),
+                               banner.get("action", ""), banner.get("icon")))
     blocks += ([help_row, slot] if variant == "C" else [slot, help_row])
-    return blocks, [b_nav(cta, t["ink"])], ""
+    nav = components.get("navigation", {})
+    return blocks, [b_nav(cta, t["ink"], nav.get("items"), nav.get("active", 0))], ""
 
 
 def _lf_oferta(spec, t, logo, variant):
@@ -687,4 +704,12 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
             f'{"".join(fixed)}</div>')
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
     literals = list(spec["copy"].values())
+    components = spec.get("components", {}) if spec["layout"] == "HOME_COMPACTO_V1" else {}
+    ac = components.get("access", {})
+    for item in ac.get("items", []):
+        literals.append(item["label"])
+        if ac.get("enriched") and item.get("detail"):
+            literals.append(item["detail"])
+    banner = components.get("banner") or {}
+    literals.extend(banner[k] for k in ("title", "detail", "action") if banner.get(k))
     return doc, literals
