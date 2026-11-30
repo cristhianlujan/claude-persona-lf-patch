@@ -42,7 +42,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ! grep -E 'LF_SUPABASE_DB_PASSWORD|DATABASE_URL|PGPASSWORD' .github/workflows/lf-saly-creative-ops-direct.yml
+          python3 - <<'PY'
+          from pathlib import Path
+          text = Path(".github/workflows/lf-saly-creative-ops-direct.yml").read_text()
+          forbidden = ["LF_"+"SUPABASE_DB_"+"PASSWORD", "DATABASE_"+"URL", "PG"+"PASSWORD"]
+          found = [x for x in forbidden if x in text]
+          if found:
+              raise SystemExit("FORBIDDEN_DB_CREDENTIAL_REFERENCE:" + ",".join(found))
+          PY
 
   deploy-gateway:
     if: ${{ github.event_name == 'push' }}
