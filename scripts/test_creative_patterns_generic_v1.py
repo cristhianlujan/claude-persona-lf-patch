@@ -73,6 +73,26 @@ class GenericPatterns(unittest.TestCase):
         self.assertIn('data-literal="Detalle"',output)
         with self.assertRaisesRegex(ValueError,"RENDER_SELECTION_UNKNOWN"):
             p.b_options(items,"missing","green","white",columns=2)
+    def test_selection_disabled_state(self):
+        items = [{"key":"a","label":"Disponible"},
+                 {"key":"b","label":"No disponible","disabled":True}]
+        output = p.b_options(items,"a","green","white",columns=2)
+        self.assertIn('aria-checked="false" aria-disabled="true"',output)
+        self.assertIn("border-style:dashed",output)
+        self.assertIn('data-literal="No disponible"',output)
+        self.assertNotIn("scroll",output)
+        with self.assertRaisesRegex(ValueError,"RENDER_SELECTION_DISABLED_ACTIVE"):
+            p.b_options(items,"b","green","white",columns=2)
+        items[1]["disabled"]="false"
+        with self.assertRaisesRegex(ValueError,"RENDER_SELECTION_ITEM_INVALID"):
+            p.b_options(items,"a","green","white",columns=2)
+
+    def test_generic_business_required(self):
+        spec=self.generic_spec()
+        del spec["business"]
+        with self.assertRaisesRegex(SystemExit,"RENDER_BUSINESS_REQUIRED"):
+            p.build(spec,"logo","MINIMAL")
+
     def generic_spec(self):
         return {
             "business":"LF", "layout":"APP_HOME_GENERIC_V1", "width":390,"height":844,
