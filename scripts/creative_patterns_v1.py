@@ -658,7 +658,7 @@ def b_sheet(title, t, cta, text=None, question=None, items=(), notice=None, cta_
 # Medidas ESTIMADAS por GPT a partir de las imágenes aprobadas (no homologadas); alturas automáticas
 # para que el contenido nunca se salga. Tallas: PENDIENTE de definición del dueño.
 GUIDE_STYLES = ("B", "C", "D", "E")
-INFO_STYLES = ("A", "D")
+INFO_STYLES = ("A", "D", "B2", "B3")
 
 
 def b_guide(title, text, t, *, style="B", icon="calc", action=None):
@@ -706,7 +706,9 @@ def b_guide(title, text, t, *, style="B", icon="calc", action=None):
 
 def b_info_split(items, t, *, style="A", icon="calendar"):
     """Tarjeta informativa de dos datos (p. ej. disponible y próximo descuento).
-    A sin contenedor, dos columnas con divisor · D tarjeta con divisor y caja de ícono.
+    A sin contenedor, dos columnas con divisor · D tarjeta con divisor y caja de ícono ·
+    B2 héroe sobre fondo suave con franja inferior (ícono + dato secundario) ·
+    B3 dos módulos: principal sobre fondo suave y secundario con borde.
     items = [{"label": literal, "value": literal}, {...}]; el primer valor es el dato principal."""
     if style not in INFO_STYLES:
         raise ValueError("RENDER_INFO_STYLE_INVALID")
@@ -718,6 +720,27 @@ def b_info_split(items, t, *, style="A", icon="calendar"):
                                   f'letter-spacing:-.5px;margin-top:2px;white-space:nowrap"'))
     v2 = lit(b["value"], extra=f' style="font-size:{19 if style == "A" else 18}px;font-weight:800;color:{t["ink"]};margin-top:4px"')
     div = f'<div style="flex:none;width:1px;align-self:stretch;background:{t["line"]}"></div>'
+    if style == "B2":
+        top = (f'<div style="background:{t["tint"]};padding:14px 16px">'
+               + lit(a["label"], extra=f' style="font-size:14px;font-weight:600;color:{t["ink"]}"')
+               + lit(a["value"], extra=(f' style="font-size:36px;font-weight:800;color:{t["accent"]};'
+                                        f'letter-spacing:-.6px;margin-top:6px;white-space:nowrap"')) + '</div>')
+        bot = (f'<div style="padding:12px 16px;display:flex;align-items:center;gap:8px">{svg(icon, t["accent"], 20)}'
+               + lit(b["label"], tag="span", extra=f' style="font-size:13px;color:{t["muted"]}"')
+               + lit(b["value"], tag="span", extra=f' style="font-size:14px;font-weight:700;color:{t["ink"]};margin-left:auto"')
+               + '</div>')
+        return (f'<div style="background:{t["surface"]};border:1px solid {t["line"]};border-radius:16px;overflow:hidden">'
+                f'{top}{bot}</div>')
+    if style == "B3":
+        main = (f'<div style="flex:1.9;min-width:0;background:{t["tint"]};border-radius:12px;padding:12px">'
+                + lit(a["label"], extra=f' style="font-size:12px;font-weight:600;color:{t["ink"]}"')
+                + lit(a["value"], extra=(f' style="font-size:31px;font-weight:800;color:{t["accent"]};'
+                                         f'letter-spacing:-.5px;margin-top:8px;white-space:nowrap"')) + '</div>')
+        side = (f'<div style="flex:1;min-width:0;border:1px solid {t["line"]};border-radius:12px;padding:12px">'
+                + lab(b) + lit(b["value"], extra=f' style="font-size:16px;font-weight:800;color:{t["ink"]};margin-top:8px"')
+                + '</div>')
+        return (f'<div style="background:{t["surface"]};border:1px solid {t["line"]};border-radius:16px;padding:8px;'
+                f'display:flex;gap:8px;align-items:stretch">{main}{side}</div>')
     if style == "A":
         return (f'<div style="display:flex;align-items:center;gap:20px;padding:4px 0">'
                 f'<div style="flex:1">{lab(a)}{v1}</div>{div}<div style="flex:1">{lab(b)}{v2}</div></div>')
