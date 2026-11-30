@@ -9,6 +9,8 @@ El renderer genera todas las variantes, mide cada una con design_qa_v1 y elige l
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import html
 import re
 
@@ -335,21 +337,47 @@ def b_cta_anchored(literal: str) -> str:
     return lit(literal, cls="cta anch", extra=' id="cta"')
 
 
-def b_nav(color_active: str, ink: str, items=None, active=0) -> str:
+NAV_STYLES = ("classic", "floating", "compact", "active_pill", "central_action", "minimal")
+
+
+def b_nav(color_active: str, ink: str, items=None, active=0, *, style=None, theme=None,
+          active_fg=None, action_index=None) -> str:
     """Generic navigation; string icon lists retain legacy output."""
     entries = ["home", "clock", "grid", "user"] if items is None else items
-    if not entries or not isinstance(active, int) or not 0 <= active < len(entries):
+    if not isinstance(entries, (list, tuple)) or not entries or not isinstance(active, int) or not 0 <= active < len(entries):
         raise ValueError("RENDER_NAV_INVALID")
+    if style is not None and style not in NAV_STYLES:
+        raise ValueError("RENDER_NAV_STYLE_UNKNOWN")
+    if style not in (None, "classic") and not theme:
+        raise ValueError("RENDER_NAV_THEME_MISSING")
+    if style == "central_action" and (len(entries) < 3 or len(entries) % 2 == 0 or
+                                      action_index != len(entries) // 2 or not active_fg):
+        raise ValueError("RENDER_NAV_CENTRAL_ACTION_INVALID")
     parts = []
     for n, item in enumerate(entries):
-        if isinstance(item, str):
+        if isinstance(item, str) and style is None:
             parts.append(f"<div>{svg(item, color_active if n == active else ink)}</div>")
             continue
+        entry = {"icon": item} if isinstance(item, str) else item
+        if not isinstance(entry, dict) or entry.get("icon") not in ICONS or (entry.get("label") is not None and not isinstance(entry["label"], str)):
+            raise ValueError("RENDER_NAV_ITEM_INVALID")
         color = color_active if n == active else ink
-        label = lit(item["label"], tag="span") if item.get("label") else ""
-        parts.append(f'<div style="display:flex;flex-direction:column;align-items:center;gap:2px;color:{color};font-size:11px"'
-                     f'{" aria-current=page" if n == active else ""}>{svg(item["icon"], color, 22)}{label}</div>')
-    return '<div class="nav">' + "".join(parts) + "</div>"
+        label = lit(entry["label"], tag="span") if entry.get("label") else ""
+        icon = svg(entry["icon"], color, 22)
+        treatment = ""
+        if style == "active_pill" and n == active:
+            treatment = f';background:{theme["tint"]};border-radius:18px;padding:4px 10px'
+        if style == "central_action" and n == action_index:
+            icon = (f'<span style="background:{color_active};border-radius:50%;width:36px;height:36px;'
+                    f'display:grid;place-items:center">{svg(entry["icon"], active_fg, 22)}</span>')
+        parts.append(f'<div style="display:flex;flex-direction:column;align-items:center;gap:2px;color:{color};font-size:11px{treatment}"'
+                     f'{" aria-current=page" if n == active else ""}>{icon}{label}</div>')
+    if style is None:
+        return '<div class="nav">' + "".join(parts) + "</div>"
+    frame = {"floating": f'left:16px;right:16px;bottom:10px;border:1px solid {theme["line"]};border-radius:24px;box-shadow:{theme["shadow"]}' if theme else "",
+             "compact": "height:48px", "central_action": "height:68px",
+             "minimal": "background:transparent;border:none"}.get(style, "")
+    return f'<div class="nav" data-nav-style="{style}" style="{frame}">' + "".join(parts) + "</div>"
 
 
 # Six recovered conceptual reference names (Set 02 G-L). They are not
@@ -357,41 +385,140 @@ def b_nav(color_active: str, ink: str, items=None, active=0) -> str:
 ACCESS_STYLES = ("pastel", "horizontal", "stacked", "carousel", "informative", "mixed")
 
 
-def b_access(items, t, columns=4, enriched=False, style=None):
+def b_access(items, t, columns=4, enriched=False, style=None, *, page_count=None, page_index=0):
     """Independent, literal-preserving access group; legacy default unchanged."""
-    if not items or not 1 <= columns <= 4:
+    if not isinstance(items, (list, tuple)) or not items or not isinstance(columns, int) or not 1 <= columns <= 4:
         raise ValueError("RENDER_ACCESS_INVALID")
-    if style is not None and style not in ACCESS_STYLES:
+    if style is not None and style not in (*ACCESS_STYLES, "multicolor"):
         raise ValueError("RENDER_ACCESS_STYLE_UNKNOWN")
+    if style == "carousel" and len(items) > columns:
+        raise ValueError("RENDER_ACCESS_CAROUSEL_VISIBLE_ITEMS_INVALID")
+    if page_count is not None and (style != "carousel" or not isinstance(page_count, int) or
+                                   page_count < 2 or not isinstance(page_index, int) or not 0 <= page_index < page_count):
+        raise ValueError("RENDER_ACCESS_PAGE_INVALID")
     parts = []
     for n, item in enumerate(items):
-        icon = svg(item["icon"], t["accent"])
+        if not isinstance(item, dict) or item.get("icon") not in ICONS or not isinstance(item.get("label"), str) or not item["label"]:
+            raise ValueError("RENDER_ACCESS_ITEM_INVALID")
+        if any(k in item and not isinstance(item[k], str) for k in ("detail", "value", "action")):
+            raise ValueError("RENDER_ACCESS_ITEM_INVALID")
+        tone = (("accent", "tint"), ("reward_icon", "reward_bg"), ("benefits_icon", "benefits_bg"))[n % 3]
+        icon = svg(item["icon"], t[tone[0]] if style == "multicolor" else t["accent"])
         label = lit(item["label"], tag="span")
         detail = lit(item["detail"], tag="small") if enriched and item.get("detail") else ""
+        value = lit(item["value"], tag="strong") if enriched and item.get("value") else ""
+        action = lit(item["action"], tag="span", extra=f' style="color:{t["accent"]};font-size:12px"') if enriched and item.get("action") else ""
+        if action and style == "pastel":
+            action = f'<div style="display:flex;align-items:center;gap:4px">{action}{svg("arrow", t["accent"], 16)}</div>'
+        text = label + value + detail + action
         horizontal = style == "horizontal" or (style == "mixed" and n % 2 == 0)
         direction = "row" if horizontal else "column"
-        contents = icon + (f'<div style="min-width:0;display:flex;flex-direction:column">{label}{detail}</div>' if horizontal else label + detail)
+        contents = icon + (f'<div style="min-width:0;display:flex;flex-direction:column">{text}</div>' if horizontal else text)
         extra = ""
         if style == "pastel":
             extra = f';background:{t["tint"]};box-shadow:none'
+        elif style == "multicolor":
+            extra = f';background:{t[tone[1]]};box-shadow:none'
         elif style == "informative":
             extra = f';border:1px solid {t["line"]};box-shadow:none'
         elif style == "carousel":
-            extra = ';flex:0 0 78%;scroll-snap-align:start'
+            extra = ';scroll-snap-align:start;min-width:0'
+        if style == "mixed" and "span" in item:
+            span = item["span"]
+            if not isinstance(span, int) or not 1 <= span <= columns:
+                raise ValueError("RENDER_ACCESS_SPAN_INVALID")
+            extra += f';grid-column:span {span}'
         parts.append(f'<div class="card" style="padding:10px;display:flex;flex-direction:{direction};gap:6px{extra}">{contents}</div>')
     if style in ("horizontal", "stacked", "informative"):
         columns = 1
     if style == "carousel":
-        return '<div style="display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory">' + "".join(parts) + "</div>"
+        # A screenshot shows the current viewport, never hidden slides/copy.
+        current = f'<div style="display:grid;grid-template-columns:repeat({len(parts)},minmax(0,1fr));gap:8px">' + "".join(parts) + "</div>"
+        return current + (_page_dots(page_count, page_index, t) if page_count is not None else "")
     return f'<div style="display:grid;grid-template-columns:repeat({columns},minmax(0,1fr));gap:8px">' + "".join(parts) + "</div>"
 
 
-def b_banner(title, t, detail="", action="", icon=None):
+def _page_dots(page_count, page_index, t):
+    # Bounded rendering even if a large logical carousel is configured.
+    indexes = range(max(0, page_index - 2), min(page_count, page_index + 3))
+    dots = ''.join(f'<i style="width:{12 if n == page_index else 5}px;height:5px;border-radius:5px;background:{t["accent"] if n == page_index else t["line"]}"></i>' for n in indexes)
+    return f'<div style="display:flex;gap:4px;justify-content:center;margin-top:8px">{dots}</div>'
+
+
+BANNER_STYLES = ("horizontal", "photo_framed", "compact", "premium", "carousel", "informative", "photo_integrated")
+
+
+def _banner_photo(photo):
+    if not isinstance(photo, dict) or not isinstance(photo.get("data_b64"), str) or not isinstance(photo.get("sha256"), str):
+        raise ValueError("RENDER_BANNER_PHOTO_REQUIRED")
+    try:
+        raw = base64.b64decode(photo["data_b64"], validate=True)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("RENDER_BANNER_PHOTO_INVALID") from exc
+    if hashlib.sha256(raw).hexdigest() != photo["sha256"]:
+        raise ValueError("RENDER_BANNER_PHOTO_HASH_MISMATCH")
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        mime = "png"
+    elif raw.startswith(b"\xff\xd8\xff") and raw.endswith(b"\xff\xd9"):
+        mime = "jpeg"
+    else:
+        raise ValueError("RENDER_BANNER_PHOTO_INVALID")
+    return f'data:image/{mime};base64,{photo["data_b64"]}'
+
+
+def b_banner(title, t, detail="", action="", icon=None, *, style=None, photo=None,
+             page_count=None, page_index=0, dismissible=False):
     """Optional independent banner, using resolved identity roles."""
     symbol = svg(icon, t["accent"], 28) if icon else ""
-    return (f'<div class="note">{symbol}<div class="tx">{lit(title, tag="strong")}'
+    if style is None and (photo is not None or page_count is not None):
+        raise ValueError("RENDER_BANNER_STYLE_REQUIRED")
+    if style is None and not dismissible:
+        return (f'<div class="note">{symbol}<div class="tx">{lit(title, tag="strong")}'
+                + (lit(detail, tag="div") if detail else "")
+                + (lit(action, tag="a") if action else "") + "</div></div>")
+    style = style or "horizontal"
+    if style not in BANNER_STYLES:
+        raise ValueError("RENDER_BANNER_STYLE_UNKNOWN")
+    photo_style = style in ("photo_framed", "photo_integrated")
+    if photo is not None and not photo_style:
+        raise ValueError("RENDER_BANNER_PHOTO_STYLE_MISMATCH")
+    if style == "carousel" and (not isinstance(page_count, int) or page_count < 2 or
+                                not isinstance(page_index, int) or not 0 <= page_index < page_count):
+        raise ValueError("RENDER_BANNER_PAGE_INVALID")
+    if style != "carousel" and page_count is not None:
+        raise ValueError("RENDER_BANNER_PAGE_STYLE_MISMATCH")
+    frame = "display:flex;gap:12px;align-items:center"
+    tone = t["ink"]
+    if style == "premium":
+        frame += f';background:{t["band"]};color:{t["band_ink"]};padding:20px'
+        tone = t["band_ink"]
+        symbol = svg(icon, tone, 24) if icon else ""
+    elif style == "compact":
+        frame += ';padding:8px 12px'
+        symbol = svg(icon, t["accent"], 18) if icon else ""
+    elif style == "informative":
+        frame += f';background:{t["surface"]};border:1px solid {t["line"]}'
+    elif style == "horizontal":
+        frame += ';padding:14px'
+    elif style == "photo_integrated":
+        frame += ';padding:0 0 0 14px;overflow:hidden'
+    text = (f'<div class="tx" style="flex:1;min-width:0;color:{tone};padding:4px 0">{lit(title, tag="strong")}'
             + (lit(detail, tag="div") if detail else "")
-            + (lit(action, tag="a") if action else "") + "</div></div>")
+            + (lit(action, tag="a", extra=f' style="color:{tone}"') if action else "") + '</div>')
+    if photo_style:
+        src = _banner_photo(photo)
+        photo_css = 'width:36%;height:96px;object-fit:cover;flex:none'
+        if style == "photo_framed":
+            photo_css += f';border:1px solid {t["line"]};border-radius:12px'
+        symbol = f'<img src="{src}" alt="" style="{photo_css}">'
+        contents = text + symbol
+    else:
+        contents = symbol + text
+    if style == "carousel":
+        contents = f'<div style="flex:1"><div style="display:flex;gap:10px;align-items:center">{contents}</div>{_page_dots(page_count, page_index, t)}</div>'
+    if dismissible:
+        contents += f'<div style="align-self:flex-start;margin:4px 4px 0 0">{svg("x", tone, 16)}</div>'
+    return f'<div class="note" data-banner-style="{style}" style="{frame}">{contents}</div>'
 
 
 def b_code_cells(count: int, error: bool = False) -> str:
@@ -476,22 +603,29 @@ def _home(spec, t, logo, variant):
     slot = b_slot([("wallet", t["accent"], t["tint"]), ("clock", t["accent"], t["tint"]),
                    ("star", t["reward_icon"], t["reward_bg"]), ("grid", t["benefits_icon"], t["benefits_bg"])])
     help_row = b_iconrow("chat", t["ink"], c["Ayuda"])
-    components = spec.get("components", {})
-    if "access" in components:
-        ac = components["access"]
-        slot = b_access(ac["items"], t, ac.get("columns", 4), ac.get("enriched", False), ac.get("style"))
-    if "banner" in components and components["banner"] is not None:
-        banner = components["banner"]
-        blocks.append(b_banner(banner["title"], t, banner.get("detail", ""),
-                               banner.get("action", ""), banner.get("icon")))
     blocks += ([help_row, slot] if variant == "C" else [slot, help_row])
-    nav = components.get("navigation", {})
-    return blocks, [b_nav(cta, t["ink"], nav.get("items"), nav.get("active", 0))], ""
+    return blocks, [b_nav(cta, t["ink"])], ""
 
 
-# Set 01 A-C: recovered conceptual directions. Opt-in layouts preserve the
-# sealed HOME_COMPACTO_V1 recipe and its original variants.
-HOME_STYLES = ("MINIMAL", "BENTO", "HERO")
+# Set 01: recovered conceptual directions; original pixel fidelity not claimed.
+# Opt-in layouts preserve the sealed HOME_COMPACTO_V1 recipe.
+HOME_STYLES = ("MINIMAL", "BENTO", "HERO", "CAMPAIGN", "HABITUAL", "MULTICOLOR")
+
+
+def candidate_variants(spec):
+    layout = spec["layout"]
+    if layout != "APP_HOME_GENERIC_V1":
+        return RECIPES[layout]["variants"]
+    visual = spec.get("visual") or {}
+    if not isinstance(visual, dict):
+        raise ValueError("RENDER_VISUAL_CONFIG_INVALID")
+    config = visual.get("components", spec.get("components")) or {}
+    if not isinstance(config, dict) or any(config.get(k) is not None and not isinstance(config[k], dict) for k in ("hero", "access", "selection", "banner", "navigation")):
+        raise ValueError("RENDER_HOME_COMPONENTS_INVALID")
+    return [v for v in HOME_STYLES if
+            (v != "CAMPAIGN" or config.get("banner")) and
+            (v != "HABITUAL" or not config.get("banner")) and
+            (v != "MULTICOLOR" or (config.get("access") and config["access"].get("style") in (None, "multicolor")))]
 
 
 def _home_concept(spec, t, logo, variant):
@@ -508,7 +642,10 @@ def _home_concept(spec, t, logo, variant):
     blocks = [b_status(t["ink"]), b_header(logo, t["ink"], False)]
     if title_key:
         blocks.append(lit(c[title_key], cls="title"))
-    card_class = {"MINIMAL": "card", "BENTO": "card", "HERO": "card halo center"}.get(variant)
+    if variant not in candidate_variants(spec):
+        raise ValueError("RENDER_HOME_STYLE_INCOMPATIBLE")
+    card_class = {"MINIMAL": "card", "BENTO": "card", "HERO": "card halo center",
+                  "CAMPAIGN": "card halo", "HABITUAL": "card", "MULTICOLOR": "card"}.get(variant)
     if card_class is None:
         raise ValueError("RENDER_HOME_STYLE_UNKNOWN")
     main_card = (f'<div class="{card_class}">{lit(c[label_key], cls="hero-l")}'
@@ -521,22 +658,33 @@ def _home_concept(spec, t, logo, variant):
                       main_card + row_blocks.pop(0) + '</div>')
     else:
         blocks.append(main_card)
+    if variant == "HABITUAL":
+        blocks[-1] = blocks[-1].replace('class="card"', 'class="card" style="padding:12px 16px"', 1)
     if variant == "HERO":
         blocks[-1] = blocks[-1].replace('class="card halo center"', 'class="card halo center" style="padding-block:28px"')
     blocks.extend(row_blocks)
     access = config.get("access")
     if access:
         blocks.append(b_access(access["items"], t, access.get("columns", 4),
-                               access.get("enriched", False), access.get("style")))
+                               access.get("enriched", False), "multicolor" if variant == "MULTICOLOR" else access.get("style"),
+                               page_count=access.get("page_count"), page_index=access.get("page_index", 0)))
     selection = config.get("selection")
     if selection:
         blocks.append(b_options(selection["items"], selection["selected"], t["accent"],
                                 t["surface"], columns=selection.get("columns", 2)))
     banner = config.get("banner")
     if banner:
-        blocks.append(b_banner(banner["title"], t, banner.get("detail", ""), banner.get("action", ""), banner.get("icon")))
+        banner_block = b_banner(banner["title"], t, banner.get("detail", ""), banner.get("action", ""), banner.get("icon"),
+                                style=banner.get("style"), photo=banner.get("photo"),
+                                page_count=banner.get("page_count"), page_index=banner.get("page_index", 0),
+                                dismissible=banner.get("dismissible", False))
+        if variant == "CAMPAIGN":
+            blocks.insert(3 if title_key else 2, banner_block)
+        else:
+            blocks.append(banner_block)
     navigation = config.get("navigation")
-    fixed = ([b_nav(cta, t["nav_inactive"], navigation["items"], navigation.get("active", 0))]
+    fixed = ([b_nav(cta, t["nav_inactive"], navigation["items"], navigation.get("active", 0),
+                    style=navigation.get("style"), theme=t, active_fg=spec["cta_fg"], action_index=navigation.get("action_index"))]
              if navigation else ['<div class="homebar"></div>'])
     return blocks, fixed, ""
 
@@ -826,6 +974,8 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
     if layout == "APP_HOME_GENERIC_V1":
         spec = dict(spec)
         visual = spec.get("visual") or {}
+        if not isinstance(visual, dict):
+            raise ValueError("RENDER_VISUAL_CONFIG_INVALID")
         for key in ("components", "theme_roles", "theme_shape"):
             if key in visual:
                 if key in spec and spec[key] != visual[key]:
@@ -834,7 +984,8 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
             elif spec.get("schema_version") == "SALY_RENDER_SPEC_V3" and key in spec:
                 raise ValueError("RENDER_VISUAL_CONFIG_UNSEALED:" + key)
     r = RECIPES[layout]
-    t = theme_of(spec)
+    theme_spec = spec if layout == "APP_HOME_GENERIC_V1" else {k: v for k, v in spec.items() if k not in ("theme_roles", "theme_shape")}
+    t = theme_of(theme_spec)
     base_w = 390 if spec["width"] <= 430 else spec["width"] / 3
     zoom = spec["width"] / base_w
     base_h = spec["height"] / zoom
@@ -845,13 +996,13 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
             f'{"".join(fixed)}</div>')
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
     literals = list(spec["copy"].values())
-    components = spec.get("components") or {} if layout in ("HOME_COMPACTO_V1", "APP_HOME_GENERIC_V1") else {}
+    components = spec.get("components") or {} if layout == "APP_HOME_GENERIC_V1" else {}
     component_literals = []
     ac = components.get("access") or {}
     for item in ac.get("items", []):
         component_literals.append(item["label"])
-        if ac.get("enriched") and item.get("detail"):
-            component_literals.append(item["detail"])
+        if ac.get("enriched"):
+            component_literals.extend(item[k] for k in ("detail", "value", "action") if item.get(k))
     selection = components.get("selection") or {}
     for item in selection.get("items", []):
         if isinstance(item, dict):
