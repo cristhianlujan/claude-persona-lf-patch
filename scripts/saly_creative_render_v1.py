@@ -91,10 +91,14 @@ def solicitar_adelanto(spec: dict, logo_b64: str):
     com_label, com_val = split_sep(c["Comision"], "  ")
     res_label, res_val = split_sep(c["Restante"], "  ")
     brand, cta_bg, cta_fg = spec["brand"], spec["cta_bg"], spec["cta_fg"]
+    # Restricción sellada del pedido: "S/ 299 Recomendado debe quedar seleccionado con check".
+    selected = spec.get("selected", "Recomendado")
+    if selected not in ("Emergencia", "Recomendado", "Maximo"):
+        raise SystemExit(f"RENDER_SELECTED_OPTION_INVALID:{selected!r}")
 
     opt_html = ""
     for key, amount, label in opts:
-        sel = key == spec["selected"]
+        sel = key == selected
         opt_html += (
             f'<div class="opt{" sel" if sel else ""}" data-literal="{esc(amount + " " + label)}">'
             + ('<span class="chk">&#10003;</span>' if sel else "")

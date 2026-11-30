@@ -151,4 +151,5 @@ jobs:
           else
             msg="Pedido ${ORDER_ID:-?}: BLOQUEADO en ${secs}s. $(cat /tmp/rec_resp.json /tmp/spec_resp.json 2>/dev/null | jq -rc '{outcome,code}' 2>/dev/null | tr '\n' ' ') · ver run ${GITHUB_RUN_ID}"
           fi
-          gh api "repos/${GITHUB_REPOSITORY}/issues/4886/comments" -f body="$msg" >/dev/null
+          echo "$msg"
+          gh api "repos/${GITHUB_REPOSITORY}/issues/4886/comments" -f body="$msg" --jq .html_url
