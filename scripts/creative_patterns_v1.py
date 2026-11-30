@@ -1146,7 +1146,7 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
     base_h = spec["height"] / zoom
     blocks, fixed, under = r["fn"](spec, t, logo_b64, variant)
     css = base_css(t, spec, base_w, base_h, zoom)
-    mg = (24 if variant == "COMPACT" else 40) if layout == "APP_COMPOSE_GENERIC_V1" else r.get("max_gap", 40)
+    mg = (24 if variant == "COMPACT" else 72) if layout == "APP_COMPOSE_GENERIC_V1" else r.get("max_gap", 40)
     body = (f'<div class="z">{under}<div class="content" data-maxgap="{mg}">{"".join(blocks)}</div>'
             f'{"".join(fixed)}</div>')
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
