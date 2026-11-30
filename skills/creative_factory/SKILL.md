@@ -25,11 +25,12 @@ Flujo normal:
 1. Preflight en lectura: EKB + buenas prácticas + logs recientes; localizar pedido/item y verificar que el literal, contrato, tokens y activos estén sellados.
 2. Disparar `BEGIN` con `order_id`, `worker_ref` e `idempotency_key`. La RPC:
    - retoma de forma idempotente un RUN activo si ya existe; o
-   - ejecuta `creative_queue_claim_by_id_v1` → `creative_queue_admit_run_v1` → `creative_queue_advance_run_v1` → `creative_native_render_wire_v1` → reserva nativa.
-3. Leer el prompt sellado desde el snapshot del RUN y generar exactamente **una** imagen. No transmitir un segundo intento si ya existe un RUN activo.
-4. Hacer QA GPT_SELF_QA contra `qa_checklist` y `design_qa_v1`. Solo si todo lo exigido da PASS, disparar `RECORD_DELIVERY` con evidencia real del PNG y hashes vinculados al wire/reserva.
-5. `creative_queue_record_delivery_v1` valida fencing, hashes, reserva, artefacto y QA; registra detección; transiciona el item; llama `creative_queue_release_v1`; y cierra la orden cuando corresponda. Si cualquier gate falla, toda la transacción revierte.
-6. Readback obligatorio: confirmar RUN `EXITOSO`, artefacto+SHA, claim `DONE`, item `TERMINADO` y orden terminal cuando sea single-screen. Registrar aprendizaje/evidencia y releerlo antes de cerrar el lote.
+   - ejecuta `creative_queue_claim_by_id_v1` → `creative_queue_admit_run_v1` → `creative_queue_advance_run_v1` → `creative_native_render_wire_v1`.
+3. Materializar/archivar los bytes exactos de las fuentes exigidas por el wire y calcular el SHA-256 real observado por el host. Si el RUN aún no tiene reserva, disparar `RESERVE` con `run_id`, ese `archive_reported_sha256` y una `request_key` idempotente; la RPC invoca únicamente `creative_queue_native_reserve_dispatch_v1`. Nunca usar `wire_sha256` como sustituto del hash del archivo.
+4. Leer el prompt sellado desde el snapshot del RUN y generar exactamente **una** imagen. No transmitir un segundo intento si ya existe un RUN activo.
+5. Hacer QA GPT_SELF_QA contra `qa_checklist` y `design_qa_v1`. Solo si todo lo exigido da PASS, disparar `RECORD_DELIVERY` con evidencia real del PNG y hashes vinculados al wire/reserva.
+6. `creative_queue_record_delivery_v1` valida fencing, hashes, reserva, artefacto y QA; registra detección; transiciona el item; llama `creative_queue_release_v1`; y cierra la orden cuando corresponda. Si cualquier gate falla, toda la transacción revierte.
+7. Readback obligatorio: confirmar RUN `EXITOSO`, artefacto+SHA, claim `DONE`, item `TERMINADO` y orden terminal cuando sea single-screen. Registrar aprendizaje/evidencia y releerlo antes de cerrar el lote.
 
 **Reglas duras:** no reutilizar tokens/RUN vencidos; no ampliar timeouts para compensar PR lentos; no escribir estados con `UPDATE` manual; no poner credenciales de BD en GitHub Actions; no exponer literal/prompt en comentarios públicos; no declarar completo un RUN sin readback.
 
