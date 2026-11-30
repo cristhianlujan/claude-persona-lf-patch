@@ -6,3 +6,4 @@ verify_jwt = false
 
 [functions.lf-runtime-independent-readback-v1]
 verify_jwt = false
+\n[functions.lf-saly-creative-ops-gateway-v1]\nverify_jwt = false\n
