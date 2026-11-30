@@ -25,6 +25,8 @@ THEME_ROLES = {
         "reward_icon": "semantic.color.module.rewards.icon", "reward_bg": "semantic.color.module.rewards.bg",
         "benefits_icon": "semantic.color.module.benefits.icon", "benefits_bg": "semantic.color.module.benefits.bg",
         "nav_inactive": "semantic.color.navigation.inactive",
+        "danger": "semantic.color.notification.badge", "warn": "color.accent.reward.gold.700",
+        "warn_bg": "semantic.color.module.rewards.bg",
     },
     "LF": {
         "bg": "warm_surface", "surface": "card_surface", "ink": "navy_core", "muted": "slate_text",
@@ -33,6 +35,7 @@ THEME_ROLES = {
         "reward_icon": "gold_reward", "reward_bg": "warning_bg",
         "benefits_icon": "purple_accent", "benefits_bg": "success_bg",
         "nav_inactive": "slate_text",
+        "danger": "error_text", "warn": "warning_text", "warn_bg": "warning_bg",
     },
 }
 THEME_SHAPE = {
@@ -77,6 +80,13 @@ ICONS = {
     "clock": '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
     "grid": '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
     "star": '<path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
+    "laptop": '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/><path d="M9 10.5l2 2 4-4"/>',
+    "alert": '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>',
+    "x": '<path d="M7 7l10 10M17 7L7 17"/>',
+    "receipt": '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+    "wifi": '<path d="M3 9a14 14 0 0 1 18 0M6.5 12.5a9 9 0 0 1 11 0M10 16a3.5 3.5 0 0 1 4 0"/><path d="M12 19v.01"/>',
+    "mail": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+    "card": '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>',
     "home": '<path d="M4 11l8-7 8 7v9H4z"/>',
     "user": '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/>',
     "doc": '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
@@ -172,6 +182,45 @@ html,body{{width:{spec['width']}px;height:{spec['height']}px;overflow:hidden;bac
 .cta.inl{{height:46px;border-radius:999px;font-size:15px;margin-top:12px}}
 .nav{{position:absolute;left:0;right:0;bottom:0;height:56px;background:{t['surface']};display:flex;
  justify-content:space-around;align-items:center;border-top:1px solid {t['line']}}}
+.sub{{font-size:14.5px;color:{t['muted']};line-height:1.4;margin-top:-6px}}
+.otp{{display:flex;gap:8px;justify-content:space-between}}
+.otp span{{flex:1;height:54px;border-radius:12px;background:{t['surface']};border:1.5px solid {t['line']}}}
+.otp.err span{{border:2px solid {t['danger']}}}
+.errt{{color:{t['danger']};font-weight:700;font-size:15px;display:flex;gap:8px;align-items:center}}
+.errd{{font-size:13.5px;color:{t['muted']};margin-top:-8px}}
+.resend{{display:flex;gap:6px;font-size:14px;color:{t['muted']}}} .resend b{{color:{cta};font-weight:700}}
+.ring{{width:148px;height:148px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto;
+ box-shadow:0 0 0 18px {t['surface']},0 0 0 19px {t['line']}}}
+.big{{font-size:34px;line-height:1.15;font-weight:800;letter-spacing:-.4px;text-align:center}}
+.msg{{font-size:15px;color:{t['muted']};text-align:center;line-height:1.45}}
+.link{{text-align:center;color:{cta};font-weight:700;font-size:15px}}
+.lrow{{background:{t['surface']};border:1px solid {t['line']};border-radius:14px;padding:14px 16px;display:flex;
+ align-items:center;gap:12px;font-weight:700;font-size:15px}} .lrow .k{{flex:1}}
+.tl{{background:{t['surface']};border-radius:{r}px;box-shadow:{t['shadow']};padding:18px 18px 6px}}
+.st{{display:flex;gap:14px;position:relative;padding-bottom:18px}}
+.st:not(:last-child):before{{content:'';position:absolute;left:13px;top:30px;bottom:2px;width:2px;background:{t['line']}}}
+.st.done:not(:last-child):before{{background:{cta}}}
+.sd{{width:28px;height:28px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
+ border:2px solid {t['line']};background:{t['surface']}}}
+.st.done .sd{{background:{cta};border-color:{cta}}} .st.active .sd{{border-color:{cta}}}
+.st.active .sd:after{{content:'';width:10px;height:10px;border-radius:50%;background:{cta}}}
+.st.error .sd{{background:{t['danger']};border-color:{t['danger']}}} .st.warn .sd{{background:{t['warn_bg']};border-color:{t['warn']}}}
+.sx .a{{font-size:15px;font-weight:700}} .sx .b{{font-size:13.5px;color:{t['muted']};margin-top:2px}}
+.st.error .sx .a{{color:{t['danger']}}}
+.st.pending .sx .a{{color:{t['muted']}}}
+.est{{display:flex;gap:6px;font-size:14px;align-items:center;color:{t['muted']}}} .est b{{color:{t['ink']}}}
+.dim{{display:none}}
+.sheet{{position:absolute;left:0;right:0;bottom:0;background:{t['surface']};border-radius:26px 26px 0 0;
+ box-shadow:0 -12px 40px rgba(8,22,49,.22);
+ padding:14px 22px 0;display:flex;flex-direction:column;gap:12px}}
+.sheet .grab{{width:44px;height:5px;border-radius:3px;background:{t['line']};margin:0 auto 4px}}
+.sheet .h{{font-size:21px;font-weight:800}} .sheet .p{{font-size:14px;color:{t['muted']};line-height:1.4}}
+.sheet .q{{font-size:15px;font-weight:800;margin-top:2px}}
+.li{{display:flex;gap:10px;font-size:14px;line-height:1.4}}
+.okn{{background:{t['tint']};border-radius:14px;padding:12px 14px;font-size:13.5px;font-weight:600;display:flex;gap:10px;
+ align-items:center;line-height:1.4}}
+.cta.sh{{min-height:54px;border-radius:16px;font-size:17px;margin:6px 0 30px}}
+.cta.anch.nv{{bottom:72px}}
 .homebar{{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;
  background:{t['ink']}}}
 """
@@ -292,6 +341,12 @@ def _solicitar(spec, t, logo, variant):
               b_hero_amount(c["Disponible"], dl + ":", da, align="center" if hero_center else "left"),
               lit(c["Pregunta"], cls="q"), b_options(opts, selected, t["accent"], t["surface"]),
               b_field(c["OtroMonto"], ol, ov)]
+    if spec.get("visual", {}).get("field_error"):
+        blocks[-1] = blocks[-1].replace('class="field"', f'class="field" style="border:2px solid {t["danger"]}"')
+        if "Error" in c:
+            blocks.append(f'<div class="errt">{svg("alert", t["danger"], 20, 2)}{lit(c["Error"], tag="span")}</div>')
+        if "ErrorDetalle" in c:
+            blocks.append(lit(c["ErrorDetalle"], cls="errd"))
     if variant == "C":  # resumen antes de la nota de tarifa
         blocks += [summary, b_note(t["accent"], c["Tarifa"], c["Tarifario"])]
     else:
@@ -347,11 +402,195 @@ def _lf_oferta(spec, t, logo, variant):
         '<div class="band" style="height:250px"></div>'
 
 
+# ------------------------------------------------------- recetas del flujo de adelanto
+def _pair(text: str) -> tuple[str, str]:
+    """'Etiqueta  valor' (doble espacio), 'Etiqueta: valor' o 'Etiqueta S/ n'."""
+    for sep in ("  ", ": "):
+        if sep in text:
+            a, b = text.split(sep, 1)
+            return a + (":" if sep == ": " else ""), b
+    m = re.fullmatch(r"(.+?) (S/ [0-9][0-9.,]*)", text)
+    if m:
+        return m.group(1), m.group(2)
+    raise SystemExit(f"RENDER_COPY_PATTERN_UNSUPPORTED:{text!r}")
+
+
+def _rows(c: dict, t: dict, cta: str, hl_first: bool) -> str:
+    keys = sorted((k for k in c if re.fullmatch(r"Fila\d+", k)), key=lambda k: int(k[4:]))
+    if not keys:
+        return ""
+    icons = ["wallet", "coins", "calendar", "doc"]
+    rows = []
+    for n, k in enumerate(keys):
+        a, b = _pair(c[k])
+        rows.append((c[k], icons[n % len(icons)], cta if (hl_first and n == 0) else t["muted"], a, b,
+                     hl_first and n == 0))
+    return b_summary(rows)
+
+
+def _head(c, t, logo):
+    out = [b_status(t["ink"]), b_header(logo, t["ink"], True)]
+    return out
+
+
+def _fixed(c, t, cta, nav=True):
+    out = []
+    if "CTA" in c:
+        out.append(lit(c["CTA"], cls="cta anch" + (" nv" if nav else ""), extra=' id="cta"'))
+    if nav:
+        out.append(b_nav(cta, t["nav_inactive"]))
+    else:
+        out.append('<div class="homebar"></div>')
+    return out
+
+
+def _otp(spec, t, logo, variant):
+    """Verificación con código: A resumen y luego código; B código primero; C resumen compacto al final."""
+    c, cta, vis = spec["copy"], spec["cta_bg"], spec.get("visual", {})
+    blocks = _head(c, t, logo)
+    if "Titulo" in c:
+        blocks.append(lit(c["Titulo"], cls="title"))
+    if "Subtitulo" in c:
+        blocks.append(lit(c["Subtitulo"], cls="sub"))
+    summary = _rows(c, t, cta, True)
+    otp = []
+    if "OtpLabel" in c:
+        otp.append(lit(c["OtpLabel"], cls="q"))
+    if "OtpTexto" in c:
+        dest = lit(c["OtpDestino"], tag="b") if "OtpDestino" in c else ""
+        otp.append(f'<div class="sub" style="margin-top:-4px">{svg("mail", t["muted"], 18)} '
+                   f'{lit(c["OtpTexto"], tag="span")} {dest}</div>')
+    err = bool(vis.get("otp_error"))
+    otp.append(f'<div class="otp{" err" if err else ""}">' + "<span></span>" * 6 + "</div>")
+    if "Error" in c:
+        otp.append(f'<div class="errt">{svg("alert", t["danger"], 20, 2)}{lit(c["Error"], tag="span")}</div>')
+    if "ErrorDetalle" in c:
+        otp.append(lit(c["ErrorDetalle"], cls="errd"))
+    if "Reenvio" in c:
+        acc = lit(c["ReenvioAccion"], tag="b") if "ReenvioAccion" in c else ""
+        otp.append(f'<div class="resend">{lit(c["Reenvio"], tag="span")}{acc}</div>')
+    otp_card = '<div class="card" style="display:flex;flex-direction:column;gap:14px">' + "".join(otp) + "</div>"
+    if variant == "B":
+        blocks += [otp_card] + ([summary] if summary else [])
+    elif variant == "C":
+        blocks += ([summary] if summary else []) + otp
+    else:
+        blocks += ([summary] if summary else []) + [otp_card]
+    return blocks, _fixed(c, t, cta), ""
+
+
+_RESULT_ICON = {"success": ("check", "accent", "tint"), "processing": ("laptop", "accent", "tint"),
+                "error": ("wifi", "danger", "warn_bg"), "field_error": ("alert", "danger", "warn_bg")}
+
+
+def _result(spec, t, logo, variant):
+    """Resultado de un paso: A icono centrado y texto centrado; B icono dentro de una tarjeta con el texto;
+    C icono y texto a la izquierda."""
+    c, cta, vis = spec["copy"], spec["cta_bg"], spec.get("visual", {})
+    kind = vis.get("icon", "success")
+    if kind not in _RESULT_ICON:
+        raise SystemExit(f"RENDER_VISUAL_UNSUPPORTED:{kind}")
+    ic, fg, bg = _RESULT_ICON[kind]
+    left = variant == "C"
+    ring = (f'<div class="ring" style="background:{t[bg]};{"margin:0" if left else ""}">'
+            f'{svg(ic, t[fg], 70, 2)}</div>')
+    al = ' style="text-align:left"' if left else ""
+    texts = []
+    if "Titulo" in c:
+        texts.append(lit(c["Titulo"], cls="big", extra=al))
+    for k in ("Mensaje", "Mensaje2", "Mensaje3"):
+        if k in c:
+            texts.append(lit(c[k], cls="msg", extra=al))
+    blocks = _head(c, t, logo)
+    if kind == "field_error":
+        texts.insert(0, f'<div class="field" style="border:2px solid {t["danger"]}"></div>')
+    if variant == "B":
+        blocks.append('<div class="card" style="display:flex;flex-direction:column;gap:12px;align-items:center">'
+                      + ring + "".join(texts) + "</div>")
+    else:
+        blocks += [ring] + texts
+    summary = _rows(c, t, cta, True)
+    if summary:
+        blocks.append(summary)
+    if "FilaAccion" in c:
+        blocks.append(f'<div class="lrow">{svg("receipt", cta, 22)}{lit(c["FilaAccion"], cls="k", tag="span")}'
+                      f'{svg("arrow", t["muted"], 20)}</div>')
+    fixed = _fixed(c, t, cta)
+    if "Enlace" in c:
+        fixed.insert(1, lit(c["Enlace"], cls="link", extra=' style="position:absolute;left:0;right:0;bottom:138px"'))
+        fixed[0] = fixed[0].replace('class="cta anch nv"', 'class="cta anch nv" style="bottom:170px"')
+    return blocks, fixed, ""
+
+
+_STEP_ICON = {"done": ("check", "surface"), "error": ("x", "surface"), "warn": ("clock", "warn"),
+              "active": (None, None), "pending": (None, None)}
+
+
+def _timeline(spec, t, logo, variant):
+    """Seguimiento: A resumen arriba y línea de tiempo; B línea de tiempo primero; C monto como héroe.
+    visual.steps da el estado de cada paso (done/active/pending/error/warn); visual.sheet abre una hoja."""
+    c, cta, vis = spec["copy"], spec["cta_bg"], spec.get("visual", {})
+    states = vis.get("steps", [])
+    n_steps = len([k for k in c if re.fullmatch(r"Paso\d+T", k)])
+    if len(states) != n_steps:
+        raise SystemExit("RENDER_VISUAL_STEPS_MISMATCH")
+    steps = ""
+    for i, stt in enumerate(states, 1):
+        if stt not in _STEP_ICON:
+            raise SystemExit(f"RENDER_VISUAL_UNSUPPORTED:{stt}")
+        ic, col = _STEP_ICON[stt]
+        inner = svg(ic, t[col], 15, 3) if ic else ""
+        d = lit(c[f"Paso{i}D"], cls="b") if f"Paso{i}D" in c else ""
+        steps += (f'<div class="st {stt}"><div class="sd">{inner}</div><div class="sx">'
+                  f'{lit(c[f"Paso{i}T"], cls="a")}{d}</div></div>')
+    tl = f'<div class="tl">{steps}</div>'
+    blocks = _head(c, t, logo)
+    if "Titulo" in c:
+        blocks.append(lit(c["Titulo"], cls="title"))
+    if "Subtitulo" in c:
+        blocks.append(lit(c["Subtitulo"], cls="sub"))
+    summary = _rows(c, t, cta, True)
+    est = ""
+    if "NotaT" in c:
+        v = lit(c["NotaV"], tag="b") if "NotaV" in c else ""
+        est = f'<div class="est">{svg("clock", t["muted"], 18)}{lit(c["NotaT"], tag="span")}{v}</div>'
+    elif "Nota" in c:
+        est = f'<div class="est">{svg("clock", t["muted"], 18)}{lit(c["Nota"], tag="span")}</div>'
+    if variant == "B":
+        blocks += [tl] + ([summary] if summary else []) + ([est] if est else [])
+    elif variant == "C":  # tiempo estimado dentro de la tarjeta de la línea de tiempo
+        tl_c = tl[:-6] + (f'<div style="border-top:1px solid {t["line"]};padding:12px 0 12px">{est}</div>' if est else "") + "</div>"
+        blocks += ([summary] if summary else []) + [tl_c]
+    else:
+        blocks += ([summary] if summary else []) + [tl] + ([est] if est else [])
+    if "Nota2" in c:
+        blocks.append(lit(c["Nota2"], cls="sub", extra=' style="margin-top:0"'))
+    fixed = _fixed(c, t, cta) if not vis.get("sheet") else [b_nav(cta, t["nav_inactive"])]
+    if vis.get("sheet"):
+        items = "".join(f'<div class="li">{svg("check", cta, 18, 2.4)}{lit(c[k], tag="span")}</div>'
+                        for k in sorted((k for k in c if re.fullmatch(r"Hoja\d+", k)), key=lambda k: int(k[4:])))
+        sh = ('<div class="dim"></div><div class="sheet"><div class="grab"></div>'
+              f'<div style="display:flex;gap:10px;align-items:center">{svg("card", t["danger"], 26, 2)}'
+              f'{lit(c["HojaTitulo"], cls="h")}</div>'
+              + (lit(c["HojaTexto"], cls="p") if "HojaTexto" in c else "")
+              + (lit(c["HojaPregunta"], cls="q") if "HojaPregunta" in c else "") + items
+              + (f'<div class="okn">{svg("shield", cta, 22)}{lit(c["HojaAviso"], tag="span")}</div>' if "HojaAviso" in c else "")
+              + (lit(c["CTA"], cls="cta sh", extra=' id="cta"') if "CTA" in c else "") + "</div>")
+        fixed = [sh]
+    return blocks, fixed, ""
+
+
 RECIPES = {
     "SOLICITAR_ADELANTO_V1": {"fn": _solicitar, "variants": ["A", "B", "C"],
                               "type": "Formulario / selección de monto"},
     "HOME_COMPACTO_V1": {"fn": _home, "variants": ["A", "B", "C"], "type": "Home (uso habitual)"},
     "LF_TU_OFERTA_V1": {"fn": _lf_oferta, "variants": ["A", "B", "C"], "type": "Oferta (LF)"},
+    "FLOW_VERIFY_OTP_V1": {"fn": _otp, "variants": ["A", "B", "C"],
+                           "type": "Verificación con código (confirmación, código incorrecto)"},
+    "FLOW_RESULT_V1": {"fn": _result, "variants": ["A", "B", "C"], "max_gap": 96,
+                       "type": "Resultado (recibida, éxito, error, monto no disponible)"},
+    "FLOW_TIMELINE_V1": {"fn": _timeline, "variants": ["A", "B", "C"],
+                         "type": "Seguimiento (en proceso, reprogramado, aún en proceso, tarjeta bloqueada)"},
 }
 
 FIT_JS = """
@@ -367,10 +606,18 @@ FIT_JS = """
   const top = kids[0].getBoundingClientRect().top / zr;
   const sum = kids.reduce((a, k) => a + k.getBoundingClientRect().height / zr, 0);
   const n = Math.max(1, kids.length - 1);
-  let gap = Math.min(40, Math.max(10, (limit - top - sum) / n));
+  const maxGap = parseFloat(content.dataset.maxgap || '40');
+  let gap = Math.min(maxGap, Math.max(10, (limit - top - sum) / n));
   content.style.setProperty('--gap', gap + 'px');
   const used = content.getBoundingClientRect().bottom / zr;
   const left = limit - used;
+  // Los pasos de una línea de tiempo absorben el sobrante (pantallas sin botón).
+  const grow = [...content.querySelectorAll('.st')];
+  if (grow.length && left > 8) {
+    const add = Math.min(56, left / grow.length);
+    grow.forEach(g => g.style.paddingBottom = (parseFloat(getComputedStyle(g).paddingBottom) + add) + 'px');
+    return {gap, left};
+  }
   const hero = content.querySelector('.hero-card') || content.querySelector('.card');
   if (hero && left > 8) {
     const cs = getComputedStyle(hero);
@@ -395,7 +642,9 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
     base_h = spec["height"] / zoom
     blocks, fixed, under = r["fn"](spec, t, logo_b64, variant)
     css = base_css(t, spec, base_w, base_h, zoom)
-    body = f'<div class="z">{under}<div class="content">{"".join(blocks)}</div>{"".join(fixed)}</div>'
+    mg = r.get("max_gap", 40)
+    body = (f'<div class="z">{under}<div class="content" data-maxgap="{mg}">{"".join(blocks)}</div>'
+            f'{"".join(fixed)}</div>')
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
     literals = list(spec["copy"].values())
     return doc, literals
