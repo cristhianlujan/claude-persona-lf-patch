@@ -149,7 +149,9 @@ jobs:
           if jq -e '.outcome=="OK"' /tmp/rec_resp.json >/dev/null 2>&1; then
             msg="Pedido $ORDER_ID: imagen registrada en ${secs}s. render_id=$(jq -r .result.render_id /tmp/rec_resp.json) · sha256=$(jq -r .computed.png_sha256 /tmp/rec_resp.json) · $(jq -r '.computed|"\(.width)x\(.height), \(.png_bytes) bytes"' /tmp/rec_resp.json). Ver: $(jq -r .signed_url /tmp/rec_resp.json) · run ${GITHUB_RUN_ID}"
           else
-            msg="Pedido ${ORDER_ID:-?}: BLOQUEADO en ${secs}s. $(cat /tmp/rec_resp.json /tmp/spec_resp.json 2>/dev/null | jq -rc '{outcome,code}' 2>/dev/null | tr '\n' ' ') · ver run ${GITHUB_RUN_ID}"
+            # Con -e/pipefail un archivo ausente (p. ej. rec_resp.json si falló el SPEC) no debe impedir el aviso.
+            info="$( { for f in /tmp/rec_resp.json /tmp/spec_resp.json; do [ -s "$f" ] && jq -rc '{outcome,code}' "$f"; done; } 2>/dev/null | tr '\n' ' ' || true)"
+            msg="Pedido ${ORDER_ID:-?}: BLOQUEADO en ${secs}s. ${info:-sin respuesta del gateway} · ver run ${GITHUB_RUN_ID}"
           fi
           echo "$msg"
           gh api "repos/${GITHUB_REPOSITORY}/issues/4886/comments" -f body="$msg" --jq .html_url
