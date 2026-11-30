@@ -609,8 +609,16 @@ FIT_JS = """
   const maxGap = parseFloat(content.dataset.maxgap || '40');
   let gap = Math.min(maxGap, Math.max(10, (limit - top - sum) / n));
   content.style.setProperty('--gap', gap + 'px');
-  const used = content.getBoundingClientRect().bottom / zr;
-  const left = limit - used;
+  let used = content.getBoundingClientRect().bottom / zr;
+  let left = limit - used;
+  // Si aun con huecos mínimos no entra (pantallas bajas, p. ej. 1086x1448), se reduce el contenido
+  // de forma proporcional (hasta 82%) para que nada quede tapado por el botón o la barra inferior.
+  if (left < 0) {
+    const k = Math.max(0.82, (limit - top) / (used - top));
+    content.style.zoom = k;
+    used = top + (used - top) * k;
+    left = limit - (content.getBoundingClientRect().bottom / zr);
+  }
   // Los pasos de una línea de tiempo absorben el sobrante (pantallas sin botón).
   const grow = [...content.querySelectorAll('.st')];
   if (grow.length && left > 8) {
