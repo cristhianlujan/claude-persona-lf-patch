@@ -108,5 +108,19 @@ class GenericPatterns(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"RENDER_HOME_HERO_COPY_MISSING"):
             p.build(spec,"testlogo","MINIMAL")
 
+    def test_v3_sealed_visual_and_literal_count(self):
+        spec = self.generic_spec()
+        spec["schema_version"] = "SALY_RENDER_SPEC_V3"
+        spec["visual"] = {"components": spec.pop("components")}
+        html, literals = p.build(spec,"testlogo","BENTO")
+        self.assertEqual(literals, list(spec["copy"].values()))
+        self.assertIn('data-literal="Seleccionable"', html)
+        spec["components"] = {}
+        with self.assertRaisesRegex(ValueError,"RENDER_VISUAL_CONFIG_CONFLICT"):
+            p.build(spec,"testlogo","BENTO")
+        spec["visual"] = {}
+        with self.assertRaisesRegex(ValueError,"RENDER_VISUAL_CONFIG_UNSEALED"):
+            p.build(spec,"testlogo","BENTO")
+
 if __name__ == "__main__":
     unittest.main()
