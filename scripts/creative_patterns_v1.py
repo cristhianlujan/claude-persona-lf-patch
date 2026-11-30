@@ -121,6 +121,7 @@ ICONS = {
     "user": '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/>',
     "doc": '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
     "arrow": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    "calc": '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8 7h8M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15v3"/>',
 }
 
 
@@ -652,6 +653,81 @@ def b_sheet(title, t, cta, text=None, question=None, items=(), notice=None, cta_
             + (lit(cta_label, cls="cta sh", extra=' id="cta"') if cta_label is not None else "") + "</div>")
 
 
+# ------------------------------------------- tarjetas orientativas e informativas
+# Fichas aprobadas por el dueño en el chat "Incrementar patrones visuales" (30/11/2026).
+# Medidas ESTIMADAS por GPT a partir de las imágenes aprobadas (no homologadas); alturas automáticas
+# para que el contenido nunca se salga. Tallas: PENDIENTE de definición del dueño.
+GUIDE_STYLES = ("B", "C", "D", "E")
+INFO_STYLES = ("A", "D")
+
+
+def b_guide(title, text, t, *, style="B", icon="calc", action=None):
+    """Tarjeta orientativa: lleva a una explicación (p. ej. «¿Cómo se calcula mi disponible?»).
+    B ícono lateral sobre fondo suave + divisor + flecha · C editorial con ilustración y botón secundario ·
+    D acción circular · E ícono + divisor + enlace textual."""
+    if style not in GUIDE_STYLES:
+        raise ValueError("RENDER_GUIDE_STYLE_INVALID")
+    if style in ("C", "E") and action is None:
+        raise ValueError("RENDER_GUIDE_ACTION_REQUIRED")
+    r = 14
+    card = f"background:{t['surface']};border:1px solid {t['line']};border-radius:{r}px;"
+    head = lit(title, cls="gt", extra=f' style="font-size:{17 if style != "B" else 15}px;font-weight:800;color:{t["ink"]}"')
+    sub = lit(text, cls="gs", extra=f' style="font-size:{14 if style == "D" else 13}px;color:{t["muted"]};margin-top:3px;line-height:1.35"')
+    box = lambda n, i: (f'<div style="flex:none;width:{n}px;height:{n}px;border-radius:{n // 4}px;background:{t["tint"]};'
+                        f'display:flex;align-items:center;justify-content:center">{svg(icon, t["accent"], i, 1.9)}</div>')
+    div = lambda h: f'<div style="flex:none;width:1px;align-self:stretch;margin:{h}px 0;background:{t["line"]}"></div>'
+    if style == "B":
+        return (f'<div style="{card}padding:14px 16px;display:flex;align-items:center;gap:12px">{box(48, 30)}{div(4)}'
+                f'<div style="flex:1;min-width:0">{head}{sub}</div>{svg("arrow", t["ink"], 18)}</div>')
+    if style == "D":
+        circ = (f'<div style="flex:none;width:32px;height:32px;border-radius:50%;background:{t["accent"]};display:flex;'
+                f'align-items:center;justify-content:center">{svg("arrow", t["surface"], 18, 2.2)}</div>')
+        return (f'<div style="{card}padding:18px 20px;display:flex;align-items:center;gap:12px">'
+                f'<div style="flex:1;min-width:0">{head}{sub}</div>{circ}</div>')
+    if style == "E":
+        link = lit(action, tag="span", extra=f' style="color:{t["accent"]};font-weight:700;font-size:14px"')
+        return (f'<div style="{card}padding:16px;display:flex;align-items:center;gap:10px">{box(52, 34)}{div(2)}'
+                f'<div style="flex:1;min-width:0">{head}{sub}<div style="display:flex;align-items:center;gap:4px;margin-top:8px">'
+                f'{link}{svg("arrow", t["accent"], 16)}</div></div></div>')
+    # C editorial: fondo suave, ilustración lateral (composición de íconos) y botón secundario
+    ill = (f'<div style="flex:none;width:96px;height:96px;border-radius:50%;background:{t["surface"]};display:flex;'
+           f'align-items:center;justify-content:center;position:relative">{svg(icon, t["accent"], 46, 1.6)}'
+           f'<div style="position:absolute;right:-2px;bottom:6px;width:34px;height:34px;border-radius:50%;'
+           f'background:{t["reward_bg"]};display:flex;align-items:center;justify-content:center">'
+           f'{svg("coins", t["reward_icon"], 20)}</div></div>')
+    btn = lit(action, tag="span", extra=(f' style="display:inline-flex;align-items:center;gap:6px;margin-top:12px;'
+                                          f'padding:7px 14px;border-radius:999px;border:1.5px solid {t["accent"]};'
+                                          f'color:{t["accent"]};font-weight:700;font-size:14px"'))
+    head_c = lit(title, cls="gt", extra=f' style="font-size:20px;font-weight:800;color:{t["ink"]};line-height:1.2"')
+    sub_c = lit(text, cls="gs", extra=f' style="font-size:15px;color:{t["muted"]};margin-top:6px;line-height:1.35"')
+    return (f'<div style="background:{t["tint"]};border-radius:18px;padding:20px;display:flex;align-items:center;gap:12px">'
+            f'<div style="flex:1;min-width:0">{head_c}{sub_c}{btn}</div>{ill}</div>')
+
+
+def b_info_split(items, t, *, style="A", icon="calendar"):
+    """Tarjeta informativa de dos datos (p. ej. disponible y próximo descuento).
+    A sin contenedor, dos columnas con divisor · D tarjeta con divisor y caja de ícono.
+    items = [{"label": literal, "value": literal}, {...}]; el primer valor es el dato principal."""
+    if style not in INFO_STYLES:
+        raise ValueError("RENDER_INFO_STYLE_INVALID")
+    if not isinstance(items, list) or len(items) != 2:
+        raise ValueError("RENDER_INFO_ITEMS_INVALID")
+    (a, b) = items
+    lab = lambda x: lit(x["label"], extra=f' style="font-size:14px;color:{t["muted"]}"')
+    v1 = lit(a["value"], extra=(f' style="font-size:{30 if style == "A" else 26}px;font-weight:800;color:{t["accent"]};'
+                                  f'letter-spacing:-.5px;margin-top:2px;white-space:nowrap"'))
+    v2 = lit(b["value"], extra=f' style="font-size:{19 if style == "A" else 18}px;font-weight:800;color:{t["ink"]};margin-top:4px"')
+    div = f'<div style="flex:none;width:1px;align-self:stretch;background:{t["line"]}"></div>'
+    if style == "A":
+        return (f'<div style="display:flex;align-items:center;gap:20px;padding:4px 0">'
+                f'<div style="flex:1">{lab(a)}{v1}</div>{div}<div style="flex:1">{lab(b)}{v2}</div></div>')
+    ibox = (f'<div style="flex:none;width:58px;height:58px;border-radius:14px;background:{t["tint"]};display:flex;'
+            f'align-items:center;justify-content:center">{svg(icon, t["accent"], 34, 1.8)}</div>')
+    return (f'<div style="background:{t["surface"]};border:1px solid {t["line"]};border-radius:15px;padding:15px;'
+            f'display:flex;align-items:center;gap:14px"><div style="flex:1.25;min-width:0">{lab(a)}{v1}</div>{div}'
+            f'<div style="flex:1;display:flex;align-items:center;gap:12px"><div style="flex:1">{lab(b)}{v2}</div>{ibox}</div></div>')
+
+
 COMPONENTS = {
     "access": b_access, "navigation": b_nav, "banner": b_banner,
     "selection": b_options, "hero": b_hero_amount, "field": b_field,
@@ -661,6 +737,7 @@ COMPONENTS = {
     "code_cells": b_code_cells, "status_ring": b_status_ring,
     "text": b_text, "error": b_error, "action_row": b_action_row, "inline_message": b_inline_message,
     "inline_action": b_inline_action, "inline_meta": b_inline_meta, "sheet": b_sheet,
+    "guide_card": b_guide, "info_split": b_info_split,
 }
 
 
@@ -1065,6 +1142,8 @@ def _compose(spec, t, logo, variant):
         "navigation": lambda items, **kw: b_nav(cta, t["nav_inactive"], items, theme=t, active_fg=fg, **kw),
         "cta": lambda text: b_cta_anchored(text),
         "sheet": lambda title, **kw: b_sheet(title, t, cta, **kw),
+        "guide_card": lambda title, text, **kw: b_guide(title, text, t, **kw),
+        "info_split": lambda items, **kw: b_info_split(items, t, **kw),
     }
     blocks = [b_status(t["ink"]), b_header(logo, t["ink"], config.get("back", False))]
     fixed = []
