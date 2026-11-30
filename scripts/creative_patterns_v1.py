@@ -256,7 +256,11 @@ def b_hero_amount(literal: str, label: str, amount: str, sub: str = "", chip_lit
             f'{lit(amount, cls="hero-a")}{sub_html}{chip_html}</div>')
 
 
-def b_options(items: list[tuple[str, str, tuple[str, str]]], selected: str, check_color: str, check_fg: str) -> str:
+def b_options(items: list[tuple[str, str, tuple[str, str]]], selected: str, check_color: str, check_fg: str, *, columns: int | None = None) -> str:
+    if columns is not None and (not 1 <= columns <= 4 or not items):
+        raise ValueError("RENDER_SELECTION_INVALID")
+    if columns is not None and selected not in {item[0] for item in items}:
+        raise ValueError("RENDER_SELECTION_UNKNOWN")
     out = ""
     for key, literal, (value, label) in items:
         if key == selected:
@@ -265,7 +269,10 @@ def b_options(items: list[tuple[str, str, tuple[str, str]]], selected: str, chec
         else:
             out += (f'<div class="opt" data-literal="{esc(literal)}"><div class="oa">{esc(value)}</div>'
                     f'<div class="ol">{esc(label)}</div></div>')
-    return f'<div class="opts">{out}</div>'
+    if columns is None:
+        return f'<div class="opts">{out}</div>'
+    return (f'<div class="opts" style="display:grid;grid-template-columns:repeat({columns},minmax(0,1fr));'
+            f'row-gap:18px;overflow:visible">{out}</div>')
 
 
 def b_field(literal: str, label: str, value: str) -> str:
@@ -311,12 +318,20 @@ def b_cta_anchored(literal: str) -> str:
 
 
 def b_nav(color_active: str, ink: str, items=None, active=0) -> str:
-    """Generic navigation; legacy callers retain their original rendering."""
-    icons = ["home", "clock", "grid", "user"] if items is None else items
-    if not icons or not 0 <= active < len(icons):
+    """Generic navigation; string icon lists retain legacy output."""
+    entries = ["home", "clock", "grid", "user"] if items is None else items
+    if not entries or not isinstance(active, int) or not 0 <= active < len(entries):
         raise ValueError("RENDER_NAV_INVALID")
-    return '<div class="nav">' + "".join(
-        f"<div>{svg(i, color_active if n == active else ink)}</div>" for n, i in enumerate(icons)) + "</div>"
+    parts = []
+    for n, item in enumerate(entries):
+        if isinstance(item, str):
+            parts.append(f"<div>{svg(item, color_active if n == active else ink)}</div>")
+            continue
+        color = color_active if n == active else ink
+        label = lit(item["label"], tag="span") if item.get("label") else ""
+        parts.append(f'<div style="display:flex;flex-direction:column;align-items:center;gap:2px;color:{color};font-size:11px"'
+                     f'{" aria-current=page" if n == active else ""}>{svg(item["icon"], color, 22)}{label}</div>')
+    return '<div class="nav">' + "".join(parts) + "</div>"
 
 
 # Six recovered conceptual reference names (Set 02 G-L). They are not
@@ -754,6 +769,9 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
         literals.append(item["label"])
         if ac.get("enriched") and item.get("detail"):
             literals.append(item["detail"])
+    for item in components.get("navigation", {}).get("items") or []:
+        if isinstance(item, dict) and item.get("label"):
+            literals.append(item["label"])
     banner = components.get("banner") or {}
     literals.extend(banner[k] for k in ("title", "detail", "action") if banner.get(k))
     return doc, literals
