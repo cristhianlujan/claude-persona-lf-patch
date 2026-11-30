@@ -183,6 +183,43 @@ def _candidates(spec: dict, logo_b64: str):
         raise SystemExit(f"RENDER_LAYOUT_NOT_AVAILABLE:{spec.get('layout')}")
 
 
+# Marco de iPhone (patrón de las pantallas aprobadas SALY). Se aplica DESPUÉS de todos los controles, sobre la
+# pantalla ya validada, y no cambia el tamaño del archivo pedido. Colores: solo tokens del negocio.
+FRAME_BUSINESSES = ("SALY",)
+
+
+def frame_iphone(screen, size, bg_hex, bezel_hex):
+    from PIL import Image, ImageDraw, ImageFilter
+    W, H = size
+    k = 2  # dibujo a doble resolución y reducción final para bordes suaves
+    rgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+    canvas = Image.new("RGB", (W * k, H * k), rgb(bg_hex))
+    sw, sh = screen.size
+    margin_y, bez = 0.035 * H * k, 0.024 * W * k
+    scale = min((W * k * 0.84 - 2 * bez) / sw, (H * k - 2 * margin_y - 2 * bez) / sh)
+    iw, ih = int(sw * scale), int(sh * scale)
+    pw, ph = iw + 2 * int(bez), ih + 2 * int(bez)
+    x0, y0 = (W * k - pw) // 2, (H * k - ph) // 2
+    rp = int(pw * 0.14)
+    shadow = Image.new("L", canvas.size, 0)
+    ImageDraw.Draw(shadow).rounded_rectangle((x0 + 10 * k, y0 + 24 * k, x0 + pw - 10 * k, y0 + ph + 8 * k), rp, fill=90)
+    shadow = shadow.filter(ImageFilter.GaussianBlur(22 * k))
+    canvas.paste(Image.new("RGB", canvas.size, (8, 22, 49)), (0, 0), shadow)
+    d = ImageDraw.Draw(canvas)
+    d.rounded_rectangle((x0, y0, x0 + pw, y0 + ph), rp, fill=rgb(bezel_hex))
+    d.rounded_rectangle((x0 + 2 * k, y0 + 2 * k, x0 + pw - 2 * k, y0 + ph - 2 * k), rp - 2 * k,
+                        outline=(140, 147, 156), width=max(1, k))
+    scr = screen.convert("RGB").resize((iw, ih), Image.LANCZOS)
+    mask = Image.new("L", (iw, ih), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, iw, ih), int(rp - bez), fill=255)
+    sx, sy = x0 + int(bez), y0 + int(bez)
+    canvas.paste(scr, (sx, sy), mask)
+    isw, ish = int(iw * 0.30), int(iw * 0.085)
+    d.rounded_rectangle((sx + (iw - isw) // 2, sy + int(iw * 0.03), sx + (iw + isw) // 2, sy + int(iw * 0.03) + ish),
+                        ish // 2, fill=(0, 0, 0))
+    return canvas.resize((W, H), Image.LANCZOS)
+
+
 def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
     import io
     from PIL import Image
@@ -272,6 +309,27 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
         raise SystemExit("RENDER_DESIGN_QA_FAILED:" + json.dumps(
             {"candidates": summary, "best": max(results, key=lambda x: x["qa"]["score"])["qa"]}, ensure_ascii=False))
     best = max(valid, key=lambda x: (x["qa"]["score"], -x["gap"], -ord(x["variant"][0])))
+    screen_sha = hashlib.sha256(best["png"]).hexdigest()
+    framed = None
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import creative_patterns_v1 as patterns
+    if patterns.business_of(spec) in FRAME_BUSINESSES:
+        t = patterns.theme_of(spec)
+        with sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(channel=spec.get("chromium_channel") or None)
+            except Exception:
+                browser = p.chromium.launch()
+            page = browser.new_page(viewport={"width": spec["width"], "height": spec["height"]}, device_scale_factor=2)
+            page.set_content(best["doc"], wait_until="load")
+            page.evaluate("document.fonts.ready")
+            page.evaluate(patterns.FIT_JS)
+            hi = Image.open(io.BytesIO(page.screenshot(full_page=False, type="png")))
+            browser.close()
+        buf = io.BytesIO()
+        frame_iphone(hi, (spec["width"], spec["height"]), t["bg"], t["ink"]).save(buf, format="PNG", optimize=True)
+        framed = buf.getvalue()
+        best = dict(best, png=framed)
 
     out_png.write_bytes(best["png"])
     receipt = {
@@ -290,6 +348,8 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
         "literals_missing": 0,
         "html_sha256": hashlib.sha256(best["doc"].encode()).hexdigest(),
         "design_qa": best["qa"],
+        "frame": "IPHONE_V1" if framed else None,
+        "screen_sha256": screen_sha,
     }
     if "--all-variants" in sys.argv:
         for x in results:

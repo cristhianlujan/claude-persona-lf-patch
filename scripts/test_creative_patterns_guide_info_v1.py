@@ -70,6 +70,18 @@ class GuideInfoTest(unittest.TestCase):
         self.assertIn('class="ring"', res[0])
         self.assertEqual(p.SKIN_BUSINESSES, ("SALY",))
 
+    def test_frame_iphone(self):
+        import sys, pathlib
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        import saly_creative_render_v1 as r
+        from PIL import Image
+        for size in ((390, 844), (1086, 1448)):
+            out = r.frame_iphone(Image.new("RGB", (size[0] * 2, size[1] * 2), (255, 0, 0)), size, "#F5F7F7", "#081631")
+            self.assertEqual(out.size, size)
+            self.assertEqual(out.getpixel((2, 2)), (245, 247, 247))
+            self.assertEqual(out.getpixel((size[0] // 2, size[1] // 2)), (255, 0, 0))
+        self.assertEqual(r.FRAME_BUSINESSES, ("SALY",))
+
     def test_tx_summary(self):
         rows = [{"label": "Monto solicitado", "value": "S/ 299.00"}, {"label": "Comisión", "value": "S/ 6.00"}]
         tot = {"label": "Total a descontar", "value": "S/ 305.00"}
