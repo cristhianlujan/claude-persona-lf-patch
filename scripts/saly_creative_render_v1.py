@@ -80,7 +80,7 @@ body{font-family:'Inter','DM Sans',sans-serif;background:#F6F8F7;color:#0B1240;
 
 
 @layout("SOLICITAR_ADELANTO_V1")
-def solicitar_adelanto(spec: dict, logo_b64: str) -> tuple[str, list[str]]:
+def solicitar_adelanto(spec: dict, logo_b64: str):
     c = spec["copy"]
     disp_label, disp_amount = split_sep(c["Disponible"], ": ")
     opts = []
@@ -156,7 +156,78 @@ def solicitar_adelanto(spec: dict, logo_b64: str) -> tuple[str, list[str]]:
 <div class="home"></div>
 """
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
-    return doc, list(c.values())
+    return doc, list(c.values()), (spec["width"] // 2, spec["height"] - 40)
+
+
+@layout("HOME_COMPACTO_V1")
+def home_compacto(spec: dict, logo_b64: str):
+    """Home compacto SALY. Diseño en 362 px CSS y zoom 3 -> 1086x1448.
+
+    Jerarquía sellada (RUN 22): logo y saludo; tarjeta única con disponible, CTA
+    'Solicitar adelanto' y próximo descuento; fila de accesos (slot variable, solo
+    iconos); ayuda por chat; navegación inferior (solo iconos: sin textos adicionales).
+    """
+    c = spec["copy"]
+    cta_label = "Solicitar adelanto"  # literal de la jerarquía sellada: "CTA Solicitar adelanto"
+    z = 3
+    w, h = spec["width"] / z, spec["height"] / z
+    cta_bg, cta_fg, brand = spec["cta_bg"], spec["cta_fg"], spec["brand"]
+    ico = lambda path: (f'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0B1240" '
+                        f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{path}</svg>')
+    icons = [
+        '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/>',
+        '<path d="M4 7h16M4 12h16M4 17h10"/>',
+        '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+        '<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/>',
+    ]
+    nav = [
+        '<path d="M4 11l8-7 8 7v9H4z"/>',
+        '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8"/>',
+        '<path d="M5 5h14v10H8l-3 3z"/>',
+        '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/>',
+    ]
+    css = f"""
+*{{box-sizing:border-box;margin:0;padding:0}}
+html,body{{width:{spec['width']}px;height:{spec['height']}px;overflow:hidden;background:#F6F8F7}}
+.z{{zoom:{z};width:{w}px;height:{h}px;position:relative;font-family:'Inter','DM Sans',sans-serif;
+ color:#0B1240;-webkit-font-smoothing:antialiased}}
+.top{{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 0}}
+.top img{{height:22px}}
+.hi{{font-size:20px;font-weight:800;letter-spacing:-.3px;margin:14px 18px 0}}
+.card{{margin:12px 18px 0;background:#fff;border-radius:20px;padding:16px 16px 14px;
+ box-shadow:0 6px 16px rgba(8,22,49,.08);position:relative;overflow:hidden}}
+.card:before{{content:'';position:absolute;right:-36px;top:-36px;width:110px;height:110px;border-radius:50%;
+ background:{cta_bg};opacity:.08}}
+.lab{{font-size:12px;color:#5A6378;font-weight:500}}
+.amt{{font-size:30px;font-weight:800;color:{cta_bg};letter-spacing:-.5px;margin-top:2px}}
+.cta{{margin-top:12px;height:42px;border-radius:12px;background:{cta_bg};color:{cta_fg};font-size:14px;
+ font-weight:700;display:flex;align-items:center;justify-content:center}}
+.next{{margin-top:10px;font-size:11.5px;color:#5A6378;font-weight:500;text-align:center}}
+.acc{{display:flex;justify-content:space-between;margin:14px 18px 0}}
+.acc div{{width:72px;height:56px;border-radius:14px;background:#fff;display:flex;align-items:center;
+ justify-content:center;box-shadow:0 3px 10px rgba(8,22,49,.05)}}
+.help{{margin:14px 18px 0;background:#EFFAF2;border-radius:14px;padding:12px 14px;font-size:12.5px;
+ font-weight:600;display:flex;align-items:center;gap:10px}}
+.nav{{position:absolute;left:0;right:0;bottom:0;height:54px;background:#fff;display:flex;
+ justify-content:space-around;align-items:center;border-top:1px solid #EEF1F5}}
+.nav div:first-child svg{{stroke:{cta_bg}}}
+"""
+    acc = "".join(f"<div>{ico(i)}</div>" for i in icons)
+    navh = "".join(f"<div>{ico(i)}</div>" for i in nav)
+    body = f"""<div class="z">
+<div class="top"><img id="logo" src="data:image/png;base64,{logo_b64}" alt="Saly"></div>
+<div class="hi" data-literal="{esc(c['Saludo'])}">{esc(c['Saludo'])}</div>
+<div class="card"><div class="lab" data-literal="{esc(c['Disponible'])}">{esc(c['Disponible'])}</div>
+ <div class="amt" data-literal="{esc(c['Monto'])}">{esc(c['Monto'])}</div>
+ <div class="cta" id="cta" data-literal="{esc(cta_label)}">{esc(cta_label)}</div>
+ <div class="next" data-literal="{esc(c['Descuento'])}">{esc(c['Descuento'])}</div></div>
+<div class="acc">{acc}</div>
+<div class="help" data-literal="{esc(c['Ayuda'])}">{ico('<path d="M5 5h14v10H8l-3 3z"/>')}<span>{esc(c['Ayuda'])}</span></div>
+<div class="nav">{navh}</div>
+</div>"""
+    doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
+    # punto de prueba del CTA: centro horizontal del botón dentro de la tarjeta
+    return doc, list(c.values()) + [cta_label], None
 
 
 def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
@@ -167,7 +238,7 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
     logo = Path(spec["logo_path"]).read_bytes()
     if hashlib.sha256(logo).hexdigest() != spec["logo_sha256"]:
         raise SystemExit("RENDER_LOGO_SHA_MISMATCH")
-    doc, literals = fn(spec, base64.b64encode(crop_alpha(logo)).decode())
+    doc, literals, _ = fn(spec, base64.b64encode(crop_alpha(logo)).decode())
 
     from playwright.sync_api import sync_playwright
 
@@ -179,6 +250,7 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
         page.evaluate("document.fonts.ready")
         found = page.eval_on_selector_all("[data-literal]", "els=>els.map(e=>e.dataset.literal)")
         cta_bg = page.eval_on_selector("#cta", "e=>getComputedStyle(e).backgroundColor")
+        box = page.locator("#cta").bounding_box()
         logo_ok = page.eval_on_selector("#logo", "e=>e.complete && e.naturalWidth>0")
         png = page.screenshot(full_page=False, type="png")
         browser.close()
@@ -198,7 +270,8 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
     img = Image.open(io.BytesIO(png))
     if img.size != (spec["width"], spec["height"]):
         raise SystemExit(f"RENDER_SIZE_MISMATCH:{img.size}")
-    px = img.convert("RGB").getpixel((spec["width"] // 2, spec["height"] - 34 - 6))
+    probe = (int(box["x"] + 8), int(box["y"] + box["height"] / 2))
+    px = img.convert("RGB").getpixel(probe)
     if px != (r, g, b):
         raise SystemExit(f"RENDER_CTA_PIXEL_MISMATCH:{px}")
 
