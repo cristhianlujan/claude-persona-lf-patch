@@ -755,6 +755,61 @@ def b_info_split(items, t, *, style="A", icon="calendar"):
             f'<div style="flex:1;display:flex;align-items:center;gap:12px"><div style="flex:1">{lab(b)}{v2}</div>{ibox}</div></div>')
 
 
+# ---------------------------------------------------- tarjetas transaccionales
+# Fichas aprobadas el 30/11/2026 (decisión delegada por el dueño): A desglose clásico,
+# B total protagonista, C descomposición modular, D resumen integrado sin contenedor.
+# El renderer no calcula importes: todos los valores son literales del pedido. El total usa ink
+# (un importe por descontar no es un estado positivo). El "+" de C solo aparece si sum_symbol=True,
+# que el pedido declara cuando la relación aritmética está respaldada por su contrato.
+# Ajuste medido sobre la ficha estimada: total 20 px en A/C/D (el título de 26 px sigue siendo el único héroe)
+# y 36 px en B (el total es el héroe); módulos de C a 18 px.
+TX_STYLES = ("A", "B", "C", "D")
+
+
+def b_tx_summary(rows, total, t, *, style="A", sum_symbol=False):
+    """rows = [{"label", "value"}, ...] conceptos; total = {"label", "value"}."""
+    if style not in TX_STYLES:
+        raise ValueError("RENDER_TX_STYLE_INVALID")
+    if (not isinstance(rows, list) or not rows or not isinstance(total, dict)
+            or any(not isinstance(r, dict) or not {"label", "value"} <= set(r) for r in rows + [total])):
+        raise ValueError("RENDER_TX_ROWS_INVALID")
+    if style == "C" and len(rows) != 2:
+        raise ValueError("RENDER_TX_MODULAR_NEEDS_TWO_ROWS")
+    if sum_symbol and style != "C":
+        raise ValueError("RENDER_TX_SUM_SYMBOL_ONLY_C")
+    nw = "white-space:nowrap"
+    k = lambda x, fs=14, c="muted", w=400: lit(x["label"], tag="span", extra=f' style="font-size:{fs}px;font-weight:{w};color:{t[c]}"')
+    v = lambda x, fs=16, w=700: lit(x["value"], tag="span", extra=f' style="font-size:{fs}px;font-weight:{w};color:{t["ink"]};{nw}"')
+    row = lambda r, h: (f'<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;'
+                        f'min-height:{h}px">{k(r)}{v(r)}</div>')
+    divider = f'<div style="height:1px;background:{t["line"]};margin:4px 0"></div>'
+    tot = (f'<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:4px">'
+           f'{k(total, 15, "ink", 600)}{v(total, 20, 800)}</div>')
+    box = f'background:{t["surface"]};border:1px solid {t["line"]}'
+    if style == "A":
+        return (f'<div style="{box};border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px">'
+                + "".join(row(r, 32) for r in rows) + divider + tot + '</div>')
+    if style == "D":
+        return (f'<div style="padding:8px;display:flex;flex-direction:column;gap:6px">'
+                + "".join(row(r, 28) for r in rows) + divider + tot + '</div>')
+    if style == "B":
+        top = (f'<div style="background:{t["tint"]};padding:16px;display:flex;flex-direction:column;gap:6px">'
+               + k(total, 14, "ink", 600) + lit(total["value"], extra=(f' style="font-size:36px;font-weight:800;'
+                                                                         f'color:{t["ink"]};letter-spacing:-.5px;{nw}"'))
+               + '</div>')
+        bot = (f'<div style="padding:16px;display:flex;flex-direction:column;gap:12px">'
+               + "".join(row(r, 24) for r in rows) + '</div>')
+        return f'<div style="{box};border-radius:20px;overflow:hidden">{top}{bot}</div>'
+    mod = lambda r: (f'<div style="flex:1;min-width:0;background:{t["bg"]};border-radius:12px;padding:12px;'
+                     f'display:flex;flex-direction:column;gap:6px">{k(r, 12)}{v(r, 18, 800)}</div>')
+    plus = (f'<div style="flex:none;width:16px;text-align:center;font-size:16px;font-weight:700;color:{t["muted"]}">+</div>'
+            if sum_symbol else '<div style="flex:none;width:0"></div>')
+    totm = (f'<div style="background:{t["tint"]};border-radius:12px;padding:12px;display:flex;justify-content:space-between;'
+            f'align-items:center;gap:12px">{k(total, 14, "ink", 600)}{v(total, 20, 800)}</div>')
+    return (f'<div style="{box};border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:12px">'
+            f'<div style="display:flex;align-items:center;gap:8px">{mod(rows[0])}{plus}{mod(rows[1])}</div>{totm}</div>')
+
+
 # ------------------------------------------------------- tarjetas accionables
 # Fichas aprobadas el 30/11/2026 (decisión delegada por el dueño): A enlace horizontal compacto,
 # B módulo editorial con acción textual, D acceso integrado sin contenedor. C descartada.
@@ -849,7 +904,7 @@ COMPONENTS = {
     "text": b_text, "error": b_error, "action_row": b_action_row, "inline_message": b_inline_message,
     "inline_action": b_inline_action, "inline_meta": b_inline_meta, "sheet": b_sheet,
     "guide_card": b_guide, "info_split": b_info_split, "action_card": b_action_card,
-    "promo_card": b_promo_card,
+    "promo_card": b_promo_card, "tx_summary": b_tx_summary,
 }
 
 
@@ -1258,6 +1313,7 @@ def _compose(spec, t, logo, variant):
         "info_split": lambda items, **kw: b_info_split(items, t, **kw),
         "action_card": lambda title, text, **kw: b_action_card(title, text, t, **kw),
         "promo_card": lambda title, text, action, **kw: b_promo_card(title, text, action, t, **kw),
+        "tx_summary": lambda rows, total, **kw: b_tx_summary(rows, total, t, **kw),
     }
     blocks = [b_status(t["ink"]), b_header(logo, t["ink"], config.get("back", False))]
     fixed = []
