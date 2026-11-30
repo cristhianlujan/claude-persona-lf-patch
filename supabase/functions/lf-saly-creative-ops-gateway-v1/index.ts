@@ -75,7 +75,7 @@ function validateRequest(value: unknown): Record<string, unknown> {
   if (forbidden.some((key) => Object.prototype.hasOwnProperty.call(request, key))) {
     throw new GatewayError("CREATIVE_OPS_REQUEST_NOT_ALLOWED", 400);
   }
-  if (!["BEGIN", "RECORD_DELIVERY", "READBACK"].includes(String(request.action ?? ""))) {
+  if (!["BEGIN", "RESERVE", "RECORD_DELIVERY", "READBACK"].includes(String(request.action ?? ""))) {
     throw new GatewayError("CREATIVE_OPS_ACTION_NOT_ALLOWED", 400);
   }
   return request;
