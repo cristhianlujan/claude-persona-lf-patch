@@ -196,5 +196,65 @@ class GenericPatterns(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"RENDER_ACCESS_SPAN_INVALID"):
             p.b_access([{"icon":"user","label":"A","span":3}],theme,2,True,"mixed")
 
+    def compose_spec(self, kind):
+        spec=self.generic_spec()
+        spec.pop("components")
+        spec.update(layout="APP_COMPOSE_GENERIC_V1",schema_version="SALY_RENDER_SPEC_V3")
+        ref=lambda k:{"copy_key":k}
+        if kind=="form":
+            spec['copy']={"Title":"Configuración","Label":"Nombre","Value":"Cuenta principal","A":"Básico","B":"Avanzado","Note":"Puedes modificarlo","CTA":"Confirmar"}
+            blocks=[("text",dict(text=ref("Title"))), ("field",dict(label=ref("Label"),value=ref("Value"))),
+                    ("selection",dict(items=[dict(key="a",label=ref("A")),dict(key="b",label=ref("B"))],selected="b")),
+                    ("note",dict(text=ref("Note"))), ("cta",dict(text=ref("CTA")))]
+        else:
+            spec['copy']={"Title":"Seguimiento","Value":"En proceso","A":"Validado","B":"En revisión","Note":"Consulta el detalle","CTA":"Entendido"}
+            blocks=[("text",dict(text=ref("Title"))), ("hero",dict(label=ref("Value"),value=ref("Title"))),
+                    ("timeline",dict(items=[["done",ref("A"),None],["active",ref("B"),None]])),
+                    ("note",dict(text=ref("Note"))), ("cta",dict(text=ref("CTA")))]
+        spec['visual']={"composition":{"blocks":[dict(component=n,params=v) for n,v in blocks],"back":True}}
+        return spec
+
+    def test_composition_two_types(self):
+        for kind in ("form","tracking"):
+            spec=self.compose_spec(kind)
+            a,literals=p.build(spec,"testlogo","COMPACT")
+            b,_=p.build(spec,"testlogo","AIRY")
+            self.assertNotEqual(a,b)
+            self.assertEqual(set(literals),set(spec['copy'].values()))
+            self.assertIn('data-literal="'+spec['copy']['Note']+'"',a)
+            entries=spec['visual']['composition']['blocks']
+            entries[0],entries[1]=entries[1],entries[0]
+            self.assertNotEqual(p.build(spec,"testlogo","COMPACT")[0],a)
+
+    def test_composition_guards(self):
+        import copy
+        spec=self.compose_spec("form")
+        bad=copy.deepcopy(spec)
+        bad['composition']=bad['visual'].pop('composition')
+        with self.assertRaisesRegex(ValueError,"RENDER_VISUAL_CONFIG_UNSEALED"):
+            p.build(bad,"logo","COMPACT")
+        bad=copy.deepcopy(spec)
+        bad['visual']['composition']['blocks'][0]['component']='html'
+        with self.assertRaisesRegex(ValueError,"RENDER_COMPOSITION_COMPONENT_UNKNOWN"):
+            p.build(bad,"logo","COMPACT")
+        bad=copy.deepcopy(spec)
+        bad['visual']['composition']['blocks'][0]['params']['text']='Texto no autorizado'
+        with self.assertRaisesRegex(ValueError,"RENDER_COMPOSITION_COPY_MISMATCH"):
+            p.build(bad,"logo","COMPACT")
+        bad=copy.deepcopy(spec)
+        bad['copy']['Extra']='No mostrado'
+        with self.assertRaisesRegex(ValueError,"RENDER_COMPOSITION_COPY_MISMATCH"):
+            p.build(bad,"logo","COMPACT")
+        bad=copy.deepcopy(spec)
+        bad['visual']['composition']['blocks'].append(bad['visual']['composition']['blocks'][-1])
+        with self.assertRaisesRegex(ValueError,"RENDER_COMPOSITION_FIXED_CONFLICT"):
+            p.build(bad,"logo","COMPACT")
+
+    def test_theme_rejects_unsafe_values(self):
+        spec=self.generic_spec()
+        spec['tokens'][p.THEME_ROLES['LF']['ink']]='red;display:none'
+        with self.assertRaisesRegex(SystemExit,"RENDER_TOKEN_INVALID"):
+            p.build(spec,"logo","MINIMAL")
+
 if __name__ == "__main__":
     unittest.main()
