@@ -50,7 +50,7 @@ def changed_core(base, head):
             diff = git("diff", "--unified=0", base, head, "--", path)
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
-                    or path == "supabase/migrations/20261126235000_lf_saly_onboarding_errores_funcionales_v1.sql"):
+                    or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
 
@@ -91,6 +91,19 @@ def replay_paths(relevant):
             if not path.is_file():
                 raise RuntimeError(f"NUCLEO_CI_REMOVED_MIGRATION {name}")
             paths[path.name] = path
+    # SALY onboarding v2/config bindings require the real, already merged v1.
+    # Its historical filename is outside CORE_NAME. Include it only for these
+    # exact dependent migrations; do not seed or bypass production preconditions.
+    saly_onb_dependents = {
+        "lf_saly_nucleo_onboarding_v2.sql",
+        "lf_saly_onboarding_config_inicial_v1.sql",
+    }
+    if any(re.fullmatch(r"\d{14}_.+", name) and name[15:] in saly_onb_dependents for name in paths):
+        predecessor = "20261126070000_lf_saly_nucleo_onboarding_v1.sql"
+        source = MIG / predecessor
+        if not source.is_file():
+            raise RuntimeError("SALY_ONB_PG17_PREDECESSOR_MISSING " + predecessor)
+        paths[predecessor] = source
     return [paths[name] for name in sorted(paths)]
 
 def main():
@@ -695,7 +708,7 @@ def main():
                     psql(name,snapshot).stdout!=before):
                     raise RuntimeError("SECURITY_NEW_ROLLBACK_FAILED")
                 print("SECURITY_NEW_OUTER_ROLLBACK_PASS exact baseline",flush=True)
-            if path.name == "20261126235000_lf_saly_onboarding_errores_funcionales_v1.sql":
+            if re.fullmatch(r"\d{14}_.+", path.name) and path.name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql":
                 psql(name, (HERE / "saly_onb_errores_catalogo_fixture_pg17.sql").read_text())
                 snapshot = "SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY codigo),'[]'::jsonb) FROM saly.errores_catalogo e;"
                 before = psql(name, snapshot).stdout
@@ -710,7 +723,7 @@ def main():
                     raise RuntimeError("SALY_ONB_ERRORS_ROLLBACK_FAILED")
                 print("SALY_ONB_ERRORS_ROLLBACK_PASS 71/71", flush=True)
             replay = psql(name, path.read_text())
-            if path.name == "20261126235000_lf_saly_onboarding_errores_funcionales_v1.sql":
+            if re.fullmatch(r"\d{14}_.+", path.name) and path.name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
                 if "SALY_ONB_ERRORS_DRAFT 71" not in replay.stderr:
                     raise RuntimeError("SALY_ONB_ERRORS_REPLAY_FAILED")

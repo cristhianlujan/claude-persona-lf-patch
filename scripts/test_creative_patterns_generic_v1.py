@@ -48,16 +48,40 @@ class GenericPatterns(unittest.TestCase):
         self.assertEqual(p.theme_of({"business":"SALY-001","tokens":tokens}),
                          p.theme_of({"business":"SALY","tokens":tokens}))
     def test_access_styles(self):
-        t = {**self.t, "tint":"#eeeeee", "line":"#cccccc"}
+        t = {**self.t, "tint":"#eeeeee", "line":"#cccccc", "ink":"#10243A", "muted":"#42556A", "surface":"#ffffff"}
         items = [{"icon":"home","label":"Uno","detail":"Detalle uno"},
                  {"icon":"user","label":"Dos","detail":"Detalle dos"}]
         outputs = [p.b_access(items,t,2,True,s) for s in p.ACCESS_STYLES]
-        self.assertEqual(len(set(outputs)),6)
+        self.assertEqual(len(p.ACCESS_STYLES),12)
+        self.assertEqual(len(set(outputs)),12)
         for output in outputs:
             for v in ("Uno","Dos","Detalle uno","Detalle dos"):
                 self.assertIn('data-literal="'+v+'"',output)
         with self.assertRaisesRegex(ValueError,"RENDER_ACCESS_STYLE_UNKNOWN"):
             p.b_access(items,t,2,True,"inventado")
+    def test_replacement_access_treatments(self):
+        t=p.theme_of(self.generic_spec())
+        items=[{"icon":"home","label":"Cuenta <1>","detail":"Detalle","value":"Dato","action":"Ver más"},
+               {"icon":"user","label":"Perfil"}]
+        expected={"icon_grid":"border-radius:50%", "outline_tile":"border:1px solid",
+                  "divided_list":"border-bottom:1px solid", "compact_pill":"border-radius:22px",
+                  "lead_tile":"grid-column:1/-1", "accent_rail":"border-left:3px solid"}
+        self.assertEqual(set(p.ACCESS_REPLACEMENT_STYLES),set(expected))
+        self.assertEqual(p.ACCESS_STYLES[6:],("pastel","horizontal","stacked","carousel","informative","mixed"))
+        for style, treatment in expected.items():
+            with self.subTest(style=style):
+                html=p.b_access(items,t,2,True,style)
+                self.assertIn('data-access-style="'+style+'"',html)
+                self.assertIn(treatment,html)
+                for literal in ("Cuenta &lt;1&gt;","Detalle","Dato","Ver más","Perfil"):
+                    self.assertIn('data-literal="'+literal+'"',html)
+                self.assertNotIn("scroll",html)
+                simple=p.b_access(items,t,2,False,style)
+                self.assertNotIn('data-literal="Detalle"',simple)
+                self.assertNotIn('data-literal="Dato"',simple)
+                self.assertNotIn('data-literal="Ver más"',simple)
+                with self.assertRaisesRegex(ValueError,"RENDER_ACCESS_PAGE_INVALID"):
+                    p.b_access(items,t,2,True,style,page_count=2)
     def test_nav_labels(self):
         output = p.b_nav("green","gray",[{"icon":"home","label":"Inicio"},{"icon":"user","label":"Perfil"}],1)
         self.assertIn('data-literal="Inicio"', output)
