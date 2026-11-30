@@ -374,6 +374,35 @@ def _hue_bucket(rgb):
     return int(h * 12) % 12
 
 
+def _lum(rgb):
+    def ch(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (ch(x) for x in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast_failures(img, boxes, minimum: float = 3.0):
+    """Legibilidad: el texto de cada literal contra el fondo real del píxel bajo su caja."""
+    bad = []
+    W, H = img.size
+    for b in boxes:
+        col = _rgb(b["c"])
+        if not col or b["w"] <= 0:
+            continue
+        x0, y0 = max(0, int(b["x"])), max(0, int(b["y"]))
+        x1, y1 = min(W, int(b["x"] + b["w"])), min(H, int(b["y"] + b["h"]))
+        if x1 - x0 < 2 or y1 - y0 < 2:
+            bad.append(b["t"])
+            continue
+        # fondo real = color más frecuente dentro de la caja del texto
+        bg = max(img.crop((x0, y0, x1, y1)).getcolors((x1 - x0) * (y1 - y0)))[1]
+        l1, l2 = sorted((_lum(col), _lum(bg)), reverse=True)
+        if (l1 + 0.05) / (l2 + 0.05) < minimum:
+            bad.append(b["t"])
+    return bad
+
+
 def evaluate_design(probe: dict, spec: dict) -> dict:
     """Seis claves de design_qa_v1, medidas sobre la página renderizada. Mínimo 5."""
     H = probe["h"]
@@ -412,11 +441,28 @@ def evaluate_design(probe: dict, spec: dict) -> dict:
     }
 
 
+def _candidates(spec: dict, logo_b64: str):
+    """Variantes de la biblioteca de patrones; si el layout no tiene receta, el layout fijo."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import creative_patterns_v1 as patterns
+    if spec["layout"] in patterns.RECIPES:
+        for v in patterns.RECIPES[spec["layout"]]["variants"]:
+            doc, literals = patterns.build(spec, logo_b64, v)
+            yield v, doc, literals, patterns.FIT_JS
+    else:
+        fn = LAYOUTS.get(spec.get("layout"))
+        if fn is None:
+            raise SystemExit(f"RENDER_LAYOUT_NOT_AVAILABLE:{spec.get('layout')}")
+        doc, literals, _ = fn(spec, logo_b64)
+        yield "FIXED", doc, literals, None
+
+
 def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
+    import io
+    from PIL import Image
+    from playwright.sync_api import sync_playwright
+
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
-    fn = LAYOUTS.get(spec.get("layout"))
-    if fn is None:
-        raise SystemExit(f"RENDER_LAYOUT_NOT_AVAILABLE:{spec.get('layout')}")
     if spec.get("logo_path"):
         logo = Path(spec["logo_path"]).read_bytes()
     else:
@@ -424,10 +470,10 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
                      if hashlib.sha256(f.read_bytes()).hexdigest() == spec["logo_sha256"]), b"")
     if hashlib.sha256(logo).hexdigest() != spec["logo_sha256"]:
         raise SystemExit("RENDER_LOGO_SHA_MISMATCH")
-    doc, literals, _ = fn(spec, base64.b64encode(crop_alpha(logo)).decode())
+    logo_b64 = base64.b64encode(crop_alpha(logo)).decode()
+    r, g, b = (int(spec["cta_bg"][i:i + 2], 16) for i in (1, 3, 5))
 
-    from playwright.sync_api import sync_playwright
-
+    results = []
     with sync_playwright() as p:
         try:
             browser = p.chromium.launch(channel=spec.get("chromium_channel") or None)
@@ -435,55 +481,75 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
             browser = p.chromium.launch()  # Chromium propio de Playwright si no hay Chrome del sistema
         page = browser.new_page(viewport={"width": spec["width"], "height": spec["height"]},
                                 device_scale_factor=1)
-        page.set_content(doc, wait_until="load")
-        page.evaluate("document.fonts.ready")
-        found = page.eval_on_selector_all("[data-literal]", "els=>els.map(e=>e.dataset.literal)")
-        cta_bg = page.eval_on_selector("#cta", "e=>getComputedStyle(e).backgroundColor")
-        box = page.locator("#cta").bounding_box()
-        design_probe = page.evaluate(DESIGN_PROBE_JS)
-        logo_ok = page.eval_on_selector("#logo", "e=>e.complete && e.naturalWidth>0")
-        png = page.screenshot(full_page=False, type="png")
+        for variant, doc, literals, fit_js in _candidates(spec, logo_b64):
+            page.set_content(doc, wait_until="load")
+            page.evaluate("document.fonts.ready")
+            if fit_js:
+                page.evaluate(fit_js)
+            found = page.eval_on_selector_all("[data-literal]", "els=>els.map(e=>e.dataset.literal)")
+            text_boxes = page.eval_on_selector_all("[data-literal]", """els=>els.map(e=>{
+              const r=e.getBoundingClientRect(); return {t:e.dataset.literal,x:r.left,y:r.top,w:r.width,h:r.height,
+              c:getComputedStyle(e).color};})""")
+            cta_css = page.eval_on_selector("#cta", "e=>getComputedStyle(e).backgroundColor")
+            box = page.locator("#cta").bounding_box()
+            logo_ok = page.eval_on_selector("#logo", "e=>e.complete && e.naturalWidth>0")
+            probe = page.evaluate(DESIGN_PROBE_JS)
+            png = page.screenshot(full_page=False, type="png")
+            img = Image.open(io.BytesIO(png))
+            px = img.convert("RGB").getpixel((int(box["x"] + 8), int(box["y"] + box["height"] / 2)))
+            errors = []
+            missing = [t for t in literals if t not in found]
+            if missing:
+                errors.append(f"RENDER_LITERAL_MISSING:{missing!r}")
+            if cta_css != f"rgb({r}, {g}, {b})":
+                errors.append(f"RENDER_CTA_COLOR_MISMATCH:{cta_css}")
+            if px != (r, g, b):
+                errors.append(f"RENDER_CTA_PIXEL_MISMATCH:{px}")
+            if not logo_ok:
+                errors.append("RENDER_LOGO_NOT_LOADED")
+            if img.size != (spec["width"], spec["height"]):
+                errors.append(f"RENDER_SIZE_MISMATCH:{img.size}")
+            low = contrast_failures(img.convert("RGB"), text_boxes)
+            if low:
+                errors.append(f"RENDER_TEXT_CONTRAST_FAIL:{low!r}")
+            qa = evaluate_design(probe, spec)
+            gap = float(re.search(r"máximo (\d+)px", qa["keys"]["balanced_space"]["evidence"]).group(1))
+            results.append({"variant": variant, "png": png, "doc": doc, "errors": errors, "qa": qa,
+                            "gap": gap, "px": px, "literals": len(literals), "size": img.size})
         browser.close()
 
-    missing = [t for t in literals if t not in found]
-    if missing:
-        raise SystemExit(f"RENDER_LITERAL_MISSING:{missing!r}")
-    r, g, b = (int(spec["cta_bg"][i:i + 2], 16) for i in (1, 3, 5))
-    if cta_bg != f"rgb({r}, {g}, {b})":
-        raise SystemExit(f"RENDER_CTA_COLOR_MISMATCH:{cta_bg}")
-    if not logo_ok:
-        raise SystemExit("RENDER_LOGO_NOT_LOADED")
+    valid = [x for x in results if not x["errors"] and x["qa"]["score"] >= 5]
+    summary = [{"variant": x["variant"], "design_qa_score": x["qa"]["score"], "max_gap_px": x["gap"],
+                "errors": x["errors"]} for x in results]
+    if not valid:
+        hard = [e for x in results for e in x["errors"]]
+        if hard and all(x["errors"] for x in results):
+            raise SystemExit(hard[0])
+        raise SystemExit("RENDER_DESIGN_QA_FAILED:" + json.dumps(
+            {"candidates": summary, "best": max(results, key=lambda x: x["qa"]["score"])["qa"]}, ensure_ascii=False))
+    best = max(valid, key=lambda x: (x["qa"]["score"], -x["gap"], -ord(x["variant"][0])))
 
-    from PIL import Image
-    import io
-
-    img = Image.open(io.BytesIO(png))
-    if img.size != (spec["width"], spec["height"]):
-        raise SystemExit(f"RENDER_SIZE_MISMATCH:{img.size}")
-    probe = (int(box["x"] + 8), int(box["y"] + box["height"] / 2))
-    px = img.convert("RGB").getpixel(probe)
-    if px != (r, g, b):
-        raise SystemExit(f"RENDER_CTA_PIXEL_MISMATCH:{px}")
-
-    design_qa = evaluate_design(design_probe, spec)
-    if design_qa["score"] < 5:
-        raise SystemExit("RENDER_DESIGN_QA_FAILED:" + json.dumps(design_qa, ensure_ascii=False))
-
-    out_png.write_bytes(png)
+    out_png.write_bytes(best["png"])
     receipt = {
         "schema_version": "SALY_DETERMINISTIC_RENDER_RECEIPT_V1",
         "layout": spec["layout"],
-        "sha256": hashlib.sha256(png).hexdigest(),
-        "bytes": len(png),
-        "width": img.size[0],
-        "height": img.size[1],
+        "variant": best["variant"],
+        "selection": "MAX_DESIGN_QA_THEN_MIN_GAP",
+        "candidates": summary,
+        "sha256": hashlib.sha256(best["png"]).hexdigest(),
+        "bytes": len(best["png"]),
+        "width": best["size"][0],
+        "height": best["size"][1],
         "logo_sha256": spec["logo_sha256"],
-        "cta_pixel_rgb": list(px),
-        "literals_checked": len(literals),
+        "cta_pixel_rgb": list(best["px"]),
+        "literals_checked": best["literals"],
         "literals_missing": 0,
-        "html_sha256": hashlib.sha256(doc.encode()).hexdigest(),
-        "design_qa": design_qa,
+        "html_sha256": hashlib.sha256(best["doc"].encode()).hexdigest(),
+        "design_qa": best["qa"],
     }
+    if "--all-variants" in sys.argv:
+        for x in results:
+            out_png.with_name(f"{out_png.stem}_{x['variant']}.png").write_bytes(x["png"])
     out_receipt.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return receipt
 
@@ -493,6 +559,7 @@ def main(argv=None) -> int:
     ap.add_argument("spec")
     ap.add_argument("out_png")
     ap.add_argument("out_receipt")
+    ap.add_argument("--all-variants", action="store_true", help="guardar también las variantes no elegidas")
     a = ap.parse_args(argv)
     print(json.dumps(render(Path(a.spec), Path(a.out_png), Path(a.out_receipt)), ensure_ascii=False))
     return 0

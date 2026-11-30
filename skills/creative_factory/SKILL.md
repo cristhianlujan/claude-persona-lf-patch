@@ -3,7 +3,7 @@ name: creative-factory
 description: Genera la imagen (PNG) de un pedido gráfico SALY o LF autorizado, por el canal directo de render, en menos de 2 minutos y sin PR. Usar cuando se pida generar, regenerar o revisar la imagen de un pedido de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.2 (30/11/2026)
+# Fábrica Digital SALY/LF — skill v1.3 (30/11/2026)
 
 Esta es la única instrucción vigente. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican.
 
@@ -83,6 +83,14 @@ El pedido aporta solo el contenido: textos literales, tipo de pantalla y context
 - `max_3_accents`: 3 familias de color como máximo.
 
 Si no llega a 5, el render falla con `RENDER_DESIGN_QA_FAILED` y no se registra nada. Pasar el control es el mínimo, no la aprobación: el QA visual del paso 4 compara además contra la lámina BUENO del mismo tipo.
+
+## Biblioteca de patrones, variantes y selección
+
+- **Biblioteca** (`scripts/creative_patterns_v1.py`): bloques reutilizables (héroe de monto, opciones con badge, campo, nota con icono, resumen con filas, fila con icono, accesos, ruta con nodos, documento, CTA anclado o en tarjeta, barra inferior, banda de cabecera). Cada bloque toma los colores de `THEMES[negocio]`.
+- **Variantes**: cada tipo de pantalla tiene 2 o 3 recetas (A/B/C) armadas con esos bloques desde el copy literal.
+- **Selección dinámica**: el renderer genera todas las variantes y descarta las que fallan un control duro (literales, logo, color del CTA, tamaño o contraste de texto menor a 3:1). Del resto elige la de mayor `design_qa` y, a igual puntaje, la de menor hueco. El recibo guarda la variante elegida y el resultado de todas (`candidates`).
+- **Ajuste de espacio**: el espacio sobrante se reparte entre bloques (10–40 px) para no dejar huecos.
+- Para un tipo de pantalla nuevo: agregar su receta con al menos 2 variantes. Se reutilizan bloques; solo se crea un bloque nuevo si ninguno sirve.
 
 ## Identidad por negocio (no mezclar)
 
