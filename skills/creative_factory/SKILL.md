@@ -95,7 +95,13 @@ En `SALY_RENDER_SPEC_V3`, la receta `APP_HOME_GENERIC_V1` consume `visual.compon
 - **Variantes**: las recetas históricas conservan A/B/C. El layout optativo `APP_HOME_GENERIC_V1` incorpora MINIMAL, BENTO, HERO, CAMPAIGN, HABITUAL y MULTICOLOR como direcciones conceptuales. `candidate_variants(spec)` admite CAMPAIGN solo con banner sellado, HABITUAL solo sin banner, y MULTICOLOR solo con accesos y sin estilo explícito incompatible. Se combinan bloques desde copy literal, sin depender de imágenes en runtime.
 - **Selección dinámica**: el renderer genera las variantes compatibles con el contrato sellado y descarta las que fallan un control duro (literales, logo, color del CTA, tamaño o contraste de texto menor a 3:1). Del resto elige la de mayor `design_qa` y, a igual puntaje, la de menor hueco. El recibo guarda la variante elegida y el resultado de todas (`candidates`).
 - **Ajuste de espacio**: el espacio sobrante se reparte entre bloques (10–40 px) para no dejar huecos.
-- Para un tipo de pantalla nuevo: agregar su receta con al menos 2 variantes. Se reutilizan bloques; solo se crea un bloque nuevo si ninguno sirve.
+- Para un tipo de pantalla nuevo: intentar primero APP_COMPOSE_GENERIC_V1 con bloques reutilizables. Solo agregar una receta si la composición no cubre la necesidad; solo crear un bloque nuevo si ninguno sirve.
+
+### Composición transversal opt-in
+
+`APP_COMPOSE_GENERIC_V1` ensambla pantallas desde `visual.composition.blocks`: lista ordenada de objetos `{"component":"text","params":{"text":{"copy_key":"Title"}}}`. Cada componente usa la biblioteca única; no introducir HTML/CSS arbitrario ni recetas nuevas por negocio si basta una composición. Se pueden reutilizar campos, resumen, tarjetas de selección, notas, accesos, banners, navegación, OTP, timeline, acciones, documentos, estados, hoja y CTA. Los bloques fijos son únicos; el CTA corresponde al literal CTA. Se comprueba igualdad de literales renderizados y copy sellado; parámetros o componentes desconocidos fallan cerrado. Las variantes COMPACT y AIRY ajustan espacio sin cambiar copy ni orden de bloques. La identidad exige tokens activos de color y un mapa de roles completo; las identidades no conocidas no heredan colores de SALY.
+
+**Gate de integración:** el CHECK vigente `creative_render_copy_visual_shape_v1` todavía no admite components/composition/theme_roles/theme_shape. El candidato aislado `sandbox/lf_contract_gate_test/creative_visual_shape_v2_candidate.sql` valida el contrato propuesto y termina con ROLLBACK. No es una migración aplicada; no ejecutar contra producción. Promover exclusivamente mediante migración independiente clasificada y Train (B2/B3), después de prueba aislada y autorización del contrato. No alterar pedidos anteriores ni declarar los layouts genéricos disponibles en producción.
 
 ### Catálogo de referencias (refactorización en curso)
 
@@ -131,7 +137,7 @@ Un pedido está bien armado cuando todo texto que se va a dibujar está escrito 
 - un pedido así se corrige con un pedido nuevo que traiga esos textos, sin tocar el registro original;
 - ejemplo: el pedido 22 dibujaba `S/ 575.00`, pero el dueño pidió `S/ [DISPONIBLE]`, y su botón no estaba escrito en el pedido.
 
-Si un pedido es de un negocio sin layout propio, detenerse con `RENDER_LAYOUT_NOT_AVAILABLE` y crear su layout. No reutilizar el de otro negocio.
+Si un pedido requiere un layout no disponible, detenerse con `RENDER_LAYOUT_NOT_AVAILABLE`. Preferir composición genérica con identidad propia cuando el contrato esté habilitado; no reutilizar una receta histórica específica de otro negocio.
 
 ## Ejemplos aprobados
 
@@ -161,7 +167,7 @@ Cada ejemplo muestra qué se fija desde el spec y qué decide el layout.
      - el traslado BBVA → Finanty como ruta con nodos;
      - la carta de no adeudo como documento con check antes del botón.
 
-Para un ejemplo nuevo: agregar el layout en `scripts/saly_creative_render_v1.py`, probarlo localmente contra el spec real y compararlo lado a lado con los existentes del mismo negocio y de otro negocio, para comprobar que no se parece al de otro negocio.
+Para un ejemplo nuevo: seleccionar composición genérica o agregar una receta en `scripts/creative_patterns_v1.py` si realmente se necesita, probarlo localmente contra el spec real y compararlo lado a lado con los existentes del mismo negocio y de otro negocio, para comprobar que no se parece al de otro negocio.
 
 ## Layouts disponibles
 
