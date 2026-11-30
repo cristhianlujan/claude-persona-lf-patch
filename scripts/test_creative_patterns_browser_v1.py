@@ -144,6 +144,9 @@ def check_replacement_quality(browser,spec,logo,case):
             image=Image.open(io.BytesIO(page.screenshot())).convert('RGB')
             probe=page.evaluate(renderer.DESIGN_PROBE_JS)
             qa=renderer.evaluate_design(probe,spec)
+            if case.startswith('candidate_'):
+                print('COMPONENT_QA_DETAIL',spec['business'],case,variant,
+                      {k:v['evidence'] for k,v in qa['keys'].items() if not v['score']},flush=True)
             low=renderer.contrast_failures(image,boxes)
             found=page.eval_on_selector_all('[data-literal]','els=>els.map(e=>e.dataset.literal)')
             cta=page.locator('#cta')
