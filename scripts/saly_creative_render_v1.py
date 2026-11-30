@@ -212,6 +212,14 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
             text_boxes = page.eval_on_selector_all("[data-literal]", """els=>els.map(e=>{
               const r=e.getBoundingClientRect(); return {t:e.dataset.literal,x:r.left,y:r.top,w:r.width,h:r.height,
               c:getComputedStyle(e).color};})""")
+            # Cada texto del pedido debe verse completo: dentro de la pantalla y sin otro elemento encima
+            # (p. ej. la barra inferior o el botón anclado tapando un bloque).
+            hidden = page.eval_on_selector_all("[data-literal]", """els=>els.filter(e=>{
+              const r=e.getBoundingClientRect();
+              if (r.width<1||r.height<1||r.top<0||r.left<0||r.bottom>innerHeight+0.5||r.right>innerWidth+0.5) return true;
+              const pts=[[.5,.5],[.1,.5],[.9,.5]].map(([a,b])=>document.elementFromPoint(r.left+r.width*a,r.top+r.height*b));
+              return pts.some(h=>!h||!e.contains(h));
+            }).map(e=>e.dataset.literal)""")
             # Pantalla sin botón (el pedido no trae "CTA", p. ej. "Sin boton solido"): no hay #cta que medir.
             has_cta = "CTA" in spec["copy"]
             n_cta = page.locator("#cta").count()
@@ -225,6 +233,8 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
             errors = []
             if has_cta != bool(n_cta):
                 errors.append(f"RENDER_CTA_PRESENCE_MISMATCH:copy={has_cta},dom={n_cta}")
+            if hidden:
+                errors.append(f"RENDER_TEXT_OCCLUDED:{hidden!r}")
             missing = [t for t in literals if t not in found]
             if missing:
                 errors.append(f"RENDER_LITERAL_MISSING:{missing!r}")
