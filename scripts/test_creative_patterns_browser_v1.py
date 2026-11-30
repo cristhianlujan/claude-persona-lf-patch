@@ -107,6 +107,21 @@ def composition_cases(business):
         for variant in p.candidate_variants(spec):
             yield spec,variant,'compose_'+kind
 
+def replacement_composition_cases(business):
+    identity=spec_for(business)
+    for style in p.ACCESS_REPLACEMENT_STYLES:
+        spec=GenericPatterns().compose_spec('tracking')
+        spec['business']=business
+        spec['tokens']=identity['tokens']
+        for key in ('theme_roles','theme_shape'):
+            if key in identity['visual']:
+                spec['visual'][key]=identity['visual'][key]
+        spec['copy'].update(AccessA='Cuenta',AccessB='Perfil')
+        entries=spec['visual']['composition']['blocks']
+        entries.insert(-1,{'component':'access','params':{'style':style,'columns':2,'items':[
+            {'icon':'user','label':{'copy_key':'AccessA'}},{'icon':'home','label':{'copy_key':'AccessB'}}]}})
+        yield spec,'AIRY','compose_access_'+style
+
 def main():
     logo=base64.b64encode(png_asset((100,30),'white')).decode()
     with sync_playwright() as pw:
@@ -114,12 +129,12 @@ def main():
         count=0
         try:
             for business in ['LF','SALY-001','CUSTOM']:
-                for spec,variant,case in list(cases(business))+list(composition_cases(business)):
+                for spec,variant,case in list(cases(business))+list(composition_cases(business))+list(replacement_composition_cases(business)):
                     check(browser,spec,logo,variant,case)
                     count+=1
         finally:
             browser.close()
-        assert count==135,count
+        assert count==153,count
         print('BROWSER_SMOKE_PASS',count)
 
 if __name__=='__main__':
