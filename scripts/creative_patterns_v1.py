@@ -121,6 +121,10 @@ ICONS = {
     "user": '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/>',
     "doc": '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
     "arrow": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    "gift": '<rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12"/><path d="M12 8c-1.5-3-5-3.5-5-1.2C7 8 9.5 8 12 8zM12 8c1.5-3 5-3.5 5-1.2C17 8 14.5 8 12 8z"/>',
+    "arrow_ne": '<path d="M7 17L17 7M9 7h8v8"/>',
+    "close": '<path d="M6 6l12 12M18 6L6 18"/>',
+    "sparkle": '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
     "calc": '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8 7h8M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15v3"/>',
 }
 
@@ -658,7 +662,7 @@ def b_sheet(title, t, cta, text=None, question=None, items=(), notice=None, cta_
 # Medidas ESTIMADAS por GPT a partir de las imágenes aprobadas (no homologadas); alturas automáticas
 # para que el contenido nunca se salga. Tallas: PENDIENTE de definición del dueño.
 GUIDE_STYLES = ("B", "C", "D", "E")
-INFO_STYLES = ("A", "D")
+INFO_STYLES = ("A", "D", "B2", "B3")
 
 
 def b_guide(title, text, t, *, style="B", icon="calc", action=None):
@@ -706,7 +710,9 @@ def b_guide(title, text, t, *, style="B", icon="calc", action=None):
 
 def b_info_split(items, t, *, style="A", icon="calendar"):
     """Tarjeta informativa de dos datos (p. ej. disponible y próximo descuento).
-    A sin contenedor, dos columnas con divisor · D tarjeta con divisor y caja de ícono.
+    A sin contenedor, dos columnas con divisor · D tarjeta con divisor y caja de ícono ·
+    B2 héroe sobre fondo suave con franja inferior (ícono + dato secundario) ·
+    B3 dos módulos: principal sobre fondo suave y secundario con borde.
     items = [{"label": literal, "value": literal}, {...}]; el primer valor es el dato principal."""
     if style not in INFO_STYLES:
         raise ValueError("RENDER_INFO_STYLE_INVALID")
@@ -718,6 +724,27 @@ def b_info_split(items, t, *, style="A", icon="calendar"):
                                   f'letter-spacing:-.5px;margin-top:2px;white-space:nowrap"'))
     v2 = lit(b["value"], extra=f' style="font-size:{19 if style == "A" else 18}px;font-weight:800;color:{t["ink"]};margin-top:4px"')
     div = f'<div style="flex:none;width:1px;align-self:stretch;background:{t["line"]}"></div>'
+    if style == "B2":
+        top = (f'<div style="background:{t["tint"]};padding:14px 16px">'
+               + lit(a["label"], extra=f' style="font-size:14px;font-weight:600;color:{t["ink"]}"')
+               + lit(a["value"], extra=(f' style="font-size:36px;font-weight:800;color:{t["accent"]};'
+                                        f'letter-spacing:-.6px;margin-top:6px;white-space:nowrap"')) + '</div>')
+        bot = (f'<div style="padding:12px 16px;display:flex;align-items:center;gap:8px">{svg(icon, t["accent"], 20)}'
+               + lit(b["label"], tag="span", extra=f' style="font-size:13px;color:{t["muted"]}"')
+               + lit(b["value"], tag="span", extra=f' style="font-size:14px;font-weight:700;color:{t["ink"]};margin-left:auto"')
+               + '</div>')
+        return (f'<div style="background:{t["surface"]};border:1px solid {t["line"]};border-radius:16px;overflow:hidden">'
+                f'{top}{bot}</div>')
+    if style == "B3":
+        main = (f'<div style="flex:1.9;min-width:0;background:{t["tint"]};border-radius:12px;padding:12px">'
+                + lit(a["label"], extra=f' style="font-size:12px;font-weight:600;color:{t["ink"]}"')
+                + lit(a["value"], extra=(f' style="font-size:31px;font-weight:800;color:{t["accent"]};'
+                                         f'letter-spacing:-.5px;margin-top:8px;white-space:nowrap"')) + '</div>')
+        side = (f'<div style="flex:1;min-width:0;border:1px solid {t["line"]};border-radius:12px;padding:12px">'
+                + lab(b) + lit(b["value"], extra=f' style="font-size:16px;font-weight:800;color:{t["ink"]};margin-top:8px"')
+                + '</div>')
+        return (f'<div style="background:{t["surface"]};border:1px solid {t["line"]};border-radius:16px;padding:8px;'
+                f'display:flex;gap:8px;align-items:stretch">{main}{side}</div>')
     if style == "A":
         return (f'<div style="display:flex;align-items:center;gap:20px;padding:4px 0">'
                 f'<div style="flex:1">{lab(a)}{v1}</div>{div}<div style="flex:1">{lab(b)}{v2}</div></div>')
@@ -726,6 +753,145 @@ def b_info_split(items, t, *, style="A", icon="calendar"):
     return (f'<div style="background:{t["surface"]};border:1px solid {t["line"]};border-radius:15px;padding:15px;'
             f'display:flex;align-items:center;gap:14px"><div style="flex:1.25;min-width:0">{lab(a)}{v1}</div>{div}'
             f'<div style="flex:1;display:flex;align-items:center;gap:12px"><div style="flex:1">{lab(b)}{v2}</div>{ibox}</div></div>')
+
+
+# ---------------------------------------------------- tarjetas transaccionales
+# Fichas aprobadas el 30/11/2026 (decisión delegada por el dueño): A desglose clásico,
+# B total protagonista, C descomposición modular, D resumen integrado sin contenedor.
+# El renderer no calcula importes: todos los valores son literales del pedido. El total usa ink
+# (un importe por descontar no es un estado positivo). El "+" de C solo aparece si sum_symbol=True,
+# que el pedido declara cuando la relación aritmética está respaldada por su contrato.
+# Ajuste medido sobre la ficha estimada: total 20 px en A/C/D (el título de 26 px sigue siendo el único héroe)
+# y 36 px en B (el total es el héroe); módulos de C a 18 px.
+TX_STYLES = ("A", "B", "C", "D")
+
+
+def b_tx_summary(rows, total, t, *, style="A", sum_symbol=False):
+    """rows = [{"label", "value"}, ...] conceptos; total = {"label", "value"}."""
+    if style not in TX_STYLES:
+        raise ValueError("RENDER_TX_STYLE_INVALID")
+    if (not isinstance(rows, list) or not rows or not isinstance(total, dict)
+            or any(not isinstance(r, dict) or not {"label", "value"} <= set(r) for r in rows + [total])):
+        raise ValueError("RENDER_TX_ROWS_INVALID")
+    if style == "C" and len(rows) != 2:
+        raise ValueError("RENDER_TX_MODULAR_NEEDS_TWO_ROWS")
+    if sum_symbol and style != "C":
+        raise ValueError("RENDER_TX_SUM_SYMBOL_ONLY_C")
+    nw = "white-space:nowrap"
+    k = lambda x, fs=14, c="muted", w=400: lit(x["label"], tag="span", extra=f' style="font-size:{fs}px;font-weight:{w};color:{t[c]}"')
+    v = lambda x, fs=16, w=700: lit(x["value"], tag="span", extra=f' style="font-size:{fs}px;font-weight:{w};color:{t["ink"]};{nw}"')
+    row = lambda r, h: (f'<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;'
+                        f'min-height:{h}px">{k(r)}{v(r)}</div>')
+    divider = f'<div style="height:1px;background:{t["line"]};margin:4px 0"></div>'
+    tot = (f'<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:4px">'
+           f'{k(total, 15, "ink", 600)}{v(total, 20, 800)}</div>')
+    box = f'background:{t["surface"]};border:1px solid {t["line"]}'
+    if style == "A":
+        return (f'<div style="{box};border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px">'
+                + "".join(row(r, 32) for r in rows) + divider + tot + '</div>')
+    if style == "D":
+        return (f'<div style="padding:8px;display:flex;flex-direction:column;gap:6px">'
+                + "".join(row(r, 28) for r in rows) + divider + tot + '</div>')
+    if style == "B":
+        top = (f'<div style="background:{t["tint"]};padding:16px;display:flex;flex-direction:column;gap:6px">'
+               + k(total, 14, "ink", 600) + lit(total["value"], extra=(f' style="font-size:36px;font-weight:800;'
+                                                                         f'color:{t["ink"]};letter-spacing:-.5px;{nw}"'))
+               + '</div>')
+        bot = (f'<div style="padding:16px;display:flex;flex-direction:column;gap:12px">'
+               + "".join(row(r, 24) for r in rows) + '</div>')
+        return f'<div style="{box};border-radius:20px;overflow:hidden">{top}{bot}</div>'
+    mod = lambda r: (f'<div style="flex:1;min-width:0;background:{t["bg"]};border-radius:12px;padding:12px;'
+                     f'display:flex;flex-direction:column;gap:6px">{k(r, 12)}{v(r, 18, 800)}</div>')
+    plus = (f'<div style="flex:none;width:16px;text-align:center;font-size:16px;font-weight:700;color:{t["muted"]}">+</div>'
+            if sum_symbol else '<div style="flex:none;width:0"></div>')
+    totm = (f'<div style="background:{t["tint"]};border-radius:12px;padding:12px;display:flex;justify-content:space-between;'
+            f'align-items:center;gap:12px">{k(total, 14, "ink", 600)}{v(total, 20, 800)}</div>')
+    return (f'<div style="{box};border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:12px">'
+            f'<div style="display:flex;align-items:center;gap:8px">{mod(rows[0])}{plus}{mod(rows[1])}</div>{totm}</div>')
+
+
+# ------------------------------------------------------- tarjetas accionables
+# Fichas aprobadas el 30/11/2026 (decisión delegada por el dueño): A enlace horizontal compacto,
+# B módulo editorial con acción textual, D acceso integrado sin contenedor. C descartada.
+# Medidas ESTIMADAS por GPT; alturas automáticas. El par de colores sale de un módulo de THEME_ROLES.
+ACTION_STYLES = ("A", "B", "D")
+ACTION_MODULES = {"reward": ("reward_icon", "reward_bg"), "benefits": ("benefits_icon", "benefits_bg"),
+                  "accent": ("accent", "tint")}
+
+
+def b_action_card(title, text, t, *, style="A", action=None, icon="gift", module="reward"):
+    """Tarjeta accionable: lleva a un módulo (p. ej. Saly Rewards). B exige `action` literal."""
+    if style not in ACTION_STYLES:
+        raise ValueError("RENDER_ACTION_STYLE_INVALID")
+    if module not in ACTION_MODULES:
+        raise ValueError("RENDER_ACTION_MODULE_INVALID")
+    if style == "B" and action is None:
+        raise ValueError("RENDER_ACTION_ACTION_REQUIRED")
+    fg, bg = (t[r] for r in ACTION_MODULES[module])
+    head = lambda size: lit(title, extra=f' style="font-size:{size}px;font-weight:800;color:{t["ink"]};line-height:1.2"')
+    sub = lambda size: lit(text, extra=f' style="font-size:{size}px;color:{t["muted"]};margin-top:4px;line-height:1.35"')
+    if style == "A":
+        return (f'<div style="background:{t["surface"]};border:1px solid {t["line"]};border-radius:16px;padding:12px;'
+                f'display:flex;align-items:center;gap:12px"><div style="flex:none;width:48px;height:48px;border-radius:12px;'
+                f'background:{bg};display:flex;align-items:center;justify-content:center">{svg(icon, fg, 24)}</div>'
+                f'<div style="flex:1;min-width:0">{head(16)}{sub(13)}</div>{svg("arrow", t["ink"], 20)}</div>')
+    if style == "D":
+        return (f'<div style="padding:12px 8px;display:flex;align-items:center;gap:12px;border-bottom:1px solid {t["line"]}">'
+                f'{svg(icon, fg, 28)}<div style="flex:1;min-width:0">{head(16)}{sub(13)}</div>'
+                f'{svg("arrow_ne", fg, 20, 2)}</div>')
+    act = lit(action, tag="span", extra=f' style="font-size:14px;font-weight:700;color:{t["ink"]}"')
+    ill = (f'<div style="flex:none;width:90px;height:90px;border-radius:50%;background:{t["surface"]};display:flex;'
+           f'align-items:center;justify-content:center">{svg(icon, fg, 48, 1.6)}</div>')
+    return (f'<div style="background:{bg};border-radius:20px;padding:16px;display:flex;align-items:center;gap:12px">'
+            f'<div style="flex:1;min-width:0">{head(20)}{sub(14)}<div style="display:flex;align-items:center;gap:6px;'
+            f'min-height:48px">{act}{svg("arrow", t["ink"], 18)}</div></div>{ill}</div>')
+
+
+# ------------------------------------------------------- tarjetas promocionales
+# Aprobadas el 30/11/2026 (decisión delegada por el dueño): A editorial con ilustración, B franja compacta,
+# C visual vertical, D integrada con acción independiente. Según GPT ninguna equivale exactamente a los
+# 7 estilos de b_banner, así que viven en un componente propio y b_banner queda intacto.
+# Campañas temporales: `dismissible` dibuja el ícono de cerrar (sin comportamiento).
+PROMO_STYLES = ("A", "B", "C", "D")
+
+
+def b_promo_card(title, text, action, t, *, style="A", icon="sparkle", module="benefits", dismissible=False):
+    if style not in PROMO_STYLES:
+        raise ValueError("RENDER_PROMO_STYLE_INVALID")
+    if module not in ACTION_MODULES:
+        raise ValueError("RENDER_PROMO_MODULE_INVALID")
+    fg, bg = (t[r] for r in ACTION_MODULES[module])
+    close = (f'<div style="position:absolute;top:12px;right:12px">{svg("close", t["muted"], 16, 2)}</div>'
+             if dismissible else "")
+    head = lambda size: lit(title, extra=f' style="font-size:{size}px;font-weight:800;color:{t["ink"]};line-height:1.2"')
+    sub = lambda size: lit(text, extra=f' style="font-size:{size}px;color:{t["muted"]};margin-top:4px;line-height:1.35"')
+    act = lambda color: (f'<div style="display:flex;align-items:center;gap:6px;margin-top:10px">'
+                         + lit(action, tag="span", extra=f' style="font-size:14px;font-weight:700;color:{color}"')
+                         + svg("arrow", color, 18) + '</div>')
+    if style == "A":
+        ill = (f'<div style="flex:none;width:100px;height:100px;border-radius:50%;background:{t["surface"]};display:flex;'
+               f'align-items:center;justify-content:center">{svg(icon, fg, 52, 1.6)}</div>')
+        return (f'<div style="position:relative;background:{bg};border-radius:20px;padding:16px;display:flex;'
+                f'align-items:center;gap:12px">{close}<div style="flex:1;min-width:0;padding-right:4px">'
+                f'{head(20)}{sub(14)}{act(t["ink"])}</div>{ill}</div>')
+    if style == "B":
+        box = (f'<div style="flex:none;width:44px;height:44px;border-radius:50%;background:{bg};display:flex;'
+               f'align-items:center;justify-content:center">{svg(icon, fg, 24)}</div>')
+        return (f'<div style="position:relative;background:{t["surface"]};border:1px solid {t["line"]};border-radius:14px;'
+                f'padding:12px;display:flex;align-items:flex-start;gap:12px">{close}{box}'
+                f'<div style="flex:1;min-width:0;padding-right:16px">{head(16)}{sub(13)}{act(fg)}</div></div>')
+    if style == "C":
+        top = (f'<div style="background:{bg};height:112px;display:flex;align-items:center;justify-content:center">'
+               f'{svg(icon, fg, 64, 1.5)}</div>')
+        return (f'<div style="position:relative;background:{t["surface"]};border:1px solid {t["line"]};border-radius:20px;'
+                f'overflow:hidden">{top}{close}<div style="padding:16px">{head(18)}{sub(14)}{act(fg)}</div></div>')
+    # D integrada: fondo del módulo y superficie de acción independiente
+    bar = (f'<div style="margin-top:10px;background:{t["surface"]};border-radius:8px;min-height:48px;padding:0 14px;'
+           f'display:flex;align-items:center;justify-content:space-between">'
+           + lit(action, tag="span", extra=f' style="font-size:14px;font-weight:700;color:{t["ink"]}"')
+           + svg("arrow", t["ink"], 18) + '</div>')
+    return (f'<div style="position:relative;background:{bg};border-radius:16px;padding:12px">{close}'
+            f'<div style="padding-right:20px">{head(16)}{sub(14)}</div>{bar}</div>')
 
 
 COMPONENTS = {
@@ -737,7 +903,8 @@ COMPONENTS = {
     "code_cells": b_code_cells, "status_ring": b_status_ring,
     "text": b_text, "error": b_error, "action_row": b_action_row, "inline_message": b_inline_message,
     "inline_action": b_inline_action, "inline_meta": b_inline_meta, "sheet": b_sheet,
-    "guide_card": b_guide, "info_split": b_info_split,
+    "guide_card": b_guide, "info_split": b_info_split, "action_card": b_action_card,
+    "promo_card": b_promo_card, "tx_summary": b_tx_summary,
 }
 
 
@@ -1144,6 +1311,9 @@ def _compose(spec, t, logo, variant):
         "sheet": lambda title, **kw: b_sheet(title, t, cta, **kw),
         "guide_card": lambda title, text, **kw: b_guide(title, text, t, **kw),
         "info_split": lambda items, **kw: b_info_split(items, t, **kw),
+        "action_card": lambda title, text, **kw: b_action_card(title, text, t, **kw),
+        "promo_card": lambda title, text, action, **kw: b_promo_card(title, text, action, t, **kw),
+        "tx_summary": lambda rows, total, **kw: b_tx_summary(rows, total, t, **kw),
     }
     blocks = [b_status(t["ink"]), b_header(logo, t["ink"], config.get("back", False))]
     fixed = []

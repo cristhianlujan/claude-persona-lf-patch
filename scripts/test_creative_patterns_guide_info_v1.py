@@ -35,10 +35,59 @@ class GuideInfoTest(unittest.TestCase):
             html = p.b_info_split(items, T, style=style)
             for v in ("Disponible para adelantar", "S/ 590.00", "Próximo descuento", "28 de noviembre"):
                 self.assertIn(f'data-literal="{v}"', html)
+        self.assertEqual(p.INFO_STYLES, ("A", "D", "B2", "B3"))
         with self.assertRaisesRegex(ValueError, "RENDER_INFO_STYLE_INVALID"):
-            p.b_info_split(items, T, style="B")
+            p.b_info_split(items, T, style="B1")
         with self.assertRaisesRegex(ValueError, "RENDER_INFO_ITEMS_INVALID"):
             p.b_info_split(items[:1], T)
+
+    def test_action_card(self):
+        for style in p.ACTION_STYLES:
+            for module in p.ACTION_MODULES:
+                html = p.b_action_card("Saly Rewards", "Participa en sorteos.", T, style=style, module=module,
+                                       action="Ingresar" if style == "B" else None)
+                self.assertIn('data-literal="Saly Rewards"', html)
+                self.assertNotIn("#0", html.replace("#123456", ""))
+        with self.assertRaisesRegex(ValueError, "RENDER_ACTION_STYLE_INVALID"):
+            p.b_action_card("a", "b", T, style="C")
+        with self.assertRaisesRegex(ValueError, "RENDER_ACTION_ACTION_REQUIRED"):
+            p.b_action_card("a", "b", T, style="B")
+        with self.assertRaisesRegex(ValueError, "RENDER_ACTION_MODULE_INVALID"):
+            p.b_action_card("a", "b", T, module="pink")
+        self.assertIs(p.COMPONENTS["action_card"], p.b_action_card)
+
+    def test_tx_summary(self):
+        rows = [{"label": "Monto solicitado", "value": "S/ 299.00"}, {"label": "Comisión", "value": "S/ 6.00"}]
+        tot = {"label": "Total a descontar", "value": "S/ 305.00"}
+        for st in p.TX_STYLES:
+            html = p.b_tx_summary(rows, tot, T, style=st, sum_symbol=(st == "C"))
+            for v in ("Monto solicitado", "S/ 299.00", "Comisión", "S/ 6.00", "Total a descontar", "S/ 305.00"):
+                self.assertIn(v, html)
+        self.assertIn(">+<", p.b_tx_summary(rows, tot, T, style="C", sum_symbol=True))
+        self.assertNotIn(">+<", p.b_tx_summary(rows, tot, T, style="C"))
+        for kw, code in (({"style": "E"}, "RENDER_TX_STYLE_INVALID"),
+                         ({"style": "A", "sum_symbol": True}, "RENDER_TX_SUM_SYMBOL_ONLY_C")):
+            with self.assertRaisesRegex(ValueError, code):
+                p.b_tx_summary(rows, tot, T, **kw)
+        with self.assertRaisesRegex(ValueError, "RENDER_TX_MODULAR_NEEDS_TWO_ROWS"):
+            p.b_tx_summary(rows[:1], tot, T, style="C")
+        with self.assertRaisesRegex(ValueError, "RENDER_TX_ROWS_INVALID"):
+            p.b_tx_summary([{"label": "x"}], tot, T)
+        self.assertIs(p.COMPONENTS["tx_summary"], p.b_tx_summary)
+
+    def test_promo_card(self):
+        for style in p.PROMO_STYLES:
+            for dismissible in (False, True):
+                html = p.b_promo_card("Beneficios exclusivos", "Descubre las promociones.", "Ver beneficios", T,
+                                      style=style, dismissible=dismissible)
+                for v in ("Beneficios exclusivos", "Descubre las promociones.", "Ver beneficios"):
+                    self.assertIn(f'data-literal="{v}"', html)
+                self.assertNotIn("#0", html.replace("#123456", ""))
+        with self.assertRaisesRegex(ValueError, "RENDER_PROMO_STYLE_INVALID"):
+            p.b_promo_card("a", "b", "c", T, style="E")
+        with self.assertRaisesRegex(ValueError, "RENDER_PROMO_MODULE_INVALID"):
+            p.b_promo_card("a", "b", "c", T, module="pink")
+        self.assertIs(p.COMPONENTS["promo_card"], p.b_promo_card)
 
     def test_registered_as_components(self):
         self.assertIs(p.COMPONENTS["guide_card"], p.b_guide)
