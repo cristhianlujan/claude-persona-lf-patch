@@ -86,15 +86,36 @@ Si no llega a 5, el render falla con `RENDER_DESIGN_QA_FAILED` y no se registra 
 
 ## Biblioteca de patrones, variantes y selección
 
-- **Biblioteca** (`scripts/creative_patterns_v1.py`): bloques reutilizables (héroe de monto, opciones con badge, campo, nota con icono, resumen con filas, fila con icono, accesos, ruta con nodos, documento, CTA anclado o en tarjeta, barra inferior, banda de cabecera). Cada bloque toma los colores de `THEMES[negocio]`.
-- **Variantes**: cada tipo de pantalla tiene 2 o 3 recetas (A/B/C) armadas con esos bloques desde el copy literal.
-- **Selección dinámica**: el renderer genera todas las variantes y descarta las que fallan un control duro (literales, logo, color del CTA, tamaño o contraste de texto menor a 3:1). Del resto elige la de mayor `design_qa` y, a igual puntaje, la de menor hueco. El recibo guarda la variante elegida y el resultado de todas (`candidates`).
+La biblioteca canónica distingue `RECIPES` (pantallas completas) de `COMPONENTS` (bloques independientes). Los bloques no pertenecen a un producto. Las recetas existentes conservan sus contratos; las extensiones son optativas. Para `APP_HOME_GENERIC_V1`, `components.access` admite items con icon/label/detail/value/action, columns, enriched, style y span (solo mixed); `components.banner` admite title/detail/action/icon, style, dismissible, photo y página actual, o null; `components.navigation` admite items (icono o {icon,label}), active, style y action_index cuando corresponde. Los componentes son independientes; la receta histórica HOME_COMPACTO_V1 no consume extensiones nuevas. Los layouts genéricos requieren `business` explícito. Las nuevas identidades deben proporcionar theme_roles y theme_shape completos, además de tokens activos: una identidad desconocida no hereda SALY silenciosamente. No crear bibliotecas paralelas, ni declarar incorporada una referencia visual sin su correspondencia comprobada en código.
+
+En `SALY_RENDER_SPEC_V3`, la receta `APP_HOME_GENERIC_V1` consume `visual.components`, `visual.theme_roles` y `visual.theme_shape` desde el envelope sellado existente. No duplicar estos campos fuera de `visual`; un valor top-level incompatible o no sellado se rechaza. `components.title_key`, `hero.label_key`, `hero.value_key` y `rows[].copy_key` apuntan a claves de `copy`. Los textos de access, banner, navigation y selection deben existir en `copy`. Selection admite `items` con key/label/value/detail/disabled, `selected` y `columns`; el renderer no añade literales al denominador del QA. La receta nueva es opt-in y no requiere cambios en las autorizaciones históricas. `SALY-001` resuelve el mapa SALY existente; otras identidades sin mapa explícito fallan cerrado. La representación estática de una selección no implica interacción real de una aplicación.
+
+
+- **Biblioteca** (`scripts/creative_patterns_v1.py`): bloques reutilizables (héroe de monto, opciones con badge, campo, nota con icono, resumen con filas, fila con icono, accesos, ruta con nodos, documento, CTA anclado o en tarjeta, barra inferior, banda de cabecera). Cada bloque recibe los roles resueltos del tema; los roles se asignan a tokens activos mediante `THEME_ROLES` o el mapeo gobernado `theme_roles` del spec.
+- **Variantes**: las recetas históricas conservan A/B/C. El layout optativo `APP_HOME_GENERIC_V1` incorpora MINIMAL, BENTO, HERO, CAMPAIGN, HABITUAL y MULTICOLOR como direcciones conceptuales. `candidate_variants(spec)` admite CAMPAIGN solo con banner sellado, HABITUAL solo sin banner, y MULTICOLOR solo con accesos y sin estilo explícito incompatible. Se combinan bloques desde copy literal, sin depender de imágenes en runtime.
+- **Selección dinámica**: el renderer genera las variantes compatibles con el contrato sellado y descarta las que fallan un control duro (literales, logo, color del CTA, tamaño o contraste de texto menor a 3:1). Del resto elige la de mayor `design_qa` y, a igual puntaje, la de menor hueco. El recibo guarda la variante elegida y el resultado de todas (`candidates`).
 - **Ajuste de espacio**: el espacio sobrante se reparte entre bloques (10–40 px) para no dejar huecos.
-- Para un tipo de pantalla nuevo: agregar su receta con al menos 2 variantes. Se reutilizan bloques; solo se crea un bloque nuevo si ninguno sirve.
+- Para un tipo de pantalla nuevo: intentar primero APP_COMPOSE_GENERIC_V1 con bloques reutilizables. Solo agregar una receta si la composición no cubre la necesidad; solo crear un bloque nuevo si ninguno sirve.
+
+### Composición transversal opt-in
+
+`APP_COMPOSE_GENERIC_V1` ensambla pantallas desde `visual.composition.blocks`: lista ordenada de objetos `{"component":"text","params":{"text":{"copy_key":"Title"}}}`. Cada componente usa la biblioteca única; no introducir HTML/CSS arbitrario ni recetas nuevas por negocio si basta una composición. Se pueden reutilizar campos, resumen, tarjetas de selección, notas, accesos, banners, navegación, OTP, timeline, acciones, documentos, estados, hoja y CTA. Los bloques fijos son únicos; el CTA corresponde al literal CTA. Se comprueba igualdad de literales renderizados y copy sellado; parámetros o componentes desconocidos fallan cerrado. Las variantes COMPACT y AIRY ajustan espacio sin cambiar copy ni orden de bloques. La identidad exige tokens activos de color y un mapa de roles completo; las identidades no conocidas no heredan colores de SALY.
+
+**Gate de integración:** el CHECK de producción `creative_render_copy_visual_shape_v1` solo admite los campos históricos hasta desplegar la extensión gobernada `*_lf_saly_creative_visual_composition_v2.sql` del PR #4907. La prueba aislada `sandbox/lf_contract_gate_test/creative_visual_shape_v2_candidate.sql` termina con ROLLBACK; `test_creative_visual_shape_v2_pg17.sh` verifica adicionalmente los bytes exactos de la migración, la conservación de filas sintéticas históricas, las negativas de contrato y el readback de los aprendizajes. Una única migración estructural entra por Train; no usar DDL directo ni activar pedidos existentes. Hasta verificar main y ledger, los layouts genéricos siguen disponibles únicamente como candidato.
+
+### Catálogo de referencias (refactorización en curso)
+
+- Set 01: 6/6 direcciones conceptuales recuperadas y codificadas: H01 MINIMAL (minimalista), H02 BENTO (bento compacto), H03 HERO (hero premium), H04 CAMPAIGN (campaña activa), H05 HABITUAL (uso habitual), H06 MULTICOLOR (accesos multicolor). La campaña es un estado temporal; no se añade banner ni copy a un Home habitual.
+- Set 02: 12 aprobadas conceptualmente; G–L recuperadas como pastel, horizontal, stacked, carousel, informative y mixed. G puede mostrar acción con flecha; K admite dato; L admite span explícito. A–F no recuperadas individualmente; no declarar 12/12. El multicolor de H06 usa roles resueltos de identidad y no sustituye un estilo explícito. El carrusel estático representa solo la página/viewport sellado (items visibles; page_count/page_index opcionales); no ocultar literales ni simular interacción.
+- Set 03: 6/6 direcciones conceptuales recuperadas: classic (clásica), floating (flotante), compact (compacta), active_pill (cápsula activa), central_action (acción central destacada), minimal (minimalista sin contenedor). Acción central exige lista impar de al menos tres opciones, action_index central explícito y contraste del CTA; no inventar opciones.
+- Set 04: 7/7 direcciones conceptuales recuperadas: horizontal, photo_framed (fotografía enmarcada), compact, premium, carousel, informative, photo_integrated (fotografía recortada integrada sin marco). No hardcodear textos de SALY ni añadir adornos infantiles. Las variantes fotográficas requieren foto de contenido sellada, objeto photo con data_b64 y sha256; el código verifica hash y formato PNG/JPEG y el renderer exige que la imagen cargue. No consultar imágenes de referencia en runtime, ni leer URL/rutas externas de foto. Carrusel representa una página activa con page_count/page_index y textos de esa página, no los textos de slides ocultos. dismissible añade solo indicador visual si está autorizado; no implica comportamiento interactivo.
+- Set 05: selección genérica sin desplazamiento, con cuadrícula optativa `columns`; reutiliza `b_options`. `disabled` es booleano opcional; una tarjeta deshabilitada conserva su literal, usa borde discontinuo y no puede ser la selección activa. No usar el estilo de carrusel de accesos para tarjetas seleccionables.
+
+Solo las características documentadas se traducen a código. Cobertura conceptual 25/31; la fidelidad visual respecto de las referencias originales no está demostrada. No confundir casos de Chromium con design_qa_v1 integral o referencias aprobadas. Las variantes y componentes nuevos se integran y verifican en el mismo PR estructural. Los nuevos parámetros no sustituyen el sellado del pedido ni autorizan cambios de copy. Nunca activar estos cambios en pedidos previamente sellados sin contrato vigente que los admita.
 
 ## Identidad por negocio (no mezclar)
 
-Cada negocio tiene su propia identidad. Un layout de SALY nunca se usa para LF, ni al revés.
+Cada negocio tiene su propia identidad. No mezclar tokens, logos, textos ni reglas de negocio. Los patrones genéricos y componentes visuales sí se reutilizan entre negocios; las recetas históricas con copy específico mantienen su contrato.
 
 **Colores: solo tokens activos.** El spec trae `tokens`: todos los colores ACTIVOS del negocio, leídos de `saly.v_identity_current` con los alias `{..}` resueltos. El renderer asigna cada rol de diseño a un token (`THEME_ROLES` en `scripts/creative_patterns_v1.py`). No se escribe ningún color a mano. Si falta un token, se detiene con `RENDER_TOKEN_MISSING`.
 
@@ -116,7 +137,7 @@ Un pedido está bien armado cuando todo texto que se va a dibujar está escrito 
 - un pedido así se corrige con un pedido nuevo que traiga esos textos, sin tocar el registro original;
 - ejemplo: el pedido 22 dibujaba `S/ 575.00`, pero el dueño pidió `S/ [DISPONIBLE]`, y su botón no estaba escrito en el pedido.
 
-Si un pedido es de un negocio sin layout propio, detenerse con `RENDER_LAYOUT_NOT_AVAILABLE` y crear su layout. No reutilizar el de otro negocio.
+Si un pedido requiere un layout no disponible, detenerse con `RENDER_LAYOUT_NOT_AVAILABLE`. Preferir composición genérica con identidad propia cuando el contrato esté habilitado; no reutilizar una receta histórica específica de otro negocio.
 
 ## Ejemplos aprobados
 
@@ -146,7 +167,7 @@ Cada ejemplo muestra qué se fija desde el spec y qué decide el layout.
      - el traslado BBVA → Finanty como ruta con nodos;
      - la carta de no adeudo como documento con check antes del botón.
 
-Para un ejemplo nuevo: agregar el layout en `scripts/saly_creative_render_v1.py`, probarlo localmente contra el spec real y compararlo lado a lado con los existentes del mismo negocio y de otro negocio, para comprobar que no se parece al de otro negocio.
+Para un ejemplo nuevo: seleccionar composición genérica o agregar una receta en `scripts/creative_patterns_v1.py` si realmente se necesita, probarlo localmente contra el spec real y compararlo lado a lado con los existentes del mismo negocio y de otro negocio, para comprobar que no se parece al de otro negocio.
 
 ## Layouts disponibles
 
