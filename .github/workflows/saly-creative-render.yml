@@ -86,11 +86,15 @@ jobs:
           order="$(printf '%s' "$COMMENT_BODY" | head -n1 | sed -nE 's#^/generar ([0-9]{1,6})[[:space:]]*$#\1#p')"
           test -n "$order" || { echo "COMMAND_INVALID"; exit 1; }
           echo "ORDER_ID=$order" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install renderer dependencies
         run: |
           set -euo pipefail
-          sudo apt-get install -y -qq fonts-inter >/dev/null
-          python3 -m pip install -q --break-system-packages playwright==1.48.0 pillow
+          sudo apt-get install -y -qq fonts-inter >/dev/null || echo "fonts-inter no disponible; se usa fuente del sistema"
+          python -m pip install -q playwright==1.48.0 pillow==11.0.0
+          command -v google-chrome >/dev/null || python -m playwright install --with-deps chromium
       - name: OIDC token
         run: |
           set -euo pipefail
@@ -110,7 +114,7 @@ jobs:
           jq --arg logo "$GITHUB_WORKSPACE/assets/saly/logo_primary_transparent_asset9.png" \
             '.spec + {logo_path:$logo, chromium_channel:"chrome"}' /tmp/spec_resp.json > /tmp/spec.json
       - name: Render PNG (deterministic)
-        run: python3 scripts/saly_creative_render_v1.py /tmp/spec.json /tmp/render.png /tmp/receipt.json
+        run: python scripts/saly_creative_render_v1.py /tmp/spec.json /tmp/render.png /tmp/receipt.json
       - name: Record bytes through gateway
         run: |
           set -euo pipefail
@@ -141,10 +145,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
-          secs=$(( $(date +%s) - T0 ))
+          secs=$(( $(date +%s) - ${T0:-$(date +%s)} ))
           if jq -e '.outcome=="OK"' /tmp/rec_resp.json >/dev/null 2>&1; then
             msg="Pedido $ORDER_ID: imagen registrada en ${secs}s. render_id=$(jq -r .result.render_id /tmp/rec_resp.json) · sha256=$(jq -r .computed.png_sha256 /tmp/rec_resp.json) · $(jq -r '.computed|"\(.width)x\(.height), \(.png_bytes) bytes"' /tmp/rec_resp.json). Ver: $(jq -r .signed_url /tmp/rec_resp.json) · run ${GITHUB_RUN_ID}"
           else
-            msg="Pedido ${ORDER_ID:-?}: BLOQUEADO en ${secs}s. $(jq -rc '{outcome,code}' /tmp/rec_resp.json /tmp/spec_resp.json 2>/dev/null | tr '\n' ' ') · run ${GITHUB_RUN_ID}"
+            msg="Pedido ${ORDER_ID:-?}: BLOQUEADO en ${secs}s. $(cat /tmp/rec_resp.json /tmp/spec_resp.json 2>/dev/null | jq -rc '{outcome,code}' 2>/dev/null | tr '\n' ' ') · ver run ${GITHUB_RUN_ID}"
           fi
           gh api "repos/${GITHUB_REPOSITORY}/issues/4886/comments" -f body="$msg" >/dev/null
