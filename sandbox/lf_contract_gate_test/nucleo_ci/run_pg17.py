@@ -49,7 +49,8 @@ def changed_core(base, head):
         elif path.startswith("supabase/migrations/") and path.endswith(".sql"):
             diff = git("diff", "--unified=0", base, head, "--", path)
             # Include changed code even if a migration has a nonstandard name.
-            if CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff):
+            if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
+                    or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
 
@@ -707,7 +708,33 @@ def main():
                     psql(name,snapshot).stdout!=before):
                     raise RuntimeError("SECURITY_NEW_ROLLBACK_FAILED")
                 print("SECURITY_NEW_OUTER_ROLLBACK_PASS exact baseline",flush=True)
+            if re.fullmatch(r"\d{14}_.+", path.name) and path.name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql":
+                psql(name, (HERE / "saly_onb_errores_catalogo_fixture_pg17.sql").read_text())
+                snapshot = "SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY codigo),'[]'::jsonb) FROM saly.errores_catalogo e;"
+                before = psql(name, snapshot).stdout
+                if before.strip() != "[]":
+                    raise RuntimeError("SALY_ONB_ERRORS_FIXTURE_NOT_EMPTY")
+                source = path.read_text().rstrip()
+                if not source.endswith("\nCOMMIT;") or source.count("\nCOMMIT;") != 1:
+                    raise RuntimeError("SALY_ONB_ERRORS_TRANSACTION_BOUNDARY")
+                trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(trial.stdout + trial.stderr, flush=True)
+                if trial.returncode or "SALY_ONB_ERRORS_DRAFT 71" not in trial.stderr or psql(name, snapshot).stdout != before:
+                    raise RuntimeError("SALY_ONB_ERRORS_ROLLBACK_FAILED")
+                print("SALY_ONB_ERRORS_ROLLBACK_PASS 71/71", flush=True)
             replay = psql(name, path.read_text())
+            if re.fullmatch(r"\d{14}_.+", path.name) and path.name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql":
+                print(replay.stdout + replay.stderr, flush=True)
+                if "SALY_ONB_ERRORS_DRAFT 71" not in replay.stderr:
+                    raise RuntimeError("SALY_ONB_ERRORS_REPLAY_FAILED")
+                counts = psql(name, """SELECT count(*), count(DISTINCT codigo), count(*) FILTER (WHERE estado='BORRADOR' AND NOT vigente AND mapeo_proveedor='{}'::jsonb AND NOT reintentable AND http_status IS NULL), count(*) FILTER (WHERE codigo='SALY-RESUME-FAILED') FROM saly.errores_catalogo;""").stdout.strip()
+                if counts != "71|71|71|0":
+                    raise RuntimeError("SALY_ONB_ERRORS_READBACK_FAILED " + counts)
+                committed = psql(name, snapshot).stdout
+                duplicate = psql(name, source, check=False)
+                if duplicate.returncode == 0 or "SALY_ONB_ERROR_ALREADY_EXISTS" not in duplicate.stderr or psql(name, snapshot).stdout != committed:
+                    raise RuntimeError("SALY_ONB_ERRORS_DUPLICATE_GUARD_FAILED")
+                print("SALY_ONB_ERRORS_PG17_PASS 71/71; duplicate rejected; catalog unchanged", flush=True)
             if "_lf_nucleo_security_cinco_candidatas_s1c02_s1c06_v1.sql" in path.name:
                 print(replay.stdout+replay.stderr,flush=True)
                 if replay.stderr.count("SECURITY_NEW_RESULT ")!=5 or "SECURITY_NEW_PASS 5/5" not in replay.stderr:

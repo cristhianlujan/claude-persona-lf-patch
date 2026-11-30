@@ -1,0 +1,8 @@
+{
+  "solution_ref": "saly-onboarding-errores-funcionales-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/saly_onb_errores_catalogo_fixture_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-onboarding-errores-funcionales-v1.json": "CHANGESET_MANIFEST"
+  }
+}
