@@ -29,7 +29,10 @@ def spec_for(business):
         roles={k:'custom.'+k for k in COLORS}
         spec['theme_roles']=roles
         spec['theme_shape']=p.THEME_SHAPE['SALY']
-    spec['tokens']={v:COLORS[k] for k,v in roles.items()}
+    # Shared identity aliases must resolve to one value; never overwrite a primary role with a secondary role.
+    spec['tokens']={}
+    for k,v in roles.items():
+        spec['tokens'].setdefault(v,COLORS[k])
     spec['schema_version']='SALY_RENDER_SPEC_V3'
     spec['visual']={'components':spec.pop('components')}
     if business=='CUSTOM':
