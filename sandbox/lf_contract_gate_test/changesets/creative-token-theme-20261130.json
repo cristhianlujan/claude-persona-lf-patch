@@ -1,0 +1,9 @@
+{
+  "solution_ref": "creative-token-theme-20261130",
+  "paths": {
+    "scripts/creative_patterns_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_creative_render_v1.py": "RUNTIME_TESTING",
+    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/changesets/creative-token-theme-20261130.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -3,7 +3,7 @@ name: creative-factory
 description: Genera la imagen (PNG) de un pedido gráfico SALY o LF autorizado, por el canal directo de render, en menos de 2 minutos y sin PR. Usar cuando se pida generar, regenerar o revisar la imagen de un pedido de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.3 (30/11/2026)
+# Fábrica Digital SALY/LF — skill v1.4 (30/11/2026)
 
 Esta es la única instrucción vigente. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican.
 
@@ -96,13 +96,25 @@ Si no llega a 5, el render falla con `RENDER_DESIGN_QA_FAILED` y no se registra 
 
 Cada negocio tiene su propia identidad. Un layout de SALY nunca se usa para LF, ni al revés.
 
-| | SALY | Libertad Financiera (LF) |
+**Colores: solo tokens activos.** El spec trae `tokens`: todos los colores ACTIVOS del negocio, leídos de `saly.v_identity_current` con los alias `{..}` resueltos. El renderer asigna cada rol de diseño a un token (`THEME_ROLES` en `scripts/creative_patterns_v1.py`). No se escribe ningún color a mano. Si falta un token, se detiene con `RENDER_TOKEN_MISSING`.
+
+| Rol | SALY (token) | LF (token) |
 |---|---|---|
-| Fondo | gris claro #F6F8F7 | superficie cálida #FDFCFA con cabecera navy #0F172A |
-| Texto principal | navy #0B1240 | navy_core #0F172A |
-| CTA | #008200, texto blanco | green_action #109044, texto blanco 19px/700 |
+| Fondo | semantic.color.surface.subtle | warm_surface |
+| Texto principal | semantic.color.text.primary | navy_core |
+| Texto secundario | semantic.color.text.secondary | slate_text |
+| Acento / módulo | module.plus / rewards / benefits | color_completed, gold_reward, purple_accent |
+| CTA | cta_bg del pedido (= semantic.color.action.primary.bg) | green_action |
 | Logo | Saly (saly.brand_assets id 9) | LF una línea; sobre navy, versión oscura (lf_design.brand_assets id 4) |
-| Rasgos | tarjetas blancas planas, halo menta, opciones en fila | cabecera navy con tarjeta superpuesta, ruta con nodos, documento tangible |
+| Rasgos | tarjetas blancas, halo menta, opciones en fila | cabecera navy con tarjeta superpuesta, ruta con nodos, documento tangible |
+
+## Estructura del pedido (control antes de dibujar)
+
+Un pedido está bien armado cuando todo texto que se va a dibujar está escrito en `scope_json.literal_request`. Un texto compuesto con " · " cuenta parte por parte. El spec lo comprueba (`ORDER_STRUCTURE_V1_ALL_TEXT_LITERAL`) y si falla se detiene con `SALY_RENDER_ORDER_MALFORMED:<componentes>`:
+
+- un monto o un botón que el pedido no trae no se inventa;
+- un pedido así se corrige con un pedido nuevo que traiga esos textos, sin tocar el registro original;
+- ejemplo: el pedido 22 dibujaba `S/ 575.00`, pero el dueño pidió `S/ [DISPONIBLE]`, y su botón no estaba escrito en el pedido.
 
 Si un pedido es de un negocio sin layout propio, detenerse con `RENDER_LAYOUT_NOT_AVAILABLE` y crear su layout. No reutilizar el de otro negocio.
 
