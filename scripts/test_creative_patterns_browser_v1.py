@@ -159,24 +159,56 @@ def check_replacement_quality(browser,spec,logo,case):
     finally:
         page.close()
 
+def component_candidate_cases(business):
+    identity=spec_for(business)
+    ref=lambda k:{"copy_key":k}
+    for family,styles in (("selection",p.SELECTION_CANDIDATE_STYLES),("field",p.FIELD_CANDIDATE_STYLES),("summary",p.SUMMARY_CANDIDATE_STYLES)):
+        for style in styles:
+            spec=GenericPatterns().compose_spec("form")
+            spec["business"]=business
+            spec["tokens"]=identity["tokens"]
+            for key in ("theme_roles","theme_shape"):
+                if key in identity["visual"]:
+                    spec["visual"][key]=identity["visual"][key]
+            entries=spec["visual"]["composition"]["blocks"]
+            if family=="summary":
+                spec["copy"].update(SummaryLabel="Disponibilidad",SummaryValue="Activa")
+                entries[1]={"component":"summary","params":{"style":style,"rows":[
+                    {"icon":"user","label":ref("Label"),"value":ref("Value")},
+                    {"icon":"clock","label":ref("SummaryLabel"),"value":ref("SummaryValue"),"highlight":True}]}}
+            else:
+                entry=next(e for e in entries if e["component"]==family)
+                entry["params"]["style"]=style
+                if family=="selection":
+                    spec["copy"].update(ChoiceValue="Nivel 2",ChoiceDetail="Incluido")
+                    entry["params"]["items"][0]["disabled"]=True
+                    entry["params"]["items"][1].update(value=ref("ChoiceValue"),detail=ref("ChoiceDetail"))
+            yield spec,"AIRY","candidate_"+family+"_"+style
+
 def main():
     logo=base64.b64encode(png_asset((100,30),'white')).decode()
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
         count=0
         qa_count=0
+        component_qa_count=0
         try:
             for business in ['LF','SALY-001','CUSTOM']:
-                for spec,variant,case in list(cases(business))+list(composition_cases(business))+list(replacement_composition_cases(business)):
+                for spec,variant,case in list(cases(business))+list(composition_cases(business))+list(replacement_composition_cases(business))+list(component_candidate_cases(business)):
                     check(browser,spec,logo,variant,case)
                     count+=1
                     if any(case.endswith('_'+style) for style in p.ACCESS_REPLACEMENT_STYLES):
                         check_replacement_quality(browser,spec,logo,case)
                         qa_count+=1
+                    if case.startswith('candidate_'):
+                        check_replacement_quality(browser,spec,logo,case)
+                        component_qa_count+=1
         finally:
             browser.close()
-        assert count==153,count
+        assert count==180,count
         assert qa_count==54,qa_count
+        assert component_qa_count==27,component_qa_count
+        print('COMPONENT_CANDIDATE_QA_MATRIX_PASS',component_qa_count)
         print('ACCESS_QA_MATRIX_PASS',qa_count)
         print('BROWSER_SMOKE_PASS',count)
 
