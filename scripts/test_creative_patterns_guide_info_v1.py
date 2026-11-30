@@ -56,6 +56,25 @@ class GuideInfoTest(unittest.TestCase):
             p.b_action_card("a", "b", T, module="pink")
         self.assertIs(p.COMPONENTS["action_card"], p.b_action_card)
 
+    def test_tx_summary(self):
+        rows = [{"label": "Monto solicitado", "value": "S/ 299.00"}, {"label": "Comisión", "value": "S/ 6.00"}]
+        tot = {"label": "Total a descontar", "value": "S/ 305.00"}
+        for st in p.TX_STYLES:
+            html = p.b_tx_summary(rows, tot, T, style=st, sum_symbol=(st == "C"))
+            for v in ("Monto solicitado", "S/ 299.00", "Comisión", "S/ 6.00", "Total a descontar", "S/ 305.00"):
+                self.assertIn(v, html)
+        self.assertIn(">+<", p.b_tx_summary(rows, tot, T, style="C", sum_symbol=True))
+        self.assertNotIn(">+<", p.b_tx_summary(rows, tot, T, style="C"))
+        for kw, code in (({"style": "E"}, "RENDER_TX_STYLE_INVALID"),
+                         ({"style": "A", "sum_symbol": True}, "RENDER_TX_SUM_SYMBOL_ONLY_C")):
+            with self.assertRaisesRegex(ValueError, code):
+                p.b_tx_summary(rows, tot, T, **kw)
+        with self.assertRaisesRegex(ValueError, "RENDER_TX_MODULAR_NEEDS_TWO_ROWS"):
+            p.b_tx_summary(rows[:1], tot, T, style="C")
+        with self.assertRaisesRegex(ValueError, "RENDER_TX_ROWS_INVALID"):
+            p.b_tx_summary([{"label": "x"}], tot, T)
+        self.assertIs(p.COMPONENTS["tx_summary"], p.b_tx_summary)
+
     def test_promo_card(self):
         for style in p.PROMO_STYLES:
             for dismissible in (False, True):
