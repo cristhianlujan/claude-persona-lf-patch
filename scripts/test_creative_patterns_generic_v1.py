@@ -300,5 +300,79 @@ class GenericPatterns(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit,"RENDER_TOKEN_INVALID"):
             p.build(spec,"logo","MINIMAL")
 
+    def test_candidate_selection_styles(self):
+        t=p.theme_of(self.generic_spec())
+        items=[dict(key="a",label="Básico",value="20",detail="Detalle",disabled=True),
+               dict(key="b",label="Avanzado",value="40")]
+        results=[]
+        for style in p.SELECTION_CANDIDATE_STYLES:
+            html=p.b_options(items,"b",t["accent"],t["surface"],columns=2,style=style,theme=t)
+            results.append(html)
+            self.assertIn('data-selection-style="'+style+'"',html)
+            self.assertEqual(html.count('aria-checked="true"'),1)
+            self.assertEqual(html.count('aria-disabled="true"'),1)
+            self.assertIn("dashed",html)
+            self.assertNotIn("scroll",html)
+            for literal in ("Básico","Avanzado","20","40","Detalle"):
+                self.assertIn('data-literal="'+literal+'"',html)
+            with self.assertRaisesRegex(ValueError,"RENDER_SELECTION_DISABLED_ACTIVE"):
+                p.b_options(items,"a",t["accent"],t["surface"],columns=2,style=style,theme=t)
+        self.assertEqual(len(set(results)),3)
+        with self.assertRaisesRegex(ValueError,"RENDER_SELECTION_STYLE_UNKNOWN"):
+            p.b_options(items,"b",t["accent"],t["surface"],columns=2,style="inventado",theme=t)
+        with self.assertRaisesRegex(ValueError,"RENDER_SELECTION_STYLE_REQUIRES_GENERIC"):
+            p.b_options([("a","20",("20","Básico"))],"a",t["accent"],t["surface"],columns=2,style="choice_list",theme=t)
+
+    def test_candidate_field_styles(self):
+        t=p.theme_of(self.generic_spec())
+        results=[]
+        for style in p.FIELD_CANDIDATE_STYLES:
+            html=p.b_field(None,"Cuenta <1>","Principal",style=style,theme=t)
+            results.append(html)
+            self.assertIn('data-field-style="'+style+'"',html)
+            self.assertIn('data-literal="Cuenta &lt;1&gt;"',html)
+            self.assertIn('data-literal="Principal"',html)
+            with self.assertRaisesRegex(ValueError,"RENDER_FIELD_STYLE_REQUIRES_GENERIC"):
+                p.b_field("legacy","Cuenta","Principal",style=style,theme=t)
+        self.assertEqual(len(set(results)),3)
+        with self.assertRaisesRegex(ValueError,"RENDER_FIELD_STYLE_UNKNOWN"):
+            p.b_field(None,"Cuenta","Principal",style="inventado",theme=t)
+
+    def test_candidate_summary_styles(self):
+        t=p.theme_of(self.generic_spec())
+        rows=[dict(icon="wallet",color=t["accent"],label="Disponible",value="20",highlight=True),
+              dict(icon="clock",color=t["muted"],label="Plazo",value="15")]
+        results=[]
+        for style in p.SUMMARY_CANDIDATE_STYLES:
+            html=p.b_summary(rows,style=style,theme=t)
+            results.append(html)
+            self.assertIn('data-summary-style="'+style+'"',html)
+            for literal in ("Disponible","20","Plazo","15"):
+                self.assertIn('data-literal="'+literal+'"',html)
+            with self.assertRaisesRegex(ValueError,"RENDER_SUMMARY_ITEM_INVALID"):
+                p.b_summary([dict(rows[0],highlight="true")],style=style,theme=t)
+        self.assertEqual(len(set(results)),3)
+        with self.assertRaisesRegex(ValueError,"RENDER_SUMMARY_STYLE_UNKNOWN"):
+            p.b_summary(rows,style="inventado",theme=t)
+
+    def test_candidate_styles_sealed_and_opt_in(self):
+        import copy
+        original=self.compose_spec("form")
+        for family,styles in (("field",p.FIELD_CANDIDATE_STYLES),("selection",p.SELECTION_CANDIDATE_STYLES)):
+            for style in styles:
+                spec=copy.deepcopy(original)
+                entry=next(e for e in spec["visual"]["composition"]["blocks"] if e["component"]==family)
+                entry["params"]["style"]=style
+                html,literals=p.build(spec,"logo","AIRY")
+                self.assertIn('data-'+family+'-style="'+style+'"',html)
+                self.assertEqual(set(literals),set(spec["copy"].values()))
+                self.assertNotIn('data-'+family+'-style',p.build(original,"logo","AIRY")[0])
+                if family=="field":
+                    entry["params"]["label"]="Sin sellar"
+                else:
+                    entry["params"]["items"][0]["label"]="Sin sellar"
+                with self.assertRaisesRegex(ValueError,"RENDER_COMPOSITION_COPY_MISMATCH"):
+                    p.build(spec,"logo","AIRY")
+
 if __name__ == "__main__":
     unittest.main()

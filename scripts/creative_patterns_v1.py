@@ -278,8 +278,19 @@ def b_hero_amount(literal: str, label: str, amount: str, sub: str = "", chip_lit
             f'{lit(amount, cls="hero-a")}{sub_html}{chip_html}</div>')
 
 
-def b_options(items, selected: str, check_color: str, check_fg: str, *, columns: int | None = None) -> str:
+SELECTION_CANDIDATE_STYLES = ("choice_list", "choice_compact", "choice_feature")
+FIELD_CANDIDATE_STYLES = ("label_inside", "underline", "filled")
+SUMMARY_CANDIDATE_STYLES = ("divided", "stacked", "key_value_grid")
+
+
+def b_options(items, selected: str, check_color: str, check_fg: str, *, columns: int | None = None,
+              style=None, theme=None) -> str:
     """Selection cards. Legacy tuple interface retains the existing HTML."""
+    if style is not None:
+        if style not in SELECTION_CANDIDATE_STYLES:
+            raise ValueError("RENDER_SELECTION_STYLE_UNKNOWN")
+        if theme is None or columns is None or not isinstance(items, (list, tuple)) or not items or any(not isinstance(i, dict) for i in items):
+            raise ValueError("RENDER_SELECTION_STYLE_REQUIRES_GENERIC")
     if columns is not None and (type(columns) is not int or not 1 <= columns <= 4 or not isinstance(items, (list, tuple)) or not items):
         raise ValueError("RENDER_SELECTION_INVALID")
     if columns is not None:
@@ -295,6 +306,29 @@ def b_options(items, selected: str, check_color: str, check_fg: str, *, columns:
     keys = [item["key"] if isinstance(item, dict) else item[0] for item in items]
     if columns is not None and (len(set(keys)) != len(keys) or selected not in keys):
         raise ValueError("RENDER_SELECTION_UNKNOWN")
+    if style is not None:
+        parts = []
+        for item in items:
+            active = item["key"] == selected
+            disabled = item.get("disabled", False)
+            label = lit(item["label"], tag="span", extra=' style="font-size:14px;font-weight:600"')
+            value = lit(item["value"], tag="strong", extra=' style="font-size:16px"') if item.get("value") else ""
+            detail = lit(item["detail"], tag="small") if item.get("detail") else ""
+            body = f'<div style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1">{label}{value}{detail}</div>'
+            marker = (f'<span style="width:22px;height:22px;flex:none;border-radius:50%;display:grid;place-items:center;background:{check_color}">{svg("check",check_fg,12,3)}</span>'
+                      if active else f'<span style="width:20px;height:20px;flex:none;border-radius:50%;border:1px solid {theme["line"]}"></span>')
+            border = check_color if active else theme["line"]
+            bg = theme["tint"] if active else theme["surface"]
+            css = (f'display:flex;align-items:center;gap:8px;padding:10px;min-width:0;border:1.5px {"dashed" if disabled else "solid"} {border};background:{bg};border-radius:12px;overflow-wrap:anywhere')
+            if style == "choice_compact":
+                css += ';padding:8px;flex-direction:column;align-items:flex-start'
+            elif style == "choice_feature" and active:
+                css += ';grid-column:1/-1;padding:14px'
+            state = ' aria-disabled="true"' if disabled else ""
+            parts.append(f'<div role="radio" aria-checked="{str(active).lower()}"{state} style="{css}">{body}{marker}</div>')
+        cols = 1 if style == "choice_list" else columns
+        return (f'<div data-selection-style="{style}" role="radiogroup" style="display:grid;grid-template-columns:repeat({cols},minmax(0,1fr));gap:8px">'
+                + "".join(parts) + "</div>")
     out = ""
     for item in items:
         if isinstance(item, dict):
@@ -325,7 +359,20 @@ def b_options(items, selected: str, check_color: str, check_fg: str, *, columns:
             f'row-gap:18px;overflow:visible">{out}</div>')
 
 
-def b_field(literal: str | None, label: str, value: str) -> str:
+def b_field(literal: str | None, label: str, value: str, *, style=None, theme=None) -> str:
+    if style is not None:
+        if style not in FIELD_CANDIDATE_STYLES:
+            raise ValueError("RENDER_FIELD_STYLE_UNKNOWN")
+        if literal is not None or theme is None or not isinstance(label, str) or not label or not isinstance(value, str) or not value:
+            raise ValueError("RENDER_FIELD_STYLE_REQUIRES_GENERIC")
+        frame = {
+            "label_inside": f'border:1.5px solid {theme["line"]};border-radius:14px;background:{theme["surface"]}',
+            "underline": f'border-bottom:1.5px solid {theme["line"]}',
+            "filled": f'background:{theme["tint"]};border-radius:14px',
+        }[style]
+        return (f'<div data-field-style="{style}" style="display:flex;flex-direction:column;gap:5px;padding:10px 12px;{frame}">'
+                + lit(label, tag="span", extra=f' style="font-size:12px;color:{theme["muted"]}"')
+                + lit(value, tag="span", extra=' style="font-size:16px;font-weight:600;overflow-wrap:anywhere"') + "</div>")
     if literal is None:
         return lit(label, cls="flab") + lit(value, cls="field")
     return lit(literal, f'{esc(label)}', cls="flab") + f'<div class="field">{esc(value)}</div>'
@@ -337,7 +384,33 @@ def b_note(icon_color: str, text_lit: str, link_lit: str = "", icon: str = "shie
             f'{lit(text_lit, tag="span")}{link}</div></div>')
 
 
-def b_summary(rows: list[tuple[str, str, str, str, str, bool]]) -> str:
+def b_summary(rows: list[tuple[str, str, str, str, str, bool]], *, style=None, theme=None) -> str:
+    if style is not None:
+        if style not in SUMMARY_CANDIDATE_STYLES:
+            raise ValueError("RENDER_SUMMARY_STYLE_UNKNOWN")
+        if theme is None or not isinstance(rows, (list, tuple)) or not rows or any(not isinstance(row, dict) for row in rows):
+            raise ValueError("RENDER_SUMMARY_STYLE_REQUIRES_GENERIC")
+        parts = []
+        for row in rows:
+            if (row.get("icon") not in ICONS or any(not isinstance(row.get(k), str) or not row[k] for k in ("label", "value", "color")) or
+                    type(row.get("highlight", False)) is not bool):
+                raise ValueError("RENDER_SUMMARY_ITEM_INVALID")
+            icon = svg(row["icon"], row["color"], 20)
+            k = lit(row["label"], tag="span", extra=f' style="font-size:13px;color:{theme["muted"]};overflow-wrap:anywhere"')
+            v = lit(row["value"], tag="strong", extra=' style="font-size:15px;overflow-wrap:anywhere"')
+            bg = theme["tint"] if row.get("highlight") else theme["surface"]
+            if style == "divided":
+                css = f'display:flex;align-items:center;gap:8px;padding:10px 6px;border-bottom:1px solid {theme["line"]};background:{bg}'
+                content = icon + f'<div style="flex:1;min-width:0">{k}</div>' + v
+            elif style == "stacked":
+                css = f'display:flex;gap:8px;align-items:flex-start;padding:10px;background:{bg};border-radius:12px;border:1px solid {theme["line"]}'
+                content = icon + f'<div style="display:flex;flex-direction:column;gap:4px;min-width:0">{k}{v}</div>'
+            else:
+                css = f'display:flex;flex-direction:column;gap:4px;padding:10px;background:{bg};border-radius:12px;border:1px solid {theme["line"]};min-width:0'
+                content = icon + k + v
+            parts.append(f'<div style="{css}">{content}</div>')
+        cols = 2 if style == "key_value_grid" else 1
+        return f'<div data-summary-style="{style}" style="display:grid;grid-template-columns:repeat({cols},minmax(0,1fr));gap:8px">' + "".join(parts) + "</div>"
     out = ""
     for row in rows:
         if isinstance(row, dict):
@@ -793,7 +866,7 @@ def _home_concept(spec, t, logo, variant):
     selection = config.get("selection")
     if selection:
         blocks.append(b_options(selection["items"], selection["selected"], t["accent"],
-                                t["surface"], columns=selection.get("columns", 2)))
+                                t["surface"], columns=selection.get("columns", 2), style=selection.get("style"), theme=t))
     banner = config.get("banner")
     if banner:
         banner_block = b_banner(banner["title"], t, banner.get("detail", ""), banner.get("action", ""), banner.get("icon"),
@@ -1046,9 +1119,9 @@ def _compose(spec, t, logo, variant):
         "hero": lambda label, value, sub="", chip="", align="left": b_hero_amount("", label, value, sub, chip, align, True),
         "access": lambda items, **kw: b_access(items, t, **kw),
         "banner": lambda title, **kw: b_banner(title, t, **kw),
-        "selection": lambda items, selected, columns=2: b_options(items, selected, t["accent"], t["surface"], columns=columns),
-        "field": lambda label, value: b_field(None, label, value),
-        "summary": lambda rows: b_summary([dict(row, color=color(row.get("role", "accent"))) for row in rows]),
+        "selection": lambda items, selected, columns=2, style=None: b_options(items, selected, t["accent"], t["surface"], columns=columns, style=style, theme=t),
+        "field": lambda label, value, style=None: b_field(None, label, value, style=style, theme=t),
+        "summary": lambda rows, style=None: b_summary([dict(row, color=color(row.get("role", "accent"))) for row in rows], style=style, theme=t),
         "note": lambda text, link="", icon="shield", role="accent": b_note(color(role), text, link, icon),
         "icon_row": lambda icon, text, role="accent": b_iconrow(icon, color(role), text),
         "route": lambda text, origin, dest: b_route(text, origin, dest, literal_nodes=True),
@@ -1202,6 +1275,15 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
     blocks, fixed, under = r["fn"](spec, t, logo_b64, variant)
     css = base_css(t, spec, base_w, base_h, zoom)
     mg = (24 if variant == "COMPACT" else 72) if layout == "APP_COMPOSE_GENERIC_V1" else r.get("max_gap", 40)
+    # An opt-in grouped component consumes fewer vertical blocks than the
+    # historical separated label/value layout. AIRY may distribute more room,
+    # while the existing measured 12% QA gap gate remains unchanged.
+    if layout == "APP_COMPOSE_GENERIC_V1" and variant == "AIRY":
+        groups = {"selection": SELECTION_CANDIDATE_STYLES, "field": FIELD_CANDIDATE_STYLES,
+                  "summary": SUMMARY_CANDIDATE_STYLES}
+        if any(entry["params"].get("style") in groups.get(entry["component"], ())
+               for entry in spec["composition"]["blocks"]):
+            mg = 96
     body = (f'<div class="z">{under}<div class="content" data-maxgap="{mg}">{"".join(blocks)}</div>'
             f'{"".join(fixed)}</div>')
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
