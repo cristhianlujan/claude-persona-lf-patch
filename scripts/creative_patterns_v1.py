@@ -248,14 +248,14 @@ def b_hero_amount(literal: str, label: str, amount: str, sub: str = "", chip_lit
             f'{lit(amount, cls="hero-a")}{sub_html}{chip_html}</div>')
 
 
-def b_options(items: list[tuple[str, str, str]], selected: str, check_color: str, check_fg: str) -> str:
+def b_options(items: list[tuple[str, str, tuple[str, str]]], selected: str, check_color: str, check_fg: str) -> str:
     out = ""
-    for key, literal, (amount, label) in items:
+    for key, literal, (value, label) in items:
         if key == selected:
             out += (f'<div class="opt sel" data-literal="{esc(literal)}"><span class="badge">{esc(label)}</span>'
-                    f'<span class="chk">{svg("check", check_fg, 12, 3)}</span><div class="oa">{esc(amount)}</div></div>')
+                    f'<span class="chk">{svg("check", check_fg, 12, 3)}</span><div class="oa">{esc(value)}</div></div>')
         else:
-            out += (f'<div class="opt" data-literal="{esc(literal)}"><div class="oa">{esc(amount)}</div>'
+            out += (f'<div class="opt" data-literal="{esc(literal)}"><div class="oa">{esc(value)}</div>'
                     f'<div class="ol">{esc(label)}</div></div>')
     return f'<div class="opts">{out}</div>'
 
@@ -302,10 +302,42 @@ def b_cta_anchored(literal: str) -> str:
     return lit(literal, cls="cta anch", extra=' id="cta"')
 
 
-def b_nav(color_active: str, ink: str) -> str:
-    icons = ["home", "clock", "grid", "user"]
+def b_nav(color_active: str, ink: str, items=None, active=0) -> str:
+    """Generic navigation; legacy callers retain their original rendering."""
+    icons = ["home", "clock", "grid", "user"] if items is None else items
+    if not icons or not 0 <= active < len(icons):
+        raise ValueError("RENDER_NAV_INVALID")
     return '<div class="nav">' + "".join(
-        f"<div>{svg(i, color_active if n == 0 else ink)}</div>" for n, i in enumerate(icons)) + "</div>"
+        f"<div>{svg(i, color_active if n == active else ink)}</div>" for n, i in enumerate(icons)) + "</div>"
+
+
+def b_access(items, t, columns=4, enriched=False):
+    """Independent, literal-preserving access group."""
+    if not items or not 1 <= columns <= 4:
+        raise ValueError("RENDER_ACCESS_INVALID")
+    parts = []
+    for item in items:
+        icon = svg(item["icon"], t["accent"])
+        label = lit(item["label"], tag="span")
+        detail = lit(item["detail"], tag="small") if enriched and item.get("detail") else ""
+        parts.append(f'<div class="card" style="padding:10px;display:flex;flex-direction:column;gap:6px">{icon}{label}{detail}</div>')
+    return f'<div style="display:grid;grid-template-columns:repeat({columns},minmax(0,1fr));gap:8px">' + "".join(parts) + "</div>"
+
+
+def b_banner(title, t, detail="", action="", icon=None):
+    """Optional independent banner, using resolved identity roles."""
+    symbol = svg(icon, t["accent"], 28) if icon else ""
+    return (f'<div class="note">{symbol}<div class="tx">{lit(title, tag="strong")}'
+            + (lit(detail, tag="div") if detail else "")
+            + (lit(action, tag="a") if action else "") + "</div></div>")
+
+
+COMPONENTS = {
+    "access": b_access, "navigation": b_nav, "banner": b_banner,
+    "selection": b_options, "hero": b_hero_amount, "field": b_field,
+    "note": b_note, "summary": b_summary, "icon_row": b_iconrow,
+    "route": b_route, "document": b_document, "cta": b_cta_anchored,
+}
 
 
 # --------------------------------------------------------- adaptadores de copy
