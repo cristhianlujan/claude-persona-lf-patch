@@ -3,7 +3,7 @@ name: creative-factory
 description: Genera la imagen (PNG) de un pedido gráfico SALY o LF autorizado, por el canal directo de render, en menos de 2 minutos y sin PR. Usar cuando se pida generar, regenerar o revisar la imagen de un pedido de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.4 (30/11/2026)
+# Fábrica Digital SALY/LF — skill v1.5 (30/11/2026)
 
 Esta es la única instrucción vigente. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican.
 
@@ -155,3 +155,23 @@ Para un ejemplo nuevo: agregar el layout en `scripts/saly_creative_render_v1.py`
 | `SOLICITAR_ADELANTO_V1` | SALY | 11 | 390x844 |
 | `HOME_COMPACTO_V1` | SALY | 22 | 1086x1448 |
 | `LF_TU_OFERTA_V1` | LF | 23 | 390x844 |
+| `FLOW_VERIFY_OTP_V1` | SALY / LF | 12 (y 19, estado de error) | 390x844 |
+| `FLOW_RESULT_V1` | SALY / LF | 13, 15, 20 | 390x844 |
+| `FLOW_TIMELINE_V1` | SALY / LF | 14, 16, 17 (y 21, con hoja) | 390x844 |
+| `SOLICITAR_ADELANTO_V1` + `field_error` | SALY | 18 (estado de error de 11) | 390x844 |
+
+### Recetas del flujo (claves de copy)
+
+Cada clave lleva un texto literal del pedido. El dibujo que no es texto va en `visual`.
+
+- **Verificación** (`FLOW_VERIFY_OTP_V1`):
+  - claves: `Titulo`, `Subtitulo`, `Fila1..n` («Etiqueta  valor»), `OtpLabel`, `OtpTexto`, `OtpDestino`, `Error`, `ErrorDetalle`, `Reenvio`, `ReenvioAccion`, `CTA`;
+  - visual: `otp_error`.
+- **Resultado** (`FLOW_RESULT_V1`):
+  - claves: `Titulo`, `Mensaje..Mensaje3`, `Fila1..n`, `FilaAccion`, `CTA`, `Enlace`;
+  - visual: `icon` = `success` | `processing` | `error` | `field_error`.
+- **Seguimiento** (`FLOW_TIMELINE_V1`):
+  - claves: `Titulo`, `Subtitulo`, `Fila1..n`, `PasoNT`/`PasoND`, `NotaT`/`NotaV`, `Nota2`, `Hoja*`, `CTA`;
+  - visual: `steps` = `done` | `active` | `pending` | `error` | `warn` por paso, `sheet`.
+- **Sin botón:** si el pedido no trae `CTA` («Sin boton solido»), la pantalla no lleva botón y el renderer no lo exige.
+- **Estados de error** (18, 19, 21): son la pantalla base en otro estado. Se dibujan con los textos de la base más los textos propios del estado. En la base de datos esos pedidos todavía no apuntan a su base (`variant_of_item_id` vacío); hay que corregirlo antes de habilitarlos.

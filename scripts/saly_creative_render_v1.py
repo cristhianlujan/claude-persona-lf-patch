@@ -67,6 +67,8 @@ DESIGN_PROBE_JS = r"""
     if (!vis(e)) continue;
     const cs = getComputedStyle(e);
     for (const c of [cs.color, cs.backgroundColor, cs.borderTopColor]) colors.add(c);
+    // los iconos (svg) también son color visible
+    if (e.closest('svg') && cs.stroke && cs.stroke !== 'none') colors.add(cs.stroke);
   }
   const cta = document.querySelector('#cta');
   const navEl = document.querySelector('.nav');
@@ -131,7 +133,8 @@ def evaluate_design(probe: dict, spec: dict) -> dict:
     H = probe["h"]
     body = [t for t in probe["texts"] if not t["inCta"]]
     sizes = sorted(t["fs"] for t in body)
-    median = sizes[len(sizes) // 2] if sizes else 0
+    n = len(sizes)
+    median = (sizes[n // 2] if n % 2 else (sizes[n // 2 - 1] + sizes[n // 2]) / 2) if sizes else 0
     top = sizes[-1] if sizes else 0
     heroes = [t for t in body if t["fs"] >= top * 0.8]
     chroma = {_hue_bucket(c) for c in map(_rgb, probe["colors"]) if c and _is_chromatic(c)}
@@ -209,20 +212,25 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
             text_boxes = page.eval_on_selector_all("[data-literal]", """els=>els.map(e=>{
               const r=e.getBoundingClientRect(); return {t:e.dataset.literal,x:r.left,y:r.top,w:r.width,h:r.height,
               c:getComputedStyle(e).color};})""")
-            cta_css = page.eval_on_selector("#cta", "e=>getComputedStyle(e).backgroundColor")
-            box = page.locator("#cta").bounding_box()
+            # Pantalla sin botón (el pedido no trae "CTA", p. ej. "Sin boton solido"): no hay #cta que medir.
+            has_cta = "CTA" in spec["copy"]
+            n_cta = page.locator("#cta").count()
+            cta_css = page.eval_on_selector("#cta", "e=>getComputedStyle(e).backgroundColor") if n_cta else None
+            box = page.locator("#cta").bounding_box() if n_cta else None
             logo_ok = page.eval_on_selector("#logo", "e=>e.complete && e.naturalWidth>0")
             probe = page.evaluate(DESIGN_PROBE_JS)
             png = page.screenshot(full_page=False, type="png")
             img = Image.open(io.BytesIO(png))
-            px = img.convert("RGB").getpixel((int(box["x"] + 8), int(box["y"] + box["height"] / 2)))
+            px = img.convert("RGB").getpixel((int(box["x"] + 8), int(box["y"] + box["height"] / 2))) if box else None
             errors = []
+            if has_cta != bool(n_cta):
+                errors.append(f"RENDER_CTA_PRESENCE_MISMATCH:copy={has_cta},dom={n_cta}")
             missing = [t for t in literals if t not in found]
             if missing:
                 errors.append(f"RENDER_LITERAL_MISSING:{missing!r}")
-            if cta_css != f"rgb({r}, {g}, {b})":
+            if n_cta and cta_css != f"rgb({r}, {g}, {b})":
                 errors.append(f"RENDER_CTA_COLOR_MISMATCH:{cta_css}")
-            if px != (r, g, b):
+            if n_cta and px != (r, g, b):
                 errors.append(f"RENDER_CTA_PIXEL_MISMATCH:{px}")
             if not logo_ok:
                 errors.append("RENDER_LOGO_NOT_LOADED")
@@ -260,7 +268,7 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
         "width": best["size"][0],
         "height": best["size"][1],
         "logo_sha256": spec["logo_sha256"],
-        "cta_pixel_rgb": list(best["px"]),
+        "cta_pixel_rgb": list(best["px"]) if best["px"] else None,
         "literals_checked": best["literals"],
         "literals_missing": 0,
         "html_sha256": hashlib.sha256(best["doc"].encode()).hexdigest(),
