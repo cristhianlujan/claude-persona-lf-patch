@@ -243,7 +243,10 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel=spec.get("chromium_channel") or None)
+        try:
+            browser = p.chromium.launch(channel=spec.get("chromium_channel") or None)
+        except Exception:
+            browser = p.chromium.launch()  # Chromium propio de Playwright si no hay Chrome del sistema
         page = browser.new_page(viewport={"width": spec["width"], "height": spec["height"]},
                                 device_scale_factor=1)
         page.set_content(doc, wait_until="load")
