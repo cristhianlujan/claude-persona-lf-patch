@@ -121,6 +121,13 @@ def replay_paths(relevant):
             raise RuntimeError("SALY_TES_PG17_PREDECESSOR_NOT_UNIQUE " + str(len(predecessors)))
         source = predecessors[0]
         paths[source.name] = source
+    # Tesoreria D-34 a D-40 consumes both real merged candidate migrations.
+    if any(re.fullmatch(r"\d{14}_.+", name) and name[15:] == "lf_saly_nucleo_tesoreria_decisiones_d34_d40_v1.sql" for name in paths):
+        for suffix in ("lf_saly_nucleo_tesoreria_v1.sql", "lf_saly_nucleo_tesoreria_revision_v1.sql"):
+            matches = [p for p in MIG.glob("*.sql") if re.fullmatch(r"\d{14}_.+", p.name) and p.name[15:] == suffix]
+            if len(matches) != 1:
+                raise RuntimeError("SALY_TES_D_PG17_PREDECESSOR_NOT_UNIQUE " + suffix)
+            paths[matches[0].name] = matches[0]
     return [paths[name] for name in sorted(paths)]
 
 def main():
