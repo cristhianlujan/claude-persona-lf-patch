@@ -6,6 +6,7 @@
     "scripts/test_creative_patterns_regression_v1.py": "RUNTIME_TESTING",
     "scripts/test_creative_patterns_browser_v1.py": "RUNTIME_TESTING",
     "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
-    "sandbox/lf_contract_gate_test/changesets/creative-patterns-generic-sets-v1.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/creative-patterns-generic-sets-v1.json": "CHANGESET_MANIFEST",
+    "scripts/saly_creative_render_v1.py": "RUNTIME_TESTING"
   }
 }
