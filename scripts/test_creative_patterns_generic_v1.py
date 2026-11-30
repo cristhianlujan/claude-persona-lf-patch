@@ -41,5 +41,72 @@ class GenericPatterns(unittest.TestCase):
         self.assertIs(p.COMPONENTS["selection"], p.b_options)
         self.assertIs(p.COMPONENTS["navigation"], p.b_nav)
 
+    def test_live_saly_project_code(self):
+        tokens = {v:"#123456" for v in p.THEME_ROLES["SALY"].values()}
+        self.assertEqual(p.theme_of({"business":"SALY-001","tokens":tokens}),
+                         p.theme_of({"business":"SALY","tokens":tokens}))
+    def test_access_styles(self):
+        t = {**self.t, "tint":"#eeeeee", "line":"#cccccc"}
+        items = [{"icon":"home","label":"Uno","detail":"Detalle uno"},
+                 {"icon":"user","label":"Dos","detail":"Detalle dos"}]
+        outputs = [p.b_access(items,t,2,True,s) for s in p.ACCESS_STYLES]
+        self.assertEqual(len(set(outputs)),6)
+        for output in outputs:
+            for v in ("Uno","Dos","Detalle uno","Detalle dos"):
+                self.assertIn('data-literal="'+v+'"',output)
+        with self.assertRaisesRegex(ValueError,"RENDER_ACCESS_STYLE_UNKNOWN"):
+            p.b_access(items,t,2,True,"inventado")
+    def test_nav_labels(self):
+        output = p.b_nav("green","gray",[{"icon":"home","label":"Inicio"},{"icon":"user","label":"Perfil"}],1)
+        self.assertIn('data-literal="Inicio"', output)
+        self.assertEqual(output.count("aria-current=page"),1)
+    def test_selection_rich_grid(self):
+        items = [{"key":"a","label":"Básico","value":"1","detail":"Detalle"},
+                 {"key":"b","label":"Avanzado","value":"2"}]
+        output = p.b_options(items,"b","green","white",columns=2)
+        self.assertEqual(output.count('aria-checked="true"'),1)
+        self.assertEqual(output.count('aria-checked="false"'),1)
+        self.assertIn("repeat(2,minmax(0,1fr))",output)
+        self.assertNotIn("scroll",output)
+        self.assertIn('data-literal="Detalle"',output)
+        with self.assertRaisesRegex(ValueError,"RENDER_SELECTION_UNKNOWN"):
+            p.b_options(items,"missing","green","white",columns=2)
+    def generic_spec(self):
+        return {
+            "business":"LF", "layout":"APP_HOME_GENERIC_V1", "width":390,"height":844,
+            "cta_bg":"#008200","cta_fg":"#FFFFFF",
+            "tokens":{v:"#123456" for v in p.THEME_ROLES["LF"].values()},
+            "copy":{"Title":"Panel","Label":"Estado","Value":"Listo","CTA":"Continuar",
+                    "Row":"Pendiente","Access":"Cuenta","Banner":"Información","Nav":"Inicio",
+                    "Option":"Seleccionable"},
+            "components":{"title_key":"Title","hero":{"label_key":"Label","value_key":"Value"},
+                          "rows":[{"icon":"clock","copy_key":"Row"}],
+                          "access":{"items":[{"icon":"user","label":"Cuenta"}]},
+                          "banner":{"title":"Información"},
+                          "navigation":{"items":[{"icon":"home","label":"Inicio"}]},
+                          "selection":{"items":[{"key":"a","label":"Seleccionable"}],"selected":"a"}}
+        }
+    def test_generic_home_locked_copy(self):
+        spec = self.generic_spec()
+        outputs = []
+        for variant in p.HOME_STYLES:
+            output, literals = p.build(spec,"testlogo",variant)
+            for v in spec["copy"].values():
+                self.assertIn('data-literal="'+v+'"',output)
+                self.assertIn(v,literals)
+            outputs.append(output)
+        self.assertEqual(len(set(outputs)),3)
+        spec["components"]["banner"]["title"] = "Texto no autorizado"
+        with self.assertRaisesRegex(ValueError,"RENDER_COMPONENT_COPY_UNSEALED"):
+            p.build(spec,"testlogo","MINIMAL")
+    def test_generic_home_optional_cta(self):
+        spec = self.generic_spec()
+        del spec["copy"]["CTA"]
+        output,_=p.build(spec,"testlogo","MINIMAL")
+        self.assertNotIn('id="cta"',output)
+        spec["components"]["hero"]["label_key"]="missing"
+        with self.assertRaisesRegex(ValueError,"RENDER_HOME_HERO_COPY_MISSING"):
+            p.build(spec,"testlogo","MINIMAL")
+
 if __name__ == "__main__":
     unittest.main()
