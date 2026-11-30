@@ -1,0 +1,458 @@
+{
+  "source": "40_Consolidado_Admision_Nucleo_Onboarding_SALY_v1.md §3",
+  "base": "2503ec0f2329e375f22b1c9a7e00d3697eacd525",
+  "existing_count": 17,
+  "delta_count": 27,
+  "target_count": 44,
+  "excluded": [
+    "COMPLIANCE.PEP_LOOKBACK_YEARS",
+    "AUTH.PASSWORD_RESTRICTED_CHARACTERS",
+    "AUTH.OTP_PHONE_FALLBACK_WAIT_SECONDS"
+  ],
+  "existing": [
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_LENGTH",
+      "value_type": "INTEGER",
+      "config_value": "6",
+      "unit": "dígitos",
+      "doc": "12",
+      "rule": "040/041"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_EXPIRATION_MINUTES",
+      "value_type": "INTEGER",
+      "config_value": "5",
+      "unit": "minutos",
+      "doc": "12",
+      "rule": "040/041"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_MAX_ATTEMPTS",
+      "value_type": "INTEGER",
+      "config_value": "5",
+      "unit": "veces",
+      "doc": "12",
+      "rule": "040/041"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_MAX_RESENDS",
+      "value_type": "INTEGER",
+      "config_value": "3",
+      "unit": "veces",
+      "doc": "12",
+      "rule": "040/041"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_RESEND_WAIT_SECONDS",
+      "value_type": "INTEGER",
+      "config_value": "45",
+      "unit": "segundos",
+      "doc": "12",
+      "rule": "040/041"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_COOLDOWN_SECONDS",
+      "value_type": "INTEGER",
+      "config_value": "120",
+      "unit": "segundos",
+      "doc": "12",
+      "rule": "040/041"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "PASSWORD_MIN_LENGTH",
+      "value_type": "INTEGER",
+      "config_value": "8",
+      "unit": "caracteres",
+      "doc": "12",
+      "rule": "051"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "PASSWORD_MIN_UPPERCASE",
+      "value_type": "INTEGER",
+      "config_value": "1",
+      "unit": "caracteres",
+      "doc": "12",
+      "rule": "051"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "PASSWORD_MIN_LOWERCASE",
+      "value_type": "INTEGER",
+      "config_value": "1",
+      "unit": "caracteres",
+      "doc": "12",
+      "rule": "051"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "PASSWORD_MIN_NUMBERS",
+      "value_type": "INTEGER",
+      "config_value": "1",
+      "unit": "caracteres",
+      "doc": "12",
+      "rule": "051"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "PASSWORD_MIN_SPECIAL",
+      "value_type": "INTEGER",
+      "config_value": "1",
+      "unit": "caracteres",
+      "doc": "12",
+      "rule": "051"
+    },
+    {
+      "scope": "BIOMETRIA",
+      "config_key": "MAX_MATCH_ATTEMPTS",
+      "value_type": "INTEGER",
+      "config_value": "5",
+      "unit": "veces",
+      "doc": "12",
+      "rule": "011/058"
+    },
+    {
+      "scope": "VALIDACION",
+      "config_key": "CE_MIN_LENGTH",
+      "value_type": "INTEGER",
+      "config_value": "9",
+      "unit": "caracteres",
+      "doc": "12",
+      "rule": "037/038"
+    },
+    {
+      "scope": "VALIDACION",
+      "config_key": "CE_MAX_LENGTH",
+      "value_type": "INTEGER",
+      "config_value": "12",
+      "unit": "caracteres",
+      "doc": "12",
+      "rule": "037/038"
+    },
+    {
+      "scope": "VALIDACION",
+      "config_key": "PASSPORT_MIN_LENGTH",
+      "value_type": "INTEGER",
+      "config_value": "5",
+      "unit": "caracteres",
+      "doc": "12",
+      "rule": "037/038"
+    },
+    {
+      "scope": "VALIDACION",
+      "config_key": "PASSPORT_MAX_LENGTH",
+      "value_type": "INTEGER",
+      "config_value": "20",
+      "unit": "caracteres",
+      "doc": "12",
+      "rule": "037/038"
+    },
+    {
+      "scope": "VALIDACION",
+      "config_key": "EMAIL_MAX_LENGTH",
+      "value_type": "INTEGER",
+      "config_value": "100",
+      "unit": "caracteres",
+      "doc": "12",
+      "rule": "037/038"
+    }
+  ],
+  "expected": [
+    {
+      "scope": "AUTH",
+      "config_key": "BIO_IDLE_TIMEOUT_MINUTES",
+      "value_type": "INTEGER",
+      "config_value": "5",
+      "unit": "minutos",
+      "doc": "15",
+      "rule": "036",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "SAME_DEVICE_REQUIRED",
+      "value_type": "BOOLEAN",
+      "config_value": "true",
+      "unit": "ninguna",
+      "doc": "15",
+      "rule": "036",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "ONBOARDING",
+      "config_key": "ATTEMPT_VALIDITY_HOURS",
+      "value_type": "INTEGER",
+      "config_value": "24",
+      "unit": "horas",
+      "doc": "15",
+      "rule": "036/053",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "ONBOARDING",
+      "config_key": "CARD_REGISTRATION_ENABLED",
+      "value_type": "BOOLEAN",
+      "config_value": "true",
+      "unit": "ninguna",
+      "doc": "17",
+      "rule": "045/047",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "ONBOARDING",
+      "config_key": "CARD_SKIP_ON_ERROR_ALLOWED",
+      "value_type": "BOOLEAN",
+      "config_value": "true",
+      "unit": "ninguna",
+      "doc": "17",
+      "rule": "045/047",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "ONBOARDING",
+      "config_key": "INCOMPLETE_DATA_RETENTION_DAYS",
+      "value_type": "INTEGER",
+      "config_value": "30",
+      "unit": "días",
+      "doc": "18",
+      "rule": "055",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUDIT",
+      "config_key": "ONBOARDING_INCOMPLETE_LOG_RETENTION_DAYS",
+      "value_type": "INTEGER",
+      "config_value": "90",
+      "unit": "días",
+      "doc": "18",
+      "rule": "055/059",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUDIT",
+      "config_key": "ONBOARDING_COMPLETED_LOG_OPERATIONAL_RETENTION_DAYS",
+      "value_type": "INTEGER",
+      "config_value": "730",
+      "unit": "días",
+      "doc": "18",
+      "rule": "055/059",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUDIT",
+      "config_key": "ONBOARDING_COMPLETED_LOG_RETENTION_YEARS",
+      "value_type": "INTEGER",
+      "config_value": "10",
+      "unit": "años",
+      "doc": "18",
+      "rule": "055/059",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "LEGAL",
+      "config_key": "CONTRACT_RETENTION_YEARS",
+      "value_type": "INTEGER",
+      "config_value": "10",
+      "unit": "años",
+      "doc": "18",
+      "rule": "024/055",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "BIOMETRIA",
+      "config_key": "INCOMPLETE_RETENTION_DAYS",
+      "value_type": "INTEGER",
+      "config_value": "30",
+      "unit": "días",
+      "doc": "18",
+      "rule": "025/026/055",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "BIOMETRIA",
+      "config_key": "SUCCESS_RETENTION_MAX_YEARS",
+      "value_type": "INTEGER",
+      "config_value": "10",
+      "unit": "años",
+      "doc": "18",
+      "rule": "025/026/055",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_GLOBAL_BLOCK_ENABLED",
+      "value_type": "BOOLEAN",
+      "config_value": "true",
+      "unit": "ninguna",
+      "doc": "25",
+      "rule": "041",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_GLOBAL_MAX_FAILED_ATTEMPTS",
+      "value_type": "INTEGER",
+      "config_value": "10",
+      "unit": "veces",
+      "doc": "25",
+      "rule": "041",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_GLOBAL_WINDOW_MINUTES",
+      "value_type": "INTEGER",
+      "config_value": "15",
+      "unit": "minutos",
+      "doc": "25",
+      "rule": "041",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_GLOBAL_BLOCK_DURATION_MINUTES",
+      "value_type": "INTEGER",
+      "config_value": "15",
+      "unit": "minutos",
+      "doc": "25",
+      "rule": "041",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_PHONE_PRIMARY_DELIVERY_METHOD",
+      "value_type": "TEXT",
+      "config_value": "WHATSAPP",
+      "unit": "ninguna",
+      "doc": "26",
+      "rule": "040",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_PHONE_FALLBACK_DELIVERY_METHOD",
+      "value_type": "TEXT",
+      "config_value": "SMS",
+      "unit": "ninguna",
+      "doc": "26",
+      "rule": "040",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_PHONE_FALLBACK_ENABLED",
+      "value_type": "BOOLEAN",
+      "config_value": "true",
+      "unit": "ninguna",
+      "doc": "26",
+      "rule": "040",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "OTP_EMAIL_DELIVERY_METHOD",
+      "value_type": "TEXT",
+      "config_value": "EMAIL",
+      "unit": "ninguna",
+      "doc": "26",
+      "rule": "040",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "ONBOARDING_DEVICE_MAX_QUERIES",
+      "value_type": "INTEGER",
+      "config_value": "5",
+      "unit": "veces",
+      "doc": "29",
+      "rule": "039/057",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "ONBOARDING_DEVICE_WINDOW_MINUTES",
+      "value_type": "INTEGER",
+      "config_value": "15",
+      "unit": "minutos",
+      "doc": "29",
+      "rule": "039/057",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUTH",
+      "config_key": "ONBOARDING_DEVICE_BLOCK_DURATION_MINUTES",
+      "value_type": "INTEGER",
+      "config_value": "15",
+      "unit": "minutos",
+      "doc": "29",
+      "rule": "039/057",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "ONBOARDING",
+      "config_key": "INCOMPLETE_DATA_TOTAL_RETENTION_DAYS",
+      "value_type": "INTEGER",
+      "config_value": "90",
+      "unit": "días",
+      "doc": "39",
+      "rule": "055",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "AUDIT",
+      "config_key": "ONBOARDING_INCOMPLETE_LOG_TOTAL_RETENTION_DAYS",
+      "value_type": "INTEGER",
+      "config_value": "180",
+      "unit": "días",
+      "doc": "39",
+      "rule": "055",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "LEGAL",
+      "config_key": "CONTRACT_POST_END_OPERATIONAL_DAYS",
+      "value_type": "INTEGER",
+      "config_value": "30",
+      "unit": "días",
+      "doc": "39",
+      "rule": "055",
+      "value_status": "REAL"
+    },
+    {
+      "scope": "BIOMETRIA",
+      "config_key": "SUCCESS_POST_END_OPERATIONAL_DAYS",
+      "value_type": "INTEGER",
+      "config_value": "30",
+      "unit": "días",
+      "doc": "39",
+      "rule": "055",
+      "value_status": "REAL"
+    }
+  ],
+  "negative_cases": [
+    {
+      "case": "existing key",
+      "expected": "SALY_ONB_CONFIG_DELTA_COLLISION"
+    },
+    {
+      "case": "invalid type/value",
+      "expected": "SALY_ONB_CONFIG_DELTA_INVALID_TYPE"
+    },
+    {
+      "case": "mismatched readback",
+      "expected": "SALY_ONB_CONFIG_DELTA_READBACK"
+    },
+    {
+      "case": "wrong count",
+      "expected": "SALY_ONB_CONFIG_DELTA_COUNT"
+    }
+  ],
+  "notes": "Vectors document expected values and guards; not an assertion of negative tests executed. Migration self-checks each inserted row and governed read function. No associations or runtime bindings."
+}
