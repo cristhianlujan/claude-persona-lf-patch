@@ -3,7 +3,7 @@ name: creative-factory
 description: Genera la imagen (PNG) de un pedido gráfico SALY o LF autorizado, por el canal directo de render, en menos de 2 minutos y sin PR. Usar cuando se pida generar, regenerar o revisar la imagen de un pedido de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.1 (30/11/2026)
+# Fábrica Digital SALY/LF — skill v1.2 (30/11/2026)
 
 Esta es la única instrucción vigente. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican.
 
@@ -24,6 +24,7 @@ Un solo dato: **el número de pedido** (`order_id`). Todo lo demás (textos, col
    - el SHA del archivo descargado coincide con `saly.creative_renders_v1.png_sha256`;
    - las dimensiones son las del contrato;
    - todos los textos del spec están completos y exactos;
+   - el recibo trae `design_qa.score` de 5 o más, y la pantalla se ve a la altura de la lámina BUENO del mismo tipo;
    - el logo es el oficial (asset 9) y el CTA usa el color oficial.
 5. **Entregar** la imagen al dueño con una línea de contexto.
 
@@ -31,7 +32,7 @@ Un pedido a la vez. Una imagen por pedido. No continuar con otro pedido sin orde
 
 ## Si algo falla
 
-- El render falla cerrado (`RENDER_LITERAL_MISSING`, `RENDER_LOGO_SHA_MISMATCH`, `RENDER_CTA_COLOR_MISMATCH`, `RENDER_CTA_PIXEL_MISMATCH`, `RENDER_SIZE_MISMATCH`, `RENDER_LAYOUT_NOT_AVAILABLE`): no se registra nada. Reportar el código literal.
+- El render falla cerrado (`RENDER_DESIGN_QA_FAILED`, `RENDER_LITERAL_MISSING`, `RENDER_LOGO_SHA_MISMATCH`, `RENDER_CTA_COLOR_MISMATCH`, `RENDER_CTA_PIXEL_MISMATCH`, `RENDER_SIZE_MISMATCH`, `RENDER_LAYOUT_NOT_AVAILABLE`): no se registra nada. Reportar el código literal.
 - `RENDER_LAYOUT_NOT_AVAILABLE`: ese tipo de pantalla todavía no tiene plantilla. Agregarla en `scripts/saly_creative_render_v1.py` con **un** PR estructural, que se hace una sola vez por tipo de pantalla.
 - Error de la Edge o de la BD (`DB_RPC_FAILED:…`, `OIDC_…`): reportar el código literal y no reintentar con otra ruta.
 
@@ -41,6 +42,47 @@ Un pedido a la vez. Una imagen por pedido. No continuar con otro pedido sin orde
 - Abrir un PR por cada imagen o por cada paso operativo.
 - Usar el generador de imágenes del chat como sustituto del canal.
 - Declarar una imagen terminada sin el registro en `saly.creative_renders_v1` y sin el QA del paso 4.
+
+## Criterios de diseño (obligatorios)
+
+El pedido aporta solo el contenido: textos literales, tipo de pantalla y contexto sellado. El diseño sale de estos criterios, no se dicta pantalla por pantalla.
+
+**Piso común (toda pantalla):**
+- Un solo elemento héroe (el dato o estado principal), claramente más grande que el resto.
+- Jerarquía en 3 niveles: héroe > títulos de bloque > texto de apoyo.
+- Como máximo 4 bloques entre la cabecera y el CTA.
+- Al menos 2 colores con significado (acción, éxito, alerta), con un máximo de 3 familias de color.
+- CTA único y sólido, con el color oficial del negocio, anclado abajo (zona del pulgar).
+- Sin huecos: ningún espacio vacío mayor al 12 % del alto entre la cabecera y el CTA.
+- Solo textos del pedido, logo oficial y ninguna leyenda extra.
+
+**Patrón por tipo de pantalla:**
+
+| Tipo | Héroe | Apoyo |
+|---|---|---|
+| Formulario / selección de monto | monto o campo principal grande | opciones rápidas y 1 nota |
+| Verificación (OTP) | casillas del código | a dónde se envió y reenvío |
+| Confirmación / solicitud recibida | icono de estado y mensaje | resumen corto |
+| Seguimiento en proceso | línea de etapas con la actual resaltada | monto y estado |
+| Resultado exitoso | icono de éxito y monto | detalle breve |
+| Reprogramado / aún en proceso | estado con fecha o plazo | 1–2 líneas |
+| Error / no disponible / no procesada | icono de alerta y causa | una acción posible |
+| Tarjeta bloqueada | estado bloqueado | ayuda o contacto |
+| Oferta (LF) | cuota | total, traslado, carta |
+
+**Calibración:**
+- BUENO: las láminas del dueño (Drive `1qhQwIhuJJ-EvKFRDxEVf-R265_gGh-65`: Home, Solicitar adelanto, OTP, Seguimiento). Tienen héroe, 2 bloques de apoyo, CTA anclado y 2 o más colores con significado.
+- MALO: logo + título + botón, mitad vacía, un solo color y sin héroe.
+
+**Control `design_qa_v1` (lo mide el renderer y bloquea).** Seis claves, mínimo 5 de 6:
+- `visual_anchor`: el héroe mide al menos 1,6 veces el texto mediano.
+- `single_hero`: un solo texto de tamaño héroe.
+- `semantic_active_colors_min_2`: 2 o más colores con significado.
+- `balanced_space`: ningún hueco mayor al 12 % del alto.
+- `cta_anchored_or_not_applicable`: CTA a 60 px o menos del borde inferior.
+- `max_3_accents`: 3 familias de color como máximo.
+
+Si no llega a 5, el render falla con `RENDER_DESIGN_QA_FAILED` y no se registra nada. Pasar el control es el mínimo, no la aprobación: el QA visual del paso 4 compara además contra la lámina BUENO del mismo tipo.
 
 ## Identidad por negocio (no mezclar)
 

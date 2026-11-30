@@ -304,6 +304,97 @@ body{{background:#FDFCFA;color:{navy}}}
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
     return doc, list(c.values()), None
 
+# --- Control de diseño design_qa_v1 (skill creative_factory, criterios obligatorios) ---
+DESIGN_PROBE_JS = r"""
+() => {
+  const vis = e => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  const texts = [];
+  for (const e of document.querySelectorAll('body *')) {
+    if (!vis(e)) continue;
+    const own = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    if (!own) continue;
+    const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+    texts.push({fs: parseFloat(cs.fontSize) * (parseFloat(cs.zoom) || 1), top: r.top, bottom: r.bottom,
+                color: cs.color, inCta: !!e.closest('#cta')});
+  }
+  const blocks = [];
+  for (const e of document.querySelectorAll('body *')) {
+    if (!vis(e)) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width < 40 || r.height < 12) continue;
+    if (e.closest('.status')) continue;
+    blocks.push({top: r.top, bottom: r.bottom});
+  }
+  const colors = new Set();
+  for (const e of document.querySelectorAll('body *')) {
+    if (!vis(e)) continue;
+    const cs = getComputedStyle(e);
+    for (const c of [cs.color, cs.backgroundColor, cs.borderTopColor]) colors.add(c);
+  }
+  const cta = document.querySelector('#cta');
+  const zoom = parseFloat(getComputedStyle(document.querySelector('.z') || document.body).zoom) || 1;
+  return {texts, blocks, colors: [...colors], cta: cta ? cta.getBoundingClientRect().toJSON() : null,
+          h: window.innerHeight, w: window.innerWidth, zoom};
+}
+"""
+
+
+def _rgb(c):
+    m = re.match(r"rgba?\((\d+), (\d+), (\d+)(?:, ([0-9.]+))?\)", c or "")
+    if not m or (m.group(4) is not None and float(m.group(4)) < 0.5):
+        return None
+    return tuple(int(m.group(i)) for i in (1, 2, 3))
+
+
+def _is_chromatic(rgb):
+    import colorsys
+    h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in rgb))
+    return s > 0.35 and 0.15 < l < 0.85
+
+
+def _hue_bucket(rgb):
+    import colorsys
+    h, _, _ = colorsys.rgb_to_hls(*(v / 255 for v in rgb))
+    return int(h * 12) % 12
+
+
+def evaluate_design(probe: dict, spec: dict) -> dict:
+    """Seis claves de design_qa_v1, medidas sobre la página renderizada. Mínimo 5."""
+    H = probe["h"]
+    body = [t for t in probe["texts"] if not t["inCta"]]
+    sizes = sorted(t["fs"] for t in body)
+    median = sizes[len(sizes) // 2] if sizes else 0
+    top = sizes[-1] if sizes else 0
+    heroes = [t for t in body if t["fs"] >= top * 0.8]
+    chroma = {_hue_bucket(c) for c in map(_rgb, probe["colors"]) if c and _is_chromatic(c)}
+    semantic = {c for c in map(_rgb, probe["colors"]) if c and _is_chromatic(c)}
+    # mayor hueco vertical sin contenido entre la cabecera y el CTA
+    cta = probe["cta"]
+    limit = cta["top"] if cta else H
+    spans = sorted((b["top"], b["bottom"]) for b in probe["blocks"] if b["top"] < limit and b["bottom"] > 60)
+    gap, cur = 0.0, 60.0
+    for t0, t1 in spans:
+        if t0 > cur:
+            gap = max(gap, t0 - cur)
+        cur = max(cur, t1)
+    gap = max(gap, limit - cur)
+    keys = {
+        "visual_anchor": (top >= 1.6 * median, f"héroe {top:.0f}px vs mediana {median:.0f}px (>=1.6x)"),
+        "single_hero": (len(heroes) == 1, f"{len(heroes)} texto(s) >=80% del tamaño héroe"),
+        "semantic_active_colors_min_2": (len(semantic) >= 2, f"{len(semantic)} colores cromáticos distintos"),
+        "balanced_space": (gap <= 0.12 * H, f"hueco vertical máximo {gap:.0f}px = {gap / H:.0%} del alto (<=12%)"),
+        "cta_anchored_or_not_applicable": (cta is None or H - cta["bottom"] <= 60,
+                                           "sin CTA" if cta is None else f"CTA a {H - cta['bottom']:.0f}px del borde (<=60)"),
+        "max_3_accents": (len(chroma) <= 3, f"{len(chroma)} familias de tono (<=3)"),
+    }
+    return {
+        "schema_version": "DESIGN_QA_V1_MEASURED",
+        "score": sum(1 for ok, _ in keys.values() if ok),
+        "minimum": 5,
+        "keys": {k: {"score": int(ok), "evidence": ev} for k, (ok, ev) in keys.items()},
+    }
+
 
 def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
@@ -333,6 +424,7 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
         found = page.eval_on_selector_all("[data-literal]", "els=>els.map(e=>e.dataset.literal)")
         cta_bg = page.eval_on_selector("#cta", "e=>getComputedStyle(e).backgroundColor")
         box = page.locator("#cta").bounding_box()
+        design_probe = page.evaluate(DESIGN_PROBE_JS)
         logo_ok = page.eval_on_selector("#logo", "e=>e.complete && e.naturalWidth>0")
         png = page.screenshot(full_page=False, type="png")
         browser.close()
@@ -357,6 +449,10 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
     if px != (r, g, b):
         raise SystemExit(f"RENDER_CTA_PIXEL_MISMATCH:{px}")
 
+    design_qa = evaluate_design(design_probe, spec)
+    if design_qa["score"] < 5:
+        raise SystemExit("RENDER_DESIGN_QA_FAILED:" + json.dumps(design_qa, ensure_ascii=False))
+
     out_png.write_bytes(png)
     receipt = {
         "schema_version": "SALY_DETERMINISTIC_RENDER_RECEIPT_V1",
@@ -370,6 +466,7 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
         "literals_checked": len(literals),
         "literals_missing": 0,
         "html_sha256": hashlib.sha256(doc.encode()).hexdigest(),
+        "design_qa": design_qa,
     }
     out_receipt.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return receipt
