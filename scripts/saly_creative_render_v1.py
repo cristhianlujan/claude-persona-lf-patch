@@ -79,14 +79,29 @@ body{font-family:'Inter','DM Sans',sans-serif;background:#F6F8F7;color:#0B1240;
 """
 
 
+ICON = {
+    "wallet": '<path d="M3 7h15a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z"/><path d="M3 7l12-3v3"/><circle cx="16.5" cy="13.5" r="1.3"/>',
+    "coins": '<ellipse cx="9" cy="7" rx="5" ry="2.2"/><path d="M4 7v4c0 1.2 2.2 2.2 5 2.2s5-1 5-2.2V7"/><path d="M10 15.5c.8.5 2.2.8 4 .8 2.8 0 5-1 5-2.2V10c0-1.2-2.2-2.2-5-2.2"/>',
+    "shield": '<path d="M12 3l8 3.5v5.2c0 4.7-3.3 8.1-8 9.3-4.7-1.2-8-4.6-8-9.3V6.5z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/>',
+    "check": '<path d="M5 12.5l4.2 4.2L19 7"/>',
+    "back": '<path d="M15 5l-7 7 7 7"/>',
+}
+
+
+def svg(name: str, color: str, size: int = 22, sw: float = 1.8) -> str:
+    return (f'<svg viewBox="0 0 24 24" width="{size}" height="{size}" fill="none" stroke="{color}" '
+            f'stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round">{ICON[name]}</svg>')
+
+
 @layout("SOLICITAR_ADELANTO_V1")
 def solicitar_adelanto(spec: dict, logo_b64: str):
+    """SALY · Solicitar adelanto. Calibrado con la lámina BUENO del dueño
+    (SALY_SOLICITAR_ADELANTO_INTELIGENTE_v1.0): héroe del disponible, opciones con
+    badge en la recomendada, campo de monto, nota con escudo, resumen con iconos y la
+    fila restante resaltada, CTA anclado. Solo textos del pedido.
+    """
     c = spec["copy"]
     disp_label, disp_amount = split_sep(c["Disponible"], ": ")
-    opts = []
-    for key in ("Emergencia", "Recomendado", "Maximo"):
-        amount, label = split_amount(c[key])
-        opts.append((key, amount, label))
     otro_label, otro_val = split_sep(c["OtroMonto"], " · ")
     com_label, com_val = split_sep(c["Comision"], "  ")
     res_label, res_val = split_sep(c["Restante"], "  ")
@@ -95,56 +110,62 @@ def solicitar_adelanto(spec: dict, logo_b64: str):
     selected = spec.get("selected", "Recomendado")
     if selected not in ("Emergencia", "Recomendado", "Maximo"):
         raise SystemExit(f"RENDER_SELECTED_OPTION_INVALID:{selected!r}")
+    navy, slate, line, mint = "#0B1240", "#5A6378", "#E4E8EE", "#EAF7EE"
 
     opt_html = ""
-    for key, amount, label in opts:
+    for key in ("Emergencia", "Recomendado", "Maximo"):
+        amount, label = split_amount(c[key])
         sel = key == selected
-        opt_html += (
-            f'<div class="opt{" sel" if sel else ""}" data-literal="{esc(amount + " " + label)}">'
-            + ('<span class="chk">&#10003;</span>' if sel else "")
-            + f'<div class="oa">{esc(amount)}</div><div class="ol">{esc(label)}</div></div>'
-        )
+        if sel:
+            opt_html += (f'<div class="opt sel" data-literal="{esc(c[key])}"><span class="badge">{esc(label)}</span>'
+                         f'<span class="chk">{svg("check", "#fff", 12, 3)}</span><div class="oa">{esc(amount)}</div></div>')
+        else:
+            opt_html += (f'<div class="opt" data-literal="{esc(c[key])}"><div class="oa">{esc(amount)}</div>'
+                         f'<div class="ol">{esc(label)}</div></div>')
 
     css = BASE_CSS % {"w": spec["width"], "h": spec["height"]} + f"""
-.head{{display:flex;align-items:center;justify-content:space-between;padding:14px 20px 0}}
-.head img{{height:28px;width:auto}}
-.t{{font-size:24px;font-weight:800;letter-spacing:-.4px;margin:22px 20px 0}}
+body{{background:#F4F6F5}}
+.head{{display:flex;align-items:center;gap:10px;padding:6px 20px 0;position:relative}}
+.head img{{height:24px}}
+.t{{margin:16px 20px 0;font-size:26px;font-weight:800;letter-spacing:-.4px;color:{navy}}}
 .hero{{margin:16px 20px 0;padding:22px 22px;border-radius:20px;background:#fff;
- box-shadow:0 6px 16px rgba(8,22,49,.08);position:relative;overflow:hidden}}
-.hero:before{{content:'';position:absolute;right:-40px;top:-40px;width:140px;height:140px;
- border-radius:50%;background:{brand};opacity:.10}}
-.hero .l{{font-size:13px;color:#5A6378;font-weight:500}}
-.hero .a{{font-size:38px;font-weight:800;color:{cta_bg};letter-spacing:-.5px;margin-top:2px}}
-.q{{margin:28px 20px 12px;font-size:17px;font-weight:700}}
+ box-shadow:0 8px 20px rgba(8,22,49,.07);position:relative;overflow:hidden}}
+.hero:after{{content:'';position:absolute;right:-50px;top:-60px;width:170px;height:170px;border-radius:50%;
+ background:radial-gradient(circle,{mint} 0%,rgba(234,247,238,0) 70%)}}
+.hero .l{{font-size:14px;font-weight:700;color:{navy};position:relative;z-index:1}}
+.hero .a{{font-size:40px;font-weight:800;color:{cta_bg};letter-spacing:-.8px;margin-top:2px;position:relative;z-index:1}}
+.q{{margin:24px 20px 16px;font-size:17px;font-weight:800;color:{navy}}}
 .opts{{display:flex;gap:10px;padding:0 20px}}
-.opt{{flex:1;background:#fff;border:1.5px solid #E2E7EE;border-radius:16px;padding:18px 8px;
- text-align:center;position:relative}}
-.opt.sel{{border:2px solid {cta_bg};background:#EFFAF2;box-shadow:0 4px 12px rgba(0,130,0,.12)}}
-.opt .oa{{font-size:17px;font-weight:800}}
-.opt .ol{{font-size:12px;color:#5A6378;margin-top:3px;font-weight:500}}
-.opt.sel .ol{{color:{cta_bg};font-weight:700}}
-.chk{{position:absolute;top:-9px;right:-7px;width:22px;height:22px;border-radius:50%;
- background:{cta_bg};color:#fff;font-size:13px;font-weight:800;line-height:22px;text-align:center}}
-.lbl{{margin:24px 20px 8px;font-size:13px;font-weight:600;color:#5A6378}}
-.inp{{margin:0 20px;height:54px;border-radius:14px;background:#fff;border:1.5px solid #E2E7EE;
- display:flex;align-items:center;padding:0 16px;font-size:17px;font-weight:700}}
-.fee{{margin:12px 20px 0;font-size:12.5px;color:#5A6378;line-height:1.45}}
-.fee a{{color:{cta_bg};font-weight:700;text-decoration:underline}}
-.sum{{margin:22px 20px 0;background:#fff;border-radius:16px;padding:4px 16px;
- box-shadow:0 4px 12px rgba(8,22,49,.06)}}
-.row{{display:flex;justify-content:space-between;align-items:center;height:52px;font-size:14.5px}}
+.opt{{flex:1;background:#fff;border:1.5px solid {line};border-radius:16px;height:84px;display:flex;
+ flex-direction:column;align-items:center;justify-content:center;position:relative}}
+.opt .oa{{font-size:19px;font-weight:800;color:{cta_bg}}}
+.opt .ol{{font-size:12px;color:{slate};margin-top:2px;font-weight:500}}
+.opt.sel{{border:2px solid {cta_bg};background:{mint};box-shadow:0 6px 14px rgba(0,130,0,.14)}}
+.opt.sel .oa{{font-size:21px;margin-top:6px}}
+.badge{{position:absolute;top:-11px;left:50%;transform:translateX(-50%);background:{cta_bg};color:#fff;
+ font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}}
+.chk{{position:absolute;bottom:-8px;right:-7px;width:22px;height:22px;border-radius:50%;background:{brand};
+ display:flex;align-items:center;justify-content:center;border:2px solid #fff}}
+.lbl{{margin:22px 20px 8px;font-size:13px;font-weight:600;color:{slate}}}
+.inp{{margin:0 20px;height:52px;border-radius:14px;background:#fff;border:1.5px solid #CBD2DC;
+ display:flex;align-items:center;padding:0 16px;font-size:18px;font-weight:800;color:{navy}}}
+.note{{margin:16px 20px 0;background:{mint};border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center}}
+.note .tx{{font-size:12.5px;color:#22303F;line-height:1.4}}
+.note a{{display:block;color:{cta_bg};font-weight:700;text-decoration:underline;margin-top:2px}}
+.sum{{margin:16px 20px 0;background:#fff;border-radius:16px;padding:6px 12px;box-shadow:0 6px 16px rgba(8,22,49,.06)}}
+.row{{display:flex;align-items:center;gap:10px;height:50px;font-size:14px;color:#22303F;padding:0 6px}}
+.row .k{{flex:1}} .row .v{{font-weight:800;font-size:15px;color:{navy}}}
 .row+.row{{border-top:1px solid #EEF1F5}}
-.row .v{{font-weight:800;font-size:15px}}
+.row.rest{{background:{mint};border-radius:10px;border-top:none;margin-top:4px}}
 .row.rest .v{{color:{cta_bg}}}
-.cta{{position:absolute;left:20px;right:20px;bottom:34px;height:52px;border-radius:14px;
- background:{cta_bg};color:{cta_fg};font-size:17px;font-weight:700;display:flex;
- align-items:center;justify-content:center}}
-.home{{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:134px;height:5px;
- border-radius:3px;background:#0B1240}}
+.cta{{position:absolute;left:20px;right:20px;bottom:30px;height:54px;border-radius:16px;background:{cta_bg};
+ color:{cta_fg};font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;
+ box-shadow:0 10px 22px rgba(0,130,0,.22)}}
+.home{{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:{navy}}}
 """
     body = f"""
 <div class="status"><span></span><span class="r"><span class="bar"></span><span class="bat"></span></span></div>
-<div class="head"><img id="logo" src="data:image/png;base64,{logo_b64}" alt="Saly"></div>
+<div class="head">{svg("back", navy, 22, 2.2)}<img id="logo" src="data:image/png;base64,{logo_b64}" alt="Saly"></div>
 <div class="t" data-literal="{esc(c['Title'])}">{esc(c['Title'])}</div>
 <div class="hero" data-literal="{esc(c['Disponible'])}"><div class="l">{esc(disp_label)}:</div>
  <div class="a">{esc(disp_amount)}</div></div>
@@ -152,85 +173,77 @@ def solicitar_adelanto(spec: dict, logo_b64: str):
 <div class="opts">{opt_html}</div>
 <div class="lbl" data-literal="{esc(c['OtroMonto'])}">{esc(otro_label)}</div>
 <div class="inp">{esc(otro_val)}</div>
-<div class="fee"><span data-literal="{esc(c['Tarifa'])}">{esc(c['Tarifa'])}</span><br>
- <a data-literal="{esc(c['Tarifario'])}">{esc(c['Tarifario'])}</a></div>
-<div class="sum"><div class="row" data-literal="{esc(c['Comision'])}"><span>{esc(com_label)}</span><span class="v">{esc(com_val)}</span></div>
- <div class="row rest" data-literal="{esc(c['Restante'])}"><span>{esc(res_label)}</span><span class="v">{esc(res_val)}</span></div></div>
+<div class="note">{svg("shield", brand, 26, 1.9)}<div class="tx"><span data-literal="{esc(c['Tarifa'])}">{esc(c['Tarifa'])}</span>
+ <a data-literal="{esc(c['Tarifario'])}">{esc(c['Tarifario'])}</a></div></div>
+<div class="sum"><div class="row" data-literal="{esc(c['Comision'])}">{svg("coins", slate, 20)}<span class="k">{esc(com_label)}</span><span class="v">{esc(com_val)}</span></div>
+ <div class="row rest" data-literal="{esc(c['Restante'])}">{svg("wallet", cta_bg, 20)}<span class="k">{esc(res_label)}</span><span class="v">{esc(res_val)}</span></div></div>
 <div class="cta" id="cta" data-literal="{esc(c['CTA'])}">{esc(c['CTA'])}</div>
 <div class="home"></div>
 """
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
-    return doc, list(c.values()), (spec["width"] // 2, spec["height"] - 40)
+    return doc, list(c.values()), None
 
 
 @layout("HOME_COMPACTO_V1")
 def home_compacto(spec: dict, logo_b64: str):
-    """Home compacto SALY. Diseño en 362 px CSS y zoom 3 -> 1086x1448.
-
-    Jerarquía sellada (RUN 22): logo y saludo; tarjeta única con disponible, CTA
-    'Solicitar adelanto' y próximo descuento; fila de accesos (slot variable, solo
-    iconos); ayuda por chat; navegación inferior (solo iconos: sin textos adicionales).
+    """SALY · Home compacto (uso habitual). Calibrado con la lámina BUENO del dueño
+    (SALY_HOME_IPHONE16PRO_v1.1): saludo, tarjeta del disponible con el monto centrado y
+    CTA dentro, fila de próximo descuento con icono, accesos como slot (solo iconos:
+    el pedido prohíbe texto adicional), ayuda por chat y barra inferior.
+    Restricción sellada: solo verde #008200, navy y blanco. Diseño a 362 px, zoom 3.
     """
     c = spec["copy"]
     cta_label = "Solicitar adelanto"  # literal de la jerarquía sellada: "CTA Solicitar adelanto"
     z = 3
     w, h = spec["width"] / z, spec["height"] / z
-    cta_bg, cta_fg, brand = spec["cta_bg"], spec["cta_fg"], spec["brand"]
-    ico = lambda path: (f'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0B1240" '
-                        f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{path}</svg>')
-    icons = [
-        '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/>',
-        '<path d="M4 7h16M4 12h16M4 17h10"/>',
-        '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
-        '<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/>',
-    ]
-    nav = [
-        '<path d="M4 11l8-7 8 7v9H4z"/>',
-        '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8"/>',
-        '<path d="M5 5h14v10H8l-3 3z"/>',
-        '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/>',
-    ]
+    cta_bg, cta_fg = spec["cta_bg"], spec["cta_fg"]
+    navy, slate, tint = "#0B1240", "#5A6378", "#EDF6EF"
+    ic = lambda path, col=navy, sz=20: (f'<svg viewBox="0 0 24 24" width="{sz}" height="{sz}" fill="none" '
+                                         f'stroke="{col}" stroke-width="1.8" stroke-linecap="round" '
+                                         f'stroke-linejoin="round">{path}</svg>')
+    cal = '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/>'
+    chat = '<path d="M5 5h14v10H9l-4 3.5z"/>'
+    acc = ['<path d="M3 7h15a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z"/><circle cx="16.5" cy="13.5" r="1.3"/>',
+           '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+           '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+           '<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/>']
+    nav = ['<path d="M4 11l8-7 8 7v9H4z"/>', '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+           acc[2], '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/>']
     css = f"""
 *{{box-sizing:border-box;margin:0;padding:0}}
 html,body{{width:{spec['width']}px;height:{spec['height']}px;overflow:hidden;background:#F6F8F7}}
-.z{{zoom:{z};width:{w}px;height:{h}px;position:relative;font-family:'Inter','DM Sans',sans-serif;
- color:#0B1240;-webkit-font-smoothing:antialiased}}
-.top{{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 0}}
-.top img{{height:22px}}
-.hi{{font-size:20px;font-weight:800;letter-spacing:-.3px;margin:14px 18px 0}}
-.card{{margin:12px 18px 0;background:#fff;border-radius:20px;padding:16px 16px 14px;
- box-shadow:0 6px 16px rgba(8,22,49,.08);position:relative;overflow:hidden}}
-.card:before{{content:'';position:absolute;right:-36px;top:-36px;width:110px;height:110px;border-radius:50%;
- background:{cta_bg};opacity:.08}}
-.lab{{font-size:12px;color:#5A6378;font-weight:500}}
-.amt{{font-size:30px;font-weight:800;color:{cta_bg};letter-spacing:-.5px;margin-top:2px}}
-.cta{{margin-top:12px;height:42px;border-radius:12px;background:{cta_bg};color:{cta_fg};font-size:14px;
- font-weight:700;display:flex;align-items:center;justify-content:center}}
-.next{{margin-top:10px;font-size:11.5px;color:#5A6378;font-weight:500;text-align:center}}
-.acc{{display:flex;justify-content:space-between;margin:14px 18px 0}}
-.acc div{{width:72px;height:56px;border-radius:14px;background:#fff;display:flex;align-items:center;
- justify-content:center;box-shadow:0 3px 10px rgba(8,22,49,.05)}}
-.help{{margin:14px 18px 0;background:#EFFAF2;border-radius:14px;padding:12px 14px;font-size:12.5px;
- font-weight:600;display:flex;align-items:center;gap:10px}}
-.nav{{position:absolute;left:0;right:0;bottom:0;height:54px;background:#fff;display:flex;
- justify-content:space-around;align-items:center;border-top:1px solid #EEF1F5}}
-.nav div:first-child svg{{stroke:{cta_bg}}}
+.z{{zoom:{z};width:{w}px;height:{h}px;position:relative;font-family:'Inter','DM Sans',sans-serif;color:{navy};
+ -webkit-font-smoothing:antialiased;overflow:hidden}}
+.z:before{{content:'';position:absolute;right:-70px;top:-60px;width:210px;height:210px;border-radius:50%;
+ background:radial-gradient(circle,{tint} 0%,rgba(237,246,239,0) 70%)}}
+.top{{display:flex;align-items:center;padding:16px 18px 0;position:relative}} .top img{{height:24px}}
+.hi{{font-size:20px;font-weight:800;letter-spacing:-.3px;margin:12px 18px 0;position:relative}}
+.card{{margin:14px 16px 0;background:#fff;border-radius:20px;padding:16px 16px 16px;text-align:center;
+ box-shadow:0 6px 18px rgba(8,22,49,.08);position:relative}}
+.lab{{font-size:12.5px;font-weight:700}}
+.amt{{font-size:38px;font-weight:800;letter-spacing:-1px;margin:6px 0 12px;color:{navy}}}
+.cta{{height:40px;border-radius:999px;background:{cta_bg};color:{cta_fg};font-size:14px;font-weight:700;
+ display:flex;align-items:center;justify-content:center}}
+.next{{margin:12px 16px 0;background:#fff;border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:10px;
+ font-size:12px;font-weight:600;box-shadow:0 3px 10px rgba(8,22,49,.05)}}
+.acc{{display:flex;justify-content:space-between;margin:12px 16px 0}}
+.acc div{{width:74px;height:52px;border-radius:14px;background:{tint};display:flex;align-items:center;justify-content:center}}
+.help{{margin:12px 16px 0;display:flex;align-items:center;gap:10px;font-size:12px;font-weight:600;color:{navy};background:#fff;border:1px solid #E4E8EE;border-radius:14px;padding:12px 14px}}
+.nav{{position:absolute;left:0;right:0;bottom:0;height:46px;background:#fff;display:flex;justify-content:space-around;
+ align-items:center;border-top:1px solid #EEF1F5}}
 """
-    acc = "".join(f"<div>{ico(i)}</div>" for i in icons)
-    navh = "".join(f"<div>{ico(i)}</div>" for i in nav)
     body = f"""<div class="z">
 <div class="top"><img id="logo" src="data:image/png;base64,{logo_b64}" alt="Saly"></div>
 <div class="hi" data-literal="{esc(c['Saludo'])}">{esc(c['Saludo'])}</div>
 <div class="card"><div class="lab" data-literal="{esc(c['Disponible'])}">{esc(c['Disponible'])}</div>
  <div class="amt" data-literal="{esc(c['Monto'])}">{esc(c['Monto'])}</div>
- <div class="cta" id="cta" data-literal="{esc(cta_label)}">{esc(cta_label)}</div>
- <div class="next" data-literal="{esc(c['Descuento'])}">{esc(c['Descuento'])}</div></div>
-<div class="acc">{acc}</div>
-<div class="help" data-literal="{esc(c['Ayuda'])}">{ico('<path d="M5 5h14v10H8l-3 3z"/>')}<span>{esc(c['Ayuda'])}</span></div>
-<div class="nav">{navh}</div>
+ <div class="cta" id="cta" data-literal="{esc(cta_label)}">{esc(cta_label)}</div></div>
+<div class="next">{ic(cal, cta_bg)}<span data-literal="{esc(c['Descuento'])}">{esc(c['Descuento'])}</span></div>
+<div class="acc">{"".join(f"<div>{ic(a, cta_bg)}</div>" for a in acc)}</div>
+<div class="help">{ic(chat)}<span data-literal="{esc(c['Ayuda'])}">{esc(c['Ayuda'])}</span></div>
+<div class="nav">{"".join(f"<div>{ic(a, cta_bg if i == 0 else navy)}</div>" for i, a in enumerate(nav))}</div>
 </div>"""
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
-    # punto de prueba del CTA: centro horizontal del botón dentro de la tarjeta
     return doc, list(c.values()) + [cta_label], None
 
 
@@ -257,28 +270,28 @@ body{{background:#FDFCFA;color:{navy}}}
 .top .lg{{padding:8px 22px 0}} .top .lg img{{height:22px}}
 .top .t{{margin:22px 22px 0;font-size:28px;font-weight:800;color:#fff;letter-spacing:-.5px}}
 .hero{{position:absolute;left:20px;right:20px;top:150px;background:#fff;border-radius:24px;
- padding:24px 22px 18px;box-shadow:0 14px 35px rgba(15,23,42,.10);text-align:center}}
-.cuota{{font-size:48px;font-weight:800;color:{cta_bg};letter-spacing:-1.2px;line-height:1}}
-.plazo{{font-size:17px;font-weight:600;margin-top:8px}}
-.total{{margin:16px auto 0;display:inline-block;padding:6px 14px;border-radius:999px;background:#F1F5F9;
+ padding:30px 22px 24px;box-shadow:0 14px 35px rgba(15,23,42,.10);text-align:center}}
+.cuota{{font-size:56px;font-weight:800;color:{cta_bg};letter-spacing:-1.2px;line-height:1}}
+.plazo{{font-size:18px;font-weight:600;margin-top:10px}}
+.total{{margin:18px auto 0;display:inline-block;padding:6px 14px;border-radius:999px;background:#F1F5F9;
  font-size:13.5px;color:{slate};font-weight:500}}
-.route{{position:absolute;left:20px;right:20px;top:372px;background:#fff;border:1px solid {border};
- border-radius:16px;padding:16px 18px}}
+.route{{position:absolute;left:20px;right:20px;top:400px;background:#fff;border:1px solid {border};
+ border-radius:16px;padding:20px 18px}}
 .nodes{{display:flex;align-items:center}}
 .node{{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px}}
 .dot{{width:14px;height:14px;border-radius:50%;border:3px solid {slate};background:#fff}}
 .dot.to{{border-color:{done};background:{done}}}
 .line{{flex:1;height:3px;margin:0 12px;background:linear-gradient(90deg,{slate},{cta_bg})}}
 .rt{{margin-top:12px;font-size:14.5px;font-weight:600;color:#334155}}
-.letter{{position:absolute;left:20px;right:20px;top:500px;background:{soft};border-radius:16px;
- padding:18px;display:flex;gap:16px;align-items:center;border:1px solid #99cdb2}}
-.doc{{width:58px;height:72px;border-radius:8px;background:#fff;border:1.5px solid {cta_bg};position:relative;
+.letter{{position:absolute;left:20px;right:20px;top:538px;background:{soft};border-radius:16px;
+ padding:26px 20px;display:flex;gap:16px;align-items:center;border:1px solid #99cdb2}}
+.doc{{width:70px;height:88px;border-radius:8px;background:#fff;border:1.5px solid {cta_bg};position:relative;
  flex:none;box-shadow:0 6px 14px rgba(15,23,42,.08)}}
 .doc:before{{content:'';position:absolute;left:10px;right:10px;top:16px;height:3px;border-radius:2px;
  background:{cta_bg};box-shadow:0 10px 0 #99cdb2,0 20px 0 #99cdb2,0 30px 0 #99cdb2}}
 .doc:after{{content:'✓';position:absolute;right:-9px;bottom:-9px;width:26px;height:26px;border-radius:50%;
  background:{cta_bg};color:#fff;font-size:15px;font-weight:800;line-height:26px;text-align:center}}
-.letter .lt{{font-size:16px;font-weight:700;color:{navy};line-height:1.35}}
+.letter .lt{{font-size:17px;font-weight:700;color:{navy};line-height:1.35}}
 .cta{{position:absolute;left:20px;right:20px;bottom:34px;height:64px;border-radius:16px;background:{cta_bg};
  color:{cta_fg};font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;
  text-align:center;padding:0 18px;line-height:1.2;box-shadow:0 10px 24px rgba(16,144,68,.25)}}
@@ -303,6 +316,100 @@ body{{background:#FDFCFA;color:{navy}}}
 """
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
     return doc, list(c.values()), None
+
+# --- Control de diseño design_qa_v1 (skill creative_factory, criterios obligatorios) ---
+DESIGN_PROBE_JS = r"""
+() => {
+  const vis = e => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  const texts = [];
+  for (const e of document.querySelectorAll('body *')) {
+    if (!vis(e)) continue;
+    const own = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    if (!own) continue;
+    const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+    texts.push({fs: parseFloat(cs.fontSize) * (parseFloat(cs.zoom) || 1), top: r.top, bottom: r.bottom,
+                color: cs.color, inCta: !!e.closest('#cta')});
+  }
+  const blocks = [];
+  for (const e of document.querySelectorAll('body *')) {
+    if (!vis(e)) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width < 40 || r.height < 12 || r.height > 0.6 * window.innerHeight) continue;
+    if (e.closest('.status')) continue;
+    blocks.push({top: r.top, bottom: r.bottom});
+  }
+  const colors = new Set();
+  for (const e of document.querySelectorAll('body *')) {
+    if (!vis(e)) continue;
+    const cs = getComputedStyle(e);
+    for (const c of [cs.color, cs.backgroundColor, cs.borderTopColor]) colors.add(c);
+  }
+  const cta = document.querySelector('#cta');
+  const navEl = document.querySelector('.nav');
+  const hasBottomNav = !!navEl && navEl.getBoundingClientRect().bottom >= window.innerHeight - 2;
+  const zoom = parseFloat(getComputedStyle(document.querySelector('.z') || document.body).zoom) || 1;
+  return {texts, blocks, colors: [...colors], cta: cta ? cta.getBoundingClientRect().toJSON() : null, hasBottomNav,
+          h: window.innerHeight, w: window.innerWidth, zoom};
+}
+"""
+
+
+def _rgb(c):
+    m = re.match(r"rgba?\((\d+), (\d+), (\d+)(?:, ([0-9.]+))?\)", c or "")
+    if not m or (m.group(4) is not None and float(m.group(4)) < 0.5):
+        return None
+    return tuple(int(m.group(i)) for i in (1, 2, 3))
+
+
+def _is_chromatic(rgb):
+    import colorsys
+    h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in rgb))
+    return s > 0.35 and 0.15 < l < 0.85
+
+
+def _hue_bucket(rgb):
+    import colorsys
+    h, _, _ = colorsys.rgb_to_hls(*(v / 255 for v in rgb))
+    return int(h * 12) % 12
+
+
+def evaluate_design(probe: dict, spec: dict) -> dict:
+    """Seis claves de design_qa_v1, medidas sobre la página renderizada. Mínimo 5."""
+    H = probe["h"]
+    body = [t for t in probe["texts"] if not t["inCta"]]
+    sizes = sorted(t["fs"] for t in body)
+    median = sizes[len(sizes) // 2] if sizes else 0
+    top = sizes[-1] if sizes else 0
+    heroes = [t for t in body if t["fs"] >= top * 0.8]
+    chroma = {_hue_bucket(c) for c in map(_rgb, probe["colors"]) if c and _is_chromatic(c)}
+    semantic = {c for c in map(_rgb, probe["colors"]) if c and _is_chromatic(c)}
+    # mayor hueco vertical sin contenido entre la cabecera y el CTA
+    cta = probe["cta"]
+    limit = H - 46 * probe.get("zoom", 1) if probe.get("hasBottomNav") else (cta["top"] if cta else H)
+    spans = sorted((b["top"], b["bottom"]) for b in probe["blocks"] if b["top"] < limit and b["bottom"] > 60)
+    gap, cur = 0.0, 60.0
+    for t0, t1 in spans:
+        if t0 > cur:
+            gap = max(gap, t0 - cur)
+        cur = max(cur, t1)
+    gap = max(gap, limit - cur)
+    keys = {
+        "visual_anchor": (top >= 1.6 * median, f"héroe {top:.0f}px vs mediana {median:.0f}px (>=1.6x)"),
+        "single_hero": (len(heroes) == 1, f"{len(heroes)} texto(s) >=80% del tamaño héroe"),
+        "semantic_active_colors_min_2": (len(semantic) >= 2, f"{len(semantic)} colores cromáticos distintos"),
+        "balanced_space": (gap <= 0.12 * H, f"hueco vertical máximo {gap:.0f}px = {gap / H:.0%} del alto (<=12%)"),
+        "cta_anchored_or_not_applicable": (cta is None or probe.get("hasBottomNav") or H - cta["bottom"] <= 60,
+                                           "sin CTA" if cta is None else ("no aplica: pantalla con barra inferior, CTA en la tarjeta héroe"
+                                           if probe.get("hasBottomNav") else f"CTA a {H - cta['bottom']:.0f}px del borde (<=60)")),
+        "max_3_accents": (len(chroma) <= 3, f"{len(chroma)} familias de tono (<=3)"),
+    }
+    return {
+        "schema_version": "DESIGN_QA_V1_MEASURED",
+        "score": sum(1 for ok, _ in keys.values() if ok),
+        "minimum": 5,
+        "keys": {k: {"score": int(ok), "evidence": ev} for k, (ok, ev) in keys.items()},
+    }
 
 
 def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
@@ -333,6 +440,7 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
         found = page.eval_on_selector_all("[data-literal]", "els=>els.map(e=>e.dataset.literal)")
         cta_bg = page.eval_on_selector("#cta", "e=>getComputedStyle(e).backgroundColor")
         box = page.locator("#cta").bounding_box()
+        design_probe = page.evaluate(DESIGN_PROBE_JS)
         logo_ok = page.eval_on_selector("#logo", "e=>e.complete && e.naturalWidth>0")
         png = page.screenshot(full_page=False, type="png")
         browser.close()
@@ -357,6 +465,10 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
     if px != (r, g, b):
         raise SystemExit(f"RENDER_CTA_PIXEL_MISMATCH:{px}")
 
+    design_qa = evaluate_design(design_probe, spec)
+    if design_qa["score"] < 5:
+        raise SystemExit("RENDER_DESIGN_QA_FAILED:" + json.dumps(design_qa, ensure_ascii=False))
+
     out_png.write_bytes(png)
     receipt = {
         "schema_version": "SALY_DETERMINISTIC_RENDER_RECEIPT_V1",
@@ -370,6 +482,7 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
         "literals_checked": len(literals),
         "literals_missing": 0,
         "html_sha256": hashlib.sha256(doc.encode()).hexdigest(),
+        "design_qa": design_qa,
     }
     out_receipt.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return receipt
