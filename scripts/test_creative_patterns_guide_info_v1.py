@@ -41,6 +41,21 @@ class GuideInfoTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "RENDER_INFO_ITEMS_INVALID"):
             p.b_info_split(items[:1], T)
 
+    def test_action_card(self):
+        for style in p.ACTION_STYLES:
+            for module in p.ACTION_MODULES:
+                html = p.b_action_card("Saly Rewards", "Participa en sorteos.", T, style=style, module=module,
+                                       action="Ingresar" if style == "B" else None)
+                self.assertIn('data-literal="Saly Rewards"', html)
+                self.assertNotIn("#0", html.replace("#123456", ""))
+        with self.assertRaisesRegex(ValueError, "RENDER_ACTION_STYLE_INVALID"):
+            p.b_action_card("a", "b", T, style="C")
+        with self.assertRaisesRegex(ValueError, "RENDER_ACTION_ACTION_REQUIRED"):
+            p.b_action_card("a", "b", T, style="B")
+        with self.assertRaisesRegex(ValueError, "RENDER_ACTION_MODULE_INVALID"):
+            p.b_action_card("a", "b", T, module="pink")
+        self.assertIs(p.COMPONENTS["action_card"], p.b_action_card)
+
     def test_registered_as_components(self):
         self.assertIs(p.COMPONENTS["guide_card"], p.b_guide)
         self.assertIs(p.COMPONENTS["info_split"], p.b_info_split)

@@ -121,6 +121,8 @@ ICONS = {
     "user": '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/>',
     "doc": '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
     "arrow": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    "gift": '<rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12"/><path d="M12 8c-1.5-3-5-3.5-5-1.2C7 8 9.5 8 12 8zM12 8c1.5-3 5-3.5 5-1.2C17 8 14.5 8 12 8z"/>',
+    "arrow_ne": '<path d="M7 17L17 7M9 7h8v8"/>',
     "calc": '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8 7h8M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15v3"/>',
 }
 
@@ -751,6 +753,43 @@ def b_info_split(items, t, *, style="A", icon="calendar"):
             f'<div style="flex:1;display:flex;align-items:center;gap:12px"><div style="flex:1">{lab(b)}{v2}</div>{ibox}</div></div>')
 
 
+# ------------------------------------------------------- tarjetas accionables
+# Fichas aprobadas el 30/11/2026 (decisión delegada por el dueño): A enlace horizontal compacto,
+# B módulo editorial con acción textual, D acceso integrado sin contenedor. C descartada.
+# Medidas ESTIMADAS por GPT; alturas automáticas. El par de colores sale de un módulo de THEME_ROLES.
+ACTION_STYLES = ("A", "B", "D")
+ACTION_MODULES = {"reward": ("reward_icon", "reward_bg"), "benefits": ("benefits_icon", "benefits_bg"),
+                  "accent": ("accent", "tint")}
+
+
+def b_action_card(title, text, t, *, style="A", action=None, icon="gift", module="reward"):
+    """Tarjeta accionable: lleva a un módulo (p. ej. Saly Rewards). B exige `action` literal."""
+    if style not in ACTION_STYLES:
+        raise ValueError("RENDER_ACTION_STYLE_INVALID")
+    if module not in ACTION_MODULES:
+        raise ValueError("RENDER_ACTION_MODULE_INVALID")
+    if style == "B" and action is None:
+        raise ValueError("RENDER_ACTION_ACTION_REQUIRED")
+    fg, bg = (t[r] for r in ACTION_MODULES[module])
+    head = lambda size: lit(title, extra=f' style="font-size:{size}px;font-weight:800;color:{t["ink"]};line-height:1.2"')
+    sub = lambda size: lit(text, extra=f' style="font-size:{size}px;color:{t["muted"]};margin-top:4px;line-height:1.35"')
+    if style == "A":
+        return (f'<div style="background:{t["surface"]};border:1px solid {t["line"]};border-radius:16px;padding:12px;'
+                f'display:flex;align-items:center;gap:12px"><div style="flex:none;width:48px;height:48px;border-radius:12px;'
+                f'background:{bg};display:flex;align-items:center;justify-content:center">{svg(icon, fg, 24)}</div>'
+                f'<div style="flex:1;min-width:0">{head(16)}{sub(13)}</div>{svg("arrow", t["ink"], 20)}</div>')
+    if style == "D":
+        return (f'<div style="padding:12px 8px;display:flex;align-items:center;gap:12px;border-bottom:1px solid {t["line"]}">'
+                f'{svg(icon, fg, 28)}<div style="flex:1;min-width:0">{head(16)}{sub(13)}</div>'
+                f'{svg("arrow_ne", fg, 20, 2)}</div>')
+    act = lit(action, tag="span", extra=f' style="font-size:14px;font-weight:700;color:{t["ink"]}"')
+    ill = (f'<div style="flex:none;width:90px;height:90px;border-radius:50%;background:{t["surface"]};display:flex;'
+           f'align-items:center;justify-content:center">{svg(icon, fg, 48, 1.6)}</div>')
+    return (f'<div style="background:{bg};border-radius:20px;padding:16px;display:flex;align-items:center;gap:12px">'
+            f'<div style="flex:1;min-width:0">{head(20)}{sub(14)}<div style="display:flex;align-items:center;gap:6px;'
+            f'min-height:48px">{act}{svg("arrow", t["ink"], 18)}</div></div>{ill}</div>')
+
+
 COMPONENTS = {
     "access": b_access, "navigation": b_nav, "banner": b_banner,
     "selection": b_options, "hero": b_hero_amount, "field": b_field,
@@ -760,7 +799,7 @@ COMPONENTS = {
     "code_cells": b_code_cells, "status_ring": b_status_ring,
     "text": b_text, "error": b_error, "action_row": b_action_row, "inline_message": b_inline_message,
     "inline_action": b_inline_action, "inline_meta": b_inline_meta, "sheet": b_sheet,
-    "guide_card": b_guide, "info_split": b_info_split,
+    "guide_card": b_guide, "info_split": b_info_split, "action_card": b_action_card,
 }
 
 
@@ -1167,6 +1206,7 @@ def _compose(spec, t, logo, variant):
         "sheet": lambda title, **kw: b_sheet(title, t, cta, **kw),
         "guide_card": lambda title, text, **kw: b_guide(title, text, t, **kw),
         "info_split": lambda items, **kw: b_info_split(items, t, **kw),
+        "action_card": lambda title, text, **kw: b_action_card(title, text, t, **kw),
     }
     blocks = [b_status(t["ink"]), b_header(logo, t["ink"], config.get("back", False))]
     fixed = []
