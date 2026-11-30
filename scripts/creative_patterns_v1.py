@@ -1,0 +1,366 @@
+"""Biblioteca de patrones de la Fábrica Digital (skill creative_factory).
+
+Tres piezas:
+- THEMES: identidad por negocio (SALY, LF). Un bloque nunca trae colores propios.
+- Bloques: piezas reutilizables (héroe de monto, opciones, resumen, ruta, documento, ...).
+- RECIPES: por tipo de pantalla, varias VARIANTES armadas con bloques desde el copy literal.
+
+El renderer genera todas las variantes, mide cada una con design_qa_v1 y elige la mejor.
+"""
+from __future__ import annotations
+
+import html
+import re
+
+# ---------------------------------------------------------------- identidad
+THEMES = {
+    "SALY": {
+        "bg": "#F4F6F5", "surface": "#FFFFFF", "ink": "#0B1240", "muted": "#5A6378",
+        "line": "#E4E8EE", "tint": "#EAF7EE", "accent": "#00C853",
+        "band": "#EAF7EE", "band_ink": "#0B1240", "logo_on_band": "light",
+        "radius": 20, "shadow": "0 8px 20px rgba(8,22,49,.07)",
+    },
+    "LF": {
+        "bg": "#FDFCFA", "surface": "#FFFFFF", "ink": "#0F172A", "muted": "#66708F",
+        "line": "#E2E8F0", "tint": "#e8f5ee", "accent": "#0A6639",
+        "band": "#0F172A", "band_ink": "#FFFFFF", "logo_on_band": "dark",
+        "radius": 24, "shadow": "0 14px 35px rgba(15,23,42,.10)",
+    },
+}
+
+
+def business_of(spec: dict) -> str:
+    return "LF" if str(spec.get("layout", "")).startswith("LF_") else "SALY"
+
+
+def esc(s: str) -> str:
+    return html.escape(s, quote=True)
+
+
+ICONS = {
+    "wallet": '<path d="M3 7h15a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z"/><path d="M3 7l12-3v3"/><circle cx="16.5" cy="13.5" r="1.3"/>',
+    "coins": '<ellipse cx="9" cy="7" rx="5" ry="2.2"/><path d="M4 7v4c0 1.2 2.2 2.2 5 2.2s5-1 5-2.2V7"/><path d="M10 15.5c.8.5 2.2.8 4 .8 2.8 0 5-1 5-2.2V10c0-1.2-2.2-2.2-5-2.2"/>',
+    "shield": '<path d="M12 3l8 3.5v5.2c0 4.7-3.3 8.1-8 9.3-4.7-1.2-8-4.6-8-9.3V6.5z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/>',
+    "check": '<path d="M5 12.5l4.2 4.2L19 7"/>',
+    "back": '<path d="M15 5l-7 7 7 7"/>',
+    "calendar": '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    "chat": '<path d="M5 5h14v10H9l-4 3.5z"/>',
+    "clock": '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+    "grid": '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+    "home": '<path d="M4 11l8-7 8 7v9H4z"/>',
+    "user": '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"/>',
+    "doc": '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+    "arrow": '<path d="M5 12h14M13 6l6 6-6 6"/>',
+}
+
+
+def svg(name: str, color: str, size: int = 22, sw: float = 1.8) -> str:
+    return (f'<svg viewBox="0 0 24 24" width="{size}" height="{size}" fill="none" stroke="{color}" '
+            f'stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round">{ICONS[name]}</svg>')
+
+
+def lit(text: str, inner: str | None = None, cls: str = "", tag: str = "div", extra: str = "") -> str:
+    """Elemento que declara su texto literal del pedido (lo verifica el renderer)."""
+    return f'<{tag} class="{cls}" data-literal="{esc(text)}"{extra}>{inner if inner is not None else esc(text)}</{tag}>'
+
+
+# ---------------------------------------------------------------- CSS base
+def base_css(t: dict, spec: dict, base_w: float, base_h: float, zoom: float) -> str:
+    cta, fg = spec["cta_bg"], spec["cta_fg"]
+    r = t["radius"]
+    return f"""
+*{{box-sizing:border-box;margin:0;padding:0}}
+html,body{{width:{spec['width']}px;height:{spec['height']}px;overflow:hidden;background:{t['bg']}}}
+.z{{zoom:{zoom};width:{base_w}px;height:{base_h}px;position:relative;overflow:hidden;
+ font-family:'Inter','DM Sans',sans-serif;color:{t['ink']};-webkit-font-smoothing:antialiased}}
+.content{{position:absolute;left:0;right:0;top:0;display:flex;flex-direction:column;gap:var(--gap,14px);
+ padding:0 20px}}
+.status{{height:44px;display:flex;align-items:center;justify-content:flex-end;gap:6px;margin:0 -12px}}
+.status i{{display:inline-block;width:17px;height:11px;border-radius:2px;background:currentColor}}
+.status b{{display:inline-block;width:25px;height:12px;border:1.5px solid currentColor;border-radius:3px}}
+.hdr{{display:flex;align-items:center;gap:10px;margin-top:-6px}} .hdr img{{height:24px}}
+.title{{font-size:26px;font-weight:800;letter-spacing:-.4px}}
+.band{{position:absolute;left:0;right:0;top:0;background:{t['band']};color:{t['band_ink']};
+ border-radius:0 0 28px 28px}}
+.card{{background:{t['surface']};border-radius:{r}px;box-shadow:{t['shadow']};padding:20px 22px;position:relative;
+ overflow:hidden}}
+.halo:after{{content:'';position:absolute;right:-50px;top:-60px;width:170px;height:170px;border-radius:50%;
+ background:radial-gradient(circle,{t['tint']} 0%,rgba(255,255,255,0) 70%)}}
+.hero-l{{font-size:14px;font-weight:700;position:relative;z-index:1}}
+.hero-a{{font-size:42px;font-weight:800;color:{cta};letter-spacing:-.8px;line-height:1.05;margin-top:4px;
+ position:relative;z-index:1}}
+.hero-s{{font-size:16px;font-weight:600;margin-top:6px;position:relative;z-index:1}}
+.center{{text-align:center}}
+.chip{{display:inline-block;margin-top:12px;padding:5px 12px;border-radius:999px;background:#F1F5F9;
+ font-size:13px;color:{t['muted']};font-weight:500}}
+.q{{font-size:17px;font-weight:800;margin-bottom:-2px}}
+.opts{{display:flex;gap:10px;margin-top:6px}}
+.opt{{flex:1;background:{t['surface']};border:1.5px solid {t['line']};border-radius:16px;height:84px;display:flex;
+ flex-direction:column;align-items:center;justify-content:center;position:relative}}
+.opt .oa{{font-size:19px;font-weight:800;color:{cta}}} .opt .ol{{font-size:12px;color:{t['muted']};margin-top:2px}}
+.opt.sel{{border:2px solid {cta};background:{t['tint']};box-shadow:0 6px 14px rgba(0,0,0,.08)}}
+.opt.sel .oa{{font-size:21px;margin-top:6px}}
+.badge{{position:absolute;top:-11px;left:50%;transform:translateX(-50%);background:{cta};color:{fg};
+ font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}}
+.chk{{position:absolute;bottom:-8px;right:-7px;width:22px;height:22px;border-radius:50%;background:{t['accent']};
+ display:flex;align-items:center;justify-content:center;border:2px solid #fff}}
+.flab{{font-size:13px;font-weight:600;color:{t['muted']};margin-bottom:-6px}}
+.field{{height:52px;border-radius:14px;background:{t['surface']};border:1.5px solid #CBD2DC;display:flex;
+ align-items:center;padding:0 16px;font-size:18px;font-weight:800}}
+.note{{background:{t['tint']};border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center}}
+.note .tx{{font-size:12.5px;line-height:1.4}}
+.note a{{display:block;color:{cta};font-weight:700;text-decoration:underline;margin-top:2px}}
+.sum{{background:{t['surface']};border-radius:16px;padding:6px 12px;box-shadow:{t['shadow']}}}
+.row{{display:flex;align-items:center;gap:10px;height:50px;font-size:14px;padding:0 6px}}
+.row .k{{flex:1}} .row .v{{font-weight:800;font-size:15px}}
+.row+.row{{border-top:1px solid #EEF1F5}}
+.row.hl{{background:{t['tint']};border-radius:10px;border-top:none;margin-top:4px}} .row.hl .v{{color:{cta}}}
+.iconrow{{background:{t['surface']};border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px;
+ font-size:13px;font-weight:600;border:1px solid {t['line']}}}
+.slot{{display:flex;justify-content:space-between}}
+.slot div{{width:74px;height:52px;border-radius:14px;background:{t['tint']};display:flex;align-items:center;
+ justify-content:center}}
+.route{{background:{t['surface']};border:1px solid {t['line']};border-radius:16px;padding:18px}}
+.nodes{{display:flex;align-items:center}}
+.node{{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px}}
+.dot{{width:14px;height:14px;border-radius:50%;border:3px solid {t['muted']};background:#fff}}
+.dot.to{{border-color:{t['accent']};background:{t['accent']}}}
+.line{{flex:1;height:3px;margin:0 12px;background:linear-gradient(90deg,{t['muted']},{cta})}}
+.rt{{margin-top:12px;font-size:14.5px;font-weight:600}}
+.docc{{background:{t['tint']};border-radius:16px;padding:22px 20px;display:flex;gap:16px;align-items:center;
+ border:1px solid {cta}33}}
+.docv{{width:64px;height:80px;border-radius:8px;background:#fff;border:1.5px solid {cta};position:relative;flex:none}}
+.docv:before{{content:'';position:absolute;left:10px;right:10px;top:16px;height:3px;border-radius:2px;background:{cta};
+ box-shadow:0 10px 0 {cta}66,0 20px 0 {cta}66,0 30px 0 {cta}66}}
+.docv:after{{content:'✓';position:absolute;right:-9px;bottom:-9px;width:26px;height:26px;border-radius:50%;
+ background:{cta};color:#fff;font-size:15px;font-weight:800;line-height:26px;text-align:center}}
+.docc .lt{{font-size:16.5px;font-weight:700;line-height:1.35}}
+.cta{{background:{cta};color:{fg};font-weight:700;display:flex;align-items:center;justify-content:center;
+ text-align:center;line-height:1.2;padding:0 18px}}
+.cta.anch{{position:absolute;left:20px;right:20px;bottom:30px;min-height:56px;border-radius:16px;font-size:18px;
+ box-shadow:0 10px 22px rgba(0,0,0,.14)}}
+.cta.inl{{height:46px;border-radius:999px;font-size:15px;margin-top:12px}}
+.nav{{position:absolute;left:0;right:0;bottom:0;height:56px;background:{t['surface']};display:flex;
+ justify-content:space-around;align-items:center;border-top:1px solid #EEF1F5}}
+.homebar{{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;
+ background:{t['ink']}}}
+"""
+
+
+# ------------------------------------------------------------------ bloques
+def b_status(color: str) -> str:
+    return f'<div class="status" style="color:{color}"><i></i><b></b></div>'
+
+
+def b_header(logo_b64: str, ink: str, back: bool) -> str:
+    return (f'<div class="hdr">{svg("back", ink, 22, 2.2) if back else ""}'
+            f'<img id="logo" src="data:image/png;base64,{logo_b64}" alt="logo"></div>')
+
+
+def b_hero_amount(literal: str, label: str, amount: str, sub: str = "", chip_lit: str = "",
+                  align: str = "left", label_lit: bool = False) -> str:
+    cls = "card halo" + (" center" if align == "center" else "")
+    sub_html = lit(sub, cls="hero-s") if sub else ""
+    chip_html = lit(chip_lit, cls="chip", tag="span") if chip_lit else ""
+    if literal:
+        return (f'<div class="{cls}" data-literal="{esc(literal)}"><div class="hero-l">{esc(label)}</div>'
+                f'<div class="hero-a">{esc(amount)}</div>{sub_html}{chip_html}</div>')
+    return (f'<div class="{cls}">{lit(label, cls="hero-l") if label_lit else ""}'
+            f'{lit(amount, cls="hero-a")}{sub_html}{chip_html}</div>')
+
+
+def b_options(items: list[tuple[str, str, str]], selected: str, check_color: str) -> str:
+    out = ""
+    for key, literal, (amount, label) in items:
+        if key == selected:
+            out += (f'<div class="opt sel" data-literal="{esc(literal)}"><span class="badge">{esc(label)}</span>'
+                    f'<span class="chk">{svg("check", "#fff", 12, 3)}</span><div class="oa">{esc(amount)}</div></div>')
+        else:
+            out += (f'<div class="opt" data-literal="{esc(literal)}"><div class="oa">{esc(amount)}</div>'
+                    f'<div class="ol">{esc(label)}</div></div>')
+    return f'<div class="opts">{out}</div>'
+
+
+def b_field(literal: str, label: str, value: str) -> str:
+    return lit(literal, f'{esc(label)}', cls="flab") + f'<div class="field">{esc(value)}</div>'
+
+
+def b_note(icon_color: str, text_lit: str, link_lit: str = "") -> str:
+    link = lit(link_lit, tag="a") if link_lit else ""
+    return (f'<div class="note">{svg("shield", icon_color, 26, 1.9)}<div class="tx">'
+            f'{lit(text_lit, tag="span")}{link}</div></div>')
+
+
+def b_summary(rows: list[tuple[str, str, str, str, str, bool]]) -> str:
+    out = ""
+    for literal, icon, color, k, v, hl in rows:
+        out += (f'<div class="row{" hl" if hl else ""}" data-literal="{esc(literal)}">{svg(icon, color, 20)}'
+                f'<span class="k">{esc(k)}</span><span class="v">{esc(v)}</span></div>')
+    return f'<div class="sum">{out}</div>'
+
+
+def b_iconrow(icon: str, color: str, literal: str) -> str:
+    return f'<div class="iconrow">{svg(icon, color, 22)}{lit(literal, tag="span")}</div>'
+
+
+def b_slot(icons: list[str], color: str) -> str:
+    return '<div class="slot">' + "".join(f"<div>{svg(i, color)}</div>" for i in icons) + "</div>"
+
+
+def b_route(literal: str, origin: str, dest: str) -> str:
+    return (f'<div class="route"><div class="nodes"><div class="node"><span class="dot"></span>{esc(origin)}</div>'
+            f'<div class="line"></div><div class="node"><span class="dot to"></span>{esc(dest)}</div></div>'
+            f'{lit(literal, cls="rt")}</div>')
+
+
+def b_document(literal: str) -> str:
+    return f'<div class="docc"><div class="docv"></div>{lit(literal, cls="lt")}</div>'
+
+
+def b_cta_anchored(literal: str) -> str:
+    return lit(literal, cls="cta anch", extra=' id="cta"')
+
+
+def b_nav(color_active: str, ink: str) -> str:
+    icons = ["home", "clock", "grid", "user"]
+    return '<div class="nav">' + "".join(
+        f"<div>{svg(i, color_active if n == 0 else ink)}</div>" for n, i in enumerate(icons)) + "</div>"
+
+
+# --------------------------------------------------------- adaptadores de copy
+def split_amount(text: str) -> tuple[str, str]:
+    m = re.fullmatch(r"(S/ [0-9][0-9.,]*) (.+)", text)
+    if not m:
+        raise SystemExit(f"RENDER_COPY_PATTERN_UNSUPPORTED:{text!r}")
+    return m.group(1), m.group(2)
+
+
+def split_sep(text: str, sep: str) -> tuple[str, str]:
+    if text.count(sep) != 1:
+        raise SystemExit(f"RENDER_COPY_PATTERN_UNSUPPORTED:{text!r}")
+    a, b = text.split(sep)
+    return a, b
+
+
+# ------------------------------------------------------------------ recetas
+def _solicitar(spec, t, logo, variant):
+    c, cta = spec["copy"], spec["cta_bg"]
+    selected = spec.get("selected", "Recomendado")  # restricción sellada: S/ 299 Recomendado con check
+    if selected not in ("Emergencia", "Recomendado", "Maximo"):
+        raise SystemExit(f"RENDER_SELECTED_OPTION_INVALID:{selected!r}")
+    dl, da = split_sep(c["Disponible"], ": ")
+    ol, ov = split_sep(c["OtroMonto"], " · ")
+    cl, cv = split_sep(c["Comision"], "  ")
+    rl, rv = split_sep(c["Restante"], "  ")
+    opts = [(k, c[k], split_amount(c[k])) for k in ("Emergencia", "Recomendado", "Maximo")]
+    summary = b_summary([(c["Comision"], "coins", t["muted"], cl, cv, False),
+                         (c["Restante"], "wallet", cta, rl, rv, True)])
+    hero_center = variant in ("B",)
+    blocks = [b_status(t["ink"]), b_header(logo, t["ink"], True), lit(c["Title"], cls="title"),
+              b_hero_amount(c["Disponible"], dl + ":", da, align="center" if hero_center else "left"),
+              lit(c["Pregunta"], cls="q"), b_options(opts, selected, t["accent"]),
+              b_field(c["OtroMonto"], ol, ov)]
+    if variant == "C":  # resumen antes de la nota de tarifa
+        blocks += [summary, b_note(t["accent"], c["Tarifa"], c["Tarifario"])]
+    else:
+        blocks += [b_note(t["accent"], c["Tarifa"], c["Tarifario"]), summary]
+    return blocks, [b_cta_anchored(c["CTA"]), '<div class="homebar"></div>'], ""
+
+
+def _home(spec, t, logo, variant):
+    c, cta = spec["copy"], spec["cta_bg"]
+    cta_label = "Solicitar adelanto"  # literal de la jerarquía sellada: "CTA Solicitar adelanto"
+    hero = (f'<div class="card halo center">{lit(c["Disponible"], cls="hero-l")}'
+            f'<div class="hero-a" style="color:{t["ink"]}" data-literal="{esc(c["Monto"])}">{esc(c["Monto"])}</div>'
+            f'{lit(cta_label, cls="cta inl", extra=" id=cta")}</div>')
+    if variant == "B":
+        hero = hero.replace("card halo center", "card halo")
+    blocks = [b_status(t["ink"]), b_header(logo, t["ink"], False), lit(c["Saludo"], cls="title"), hero,
+              b_iconrow("calendar", cta, c["Descuento"])]
+    slot = b_slot(["wallet", "clock", "grid", "shield"], cta)  # slot variable: solo iconos (sin texto adicional)
+    help_row = b_iconrow("chat", t["ink"], c["Ayuda"])
+    blocks += ([help_row, slot] if variant == "C" else [slot, help_row])
+    return blocks, [b_nav(cta, t["ink"])], ""
+
+
+def _lf_oferta(spec, t, logo, variant):
+    """A: banda navy + cuota centrada en tarjeta superpuesta. B: la cuota vive dentro de la banda navy
+    (cifra grande sobre oscuro) y debajo van ruta y carta. C: banda + cuota alineada a la izquierda con
+    la ruta y la carta en una sola tarjeta. Logo LF para fondo oscuro."""
+    c, cta = spec["copy"], spec["cta_bg"]
+    m = re.fullmatch(r"Tu deuda de (\S+) pasa a (\S+)", c["Traslado"])
+    if not m:
+        raise SystemExit(f"RENDER_COPY_PATTERN_UNSUPPORTED:{c['Traslado']!r}")
+    head = [b_status(t["band_ink"]), b_header(logo, t["band_ink"], False),
+            lit(c["Titulo"], cls="title", extra=f' style="color:{t["band_ink"]}"')]
+    route, doc = b_route(c["Traslado"], m.group(1), m.group(2)), b_document(c["Carta"])
+    if variant == "B":
+        hero = (f'<div class="hero-card" style="color:#fff;padding:4px 0 18px">'
+                f'{lit(c["Cuota"], cls="hero-a", extra=" style=font-size:56px")}'
+                f'{lit(c["Plazo"], cls="hero-s", extra=" style=color:#fff")}'
+                f'{lit(c["Total"], cls="chip", tag="span", extra=" style=background:rgba(255,255,255,.12);color:#E2E8F0")}</div>')
+        return head + [hero, route, doc], [b_cta_anchored(c["CTA"]), '<div class="homebar"></div>'], \
+            '<div class="band" style="height:320px"></div>'
+    hero = b_hero_amount("", "", c["Cuota"], sub=c["Plazo"], chip_lit=c["Total"],
+                         align="center" if variant == "A" else "left")
+    if variant == "C":
+        combo = (f'<div class="route">{route[len("<div class=\"route\">"):-6]}'
+                 f'<div style="height:14px"></div>{doc}</div>')
+        return head + [hero, combo], [b_cta_anchored(c["CTA"]), '<div class="homebar"></div>'], \
+            '<div class="band" style="height:250px"></div>'
+    return head + [hero, route, doc], [b_cta_anchored(c["CTA"]), '<div class="homebar"></div>'], \
+        '<div class="band" style="height:250px"></div>'
+
+
+RECIPES = {
+    "SOLICITAR_ADELANTO_V1": {"fn": _solicitar, "variants": ["A", "B", "C"],
+                              "type": "Formulario / selección de monto"},
+    "HOME_COMPACTO_V1": {"fn": _home, "variants": ["A", "B", "C"], "type": "Home (uso habitual)"},
+    "LF_TU_OFERTA_V1": {"fn": _lf_oferta, "variants": ["A", "B", "C"], "type": "Oferta (LF)"},
+}
+
+FIT_JS = """
+() => {
+  // Reparte el espacio sobrante para que no queden huecos: primero entre bloques (10-34 px),
+  // y lo que sobre se suma al relleno del bloque héroe.
+  const content = document.querySelector('.content');
+  const z = document.querySelector('.z');
+  const zr = parseFloat(getComputedStyle(z).zoom) || 1;
+  const stop = document.querySelector('.cta.anch') || document.querySelector('.nav');
+  const limit = (stop ? stop.getBoundingClientRect().top / zr : z.clientHeight) - 24;
+  const kids = [...content.children];
+  const top = kids[0].getBoundingClientRect().top / zr;
+  const sum = kids.reduce((a, k) => a + k.getBoundingClientRect().height / zr, 0);
+  const n = Math.max(1, kids.length - 1);
+  let gap = Math.min(40, Math.max(10, (limit - top - sum) / n));
+  content.style.setProperty('--gap', gap + 'px');
+  const used = content.getBoundingClientRect().bottom / zr;
+  const left = limit - used;
+  const hero = content.querySelector('.hero-card') || content.querySelector('.card');
+  if (hero && left > 8) {
+    const cs = getComputedStyle(hero);
+    const add = Math.min(left, 36) / 2;
+    hero.style.paddingTop = (parseFloat(cs.paddingTop) + add) + 'px';
+    hero.style.paddingBottom = (parseFloat(cs.paddingBottom) + add) + 'px';
+  }
+  // Una banda que contiene al héroe crece hasta cubrirlo.
+  const band = document.querySelector('.band');
+  const inBand = content.querySelector('.hero-card');
+  if (band && inBand) band.style.height = (inBand.getBoundingClientRect().bottom / zr + 26) + 'px';
+  return {gap, left};
+}
+"""
+
+
+def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
+    r = RECIPES[spec["layout"]]
+    t = THEMES[business_of(spec)]
+    base_w = 390 if spec["width"] <= 430 else spec["width"] / 3
+    zoom = spec["width"] / base_w
+    base_h = spec["height"] / zoom
+    blocks, fixed, under = r["fn"](spec, t, logo_b64, variant)
+    css = base_css(t, spec, base_w, base_h, zoom)
+    body = f'<div class="z">{under}<div class="content">{"".join(blocks)}</div>{"".join(fixed)}</div>'
+    doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
+    literals = list(spec["copy"].values()) + (["Solicitar adelanto"] if spec["layout"] == "HOME_COMPACTO_V1" else [])
+    return doc, literals
