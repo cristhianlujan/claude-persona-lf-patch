@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-creative-render-lf-identity-db-20261130",
+  "paths": {
+    "supabase/migrations/20261130040000_lf_saly_creative_render_lf_identity_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-creative-render-lf-identity-db-20261130.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -2,6 +2,13 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'sandbox/lf_contract_gate_test/creative_visual_shape_v2_candidate.sql'
+      - 'sandbox/lf_contract_gate_test/test_creative_visual_shape_v2_pg17.sh'
+      - 'supabase/migrations/*_lf_saly_creative_*.sql'
+      - 'supabase/migrations/*_lf_saly_creative_f1_enablement_v1.sql'
+      - 'sandbox/creative_factory/f1_pg17/**'
+      - 'supabase/tests/saly_creative_f1_f3a_saly_regression_v1_pg17.sh'
+      - 'supabase/tests/saly_creative_item27_semantic_qa_v1_*'
       - 'supabase/migrations/*_lf_saly_creative_tu_oferta_intake_v1.sql'
       - 'supabase/tests/saly_creative_tu_oferta_intake_v1_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_saly_creative_lf_adapter_v1.sql'
@@ -630,3 +637,204 @@ jobs:
           test "${#files[@]}" -eq 1
           sed '/^BEGIN;$/d; /^COMMIT;$/d' "${files[0]}" > /tmp/lf_offer_intake_body.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/saly_creative_tu_oferta_intake_v1_pg17_rollback.sql
+
+      - name: LF item27 semantic QA exact migration rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(supabase/migrations/*_lf_saly_creative_lf_item27_semantic_qa_v1.sql)
+          if (( ${#files[@]} == 0 )); then
+            echo 'LF_ITEM27_SEMANTIC_QA_NOT_IN_THIS_PR'
+            exit 0
+          fi
+          test "${#files[@]}" -eq 1
+          createdb lf_item27_semqa_test
+          export PGDATABASE=lf_item27_semqa_test
+          bash supabase/tests/saly_creative_item27_semantic_qa_v1_pg17.sh
+
+      - name: LF F3-A prompt compile 10/10
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash supabase/tests/saly_creative_lf_f3a_prompt_compile_v1_pg17.sh
+
+  f1-candidate-presence:
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.candidate.outputs.present }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(supabase/migrations/*_lf_saly_creative_f1_enablement_v1.sql)
+          if (( ${#files[@]} == 0 )); then
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo 'F1_MATRIX_NOT_RUN: candidate migration absent'
+          elif (( ${#files[@]} == 1 )); then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'F1_MATRIX_MULTIPLE_CANDIDATES'
+            exit 1
+          fi
+
+  pg17-f1-integrated:
+    name: LF F1 PG17 integrated T01-T15
+    needs: f1-candidate-presence
+    if: needs.f1-candidate-presence.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_creative_f1_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_creative_f1_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGDATABASE: lf_creative_f1_ci
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute F1 matrix only when candidate exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(supabase/migrations/*_lf_saly_creative_f1_enablement_v1.sql)
+          if (( ${#files[@]} == 0 )); then
+            echo 'F1_MATRIX_CANDIDATE_MISSING_AFTER_ADMISSION'
+            exit 1
+          fi
+          test "${#files[@]}" -eq 1
+          python3 sandbox/creative_factory/f1_pg17/run_matrix.py "${files[0]}"
+
+      - name: SALY real regression R1-R5 after F1 plus F3-A
+        shell: bash
+        run: bash supabase/tests/saly_creative_f1_f3a_saly_regression_v1_pg17.sh
+
+
+  f1-independent-guards-host:
+    name: F1 independent guards + F3 host harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_creative_f1_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_creative_f1_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGDATABASE: lf_creative_f1_ci
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: T09 delivery guard fail closed
+        run: bash sandbox/creative_factory/f1_pg17/T09.sh
+      - name: T14 historical order22 exception
+        run: bash sandbox/creative_factory/f1_pg17/T14.sh
+      - name: T15 two-session serialization
+        run: bash sandbox/creative_factory/f1_pg17/T15.sh
+      - name: HOST01 HOST02 local integrity harness
+        working-directory: sandbox/creative_factory/f3_host
+        run: python3 test_host_integrity_v1.py
+      - name: AUTH-EXEC01 CI provenance probe
+        working-directory: sandbox/creative_factory/f3_host
+        run: python3 auth_exec01_probe_v1.py
+
+
+  pg17-claim-recovery:
+    name: Creative claim recovery PG17
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGDATABASE: postgres
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Expired claim recovery regression
+        run: bash supabase/tests/saly_creative_claim_recovery_v1_pg17.sh
+
+
+  lf23-semantic-compat:
+    name: LF order23 seal compatibility PG17
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Canonical plus historical LF seal compatibility
+        run: bash supabase/tests/saly_lf_order23_semantic_compat_v1_pg17.sh
+
+  creative-visual-envelope-pg17:
+    name: Creative visual envelope PG17 rollback
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: creative_visual_isolated
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d creative_visual_isolated"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGDATABASE: creative_visual_isolated
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact candidate DDL and rollback on isolated PG17
+        run: bash sandbox/lf_contract_gate_test/test_creative_visual_shape_v2_pg17.sh
