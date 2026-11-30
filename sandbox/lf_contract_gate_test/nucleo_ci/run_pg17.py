@@ -99,6 +99,7 @@ def replay_paths(relevant):
         "lf_saly_onboarding_config_inicial_v1.sql",
         "lf_saly_nucleo_onboarding_lote1_v1.sql",
         "lf_saly_nucleo_onboarding_lote2_v1.sql",
+        "lf_saly_nucleo_onboarding_lote3_v1.sql",
     }
     if any(re.fullmatch(r"\d{14}_.+", name) and name[15:] in saly_onb_dependents for name in paths):
         predecessor = "20261126070000_lf_saly_nucleo_onboarding_v1.sql"
@@ -106,8 +107,8 @@ def replay_paths(relevant):
         if not source.is_file():
             raise RuntimeError("SALY_ONB_PG17_PREDECESSOR_MISSING " + predecessor)
         paths[predecessor] = source
-    # Lotes 1/2 consume real configuration, including vocabulary from #4834.
-    if any(re.fullmatch(r"\d{14}_.+", name) and name[15:] in {"lf_saly_nucleo_onboarding_lote1_v1.sql", "lf_saly_nucleo_onboarding_lote2_v1.sql"} for name in paths):
+    # Lotes 1/2/3 consume real configuration, including vocabulary from #4834.
+    if any(re.fullmatch(r"\d{14}_.+", name) and name[15:] in {"lf_saly_nucleo_onboarding_lote1_v1.sql", "lf_saly_nucleo_onboarding_lote2_v1.sql", "lf_saly_nucleo_onboarding_lote3_v1.sql"} for name in paths):
         for suffix in ("lf_saly_onboarding_config_inicial_v1.sql", "lf_saly_onboarding_config_delta27_v1.sql"):
             matches = [p for p in MIG.glob("*.sql") if re.fullmatch(r"\d{14}_.+", p.name) and p.name[15:] == suffix]
             if len(matches) != 1:
