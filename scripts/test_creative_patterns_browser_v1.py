@@ -6,6 +6,7 @@ This proves geometry/literal visibility, not original image fidelity or complete
 from playwright.sync_api import sync_playwright
 from test_creative_patterns_generic_v1 import GenericPatterns
 import creative_patterns_v1 as p
+import saly_creative_render_v1 as renderer
 from PIL import Image, ImageDraw
 import base64
 import hashlib
@@ -122,19 +123,61 @@ def replacement_composition_cases(business):
             {'icon':'user','label':{'copy_key':'AccessA'}},{'icon':'home','label':{'copy_key':'AccessB'}}]}})
         yield spec,'AIRY','compose_access_'+style
 
+def check_replacement_quality(browser,spec,logo,case):
+    # Real renderer metrics, no substitute score; select at least one eligible candidate.
+    results=[]
+    page=browser.new_page(viewport={'width':spec['width'],'height':spec['height']})
+    try:
+        for variant in p.candidate_variants(spec):
+            html,literals=p.build(spec,logo,variant)
+            page.set_content(html,wait_until='load')
+            page.evaluate('document.fonts.ready')
+            page.evaluate(p.FIT_JS)
+            boxes=page.eval_on_selector_all('[data-literal]', '''els=>els.map(e=>{
+                const r=e.getBoundingClientRect();return {t:e.dataset.literal,x:r.left,y:r.top,w:r.width,h:r.height,c:getComputedStyle(e).color};
+            })''')
+            visible=page.eval_on_selector_all('[data-literal]', '''els=>els.every(e=>{
+                const r=e.getBoundingClientRect();
+                if(r.width<1||r.height<1||r.top<0||r.left<0||r.bottom>innerHeight+.5||r.right>innerWidth+.5)return false;
+                return [[.5,.5],[.1,.5],[.9,.5]].every(([a,b])=>{const h=document.elementFromPoint(r.left+r.width*a,r.top+r.height*b);return h&&e.contains(h);});
+            })''')
+            image=Image.open(io.BytesIO(page.screenshot())).convert('RGB')
+            probe=page.evaluate(renderer.DESIGN_PROBE_JS)
+            qa=renderer.evaluate_design(probe,spec)
+            low=renderer.contrast_failures(image,boxes)
+            found=page.eval_on_selector_all('[data-literal]','els=>els.map(e=>e.dataset.literal)')
+            cta=page.locator('#cta')
+            logo_ok=page.eval_on_selector('#logo','e=>e.complete && e.naturalWidth>0')
+            hard=visible and set(found)==set(literals) and not low and logo_ok and cta.count()==1 and image.size==(spec['width'],spec['height'])
+            if hard:
+                box=cta.bounding_box()
+                rgb=tuple(int(spec['cta_bg'][i:i+2],16) for i in (1,3,5))
+                hard=image.getpixel((int(box['x']+8),int(box['y']+box['height']/2)))==rgb
+            results.append((variant,qa['score'],bool(hard),low))
+        assert any(score>=5 and hard for _,score,hard,_ in results),(case,results)
+        print('ACCESS_DESIGN_QA_PASS',spec['business'],case,results,flush=True)
+    finally:
+        page.close()
+
 def main():
     logo=base64.b64encode(png_asset((100,30),'white')).decode()
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
         count=0
+        qa_count=0
         try:
             for business in ['LF','SALY-001','CUSTOM']:
                 for spec,variant,case in list(cases(business))+list(composition_cases(business))+list(replacement_composition_cases(business)):
                     check(browser,spec,logo,variant,case)
                     count+=1
+                    if any(case.endswith('_'+style) for style in p.ACCESS_REPLACEMENT_STYLES):
+                        check_replacement_quality(browser,spec,logo,case)
+                        qa_count+=1
         finally:
             browser.close()
         assert count==153,count
+        assert qa_count==54,qa_count
+        print('ACCESS_QA_MATRIX_PASS',qa_count)
         print('BROWSER_SMOKE_PASS',count)
 
 if __name__=='__main__':
