@@ -89,6 +89,11 @@ def cases(business):
         if style=='carousel': access.update(page_count=4,page_index=1)
         case['visual']['components']['access']=access
         yield case,'MINIMAL','access_'+style
+        if style in p.ACCESS_REPLACEMENT_STYLES:
+            simple=copy.deepcopy(habitual)
+            simple['copy'].update(Access2='Perfil',Access3='Historial',Access4='Inicio rápido')
+            simple['visual']['components']['access']={'items':[{'icon':'user','label':'Cuenta'},{'icon':'home','label':'Perfil'},{'icon':'clock','label':'Historial'},{'icon':'wallet','label':'Inicio rápido'}],'columns':4,'enriched':False,'style':style}
+            yield simple,'MINIMAL','access_simple_'+style
 
 def composition_cases(business):
     identity=spec_for(business)
@@ -114,7 +119,7 @@ def main():
                     count+=1
         finally:
             browser.close()
-        assert count==99,count
+        assert count==135,count
         print('BROWSER_SMOKE_PASS',count)
 
 if __name__=='__main__':
