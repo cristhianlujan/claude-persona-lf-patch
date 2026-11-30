@@ -123,6 +123,8 @@ ICONS = {
     "arrow": '<path d="M5 12h14M13 6l6 6-6 6"/>',
     "gift": '<rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12"/><path d="M12 8c-1.5-3-5-3.5-5-1.2C7 8 9.5 8 12 8zM12 8c1.5-3 5-3.5 5-1.2C17 8 14.5 8 12 8z"/>',
     "arrow_ne": '<path d="M7 17L17 7M9 7h8v8"/>',
+    "close": '<path d="M6 6l12 12M18 6L6 18"/>',
+    "sparkle": '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
     "calc": '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8 7h8M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15v3"/>',
 }
 
@@ -790,6 +792,53 @@ def b_action_card(title, text, t, *, style="A", action=None, icon="gift", module
             f'min-height:48px">{act}{svg("arrow", t["ink"], 18)}</div></div>{ill}</div>')
 
 
+# ------------------------------------------------------- tarjetas promocionales
+# Aprobadas el 30/11/2026 (decisión delegada por el dueño): A editorial con ilustración, B franja compacta,
+# C visual vertical, D integrada con acción independiente. Según GPT ninguna equivale exactamente a los
+# 7 estilos de b_banner, así que viven en un componente propio y b_banner queda intacto.
+# Campañas temporales: `dismissible` dibuja el ícono de cerrar (sin comportamiento).
+PROMO_STYLES = ("A", "B", "C", "D")
+
+
+def b_promo_card(title, text, action, t, *, style="A", icon="sparkle", module="benefits", dismissible=False):
+    if style not in PROMO_STYLES:
+        raise ValueError("RENDER_PROMO_STYLE_INVALID")
+    if module not in ACTION_MODULES:
+        raise ValueError("RENDER_PROMO_MODULE_INVALID")
+    fg, bg = (t[r] for r in ACTION_MODULES[module])
+    close = (f'<div style="position:absolute;top:12px;right:12px">{svg("close", t["muted"], 16, 2)}</div>'
+             if dismissible else "")
+    head = lambda size: lit(title, extra=f' style="font-size:{size}px;font-weight:800;color:{t["ink"]};line-height:1.2"')
+    sub = lambda size: lit(text, extra=f' style="font-size:{size}px;color:{t["muted"]};margin-top:4px;line-height:1.35"')
+    act = lambda color: (f'<div style="display:flex;align-items:center;gap:6px;margin-top:10px">'
+                         + lit(action, tag="span", extra=f' style="font-size:14px;font-weight:700;color:{color}"')
+                         + svg("arrow", color, 18) + '</div>')
+    if style == "A":
+        ill = (f'<div style="flex:none;width:100px;height:100px;border-radius:50%;background:{t["surface"]};display:flex;'
+               f'align-items:center;justify-content:center">{svg(icon, fg, 52, 1.6)}</div>')
+        return (f'<div style="position:relative;background:{bg};border-radius:20px;padding:16px;display:flex;'
+                f'align-items:center;gap:12px">{close}<div style="flex:1;min-width:0;padding-right:4px">'
+                f'{head(20)}{sub(14)}{act(t["ink"])}</div>{ill}</div>')
+    if style == "B":
+        box = (f'<div style="flex:none;width:44px;height:44px;border-radius:50%;background:{bg};display:flex;'
+               f'align-items:center;justify-content:center">{svg(icon, fg, 24)}</div>')
+        return (f'<div style="position:relative;background:{t["surface"]};border:1px solid {t["line"]};border-radius:14px;'
+                f'padding:12px;display:flex;align-items:flex-start;gap:12px">{close}{box}'
+                f'<div style="flex:1;min-width:0;padding-right:16px">{head(16)}{sub(13)}{act(fg)}</div></div>')
+    if style == "C":
+        top = (f'<div style="background:{bg};height:112px;display:flex;align-items:center;justify-content:center">'
+               f'{svg(icon, fg, 64, 1.5)}</div>')
+        return (f'<div style="position:relative;background:{t["surface"]};border:1px solid {t["line"]};border-radius:20px;'
+                f'overflow:hidden">{top}{close}<div style="padding:16px">{head(18)}{sub(14)}{act(fg)}</div></div>')
+    # D integrada: fondo del módulo y superficie de acción independiente
+    bar = (f'<div style="margin-top:10px;background:{t["surface"]};border-radius:8px;min-height:48px;padding:0 14px;'
+           f'display:flex;align-items:center;justify-content:space-between">'
+           + lit(action, tag="span", extra=f' style="font-size:14px;font-weight:700;color:{t["ink"]}"')
+           + svg("arrow", t["ink"], 18) + '</div>')
+    return (f'<div style="position:relative;background:{bg};border-radius:16px;padding:12px">{close}'
+            f'<div style="padding-right:20px">{head(16)}{sub(14)}</div>{bar}</div>')
+
+
 COMPONENTS = {
     "access": b_access, "navigation": b_nav, "banner": b_banner,
     "selection": b_options, "hero": b_hero_amount, "field": b_field,
@@ -800,6 +849,7 @@ COMPONENTS = {
     "text": b_text, "error": b_error, "action_row": b_action_row, "inline_message": b_inline_message,
     "inline_action": b_inline_action, "inline_meta": b_inline_meta, "sheet": b_sheet,
     "guide_card": b_guide, "info_split": b_info_split, "action_card": b_action_card,
+    "promo_card": b_promo_card,
 }
 
 
@@ -1207,6 +1257,7 @@ def _compose(spec, t, logo, variant):
         "guide_card": lambda title, text, **kw: b_guide(title, text, t, **kw),
         "info_split": lambda items, **kw: b_info_split(items, t, **kw),
         "action_card": lambda title, text, **kw: b_action_card(title, text, t, **kw),
+        "promo_card": lambda title, text, action, **kw: b_promo_card(title, text, action, t, **kw),
     }
     blocks = [b_status(t["ink"]), b_header(logo, t["ink"], config.get("back", False))]
     fixed = []
