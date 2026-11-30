@@ -111,8 +111,8 @@ jobs:
           cat /tmp/spec_resp.json | jq -c '{outcome,code,layout:.spec.layout,spec_sha256:.spec.spec_sha256}'
           test "$code" = "200"
           jq -e '.outcome=="OK"' /tmp/spec_resp.json >/dev/null
-          jq --arg logo "$GITHUB_WORKSPACE/assets/saly/logo_primary_transparent_asset9.png" \
-            '.spec + {logo_path:$logo, chromium_channel:"chrome"}' /tmp/spec_resp.json > /tmp/spec.json
+          jq --arg dir "$GITHUB_WORKSPACE/assets" \
+            '.spec + {logo_dir:$dir, chromium_channel:"chrome"}' /tmp/spec_resp.json > /tmp/spec.json
       - name: Render PNG (deterministic)
         run: python scripts/saly_creative_render_v1.py /tmp/spec.json /tmp/render.png /tmp/receipt.json
       - name: Record bytes through gateway
