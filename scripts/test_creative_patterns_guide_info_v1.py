@@ -1,0 +1,49 @@
+"""Tarjetas orientativas (guide_card B/C/D/E) e informativas (info_split A/D)."""
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import creative_patterns_v1 as p  # noqa: E402
+
+T = {r: "#123456" for r in p.THEME_ROLES["SALY"]}
+T.update(p.THEME_SHAPE["SALY"])
+
+
+class GuideInfoTest(unittest.TestCase):
+    def test_guide_styles_declare_literals(self):
+        for style in p.GUIDE_STYLES:
+            action = "Ver explicación" if style in ("C", "E") else None
+            html = p.b_guide("¿Cómo se calcula mi disponible?", "Conoce los factores.", T, style=style, action=action)
+            self.assertIn('data-literal="¿Cómo se calcula mi disponible?"', html)
+            self.assertIn('data-literal="Conoce los factores."', html)
+            if action:
+                self.assertIn('data-literal="Ver explicación"', html)
+            self.assertNotIn("#0", html.replace("#123456", ""))  # sin colores escritos a mano
+
+    def test_guide_rejects_unknown_style_and_missing_action(self):
+        with self.assertRaisesRegex(ValueError, "RENDER_GUIDE_STYLE_INVALID"):
+            p.b_guide("a", "b", T, style="Z")
+        for style in ("C", "E"):
+            with self.assertRaisesRegex(ValueError, "RENDER_GUIDE_ACTION_REQUIRED"):
+                p.b_guide("a", "b", T, style=style)
+
+    def test_info_split(self):
+        items = [{"label": "Disponible para adelantar", "value": "S/ 590.00"},
+                 {"label": "Próximo descuento", "value": "28 de noviembre"}]
+        for style in p.INFO_STYLES:
+            html = p.b_info_split(items, T, style=style)
+            for v in ("Disponible para adelantar", "S/ 590.00", "Próximo descuento", "28 de noviembre"):
+                self.assertIn(f'data-literal="{v}"', html)
+        with self.assertRaisesRegex(ValueError, "RENDER_INFO_STYLE_INVALID"):
+            p.b_info_split(items, T, style="B")
+        with self.assertRaisesRegex(ValueError, "RENDER_INFO_ITEMS_INVALID"):
+            p.b_info_split(items[:1], T)
+
+    def test_registered_as_components(self):
+        self.assertIs(p.COMPONENTS["guide_card"], p.b_guide)
+        self.assertIs(p.COMPONENTS["info_split"], p.b_info_split)
+
+
+if __name__ == "__main__":
+    unittest.main()
