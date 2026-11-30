@@ -103,6 +103,18 @@ En `SALY_RENDER_SPEC_V3`, la receta `APP_HOME_GENERIC_V1` consume `visual.compon
 
 **Gate de integración:** el CHECK de producción `creative_render_copy_visual_shape_v1` solo admite los campos históricos hasta desplegar la extensión gobernada `*_lf_saly_creative_visual_composition_v2.sql` del PR #4907. La prueba aislada `sandbox/lf_contract_gate_test/creative_visual_shape_v2_candidate.sql` termina con ROLLBACK; `test_creative_visual_shape_v2_pg17.sh` verifica adicionalmente los bytes exactos de la migración, la conservación de filas sintéticas históricas, las negativas de contrato y el readback de los aprendizajes. Una única migración estructural entra por Train; no usar DDL directo ni activar pedidos existentes. Hasta verificar main y ledger, los layouts genéricos siguen disponibles únicamente como candidato.
 
+### Lote de ampliación por componente — CANDIDATE
+
+Nueve tratamientos propuestos por el ejecutor para ampliar familias con una sola apariencia. No corresponden a referencias originales ni constituyen aprobación visual individual. La autorización de trabajo es continuar la ampliación de biblioteca; la promoción de estas variantes queda separada de su construcción.
+
+| Familia | Estilos candidatos (identificador sellado) |
+|---|---|
+| Selección | choice_list (lista de opciones), choice_compact (cuadrícula compacta), choice_feature (opción seleccionada destacada a ancho completo) |
+| Campos | label_inside (etiqueta interna y borde), underline (línea inferior), filled (superficie suave) |
+| Resumen | divided (filas separadas), stacked (dato y valor apilados), key_value_grid (cuadrícula de datos) |
+
+Todos reutilizan b_options, b_field y b_summary en la biblioteca canónica. Sin estilos explícitos se conserva el resultado anterior. Los tres componentes admiten style dentro de los parámetros sellados de APP_COMPOSE_GENERIC_V1; selección también dentro de components.selection de APP_HOME_GENERIC_V1. Las opciones conservan estados disponible/seleccionado/deshabilitado, no introducen desplazamiento ni carrusel. Campos y resumen conservan exactamente sus literales. No usar estilos candidatos en pedidos existentes o en una entrega oficial hasta completar aprobación y promoción. La QA de geometría y contraste no acredita por sí sola aprobación estética.
+
 ### Catálogo de referencias (refactorización en curso)
 
 - Set 01: 6/6 direcciones conceptuales recuperadas y codificadas: H01 MINIMAL (minimalista), H02 BENTO (bento compacto), H03 HERO (hero premium), H04 CAMPAIGN (campaña activa), H05 HABITUAL (uso habitual), H06 MULTICOLOR (accesos multicolor). La campaña es un estado temporal; no se añade banner ni copy a un Home habitual.
