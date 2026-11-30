@@ -2,6 +2,8 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'sandbox/lf_contract_gate_test/creative_visual_shape_v2_candidate.sql'
+      - 'sandbox/lf_contract_gate_test/test_creative_visual_shape_v2_pg17.sh'
       - 'supabase/migrations/*_lf_saly_creative_*.sql'
       - 'supabase/migrations/*_lf_saly_creative_f1_enablement_v1.sql'
       - 'sandbox/creative_factory/f1_pg17/**'
@@ -807,3 +809,32 @@ jobs:
       - uses: actions/checkout@v4
       - name: Canonical plus historical LF seal compatibility
         run: bash supabase/tests/saly_lf_order23_semantic_compat_v1_pg17.sh
+
+  creative-visual-envelope-pg17:
+    name: Creative visual envelope PG17 rollback
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: creative_visual_isolated
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d creative_visual_isolated"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGDATABASE: creative_visual_isolated
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact candidate DDL and rollback on isolated PG17
+        run: bash sandbox/lf_contract_gate_test/test_creative_visual_shape_v2_pg17.sh
