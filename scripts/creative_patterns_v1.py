@@ -800,7 +800,20 @@ FIT_JS = """
 
 
 def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
-    r = RECIPES[spec["layout"]]
+    # The live V3 contract seals the visual envelope and copy independently.
+    # Keep legacy recipes unchanged; generic composition is explicitly opt-in.
+    layout = spec["layout"]
+    if layout == "APP_HOME_GENERIC_V1":
+        spec = dict(spec)
+        visual = spec.get("visual") or {}
+        for key in ("components", "theme_roles", "theme_shape"):
+            if key in visual:
+                if key in spec and spec[key] != visual[key]:
+                    raise ValueError("RENDER_VISUAL_CONFIG_CONFLICT:" + key)
+                spec[key] = visual[key]
+            elif spec.get("schema_version") == "SALY_RENDER_SPEC_V3" and key in spec:
+                raise ValueError("RENDER_VISUAL_CONFIG_UNSEALED:" + key)
+    r = RECIPES[layout]
     t = theme_of(spec)
     base_w = 390 if spec["width"] <= 430 else spec["width"] / 3
     zoom = spec["width"] / base_w
@@ -812,27 +825,24 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
             f'{"".join(fixed)}</div>')
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
     literals = list(spec["copy"].values())
-    components = spec.get("components", {}) if spec["layout"] in ("HOME_COMPACTO_V1", "APP_HOME_GENERIC_V1") else {}
-    ac = components.get("access", {})
+    components = spec.get("components") or {} if layout in ("HOME_COMPACTO_V1", "APP_HOME_GENERIC_V1") else {}
+    component_literals = []
+    ac = components.get("access") or {}
     for item in ac.get("items", []):
-        literals.append(item["label"])
+        component_literals.append(item["label"])
         if ac.get("enriched") and item.get("detail"):
-            literals.append(item["detail"])
+            component_literals.append(item["detail"])
     selection = components.get("selection") or {}
     for item in selection.get("items", []):
         if isinstance(item, dict):
-            literals.extend(item[k] for k in ("label", "value", "detail") if item.get(k))
+            component_literals.extend(item[k] for k in ("label", "value", "detail") if item.get(k))
         else:
-            literals.append(item[1])
+            component_literals.append(item[1])
     for item in (components.get("navigation") or {}).get("items") or []:
         if isinstance(item, dict) and item.get("label"):
-            literals.append(item["label"])
+            component_literals.append(item["label"])
     banner = components.get("banner") or {}
-    literals.extend(banner[k] for k in ("title", "detail", "action") if banner.get(k))
-    # The V3 spec seals copy independently. New component strings must be
-    # sourced from the same locked copy, not added by the renderer.
-    if spec.get("components"):
-        allowed = set(spec["copy"].values())
-        if any(value not in allowed for value in literals):
-            raise ValueError("RENDER_COMPONENT_COPY_UNSEALED")
+    component_literals.extend(banner[k] for k in ("title", "detail", "action") if banner.get(k))
+    if any(value not in literals for value in component_literals):
+        raise ValueError("RENDER_COMPONENT_COPY_UNSEALED")
     return doc, literals
