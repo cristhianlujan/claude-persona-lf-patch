@@ -199,7 +199,7 @@ DECLARE
   v_active record;
   v_attempt integer;
 BEGIN
-  IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role'
+  IF coalesce(auth.role(),nullif(current_setting('request.jwt.claim.role',true),'')) IS DISTINCT FROM 'service_role'
   THEN RAISE EXCEPTION 'CREATIVE_OPS_SERVICE_ROLE_REQUIRED'; END IF;
 
   IF jsonb_typeof(p_request) IS DISTINCT FROM 'object'
