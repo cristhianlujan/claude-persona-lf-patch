@@ -50,6 +50,8 @@ THEME_SHAPE = {
 def theme_of(spec: dict) -> dict:
     biz = business_of(spec)
     tokens = spec.get("tokens") or {}
+    if not isinstance(tokens, dict):
+        raise SystemExit("RENDER_TOKENS_INVALID:" + biz)
     roles = spec.get("theme_roles", THEME_ROLES.get(biz))
     shape = spec.get("theme_shape", THEME_SHAPE.get(biz))
     if not isinstance(roles, dict) or not isinstance(shape, dict):
@@ -69,6 +71,8 @@ def theme_of(spec: dict) -> dict:
     t = dict(shape)
     missing = []
     for role, name in roles.items():
+        if not isinstance(name, str) or not name.strip():
+            raise SystemExit("RENDER_THEME_ROLE_INVALID:" + role)
         v = tokens.get(name)
         if not v:
             missing.append(name)
@@ -86,6 +90,8 @@ def business_of(spec: dict) -> str:
         # Production project code, verified in saly.proyecto; do not silently
         # map arbitrary new businesses to SALY.
         return "SALY" if code == "SALY-001" else code
+    if spec.get("layout") in ("APP_HOME_GENERIC_V1", "APP_COMPOSE_GENERIC_V1"):
+        raise SystemExit("RENDER_BUSINESS_REQUIRED")
     return "LF" if str(spec.get("layout", "")).startswith("LF_") else "SALY"
 
 
@@ -274,8 +280,18 @@ def b_hero_amount(literal: str, label: str, amount: str, sub: str = "", chip_lit
 
 def b_options(items, selected: str, check_color: str, check_fg: str, *, columns: int | None = None) -> str:
     """Selection cards. Legacy tuple interface retains the existing HTML."""
-    if columns is not None and (not 1 <= columns <= 4 or not items):
+    if columns is not None and (type(columns) is not int or not 1 <= columns <= 4 or not isinstance(items, (list, tuple)) or not items):
         raise ValueError("RENDER_SELECTION_INVALID")
+    if columns is not None:
+        for item in items:
+            if isinstance(item, dict):
+                if (not isinstance(item.get("key"), str) or not item["key"] or
+                        not isinstance(item.get("label"), str) or not item["label"] or
+                        any(k in item and not isinstance(item[k], str) for k in ("value", "detail")) or
+                        type(item.get("disabled", False)) is not bool):
+                    raise ValueError("RENDER_SELECTION_ITEM_INVALID")
+                if item.get("disabled", False) and item["key"] == selected:
+                    raise ValueError("RENDER_SELECTION_DISABLED_ACTIVE")
     keys = [item["key"] if isinstance(item, dict) else item[0] for item in items]
     if columns is not None and (len(set(keys)) != len(keys) or selected not in keys):
         raise ValueError("RENDER_SELECTION_UNKNOWN")
@@ -287,9 +303,12 @@ def b_options(items, selected: str, check_color: str, check_fg: str, *, columns:
             key, label = item["key"], item["label"]
             value, detail = item.get("value", ""), item.get("detail", "")
             is_selected = key == selected
+            disabled = item.get("disabled", False)
             check = f'<span class="chk">{svg("check", check_fg, 12, 3)}</span>' if is_selected else ""
-            out += (f'<div class="opt{" sel" if is_selected else ""}" role="radio" aria-checked="{str(is_selected).lower()}" '
-                    'style="height:auto;min-height:84px;padding:8px;gap:4px;min-width:0;text-align:center;overflow-wrap:anywhere">'
+            state = ' aria-disabled="true"' if disabled else ""
+            border = ";border-style:dashed" if disabled else ""
+            out += (f'<div class="opt{" sel" if is_selected else ""}" role="radio" aria-checked="{str(is_selected).lower()}"{state} '
+                    f'style="height:auto;min-height:84px;padding:8px;gap:4px;min-width:0;text-align:center;overflow-wrap:anywhere{border}">'
                     + lit(label, cls="ol") + (lit(value, cls="oa") if value else "")
                     + (lit(detail, tag="small") if detail else "") + check + "</div>")
             continue
