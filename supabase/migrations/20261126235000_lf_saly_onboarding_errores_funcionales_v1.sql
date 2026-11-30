@@ -1,5 +1,5 @@
--- SALY onboarding: catálogo funcional de 66 códigos homologados, NO vigente.
--- Fuente: Drive doc 11, conformidad expresa del dueño y doc 12 para OTP.
+-- SALY onboarding: catálogo funcional de 71 códigos homologados, NO vigente.
+-- Fuente: Drive doc 11, adendas docs 20/25/27/38 y consolidado 40; 71 H, RESUME-FAILED pendiente.
 -- Sin DDL, grants, mapeo de proveedores, cambios LF/Overall ni activación.
 -- Categoria, titulo, severidad y log son propuestas de clasificación para revisión.
 BEGIN;
@@ -46,14 +46,14 @@ BEGIN
     ('SALY-CCI-NUMERIC', 'VALIDATION', 'Revisa tu solicitud', 'Ingresa solo números en el CCI.', 'Corregir campo.', '5', 'O:cci_invalid_format', 'DOC_11_H'),
     ('SALY-CCI-LENGTH', 'VALIDATION', 'Revisa tu solicitud', 'Revisa la longitud de tu CCI.', 'Aplicar formato oficial vigente del catálogo propio.', '5', 'O:cci_invalid_length', 'DOC_11_H'),
     ('SALY-CCI-BANK', 'VALIDATION', 'Revisa tu solicitud', 'El CCI no corresponde al banco seleccionado. Revisa tus datos.', 'Corregir banco/CCI.', '5', 'O:BR_ONB_PE_BANK_CCI_PREFIX_VALIDATION; documento 09', 'DOC_11_H'),
-    ('SALY-ACCOUNT-MISMATCH', 'VALIDATION', 'Revisa tu solicitud', 'No pudimos verificar esta cuenta. Revisa el número e intenta de nuevo.', 'Corregir datos o soporte.', '5', 'O:BR_BANK_PE_001_HOST_TO_HOST_VALIDATION; BR_BANK_PE_002_CCI_SSI_VALIDATION', 'DOC_11_H'),
+    ('SALY-ACCOUNT-MISMATCH', 'VALIDATION', 'Revisa tu solicitud', 'No pudimos verificar esta cuenta. Revisa el número e intenta de nuevo.', 'Corregir o cambiar cuenta; impedir avance y abono manual o automático con discrepancia confirmada; error técnico posterior no la revierte.', '5', 'Doc 20; ONB-044; BR_BANK_PE_001_HOST_TO_HOST_VALIDATION; BR_BANK_PE_002_CCI_SSI_VALIDATION', 'DOC_11_H'),
     ('SALY-CARD-INVALID', 'TOKENIZATION', 'Revisa tu solicitud', 'No pudimos registrar tu tarjeta. Revisa los datos e inténtalo nuevamente.', 'Reabrir componente seguro del proveedor si autorizado.', '5.2', 'O:CARD_DATA_INVALID; O:card_tokenization_failed; O:UNKNOWN_TOKENIZATION_ERROR', 'DOC_11_H'),
     ('SALY-CARD-EXPIRED', 'TOKENIZATION', 'Revisa tu solicitud', 'Utiliza una tarjeta vigente.', 'Reabrir componente seguro solo ante rechazo confirmado.', '5.2', 'O:CARD_EXPIRED', 'LOTE_3_Y_OTP'),
     ('SALY-CARD-CVV', 'TOKENIZATION', 'Revisa tu solicitud', 'Revisa los datos de tu tarjeta.', 'Reabrir componente seguro; no capturar CVV en SALY.', '5.2', 'O:DYNAMIC_CVV_REQUIRED_OR_INVALID', 'LOTE_3_Y_OTP'),
     ('SALY-CARD-ONLINE', 'TOKENIZATION', 'Revisa tu solicitud', 'Revisa la configuración de tu tarjeta en tu banco.', 'Mostrar ayuda validada solo si causa confirmada.', '5.2', 'O:CARD_INTERNET_PURCHASES_DISABLED', 'LOTE_3_Y_OTP'),
     ('SALY-CARD-DECLINED', 'TOKENIZATION', 'Revisa tu solicitud', 'Tu banco no autorizó el registro de la tarjeta.', 'Contactar banco; reintento seguro.', '5.2', 'O:ISSUER_DECLINED_OR_BLOCKED', 'LOTE_3_Y_OTP'),
     ('SALY-CARD-TIMEOUT', 'TOKENIZATION', 'Revisa tu solicitud', 'La validación demoró más de lo esperado. Estamos verificando el resultado.', 'Reconciliar antes de volver a tokenizar.', '5.2', 'O:TOKENIZATION_TIMEOUT', 'DOC_11_H'),
-    ('SALY-CARD-REQUIRED', 'TOKENIZATION', 'Revisa tu solicitud', 'Necesitamos validar tu tarjeta para continuar.', 'Abrir componente seguro solo si configuración exige tarjeta.', '5.2', 'O:card_exception_required', 'LOTE_3_Y_OTP'),
+    ('SALY-CARD-REQUIRED', 'TOKENIZATION', 'Revisa tu solicitud', 'Necesitamos validar tu tarjeta para continuar.', 'Abrir componente seguro solo si configuración exige tarjeta y no aplica excepción u omisión autorizada; no bloquear finalización por una omisión aprobada.', '5.2', 'O:card_exception_required', 'LOTE_3_Y_OTP'),
     ('SALY-CAMERA-PERMISSION', 'IDENTITY', 'Revisa tu solicitud', 'Activa el permiso de cámara para verificar tu identidad.', 'Abrir ajustes del dispositivo.', '6', 'O:camera_permission_denied', 'DOC_11_H'),
     ('SALY-ID-MISMATCH', 'IDENTITY', 'Revisa tu solicitud', 'No pudimos confirmar tu identidad. Intenta nuevamente.', 'Contar solo comparación fallida confirmada; permitir si hay intentos.', '6', 'O:identity_mismatch', 'DOC_11_H'),
     ('SALY-ID-DATA-MISSING', 'IDENTITY', 'Revisa tu solicitud', 'No recibimos todos los datos necesarios. Inténtalo nuevamente.', 'Reintentar servicio sin penalizar si falla técnica.', '6', 'O:identity_required_data_missing', 'DOC_11_H'),
@@ -72,7 +72,12 @@ BEGIN
     ('SALY-CONTRACT-REQUIRED', 'VALIDATION', 'Revisa tu solicitud', 'Acepta y firma el contrato de servicio para continuar.', 'Enfocar aceptación independiente.', '7', 'O:final_consent_required; decisión paso 7', 'DOC_11_H'),
     ('SALY-DISCOUNT-REQUIRED', 'VALIDATION', 'Revisa tu solicitud', 'Acepta y firma la autorización de descuento para continuar.', 'Enfocar aceptación independiente.', '7', 'O:final_consent_required; decisión paso 7', 'DOC_11_H'),
     ('SALY-SIGN-FAILED', 'VALIDATION', 'Revisa tu solicitud', 'No pudimos confirmar la firma de tus documentos.', 'Consultar estado antes de repetir; no duplicar firma.', '7', 'Nueva propuesta; contrato firma pendiente', 'LOTE_3_Y_OTP'),
-    ('SALY-RRHH-MAIL-FAILED', 'DELIVERY', 'Notificación pendiente', 'Notificación de RRHH pendiente de reenvío.', 'Mensaje interno a operador; solicitud permanece en bandeja; no bloquear cliente.', '8', 'Decisión RRHH; nueva propuesta literal', 'DOC_11_H')
+    ('SALY-RRHH-MAIL-FAILED', 'DELIVERY', 'Notificación pendiente', 'Notificación de RRHH pendiente de reenvío.', 'Mensaje interno a operador; solicitud permanece en bandeja; no bloquear cliente.', '8', 'Decisión RRHH; nueva propuesta literal', 'DOC_11_H'),
+    ('SALY-PHONE-COUNTRY-FORMAT', 'VALIDATION', 'Revisa tu solicitud', 'Revisa el formato de tu celular según el país seleccionado.', 'Corregir según catálogo vigente del país; país no habilitado o sin configuración no permite avanzar.', '2', 'Doc 27; ONB-038; conformidad dueño', 'DOC_11_H'),
+    ('SALY-OTP-SESSION-BLOCKED', 'AUTHENTICATION', 'Revisa tu solicitud', 'Por seguridad, la verificación está temporalmente bloqueada. Intenta nuevamente en {tiempo_restante}.', 'Bloquear ambos canales y avance según política vigente; mostrar espera calculada por servidor y reevaluar seguridad al vencer; sin exponer conteos.', '3', 'Doc 25; ONB-041; conformidad dueño', 'DOC_11_H'),
+    ('SALY-ACCOUNT-UNVERIFIED', 'VALIDATION', 'Revisa tu solicitud', 'No pudimos confirmar la titularidad de tu cuenta.', 'Continuar solo si causa técnica identificada y formato válido; cuenta no verificada; abono manual sujeto a habilitación, automático solo tras confirmación integrada de titularidad.', '5', 'Doc 20; ONB-044; conformidad dueño', 'DOC_11_H'),
+    ('SALY-DOC-DOWNLOAD', 'DELIVERY', 'Revisa tu solicitud', 'No pudimos descargar tus documentos. Intenta nuevamente o pide ayuda.', 'Reintentar descarga autorizada sin revertir registro confirmado ni duplicar firma o solicitud RRHH.', '8', 'Doc 38; ONB-052; conformidad visual', 'DOC_11_H'),
+    ('SALY-DOC-EMAIL', 'DELIVERY', 'Revisa tu solicitud', 'No pudimos enviar tus documentos por correo. Intenta nuevamente o pide ayuda.', 'Reenviar al correo verificado vigente según política y estado confirmado; sin revertir registro ni duplicar firma o solicitud RRHH.', '8', 'Doc 38; ONB-052; conformidad visual', 'DOC_11_H')
  ) AS v(codigo,categoria,titulo,mensaje,accion,paso,fuente,origen)
  LOOP
   IF EXISTS(SELECT 1 FROM saly.errores_catalogo e WHERE e.codigo=p.codigo) THEN
@@ -86,7 +91,7 @@ BEGIN
   END IF;
   n:=n+1;
  END LOOP;
- IF n<>66 THEN RAISE EXCEPTION 'SALY_ONB_ERROR_COUNT %',n; END IF;
+ IF n<>71 THEN RAISE EXCEPTION 'SALY_ONB_ERROR_COUNT %',n; END IF;
  RAISE NOTICE 'SALY_ONB_ERRORS_DRAFT %',n;
 END $seed$;
 COMMIT;
