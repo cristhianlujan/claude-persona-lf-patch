@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-order11-native-admit-failforward-20261129",
+  "paths": {
+    "supabase/migrations/20261129223000_lf_saly_creative_order11_native_admit_failforward_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-order11-native-admit-failforward-20261129.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "solution_ref": "saly-creative-render-fix-python-20261130",
+  "paths": {
+    ".github/workflows/saly-creative-render.yml": "WORKFLOW",
+    "scripts/saly_creative_render_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-creative-render-fix-python-20261130.json": "CHANGESET_MANIFEST"
+  }
+}

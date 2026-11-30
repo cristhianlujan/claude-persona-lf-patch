@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-order11-close-policy-attempt3-v4-20261129",
+  "paths": {
+    "supabase/migrations/20261129235000_lf_saly_creative_order11_close_policy_attempt3_v4.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-order11-close-policy-attempt3-v4-20261129.json": "CHANGESET_MANIFEST"
+  }
+}
