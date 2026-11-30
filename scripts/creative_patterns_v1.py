@@ -259,13 +259,28 @@ def b_hero_amount(literal: str, label: str, amount: str, sub: str = "", chip_lit
             f'{lit(amount, cls="hero-a")}{sub_html}{chip_html}</div>')
 
 
-def b_options(items: list[tuple[str, str, tuple[str, str]]], selected: str, check_color: str, check_fg: str, *, columns: int | None = None) -> str:
+def b_options(items, selected: str, check_color: str, check_fg: str, *, columns: int | None = None) -> str:
+    """Selection cards. Legacy tuple interface retains the existing HTML."""
     if columns is not None and (not 1 <= columns <= 4 or not items):
         raise ValueError("RENDER_SELECTION_INVALID")
-    if columns is not None and selected not in {item[0] for item in items}:
+    keys = [item["key"] if isinstance(item, dict) else item[0] for item in items]
+    if columns is not None and (len(set(keys)) != len(keys) or selected not in keys):
         raise ValueError("RENDER_SELECTION_UNKNOWN")
     out = ""
-    for key, literal, (value, label) in items:
+    for item in items:
+        if isinstance(item, dict):
+            if columns is None:
+                raise ValueError("RENDER_SELECTION_COLUMNS_REQUIRED")
+            key, label = item["key"], item["label"]
+            value, detail = item.get("value", ""), item.get("detail", "")
+            is_selected = key == selected
+            check = f'<span class="chk">{svg("check", check_fg, 12, 3)}</span>' if is_selected else ""
+            out += (f'<div class="opt{" sel" if is_selected else ""}" role="radio" aria-checked="{str(is_selected).lower()}" '
+                    'style="height:auto;min-height:84px;padding:8px;gap:4px;min-width:0;text-align:center;overflow-wrap:anywhere">'
+                    + lit(label, cls="ol") + (lit(value, cls="oa") if value else "")
+                    + (lit(detail, tag="small") if detail else "") + check + "</div>")
+            continue
+        key, literal, (value, label) = item
         if key == selected:
             out += (f'<div class="opt sel" data-literal="{esc(literal)}"><span class="badge">{esc(label)}</span>'
                     f'<span class="chk">{svg("check", check_fg, 12, 3)}</span><div class="oa">{esc(value)}</div></div>')
@@ -274,7 +289,7 @@ def b_options(items: list[tuple[str, str, tuple[str, str]]], selected: str, chec
                     f'<div class="ol">{esc(label)}</div></div>')
     if columns is None:
         return f'<div class="opts">{out}</div>'
-    return (f'<div class="opts" style="display:grid;grid-template-columns:repeat({columns},minmax(0,1fr));'
+    return (f'<div class="opts" role="radiogroup" style="display:grid;grid-template-columns:repeat({columns},minmax(0,1fr));'
             f'row-gap:18px;overflow:visible">{out}</div>')
 
 
@@ -500,6 +515,10 @@ def _home_concept(spec, t, logo, variant):
     if access:
         blocks.append(b_access(access["items"], t, access.get("columns", 4),
                                access.get("enriched", False), access.get("style")))
+    selection = config.get("selection")
+    if selection:
+        blocks.append(b_options(selection["items"], selection["selected"], t["accent"],
+                                t["surface"], columns=selection.get("columns", 2)))
     banner = config.get("banner")
     if banner:
         blocks.append(b_banner(banner["title"], t, banner.get("detail", ""), banner.get("action", ""), banner.get("icon")))
@@ -799,7 +818,13 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
         literals.append(item["label"])
         if ac.get("enriched") and item.get("detail"):
             literals.append(item["detail"])
-    for item in components.get("navigation", {}).get("items") or []:
+    selection = components.get("selection") or {}
+    for item in selection.get("items", []):
+        if isinstance(item, dict):
+            literals.extend(item[k] for k in ("label", "value", "detail") if item.get(k))
+        else:
+            literals.append(item[1])
+    for item in (components.get("navigation") or {}).get("items") or []:
         if isinstance(item, dict) and item.get("label"):
             literals.append(item["label"])
     banner = components.get("banner") or {}
