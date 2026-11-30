@@ -90,6 +90,18 @@ def cases(business):
         case['visual']['components']['access']=access
         yield case,'MINIMAL','access_'+style
 
+def composition_cases(business):
+    identity=spec_for(business)
+    for kind in ('form','tracking'):
+        spec=GenericPatterns().compose_spec(kind)
+        spec['business']=business
+        spec['tokens']=identity['tokens']
+        for key in ('theme_roles','theme_shape'):
+            if key in identity['visual']:
+                spec['visual'][key]=identity['visual'][key]
+        for variant in p.candidate_variants(spec):
+            yield spec,variant,'compose_'+kind
+
 def main():
     logo=base64.b64encode(png_asset((100,30),'white')).decode()
     with sync_playwright() as pw:
@@ -97,12 +109,12 @@ def main():
         count=0
         try:
             for business in ['LF','SALY-001','CUSTOM']:
-                for spec,variant,case in cases(business):
+                for spec,variant,case in list(cases(business))+list(composition_cases(business)):
                     check(browser,spec,logo,variant,case)
                     count+=1
         finally:
             browser.close()
-        assert count==87,count
+        assert count==99,count
         print('BROWSER_SMOKE_PASS',count)
 
 if __name__=='__main__':
