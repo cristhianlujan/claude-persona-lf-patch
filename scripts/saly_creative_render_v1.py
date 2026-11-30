@@ -72,10 +72,12 @@ DESIGN_PROBE_JS = r"""
   }
   const cta = document.querySelector('#cta');
   const navEl = document.querySelector('.nav');
-  const hasBottomNav = !!navEl && navEl.getBoundingClientRect().bottom >= window.innerHeight - 2;
   const zoom = parseFloat(getComputedStyle(document.querySelector('.z') || document.body).zoom) || 1;
+  const navRect = navEl ? navEl.getBoundingClientRect() : null;
+  const genericNav = !!navEl && !!navEl.dataset.navStyle;
+  const hasBottomNav = !!navRect && navRect.bottom >= window.innerHeight - (genericNav ? 12 * zoom : 2);
   return {texts, blocks, colors: [...colors], cta: cta ? cta.getBoundingClientRect().toJSON() : null, hasBottomNav,
-          h: window.innerHeight, w: window.innerWidth, zoom};
+          navTop: genericNav && hasBottomNav ? navRect.top : null, h: window.innerHeight, w: window.innerWidth, zoom};
 }
 """
 
@@ -141,7 +143,8 @@ def evaluate_design(probe: dict, spec: dict) -> dict:
     semantic = {c for c in map(_rgb, probe["colors"]) if c and _is_chromatic(c)}
     # mayor hueco vertical sin contenido entre la cabecera y el CTA
     cta = probe["cta"]
-    limit = H - 46 * probe.get("zoom", 1) if probe.get("hasBottomNav") else (cta["top"] if cta else H)
+    limit = ((probe.get("navTop") if probe.get("navTop") is not None else H - 46 * probe.get("zoom", 1))
+             if probe.get("hasBottomNav") else (cta["top"] if cta else H))
     spans = sorted((b["top"], b["bottom"]) for b in probe["blocks"] if b["top"] < limit and b["bottom"] > 60)
     gap, cur = 0.0, 60.0
     for t0, t1 in spans:
@@ -172,7 +175,7 @@ def _candidates(spec: dict, logo_b64: str):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import creative_patterns_v1 as patterns
     if spec["layout"] in patterns.RECIPES:
-        for v in patterns.RECIPES[spec["layout"]]["variants"]:
+        for v in patterns.candidate_variants(spec):
             doc, literals = patterns.build(spec, logo_b64, v)
             yield v, doc, literals, patterns.FIT_JS
     else:
@@ -226,6 +229,7 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
             cta_css = page.eval_on_selector("#cta", "e=>getComputedStyle(e).backgroundColor") if n_cta else None
             box = page.locator("#cta").bounding_box() if n_cta else None
             logo_ok = page.eval_on_selector("#logo", "e=>e.complete && e.naturalWidth>0")
+            assets_ok = page.eval_on_selector_all("img:not(#logo)", "els=>els.every(e=>e.complete && e.naturalWidth>0)")
             probe = page.evaluate(DESIGN_PROBE_JS)
             png = page.screenshot(full_page=False, type="png")
             img = Image.open(io.BytesIO(png))
@@ -244,6 +248,8 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
                 errors.append(f"RENDER_CTA_PIXEL_MISMATCH:{px}")
             if not logo_ok:
                 errors.append("RENDER_LOGO_NOT_LOADED")
+            if not assets_ok:
+                errors.append("RENDER_ASSET_NOT_LOADED")
             if img.size != (spec["width"], spec["height"]):
                 errors.append(f"RENDER_SIZE_MISMATCH:{img.size}")
             low = contrast_failures(img.convert("RGB"), text_boxes)
