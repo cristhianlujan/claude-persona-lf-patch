@@ -234,12 +234,87 @@ html,body{{width:{spec['width']}px;height:{spec['height']}px;overflow:hidden;bac
     return doc, list(c.values()) + [cta_label], None
 
 
+@layout("LF_TU_OFERTA_V1")
+def lf_tu_oferta(spec: dict, logo_b64: str):
+    """Libertad Financiera — Tu oferta (390x844). Identidad LF, distinta de SALY:
+    cabecera navy_core #0F172A con logo LF para fondo oscuro (asset 4), tarjeta de
+    cuota superpuesta (radio 24, sombra 0 14px 35px rgba(15,23,42,.10)), ruta de
+    traslado BBVA -> Finanty con nodos, carta de no adeudo como documento tangible,
+    superficie cálida #FDFCFA y CTA green_action #109044 a 19px/700.
+    """
+    c = spec["copy"]
+    cta_bg, cta_fg = spec["cta_bg"], spec["cta_fg"]
+    navy, slate, border, soft, done = "#0F172A", "#66708F", "#E2E8F0", "#e8f5ee", "#0A6639"
+    m = re.fullmatch(r"Tu deuda de (\S+) pasa a (\S+)", c["Traslado"])
+    if not m:
+        raise SystemExit(f"RENDER_COPY_PATTERN_UNSUPPORTED:{c['Traslado']!r}")
+    origen, destino = m.group(1), m.group(2)
+    css = BASE_CSS % {"w": spec["width"], "h": spec["height"]} + f"""
+body{{background:#FDFCFA;color:{navy}}}
+.top{{position:absolute;left:0;right:0;top:0;height:268px;background:{navy};
+ border-radius:0 0 28px 28px}}
+.top .status .bar{{background:#fff}} .top .status .bat{{border-color:#fff}} .top .status .bat:after{{background:#fff}}
+.top .lg{{padding:8px 22px 0}} .top .lg img{{height:22px}}
+.top .t{{margin:22px 22px 0;font-size:28px;font-weight:800;color:#fff;letter-spacing:-.5px}}
+.hero{{position:absolute;left:20px;right:20px;top:150px;background:#fff;border-radius:24px;
+ padding:24px 22px 18px;box-shadow:0 14px 35px rgba(15,23,42,.10);text-align:center}}
+.cuota{{font-size:48px;font-weight:800;color:{cta_bg};letter-spacing:-1.2px;line-height:1}}
+.plazo{{font-size:17px;font-weight:600;margin-top:8px}}
+.total{{margin:16px auto 0;display:inline-block;padding:6px 14px;border-radius:999px;background:#F1F5F9;
+ font-size:13.5px;color:{slate};font-weight:500}}
+.route{{position:absolute;left:20px;right:20px;top:372px;background:#fff;border:1px solid {border};
+ border-radius:16px;padding:16px 18px}}
+.nodes{{display:flex;align-items:center}}
+.node{{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px}}
+.dot{{width:14px;height:14px;border-radius:50%;border:3px solid {slate};background:#fff}}
+.dot.to{{border-color:{done};background:{done}}}
+.line{{flex:1;height:3px;margin:0 12px;background:linear-gradient(90deg,{slate},{cta_bg})}}
+.rt{{margin-top:12px;font-size:14.5px;font-weight:600;color:#334155}}
+.letter{{position:absolute;left:20px;right:20px;top:500px;background:{soft};border-radius:16px;
+ padding:18px;display:flex;gap:16px;align-items:center;border:1px solid #99cdb2}}
+.doc{{width:58px;height:72px;border-radius:8px;background:#fff;border:1.5px solid {cta_bg};position:relative;
+ flex:none;box-shadow:0 6px 14px rgba(15,23,42,.08)}}
+.doc:before{{content:'';position:absolute;left:10px;right:10px;top:16px;height:3px;border-radius:2px;
+ background:{cta_bg};box-shadow:0 10px 0 #99cdb2,0 20px 0 #99cdb2,0 30px 0 #99cdb2}}
+.doc:after{{content:'✓';position:absolute;right:-9px;bottom:-9px;width:26px;height:26px;border-radius:50%;
+ background:{cta_bg};color:#fff;font-size:15px;font-weight:800;line-height:26px;text-align:center}}
+.letter .lt{{font-size:16px;font-weight:700;color:{navy};line-height:1.35}}
+.cta{{position:absolute;left:20px;right:20px;bottom:34px;height:64px;border-radius:16px;background:{cta_bg};
+ color:{cta_fg};font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;
+ text-align:center;padding:0 18px;line-height:1.2;box-shadow:0 10px 24px rgba(16,144,68,.25)}}
+.home{{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:134px;height:5px;
+ border-radius:3px;background:{navy}}}
+"""
+    body = f"""
+<div class="top">
+ <div class="status"><span></span><span class="r"><span class="bar"></span><span class="bat"></span></span></div>
+ <div class="lg"><img id="logo" src="data:image/png;base64,{logo_b64}" alt="Libertad Financiera"></div>
+ <div class="t" data-literal="{esc(c['Titulo'])}">{esc(c['Titulo'])}</div>
+</div>
+<div class="hero"><div class="cuota" data-literal="{esc(c['Cuota'])}">{esc(c['Cuota'])}</div>
+ <div class="plazo" data-literal="{esc(c['Plazo'])}">{esc(c['Plazo'])}</div>
+ <div class="total" data-literal="{esc(c['Total'])}">{esc(c['Total'])}</div></div>
+<div class="route"><div class="nodes"><div class="node"><span class="dot"></span>{esc(origen)}</div>
+ <div class="line"></div><div class="node"><span class="dot to"></span>{esc(destino)}</div></div>
+ <div class="rt" data-literal="{esc(c['Traslado'])}">{esc(c['Traslado'])}</div></div>
+<div class="letter"><div class="doc"></div><div class="lt" data-literal="{esc(c['Carta'])}">{esc(c['Carta'])}</div></div>
+<div class="cta" id="cta" data-literal="{esc(c['CTA'])}">{esc(c['CTA'])}</div>
+<div class="home"></div>
+"""
+    doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
+    return doc, list(c.values()), None
+
+
 def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
     fn = LAYOUTS.get(spec.get("layout"))
     if fn is None:
         raise SystemExit(f"RENDER_LAYOUT_NOT_AVAILABLE:{spec.get('layout')}")
-    logo = Path(spec["logo_path"]).read_bytes()
+    if spec.get("logo_path"):
+        logo = Path(spec["logo_path"]).read_bytes()
+    else:
+        logo = next((f.read_bytes() for f in sorted(Path(spec["logo_dir"]).rglob("*.png"))
+                     if hashlib.sha256(f.read_bytes()).hexdigest() == spec["logo_sha256"]), b"")
     if hashlib.sha256(logo).hexdigest() != spec["logo_sha256"]:
         raise SystemExit("RENDER_LOGO_SHA_MISMATCH")
     doc, literals, _ = fn(spec, base64.b64encode(crop_alpha(logo)).decode())
