@@ -319,16 +319,37 @@ def b_nav(color_active: str, ink: str, items=None, active=0) -> str:
         f"<div>{svg(i, color_active if n == active else ink)}</div>" for n, i in enumerate(icons)) + "</div>"
 
 
-def b_access(items, t, columns=4, enriched=False):
-    """Independent, literal-preserving access group."""
+# Six recovered conceptual reference names (Set 02 G-L). They are not
+# claims of pixel parity with the original visual search results.
+ACCESS_STYLES = ("pastel", "horizontal", "stacked", "carousel", "informative", "mixed")
+
+
+def b_access(items, t, columns=4, enriched=False, style=None):
+    """Independent, literal-preserving access group; legacy default unchanged."""
     if not items or not 1 <= columns <= 4:
         raise ValueError("RENDER_ACCESS_INVALID")
+    if style is not None and style not in ACCESS_STYLES:
+        raise ValueError("RENDER_ACCESS_STYLE_UNKNOWN")
     parts = []
-    for item in items:
+    for n, item in enumerate(items):
         icon = svg(item["icon"], t["accent"])
         label = lit(item["label"], tag="span")
         detail = lit(item["detail"], tag="small") if enriched and item.get("detail") else ""
-        parts.append(f'<div class="card" style="padding:10px;display:flex;flex-direction:column;gap:6px">{icon}{label}{detail}</div>')
+        horizontal = style == "horizontal" or (style == "mixed" and n % 2 == 0)
+        direction = "row" if horizontal else "column"
+        contents = icon + (f'<div style="min-width:0;display:flex;flex-direction:column">{label}{detail}</div>' if horizontal else label + detail)
+        extra = ""
+        if style == "pastel":
+            extra = f';background:{t["tint"]};box-shadow:none'
+        elif style == "informative":
+            extra = f';border:1px solid {t["line"]};box-shadow:none'
+        elif style == "carousel":
+            extra = ';flex:0 0 78%;scroll-snap-align:start'
+        parts.append(f'<div class="card" style="padding:10px;display:flex;flex-direction:{direction};gap:6px{extra}">{contents}</div>')
+    if style in ("horizontal", "stacked", "informative"):
+        columns = 1
+    if style == "carousel":
+        return '<div style="display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory">' + "".join(parts) + "</div>"
     return f'<div style="display:grid;grid-template-columns:repeat({columns},minmax(0,1fr));gap:8px">' + "".join(parts) + "</div>"
 
 
@@ -412,7 +433,7 @@ def _home(spec, t, logo, variant):
     components = spec.get("components", {})
     if "access" in components:
         ac = components["access"]
-        slot = b_access(ac["items"], t, ac.get("columns", 4), ac.get("enriched", False))
+        slot = b_access(ac["items"], t, ac.get("columns", 4), ac.get("enriched", False), ac.get("style"))
     if "banner" in components and components["banner"] is not None:
         banner = components["banner"]
         blocks.append(b_banner(banner["title"], t, banner.get("detail", ""),
@@ -420,6 +441,27 @@ def _home(spec, t, logo, variant):
     blocks += ([help_row, slot] if variant == "C" else [slot, help_row])
     nav = components.get("navigation", {})
     return blocks, [b_nav(cta, t["ink"], nav.get("items"), nav.get("active", 0))], ""
+
+
+# Set 01 A-C: recovered conceptual directions. Opt-in layouts preserve the
+# sealed HOME_COMPACTO_V1 recipe and its original variants.
+HOME_STYLES = ("MINIMAL", "BENTO", "HERO")
+
+
+def _home_concept(spec, t, logo, variant):
+    blocks, fixed, under = _home(spec, t, logo, "A")
+    if variant == "MINIMAL":
+        blocks[3] = blocks[3].replace("card halo center", "card")
+    elif variant == "BENTO":
+        # Hero and next event share a modular two-column area.
+        blocks[3:5] = ['<div style="display:grid;grid-template-columns:3fr 2fr;gap:10px;align-items:stretch">' +
+                       blocks[3].replace("card halo center", "card") + blocks[4] + '</div>']
+    elif variant == "HERO":
+        blocks[3] = blocks[3].replace(
+            'class="card halo center"', 'class="card halo center" style="padding-block:28px"')
+    else:
+        raise ValueError("RENDER_HOME_STYLE_UNKNOWN")
+    return blocks, fixed, under
 
 
 def _lf_oferta(spec, t, logo, variant):
@@ -630,6 +672,8 @@ def _timeline(spec, t, logo, variant):
 
 
 RECIPES = {
+    "APP_HOME_GENERIC_V1": {"fn": _home_concept, "variants": list(HOME_STYLES),
+                             "type": "Home conceptual genérico (opt-in)"},
     "SOLICITAR_ADELANTO_V1": {"fn": _solicitar, "variants": ["A", "B", "C"],
                               "type": "Formulario / selección de monto"},
     "HOME_COMPACTO_V1": {"fn": _home, "variants": ["A", "B", "C"], "type": "Home (uso habitual)"},
@@ -704,7 +748,7 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
             f'{"".join(fixed)}</div>')
     doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
     literals = list(spec["copy"].values())
-    components = spec.get("components", {}) if spec["layout"] == "HOME_COMPACTO_V1" else {}
+    components = spec.get("components", {}) if spec["layout"] in ("HOME_COMPACTO_V1", "APP_HOME_GENERIC_V1") else {}
     ac = components.get("access", {})
     for item in ac.get("items", []):
         literals.append(item["label"])
