@@ -1,5 +1,7 @@
 """Regression tests for generic creative components (no production access)."""
 import unittest
+import base64
+import hashlib
 import creative_patterns_v1 as p
 
 class GenericPatterns(unittest.TestCase):
@@ -89,13 +91,13 @@ class GenericPatterns(unittest.TestCase):
     def test_generic_home_locked_copy(self):
         spec = self.generic_spec()
         outputs = []
-        for variant in p.HOME_STYLES:
+        for variant in p.candidate_variants(spec):
             output, literals = p.build(spec,"testlogo",variant)
             for v in spec["copy"].values():
                 self.assertIn('data-literal="'+v+'"',output)
                 self.assertIn(v,literals)
             outputs.append(output)
-        self.assertEqual(len(set(outputs)),3)
+        self.assertEqual(len(set(outputs)),5)
         spec["components"]["banner"]["title"] = "Texto no autorizado"
         with self.assertRaisesRegex(ValueError,"RENDER_COMPONENT_COPY_UNSEALED"):
             p.build(spec,"testlogo","MINIMAL")
@@ -121,6 +123,78 @@ class GenericPatterns(unittest.TestCase):
         spec["visual"] = {}
         with self.assertRaisesRegex(ValueError,"RENDER_VISUAL_CONFIG_UNSEALED"):
             p.build(spec,"testlogo","BENTO")
+
+    def test_home_states(self):
+        spec = self.generic_spec()
+        self.assertEqual(set(p.HOME_STYLES), {"MINIMAL", "BENTO", "HERO", "CAMPAIGN", "HABITUAL", "MULTICOLOR"})
+        self.assertIn("CAMPAIGN",p.candidate_variants(spec))
+        self.assertNotIn("HABITUAL",p.candidate_variants(spec))
+        campaign,_=p.build(spec,"testlogo","CAMPAIGN")
+        self.assertLess(campaign.index('data-literal="Información"'),campaign.index('data-literal="Estado"'))
+        with self.assertRaisesRegex(ValueError,"RENDER_HOME_STYLE_INCOMPATIBLE"):
+            p.build(spec,"testlogo","HABITUAL")
+        del spec["components"]["banner"]
+        del spec["copy"]["Banner"]
+        self.assertIn("HABITUAL",p.candidate_variants(spec))
+        self.assertNotIn("CAMPAIGN",p.candidate_variants(spec))
+        html,literals=p.build(spec,"testlogo","HABITUAL")
+        self.assertNotIn('data-literal="Información"',html)
+        self.assertEqual(literals,list(spec["copy"].values()))
+        spec["components"]["access"]["style"]="pastel"
+        self.assertNotIn("MULTICOLOR",p.candidate_variants(spec))
+
+    def test_six_navigation_styles(self):
+        theme=p.theme_of(self.generic_spec())
+        items=[{"icon":"home","label":"Inicio"},{"icon":"wallet","label":"Acción"},{"icon":"user","label":"Perfil"}]
+        outputs=[]
+        for style in p.NAV_STYLES:
+            html=p.b_nav("#008200","#42556A",items,0,style=style,theme=theme,active_fg="#FFFFFF",action_index=1)
+            outputs.append(html)
+            self.assertEqual(html.count("aria-current=page"),1)
+            for item in items:
+                self.assertIn('data-literal="'+item["label"]+'"',html)
+        self.assertEqual(len(set(outputs)),6)
+        with self.assertRaisesRegex(ValueError,"RENDER_NAV_CENTRAL_ACTION_INVALID"):
+            p.b_nav("#008200","#42556A",items,0,style="central_action",theme=theme,active_fg="#FFFFFF",action_index=0)
+
+    def test_seven_banner_styles(self):
+        theme=p.theme_of(self.generic_spec())
+        raw=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jT6sAAAAASUVORK5CYII=")
+        photo={"data_b64":base64.b64encode(raw).decode(),"sha256":hashlib.sha256(raw).hexdigest()}
+        outputs=[]
+        for style in p.BANNER_STYLES:
+            kwargs={"style":style}
+            if style.startswith("photo_"):
+                kwargs["photo"]=photo
+            if style=="carousel":
+                kwargs.update(page_count=3,page_index=1)
+            html=p.b_banner("Título",theme,"Detalle","Acción","star",**kwargs)
+            outputs.append(html)
+            for literal in ("Título","Detalle","Acción"):
+                self.assertIn('data-literal="'+literal+'"',html)
+        self.assertEqual(len(set(outputs)),7)
+        with self.assertRaisesRegex(ValueError,"RENDER_BANNER_PHOTO_REQUIRED"):
+            p.b_banner("Título",theme,style="photo_integrated")
+        with self.assertRaisesRegex(ValueError,"RENDER_BANNER_PHOTO_HASH_MISMATCH"):
+            p.b_banner("Título",theme,style="photo_integrated",photo=dict(photo,sha256="0"*64))
+        with self.assertRaisesRegex(ValueError,"RENDER_BANNER_PAGE_INVALID"):
+            p.b_banner("Título",theme,style="carousel",page_count=2,page_index=2)
+
+    def test_access_enriched_copy_and_multicolor(self):
+        spec=self.generic_spec()
+        spec["components"]["access"]={"items":[{"icon":"user","label":"Cuenta","action":"Abrir","value":"Dato","detail":"Detalle"}],"enriched":True}
+        with self.assertRaisesRegex(ValueError,"RENDER_COMPONENT_COPY_UNSEALED"):
+            p.build(spec,"testlogo","MULTICOLOR")
+        spec["copy"].update(Action="Abrir",Data="Dato",Detail="Detalle")
+        html,literals=p.build(spec,"testlogo","MULTICOLOR")
+        for value in ("Abrir","Dato","Detalle"):
+            self.assertIn('data-literal="'+value+'"',html)
+            self.assertIn(value,literals)
+        theme=p.theme_of(spec)
+        with self.assertRaisesRegex(ValueError,"RENDER_ACCESS_CAROUSEL_VISIBLE_ITEMS_INVALID"):
+            p.b_access([{"icon":"user","label":"A"}]*3,theme,2,True,"carousel")
+        with self.assertRaisesRegex(ValueError,"RENDER_ACCESS_SPAN_INVALID"):
+            p.b_access([{"icon":"user","label":"A","span":3}],theme,2,True,"mixed")
 
 if __name__ == "__main__":
     unittest.main()
