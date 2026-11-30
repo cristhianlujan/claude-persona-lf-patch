@@ -1,0 +1,8 @@
+{
+  "solution_ref": "saly-nucleo-tesoreria-revision-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_tesoreria_revision_vectores_v1.json": "ENGINEERING_CHECKPOINTS",
+    "sandbox/lf_contract_gate_test/changesets/saly-nucleo-tesoreria-revision-v1.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING"
+  }
+}

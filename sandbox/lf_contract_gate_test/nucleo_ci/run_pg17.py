@@ -113,6 +113,13 @@ def replay_paths(relevant):
             if len(matches) != 1:
                 raise RuntimeError("SALY_ONB_PG17_CONFIG_PREDECESSOR_NOT_UNIQUE " + suffix)
             paths[matches[0].name] = matches[0]
+    # SALY Tesoreria revisions require the real merged v1, regardless of version.
+    if any(re.fullmatch(r"\d{14}_.+", name) and name[15:] == "lf_saly_nucleo_tesoreria_revision_v1.sql" for name in paths):
+        predecessors = [p for p in MIG.glob("*.sql") if re.fullmatch(r"\d{14}_.+", p.name) and p.name[15:] == "lf_saly_nucleo_tesoreria_v1.sql"]
+        if len(predecessors) != 1:
+            raise RuntimeError("SALY_TES_PG17_PREDECESSOR_NOT_UNIQUE " + str(len(predecessors)))
+        source = predecessors[0]
+        paths[source.name] = source
     return [paths[name] for name in sorted(paths)]
 
 def main():
