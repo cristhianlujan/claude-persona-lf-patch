@@ -8,6 +8,7 @@ ISSUE_NUMBER = 4879
 OWNER = "cristhianlujan"
 ALLOWED = {
     "BEGIN": {"action", "order_id", "worker_ref", "idempotency_key"},
+    "RESERVE": {"action", "run_id", "archive_reported_sha256", "request_key"},
     "RECORD_DELIVERY": {"action", "run_id", "delivery_receipt"},
     "READBACK": {"action", "run_id"},
 }
@@ -38,6 +39,15 @@ def validate_request(req):
         for key in ("worker_ref", "idempotency_key"):
             if not isinstance(req.get(key), str) or not req[key].strip() or len(req[key]) > 128:
                 raise ValueError("CREATIVE_OPS_BEGIN_TEXT_INVALID")
+    elif action == "RESERVE":
+        if not isinstance(req.get("run_id"), int) or req["run_id"] < 1:
+            raise ValueError("CREATIVE_OPS_RUN_INVALID")
+        sha = req.get("archive_reported_sha256")
+        key = req.get("request_key")
+        if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
+            raise ValueError("CREATIVE_OPS_ARCHIVE_SHA_INVALID")
+        if not isinstance(key, str) or not key or len(key) > 128:
+            raise ValueError("CREATIVE_OPS_RESERVE_KEY_INVALID")
     elif action == "RECORD_DELIVERY":
         if not isinstance(req.get("run_id"), int) or req["run_id"] < 1:
             raise ValueError("CREATIVE_OPS_RUN_INVALID")
