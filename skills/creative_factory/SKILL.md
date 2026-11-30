@@ -3,16 +3,35 @@ name: creative-factory-standalone
 description: Orquesta pedidos gráficos SALY de forma autónoma, con generación en chat autorizada y cierre gobernado, además de los modos históricos de revisión.
 ---
 
-# Fábrica Digital — skill autónoma v0.16
+# Fábrica Digital — skill autónoma v0.17
 
-## Modo operativo vigente AUTONOMOUS — SALY (v0.16, 24/11/2026)
+## Modo operativo vigente AUTONOMOUS — SALY (v0.17, 29/11/2026)
 
 Este modo prevalece para pedidos nuevos SALY sobre instrucciones históricas PLAN_ONLY / REVIEW_ONLY de las secciones siguientes. Los modos locales de revisión conservan su semántica y no constituyen una generación real. GPT es el único responsable de ejecutar el pedido autorizado de punta a punta; Claude puede auditar en lectura, no es condición de avance.
 
 1. Registrar literal real e interpretación separada mediante creative_order_create_v1, contexto 5 SEALED para pedidos nuevos. No usar un pedido histórico como fuente de una nueva intención.
 2. Preparar con creative_skill_prepare_v1, esquema CREATIVE_SKILL_PREPARE_REQUEST_V1, mode AUTONOMOUS y los mismos siete campos del contrato. Consumir literal, prompt, tokens versionados y logo devueltos. AUTONOMOUS_PREPARED con image_generation_allowed=true permite invocar el generador de imágenes del chat; no significa que ya se transmitió ni que existe un RUN o recibo del proveedor.
 3. GPT coteja contenido y fuentes, registra QA propio previo, congela el prompt y ejecuta la generación autorizada sin microaprobaciones. Resolver referencias {token} a sus valores vigentes, respetar los roles y evitar modificar el literal.
-4. Inspeccionar el arte real, corregir defectos dentro de la misma intención y conservar los intentos. Registrar QA propio posterior (no independiente) y evidencia real mediante la ruta gobernada de PR y Merge Train. Cerrar TERMINADO únicamente al comprobar la entrega, QA y estado persistido; no esperar aceptación estética ni intervención de Claude. Si una capacidad de transporte o registro falta, reportarla literalmente, nunca inventar un RUN, bytes o un PASS.
+4. Inspeccionar el arte real, corregir defectos dentro de la misma intención y conservar los intentos. Registrar QA propio posterior (no independiente) y evidencia real por la ruta operativa directa OIDC descrita abajo. **No abrir PR ni migración para claim, admit, wire, record_delivery, release, readback o cierre de un RUN.** Cerrar TERMINADO únicamente al comprobar entrega, QA y estado persistido; no esperar aceptación estética ni intervención de Claude. Si la ruta directa falla, reportar el error literal; nunca sustituirla por UPDATE libre ni por una migración operativa.
+
+### Ruta operativa directa obligatoria — SALY v1
+
+**Objetivo de servicio:** una ejecución normal debe pasar de inicio operativo a imagen registrada en **≤120 s**, sin PR operativo. Los PR + Merge Train quedan reservados a cambios de estructura: tablas, funciones, triggers, permisos, workflow/Edge y esta skill.
+
+**Canal único:** comentario del dueño en el issue técnico #4879 → GitHub Actions con OIDC → `lf-saly-creative-ops-gateway-v1` → RPC fija `public.lf_saly_creative_ops_dispatch_v1`. El gateway no acepta SQL, DDL, nombres de RPC/función ni operaciones CRUD arbitrarias.
+
+Flujo normal:
+
+1. Preflight en lectura: EKB + buenas prácticas + logs recientes; localizar pedido/item y verificar que el literal, contrato, tokens y activos estén sellados.
+2. Disparar `BEGIN` con `order_id`, `worker_ref` e `idempotency_key`. La RPC:
+   - retoma de forma idempotente un RUN activo si ya existe; o
+   - ejecuta `creative_queue_claim_by_id_v1` → `creative_queue_admit_run_v1` → `creative_queue_advance_run_v1` → `creative_native_render_wire_v1` → reserva nativa.
+3. Leer el prompt sellado desde el snapshot del RUN y generar exactamente **una** imagen. No transmitir un segundo intento si ya existe un RUN activo.
+4. Hacer QA GPT_SELF_QA contra `qa_checklist` y `design_qa_v1`. Solo si todo lo exigido da PASS, disparar `RECORD_DELIVERY` con evidencia real del PNG y hashes vinculados al wire/reserva.
+5. `creative_queue_record_delivery_v1` valida fencing, hashes, reserva, artefacto y QA; registra detección; transiciona el item; llama `creative_queue_release_v1`; y cierra la orden cuando corresponda. Si cualquier gate falla, toda la transacción revierte.
+6. Readback obligatorio: confirmar RUN `EXITOSO`, artefacto+SHA, claim `DONE`, item `TERMINADO` y orden terminal cuando sea single-screen. Registrar aprendizaje/evidencia y releerlo antes de cerrar el lote.
+
+**Reglas duras:** no reutilizar tokens/RUN vencidos; no ampliar timeouts para compensar PR lentos; no escribir estados con `UPDATE` manual; no poner credenciales de BD en GitHub Actions; no exponer literal/prompt en comentarios públicos; no declarar completo un RUN sin readback.
 
 ### Estrategia visual genérica por función
 
