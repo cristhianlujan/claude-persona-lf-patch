@@ -423,7 +423,10 @@ def b_nav(color_active: str, ink: str, items=None, active=0, *, style=None, them
 
 # Six recovered conceptual reference names (Set 02 G-L). They are not
 # claims of pixel parity with the original visual search results.
-ACCESS_STYLES = ("pastel", "horizontal", "stacked", "carousel", "informative", "mixed")
+# A-F: owner-approved replacement designs, not recovered original references.
+# G-L: retain their historical identifiers and exact rendering.
+ACCESS_REPLACEMENT_STYLES = ("icon_grid", "outline_tile", "divided_list", "compact_pill", "lead_tile", "accent_rail")
+ACCESS_STYLES = (*ACCESS_REPLACEMENT_STYLES, "pastel", "horizontal", "stacked", "carousel", "informative", "mixed")
 
 
 def b_access(items, t, columns=4, enriched=False, style=None, *, page_count=None, page_index=0):
@@ -452,6 +455,35 @@ def b_access(items, t, columns=4, enriched=False, style=None, *, page_count=None
         if action and style == "pastel":
             action = f'<div style="display:flex;align-items:center;gap:4px">{action}{svg("arrow", t["accent"], 16)}</div>'
         text = label + value + detail + action
+        if style in ACCESS_REPLACEMENT_STYLES:
+            # One existing component, six distinct treatments. Content comes only
+            # from the sealed item and theme; no extra labels or hidden slides.
+            core = f'<div style="display:flex;flex-direction:column;min-width:0;gap:2px">{text}</div>'
+            icon_bg = f'<span style="display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:{t["tint"]}">{icon}</span>'
+            if style == "icon_grid":
+                css = 'display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:6px 2px;min-width:0'
+                body = icon_bg + core
+            elif style == "outline_tile":
+                css = f'display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:10px 6px;min-width:0;background:{t["surface"]};border:1px solid {t["line"]};border-radius:12px'
+                body = icon + core
+            elif style == "divided_list":
+                css = f'display:flex;align-items:center;gap:10px;padding:9px 4px;min-width:0;border-bottom:1px solid {t["line"]}'
+                body = icon + f'<div style="flex:1;min-width:0">{core}</div>' + svg("arrow", t["muted"], 16)
+            elif style == "compact_pill":
+                css = f'display:flex;align-items:center;gap:6px;padding:8px;min-width:0;background:{t["tint"]};border-radius:22px'
+                body = svg(item["icon"], t["accent"], 18) + core
+            elif style == "lead_tile":
+                if n == 0:
+                    css = f'grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:12px;min-width:0;background:{t["tint"]};border-radius:14px'
+                    body = icon_bg + core
+                else:
+                    css = f'display:flex;flex-direction:column;gap:4px;padding:8px;min-width:0;background:{t["surface"]};border:1px solid {t["line"]};border-radius:12px'
+                    body = icon + core
+            else:
+                css = f'display:flex;align-items:center;gap:8px;padding:10px;min-width:0;background:{t["surface"]};border:1px solid {t["line"]};border-left:3px solid {t["accent"]};border-radius:8px'
+                body = icon + core
+            parts.append(f'<div style="{css};overflow-wrap:anywhere;font-size:13px;color:{t["ink"]}">{body}</div>')
+            continue
         horizontal = style == "horizontal" or (style == "mixed" and n % 2 == 0)
         direction = "row" if horizontal else "column"
         contents = icon + (f'<div style="min-width:0;display:flex;flex-direction:column">{text}</div>' if horizontal else text)
@@ -470,8 +502,12 @@ def b_access(items, t, columns=4, enriched=False, style=None, *, page_count=None
                 raise ValueError("RENDER_ACCESS_SPAN_INVALID")
             extra += f';grid-column:span {span}'
         parts.append(f'<div class="card" style="padding:10px;display:flex;flex-direction:{direction};gap:6px{extra}">{contents}</div>')
-    if style in ("horizontal", "stacked", "informative"):
+    if style in ("horizontal", "stacked", "informative", "divided_list", "accent_rail"):
         columns = 1
+    if style == "compact_pill":
+        columns = min(columns, 2)
+    if style in ACCESS_REPLACEMENT_STYLES:
+        return f'<div data-access-style="{style}" style="display:grid;grid-template-columns:repeat({columns},minmax(0,1fr));gap:8px">' + "".join(parts) + "</div>"
     if style == "carousel":
         # A screenshot shows the current viewport, never hidden slides/copy.
         current = f'<div style="display:grid;grid-template-columns:repeat({len(parts)},minmax(0,1fr));gap:8px">' + "".join(parts) + "</div>"

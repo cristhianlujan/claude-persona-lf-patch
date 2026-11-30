@@ -1,0 +1,11 @@
+{
+  "solution_ref": "creative-access-catalog-af-v1",
+  "paths": {
+    "scripts/creative_patterns_v1.py": "RUNTIME_TESTING",
+    "scripts/test_creative_patterns_generic_v1.py": "RUNTIME_TESTING",
+    "scripts/test_creative_patterns_browser_v1.py": "RUNTIME_TESTING",
+    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/changesets/creative-access-catalog-af-v1.json": "CHANGESET_MANIFEST",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW"
+  }
+}

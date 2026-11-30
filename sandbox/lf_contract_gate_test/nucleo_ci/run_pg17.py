@@ -94,10 +94,10 @@ def replay_paths(relevant):
     # Its historical filename is outside CORE_NAME. Include it only for these
     # exact dependent migrations; do not seed or bypass production preconditions.
     saly_onb_dependents = {
-        "20261126170000_lf_saly_nucleo_onboarding_v2.sql",
-        "20261126233000_lf_saly_onboarding_config_inicial_v1.sql",
+        "lf_saly_nucleo_onboarding_v2.sql",
+        "lf_saly_onboarding_config_inicial_v1.sql",
     }
-    if saly_onb_dependents.intersection(paths):
+    if any(re.fullmatch(r"\d{14}_.+", name) and name[15:] in saly_onb_dependents for name in paths):
         predecessor = "20261126070000_lf_saly_nucleo_onboarding_v1.sql"
         source = MIG / predecessor
         if not source.is_file():
