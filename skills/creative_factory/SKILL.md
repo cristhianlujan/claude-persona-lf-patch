@@ -86,18 +86,28 @@ Si no llega a 5, el render falla con `RENDER_DESIGN_QA_FAILED` y no se registra 
 
 ## Biblioteca de patrones, variantes y selección
 
-La biblioteca canónica distingue `RECIPES` (pantallas completas) de `COMPONENTS` (bloques independientes). Los bloques no pertenecen a un producto. Las recetas existentes conservan sus contratos; las extensiones son optativas. Para Home, `components.access` admite items con icon/label/detail, columns y enriched; `components.banner` admite title/detail/action/icon o null; `components.navigation` admite items y active. Las nuevas identidades deben proporcionar theme_roles y theme_shape completos, además de tokens activos: una identidad desconocida no hereda SALY silenciosamente. No crear bibliotecas paralelas, ni declarar incorporada una referencia visual sin su correspondencia comprobada en código.
+La biblioteca canónica distingue `RECIPES` (pantallas completas) de `COMPONENTS` (bloques independientes). Los bloques no pertenecen a un producto. Las recetas existentes conservan sus contratos; las extensiones son optativas. Para Home, `components.access` admite items con icon/label/detail, columns, enriched y style; `components.banner` admite title/detail/action/icon o null; `components.navigation` admite items (icono o {icon,label}) y active. Las nuevas identidades deben proporcionar theme_roles y theme_shape completos, además de tokens activos: una identidad desconocida no hereda SALY silenciosamente. No crear bibliotecas paralelas, ni declarar incorporada una referencia visual sin su correspondencia comprobada en código.
 
 
-- **Biblioteca** (`scripts/creative_patterns_v1.py`): bloques reutilizables (héroe de monto, opciones con badge, campo, nota con icono, resumen con filas, fila con icono, accesos, ruta con nodos, documento, CTA anclado o en tarjeta, barra inferior, banda de cabecera). Cada bloque toma los colores de `THEMES[negocio]`.
-- **Variantes**: cada tipo de pantalla tiene 2 o 3 recetas (A/B/C) armadas con esos bloques desde el copy literal.
+- **Biblioteca** (`scripts/creative_patterns_v1.py`): bloques reutilizables (héroe de monto, opciones con badge, campo, nota con icono, resumen con filas, fila con icono, accesos, ruta con nodos, documento, CTA anclado o en tarjeta, barra inferior, banda de cabecera). Cada bloque recibe los roles resueltos del tema; los roles se asignan a tokens activos mediante `THEME_ROLES` o el mapeo gobernado `theme_roles` del spec.
+- **Variantes**: las recetas históricas conservan A/B/C. El layout optativo `APP_HOME_GENERIC_V1` incorpora MINIMAL, BENTO y HERO como direcciones conceptuales. Se combinan bloques desde copy literal, sin depender de imágenes en runtime.
 - **Selección dinámica**: el renderer genera todas las variantes y descarta las que fallan un control duro (literales, logo, color del CTA, tamaño o contraste de texto menor a 3:1). Del resto elige la de mayor `design_qa` y, a igual puntaje, la de menor hueco. El recibo guarda la variante elegida y el resultado de todas (`candidates`).
 - **Ajuste de espacio**: el espacio sobrante se reparte entre bloques (10–40 px) para no dejar huecos.
 - Para un tipo de pantalla nuevo: agregar su receta con al menos 2 variantes. Se reutilizan bloques; solo se crea un bloque nuevo si ninguno sirve.
 
+### Catálogo de referencias (refactorización en curso)
+
+- Set 01: 6 aprobadas conceptualmente; 3 recuperadas y codificadas (MINIMAL, BENTO, HERO); 3 descripciones no recuperadas. Las variantes nuevas requieren layout optativo y QA.
+- Set 02: 12 aprobadas conceptualmente; G–L recuperadas como pastel, horizontal, stacked, carousel, informative y mixed; A–F no recuperadas. Un carrusel con literales ocultos no pasa el gate de visibilidad; no omitirlos para aprobar.
+- Set 03: 6 aprobadas conceptualmente, descripción individual no recuperada. Navegación parametrizada disponible; no acreditar seis modelos.
+- Set 04: 7 aprobadas conceptualmente, descripción individual no recuperada. Banner parametrizado disponible; no acreditar siete modelos.
+- Set 05: selección genérica sin desplazamiento, con cuadrícula optativa `columns`; reutiliza `b_options`. No usar el estilo de carrusel de accesos para tarjetas seleccionables.
+
+Solo las características documentadas se traducen a código. La fidelidad visual respecto de las referencias originales no está demostrada. Los nuevos parámetros no sustituyen el sellado del pedido ni autorizan cambios de copy. Nunca activar estos cambios en pedidos previamente sellados sin contrato vigente que los admita.
+
 ## Identidad por negocio (no mezclar)
 
-Cada negocio tiene su propia identidad. Un layout de SALY nunca se usa para LF, ni al revés.
+Cada negocio tiene su propia identidad. No mezclar tokens, logos, textos ni reglas de negocio. Los patrones genéricos y componentes visuales sí se reutilizan entre negocios; las recetas históricas con copy específico mantienen su contrato.
 
 **Colores: solo tokens activos.** El spec trae `tokens`: todos los colores ACTIVOS del negocio, leídos de `saly.v_identity_current` con los alias `{..}` resueltos. El renderer asigna cada rol de diseño a un token (`THEME_ROLES` en `scripts/creative_patterns_v1.py`). No se escribe ningún color a mano. Si falta un token, se detiene con `RENDER_TOKEN_MISSING`.
 
