@@ -56,6 +56,20 @@ class GuideInfoTest(unittest.TestCase):
             p.b_action_card("a", "b", T, module="pink")
         self.assertIs(p.COMPONENTS["action_card"], p.b_action_card)
 
+    def test_promo_card(self):
+        for style in p.PROMO_STYLES:
+            for dismissible in (False, True):
+                html = p.b_promo_card("Beneficios exclusivos", "Descubre las promociones.", "Ver beneficios", T,
+                                      style=style, dismissible=dismissible)
+                for v in ("Beneficios exclusivos", "Descubre las promociones.", "Ver beneficios"):
+                    self.assertIn(f'data-literal="{v}"', html)
+                self.assertNotIn("#0", html.replace("#123456", ""))
+        with self.assertRaisesRegex(ValueError, "RENDER_PROMO_STYLE_INVALID"):
+            p.b_promo_card("a", "b", "c", T, style="E")
+        with self.assertRaisesRegex(ValueError, "RENDER_PROMO_MODULE_INVALID"):
+            p.b_promo_card("a", "b", "c", T, module="pink")
+        self.assertIs(p.COMPONENTS["promo_card"], p.b_promo_card)
+
     def test_registered_as_components(self):
         self.assertIs(p.COMPONENTS["guide_card"], p.b_guide)
         self.assertIs(p.COMPONENTS["info_split"], p.b_info_split)
