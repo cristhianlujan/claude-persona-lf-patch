@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-creative-factory-router-skill-20261130",
+  "paths": {
+    "supabase/migrations/20261130030000_lf_saly_creative_factory_router_skill_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-creative-factory-router-skill-20261130.json": "CHANGESET_MANIFEST"
+  }
+}

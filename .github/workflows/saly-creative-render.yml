@@ -1,0 +1,157 @@
+name: SALY Creative Render
+
+# Canal directo de la Fábrica Digital: una imagen = un comentario "/generar <pedido>"
+# en el issue #4886. Cero PR por imagen. La Edge calcula SHA y dimensiones desde los bytes.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/saly-creative-render.yml'
+      - 'supabase/functions/lf-saly-creative-render-gateway-v1/**'
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saly-creative-render-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-gateway:
+    if: ${{ github.event_name == 'push' }}
+    name: Deploy render gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    environment: lf-edge-deploy
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: mhwmirqcgxxukpctffuv
+      EDGE_FUNCTION_SLUG: lf-saly-creative-render-gateway-v1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Guard exact main and no DB credentials
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          ! grep -nE 'DB_PASSWORD|DATABASE_URL|PGPASSWORD' supabase/functions/lf-saly-creative-render-gateway-v1/index.ts
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.48.3
+      - name: Deploy exact source from main
+        run: supabase functions deploy "$EDGE_FUNCTION_SLUG" --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
+      - name: Fail-closed unauthenticated canary
+        run: |
+          set -euo pipefail
+          code="$(curl -sS -o /tmp/canary.json -w '%{http_code}' -X POST -H 'content-type: application/json' \
+            -d '{"action":"SPEC","order_id":11}' \
+            "https://mhwmirqcgxxukpctffuv.supabase.co/functions/v1/$EDGE_FUNCTION_SLUG")"
+          test "$code" = "401"
+          grep -Fq 'OIDC_BEARER_MISSING' /tmp/canary.json
+
+  render:
+    if: >-
+      ${{ github.event_name == 'issue_comment'
+          && github.event.issue.number == 4886
+          && github.event.issue.pull_request == null
+          && github.event.comment.user.login == 'cristhianlujan'
+          && github.event.comment.author_association == 'OWNER'
+          && startsWith(github.event.comment.body, '/generar ') }}
+    name: Render one authorized order
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    env:
+      EDGE_URL: https://mhwmirqcgxxukpctffuv.supabase.co/functions/v1/lf-saly-creative-render-gateway-v1
+      COMMENT_BODY: ${{ github.event.comment.body }}
+    steps:
+      - name: Start clock
+        run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Parse command
+        run: |
+          set -euo pipefail
+          order="$(printf '%s' "$COMMENT_BODY" | head -n1 | sed -nE 's#^/generar ([0-9]{1,6})[[:space:]]*$#\1#p')"
+          test -n "$order" || { echo "COMMAND_INVALID"; exit 1; }
+          echo "ORDER_ID=$order" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install renderer dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq fonts-inter >/dev/null || echo "fonts-inter no disponible; se usa fuente del sistema"
+          python -m pip install -q playwright==1.48.0 pillow==11.0.0
+          command -v google-chrome >/dev/null || python -m playwright install --with-deps chromium
+      - name: OIDC token
+        run: |
+          set -euo pipefail
+          tok="$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=lf-saly-creative-render-gateway-v1" | jq -er '.value')"
+          echo "::add-mask::$tok"
+          echo "OIDC=$tok" >> "$GITHUB_ENV"
+      - name: Fetch sealed spec
+        run: |
+          set -euo pipefail
+          jq -n --argjson o "$ORDER_ID" '{action:"SPEC",order_id:$o}' > /tmp/req.json
+          code="$(curl -sS -o /tmp/spec_resp.json -w '%{http_code}' -X POST -H "Authorization: Bearer $OIDC" \
+            -H 'content-type: application/json' --data-binary @/tmp/req.json "$EDGE_URL")"
+          cat /tmp/spec_resp.json | jq -c '{outcome,code,layout:.spec.layout,spec_sha256:.spec.spec_sha256}'
+          test "$code" = "200"
+          jq -e '.outcome=="OK"' /tmp/spec_resp.json >/dev/null
+          jq --arg dir "$GITHUB_WORKSPACE/assets" \
+            '.spec + {logo_dir:$dir, chromium_channel:"chrome"}' /tmp/spec_resp.json > /tmp/spec.json
+      - name: Render PNG (deterministic)
+        run: python scripts/saly_creative_render_v1.py /tmp/spec.json /tmp/render.png /tmp/receipt.json
+      - name: Record bytes through gateway
+        run: |
+          set -euo pipefail
+          base64 -w0 /tmp/render.png > /tmp/png.b64
+          jq -n --argjson o "$ORDER_ID" --arg s "$(jq -r .spec_sha256 /tmp/spec.json)" \
+            --rawfile b /tmp/png.b64 --slurpfile r /tmp/receipt.json \
+            '{action:"RECORD",order_id:$o,spec_sha256:$s,png_base64:$b,render_receipt:$r[0]}' > /tmp/rec_req.json
+          code="$(curl -sS -o /tmp/rec_resp.json -w '%{http_code}' -X POST -H "Authorization: Bearer $OIDC" \
+            -H 'content-type: application/json' --data-binary @/tmp/rec_req.json "$EDGE_URL")"
+          jq -c '{outcome,code,result,computed}' /tmp/rec_resp.json
+          test "$code" = "200"
+          jq -e '.outcome=="OK"' /tmp/rec_resp.json >/dev/null
+          local_sha="$(sha256sum /tmp/render.png | cut -c1-64)"
+          test "$local_sha" = "$(jq -r .computed.png_sha256 /tmp/rec_resp.json)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saly-render-order-${{ env.ORDER_ID }}-${{ github.run_id }}
+          path: |
+            /tmp/render.png
+            /tmp/receipt.json
+            /tmp/rec_resp.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Report back on the issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          secs=$(( $(date +%s) - ${T0:-$(date +%s)} ))
+          if jq -e '.outcome=="OK"' /tmp/rec_resp.json >/dev/null 2>&1; then
+            msg="Pedido $ORDER_ID: imagen registrada en ${secs}s. render_id=$(jq -r .result.render_id /tmp/rec_resp.json) · sha256=$(jq -r .computed.png_sha256 /tmp/rec_resp.json) · $(jq -r '.computed|"\(.width)x\(.height), \(.png_bytes) bytes"' /tmp/rec_resp.json). Ver: $(jq -r .signed_url /tmp/rec_resp.json) · run ${GITHUB_RUN_ID}"
+          else
+            # Con -e/pipefail un archivo ausente (p. ej. rec_resp.json si falló el SPEC) no debe impedir el aviso.
+            info="$( { for f in /tmp/rec_resp.json /tmp/spec_resp.json; do [ -s "$f" ] && jq -rc '{outcome,code}' "$f"; done; } 2>/dev/null | tr '\n' ' ' || true)"
+            msg="Pedido ${ORDER_ID:-?}: BLOQUEADO en ${secs}s. ${info:-sin respuesta del gateway} · ver run ${GITHUB_RUN_ID}"
+          fi
+          echo "$msg"
+          gh api "repos/${GITHUB_REPOSITORY}/issues/4886/comments" -f body="$msg" --jq .html_url
