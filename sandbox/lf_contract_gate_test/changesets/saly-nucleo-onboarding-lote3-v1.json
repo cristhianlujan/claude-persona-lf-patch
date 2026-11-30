@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-nucleo-onboarding-lote3-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-nucleo-onboarding-lote3-v1.json": "CHANGESET_MANIFEST"
+  }
+}
