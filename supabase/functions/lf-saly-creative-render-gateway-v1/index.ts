@@ -77,7 +77,7 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<unknown> 
   try { body = text ? JSON.parse(text) : null; } catch { body = { message: text.slice(0, 300) }; }
   if (!r.ok) {
     const msg = String((body as Record<string, unknown>)?.message ?? "");
-    throw new GatewayError(`DB_RPC_FAILED:${msg.match(/^[A-Z0-9_:-]{4,200}/)?.[0] ?? r.status}`);
+    throw new GatewayError(`DB_RPC_FAILED:${msg.match(/^[A-Z][A-Z0-9_]{3,80}(?::[A-Za-z0-9_,.-]{1,160})*/)?.[0] ?? r.status}`);
   }
   return body;
 }
