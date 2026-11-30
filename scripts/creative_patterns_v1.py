@@ -394,11 +394,24 @@ def b_banner(title, t, detail="", action="", icon=None):
             + (lit(action, tag="a") if action else "") + "</div></div>")
 
 
+def b_code_cells(count: int, error: bool = False) -> str:
+    if not isinstance(count, int) or not 1 <= count <= 12:
+        raise ValueError("RENDER_CODE_CELLS_INVALID")
+    return f'<div class="otp{" err" if error else ""}">' + "<span></span>" * count + "</div>"
+
+
+def b_status_ring(icon: str, fg: str, bg: str, left: bool = False) -> str:
+    return (f'<div class="ring" style="background:{bg};{"margin:0" if left else ""}">'
+            f'{svg(icon, fg, 70, 2)}</div>')
+
+
 COMPONENTS = {
     "access": b_access, "navigation": b_nav, "banner": b_banner,
     "selection": b_options, "hero": b_hero_amount, "field": b_field,
     "note": b_note, "summary": b_summary, "icon_row": b_iconrow,
     "route": b_route, "document": b_document, "cta": b_cta_anchored,
+    "status": b_status, "header": b_header, "icon_slot": b_slot,
+    "code_cells": b_code_cells, "status_ring": b_status_ring,
 }
 
 
@@ -616,7 +629,7 @@ def _otp(spec, t, logo, variant):
         otp.append(f'<div class="sub" style="margin-top:-4px">{svg("mail", t["muted"], 18)} '
                    f'{lit(c["OtpTexto"], tag="span")} {dest}</div>')
     err = bool(vis.get("otp_error"))
-    otp.append(f'<div class="otp{" err" if err else ""}">' + "<span></span>" * 6 + "</div>")
+    otp.append(b_code_cells(6, err))
     if "Error" in c:
         otp.append(f'<div class="errt">{svg("alert", t["danger"], 20, 2)}{lit(c["Error"], tag="span")}</div>')
     if "ErrorDetalle" in c:
@@ -647,8 +660,7 @@ def _result(spec, t, logo, variant):
         raise SystemExit(f"RENDER_VISUAL_UNSUPPORTED:{kind}")
     ic, fg, bg = _RESULT_ICON[kind]
     left = variant == "C"
-    ring = (f'<div class="ring" style="background:{t[bg]};{"margin:0" if left else ""}">'
-            f'{svg(ic, t[fg], 70, 2)}</div>')
+    ring = b_status_ring(ic, t[fg], t[bg], left)
     al = ' style="text-align:left"' if left else ""
     texts = []
     if "Titulo" in c:
@@ -681,6 +693,23 @@ _STEP_ICON = {"done": ("check", "surface"), "error": ("x", "surface"), "warn": (
               "active": (None, None), "pending": (None, None)}
 
 
+def b_timeline(items, t) -> str:
+    """Generic status/title/optional detail tuples, independent of copy keys."""
+    steps = ""
+    for stt, title, detail in items:
+        if stt not in _STEP_ICON:
+            raise SystemExit(f"RENDER_VISUAL_UNSUPPORTED:{stt}")
+        ic, col = _STEP_ICON[stt]
+        inner = svg(ic, t[col], 15, 3) if ic else ""
+        d = lit(detail, cls="b") if detail is not None else ""
+        steps += (f'<div class="st {stt}"><div class="sd">{inner}</div><div class="sx">'
+                  f'{lit(title, cls="a")}{d}</div></div>')
+    return f'<div class="tl">{steps}</div>'
+
+
+COMPONENTS["timeline"] = b_timeline
+
+
 def _timeline(spec, t, logo, variant):
     """Seguimiento: A resumen arriba y línea de tiempo; B línea de tiempo primero; C monto como héroe.
     visual.steps da el estado de cada paso (done/active/pending/error/warn); visual.sheet abre una hoja."""
@@ -689,16 +718,7 @@ def _timeline(spec, t, logo, variant):
     n_steps = len([k for k in c if re.fullmatch(r"Paso\d+T", k)])
     if len(states) != n_steps:
         raise SystemExit("RENDER_VISUAL_STEPS_MISMATCH")
-    steps = ""
-    for i, stt in enumerate(states, 1):
-        if stt not in _STEP_ICON:
-            raise SystemExit(f"RENDER_VISUAL_UNSUPPORTED:{stt}")
-        ic, col = _STEP_ICON[stt]
-        inner = svg(ic, t[col], 15, 3) if ic else ""
-        d = lit(c[f"Paso{i}D"], cls="b") if f"Paso{i}D" in c else ""
-        steps += (f'<div class="st {stt}"><div class="sd">{inner}</div><div class="sx">'
-                  f'{lit(c[f"Paso{i}T"], cls="a")}{d}</div></div>')
-    tl = f'<div class="tl">{steps}</div>'
+    tl = b_timeline([(stt, c[f"Paso{i}T"], c.get(f"Paso{i}D")) for i, stt in enumerate(states, 1)], t)
     blocks = _head(c, t, logo)
     if "Titulo" in c:
         blocks.append(lit(c["Titulo"], cls="title"))
