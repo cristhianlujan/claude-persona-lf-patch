@@ -86,6 +86,9 @@ Si no llega a 5, el render falla con `RENDER_DESIGN_QA_FAILED` y no se registra 
 
 ## Biblioteca de patrones, variantes y selección
 
+La biblioteca canónica distingue `RECIPES` (pantallas completas) de `COMPONENTS` (bloques independientes). Los bloques no pertenecen a un producto. Las recetas existentes conservan sus contratos; las extensiones son optativas. Para Home, `components.access` admite items con icon/label/detail, columns y enriched; `components.banner` admite title/detail/action/icon o null; `components.navigation` admite items y active. Las nuevas identidades deben proporcionar theme_roles y theme_shape completos, además de tokens activos: una identidad desconocida no hereda SALY silenciosamente. No crear bibliotecas paralelas, ni declarar incorporada una referencia visual sin su correspondencia comprobada en código.
+
+
 - **Biblioteca** (`scripts/creative_patterns_v1.py`): bloques reutilizables (héroe de monto, opciones con badge, campo, nota con icono, resumen con filas, fila con icono, accesos, ruta con nodos, documento, CTA anclado o en tarjeta, barra inferior, banda de cabecera). Cada bloque toma los colores de `THEMES[negocio]`.
 - **Variantes**: cada tipo de pantalla tiene 2 o 3 recetas (A/B/C) armadas con esos bloques desde el copy literal.
 - **Selección dinámica**: el renderer genera todas las variantes y descarta las que fallan un control duro (literales, logo, color del CTA, tamaño o contraste de texto menor a 3:1). Del resto elige la de mayor `design_qa` y, a igual puntaje, la de menor hueco. El recibo guarda la variante elegida y el resultado de todas (`candidates`).
