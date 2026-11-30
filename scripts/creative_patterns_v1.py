@@ -69,7 +69,10 @@ def theme_of(spec: dict) -> dict:
 
 def business_of(spec: dict) -> str:
     if spec.get("business"):
-        return str(spec["business"]).upper()
+        code = str(spec["business"]).upper()
+        # Production project code, verified in saly.proyecto; do not silently
+        # map arbitrary new businesses to SALY.
+        return "SALY" if code == "SALY-001" else code
     return "LF" if str(spec.get("layout", "")).startswith("LF_") else "SALY"
 
 
@@ -464,19 +467,46 @@ HOME_STYLES = ("MINIMAL", "BENTO", "HERO")
 
 
 def _home_concept(spec, t, logo, variant):
-    blocks, fixed, under = _home(spec, t, logo, "A")
-    if variant == "MINIMAL":
-        blocks[3] = blocks[3].replace("card halo center", "card")
-    elif variant == "BENTO":
-        # Hero and next event share a modular two-column area.
-        blocks[3:5] = ['<div style="display:grid;grid-template-columns:3fr 2fr;gap:10px;align-items:stretch">' +
-                       blocks[3].replace("card halo center", "card") + blocks[4] + '</div>']
-    elif variant == "HERO":
-        blocks[3] = blocks[3].replace(
-            'class="card halo center"', 'class="card halo center" style="padding-block:28px"')
-    else:
+    """Generic home: composition driven by sealed copy, not product labels."""
+    c, cta = spec["copy"], spec["cta_bg"]
+    config = spec.get("components") or {}
+    hero = config.get("hero") or {}
+    label_key, value_key = hero.get("label_key"), hero.get("value_key")
+    if not label_key or not value_key or label_key not in c or value_key not in c:
+        raise ValueError("RENDER_HOME_HERO_COPY_MISSING")
+    title_key = config.get("title_key")
+    if title_key is not None and title_key not in c:
+        raise ValueError("RENDER_HOME_TITLE_COPY_MISSING")
+    blocks = [b_status(t["ink"]), b_header(logo, t["ink"], False)]
+    if title_key:
+        blocks.append(lit(c[title_key], cls="title"))
+    card_class = {"MINIMAL": "card", "BENTO": "card", "HERO": "card halo center"}.get(variant)
+    if card_class is None:
         raise ValueError("RENDER_HOME_STYLE_UNKNOWN")
-    return blocks, fixed, under
+    main_card = (f'<div class="{card_class}">{lit(c[label_key], cls="hero-l")}'
+                 f'{lit(c[value_key], cls="hero-a")}'
+                 + (lit(c["CTA"], cls="cta inl", extra=' id="cta"') if "CTA" in c else "") + "</div>")
+    rows = config.get("rows") or []
+    row_blocks = [b_iconrow(row["icon"], t["accent"], c[row["copy_key"]]) for row in rows]
+    if variant == "BENTO" and row_blocks:
+        blocks.append('<div style="display:grid;grid-template-columns:3fr 2fr;gap:10px;align-items:stretch">' +
+                      main_card + row_blocks.pop(0) + '</div>')
+    else:
+        blocks.append(main_card)
+    if variant == "HERO":
+        blocks[-1] = blocks[-1].replace('class="card halo center"', 'class="card halo center" style="padding-block:28px"')
+    blocks.extend(row_blocks)
+    access = config.get("access")
+    if access:
+        blocks.append(b_access(access["items"], t, access.get("columns", 4),
+                               access.get("enriched", False), access.get("style")))
+    banner = config.get("banner")
+    if banner:
+        blocks.append(b_banner(banner["title"], t, banner.get("detail", ""), banner.get("action", ""), banner.get("icon")))
+    navigation = config.get("navigation")
+    fixed = ([b_nav(cta, t["nav_inactive"], navigation["items"], navigation.get("active", 0))]
+             if navigation else ['<div class="homebar"></div>'])
+    return blocks, fixed, ""
 
 
 def _lf_oferta(spec, t, logo, variant):
@@ -774,4 +804,10 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
             literals.append(item["label"])
     banner = components.get("banner") or {}
     literals.extend(banner[k] for k in ("title", "detail", "action") if banner.get(k))
+    # The V3 spec seals copy independently. New component strings must be
+    # sourced from the same locked copy, not added by the renderer.
+    if spec.get("components"):
+        allowed = set(spec["copy"].values())
+        if any(value not in allowed for value in literals):
+            raise ValueError("RENDER_COMPONENT_COPY_UNSEALED")
     return doc, literals
