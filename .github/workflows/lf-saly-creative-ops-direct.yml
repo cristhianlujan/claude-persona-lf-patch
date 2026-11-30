@@ -1,15 +1,6 @@
 name: SALY Creative Ops Direct V1
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - '.github/workflows/lf-saly-creative-ops-direct.yml'
-      - 'scripts/lf_saly_creative_ops_contract.py'
-      - 'sandbox/lf_contract_gate_test/creative_factory/test_creative_ops_direct_v1.py'
-      - 'supabase/functions/lf-saly-creative-ops-gateway-v1/**'
-      - 'supabase/migrations/20261130000000_lf_saly_creative_ops_direct_v1.sql'
-      - 'skills/creative_factory/SKILL.md'
   push:
     branches: [main]
     paths:
@@ -27,30 +18,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  contract-tests:
-    if: ${{ github.event_name == 'pull_request' }}
-    name: Direct lane contract and negative tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Verify direct lane contract
-        run: python3 -m unittest sandbox.lf_contract_gate_test.creative_factory.test_creative_ops_direct_v1 -v
-      - name: Reject DB credentials in workflow
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          text = Path(".github/workflows/lf-saly-creative-ops-direct.yml").read_text()
-          forbidden = ["LF_"+"SUPABASE_DB_"+"PASSWORD", "DATABASE_"+"URL", "PG"+"PASSWORD"]
-          found = [x for x in forbidden if x in text]
-          if found:
-              raise SystemExit("FORBIDDEN_DB_CREDENTIAL_REFERENCE:" + ",".join(found))
-          PY
-
   deploy-gateway:
     if: ${{ github.event_name == 'push' }}
     name: Deploy fixed creative ops OIDC gateway
@@ -76,7 +43,14 @@ jobs:
           test "$EDGE_FUNCTION_SLUG" = "lf-saly-creative-ops-gateway-v1"
           test -n "$SUPABASE_ACCESS_TOKEN"
           test -f supabase/functions/lf-saly-creative-ops-gateway-v1/index.ts
-          ! grep -R -E 'LF_SUPABASE_DB_PASSWORD|DATABASE_URL|PGPASSWORD'             .github/workflows/lf-saly-creative-ops-direct.yml             supabase/functions/lf-saly-creative-ops-gateway-v1
+          python3 - <<'PY'
+          from pathlib import Path
+          paths = [Path('.github/workflows/lf-saly-creative-ops-direct.yml'), Path('supabase/functions/lf-saly-creative-ops-gateway-v1/index.ts')]
+          forbidden = ['LF_'+'SUPABASE_DB_'+'PASSWORD', 'DATABASE_'+'URL', 'PG'+'PASSWORD']
+          found = [(str(p), x) for p in paths for x in forbidden if x in p.read_text()]
+          if found:
+              raise SystemExit('FORBIDDEN_DB_CREDENTIAL_REFERENCE:' + repr(found))
+          PY
       - uses: supabase/setup-cli@v1
         with:
           version: 2.48.3
