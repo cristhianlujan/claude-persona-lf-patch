@@ -39,6 +39,16 @@ class CreativeOpsDirectV1Test(unittest.TestCase):
         self.assertEqual(got["issue_number"], 4879)
         self.assertEqual(got["request"]["action"], "BEGIN")
 
+    def test_reserve_contract(self):
+        got = self.parse({
+            "action": "RESERVE",
+            "run_id": 22,
+            "archive_reported_sha256": "a" * 64,
+            "request_key": "SALY-22-ARCHIVE-1",
+        })
+        self.assertEqual(got["request"]["action"], "RESERVE")
+        self.assertEqual(got["request"]["archive_reported_sha256"], "a" * 64)
+
     def test_arbitrary_sql_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "CREATIVE_OPS_REQUEST_NOT_ALLOWED"):
             self.parse({
