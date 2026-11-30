@@ -90,6 +90,19 @@ def replay_paths(relevant):
             if not path.is_file():
                 raise RuntimeError(f"NUCLEO_CI_REMOVED_MIGRATION {name}")
             paths[path.name] = path
+    # SALY onboarding v2/config bindings require the real, already merged v1.
+    # Its historical filename is outside CORE_NAME. Include it only for these
+    # exact dependent migrations; do not seed or bypass production preconditions.
+    saly_onb_dependents = {
+        "20261126170000_lf_saly_nucleo_onboarding_v2.sql",
+        "20261126233000_lf_saly_onboarding_config_inicial_v1.sql",
+    }
+    if saly_onb_dependents.intersection(paths):
+        predecessor = "20261126070000_lf_saly_nucleo_onboarding_v1.sql"
+        source = MIG / predecessor
+        if not source.is_file():
+            raise RuntimeError("SALY_ONB_PG17_PREDECESSOR_MISSING " + predecessor)
+        paths[predecessor] = source
     return [paths[name] for name in sorted(paths)]
 
 def main():
