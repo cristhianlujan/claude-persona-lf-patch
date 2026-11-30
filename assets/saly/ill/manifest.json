@@ -1,0 +1,47 @@
+{
+  "phone_id_check": {
+    "file": "phone_id_check.png",
+    "sha256": "d7680a64e0a1912fee798cb5296ab7974bab85001786712277c2480d5c3a9683",
+    "size": [
+      240,
+      155
+    ],
+    "source": "recorte de pantalla aprobada del dueño (Drive); provisional, baja resolución"
+  },
+  "calendar_clock": {
+    "file": "calendar_clock.png",
+    "sha256": "48b5778aefddbad133b5adf4bac64ddaf588b0fec744cf0316c699bce75c29d0",
+    "size": [
+      210,
+      130
+    ],
+    "source": "recorte de pantalla aprobada del dueño (Drive); provisional, baja resolución"
+  },
+  "calendar_forward": {
+    "file": "calendar_forward.png",
+    "sha256": "5411d54ded0ddf17b09768cd09c98da62dbeb81f35f06d23424a757e5b6f1235",
+    "size": [
+      195,
+      175
+    ],
+    "source": "recorte de pantalla aprobada del dueño (Drive); provisional, baja resolución"
+  },
+  "calendar_check": {
+    "file": "calendar_check.png",
+    "sha256": "a87869df7deff182e7e9f40c128e009bd707606e3b3e32bd434ef43a87f65296",
+    "size": [
+      105,
+      95
+    ],
+    "source": "recorte de pantalla aprobada del dueño (Drive); provisional, baja resolución"
+  },
+  "gift": {
+    "file": "gift.png",
+    "sha256": "574bb8cbf8cce13c911958c5bb186dc53cc21bec61000f59a96b806b447a3e7c",
+    "size": [
+      105,
+      100
+    ],
+    "source": "recorte de pantalla aprobada del dueño (Drive); provisional, baja resolución"
+  }
+}

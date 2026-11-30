@@ -13,6 +13,7 @@ import base64
 import hashlib
 import html
 import re
+from pathlib import Path
 from html.parser import HTMLParser
 
 # ---------------------------------------------------------------- identidad
@@ -1361,6 +1362,99 @@ def _compose(spec, t, logo, variant):
     return blocks, fixed, ""
 
 
+
+# ------------------------------------------------------------ piel aprobada (SALY)
+# Patrón visual sacado de las pantallas aprobadas por el dueño (Drive, 30/11/2026): fondo blanco con mancha
+# menta arriba a la derecha y onda verde abajo, logo centrado, barra de estado de iPhone, títulos con la última
+# palabra en verde, íconos dentro de cuadros menta, tarjetas con borde suave e ilustraciones 3D aprobadas.
+# Solo usa colores de THEME_ROLES. No agrega texto del pedido; "9:41" es parte del marco del teléfono.
+SKIN_BUSINESSES = ("SALY",)
+SKIN_ILL_DIR = Path(__file__).resolve().parent.parent / "assets" / "saly" / "ill"
+SKIN_ILL_BY_LAYOUT = {"SOLICITAR_ADELANTO_V1": "calendar_forward", "FLOW_VERIFY_OTP_V1": "phone_id_check",
+                      "FLOW_TIMELINE_V1": "calendar_clock", "APP_COMPOSE_GENERIC_V1": "calendar_forward"}
+SKIN_ILL_BY_RESULT = {"success": "calendar_check", "processing": "calendar_clock"}
+
+
+def skin_ill(name: str) -> str:
+    import json as _json
+    manifest = _json.loads((SKIN_ILL_DIR / "manifest.json").read_text(encoding="utf-8"))
+    item = manifest.get(name)
+    if not item:
+        raise ValueError("RENDER_SKIN_ILL_UNKNOWN:" + name)
+    data = (SKIN_ILL_DIR / item["file"]).read_bytes()
+    if hashlib.sha256(data).hexdigest() != item["sha256"]:
+        raise ValueError("RENDER_SKIN_ILL_SHA_MISMATCH:" + name)
+    return "data:image/png;base64," + base64.b64encode(data).decode()
+
+
+def skin_css(t: dict, cta: str) -> str:
+    return f"""
+html,body{{background:{t['surface']}}}
+.skin .z{{background:{t['surface']}}}
+.sk-blob{{position:absolute;z-index:0;top:40px;right:-120px;width:340px;height:320px;border-radius:50%;
+ background:radial-gradient(circle at 42% 45%,{t['tint']} 0,{t['tint']} 38%,rgba(255,255,255,0) 70%)}}
+.sk-wave{{position:absolute;z-index:0;bottom:-70px;left:-80px;width:560px;height:150px;border-radius:50%;
+ background:linear-gradient(90deg,{t['accent']}55 0,{t['tint']} 45%,rgba(255,255,255,0) 80%);transform:rotate(-6deg)}}
+.skin .content{{z-index:1}} .skin .cta,.skin .nav,.skin .link,.skin .homebar,.skin .sheet{{z-index:2}}
+.skin .status{{justify-content:flex-end;margin:0 -6px;font-weight:700;font-size:15px}}
+.skin .status:before{{content:'9:41';margin-right:auto}}
+.skin .hdr{{position:relative;justify-content:center;min-height:36px;margin-top:-2px}}
+.skin .hdr:not(:has(svg)){{justify-content:flex-start}}
+.skin .hdr svg{{position:absolute;left:0}} .skin .hdr img{{height:30px}}
+.skin .title{{font-size:30px;line-height:1.08;letter-spacing:-.7px}}
+.skin .title .sk-g{{color:{cta}}}
+.sk-top{{display:flex;align-items:center;gap:8px}} .sk-top .sk-tx{{flex:1;min-width:0;display:flex;flex-direction:column;
+ gap:12px}} .sk-top img{{width:118px;flex:none}}
+.sk-ill{{display:flex;justify-content:center}} .sk-ill img{{width:170px}}
+.skin .card,.skin .sum,.skin .tl,.skin .route{{border:1px solid {t['line']};box-shadow:0 8px 22px rgba(8,22,49,.06)}}
+.skin .card.halo{{background:{t['tint']};border-color:{t['tint']}}} .skin .card.halo:after{{display:none}}
+.skin .row{{height:54px}}
+.skin .row>svg,.skin .iconrow>svg,.skin .lrow>svg:first-child,.skin .note>svg{{box-sizing:content-box;padding:8px;
+ background:{t['tint']};border-radius:11px;flex:none}}
+.skin .note{{background:{t['surface']};border:1px solid {t['line']}}}
+.skin .row.hl>svg{{background:{t['surface']}}}
+.skin .cta.anch{{box-shadow:0 10px 22px {cta}44}}
+.skin .opt{{box-shadow:0 4px 12px rgba(8,22,49,.05)}}
+"""
+
+
+SKIN_JS = """
+() => {
+  if (!document.body.classList.contains('skin')) return;
+  document.querySelectorAll('.title').forEach(el => {
+    if (el.children.length) return;
+    const txt = el.textContent; const i = txt.trimEnd().lastIndexOf(' ');
+    if (i < 1) return;
+    el.textContent = txt.slice(0, i + 1);
+    const g = document.createElement('span'); g.className = 'sk-g'; g.textContent = txt.slice(i + 1);
+    el.appendChild(g);
+  });
+}
+"""
+
+
+def apply_skin(layout: str, spec: dict, blocks: list[str]) -> tuple[list[str], str]:
+    """Devuelve los bloques con la ilustración aprobada y la capa decorativa de fondo."""
+    blocks = list(blocks)
+    if layout == "FLOW_RESULT_V1":
+        name = SKIN_ILL_BY_RESULT.get((spec.get("visual") or {}).get("icon", "success"))
+        if name:
+            ill = f'<div class="sk-ill"><img src="{skin_ill(name)}" alt=""></div>'
+            blocks = [re.sub(r'<div class="ring"[^>]*><svg.*?</svg></div>', lambda _m: ill, b, count=1, flags=re.S)
+                      for b in blocks]
+    elif layout in SKIN_ILL_BY_LAYOUT:
+        for i, b in enumerate(blocks):
+            if 'class="title"' in b and b.startswith("<div"):
+                end = i + 1
+                if end < len(blocks) and 'class="sub"' in blocks[end]:
+                    end += 1
+                group = "".join(blocks[i:end])
+                img = skin_ill(SKIN_ILL_BY_LAYOUT[layout])
+                blocks[i:end] = [f'<div class="sk-top"><div class="sk-tx">{group}</div><img src="{img}" alt=""></div>']
+                break
+    return blocks, '<div class="sk-blob"></div><div class="sk-wave"></div>'
+
+
 RECIPES = {
     "APP_COMPOSE_GENERIC_V1": {"fn": _compose, "variants": ["COMPACT", "AIRY"], "type": "Composición genérica sellada"},
     "APP_HOME_GENERIC_V1": {"fn": _home_concept, "variants": list(HOME_STYLES),
@@ -1379,6 +1473,7 @@ RECIPES = {
 
 FIT_JS = """
 () => {
+  (SKIN_FN)();
   // Reparte el espacio sobrante para que no queden huecos: primero entre bloques (10-34 px),
   // y lo que sobre se suma al relleno del bloque héroe.
   const content = document.querySelector('.content');
@@ -1426,6 +1521,9 @@ FIT_JS = """
 """
 
 
+FIT_JS = FIT_JS.replace("SKIN_FN", SKIN_JS.strip())
+
+
 def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
     # The live V3 contract seals the visual envelope and copy independently.
     # Keep legacy recipes unchanged; generic composition is explicitly opt-in.
@@ -1450,10 +1548,15 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
     base_h = spec["height"] / zoom
     blocks, fixed, under = r["fn"](spec, t, logo_b64, variant)
     css = base_css(t, spec, base_w, base_h, zoom)
+    skinned = business_of(spec) in SKIN_BUSINESSES
+    if skinned:
+        blocks, deco = apply_skin(layout, spec, blocks)
+        under = deco + under
+        css += skin_css(t, spec["cta_bg"])
     mg = (24 if variant == "COMPACT" else 72) if layout == "APP_COMPOSE_GENERIC_V1" else r.get("max_gap", 40)
     body = (f'<div class="z">{under}<div class="content" data-maxgap="{mg}">{"".join(blocks)}</div>'
             f'{"".join(fixed)}</div>')
-    doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
+    doc = f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{css}</style></head><body{' class="skin"' if skinned else ''}>{body}</body></html>"
     literals = list(spec["copy"].values())
     components = spec.get("components") or {} if layout == "APP_HOME_GENERIC_V1" else {}
     component_literals = []

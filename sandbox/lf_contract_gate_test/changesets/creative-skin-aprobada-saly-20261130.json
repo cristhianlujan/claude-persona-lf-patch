@@ -1,0 +1,17 @@
+{
+  "solution_ref": "creative-skin-aprobada-saly-20261130",
+  "paths": {
+    "assets/saly/ill/calendar_check.png": "TRANSVERSAL_ASSETS",
+    "assets/saly/ill/calendar_clock.png": "TRANSVERSAL_ASSETS",
+    "assets/saly/ill/calendar_forward.png": "TRANSVERSAL_ASSETS",
+    "assets/saly/ill/gift.png": "TRANSVERSAL_ASSETS",
+    "assets/saly/ill/manifest.json": "TRANSVERSAL_ASSETS",
+    "assets/saly/ill/phone_id_check.png": "TRANSVERSAL_ASSETS",
+    "scripts/creative_patterns_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_creative_render_v1.py": "RUNTIME_TESTING",
+    "scripts/test_creative_patterns_guide_info_v1.py": "RUNTIME_TESTING",
+    "scripts/test_creative_patterns_regression_v1.py": "RUNTIME_TESTING",
+    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/changesets/creative-skin-aprobada-saly-20261130.json": "CHANGESET_MANIFEST"
+  }
+}

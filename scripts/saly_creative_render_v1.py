@@ -50,6 +50,7 @@ DESIGN_PROBE_JS = r"""
     if (!vis(e)) continue;
     const own = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
     if (!own) continue;
+    if (e.classList.contains('sk-g')) continue;  // segunda tinta del mismo título: no es otro texto
     const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
     texts.push({fs: parseFloat(cs.fontSize) * (parseFloat(cs.zoom) || 1), top: r.top, bottom: r.bottom,
                 color: cs.color, inCta: !!e.closest('#cta')});
