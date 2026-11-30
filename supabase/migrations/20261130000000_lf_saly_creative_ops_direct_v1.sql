@@ -207,7 +207,7 @@ BEGIN
   THEN RAISE EXCEPTION 'CREATIVE_OPS_REQUEST_NOT_ALLOWED'; END IF;
 
   v_action := p_request->>'action';
-  IF v_action NOT IN ('BEGIN','RECORD_DELIVERY','READBACK') OR v_action IS NULL
+  IF v_action NOT IN ('BEGIN','RESERVE','RECORD_DELIVERY','READBACK') OR v_action IS NULL
   THEN RAISE EXCEPTION 'CREATIVE_OPS_ACTION_NOT_ALLOWED'; END IF;
 
   IF v_action='BEGIN' THEN
@@ -339,15 +339,6 @@ BEGIN
        OR v_wire->'render_authorized' IS DISTINCT FROM 'true'::jsonb
     THEN RAISE EXCEPTION 'CREATIVE_OPS_WIRE_NOT_AUTHORIZED'; END IF;
 
-    v_reservation:=saly.creative_queue_native_reserve_dispatch_v1(
-      (v_claim->>'claim_token')::uuid,
-      v_run_id,
-      'GPT_NATIVE',
-      v_wire->>'wire_sha256',
-      v_wire->>'wire_sha256',
-      left(v_key||'-dispatch',128)
-    );
-
     RETURN jsonb_build_object(
       'schema_version','SALY_CREATIVE_OPS_DIRECT_V1',
       'status','STARTED',
@@ -358,8 +349,56 @@ BEGIN
       'attempt',v_attempt,
       'prompt_sha256',v_wire->>'prompt_sha256',
       'wire_sha256',v_wire->>'wire_sha256',
-      'reservation_id',(v_reservation->>'reservation_id')::bigint,
+      'reservation_required',true,
       'lease_until',v_claim->>'lease_until'
+    );
+  END IF;
+
+  IF v_action='RESERVE' THEN
+    v_run_id:=NULLIF(p_request->>'run_id','')::bigint;
+    v_key:=p_request->>'request_key';
+    IF v_run_id IS NULL OR v_run_id<1
+       OR coalesce(p_request->>'archive_reported_sha256','') !~ '^[0-9a-f]{64}$'
+       OR nullif(btrim(coalesce(v_key,'')),'') IS NULL
+       OR length(v_key)>128
+       OR v_key !~ '^[A-Za-z0-9][A-Za-z0-9_.:-]*$'
+    THEN RAISE EXCEPTION 'CREATIVE_OPS_RESERVE_INPUT_INVALID'; END IF;
+
+    SELECT c.claim_token,c.id AS claim_id,c.order_id,c.item_id
+    INTO v_active
+    FROM saly.creative_runs r
+    JOIN saly.creative_queue_claims_v1 c ON c.id=r.queue_claim_id
+    JOIN saly.creative_orders o ON o.id=r.order_id
+    WHERE r.id=v_run_id AND o.project_id=2
+      AND r.state='EJECUTANDO'
+      AND c.state='ACTIVE'
+      AND c.lease_until>clock_timestamp()
+      AND r.deadline_at>clock_timestamp()
+    FOR UPDATE OF r,c;
+    IF NOT FOUND THEN RAISE EXCEPTION 'CREATIVE_OPS_ACTIVE_RUN_NOT_FOUND'; END IF;
+
+    v_wire:=saly.creative_native_render_wire_v1(
+      v_active.claim_token,v_run_id,'GPT_NATIVE'
+    );
+    v_reservation:=saly.creative_queue_native_reserve_dispatch_v1(
+      v_active.claim_token,
+      v_run_id,
+      'GPT_NATIVE',
+      v_wire->>'wire_sha256',
+      p_request->>'archive_reported_sha256',
+      v_key
+    );
+    RETURN jsonb_build_object(
+      'schema_version','SALY_CREATIVE_OPS_DIRECT_V1',
+      'status',v_reservation->>'status',
+      'order_id',v_active.order_id,
+      'item_id',v_active.item_id,
+      'run_id',v_run_id,
+      'claim_id',v_active.claim_id,
+      'reservation_id',(v_reservation->>'reservation_id')::bigint,
+      'prompt_sha256',v_wire->>'prompt_sha256',
+      'wire_sha256',v_wire->>'wire_sha256',
+      'archive_reported_sha256',p_request->>'archive_reported_sha256'
     );
   END IF;
 
