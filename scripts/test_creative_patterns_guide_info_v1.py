@@ -35,8 +35,9 @@ class GuideInfoTest(unittest.TestCase):
             html = p.b_info_split(items, T, style=style)
             for v in ("Disponible para adelantar", "S/ 590.00", "Próximo descuento", "28 de noviembre"):
                 self.assertIn(f'data-literal="{v}"', html)
+        self.assertEqual(p.INFO_STYLES, ("A", "D", "B2", "B3"))
         with self.assertRaisesRegex(ValueError, "RENDER_INFO_STYLE_INVALID"):
-            p.b_info_split(items, T, style="B")
+            p.b_info_split(items, T, style="B1")
         with self.assertRaisesRegex(ValueError, "RENDER_INFO_ITEMS_INVALID"):
             p.b_info_split(items[:1], T)
 
