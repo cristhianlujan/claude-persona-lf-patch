@@ -1,47 +1,126 @@
 {
-  "phone_id_check": {
-    "file": "phone_id_check.png",
-    "sha256": "d7680a64e0a1912fee798cb5296ab7974bab85001786712277c2480d5c3a9683",
-    "size": [
-      240,
-      155
+  "schema": "SALY_ILL_LIBRARY_V2",
+  "fuente": "GPT (ChatGPT, proyecto Saly - Fabrica Digital), 30/11/2026; originales en Drive SALY_ILUSTRACIONES_3D_FABRICA (1l2KpCey23YRCKKQEkRB0_piXvHBLPvev)",
+  "concepts": {
+    "en_proceso": [
+      {
+        "file": "en_proceso_calendario_reloj.png",
+        "sha256": "89fd535db85e184f22574f69e58d617ee5726ac0fd4eb9dab01a11cd97bd39da",
+        "size": [
+          559,
+          560
+        ],
+        "original_sha256": "b4990e761794b5dee4839b789f14040e214b37e31bdf1cf12e0d42bc475c39bb"
+      },
+      {
+        "file": "en_proceso_reloj_arena.png",
+        "sha256": "026eba628bd3ddafc879a6c3b5de056ecea3e1830ce0c47ba4df42c51e20d91a",
+        "size": [
+          560,
+          553
+        ],
+        "original_sha256": "6d303e12cb5ddf575262089160a330f120e84f697b99c3af3e13c517d04fc56e"
+      },
+      {
+        "file": "en_proceso_reloj_flechas.png",
+        "sha256": "b9d46ebff3761235e4109b250e120c9e9bc8fbbfb493ccacf2e3463999e334ec",
+        "size": [
+          560,
+          557
+        ],
+        "original_sha256": "27600713d92f577f080ea2a78ec37da62365af73efe4c6db9448c2c6ed9a49f9"
+      }
     ],
-    "source": "recorte de pantalla aprobada del dueño (Drive); provisional, baja resolución"
-  },
-  "calendar_clock": {
-    "file": "calendar_clock.png",
-    "sha256": "48b5778aefddbad133b5adf4bac64ddaf588b0fec744cf0316c699bce75c29d0",
-    "size": [
-      210,
-      130
+    "verificacion": [
+      {
+        "file": "verificacion_carnet_escudo.png",
+        "sha256": "017b608a2dc9ca9e247aa0132c35dceb97e095931c59c120412d18b447023204",
+        "size": [
+          560,
+          558
+        ],
+        "original_sha256": "1e12bb9fddfb994aa09e9f6e18e8237603a159ea3f3f9522bc5f51a36fd00e93"
+      },
+      {
+        "file": "verificacion_candado_codigo.png",
+        "sha256": "6eb9c8f074b4ce0127a60be7634e7800e8ebead17c038a48cab523d157ad1c45",
+        "size": [
+          550,
+          560
+        ],
+        "original_sha256": "eaea8c7025eb2f971b2e1cd5e11c80b786fc71b1dacd51f4ce119a1db2b91dc4"
+      }
     ],
-    "source": "recorte de pantalla aprobada del dueño (Drive); provisional, baja resolución"
-  },
-  "calendar_forward": {
-    "file": "calendar_forward.png",
-    "sha256": "5411d54ded0ddf17b09768cd09c98da62dbeb81f35f06d23424a757e5b6f1235",
-    "size": [
-      195,
-      175
+    "adelanto": [
+      {
+        "file": "adelanto_billetera_flecha.png",
+        "sha256": "3298a9328a53c0c62b2157f2a2930bbbf5dff1e4a6a1cf1ef329c3d2282819d3",
+        "size": [
+          560,
+          553
+        ],
+        "original_sha256": "1f8da0cb44b3fe827a430701e0a852edc2df32d94b17ab7aba7178ec27ae6957"
+      },
+      {
+        "file": "adelanto_mano_dinero.png",
+        "sha256": "a5141f3e93658daa161f0605ecf50fd03edc291336afdef2c26721ce946a40db",
+        "size": [
+          555,
+          560
+        ],
+        "original_sha256": "64206051767c1d389d0ba585d2e9e3e4c809a37845d7ad01c66f90bfacba6522"
+      }
     ],
-    "source": "recorte de pantalla aprobada del dueño (Drive); provisional, baja resolución"
-  },
-  "calendar_check": {
-    "file": "calendar_check.png",
-    "sha256": "a87869df7deff182e7e9f40c128e009bd707606e3b3e32bd434ef43a87f65296",
-    "size": [
-      105,
-      95
+    "error": [
+      {
+        "file": "error_documento_x.png",
+        "sha256": "b12e25c66ef00407f02460d915ddf867ed6ec32f6340472b29bc11db03b54178",
+        "size": [
+          560,
+          550
+        ],
+        "original_sha256": "6adb26e92e7385296c0dccb9cab3af6154b288a1fdc54bf4831dde033b5a8c22"
+      },
+      {
+        "file": "error_enchufe.png",
+        "sha256": "8c686677152806b0a7283fcedff878a87bfb882ce7078fdf8dcc972f80ca9ea8",
+        "size": [
+          560,
+          545
+        ],
+        "original_sha256": "fe9bf9572a145c1676f7bd5d167918fdeb900a72fe92f26e772da9c80819ecf7"
+      }
     ],
-    "source": "recorte de pantalla aprobada del dueño (Drive); provisional, baja resolución"
-  },
-  "gift": {
-    "file": "gift.png",
-    "sha256": "574bb8cbf8cce13c911958c5bb186dc53cc21bec61000f59a96b806b447a3e7c",
-    "size": [
-      105,
-      100
+    "premios": [
+      {
+        "file": "premios_regalo_medalla.png",
+        "sha256": "191699c11e9271108dd16cc242c2617931707623ef0fd2eb96ad4e82100d9e94",
+        "size": [
+          560,
+          549
+        ],
+        "original_sha256": "898876d2b2366a59cc853e4a2decf7d3fd94ea3a73e32573aed80c94ce10a58a"
+      }
     ],
-    "source": "recorte de pantalla aprobada del dueño (Drive); provisional, baja resolución"
+    "exito": [
+      {
+        "file": "exito_recibo_billetes.png",
+        "sha256": "6dbaa2b16b43acecfcd2b2bb44b8b6b98fcfbaf63cf3ebc104a546d37e269880",
+        "size": [
+          560,
+          551
+        ],
+        "original_sha256": "a9d6a49f59a972d801ee5b8bae0f6ddae2f75d07743292776272647de4832e03"
+      },
+      {
+        "file": "exito_billetera_check.png",
+        "sha256": "fe7d637989f49a51d9d8232d781afd95548e3c17554dc8e54e4cb9aad1bd4d54",
+        "size": [
+          560,
+          560
+        ],
+        "original_sha256": "2b58ed8e70d1060155a95d29fa0a1e72444ed1d91069b2093ebfb2606aed5b84"
+      }
+    ]
   }
 }
