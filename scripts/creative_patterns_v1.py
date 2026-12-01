@@ -1040,15 +1040,25 @@ def b_system_notice(state, detail, t, *, action=None, style="AV-01", tone="norma
 # verde con flecha; tarjeta blanca del monto alineada a la izquierda con flecha, botón verde y fila de próximo
 # descuento DENTRO de la tarjeta; accesos solo con ícono de color y nombre (sin cuadro de fondo); barra inferior
 # con nombres y marca del activo. Textos: todos literales del pedido.
-def b_owner_notice(state, detail, action, t):
-    """Aviso de adelanto en proceso según la referencia del dueño (warn_bg, ícono warn grande, enlace accent)."""
-    return (f'<div class="notice" style="background:{t["warn_bg"]};border-radius:20px;padding:16px 14px;display:flex;'
-            f'align-items:center;gap:12px">{svg("clock_fast", t["warn"], 44, 1.9)}<div style="flex:1;min-width:0">'
-            + lit(state, extra=f' style="font-size:17px;font-weight:800;color:{t["ink"]};line-height:1.2"')
-            + lit(detail, extra=f' style="font-size:12.5px;color:{t["ink"]};margin-top:4px;line-height:1.3;letter-spacing:-.1px"')
-            + f'<div style="display:flex;align-items:center;gap:4px;margin-top:8px">'
-            + lit(action, tag="span", extra=f' style="font-size:15px;font-weight:800;color:{t["accent"]}"')
-            + svg("chevron", t["accent"], 16, 2.6) + '</div></div></div>')
+def gsvg(name, c1, c2, size, sw, gid):
+    """Ícono de línea con degradado vertical entre dos colores de la identidad (claro arriba, oficial abajo)."""
+    grad = (f'<defs><linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{c1}"/>'
+            f'<stop offset="1" stop-color="{c2}"/></linearGradient></defs>')
+    return svg(name, f"url(#{gid})", size, sw).replace(">", ">" + grad, 1)
+
+
+def b_owner_notice(state, detail, action, t, bright_gold=None):
+    """Aviso de adelanto en proceso según la referencia del dueño. Medidas tomadas de su imagen (base 390 px):
+    alto ~84, ícono ~50, título ~18, detalle ~14, enlace ~16. Ícono con degradado dorado de la identidad."""
+    icon = (gsvg("clock_fast", bright_gold, t["warn"], 46, 2.1, "gNotice") if bright_gold
+            else svg("clock_fast", t["warn"], 46, 2.1))
+    return (f'<div class="notice" style="background:{t["warn_bg"]};border-radius:20px;padding:14px 14px;display:flex;'
+            f'align-items:center;gap:12px">{icon}<div style="flex:1;min-width:0">'
+            + lit(state, extra=f' style="font-size:18px;font-weight:800;color:{t["ink"]};line-height:1.2;letter-spacing:-.2px"')
+            + lit(detail, extra=f' style="font-size:12.5px;color:{t["ink"]};margin-top:3px;line-height:1.3;letter-spacing:-.2px"')
+            + f'<div style="display:flex;align-items:center;gap:4px;margin-top:6px">'
+            + lit(action, tag="span", extra=f' style="font-size:16px;font-weight:800;color:{t["accent"]}"')
+            + svg("chevron", t["accent"], 17, 2.8) + '</div></div></div>')
 
 
 def _home_v2(spec, t, logo, variant):
@@ -1067,41 +1077,59 @@ def _home_v2(spec, t, logo, variant):
     if not all(k in c for k in nav_keys):
         raise SystemExit("RENDER_COPY_MISSING:" + ",".join(k for k in nav_keys if k not in c))
     ink, muted, line = t["ink"], t["muted"], t["line"]
-    head = (f'<div style="display:flex;align-items:center;justify-content:space-between;min-height:40px">'
-            f'<img id="logo" src="data:image/png;base64,{logo}" alt="logo" style="height:34px">'
-            f'<span style="position:relative;display:inline-flex">{svg("bell", ink, 28, 1.8)}'
-            f'<span style="position:absolute;top:0;right:1px;width:9px;height:9px;border-radius:50%;background:{t["accent"]};'
+    tokens = spec.get("tokens") or {}
+    # Colores vivos de la propia identidad SALY (sin inventar): verde de marca y amarillo de recompensas, usados
+    # como inicio de degradados que terminan en el color oficial. Medido en la referencia del dueño: verde ~#029901,
+    # dorado ~#CD9300, morado ~#8B0CF6; el degradado oficial cae en esos tonos.
+    bright = tokens.get("color.brand.primary") or cta
+    gold = tokens.get("color.accent.reward.yellow") or t["warn"]
+    head = (f'<div style="display:flex;align-items:center;justify-content:space-between;min-height:44px">'
+            f'<img id="logo" src="data:image/png;base64,{logo}" alt="logo" style="height:38px">'
+            f'<span style="position:relative;display:inline-flex">{svg("bell", ink, 30, 2)}'
+            f'<span style="position:absolute;top:0;right:1px;width:10px;height:10px;border-radius:50%;background:{bright};'
             f'border:2px solid {t["surface"]}"></span></span></div>')
-    hello = lit(c["Saludo"], extra=f' style="font-size:28px;font-weight:800;color:{ink};letter-spacing:-.5px;line-height:1.1"')
+    hello = lit(c["Saludo"], extra=f' style="font-size:30px;font-weight:800;color:{ink};letter-spacing:-.6px;line-height:1.1"')
     if "DescuentoFecha" in c:
-        disc = (lit(c["Descuento"], tag="span", extra=f' style="flex:1;font-size:15px;color:{ink}"')
-                + lit(c["DescuentoFecha"], tag="span", extra=f' style="font-size:16px;font-weight:800;color:{ink}"'))
+        disc = (lit(c["Descuento"], tag="span", extra=f' style="flex:1;font-size:16px;color:{ink}"')
+                + lit(c["DescuentoFecha"], tag="span", extra=f' style="font-size:17px;font-weight:800;color:{ink}"'))
     else:
-        disc = lit(c["Descuento"], tag="span", extra=f' style="flex:1;font-size:15px;color:{ink}"')
-    hero = (f'<div class="card" style="text-align:left;padding:18px 20px">'
-            f'<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px"><div>'
-            + lit(c["Disponible"], extra=f' style="font-size:15px;color:{ink}"')
-            + f'<div class="hero-a" style="color:{ink};font-size:40px;margin-top:8px;line-height:1.1" data-literal="{esc(c["Monto"])}">'
-            f'{esc(c["Monto"])}</div></div><span style="margin-bottom:12px">{svg("chevron", ink, 22, 2.2)}</span></div>'
-            + lit(c["CTA"], cls="cta inl", extra=" id=cta")
-            + f'<div style="height:1px;background:{line};margin:16px 0 12px"></div>'
-            f'<div style="display:flex;align-items:center;gap:12px">{svg("calendar", t["accent"], 24, 1.9)}{disc}</div></div>')
-    icons = [("coins", t["accent"]), ("wallet", t["accent"]), ("crown", t["warn"]), ("star", t["benefits_icon"])]
-    acc = ('<div style="display:flex;justify-content:space-between;gap:6px">' + "".join(
+        disc = lit(c["Descuento"], tag="span", extra=f' style="flex:1;font-size:16px;color:{ink}"')
+    hero = (f'<div class="card" style="text-align:left;padding:16px 18px">'
+            f'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div>'
+            + lit(c["Disponible"], extra=f' style="font-size:16px;font-weight:500;color:{ink}"')
+            + f'<div class="hero-a" style="color:{ink};font-size:46px;margin-top:6px;line-height:1.1;letter-spacing:-1.2px" '
+            f'data-literal="{esc(c["Monto"])}">{esc(c["Monto"])}</div></div>{svg("chevron", ink, 24, 2.4)}</div>'
+            + lit(c["CTA"], cls="cta inl", extra=(f' id=cta style="height:48px;font-size:19px;font-weight:800;margin-top:14px;'
+                                                  f'background-image:linear-gradient(180deg,{bright} 0%,{cta} 42%,{cta} 100%);'
+                                                  f'box-shadow:0 8px 18px {cta}55"'))
+            + f'<div style="height:1px;background:{line};margin:14px 0 10px"></div>'
+            f'<div style="display:flex;align-items:center;gap:12px">{gsvg("calendar", bright, cta, 26, 2.1, "gCal")}{disc}</div></div>')
+    # Accesos (medidos en la referencia: ícono ~32 px, nombre ~15 px en negrita): íconos de línea gruesa con
+    # degradado de la identidad; «Mi disponible» va en verde porque SALY no tiene azul.
+    icons = [("coins", bright, cta), ("wallet", bright, cta), ("crown", gold, t["warn"]),
+             ("star", t["benefits_icon"], t["benefits_icon"])]
+    acc = ('<div style="display:flex;justify-content:space-between;gap:4px;padding:0 2px">' + "".join(
         f'<span style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px">'
-        f'{svg(i, col, 34, 1.8)}' + lit(lab, tag="span", extra=f' style="font-size:13px;font-weight:700;color:{ink};'
-                                                                  f'text-align:center;line-height:1.2"') + '</span>'
-        for (i, col), lab in zip(icons, labels)) + '</div>')
+        f'{gsvg(i, c1, c2, 42, 2.2, f"gAcc{n}")}' + lit(lab, tag="span", extra=f' style="font-size:14.5px;font-weight:800;'
+                                                                   f'color:{ink};text-align:center;line-height:1.15"') + '</span>'
+        for n, ((i, c1, c2), lab) in enumerate(zip(icons, labels))) + '</div>')
     blocks = [b_status(ink), head, hello]
     if all(has_notice):
-        blocks.append(b_owner_notice(c["Aviso"], c["AvisoDetalle"], c["AvisoAccion"], t))
+        blocks.append(b_owner_notice(c["Aviso"], c["AvisoDetalle"], c["AvisoAccion"], t, gold))
     blocks += [hero, acc]
     if "Ayuda" in c:
         blocks.append(b_iconrow("chat", ink, c["Ayuda"]))
-    navi = [{"icon": ic, "label": c[k]} for ic, k in zip(("home", "clock", "grid", "user"), nav_keys)]
-    nav = b_nav(t["accent"], muted, navi, 0, style="classic", theme=t)
-    nav = nav.replace('aria-current=page>', 'aria-current=page><span style="position:absolute;bottom:4px;width:44px;'
-                      f'height:3px;border-radius:2px;background:{t["accent"]}"></span>', 1)
+    parts = []
+    for n, (ic, k) in enumerate(zip(("home", "clock", "grid", "user"), nav_keys)):
+        col = cta if n == 0 else ink
+        icon = (svg(ic, col, 28, 2.2).replace('fill="none"', f'fill="{col}"', 1) if n == 0 else svg(ic, col, 28, 1.9))
+        mark = (f'<span style="position:absolute;bottom:-10px;width:52px;height:4px;border-radius:2px;background:{cta}"></span>'
+                if n == 0 else "")
+        parts.append(f'<div style="position:relative;display:flex;flex-direction:column;align-items:center;gap:3px">{icon}'
+                     + lit(c[k], tag="span", extra=f' style="font-size:14px;font-weight:{700 if n == 0 else 500};color:{col}"')
+                     + mark + '</div>')
+    nav = (f'<div class="nav" style="height:84px;padding-bottom:14px;border-top:none;border-radius:22px 22px 0 0;'
+           f'box-shadow:0 -6px 18px rgba(8,22,49,.06)">' + "".join(parts) + '</div>')
     return blocks, [nav], ""
 
 
@@ -1696,7 +1724,8 @@ RECIPES = {
     "SOLICITAR_ADELANTO_V1": {"fn": _solicitar, "variants": ["A", "B", "C"],
                               "type": "Formulario / selección de monto"},
     "HOME_COMPACTO_V1": {"fn": _home, "variants": ["A", "B", "C"], "type": "Home (uso habitual)"},
-    "HOME_SALY_V2": {"fn": _home_v2, "variants": ["A"], "type": "Home SALY v2 (referencia del dueño, aviso opcional)"},
+    "HOME_SALY_V2": {"fn": _home_v2, "variants": ["A"], "type": "Home SALY v2 (referencia del dueño, aviso opcional)",
+                     "max_gap": 22},
     "LF_TU_OFERTA_V1": {"fn": _lf_oferta, "variants": ["A", "B", "C"], "type": "Oferta (LF)"},
     "FLOW_VERIFY_OTP_V1": {"fn": _otp, "variants": ["A", "B", "C"],
                            "type": "Verificación con código (confirmación, código incorrecto)"},
