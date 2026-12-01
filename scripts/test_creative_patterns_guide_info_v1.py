@@ -57,17 +57,20 @@ class GuideInfoTest(unittest.TestCase):
         self.assertIs(p.COMPONENTS["action_card"], p.b_action_card)
 
     def test_skin_aprobada_saly(self):
-        for name in ("phone_id_check", "calendar_clock", "calendar_forward", "calendar_check", "gift"):
-            self.assertTrue(p.skin_ill(name).startswith("data:image/png;base64,"))
-        with self.assertRaisesRegex(ValueError, "RENDER_SKIN_ILL_UNKNOWN"):
-            p.skin_ill("robot")
-        blocks, deco = p.apply_skin("FLOW_TIMELINE_V1", {}, ['<div class="title" data-literal="T">T</div>',
-                                                             '<div class="sub" data-literal="S">S</div>', "<x></x>"])
+        man = p.skin_ill_manifest()["concepts"]
+        for concept in ("en_proceso", "verificacion", "adelanto", "error", "exito"):
+            self.assertGreaterEqual(len(man[concept]), 2)
+            picks = {p.skin_ill(concept, f"pedido-{k}") for k in range(40)}
+            self.assertEqual(len(picks), len(man[concept]))  # varía entre pedidos
+            self.assertEqual(p.skin_ill(concept, "x"), p.skin_ill(concept, "x"))  # determinista
+        self.assertIsNone(p.skin_ill("concepto-inexistente", "x"))
+        blocks, deco = p.apply_skin("FLOW_TIMELINE_V1", {"order_id": 1}, ['<div class="title" data-literal="T">T</div>',
+                                                                          '<div class="sub" data-literal="S">S</div>', "<x></x>"])
         self.assertIn('class="sk-top"', blocks[0])
         self.assertEqual(len(blocks), 2)
         self.assertIn("sk-blob", deco)
         res, _ = p.apply_skin("FLOW_RESULT_V1", {"visual": {"icon": "error"}}, ['<div class="ring" x><svg></svg></div>'])
-        self.assertIn('class="ring"', res[0])
+        self.assertIn('class="sk-ill err"', res[0])
         self.assertEqual(p.SKIN_BUSINESSES, ("SALY",))
 
     def test_frame_iphone(self):

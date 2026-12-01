@@ -2,6 +2,7 @@
 Baseline Git blob: 64576ac995fa57196d643b09b51bcd02c2f36717.
 The digest is from 60 exact HTML + literal-list comparisons against that blob.
 2026-11-30: digest renovado por la piel aprobada SALY (cambio de diseño aprobado por el dueño); LF sin cambios.
+2026-11-30 (noche): digest renovado por la biblioteca de ilustraciones GPT por concepto.
 """
 import hashlib
 import json
@@ -35,7 +36,7 @@ class Regression(unittest.TestCase):
                     result = p.build(spec,'testlogo',v)
                     hashes[f'{idx}:{w}x{h}:{v}'] = hashlib.sha256(json.dumps(result,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
         self.assertEqual(len(hashes),60)
-        self.assertEqual(hashlib.sha256((json.dumps(hashes,indent=2)+'\n').encode()).hexdigest(),'7b6fe3dd054439a9784b46dafcae0772eff1a615377dbd301cc39bfc9cb820eb')
+        self.assertEqual(hashlib.sha256((json.dumps(hashes,indent=2)+'\n').encode()).hexdigest(),'8ec6f21d851e866e8a1d11ca8cfb12d15346e782477bb391cf19fd6293c4eebf')
 
     def test_independent_blocks(self):
         self.assertEqual(p.COMPONENTS['code_cells'](4,True).count('<span></span>'),4)
