@@ -993,6 +993,43 @@ def b_status_card(title, text, t, *, kind="EST-02", state="processing", amount=N
             f'align-items:center">{art}<div style="margin-top:12px">{head(21)}</div>{sub(14)}{amt}</div>{act}</div>')
 
 
+# ------------------------------------------------ aviso del sistema (system_notice)
+# Ficha de GPT (01/12/2026) a pedido del dueño: con un adelanto en proceso, el inicio lo avisa con un MENSAJE del
+# sistema y no con una tarjeta de producto. Sin borde, sin sombra, sin flecha, sin ilustración; monto pequeño y
+# neutro dentro del texto (nunca en accent). AV-01 franja sobre la tarjeta principal (recomendada por GPT), AV-02
+# línea dentro de la tarjeta principal (después del botón), AV-03 barra a todo el ancho bajo el encabezado.
+# AV-04 (flotante) quedó fuera: en la prueba tapaba la ayuda. Tonos: normal = accent sobre tint; demora =
+# warn sobre warn_bg; error confirmado = danger sobre surface. El tiempo estimado lo da el sistema, no se inventa.
+NOTICE_STYLES = ("AV-01", "AV-02", "AV-03")
+NOTICE_TONES = {"normal": ("accent", "tint", "clock"), "delay": ("warn", "warn_bg", "clock"),
+                "error": ("danger", "surface", "alert")}
+
+
+def b_system_notice(state, detail, t, *, action=None, style="AV-01", tone="normal"):
+    """Aviso del sistema con `state` y `detail` literales (p. ej. monto y tiempo); `action` es un enlace textual."""
+    if style not in NOTICE_STYLES:
+        raise ValueError("RENDER_NOTICE_STYLE_INVALID")
+    if tone not in NOTICE_TONES:
+        raise ValueError("RENDER_NOTICE_TONE_INVALID")
+    fg_r, bg_r, icon = NOTICE_TONES[tone]
+    ink, muted, acc = t["ink"], t["muted"], t["accent"]
+    small = style == "AV-02"
+    txt = (lit(state, extra=f' style="font-size:{13 if small else 14}px;font-weight:600;color:{ink};line-height:1.25"')
+           + lit(detail, extra=f' style="font-size:{12 if small else 13}px;color:{muted};margin-top:2px;line-height:1.3"'))
+    link = (lit(action, tag="span", extra=f' style="flex:none;font-size:13px;font-weight:700;color:{acc}"')
+            if action is not None else "")
+    row = (f'{svg(icon, t[fg_r], 18 if small else 20, 2.2)}<div style="flex:1;min-width:0;text-align:left">{txt}</div>'
+           f'{link}')
+    if style == "AV-02":
+        return (f'<div class="notice" style="border-top:1px solid {t["line"]};margin-top:14px;padding-top:12px;'
+                f'display:flex;align-items:center;gap:10px">{row}</div>')
+    if style == "AV-03":
+        return (f'<div class="notice" style="margin:0 -20px;background:{t[bg_r]};padding:10px 20px;display:flex;'
+                f'align-items:center;gap:10px">{row}</div>')
+    return (f'<div class="notice" style="background:{t[bg_r]};border-radius:8px;padding:12px;display:flex;'
+            f'align-items:center;gap:10px">{row}</div>')
+
+
 COMPONENTS = {
     "access": b_access, "navigation": b_nav, "banner": b_banner,
     "selection": b_options, "hero": b_hero_amount, "field": b_field,
@@ -1003,7 +1040,7 @@ COMPONENTS = {
     "text": b_text, "error": b_error, "action_row": b_action_row, "inline_message": b_inline_message,
     "inline_action": b_inline_action, "inline_meta": b_inline_meta, "sheet": b_sheet,
     "guide_card": b_guide, "info_split": b_info_split, "action_card": b_action_card,
-    "promo_card": b_promo_card, "tx_summary": b_tx_summary, "status_card": b_status_card,
+    "promo_card": b_promo_card, "tx_summary": b_tx_summary, "status_card": b_status_card, "system_notice": b_system_notice,
 }
 
 
