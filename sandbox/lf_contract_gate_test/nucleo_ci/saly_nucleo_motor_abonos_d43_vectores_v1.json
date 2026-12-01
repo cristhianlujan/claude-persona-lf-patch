@@ -1,0 +1,921 @@
+{
+  "decision": "D-43 2026-12-01 Lima 03:23 03:26 03:37",
+  "source_node": "MOTOR_ABONOS",
+  "base_main": "7f3af099cec2b2a91c31541fd2a6f87ae11a9e97",
+  "preflight": "PG17_PENDIENTE",
+  "expected": {
+    "new_rules": 12,
+    "revisions_v2": 5,
+    "candidates_total": 49,
+    "vectors": 51,
+    "manual_interval_minutes": 5,
+    "retry_interval_minutes": 2
+  },
+  "reference_only": [
+    "SALY-TES-071",
+    "SALY-TES-081"
+  ],
+  "rules": [
+    {
+      "codigo": "SALY-MAB-006",
+      "tipo": "REVISION",
+      "descripcion": "Toda empresa conserva MANUAL como canal disponible de atención además de los automáticos que configure; los automáticos habilitados compiten por costo y MANUAL siempre queda al final.",
+      "hash_anterior": "f0e5bb36845395a671ba32252685b9ec789086a0ed875eacda5dc41d7cee0b98",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_006_manual_disponible"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_006_empresa_configurada"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_d43_006_manual_disponible": true,
+            "mab_d43_006_empresa_configurada": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_006_manual_disponible": true,
+            "mab_d43_006_empresa_configurada": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_006_manual_disponible": false,
+            "mab_d43_006_empresa_configurada": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-008",
+      "tipo": "REVISION",
+      "descripcion": "Una configuración con un solo canal automático habilitado no permite cambiar a otro automático si cae; MANUAL permanece vía de atención final y no autoriza un segundo desembolso incierto.",
+      "hash_anterior": "f2d2c5fccd0b0e697246b6e2235ac124193ec728f72d961b2dfd7142efda02e3",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_008_exclusividad_activa"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_008_intenta_otro_automatico"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_d43_008_exclusividad_activa": true,
+            "mab_d43_008_intenta_otro_automatico": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_008_exclusividad_activa": true,
+            "mab_d43_008_intenta_otro_automatico": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_008_exclusividad_activa": false,
+            "mab_d43_008_intenta_otro_automatico": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-015",
+      "tipo": "REVISION",
+      "descripcion": "El canal manual está disponible para todas las empresas y se ubica siempre último en selección; no se adelanta frente a canales automáticos elegibles.",
+      "hash_anterior": "a88c8a3939b284a7d3a761d608b619a664b53bc45beb1c6a6cca9c7b3034e619",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_015_seleccion_en_curso"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_015_manual_adelantado_incorrectamente"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_d43_015_seleccion_en_curso": true,
+            "mab_d43_015_manual_adelantado_incorrectamente": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_015_seleccion_en_curso": true,
+            "mab_d43_015_manual_adelantado_incorrectamente": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_015_seleccion_en_curso": false,
+            "mab_d43_015_manual_adelantado_incorrectamente": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-016",
+      "tipo": "NUEVA",
+      "descripcion": "El Motor siempre puede derivar a MANUAL como vía de atención; si manual está fuera de horario, la solicitud espera sin ejecutar ni perder trazabilidad.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_016_sin_automatico_elegible"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_016_manual_como_respaldo"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_d43_016_sin_automatico_elegible": true,
+            "mab_d43_016_manual_como_respaldo": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_016_sin_automatico_elegible": true,
+            "mab_d43_016_manual_como_respaldo": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_016_sin_automatico_elegible": false,
+            "mab_d43_016_manual_como_respaldo": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-021",
+      "tipo": "NUEVA",
+      "descripcion": "Una solicitud manual fuera del horario hábil permanece en cola hasta el siguiente horario configurado; el calendario se define en TES-081, y la comunicación queda en timeline.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_021_manual_fuera_horario"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_021_cola_y_aviso"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_d43_021_manual_fuera_horario": true,
+            "mab_d43_021_cola_y_aviso": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_021_manual_fuera_horario": true,
+            "mab_d43_021_cola_y_aviso": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_021_manual_fuera_horario": false,
+            "mab_d43_021_cola_y_aviso": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-029",
+      "tipo": "NUEVA",
+      "descripcion": "Cada intento se interpreta como abonado, rechazado o pendiente; un código HTTP no confirma por sí mismo cierre; no existe tabla de equivalencias configurable por proveedor.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_029_respuesta_proveedor_recibida"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_029_resultado_tres_estados"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_d43_029_respuesta_proveedor_recibida": true,
+            "mab_d43_029_resultado_tres_estados": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_029_respuesta_proveedor_recibida": true,
+            "mab_d43_029_resultado_tres_estados": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_029_respuesta_proveedor_recibida": false,
+            "mab_d43_029_resultado_tres_estados": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-030",
+      "tipo": "NUEVA",
+      "descripcion": "Si dos fuentes contradicen su resultado financiero, etiquetar Discrepancia, prohibir reenvío y resolver en conciliación de Tesorería.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_030_senales_contradictorias"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_030_reenvio_propuesto"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_d43_030_senales_contradictorias": true,
+            "mab_d43_030_reenvio_propuesto": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_030_senales_contradictorias": true,
+            "mab_d43_030_reenvio_propuesto": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_030_senales_contradictorias": false,
+            "mab_d43_030_reenvio_propuesto": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-037",
+      "tipo": "NUEVA",
+      "descripcion": "Todos los módulos consumen una sola API para pedir abono y consultar estado; cada proveedor mantiene su propio adaptador o conexión.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_037_modulo_solicitante"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_037_api_comun_y_adaptador"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_d43_037_modulo_solicitante": true,
+            "mab_d43_037_api_comun_y_adaptador": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_037_modulo_solicitante": true,
+            "mab_d43_037_api_comun_y_adaptador": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_037_modulo_solicitante": false,
+            "mab_d43_037_api_comun_y_adaptador": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-038",
+      "tipo": "NUEVA",
+      "descripcion": "La tarifa SALY al cliente se mantiene fija por rangos; si el proveedor omite costo o difiere de tabla publicada, alertar, consultar, actualizar tarifa confirmada y ajustar, conservando tarifa ejecutada.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_038_costo_proveedor_observado"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_038_conciliacion_tarifaria_y_version"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_d43_038_costo_proveedor_observado": true,
+            "mab_d43_038_conciliacion_tarifaria_y_version": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_038_costo_proveedor_observado": true,
+            "mab_d43_038_conciliacion_tarifaria_y_version": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_038_costo_proveedor_observado": false,
+            "mab_d43_038_conciliacion_tarifaria_y_version": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-040",
+      "tipo": "REVISION",
+      "descripcion": "Si cae el único automático habilitado, no se cambia a otro automático; se espera y avisa masivamente con timeline, manteniendo MANUAL como última vía sin reenvío de operación incierta.",
+      "hash_anterior": "44087249abd57dd591fe0bf3e2097ec450521fd8798a0171de72c336b380e06a",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_040_unico_automatico_caido"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_040_redirige_otro_automatico"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_d43_040_unico_automatico_caido": true,
+            "mab_d43_040_redirige_otro_automatico": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_040_unico_automatico_caido": true,
+            "mab_d43_040_redirige_otro_automatico": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_040_unico_automatico_caido": false,
+            "mab_d43_040_redirige_otro_automatico": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-041",
+      "tipo": "REVISION",
+      "descripcion": "Todas las empresas conservan MANUAL; fuera de horario hábil la solicitud espera en cola al siguiente turno y se registra aviso en timeline, con calendario TES-081.",
+      "hash_anterior": "47ae9ad327430a07f9710afc7771cf7821d43324375da5ddf2dde081420f9060",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_041_manual_fuera_horario"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_041_cola_habil_y_timeline"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_d43_041_manual_fuera_horario": true,
+            "mab_d43_041_cola_habil_y_timeline": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_041_manual_fuera_horario": true,
+            "mab_d43_041_cola_habil_y_timeline": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_041_manual_fuera_horario": false,
+            "mab_d43_041_cola_habil_y_timeline": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-044",
+      "tipo": "NUEVA",
+      "descripcion": "El intervalo entre reintentos autorizados es configurable; valor inicial MOTOR_ABONOS.RETRY_INTERVAL_MINUTES=2; no reintentar abonos inciertos ni exceder límites por canal/proceso.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_044_reintento_autorizado"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_044_intervalo_configurado_cumplido"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_d43_044_reintento_autorizado": true,
+            "mab_d43_044_intervalo_configurado_cumplido": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_044_reintento_autorizado": true,
+            "mab_d43_044_intervalo_configurado_cumplido": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_044_reintento_autorizado": false,
+            "mab_d43_044_intervalo_configurado_cumplido": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-045",
+      "tipo": "NUEVA",
+      "descripcion": "Calcular con todos los decimales y redondear solo el resultado final a céntimos con mitad hacia arriba; 0,75% de S/333,33 = 2,499975 y total con IGV= S/2,95.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_045_calculo_tarifa"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_045_redondeo_final_half_up"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_d43_045_calculo_tarifa": true,
+            "mab_d43_045_redondeo_final_half_up": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_045_calculo_tarifa": true,
+            "mab_d43_045_redondeo_final_half_up": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_d43_045_calculo_tarifa": false,
+            "mab_d43_045_redondeo_final_half_up": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-046",
+      "tipo": "NUEVA",
+      "descripcion": "No registrar abonado solo por HTTP 200 o campo aislado: cierre definitivo exige cuerpo completo válido y todas las premisas contractuales del proveedor; de otro modo sigue pendiente y se consulta.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_046_cierre_abonado_propuesto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_046_premisas_respuesta_incompletas"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_d43_046_cierre_abonado_propuesto": true,
+            "mab_d43_046_premisas_respuesta_incompletas": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_046_cierre_abonado_propuesto": true,
+            "mab_d43_046_premisas_respuesta_incompletas": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_046_cierre_abonado_propuesto": false,
+            "mab_d43_046_premisas_respuesta_incompletas": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-047",
+      "tipo": "NUEVA",
+      "descripcion": "Conservar cada request y response por proveedor en log de seguimiento, y cada intento de abono en timeline; no crear tabla configurable de significados por proveedor.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_047_intento_realizado"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_047_log_o_timeline_omitido"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_d43_047_intento_realizado": true,
+            "mab_d43_047_log_o_timeline_omitido": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_047_intento_realizado": true,
+            "mab_d43_047_log_o_timeline_omitido": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_047_intento_realizado": false,
+            "mab_d43_047_log_o_timeline_omitido": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-048",
+      "tipo": "NUEVA",
+      "descripcion": "Un intento queda pendiente, abonado o rechazado por SALY/proveedor; actualizar solicitud SALY a abonada/rechazada solo cuando la validación independiente confirme cierre definitivo.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_048_actualizacion_final_solicitud"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_048_sin_cierre_definitivo"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_d43_048_actualizacion_final_solicitud": true,
+            "mab_d43_048_sin_cierre_definitivo": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_048_actualizacion_final_solicitud": true,
+            "mab_d43_048_sin_cierre_definitivo": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_048_actualizacion_final_solicitud": false,
+            "mab_d43_048_sin_cierre_definitivo": true
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-049",
+      "tipo": "NUEVA",
+      "descripcion": "La extracción para abono manual solo considera solicitudes con edad >= MOTOR_ABONOS.MANUAL_EXPORT_MIN_AGE_MINUTES (inicial 5); corte ahora menos 5 minutos; no impone demora a abonos automáticos. Relación TES-071.",
+      "hash_anterior": null,
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_049_extraccion_manual_propuesta"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_d43_049_solicitud_menor_edad_minima"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_d43_049_extraccion_manual_propuesta": true,
+            "mab_d43_049_solicitud_menor_edad_minima": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_049_extraccion_manual_propuesta": true,
+            "mab_d43_049_solicitud_menor_edad_minima": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_d43_049_extraccion_manual_propuesta": false,
+            "mab_d43_049_solicitud_menor_edad_minima": true
+          },
+          "esperado": false
+        }
+      ]
+    }
+  ]
+}
