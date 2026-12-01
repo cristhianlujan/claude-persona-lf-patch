@@ -137,6 +137,29 @@ class GuideInfoTest(unittest.TestCase):
                 p.b_system_notice("a", "b", T, **kw)
         self.assertIs(p.COMPONENTS["system_notice"], p.b_system_notice)
 
+    def test_home_saly_v2_owner_reference(self):
+        base = {"Saludo": "Hola, Cristhian", "Disponible": "Disponible para adelantar", "Monto": "S/ 575.00",
+                "CTA": "Solicitar adelanto", "Descuento": "Próximo descuento", "DescuentoFecha": "28 de nov.",
+                "Acceso1": "Mi disponible", "Acceso2": "Mis adelantos", "Acceso3": "Saly Plus", "Acceso4": "Saly Rewards",
+                "Nav1": "Inicio", "Nav2": "Historial", "Nav3": "Explorar", "Nav4": "Perfil"}
+        roles = p.THEME_ROLES["SALY"]
+        spec = dict(layout="HOME_SALY_V2", business="SALY-001", copy=dict(base), visual={}, width=390, height=844,
+                    cta_bg="#008200", cta_fg="#FFFFFF", tokens={v: "#123456" for v in roles.values()})
+        doc, lits = p.build(spec, "x", "A")
+        for v in base.values():
+            self.assertIn(f'data-literal="{v}"', doc)
+        self.assertNotIn('class="notice"', doc)  # sin claves de aviso no hay aviso
+        spec["copy"].update({"Aviso": "Tu adelanto está en proceso", "AvisoDetalle": "Estamos procesando tu abono de S/ 299.00.",
+                             "AvisoAccion": "Ver estado"})
+        doc, _ = p.build(spec, "x", "A")
+        self.assertIn('class="notice"', doc)
+        for k in ("Aviso", "AvisoDetalle", "AvisoAccion"):
+            self.assertIn(f'data-literal="{spec["copy"][k]}"', doc)
+        for drop in ("AvisoAccion", "Acceso3", "Nav2", "Monto"):
+            bad = dict(spec, copy={k: v for k, v in spec["copy"].items() if k != drop})
+            with self.assertRaises(SystemExit):
+                p.build(bad, "x", "A")
+
     def test_status_card(self):
         amt = {"label": "Monto solicitado", "value": "S/ 299.00"}
         for kind in p.STATUS_KINDS:
