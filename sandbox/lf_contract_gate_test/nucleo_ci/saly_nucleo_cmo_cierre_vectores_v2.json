@@ -1,0 +1,1126 @@
+{
+  "estado": "BORRADOR_SIN_JUICIO",
+  "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+  "hechos_nuevos": [
+    {
+      "codigo": "cmo_cierre_4_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Bloquear cambio del DNI y actualización desde empresa de contacto ya validado por colaborador o datos bancarios propios de Onboarding. Empresa mantiene campos autorizados; identidad y discrepancias según ONB-004/028. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_9_definicion_conforme",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "La definición coincide con: Obligatorios: TIPO DE DOCUMENTO, NUMERO DE DOCUMENTO, NOMBRE, APELLIDO PATERNO, APELLIDO MATERNO, CELULAR, CORREO, SUELDO, FEC. INICIO PLANILLA, % MAX DISPONIBLE. Opcionales: SEGUNDO NOMBRE, FEC. NACIMIENTO, GENERO, CODIGO DEL EMPLEADO. No incluir banco, número de cuenta ni CCI. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_10_definicion_conforme",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "La definición coincide con: Carga masiva no solicita banco ni mantiene catálogo bancario propio. Referenciar catálogo único habilitado según ONB-027 y validación ONB-044. La lista anterior permanece como antecedente histórico, no como filtro de importación. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_15_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Exigir requisitos no bancarios del destino, mantener DNI, identificador, historial de adelantos, contacto validado y cuenta del colaborador. No habilitar transacciones automáticamente. Aplicar CMO-028/029. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_16_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Conservar DNI; exigir campos de identidad del destino según CMO-009. No exigir datos bancarios. Ante documento que no pueda pasar validación biométrica nacional, informar: Este número de documento no puede pasar por la validación biométrica. Debe continuar por el flujo de excepciones. No dispensar controles de identidad del Onboarding aplicable. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_17_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Solo con DNI y requisitos del destino; retirar de la vista activa los campos de empresa no aplicables sin borrar historial ni datos de identidad autorizados, contacto validado o cuenta del colaborador. Identidad según ONB-003/004/018. Conservar documento e identificador. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_18_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Con permiso CHECKER de la empresa, registrar creación y aprobación automática CMO-019 tras validación de archivo y comenzar impacto asíncrono sin espera de aprobación manual. No impactar filas inválidas ni saltar autorización. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_23_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Cancelar automáticamente solicitud pendiente no autorizada al alcanzar plazo configurable CHECKER_B2B.PENDING_TTL_HOURS, inicial 48 horas. No aplicar vencimiento de autorización a trabajos ya autorizados ni permitir aprobación expirada. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_24_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Usuario carga Excel en portal SALY sin acceso externo. Subir completo a almacenamiento privado y procesar asíncronamente en servidor tras recepción íntegra; validar y preparar staging, particionar, aplicar solo tras autorización. No depender del navegador tras recepción; conservar progreso y resultados. CMO-027/029/032. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_25_definicion_conforme",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "La definición coincide con: Meta inicial de 10000 empleados por archivo mediante CARGA_MASIVA.FILE_MAX_ROWS; reducir a 5000 o 3000 si pruebas reales lo justifican. No confundir archivo con sublote. Valores iniciales no son SLA certificado. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_27_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Transacción por sublote con checkpoint atómico e idempotencia; ante fallo técnico revertir solo sublote no confirmado, continuar otros independientes, reintentar solo pendientes hasta MAX_RETRIES (inicial 3 adicionales). No duplicar ni repetir éxitos; observar filas inválidas individualmente; si agota reintentos, finalizar con observaciones y permitir reproceso autorizado de pendientes. No impactar antes de autorización ni tras expiración sin aprobación. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_28_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Registrar flujo anterior y nuevo, solicitante/autorizador, fecha/hora de ambos eventos, estado y nombres de campos agregados o eliminados sin valores en auditoría; preservar trazabilidad e historial. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_29_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Reutilizar CMO-018/019/020/021/022/023: con CHECKER autorizado de empresa, automático; sin CHECKER, pendiente hasta autorización exclusiva CHECKER, caducidad configurable. No cambiar antes de autorización. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_30_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Ambos modelos excluyen banco, cuenta y CCI. Colaborador los registra en Onboarding y se valida según ONB-027/044. No solicitar ni sobrescribir datos bancarios vía carga masiva. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_31_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: Correo y celular de empresa son datos iniciales para Onboarding, no mostrar ni precargar en registro. Correo personal o corporativo sin distinción. Colaborador ingresa y valida contacto elegido; prevalece contacto validado. Cambios y discrepancias consumen ONB-004/028, no duplicar OTP. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_32_definicion_conforme",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "La definición coincide con: Sublote inicial 1000 registros, archivo inicial 10000, reintentos adicionales iniciales 3 mediante configuración CARGA_MASIVA.BATCH_ROWS, FILE_MAX_ROWS y MAX_RETRIES; cantidad de sublotes derivada del archivo. Procesar asíncrono, medir PostgreSQL y ajustar; no acreditar SLA a partir de SQLite local. Hecho lógico; binding runtime pendiente.",
+      "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_cierre_33_incumplimiento",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Existe incumplimiento de: En portal EMPRESAS, todas las pantallas para CHECKER con solicitudes pendientes propias: banner visible no descartable, total pendiente, próximas a vencer, tiempo hasta vencimiento más cercano y acceso a bandeja. Umbrales configurables iniciales 24h y 6h; expiración según plazo aplicable (CMO-023 para CMO). No extender a Tesorería ni mostrar solicitudes de otras empresas o a usuarios sin permiso. Hecho lógico; binding runtime pendiente.",
+      "familia": "AUTORIZACIONES_EMPRESAS"
+    }
+  ],
+  "parametros_iniciales": [
+    [
+      "CARGA_MASIVA",
+      "FILE_MAX_ROWS",
+      "10000"
+    ],
+    [
+      "CARGA_MASIVA",
+      "BATCH_ROWS",
+      "1000"
+    ],
+    [
+      "CARGA_MASIVA",
+      "MAX_RETRIES",
+      "3"
+    ],
+    [
+      "CHECKER_B2B",
+      "PENDING_TTL_HOURS",
+      "48"
+    ],
+    [
+      "CHECKER_B2B",
+      "ALERT_WARNING_HOURS",
+      "24"
+    ],
+    [
+      "CHECKER_B2B",
+      "ALERT_URGENT_HOURS",
+      "6"
+    ]
+  ],
+  "paquetes": [
+    {
+      "codigo": "SALY-CMO-004",
+      "hechos": [
+        "cmo_cierre_4_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-CMO-004",
+        "clave": "cmo_dni_inmutable",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "DNI y propiedad de campos",
+        "descripcion": "Bloquear cambio del DNI y actualización desde empresa de contacto ya validado por colaborador o datos bancarios propios de Onboarding. Empresa mantiene campos autorizados; identidad y discrepancias según ONB-004/028. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_4_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_4_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_4_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "fac023cd0a6cfc0d69e4707a4090a5c63c1919ee22b5f4748a0566f8460e2564",
+        "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Bloquear cambio del DNI y actualización desde empresa de contacto ya validado por colaborador o datos bancarios propios de Onboarding. Empresa mantiene campos autorizados; identidad y discrepancias según ONB-004/028.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-009",
+      "hechos": [
+        "cmo_cierre_9_definicion_conforme"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-CMO-009",
+        "clave": "cmo_extranjero_campos",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "DEFINICION",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Campos modelo extranjero y excepciones",
+        "descripcion": "Obligatorios: TIPO DE DOCUMENTO, NUMERO DE DOCUMENTO, NOMBRE, APELLIDO PATERNO, APELLIDO MATERNO, CELULAR, CORREO, SUELDO, FEC. INICIO PLANILLA, % MAX DISPONIBLE. Opcionales: SEGUNDO NOMBRE, FEC. NACIMIENTO, GENERO, CODIGO DEL EMPLEADO. No incluir banco, número de cuenta ni CCI. Binding runtime pendiente.",
+        "efecto": "DEFINIR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_9_definicion_conforme"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "VALOR_TIPICO",
+            "entrada": {
+              "cmo_cierre_9_definicion_conforme": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "VALOR_BORDE",
+            "entrada": {
+              "cmo_cierre_9_definicion_conforme": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "2b5e681b3f377a435466a5be01f3b558eef88818205881b406e505ddf394c2fc",
+        "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Obligatorios: TIPO DE DOCUMENTO, NUMERO DE DOCUMENTO, NOMBRE, APELLIDO PATERNO, APELLIDO MATERNO, CELULAR, CORREO, SUELDO, FEC. INICIO PLANILLA, % MAX DISPONIBLE. Opcionales: SEGUNDO NOMBRE, FEC. NACIMIENTO, GENERO, CODIGO DEL EMPLEADO. No incluir banco, número de cuenta ni CCI.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-010",
+      "hechos": [
+        "cmo_cierre_10_definicion_conforme"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-CMO-010",
+        "clave": "cmo_lista_bancos",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "DEFINICION",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Catálogo bancario fuera de carga masiva",
+        "descripcion": "Carga masiva no solicita banco ni mantiene catálogo bancario propio. Referenciar catálogo único habilitado según ONB-027 y validación ONB-044. La lista anterior permanece como antecedente histórico, no como filtro de importación. Binding runtime pendiente.",
+        "efecto": "DEFINIR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_10_definicion_conforme"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "VALOR_TIPICO",
+            "entrada": {
+              "cmo_cierre_10_definicion_conforme": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "VALOR_BORDE",
+            "entrada": {
+              "cmo_cierre_10_definicion_conforme": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "5a38164c66c332926f61bcb71145637ee1615196fdfc10baf79623a4e323c1a2",
+        "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Carga masiva no solicita banco ni mantiene catálogo bancario propio. Referenciar catálogo único habilitado según ONB-027 y validación ONB-044. La lista anterior permanece como antecedente histórico, no como filtro de importación.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-015",
+      "hechos": [
+        "cmo_cierre_15_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-CMO-015",
+        "clave": "cmo_cambio_flujo",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Cambio de flujo",
+        "descripcion": "Exigir requisitos no bancarios del destino, mantener DNI, identificador, historial de adelantos, contacto validado y cuenta del colaborador. No habilitar transacciones automáticamente. Aplicar CMO-028/029. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_15_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_15_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_15_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "4caf7a7fc1d958b1868d906ea9e2200b67e4094fcb30402639df1354e5cf451b",
+        "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Exigir requisitos no bancarios del destino, mantener DNI, identificador, historial de adelantos, contacto validado y cuenta del colaborador. No habilitar transacciones automáticamente. Aplicar CMO-028/029.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-016",
+      "hechos": [
+        "cmo_cierre_16_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-CMO-016",
+        "clave": "cmo_nacional_a_extranjero",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Nacional a excepción",
+        "descripcion": "Conservar DNI; exigir campos de identidad del destino según CMO-009. No exigir datos bancarios. Ante documento que no pueda pasar validación biométrica nacional, informar: Este número de documento no puede pasar por la validación biométrica. Debe continuar por el flujo de excepciones. No dispensar controles de identidad del Onboarding aplicable. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_16_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_16_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_16_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "b3eae421903611c2ccaf710540f78f617e399ba6ce81937a798326689adddd59",
+        "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Conservar DNI; exigir campos de identidad del destino según CMO-009. No exigir datos bancarios. Ante documento que no pueda pasar validación biométrica nacional, informar: Este número de documento no puede pasar por la validación biométrica. Debe continuar por el flujo de excepciones. No dispensar controles de identidad del Onboarding aplicable.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-017",
+      "hechos": [
+        "cmo_cierre_17_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-CMO-017",
+        "clave": "cmo_extranjero_a_nacional",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Excepción a nacional",
+        "descripcion": "Solo con DNI y requisitos del destino; retirar de la vista activa los campos de empresa no aplicables sin borrar historial ni datos de identidad autorizados, contacto validado o cuenta del colaborador. Identidad según ONB-003/004/018. Conservar documento e identificador. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_17_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_17_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_17_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "7595e05629919198d3dc79f1be2b36888976b4fb7cafd3c9343d49b9fa550293",
+        "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Solo con DNI y requisitos del destino; retirar de la vista activa los campos de empresa no aplicables sin borrar historial ni datos de identidad autorizados, contacto validado o cuenta del colaborador. Identidad según ONB-003/004/018. Conservar documento e identificador.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-018",
+      "hechos": [
+        "cmo_cierre_18_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-CMO-018",
+        "clave": "cmo_checker_automatico",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Checker automático",
+        "descripcion": "Con permiso CHECKER de la empresa, registrar creación y aprobación automática CMO-019 tras validación de archivo y comenzar impacto asíncrono sin espera de aprobación manual. No impactar filas inválidas ni saltar autorización. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_18_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_18_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_18_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "d4ed808966f88ba99ba9240a81d0026d079fa192ea562624e830adbc73be98e6",
+        "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Con permiso CHECKER de la empresa, registrar creación y aprobación automática CMO-019 tras validación de archivo y comenzar impacto asíncrono sin espera de aprobación manual. No impactar filas inválidas ni saltar autorización.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-023",
+      "hechos": [
+        "cmo_cierre_23_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-CMO-023",
+        "clave": "cmo_caducidad",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Caducidad pendiente",
+        "descripcion": "Cancelar automáticamente solicitud pendiente no autorizada al alcanzar plazo configurable CHECKER_B2B.PENDING_TTL_HOURS, inicial 48 horas. No aplicar vencimiento de autorización a trabajos ya autorizados ni permitir aprobación expirada. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_23_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_23_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_23_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "676cbcbefb325e4af86871b1ae892d657e35dcbec864dac61014b39c9bc710b3",
+        "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Cancelar automáticamente solicitud pendiente no autorizada al alcanzar plazo configurable CHECKER_B2B.PENDING_TTL_HOURS, inicial 48 horas. No aplicar vencimiento de autorización a trabajos ya autorizados ni permitir aprobación expirada.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-024",
+      "hechos": [
+        "cmo_cierre_24_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-CMO-024",
+        "clave": "cmo_lotizacion",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Procesamiento asíncrono por servidor",
+        "descripcion": "Usuario carga Excel en portal SALY sin acceso externo. Subir completo a almacenamiento privado y procesar asíncronamente en servidor tras recepción íntegra; validar y preparar staging, particionar, aplicar solo tras autorización. No depender del navegador tras recepción; conservar progreso y resultados. CMO-027/029/032. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_24_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_24_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_24_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "4f427da26700af580ca6a72b3a42c56869acbe5566269c4f2f0286e818afdefd",
+        "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Usuario carga Excel en portal SALY sin acceso externo. Subir completo a almacenamiento privado y procesar asíncronamente en servidor tras recepción íntegra; validar y preparar staging, particionar, aplicar solo tras autorización. No depender del navegador tras recepción; conservar progreso y resultados. CMO-027/029/032.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-025",
+      "hechos": [
+        "cmo_cierre_25_definicion_conforme"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-CMO-025",
+        "clave": "cmo_meta_archivo",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "DEFINICION",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Meta configurable de archivo",
+        "descripcion": "Meta inicial de 10000 empleados por archivo mediante CARGA_MASIVA.FILE_MAX_ROWS; reducir a 5000 o 3000 si pruebas reales lo justifican. No confundir archivo con sublote. Valores iniciales no son SLA certificado. Binding runtime pendiente.",
+        "efecto": "DEFINIR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_25_definicion_conforme"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "VALOR_TIPICO",
+            "entrada": {
+              "cmo_cierre_25_definicion_conforme": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "VALOR_BORDE",
+            "entrada": {
+              "cmo_cierre_25_definicion_conforme": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "1392e2af00b13cc5262669fe002236db8bf6abe45c7ef4343e6a8a769713fbc2",
+        "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Meta inicial de 10000 empleados por archivo mediante CARGA_MASIVA.FILE_MAX_ROWS; reducir a 5000 o 3000 si pruebas reales lo justifican. No confundir archivo con sublote. Valores iniciales no son SLA certificado.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-027",
+      "hechos": [
+        "cmo_cierre_27_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-CMO-027",
+        "clave": "cmo_cierre_27",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Recuperación de fallos de sublotes",
+        "descripcion": "Transacción por sublote con checkpoint atómico e idempotencia; ante fallo técnico revertir solo sublote no confirmado, continuar otros independientes, reintentar solo pendientes hasta MAX_RETRIES (inicial 3 adicionales). No duplicar ni repetir éxitos; observar filas inválidas individualmente; si agota reintentos, finalizar con observaciones y permitir reproceso autorizado de pendientes. No impactar antes de autorización ni tras expiración sin aprobación. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_27_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_27_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_27_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Transacción por sublote con checkpoint atómico e idempotencia; ante fallo técnico revertir solo sublote no confirmado, continuar otros independientes, reintentar solo pendientes hasta MAX_RETRIES (inicial 3 adicionales). No duplicar ni repetir éxitos; observar filas inválidas individualmente; si agota reintentos, finalizar con observaciones y permitir reproceso autorizado de pendientes. No impactar antes de autorización ni tras expiración sin aprobación.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-028",
+      "hechos": [
+        "cmo_cierre_28_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-CMO-028",
+        "clave": "cmo_cierre_28",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Auditoría cambio de flujo",
+        "descripcion": "Registrar flujo anterior y nuevo, solicitante/autorizador, fecha/hora de ambos eventos, estado y nombres de campos agregados o eliminados sin valores en auditoría; preservar trazabilidad e historial. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_28_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_28_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_28_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Registrar flujo anterior y nuevo, solicitante/autorizador, fecha/hora de ambos eventos, estado y nombres de campos agregados o eliminados sin valores en auditoría; preservar trazabilidad e historial.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-029",
+      "hechos": [
+        "cmo_cierre_29_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-CMO-029",
+        "clave": "cmo_cierre_29",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Autorización cambio de flujo",
+        "descripcion": "Reutilizar CMO-018/019/020/021/022/023: con CHECKER autorizado de empresa, automático; sin CHECKER, pendiente hasta autorización exclusiva CHECKER, caducidad configurable. No cambiar antes de autorización. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_29_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_29_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_29_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Reutilizar CMO-018/019/020/021/022/023: con CHECKER autorizado de empresa, automático; sin CHECKER, pendiente hasta autorización exclusiva CHECKER, caducidad configurable. No cambiar antes de autorización.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-030",
+      "hechos": [
+        "cmo_cierre_30_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-CMO-030",
+        "clave": "cmo_cierre_30",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Datos bancarios del colaborador",
+        "descripcion": "Ambos modelos excluyen banco, cuenta y CCI. Colaborador los registra en Onboarding y se valida según ONB-027/044. No solicitar ni sobrescribir datos bancarios vía carga masiva. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_30_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_30_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_30_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Ambos modelos excluyen banco, cuenta y CCI. Colaborador los registra en Onboarding y se valida según ONB-027/044. No solicitar ni sobrescribir datos bancarios vía carga masiva.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-031",
+      "hechos": [
+        "cmo_cierre_31_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-CMO-031",
+        "clave": "cmo_cierre_31",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Contacto inicial sin exposición",
+        "descripcion": "Correo y celular de empresa son datos iniciales para Onboarding, no mostrar ni precargar en registro. Correo personal o corporativo sin distinción. Colaborador ingresa y valida contacto elegido; prevalece contacto validado. Cambios y discrepancias consumen ONB-004/028, no duplicar OTP. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_31_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_31_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_31_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Correo y celular de empresa son datos iniciales para Onboarding, no mostrar ni precargar en registro. Correo personal o corporativo sin distinción. Colaborador ingresa y valida contacto elegido; prevalece contacto validado. Cambios y discrepancias consumen ONB-004/028, no duplicar OTP.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-032",
+      "hechos": [
+        "cmo_cierre_32_definicion_conforme"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-CMO-032",
+        "clave": "cmo_cierre_32",
+        "familia": "CARGA_MASIVA",
+        "naturaleza": "DEFINICION",
+        "clase": "BACKEND",
+        "alcance": "CARGA_MASIVA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Partición configurable",
+        "descripcion": "Sublote inicial 1000 registros, archivo inicial 10000, reintentos adicionales iniciales 3 mediante configuración CARGA_MASIVA.BATCH_ROWS, FILE_MAX_ROWS y MAX_RETRIES; cantidad de sublotes derivada del archivo. Procesar asíncrono, medir PostgreSQL y ajustar; no acreditar SLA a partir de SQLite local. Binding runtime pendiente.",
+        "efecto": "DEFINIR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_32_definicion_conforme"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "VALOR_TIPICO",
+            "entrada": {
+              "cmo_cierre_32_definicion_conforme": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "VALOR_BORDE",
+            "entrada": {
+              "cmo_cierre_32_definicion_conforme": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "Sublote inicial 1000 registros, archivo inicial 10000, reintentos adicionales iniciales 3 mediante configuración CARGA_MASIVA.BATCH_ROWS, FILE_MAX_ROWS y MAX_RETRIES; cantidad de sublotes derivada del archivo. Procesar asíncrono, medir PostgreSQL y ajustar; no acreditar SLA a partir de SQLite local.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    },
+    {
+      "codigo": "SALY-CMO-033",
+      "hechos": [
+        "cmo_cierre_33_incumplimiento"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-CMO-033",
+        "clave": "cmo_cierre_33",
+        "familia": "AUTORIZACIONES_EMPRESAS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "EMPRESAS",
+        "modo": "HEREDA",
+        "dueno": "PRODUCTO",
+        "titulo": "Alerta transversal de vencimientos CHECKER",
+        "descripcion": "En portal EMPRESAS, todas las pantallas para CHECKER con solicitudes pendientes propias: banner visible no descartable, total pendiente, próximas a vencer, tiempo hasta vencimiento más cercano y acceso a bandeja. Umbrales configurables iniciales 24h y 6h; expiración según plazo aplicable (CMO-023 para CMO). No extender a Tesorería ni mostrar solicitudes de otras empresas o a usuarios sin permiso. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "cmo_cierre_33_incumplimiento"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_33_incumplimiento": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_cierre_33_incumplimiento": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+      "dependencia": "En portal EMPRESAS, todas las pantallas para CHECKER con solicitudes pendientes propias: banner visible no descartable, total pendiente, próximas a vencer, tiempo hasta vencimiento más cercano y acceso a bandeja. Umbrales configurables iniciales 24h y 6h; expiración según plazo aplicable (CMO-023 para CMO). No extender a Tesorería ni mostrar solicitudes de otras empresas o a usuarios sin permiso.",
+      "casos_documentales": "Vectores lógicos; no sustituyen prueba del importador."
+    }
+  ],
+  "pruebas_runtime": "PENDIENTE_PG17_Y_IMPORTADOR",
+  "nota": "SQLite local sintético no acredita rendimiento productivo"
+}
