@@ -160,6 +160,14 @@ class GuideInfoTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 p.build(bad, "x", "A")
 
+    def test_skin_v2_all_saly_screens(self):
+        blocks, _ = p.apply_skin("FLOW_RESULT_V1", {"visual": {"icon": "processing"}}, [p.b_status("#081631"), "<div>x</div>"])
+        self.assertIn("<svg", blocks[0])
+        self.assertNotIn("<i></i><b></b>", blocks[0])
+        css = p.skin_css({k: "#%06X" % i for i, k in enumerate(p.THEME_ROLES["SALY"], 1)}, "#008200", "#00C853")
+        self.assertIn(".skin .cta{font-weight:600}", css)  # botón sólido (especificación del Home 01/12/2026)
+        self.assertNotIn("linear-gradient(180deg,color-mix", css)
+
     def test_status_card(self):
         amt = {"label": "Monto solicitado", "value": "S/ 299.00"}
         for kind in p.STATUS_KINDS:
