@@ -647,9 +647,11 @@ def b_action_row(text, icon, color, muted):
 
 
 def b_inline_message(text, icon, color, emphasis=None):
-    dest = lit(emphasis, tag="b") if emphasis is not None else ""
-    return (f'<div class="sub" style="margin-top:-4px">{svg(icon, color, 18)} '
-            f'{lit(text, tag="span")} {dest}</div>')
+    # Bloques en flex: el texto envuelto queda en su propio rectángulo (sin falsa oclusión al partir líneas).
+    dest = lit(emphasis, tag="b", extra=' style="display:block"') if emphasis is not None else ""
+    return (f'<div class="sub" style="margin-top:-4px;display:flex;gap:6px;align-items:flex-start">'
+            f'<span style="flex:none;margin-top:1px">{svg(icon, color, 18)}</span><span style="display:block">'
+            f'{lit(text, tag="span", extra=' style="display:block"')}{dest}</span></div>')
 
 
 def b_inline_action(text, action=None):
@@ -1683,7 +1685,7 @@ html,body{{background:{t['surface']}}}
 .skin .hdr:not(:has(svg)){{justify-content:flex-start}}
 .skin .hdr svg{{position:absolute;left:0}} .skin .hdr img{{height:30px}}
 .skin .title{{font-size:30px;line-height:1.08;letter-spacing:-.7px}}
-.skin .title .sk-g{{color:{cta}}}
+.skin .title .sk-g{{color:inherit}}
 .sk-top{{display:flex;align-items:center;gap:8px}} .sk-top .sk-tx{{flex:1;min-width:0;display:flex;flex-direction:column;
  gap:12px}} .sk-top img{{width:118px;flex:none}}
 .sk-ill{{display:flex;justify-content:center}} .sk-ill img{{width:170px}}
@@ -1717,8 +1719,43 @@ SKIN_JS = """
 """
 
 
+def b_nav_spec(t, ink, labels=None, active=None):
+    """Barra inferior de la especificación del Home (dueño 01/12/2026, «Esto uso»): íconos de contorno 28 trazo 2,
+    radio 24 arriba, marca 48 × 4 bajo el activo. Nombres solo si el pedido los trae (Nav1..4, literales)."""
+    parts = []
+    for n, ic in enumerate(("home", "clock", "grid", "user")):
+        col = t["accent"] if n == active else ink
+        mark = (f'<span style="position:absolute;bottom:-8px;width:48px;height:4px;border-radius:2px;background:{col}"></span>'
+                if n == active else "")
+        lab = (lit(labels[n], tag="span", extra=f' style="font-size:14px;font-weight:{600 if n == active else 500};color:{col};line-height:14px"')
+               if labels else "")
+        parts.append(f'<div style="position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px"'
+                     f'{" aria-current=page" if n == active else ""}>{svg(ic, col, 28, 2)}{lab}{mark}</div>')
+    h = 84 if labels else 64
+    return (f'<div class="nav" style="height:{h}px;padding-bottom:20px;border-top:none;border-radius:24px 24px 0 0;'
+            f'box-shadow:0 -4px 16px rgba(8,22,49,.05);background:{t["surface"]}">' + "".join(parts) + '</div>')
+
+
+SPEC_BG = '<div style="position:absolute;inset:0;background:linear-gradient(180deg,#FFFFFF 0%,#F5FAFA 100%)"></div>'
+
+
+def apply_skin_fixed(spec: dict, t: dict, fixed: list[str]) -> list[str]:
+    """Reemplaza la barra inferior clásica de 4 íconos por la de la especificación del Home."""
+    copy = spec.get("copy") or {}
+    labels = [copy[k] for k in ("Nav1", "Nav2", "Nav3", "Nav4")] if all(k in copy for k in ("Nav1", "Nav2", "Nav3", "Nav4")) else None
+    out = []
+    for b in fixed:
+        m = re.fullmatch(r'<div class="nav">((?:<div><svg.*?</svg></div>){4})</div>', b, flags=re.S)
+        if m:
+            icons = re.findall(r'<div><svg.*?</svg></div>', m.group(1), flags=re.S)
+            act = next((n for n, ic in enumerate(icons) if t["accent"].lower() in ic.lower()), None)
+            b = b_nav_spec(t, t["ink"], labels, act)
+        out.append(b)
+    return out
+
+
 def apply_skin(layout: str, spec: dict, blocks: list[str]) -> tuple[list[str], str]:
-    """Devuelve los bloques con la ilustración del concepto y la capa decorativa de fondo."""
+    """Devuelve los bloques con la ilustración del concepto y el fondo de la especificación (sin ondas)."""
     blocks = list(blocks)
     seed = str(spec.get("spec_sha256") or spec.get("order_id") or "")
     if layout == "FLOW_RESULT_V1":
@@ -1742,9 +1779,10 @@ def apply_skin(layout: str, spec: dict, blocks: list[str]) -> tuple[list[str], s
     # Barra de estado con señal, wifi y batería dibujados (inicio v2, dueño 01/12/2026), en todas las pantallas SALY.
     blocks = [re.sub(r'<div class="status" style="color:([^"]+)"><i></i><b></b></div>',
                      lambda m: b_status_ios(m.group(1)), b) for b in blocks]
-    if layout == "HOME_SALY_V2":  # la especificación del Home elimina las ondas decorativas
+    if layout == "HOME_SALY_V2":  # el inicio dibuja su propio fondo
         return blocks, ""
-    return blocks, '<div class="sk-blob"></div><div class="sk-wave"></div>'
+    # Especificación del Home (01/12/2026): sin círculos ni ondas decorativas; único degradado, el fondo.
+    return blocks, SPEC_BG
 
 
 RECIPES = {
@@ -1848,6 +1886,8 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
     if skinned:
         blocks, deco = apply_skin(layout, spec, blocks)
         under = deco + under
+        if layout != "HOME_SALY_V2":
+            fixed = apply_skin_fixed(spec, t, fixed)
         css += skin_css(t, spec["cta_bg"], (spec.get("tokens") or {}).get("color.brand.primary"))
     mg = (24 if variant == "COMPACT" else 72) if layout == "APP_COMPOSE_GENERIC_V1" else r.get("max_gap", 40)
     body = (f'<div class="z">{under}<div class="content" data-maxgap="{mg}">{"".join(blocks)}</div>'

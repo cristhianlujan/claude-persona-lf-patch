@@ -146,8 +146,10 @@ def evaluate_design(probe: dict, spec: dict) -> dict:
     cta = probe["cta"]
     limit = ((probe.get("navTop") if probe.get("navTop") is not None else H - 46 * probe.get("zoom", 1))
              if probe.get("hasBottomNav") else (cta["top"] if cta else H))
-    spans = sorted((b["top"], b["bottom"]) for b in probe["blocks"] if b["top"] < limit and b["bottom"] > 60)
-    gap, cur = 0.0, 60.0
+    # La franja de la barra de estado (60 px de diseño) escala con el zoom: en 1170 × 2532 son 180 px reales.
+    top0 = 60.0 * probe.get("zoom", 1)
+    spans = sorted((b["top"], b["bottom"]) for b in probe["blocks"] if b["top"] < limit and b["bottom"] > top0)
+    gap, cur = 0.0, top0
     for t0, t1 in spans:
         if t0 > cur:
             gap = max(gap, t0 - cur)
