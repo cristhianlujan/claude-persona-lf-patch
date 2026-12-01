@@ -108,11 +108,11 @@ BEGIN
  SELECT jsonb_build_object('saly.nucleo_reglas',(SELECT coalesce(jsonb_agg(to_jsonb(x)-'capa_ejecucion' ORDER BY codigo),'[]'::jsonb) FROM saly.nucleo_reglas x),
 'saly.nucleo_regla_versiones',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,version),'[]'::jsonb) FROM saly.nucleo_regla_versiones x),
 'saly.nucleo_aplicaciones',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,nodo),'[]'::jsonb) FROM saly.nucleo_aplicaciones x),
-'saly.nucleo_regla_pruebas',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,version,n),'[]'::jsonb) FROM saly.nucleo_regla_pruebas x),
+'saly.nucleo_regla_pruebas',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.regla,x.version,x.n),'[]'::jsonb) FROM saly.nucleo_regla_pruebas x),
 'lf_ops.nucleo_reglas',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY codigo),'[]'::jsonb) FROM lf_ops.nucleo_reglas x),
 'lf_ops.nucleo_regla_versiones',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,version),'[]'::jsonb) FROM lf_ops.nucleo_regla_versiones x),
 'lf_ops.nucleo_aplicaciones',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,nodo),'[]'::jsonb) FROM lf_ops.nucleo_aplicaciones x),
-'lf_ops.nucleo_regla_pruebas',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,version,n),'[]'::jsonb) FROM lf_ops.nucleo_regla_pruebas x),
+'lf_ops.nucleo_regla_pruebas',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.regla,x.version,x.n),'[]'::jsonb) FROM lf_ops.nucleo_regla_pruebas x),
 'lf_ops.lf_nucleo_cobertura_legada',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY legacy_id,nucleo_codigo,version_nucleo),'[]'::jsonb) FROM lf_ops.lf_nucleo_cobertura_legada x)) INTO before_data;
  SELECT encode(sha256(convert_to(before_data::text,'UTF8')),'hex') INTO digest_before;
  SELECT jsonb_object_agg(codigo,capa_ejecucion) INTO before_layers FROM saly.nucleo_reglas;
@@ -129,11 +129,11 @@ BEGIN
  SELECT jsonb_build_object('saly.nucleo_reglas',(SELECT coalesce(jsonb_agg(to_jsonb(x)-'capa_ejecucion' ORDER BY codigo),'[]'::jsonb) FROM saly.nucleo_reglas x),
 'saly.nucleo_regla_versiones',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,version),'[]'::jsonb) FROM saly.nucleo_regla_versiones x),
 'saly.nucleo_aplicaciones',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,nodo),'[]'::jsonb) FROM saly.nucleo_aplicaciones x),
-'saly.nucleo_regla_pruebas',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,version,n),'[]'::jsonb) FROM saly.nucleo_regla_pruebas x),
+'saly.nucleo_regla_pruebas',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.regla,x.version,x.n),'[]'::jsonb) FROM saly.nucleo_regla_pruebas x),
 'lf_ops.nucleo_reglas',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY codigo),'[]'::jsonb) FROM lf_ops.nucleo_reglas x),
 'lf_ops.nucleo_regla_versiones',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,version),'[]'::jsonb) FROM lf_ops.nucleo_regla_versiones x),
 'lf_ops.nucleo_aplicaciones',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,nodo),'[]'::jsonb) FROM lf_ops.nucleo_aplicaciones x),
-'lf_ops.nucleo_regla_pruebas',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY regla,version,n),'[]'::jsonb) FROM lf_ops.nucleo_regla_pruebas x),
+'lf_ops.nucleo_regla_pruebas',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.regla,x.version,x.n),'[]'::jsonb) FROM lf_ops.nucleo_regla_pruebas x),
 'lf_ops.lf_nucleo_cobertura_legada',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY legacy_id,nucleo_codigo,version_nucleo),'[]'::jsonb) FROM lf_ops.lf_nucleo_cobertura_legada x)) INTO after_data;
  SELECT encode(sha256(convert_to(after_data::text,'UTF8')),'hex') INTO digest_after;
  IF before_data IS DISTINCT FROM after_data OR digest_before IS DISTINCT FROM digest_after THEN RAISE EXCEPTION 'ONB_CAPA_CONTENT_DRIFT'; END IF;
