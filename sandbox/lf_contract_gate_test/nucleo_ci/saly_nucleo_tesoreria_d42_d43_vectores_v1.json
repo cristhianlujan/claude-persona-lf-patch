@@ -577,15 +577,15 @@
         "alcance": "TESORERIA_DASHBOARD",
         "modo": "SOLO_AQUI",
         "dueno": "PRODUCTO",
-        "titulo": "Indicadores del dashboard",
-        "descripcion": "DEFAULT Claude SIN PROBAR: mostrar saldos por cuenta, abonos ejecutados, pendientes, rechazos y descuadres, con filtros por período y entidad. No afirmar que el diseño o fuente está implementado.",
+        "titulo": "Dashboard operacional de Tesorería",
+        "descripcion": "Dashboard operacional de Tesorería: mostrar saldos y alertas por cuenta; abonos del día por canal y estado; pendientes manuales, rechazos y Discrepancias; mapa de calor de abonos por hora y día. Para abonos manuales, dos reportes de tiempo desde solicitud hasta cierre: neto, tiempo calendario transcurrido completo; efectivo, suma de la intersección de ese intervalo con los horarios laborales de Tesorería según calendario configurado TES-081, excluyendo intervalos no laborables. Ejemplo ilustrativo, no horario fijo: solicitud viernes 17:50 y cierre lunes 09:20, calendario L-V 09:00–18:00, sin feriados: neto 2 días 15 h 30 min; efectivo 30 min (viernes 10 min y lunes 20 min). No incluye analítica de comportamiento, que corresponde a Administración/analítica fuera del ámbito TES; no crear regla TES para ese dashboard.",
         "efecto": "EXIGIR",
-        "autoridad": "TES-D42-DEFAULT",
+        "autoridad": "D-42",
         "impacto": "REVISAR",
         "origen": {
           "tipo": "CHAT",
-          "ref": "2026-12-01/TES-D42-DEFAULT/SALY-TES-036",
-          "solicitante": "CLAUDE"
+          "ref": "2026-12-01/03:48-03:49/ajuste-dueno/TES-036",
+          "solicitante": "DUENO via Claude"
         },
         "condicion": {
           "op": "=",
@@ -613,9 +613,9 @@
           }
         ]
       },
-      "fuente": "Decisión TES-D42-DEFAULT; 30/11–01/12/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
-      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
-      "casos_documentales": "DEFAULT Claude SIN PROBAR: mostrar saldos por cuenta, abonos ejecutados, pendientes, rechazos y descuadres, con filtros por período y entidad. No afirmar que el diseño o fuente está implementado."
+      "fuente": "Decisión del dueño 01/12/2026 03:48–03:49 Lima, ajuste a D-42/TES-036; reemplaza DEFAULT Claude",
+      "dependencia": "TES-081 calendario laboral configurable; TES-037/038 saldos; TES-056 Discrepancia. Dashboard de comportamiento fuera de Tesorería; no crear regla TES. Binding runtime pendiente.",
+      "casos_documentales": "Dashboard operacional consultado vs no consultado (vectores de activación). Ejemplo de tiempo: viernes 17:50 a lunes 09:20, L-V 09:00–18:00 sin feriados; neto 2d15h30m y efectivo 30m. Cálculo funcional no probado en runtime."
     },
     {
       "codigo": "SALY-TES-044",
