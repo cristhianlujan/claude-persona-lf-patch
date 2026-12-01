@@ -126,6 +126,10 @@ ICONS = {
     "arrow_ne": '<path d="M7 17L17 7M9 7h8v8"/>',
     "close": '<path d="M6 6l12 12M18 6L6 18"/>',
     "sparkle": '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    "crown": '<path d="M4 8l4 4 4-6 4 6 4-4-1.5 10h-13z"/><path d="M5.5 20h13"/>',
+    "clock_fast": '<circle cx="14" cy="12" r="7"/><path d="M14 8.5V12l2.5 1.5"/><path d="M2 9h3.5M1 12h4M2 15h3.5"/>',
+    "chevron": '<path d="M9 5l7 7-7 7"/>',
     "calc": '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8 7h8M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15v3"/>',
 }
 
@@ -1030,6 +1034,77 @@ def b_system_notice(state, detail, t, *, action=None, style="AV-01", tone="norma
             f'align-items:center;gap:10px">{row}</div>')
 
 
+# ---------------------------------------------------- Inicio SALY v2 (referencia del dueño 01/12/2026)
+# Imagen de referencia enviada por el dueño: encabezado con logo a la izquierda y campana a la derecha; saludo sin
+# palabra verde; aviso de adelanto en proceso como tarjeta crema con ícono ámbar grande, título, detalle y enlace
+# verde con flecha; tarjeta blanca del monto alineada a la izquierda con flecha, botón verde y fila de próximo
+# descuento DENTRO de la tarjeta; accesos solo con ícono de color y nombre (sin cuadro de fondo); barra inferior
+# con nombres y marca del activo. Textos: todos literales del pedido.
+def b_owner_notice(state, detail, action, t):
+    """Aviso de adelanto en proceso según la referencia del dueño (warn_bg, ícono warn grande, enlace accent)."""
+    return (f'<div class="notice" style="background:{t["warn_bg"]};border-radius:20px;padding:16px 14px;display:flex;'
+            f'align-items:center;gap:12px">{svg("clock_fast", t["warn"], 44, 1.9)}<div style="flex:1;min-width:0">'
+            + lit(state, extra=f' style="font-size:17px;font-weight:800;color:{t["ink"]};line-height:1.2"')
+            + lit(detail, extra=f' style="font-size:12.5px;color:{t["ink"]};margin-top:4px;line-height:1.3;letter-spacing:-.1px"')
+            + f'<div style="display:flex;align-items:center;gap:4px;margin-top:8px">'
+            + lit(action, tag="span", extra=f' style="font-size:15px;font-weight:800;color:{t["accent"]}"')
+            + svg("chevron", t["accent"], 16, 2.6) + '</div></div></div>')
+
+
+def _home_v2(spec, t, logo, variant):
+    c, cta = spec["copy"], spec["cta_bg"]
+    for k in ("Saludo", "Disponible", "Monto", "CTA", "Descuento"):
+        if k not in c:
+            raise SystemExit(f"RENDER_COPY_MISSING:{k}")
+    notice_keys = ("Aviso", "AvisoDetalle", "AvisoAccion")
+    has_notice = [k in c for k in notice_keys]
+    if any(has_notice) and not all(has_notice):
+        raise SystemExit("RENDER_COPY_MISSING:" + ",".join(k for k, h in zip(notice_keys, has_notice) if not h))
+    labels = _access_labels(c)
+    if labels is None:
+        raise SystemExit("RENDER_COPY_MISSING:Acceso1,Acceso2,Acceso3,Acceso4")
+    nav_keys = [f"Nav{i}" for i in range(1, 5)]
+    if not all(k in c for k in nav_keys):
+        raise SystemExit("RENDER_COPY_MISSING:" + ",".join(k for k in nav_keys if k not in c))
+    ink, muted, line = t["ink"], t["muted"], t["line"]
+    head = (f'<div style="display:flex;align-items:center;justify-content:space-between;min-height:40px">'
+            f'<img id="logo" src="data:image/png;base64,{logo}" alt="logo" style="height:34px">'
+            f'<span style="position:relative;display:inline-flex">{svg("bell", ink, 28, 1.8)}'
+            f'<span style="position:absolute;top:0;right:1px;width:9px;height:9px;border-radius:50%;background:{t["accent"]};'
+            f'border:2px solid {t["surface"]}"></span></span></div>')
+    hello = lit(c["Saludo"], extra=f' style="font-size:28px;font-weight:800;color:{ink};letter-spacing:-.5px;line-height:1.1"')
+    if "DescuentoFecha" in c:
+        disc = (lit(c["Descuento"], tag="span", extra=f' style="flex:1;font-size:15px;color:{ink}"')
+                + lit(c["DescuentoFecha"], tag="span", extra=f' style="font-size:16px;font-weight:800;color:{ink}"'))
+    else:
+        disc = lit(c["Descuento"], tag="span", extra=f' style="flex:1;font-size:15px;color:{ink}"')
+    hero = (f'<div class="card" style="text-align:left;padding:18px 20px">'
+            f'<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px"><div>'
+            + lit(c["Disponible"], extra=f' style="font-size:15px;color:{ink}"')
+            + f'<div class="hero-a" style="color:{ink};font-size:40px;margin-top:8px;line-height:1.1" data-literal="{esc(c["Monto"])}">'
+            f'{esc(c["Monto"])}</div></div><span style="margin-bottom:12px">{svg("chevron", ink, 22, 2.2)}</span></div>'
+            + lit(c["CTA"], cls="cta inl", extra=" id=cta")
+            + f'<div style="height:1px;background:{line};margin:16px 0 12px"></div>'
+            f'<div style="display:flex;align-items:center;gap:12px">{svg("calendar", t["accent"], 24, 1.9)}{disc}</div></div>')
+    icons = [("coins", t["accent"]), ("wallet", t["accent"]), ("crown", t["warn"]), ("star", t["benefits_icon"])]
+    acc = ('<div style="display:flex;justify-content:space-between;gap:6px">' + "".join(
+        f'<span style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px">'
+        f'{svg(i, col, 34, 1.8)}' + lit(lab, tag="span", extra=f' style="font-size:13px;font-weight:700;color:{ink};'
+                                                                  f'text-align:center;line-height:1.2"') + '</span>'
+        for (i, col), lab in zip(icons, labels)) + '</div>')
+    blocks = [b_status(ink), head, hello]
+    if all(has_notice):
+        blocks.append(b_owner_notice(c["Aviso"], c["AvisoDetalle"], c["AvisoAccion"], t))
+    blocks += [hero, acc]
+    if "Ayuda" in c:
+        blocks.append(b_iconrow("chat", ink, c["Ayuda"]))
+    navi = [{"icon": ic, "label": c[k]} for ic, k in zip(("home", "clock", "grid", "user"), nav_keys)]
+    nav = b_nav(t["accent"], muted, navi, 0, style="classic", theme=t)
+    nav = nav.replace('aria-current=page>', 'aria-current=page><span style="position:absolute;bottom:4px;width:44px;'
+                      f'height:3px;border-radius:2px;background:{t["accent"]}"></span>', 1)
+    return blocks, [nav], ""
+
+
 COMPONENTS = {
     "access": b_access, "navigation": b_nav, "banner": b_banner,
     "selection": b_options, "hero": b_hero_amount, "field": b_field,
@@ -1621,6 +1696,7 @@ RECIPES = {
     "SOLICITAR_ADELANTO_V1": {"fn": _solicitar, "variants": ["A", "B", "C"],
                               "type": "Formulario / selección de monto"},
     "HOME_COMPACTO_V1": {"fn": _home, "variants": ["A", "B", "C"], "type": "Home (uso habitual)"},
+    "HOME_SALY_V2": {"fn": _home_v2, "variants": ["A"], "type": "Home SALY v2 (referencia del dueño, aviso opcional)"},
     "LF_TU_OFERTA_V1": {"fn": _lf_oferta, "variants": ["A", "B", "C"], "type": "Oferta (LF)"},
     "FLOW_VERIFY_OTP_V1": {"fn": _otp, "variants": ["A", "B", "C"],
                            "type": "Verificación con código (confirmación, código incorrecto)"},
