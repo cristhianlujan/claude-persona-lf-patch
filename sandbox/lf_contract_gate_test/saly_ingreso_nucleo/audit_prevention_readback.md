@@ -1,0 +1,48 @@
+# Aplicación preventiva v2.1 — SALY Fase 1
+
+Fecha 2026-12-01. Alcance: candidato local de código, sin PR nuevo, sin escritura DB, sin invocar ni modificar #4011. Fuentes: ocho archivos de `lf/skill-auditoria-profunda-implementacion-20261115`, registrados en §12 del estándar v2.1 (Drive `1YdgFrTkJfHffve8A9py2JK6NS-ZweNzd`, SHA-256 remoto `e75c5e0522fef6f1b4c2de1e24b38848cde3e0906412d67d595e9ae1e76bcf7d`). Baseline código ZIP v2; comparación y prueba local de v2.1. No se ejecutó la skill, ni su validador de reporte formal, ni un RUN perfil/IG. Cobertura de revisión documental: 23/23 controles nuevos; cobertura conocida de ejecución: solo unidades y fronteras locales. Calidad contractual global y flujo: **no acreditados**, `FLOW_NOT_ACCREDITED`.
+
+## Matriz por frente
+
+| Control | Resultado | Evidencia y pendientes |
+|---|---|---|
+| PA-F01 SPEC | PARCIAL | Forma de entrada, AST, origen, parámetros y contexto del handoff reforzados; pruebas de campos omitidos, tipos y comparaciones. Falta inventario consumidor→campo completo, contratos instalados de eslabones y binding nativo. |
+| PA-F02 Transporte | PARCIAL | Hash/conteo/readback local; ficha y vectores cotejados antes de congelar; run/context/transport en recibo y relectura candidata. Callbacks y saltos reales aún no acreditados. |
+| PA-F03 Lógica | PARCIAL | Presupuesto persistente de retry, reintento ambiguo, exclusión local, errores inesperados persistidos. Falta matriz estado/evento exhaustiva y competencia de Train real. |
+| PA-F04 SQL | NO MEDIDO | SELECT de readback definido, generación tipada, 128 filas releídas lexicalmente; no EXPLAIN de consulta original, frecuencia, costo, PG17 ni RLS medidos. No modificar SQL por preferencia ni asumir costo evitado. |
+| PA-F05 Snapshots | PARCIAL | Comparar bytes/hash/versión de fuente, hash de paquete/contexto, relectura candidata; no se certifica aislamiento tenant/run de todos los resolvers ni llamadas evitadas. |
+| PA-F06 Juez | PARCIAL | #4673 como molde; separar validez, independencia y autoridad; ningún modelo externo, ningún permiso de promoción. Negativos locales y 5 mutaciones específicas de handoff; llamada real y recibo nativo pendientes Fase 3. |
+| PA-F07 Suficiencia | PARCIAL | Esta matriz, pruebas, resultados y bloqueos; falta prueba de ejecución por consumidor real, matriz completa por contrato y auditoría formal posterior a decisión sobre #4011. |
+
+## Matriz de las 16 clases
+
+Estados: LOCAL = protección específica probada localmente; PARCIAL = protección local o código leído, falta demostración exigida; NO_MEDIDO = ninguna métrica causal disponible; CONDICIONAL = política general fuera de este ejecutor, comprobar cuando aplique. Ninguno acredita runtime remoto.
+
+| Control/clase | Estado | Qué existía / se corrigió | Evidencia exacta y pendiente |
+|---|---|---|---|
+| PA-C01 SPEC_REQUIRED_FIELD_OMITTED | PARCIAL | required y campos completos del contexto congelado; forma antes de consumir | `Prevention.test_missing_context`, `test_missing_source_before_resolvers`; `Controls.test_01_schema`. Faltan schemas de skills cargadas y matriz de obligaciones del consumidor. |
+| PA-C02 CALL_BINDING_INCOMPATIBLE | PARCIAL | validación de origen/identidad/tipos y enlace execution_id/context/transport; no se inventan callbacks | `test_context_mismatch`, `test_missing_source_before_resolvers`, `test_invalid_readback_row`. Binding Router/Drive/Supabase real pendiente. |
+| PA-C03 STATE_BRANCH_MISSING | PARCIAL | `execute_batch` persiste excepción inesperada con `SALY_UNEXPECTED_FAILURE`, sin PASS implícito | lectura estática de nueva rama; `PublisherBoundaryTests` de push ambiguo y espera PR propio. Falta negativo directo de excepción en flujo, matriz completa y ejecución nativa. |
+| PA-C04 CONTRACT_TYPE_MISMATCH | LOCAL | validar operador no hashable, origen textual, predecesora malformada, parámetro decimal no finito/integral y fila readback | `test_malformed_ast_operator`, `test_predecessor_shape_before_content`, `test_invalid_numeric_parameter`, `test_invalid_readback_row`; no es homologación de todos los tipos del núcleo. |
+| PA-C05 SQL_COST_AVOIDABLE | NO_MEDIDO | No se hizo optimización especulativa | Inventario de `publish.readback_query` y SQL compilado; falta medición comparable, frecuencia/RLS/PG17, detectar dinámico y costo. |
+| PA-C06 CONTEXT_REQUERY_REDUNDANT | NO_MEDIDO | Mantener relectura de fuente/Router antes de efecto; no suprimir currentness | `live_preflight` se llama al iniciar y antes de push/admisión; revisión de código; falta medir frecuencia de consultas y compartir snapshot cuando permitido. |
+| PA-C07 SNAPSHOT_UNSAFE_REUSE | LOCAL/PARCIAL | congelar ficha/pruebas exactas y contexto, releer candidato y comparar ambos hashes; rechazar receipt de otro RUN | `test_exact_candidate_content`, `test_source_changed_after_call`, `test_run_mismatch`, `test_context_mismatch` y mutaciones; falta identidad tenant/autoridad nativa de todo snapshot. |
+| PA-C08 JUDGE_EXTRA_INDEPENDENCE_VETO | CONDICIONAL | no se añadió requisito de otro modelo/API; independencia se exige SOLO al registro de juicio SALY por orden del dueño | `judge_handoff.py` solo registro independiente; no es juez contextual genérico ni altera Step70. Test de política contextual suficiente corresponde a otro efecto y no se ejecutó. |
+| PA-C09 JUDGE_AUTHORITY_OVERREACH | LOCAL | `registration_payload` bloquea promotion_authorized != false y solo devuelve campos del contrato SQL; no promueve | `test_authority_overreach`, `test_positive_registry_shape_only`; mutación de guarda detectada. No prueba autoridad/persistencia real. |
+| PA-C10 STEP_CONTEXT_INSUFFICIENT | PARCIAL | handoff requiere fuente, alcance, reglas de comparación, rúbrica, RUN y productor; no contexto productor | `test_missing_context`, `test_context_mismatch`; el contenido material de comparación real no se certificó. |
+| PA-C11 OUTPUT_NOT_ACTIONABLE | PARCIAL | matriz por clase, código/función, prueba, límites, siguiente acción; errores literales | evidencia este reporte y logs; falta reproducción por ejecutor independiente, reporte formal V2 y recepción de handoff. |
+| PA-C12 EVAL_FAILURE_MASKED | LOCAL | evaluación material falsa no puede ser registro válido, AST inválido no se vuelve PASS, excepciones conservadas | `test_material_eval_invalid`, `Controls.test_vector_mutation` y mutación nueva; falta inventario/negativo por emisor remoto. |
+| PA-C13 EXECUTION_ID_NOT_BOUND | LOCAL/PARCIAL | ligar recibo a RUN, productor, contexto, hash; verificar identidad/head/conclusión del Actions run además de check | `test_run_mismatch`, `test_action_run_binding` (frontera simulada); mutación RUN detectada. Falta comprobar en ejecución real que el workflow usa head compatible; el run de Train no está certificado. |
+| PA-C14 EVAL_INPUT_INCOMPATIBLE | LOCAL | parámetro relativo con campo extra/tipo incorrecto, comparación incompatible y número inválido producen código estable; validar antes de SQL | `test_eval_relative_shape`, `test_eval_comparison_type`, `test_invalid_numeric_parameter`, mutación de entrada relativa; regresión 108/108 local. Paridad PG17 no probada. |
+| PA-C15 ERROR_RETRY_UNSAFE | PARCIAL | conservar límites 1/2, bloqueo local, recuperación ambigua y estado persistente; marcador de PR ahora se compara por línea exacta | `test_retry_persist`, `test_push_budget_persist`, `test_publication_lock_real_processes`, `test_push_reconciles_ambiguous_success`, `test_push_stops_after_second_infra_failure`; no prueba de competencia global. Correcciones funcionales no deterministas se detienen. |
+| PA-C16 GOVERNANCE_CONTRACT_CONFLICT | PARCIAL | código no escribe directo ni promueve; históricos no publicables; preflight valida forma y route | `test_historical_publication_forbidden`, `test_native_resolver_absent`, `test_batch_dryrun_never_calls_host`, `test_authority_overreach`; falta contrato y readback Router exactos, skills, permisos vigentes, PASE y Train. |
+
+## Resultado de pruebas y mutación
+
+Comandos desde directorio candidato: `python -m unittest -q` (82/82), `python canonical_regression.py --fixtures fixtures --out /tmp/saly-audit21-regression` (41 paquetes, 108 vectores, 11 revisiones, 128 filas de metadata estructurada y readback léxico, 0 diferencias canónicas, 0 escrituras remotas), `python mutation_suite.py` (14/14 controles originales), `python audit_mutations.py` (6/6 nuevos: ficha, run/context, hash actual, EVAL, promoción, forma de entrada relativa). Evidencia: `tests_v21.log`, `canonical_report_v21.json`, `mutation_report_v21.json`, `audit_mutation_report.json`. Mocks y fixtures declarados; no convertir en ejecución real. El primer mutante de entrada relativa con bool murió por control diferente; se corrigió el caso usando campo adicional que el control alternativo no rechaza, y se reejecutó; solo cuenta la aserción específica final.
+
+## Pendientes antes de subir rama
+
+- Checkout real completo y PASE local obligatorio, PG17 real, fuente documental vigente D-43, ruta nativa Router/transporte y resolvers de skills reales (skill original de ingreso aún no localizada). No se resuelve por snapshot histórico ni se finge un recibo.
+- Medición SQL original en entorno autorizado y costo/frecuencia de reconsultas; demostrar reuso seguro entre consumidores. Completar matriz de transiciones y negativos por cada emisor material; nueva ejecución E2E y concurrencia de Train real. Validar autoridad y procedencia actual por efecto. No ampliar allowlists/timeouts.
+- Nuevo PR de código único solo tras requisitos anteriores (sin migración). #4011 sin cambios, queda pendiente de decisión. No registro EKB de nuevos hallazgos fuera de ruta gobernada; no declarar cierre EKB.

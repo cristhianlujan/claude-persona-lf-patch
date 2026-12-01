@@ -1,0 +1,133 @@
+{
+  "killed": 14,
+  "total": 14,
+  "scope": "LOCAL_PRIMITIVES_ONLY",
+  "results": [
+    {
+      "requirement": 1,
+      "function": "validate_pack",
+      "target": "required value empty",
+      "test": "test_canonical_publication.MutationTarget.test_01",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_01 (test_canonical_publication.MutationTarget.test_01)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmpt8kqj__g/test_canonical_publication.py\", line 91, in test_01\n    a=fixture()['packs'][0]['paquete'];a['titulo']='';self.rejects('SALY_SCHEMA_INVALID',s.validate_pack,a,{},s.CATALOG)\n                                                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmpt8kqj__g/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 2,
+      "function": "integrity",
+      "target": "bytes, SHA-256 or count",
+      "test": "test_canonical_publication.MutationTarget.test_02",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_02 (test_canonical_publication.MutationTarget.test_02)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmpc6bzsugv/test_canonical_publication.py\", line 92, in test_02\n    def test_02(self):self.rejects('SALY_HASH_MISMATCH',s.integrity,b'a',1,s.manifest(b'b',1))\n                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmpc6bzsugv/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 3,
+      "function": "source_gate",
+      "target": "official source identity/version/hash changed",
+      "test": "test_canonical_publication.MutationTarget.test_03",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_03 (test_canonical_publication.MutationTarget.test_03)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmpp9qagf43/test_canonical_publication.py\", line 93, in test_03\n    def test_03(self):self.rejects('SALY_SOURCE_STALE',s.source_gate,{'documento_id':'x','version':'1','sha256':'a'*64},{'documento_id':'x','version':'2','sha256':'a'*64})\n                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmpp9qagf43/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 4,
+      "function": "resolve_predecessor",
+      "target": "SALY_REPLAY_MISSING",
+      "test": "test_canonical_publication.MutationTarget.test_04",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_04 (test_canonical_publication.MutationTarget.test_04)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmp737s8owc/test_canonical_publication.py\", line 94, in test_04\n    def test_04(self):self.rejects('SALY_REPLAY_MISSING',s.resolve_predecessor,'abc',['20260101000000_abc.sql','20260102000000_abc.sql'])\n                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmp737s8owc/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 5,
+      "function": "changeset_gate",
+      "target": "missing/extra/incorrect classification",
+      "test": "test_canonical_publication.MutationTarget.test_05",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_05 (test_canonical_publication.MutationTarget.test_05)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmpskd94j8w/test_canonical_publication.py\", line 95, in test_05\n    def test_05(self):self.rejects('SALY_CHANGESET_INVALID',s.changeset_gate,['run_pg17.py'],{'run_pg17.py':'OTHER'},True)\n                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmpskd94j8w/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 6,
+      "function": "validate_pack",
+      "target": "SALY_CASE_INVALID",
+      "test": "test_canonical_publication.MutationTarget.test_06",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_06 (test_canonical_publication.MutationTarget.test_06)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmpw0s70udg/test_canonical_publication.py\", line 97, in test_06\n    a=fixture()['packs'][0]['paquete'];a['pruebas'].append({'casuistica':'INVENTADA','entrada':a['pruebas'][0]['entrada'],'esperado':a['pruebas'][0]['esperado']});self.rejects('SALY_CASE_INVALID',s.validate_pack,a,{},s.CATALOG)\n                                                                                                                                                                   ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmpw0s70udg/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 7,
+      "function": "head_gate",
+      "target": "integrate main, no force push, recertify",
+      "test": "test_canonical_publication.MutationTarget.test_07",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_07 (test_canonical_publication.MutationTarget.test_07)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmpa7tjrhub/test_canonical_publication.py\", line 98, in test_07\n    def test_07(self):self.rejects('SALY_HEAD_STALE',s.head_gate,'a','a',1,False)\n                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmpa7tjrhub/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 8,
+      "function": "retry_gate",
+      "target": "retry budget exhausted",
+      "test": "test_canonical_publication.MutationTarget.test_08",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_08 (test_canonical_publication.MutationTarget.test_08)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmpvh8k56vv/test_canonical_publication.py\", line 99, in test_08\n    def test_08(self):self.rejects('SALY_PUSH_FAILED',s.retry_gate,'infra',1)\n                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmpvh8k56vv/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 9,
+      "function": "train_gate",
+      "target": "active Train or pending ready-to-merge",
+      "test": "test_canonical_publication.MutationTarget.test_09",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_09 (test_canonical_publication.MutationTarget.test_09)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmpmbps3gzp/test_canonical_publication.py\", line 100, in test_09\n    def test_09(self):self.rejects('SALY_TRAIN_BUSY',s.train_gate,[1],[])\n                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmpmbps3gzp/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 10,
+      "function": "evidence_gate",
+      "target": "PR/exact-head checks/merge/readback required",
+      "test": "test_canonical_publication.MutationTarget.test_10",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_10 (test_canonical_publication.MutationTarget.test_10)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmph36ljt0r/test_canonical_publication.py\", line 101, in test_10\n    def test_10(self):self.rejects('SALY_EVIDENCE_MISSING',s.evidence_gate,{'pr':1,'head':'a','checks':[{'head':'b','run_id':1,'conclusion':'SUCCESS'}],'merge_sha':'c','readback_verified':True})\n                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmph36ljt0r/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 11,
+      "function": "judge_gate",
+      "target": "separate native call not evidenced",
+      "test": "test_canonical_publication.MutationTarget.test_11",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_11 (test_canonical_publication.MutationTarget.test_11)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmpp5sasdyv/test_canonical_publication.py\", line 102, in test_11\n    def test_11(self):self.rejects('SALY_SELF_JUDGE',s.judge_gate,{'mode':'INDEPENDIENTE','reviewer_is_producer':True,'call_count':1,'producer_call_ref':'a','reviewer_call_ref':'b','package_hash':'c'*64,'phase3_certified':True},'c'*64)\n                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmpp5sasdyv/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 12,
+      "function": "skill_gate",
+      "target": "installation/load not demonstrated",
+      "test": "test_canonical_publication.MutationTarget.test_12",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_12 (test_canonical_publication.MutationTarget.test_12)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmpn01069vr/test_canonical_publication.py\", line 103, in test_12\n    def test_12(self):self.rejects('SALY_SKILL_NOT_LOADED',s.skill_gate,{'path':'x','version':'1','sha256':'a'*64,'loaded':False})\n                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmpn01069vr/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 13,
+      "function": "checkpoint",
+      "target": "same task, different input",
+      "test": "test_canonical_publication.MutationTarget.test_13",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_13 (test_canonical_publication.MutationTarget.test_13)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmp8hv533w6/test_canonical_publication.py\", line 106, in test_13\n    path=Path(d)/'state.json';s.checkpoint(path,'k','a','step',{'pr':1});self.rejects('SALY_DUPLICATE_BLOCKED',s.checkpoint,path,'k','b','step',{'pr':1})\n                                                                         ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmp8hv533w6/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.003s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "requirement": 14,
+      "function": "retry_gate",
+      "target": "retry budget exhausted",
+      "test": "test_canonical_publication.MutationTarget.test_14",
+      "killed_by_expected_assertion": true,
+      "returncode": 1,
+      "log": "F\n======================================================================\nFAIL: test_14 (test_canonical_publication.MutationTarget.test_14)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/tmpgqcel57q/test_canonical_publication.py\", line 107, in test_14\n    def test_14(self):self.rejects('SALY_RETRY_EXHAUSTED',s.retry_gate,'functional',2)\n                      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tmpgqcel57q/test_canonical_publication.py\", line 88, in rejects\n    with self.assertRaises(s.GateError) as e:fn(*args)\n         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^\nAssertionError: GateError not raised\n\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\n"
+    }
+  ]
+}
