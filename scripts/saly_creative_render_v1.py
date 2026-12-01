@@ -258,7 +258,7 @@ def render(spec_path: Path, out_png: Path, out_receipt: Path) -> dict:
             hidden = page.eval_on_selector_all("[data-literal]", """els=>els.filter(e=>{
               const r=e.getBoundingClientRect();
               if (r.width<1||r.height<1||r.top<0||r.left<0||r.bottom>innerHeight+0.5||r.right>innerWidth+0.5) return true;
-              const pts=[[.5,.5],[.1,.5],[.9,.5]].map(([a,b])=>document.elementFromPoint(r.left+r.width*a,r.top+r.height*b));
+              const pts=[[.5,.5],[.1,.5],[.9,.5],[.5,.15],[.5,.85]].map(([a,b])=>document.elementFromPoint(r.left+r.width*a,r.top+r.height*b));
               return pts.some(h=>!h||!e.contains(h));
             }).map(e=>e.dataset.literal)""")
             # Pantalla sin botón (el pedido no trae "CTA", p. ej. "Sin boton solido"): no hay #cta que medir.
