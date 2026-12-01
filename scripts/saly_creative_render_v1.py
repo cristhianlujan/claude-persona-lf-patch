@@ -195,8 +195,8 @@ def frame_iphone(screen, size, bg_hex, bezel_hex):
     rgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
     canvas = Image.new("RGB", (W * k, H * k), rgb(bg_hex))
     sw, sh = screen.size
-    margin_y, bez = 0.035 * H * k, 0.024 * W * k
-    scale = min((W * k * 0.84 - 2 * bez) / sw, (H * k - 2 * margin_y - 2 * bez) / sh)
+    margin_y, bez = 0.022 * H * k, 0.024 * W * k
+    scale = min((W * k * 0.92 - 2 * bez) / sw, (H * k - 2 * margin_y - 2 * bez) / sh)
     iw, ih = int(sw * scale), int(sh * scale)
     pw, ph = iw + 2 * int(bez), ih + 2 * int(bez)
     x0, y0 = (W * k - pw) // 2, (H * k - ph) // 2
