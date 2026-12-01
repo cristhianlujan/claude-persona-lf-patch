@@ -12,7 +12,7 @@ class Prevention(unittest.TestCase):
     def setUp(self):
         self.a=fixture()['packs'][0]['paquete'];self.rb={'regla':self.a['codigo'],'estado':'CANDIDATA','version':1,'hash_paquete':'a'*64,'hash_version':'b'*64,'conteo_pruebas':len(self.a['pruebas']),'ficha':{k:v for k,v in self.a.items() if k!='pruebas'},'pruebas':copy.deepcopy(self.a['pruebas'])}
         self.context={'source_refs':['fixture-authority'],'scope':self.a['alcance'],'comparison_rules':[],'rubric_ref':'fixture-rubric'}
-        self.f=j.freeze(self.a,self.rb,execution_id='run-1',producer_call_ref='producer-1',context=self.context)
+        self.f=j.freeze(self.a,self.rb,execution_id='run-1',producer_call_ref='producer-1',context=self.context,mode='INDEPENDIENTE')
         self.r={'execution_id':'run-1','producer_call_ref':'producer-1','reviewer_call_ref':'judge-2','transport_sha256':self.f['transport_sha256'],'context_sha256':self.f['body']['context_sha256'],'modo':'INDEPENDIENTE','revisor_es_productor':False,'llamadas_modelo':1,'independence_status':'PROVEN','regla':self.a['codigo'],'version':1,'hash_evaluado':'a'*64,'evaluation_valid':True,'promotion_authorized':False,'puntajes':{k:{'puntaje':1} for k in j.RUBRIC},'juez':'fixture-native','veredicto':'PASS','evidencia_ref':'fixture-receipt'}
     def registration(self):return j.registration_payload(self.f,self.r,lambda _:copy.deepcopy(self.r),lambda *_:copy.deepcopy(self.rb))
     def test_exact_candidate_content(self):
@@ -26,6 +26,18 @@ class Prevention(unittest.TestCase):
     def test_context_not_independent(self):self.r['independence_status']='NOT_PROVEN';self.rejects('SALY_SELF_JUDGE',self.registration)
     def test_positive_registry_shape_only(self):
         r=self.registration();self.assertEqual(r['modo'],'INDEPENDIENTE');self.assertNotIn('promotion_authorized',r);self.assertNotIn('execution_id',r)
+    def test_current_context_component(self):
+        self.f=j.freeze(self.a,self.rb,execution_id='run-1',producer_call_ref='producer-1',context=self.context)
+        self.r.update(modo='CONTEXTO_ACTUAL',revisor_es_productor=True,llamadas_modelo=0,independence_status='NOT_CLAIMED',evaluation_ref='fixture-component-evaluation',transport_sha256=self.f['transport_sha256'])
+        self.r.pop('reviewer_call_ref')
+        self.assertEqual(self.registration()['modo'],'CONTEXTO_ACTUAL')
+        self.r['llamadas_modelo']=1;self.rejects('SALY_SELF_JUDGE',self.registration)
+        self.r['llamadas_modelo']=0;self.r['evaluation_ref']='';self.rejects('SALY_SELF_JUDGE',self.registration)
+    def test_current_context_gate(self):
+        r={'mode':'CONTEXTO_ACTUAL','reviewer_is_producer':True,'call_count':0,'evaluation_ref':'fixture-component','evaluation_valid':True,'package_hash':'a'*64,'phase3_certified':True}
+        s.judge_gate(r,'a'*64)
+        r['evaluation_valid']=False;self.rejects('SALY_SELF_JUDGE',s.judge_gate,r,'a'*64)
+        r['evaluation_valid']=True;r['phase3_certified']=False;self.rejects('SALY_JUDGE_NOT_CERTIFIED',s.judge_gate,r,'a'*64)
     def test_missing_context(self):self.context.pop('comparison_rules');self.rejects('SALY_JUDGE_CONTEXT_INVALID',j.freeze,self.a,self.rb,execution_id='r',producer_call_ref='p',context=self.context)
     def test_eval_relative_shape(self):self.rejects('SALY_EVAL_INPUT_INVALID',s.eval_ast,{'hecho':'h'},{'h':{'param':'X','mas':0,'extra':True}},{'X':1})
     def test_eval_comparison_type(self):self.rejects('SALY_EVAL_INPUT_INVALID',s.eval_ast,{'op':'<','izq':{'lit':1},'der':{'lit':'2'}},{},{})

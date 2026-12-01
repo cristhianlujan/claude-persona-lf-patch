@@ -47,7 +47,9 @@ def evidence_gate(e):
     require(isinstance(e,dict) and e.get('pr') and e.get('head') and e.get('checks') and all(x.get('head')==e['head'] and x.get('run_id') and x.get('conclusion')=='SUCCESS' for x in e['checks']) and e.get('merge_sha') and e.get('readback_verified') is True,'SALY_EVIDENCE_MISSING','PR/exact-head checks/merge/readback required')
 
 def judge_gate(receipt,package_hash):
-    require(receipt.get('mode')=='INDEPENDIENTE' and receipt.get('reviewer_is_producer') is False and receipt.get('call_count',0)>0 and receipt.get('producer_call_ref') and receipt.get('reviewer_call_ref') and receipt['producer_call_ref']!=receipt['reviewer_call_ref'],'SALY_SELF_JUDGE','separate native call not evidenced')
+    independent=(receipt.get('mode')=='INDEPENDIENTE' and receipt.get('reviewer_is_producer') is False and type(receipt.get('call_count')) is int and receipt['call_count']>0 and receipt.get('producer_call_ref') and receipt.get('reviewer_call_ref') and receipt['producer_call_ref']!=receipt['reviewer_call_ref'])
+    component=(receipt.get('mode')=='CONTEXTO_ACTUAL' and receipt.get('reviewer_is_producer') is True and type(receipt.get('call_count')) is int and receipt['call_count']==0 and receipt.get('evaluation_ref') and receipt.get('evaluation_valid') is True)
+    require(independent or component,'SALY_SELF_JUDGE','separate native call not evidenced')
     require(receipt.get('package_hash')==package_hash and is_sha(package_hash),'SALY_HASH_MISMATCH','judged package changed')
     require(receipt.get('phase3_certified') is True,'SALY_JUDGE_NOT_CERTIFIED','no promotion before phase 3')
 
