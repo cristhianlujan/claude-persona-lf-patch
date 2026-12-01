@@ -41,7 +41,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_001_contexto": true,
             "mab_001_condicion": true
@@ -49,7 +49,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_001_contexto": true,
             "mab_001_condicion": false
@@ -84,7 +84,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_002_contexto": true,
             "mab_002_condicion": true
@@ -92,7 +92,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_002_contexto": true,
             "mab_002_condicion": false
@@ -127,7 +127,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_003_contexto": true,
             "mab_003_condicion": true
@@ -135,7 +135,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_003_contexto": true,
             "mab_003_condicion": false
@@ -170,7 +170,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_004_contexto": true,
             "mab_004_condicion": true
@@ -178,7 +178,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_004_contexto": true,
             "mab_004_condicion": false
@@ -213,7 +213,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_005_contexto": true,
             "mab_005_condicion": true
@@ -221,7 +221,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_005_contexto": true,
             "mab_005_condicion": false
@@ -256,7 +256,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_006_contexto": true,
             "mab_006_condicion": true
@@ -264,7 +264,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_006_contexto": true,
             "mab_006_condicion": false
@@ -299,7 +299,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_007_contexto": true,
             "mab_007_condicion": true
@@ -307,7 +307,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_007_contexto": true,
             "mab_007_condicion": false
@@ -385,7 +385,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_009_contexto": true,
             "mab_009_condicion": true
@@ -393,7 +393,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_009_contexto": true,
             "mab_009_condicion": false
@@ -428,7 +428,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_010_contexto": true,
             "mab_010_condicion": true
@@ -436,7 +436,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_010_contexto": true,
             "mab_010_condicion": false
@@ -471,7 +471,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_011_contexto": true,
             "mab_011_condicion": true
@@ -479,7 +479,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_011_contexto": true,
             "mab_011_condicion": false
@@ -557,7 +557,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_013_contexto": true,
             "mab_013_condicion": true
@@ -565,7 +565,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_013_contexto": true,
             "mab_013_condicion": false
@@ -600,7 +600,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_014_contexto": true,
             "mab_014_condicion": true
@@ -608,7 +608,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_014_contexto": true,
             "mab_014_condicion": false
@@ -686,7 +686,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_017_contexto": true,
             "mab_017_condicion": true
@@ -694,7 +694,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_017_contexto": true,
             "mab_017_condicion": false
@@ -729,7 +729,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_018_contexto": true,
             "mab_018_condicion": true
@@ -737,7 +737,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_018_contexto": true,
             "mab_018_condicion": false
@@ -772,7 +772,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_019_contexto": true,
             "mab_019_condicion": true
@@ -780,7 +780,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_019_contexto": true,
             "mab_019_condicion": false
@@ -815,7 +815,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_020_contexto": true,
             "mab_020_condicion": true
@@ -823,7 +823,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_020_contexto": true,
             "mab_020_condicion": false
@@ -858,7 +858,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_022_contexto": true,
             "mab_022_condicion": true
@@ -866,7 +866,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_022_contexto": true,
             "mab_022_condicion": false
@@ -944,7 +944,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_024_contexto": true,
             "mab_024_condicion": true
@@ -952,7 +952,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_024_contexto": true,
             "mab_024_condicion": false
@@ -1073,7 +1073,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_027_contexto": true,
             "mab_027_condicion": true
@@ -1081,7 +1081,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_027_contexto": true,
             "mab_027_condicion": false
@@ -1116,7 +1116,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_028_contexto": true,
             "mab_028_condicion": true
@@ -1124,7 +1124,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_028_contexto": true,
             "mab_028_condicion": false
@@ -1159,7 +1159,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_031_contexto": true,
             "mab_031_condicion": true
@@ -1167,7 +1167,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_031_contexto": true,
             "mab_031_condicion": false
@@ -1202,7 +1202,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_032_contexto": true,
             "mab_032_condicion": true
@@ -1210,7 +1210,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_032_contexto": true,
             "mab_032_condicion": false
@@ -1245,7 +1245,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_033_contexto": true,
             "mab_033_condicion": true
@@ -1253,7 +1253,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_033_contexto": true,
             "mab_033_condicion": false
@@ -1288,7 +1288,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_034_contexto": true,
             "mab_034_condicion": true
@@ -1296,7 +1296,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_034_contexto": true,
             "mab_034_condicion": false
@@ -1331,7 +1331,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_035_contexto": true,
             "mab_035_condicion": true
@@ -1339,7 +1339,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_035_contexto": true,
             "mab_035_condicion": false
@@ -1374,7 +1374,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_036_contexto": true,
             "mab_036_condicion": true
@@ -1382,7 +1382,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_036_contexto": true,
             "mab_036_condicion": false
@@ -1417,7 +1417,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_039_contexto": true,
             "mab_039_condicion": true
@@ -1425,7 +1425,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_039_contexto": true,
             "mab_039_condicion": false
@@ -1503,7 +1503,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_041_contexto": true,
             "mab_041_condicion": true
@@ -1511,7 +1511,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_041_contexto": true,
             "mab_041_condicion": false
@@ -1589,7 +1589,7 @@
       },
       "pruebas": [
         {
-          "casuistica": "SE_CUMPLE",
+          "casuistica": "VALOR_TIPICO",
           "entrada": {
             "mab_043_contexto": true,
             "mab_043_condicion": true
@@ -1597,7 +1597,7 @@
           "esperado": true
         },
         {
-          "casuistica": "NO_SE_CUMPLE",
+          "casuistica": "VALOR_BORDE",
           "entrada": {
             "mab_043_contexto": true,
             "mab_043_condicion": false
