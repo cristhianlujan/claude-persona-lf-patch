@@ -1,0 +1,8 @@
+{
+  "solution_ref": "creative-home-saly-v2-polish-20261201",
+  "paths": {
+    "scripts/creative_patterns_v1.py": "RUNTIME_TESTING",
+    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/changesets/creative-home-saly-v2-polish-20261201.json": "CHANGESET_MANIFEST"
+  }
+}

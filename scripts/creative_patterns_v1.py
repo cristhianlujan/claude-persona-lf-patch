@@ -126,6 +126,7 @@ ICONS = {
     "arrow_ne": '<path d="M7 17L17 7M9 7h8v8"/>',
     "close": '<path d="M6 6l12 12M18 6L6 18"/>',
     "sparkle": '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    "coins_stack": '<ellipse cx="12" cy="6.5" rx="6.5" ry="2.6"/><path d="M5.5 6.5v3.2c0 1.4 2.9 2.6 6.5 2.6s6.5-1.2 6.5-2.6V6.5"/><path d="M5.5 9.7v3.4c0 1.4 2.9 2.6 6.5 2.6s6.5-1.2 6.5-2.6V9.7"/><path d="M5.5 13.1v3.4c0 1.4 2.9 2.6 6.5 2.6s6.5-1.2 6.5-2.6v-3.4"/>',
     "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     "crown": '<path d="M4 8l4 4 4-6 4 6 4-4-1.5 10h-13z"/><path d="M5.5 20h13"/>',
     "clock_fast": '<circle cx="14" cy="12" r="7"/><path d="M14 8.5V12l2.5 1.5"/><path d="M2 9h3.5M1 12h4M2 15h3.5"/>',
@@ -1061,6 +1062,21 @@ def b_owner_notice(state, detail, action, t, bright_gold=None):
             + svg("chevron", t["accent"], 17, 2.8) + '</div></div></div>')
 
 
+def b_status_ios(ink):
+    """Barra de estado con señal, wifi y batería dibujados (marco del teléfono; no son textos del pedido)."""
+    sig = ('<svg width="19" height="12" viewBox="0 0 19 12" fill="' + ink + '"><rect x="0" y="8" width="3.2" height="4" rx="1"/>'
+           '<rect x="5" y="5.5" width="3.2" height="6.5" rx="1"/><rect x="10" y="3" width="3.2" height="9" rx="1"/>'
+           '<rect x="15" y="0" width="3.2" height="12" rx="1"/></svg>')
+    wifi = ('<svg width="17" height="12" viewBox="0 0 17 12" fill="none" stroke="' + ink + '" stroke-width="2" '
+            'stroke-linecap="round"><path d="M1.5 4.2a10 10 0 0 1 14 0"/><path d="M4.2 7a6 6 0 0 1 8.6 0"/>'
+            '<circle cx="8.5" cy="10" r="1.2" fill="' + ink + '" stroke="none"/></svg>')
+    bat = ('<svg width="27" height="13" viewBox="0 0 27 13"><rect x=".75" y=".75" width="22.5" height="11.5" rx="3.2" '
+           'fill="none" stroke="' + ink + '" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="17" height="7.8" '
+           'rx="1.8" fill="' + ink + '"/><path d="M24.8 4.6v3.8c.9-.3 1.4-1 1.4-1.9s-.5-1.6-1.4-1.9z" fill="' + ink + '" '
+           'fill-opacity=".45"/></svg>')
+    return f'<div class="status" style="color:{ink};gap:6px">{sig}{wifi}{bat}</div>'
+
+
 def _home_v2(spec, t, logo, variant):
     c, cta = spec["copy"], spec["cta_bg"]
     for k in ("Saludo", "Disponible", "Monto", "CTA", "Descuento"):
@@ -1084,8 +1100,8 @@ def _home_v2(spec, t, logo, variant):
     bright = tokens.get("color.brand.primary") or cta
     gold = tokens.get("color.accent.reward.yellow") or t["warn"]
     head = (f'<div style="display:flex;align-items:center;justify-content:space-between;min-height:44px">'
-            f'<img id="logo" src="data:image/png;base64,{logo}" alt="logo" style="height:38px">'
-            f'<span style="position:relative;display:inline-flex">{svg("bell", ink, 30, 2)}'
+            f'<img id="logo" src="data:image/png;base64,{logo}" alt="logo" style="height:44px">'
+            f'<span style="position:relative;display:inline-flex">{svg("bell", ink, 32, 2.1)}'
             f'<span style="position:absolute;top:0;right:1px;width:10px;height:10px;border-radius:50%;background:{bright};'
             f'border:2px solid {t["surface"]}"></span></span></div>')
     hello = lit(c["Saludo"], extra=f' style="font-size:30px;font-weight:800;color:{ink};letter-spacing:-.6px;line-height:1.1"')
@@ -1094,7 +1110,7 @@ def _home_v2(spec, t, logo, variant):
                 + lit(c["DescuentoFecha"], tag="span", extra=f' style="font-size:17px;font-weight:800;color:{ink}"'))
     else:
         disc = lit(c["Descuento"], tag="span", extra=f' style="flex:1;font-size:16px;color:{ink}"')
-    hero = (f'<div class="card" style="text-align:left;padding:16px 18px">'
+    hero = (f'<div class="card" data-nogrow="1" style="text-align:left;padding:16px 18px">'
             f'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div>'
             + lit(c["Disponible"], extra=f' style="font-size:16px;font-weight:500;color:{ink}"')
             + f'<div class="hero-a" style="color:{ink};font-size:46px;margin-top:6px;line-height:1.1;letter-spacing:-1.2px" '
@@ -1106,14 +1122,16 @@ def _home_v2(spec, t, logo, variant):
             f'<div style="display:flex;align-items:center;gap:12px">{gsvg("calendar", bright, cta, 26, 2.1, "gCal")}{disc}</div></div>')
     # Accesos (medidos en la referencia: ícono ~32 px, nombre ~15 px en negrita): íconos de línea gruesa con
     # degradado de la identidad; «Mi disponible» va en verde porque SALY no tiene azul.
-    icons = [("coins", bright, cta), ("wallet", bright, cta), ("crown", gold, t["warn"]),
-             ("star", t["benefits_icon"], t["benefits_icon"])]
+    icons = [("coins_stack", bright, cta, "none"), ("wallet", bright, cta, t["tint"]),
+             ("crown", gold, t["warn"], t["warn_bg"]), ("star", t["benefits_icon"], t["benefits_icon"], t["benefits_bg"])]
+    icon_html = lambda n, i, c1, c2, fill: gsvg(i, c1, c2, 46, 2.6, f"gAcc{n}").replace('fill="none"', f'fill="{fill}"', 1)
     acc = ('<div style="display:flex;justify-content:space-between;gap:4px;padding:0 2px">' + "".join(
         f'<span style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px">'
-        f'{gsvg(i, c1, c2, 42, 2.2, f"gAcc{n}")}' + lit(lab, tag="span", extra=f' style="font-size:14.5px;font-weight:800;'
-                                                                   f'color:{ink};text-align:center;line-height:1.15"') + '</span>'
-        for n, ((i, c1, c2), lab) in enumerate(zip(icons, labels))) + '</div>')
-    blocks = [b_status(ink), head, hello]
+        f'{icon_html(n, i, c1, c2, fill)}' + lit(lab, tag="span", extra=f' style="font-size:14.5px;font-weight:800;'
+                                                                  f'color:{ink};text-align:center;line-height:1.15;'
+                                                                  f'max-width:56px;min-height:2.3em"') + '</span>'
+        for n, ((i, c1, c2, fill), lab) in enumerate(zip(icons, labels))) + '</div>')
+    blocks = [b_status_ios(ink), head, hello]
     if all(has_notice):
         blocks.append(b_owner_notice(c["Aviso"], c["AvisoDetalle"], c["AvisoAccion"], t, gold))
     blocks += [hero, acc]
@@ -1128,9 +1146,11 @@ def _home_v2(spec, t, logo, variant):
         parts.append(f'<div style="position:relative;display:flex;flex-direction:column;align-items:center;gap:3px">{icon}'
                      + lit(c[k], tag="span", extra=f' style="font-size:14px;font-weight:{700 if n == 0 else 500};color:{col}"')
                      + mark + '</div>')
+    under = (f'<div style="position:absolute;inset:0;background:linear-gradient(180deg,{t["surface"]} 0%,{t["surface"]} 35%,'
+             f'{t["bg"]} 100%)"></div>')
     nav = (f'<div class="nav" style="height:84px;padding-bottom:14px;border-top:none;border-radius:22px 22px 0 0;'
            f'box-shadow:0 -6px 18px rgba(8,22,49,.06)">' + "".join(parts) + '</div>')
-    return blocks, [nav], ""
+    return blocks, [nav], under
 
 
 COMPONENTS = {
@@ -1772,7 +1792,7 @@ FIT_JS = """
     return {gap, left};
   }
   const hero = content.querySelector('.hero-card') || content.querySelector('.card');
-  if (hero && left > 8) {
+  if (hero && left > 8 && !hero.dataset.nogrow) {
     const cs = getComputedStyle(hero);
     const add = Math.min(left, 36) / 2;
     hero.style.paddingTop = (parseFloat(cs.paddingTop) + add) + 'px';
