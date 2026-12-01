@@ -1048,18 +1048,28 @@ def gsvg(name, c1, c2, size, sw, gid):
     return svg(name, f"url(#{gid})", size, sw).replace(">", ">" + grad, 1)
 
 
-def b_owner_notice(state, detail, action, t, bright_gold=None):
-    """Aviso de adelanto en proceso según la referencia del dueño. Medidas tomadas de su imagen (base 390 px):
-    alto ~84, ícono ~50, título ~18, detalle ~14, enlace ~16. Ícono con degradado dorado de la identidad."""
-    icon = (gsvg("clock_fast", bright_gold, f"color-mix(in srgb,{bright_gold} 70%,{t['warn']})", 46, 1.9, "gNotice") if bright_gold
-            else svg("clock_fast", t["warn"], 46, 2.1))
-    return (f'<div class="notice" style="background:{t["warn_bg"]};border-radius:20px;padding:14px 14px;display:flex;'
-            f'align-items:center;gap:12px">{icon}<div style="flex:1;min-width:0">'
-            + lit(state, extra=f' style="font-size:18px;font-weight:800;color:{t["ink"]};line-height:1.2;letter-spacing:-.2px"')
-            + lit(detail, extra=f' style="font-size:12.5px;color:{t["ink"]};margin-top:3px;line-height:1.3;letter-spacing:-.2px"')
-            + f'<div style="display:flex;align-items:center;gap:4px;margin-top:6px">'
-            + lit(action, tag="span", extra=f' style="font-size:16px;font-weight:800;color:{t["accent"]}"')
-            + svg("chevron", t["accent"], 17, 2.8) + '</div></div></div>')
+# Especificación visual del Home SALY (GPT, 01/12/2026, «Esto uso» del dueño 10:39 Lima). Valores medidos en la
+# imagen de referencia y normalizados por GPT; los que no son tokens oficiales quedan aquí como valores del
+# componente aprobados por el dueño, PENDIENTES de homologación en la identidad (saly.v_identity_current).
+HOME_V2_SPEC = {
+    "bg_top": "#FFFFFF", "bg_bottom": "#F5FAFA", "text_secondary": "#475569", "separator": "#E2E8F0",
+    "notice_bg": "#FEF7E1", "notice_border": "#F2E6BF", "notice_icon": "#D8A00A",
+    "icon_disponible": "#0B99E3", "icon_adelantos": "#008200", "icon_plus": "#D69F0A", "icon_rewards": "#9C23FB",
+    "card_shadow": "0 4px 16px rgba(8,22,49,.06)",
+}
+
+
+def b_owner_notice(state, detail, action, t, spec=HOME_V2_SPEC):
+    """OperationalStatusBanner: fondo #FEF7E1, borde 1 px #F2E6BF, ícono 32 pt trazo 2 #D8A00A, radio 16, padding 16,
+    separación 12, sin degradado ni sombra. Título 16/600, descripción 14/400, acción 14/600."""
+    return (f'<div class="notice" style="background:{spec["notice_bg"]};border:1px solid {spec["notice_border"]};'
+            f'border-radius:20px;padding:14px 14px;display:flex;align-items:center;gap:12px">'
+            f'{svg("clock_fast", spec["notice_icon"], 40, 2.2)}<div style="flex:1;min-width:0">'
+            + lit(state, extra=f' style="font-size:18px;font-weight:700;color:{t["ink"]};line-height:23px"')
+            + lit(detail, extra=f' style="font-size:12.5px;font-weight:400;color:{t["ink"]};line-height:18px;margin-top:2px;letter-spacing:-.2px;white-space:nowrap"')
+            + f'<div style="display:flex;align-items:center;gap:2px;margin-top:6px">'
+            + lit(action, tag="span", extra=f' style="font-size:16px;font-weight:700;color:{t["accent"]};line-height:22px"')
+            + svg("chevron", t["accent"], 17, 2.4) + '</div></div></div>')
 
 
 def b_status_ios(ink):
@@ -1092,63 +1102,57 @@ def _home_v2(spec, t, logo, variant):
     nav_keys = [f"Nav{i}" for i in range(1, 5)]
     if not all(k in c for k in nav_keys):
         raise SystemExit("RENDER_COPY_MISSING:" + ",".join(k for k in nav_keys if k not in c))
-    ink, muted, line = t["ink"], t["muted"], t["line"]
-    tokens = spec.get("tokens") or {}
-    # Colores vivos de la propia identidad SALY (sin inventar): verde de marca y amarillo de recompensas, usados
-    # como inicio de degradados que terminan en el color oficial. Medido en la referencia del dueño: verde ~#029901,
-    # dorado ~#CD9300, morado ~#8B0CF6; el degradado oficial cae en esos tonos.
-    bright = tokens.get("color.brand.primary") or cta
-    gold = tokens.get("color.accent.reward.yellow") or t["warn"]
+    S = HOME_V2_SPEC
+    ink, sec, sep = t["ink"], S["text_secondary"], S["separator"]
     head = (f'<div style="display:flex;align-items:center;justify-content:space-between;min-height:44px">'
             f'<img id="logo" src="data:image/png;base64,{logo}" alt="logo" style="height:44px">'
-            f'<span style="position:relative;display:inline-flex">{svg("bell", ink, 32, 2.1)}'
-            f'<span style="position:absolute;top:0;right:1px;width:10px;height:10px;border-radius:50%;background:{bright};'
+            f'<span style="position:relative;display:inline-flex">{svg("bell", ink, 32, 2)}'
+            f'<span style="position:absolute;top:0;right:1px;width:9px;height:9px;border-radius:50%;background:{t["accent"]};'
             f'border:2px solid {t["surface"]}"></span></span></div>')
-    hello = lit(c["Saludo"], extra=f' style="font-size:30px;font-weight:700;color:{ink};letter-spacing:-.4px;line-height:1.1"')
-    if "DescuentoFecha" in c:
-        disc = (lit(c["Descuento"], tag="span", extra=f' style="flex:1;font-size:16px;color:{ink}"')
-                + lit(c["DescuentoFecha"], tag="span", extra=f' style="font-size:17px;font-weight:800;color:{ink}"'))
-    else:
-        disc = lit(c["Descuento"], tag="span", extra=f' style="flex:1;font-size:16px;color:{ink}"')
-    hero = (f'<div class="card" data-nogrow="1" style="text-align:left;padding:16px 18px">'
+    hello = lit(c["Saludo"], extra=f' style="font-size:30px;font-weight:700;color:{ink};line-height:36px;letter-spacing:-.4px"')
+    date = (lit(c["DescuentoFecha"], tag="span", extra=f' style="font-size:17px;font-weight:700;color:{ink};line-height:22px"')
+            if "DescuentoFecha" in c else "")
+    disc = lit(c["Descuento"], tag="span", extra=f' style="flex:1;font-size:16px;font-weight:400;color:{ink};line-height:22px"') + date
+    # AvailableBalanceCard: blanco, radio 20, padding 16, sin borde, sombra 0 4 16 #081631 6 %, separador 1 px #E2E8F0.
+    hero = (f'<div class="card" data-nogrow="1" style="text-align:left;padding:16px;border:none;border-radius:20px;'
+            f'box-shadow:{S["card_shadow"]}">'
             f'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div>'
-            + lit(c["Disponible"], extra=f' style="font-size:16px;font-weight:500;color:{ink}"')
-            + f'<div class="hero-a" style="color:{ink};font-size:46px;margin-top:6px;line-height:1.1;letter-spacing:-1.2px" '
-            f'data-literal="{esc(c["Monto"])}">{esc(c["Monto"])}</div></div>{svg("chevron", ink, 24, 2.4)}</div>'
-            + lit(c["CTA"], cls="cta inl", extra=(f' id=cta style="height:48px;font-size:19px;font-weight:800;margin-top:14px;'
-                                                  f'background-image:linear-gradient(180deg,color-mix(in srgb,{bright} 30%,{cta}) 0%,{cta} 45%,{cta} 100%)"'))
-            + f'<div style="height:1px;background:{line};margin:14px 0 10px"></div>'
-            f'<div style="display:flex;align-items:center;gap:12px">{gsvg("calendar", bright, cta, 26, 2.1, "gCal")}{disc}</div></div>')
-    # Accesos (medidos en la referencia: ícono ~32 px, nombre ~15 px en negrita): íconos de línea gruesa con
-    # degradado de la identidad; «Mi disponible» va en verde porque SALY no tiene azul.
-    icons = [("coins_stack", bright, cta, "none"), ("wallet", bright, cta, t["tint"]),
-             ("crown", gold, f"color-mix(in srgb,{gold} 70%,{t['warn']})", t["warn_bg"]), ("star", t["benefits_icon"], t["benefits_icon"], t["benefits_bg"])]
-    icon_html = lambda n, i, c1, c2, fill: gsvg(i, c1, c2, 44, 1.9, f"gAcc{n}")  # solo trazo, como la referencia
-    acc = ('<div style="display:flex;justify-content:space-between;gap:4px;padding:0 2px">' + "".join(
-        f'<span style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px">'
-        f'{icon_html(n, i, c1, c2, fill)}' + lit(lab, tag="span", extra=f' style="font-size:14.5px;font-weight:800;'
-                                                                  f'color:{ink};text-align:center;line-height:1.15;'
-                                                                  f'max-width:56px;min-height:2.3em"') + '</span>'
-        for n, ((i, c1, c2, fill), lab) in enumerate(zip(icons, labels))) + '</div>')
+            + lit(c["Disponible"], extra=f' style="font-size:16.5px;font-weight:500;color:{ink};line-height:22px"')
+            + f'<div class="hero-a" style="color:{ink};font-size:46px;font-weight:700;line-height:54px;margin-top:4px;'
+            f'letter-spacing:-.8px" data-literal="{esc(c["Monto"])}">{esc(c["Monto"])}</div></div>{svg("chevron", ink, 22, 2)}</div>'
+            # Button.Primary: sólido #008200, alto 48, radio 24, texto 16/600, sin degradado ni sombra.
+            + lit(c["CTA"], cls="cta inl", extra=(' id=cta style="height:50px;border-radius:25px;font-size:19px;font-weight:700;'
+                                                  'margin-top:14px;background-image:none;box-shadow:none"'))
+            + f'<div style="height:1px;background:{sep};margin:16px 0 12px"></div>'
+            f'<div style="display:flex;align-items:center;gap:10px">{svg("calendar", t["accent"], 26, 2)}{disc}</div></div>')
+    # Accesos: ícono lineal 28 pt, trazo 2, sin relleno, degradado ni fondo; texto 12/500; separación ícono-texto 6.
+    icons = [("coins_stack", S["icon_disponible"]), ("wallet", S["icon_adelantos"]), ("crown", S["icon_plus"]),
+             ("star", S["icon_rewards"])]
+    acc = ('<div style="display:flex;justify-content:space-between;gap:8px">' + "".join(
+        f'<span style="flex:1;min-width:48px;display:flex;flex-direction:column;align-items:center;gap:6px">'
+        f'{svg(i, col, 38, 2.1)}' + lit(lab, tag="span", extra=f' style="font-size:15px;font-weight:700;color:{ink};'
+                                                         f'text-align:center;line-height:18px;max-width:84px"') + '</span>'
+        for (i, col), lab in zip(icons, labels)) + '</div>')
     blocks = [b_status_ios(ink), head, hello]
     if all(has_notice):
-        blocks.append(b_owner_notice(c["Aviso"], c["AvisoDetalle"], c["AvisoAccion"], t, gold))
+        blocks.append(b_owner_notice(c["Aviso"], c["AvisoDetalle"], c["AvisoAccion"], t))
     blocks += [hero, acc]
     if "Ayuda" in c:
         blocks.append(b_iconrow("chat", ink, c["Ayuda"]))
+    # BottomNavigation: blanco, radio superior 24, 64 + área segura, íconos 24 trazo 2, activo #008200, inactivo
+    # navy, indicador 28 × 3, cuatro columnas iguales; etiquetas 11/500.
     parts = []
     for n, (ic, k) in enumerate(zip(("home", "clock", "grid", "user"), nav_keys)):
-        col = cta if n == 0 else ink
-        icon = (svg(ic, col, 28, 2.2).replace('fill="none"', f'fill="{col}"', 1) if n == 0 else svg(ic, col, 28, 1.9))
-        mark = (f'<span style="position:absolute;bottom:-10px;width:52px;height:4px;border-radius:2px;background:{cta}"></span>'
+        col = t["accent"] if n == 0 else ink
+        mark = (f'<span style="position:absolute;bottom:-8px;width:48px;height:4px;border-radius:2px;background:{col}"></span>'
                 if n == 0 else "")
-        parts.append(f'<div style="position:relative;display:flex;flex-direction:column;align-items:center;gap:3px">{icon}'
-                     + lit(c[k], tag="span", extra=f' style="font-size:14px;font-weight:{700 if n == 0 else 500};color:{col}"')
-                     + mark + '</div>')
-    under = (f'<div style="position:absolute;inset:0;background:linear-gradient(180deg,{t["surface"]} 0%,{t["surface"]} 35%,'
-             f'{t["bg"]} 100%)"></div>')
-    nav = (f'<div class="nav" style="height:84px;padding-bottom:14px;border-top:none;border-radius:22px 22px 0 0;'
-           f'box-shadow:0 -6px 18px rgba(8,22,49,.06)">' + "".join(parts) + '</div>')
+        parts.append(f'<div style="position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px">'
+                     f'{svg(ic, col, 28, 2)}' + lit(c[k], tag="span", extra=f' style="font-size:14px;font-weight:{600 if n == 0 else 500};color:{col};'
+                                                                         f'line-height:14px"') + mark + '</div>')
+    nav = (f'<div class="nav" style="height:84px;padding-bottom:20px;border-top:none;border-radius:24px 24px 0 0;'
+           f'box-shadow:0 -4px 16px rgba(8,22,49,.05);background:{t["surface"]}">' + "".join(parts) + '</div>')
+    # Único degradado del diseño: fondo vertical #FFFFFF → #F5FAFA; sin ondas decorativas.
+    under = f'<div style="position:absolute;inset:0;background:linear-gradient(180deg,{S["bg_top"]} 0%,{S["bg_bottom"]} 100%)"></div>'
     return blocks, [nav], under
 
 
@@ -1692,8 +1696,8 @@ html,body{{background:{t['surface']}}}
  background:{t['tint']};border-radius:11px;flex:none}}
 .skin .note{{background:{t['surface']};border:1px solid {t['line']}}}
 .skin .row.hl>svg{{background:{t['surface']}}}
-.skin .cta.anch{{box-shadow:0 10px 22px {cta}55}}
-.skin .cta{{background-image:linear-gradient(180deg,color-mix(in srgb,{bright} 30%,{cta}) 0%,{cta} 45%,{cta} 100%);font-weight:800}}
+.skin .cta.anch{{box-shadow:none}}
+.skin .cta{{font-weight:600}}
 .skin .opt{{box-shadow:0 4px 12px rgba(8,22,49,.05)}}
 """
 
@@ -1738,6 +1742,8 @@ def apply_skin(layout: str, spec: dict, blocks: list[str]) -> tuple[list[str], s
     # Barra de estado con señal, wifi y batería dibujados (inicio v2, dueño 01/12/2026), en todas las pantallas SALY.
     blocks = [re.sub(r'<div class="status" style="color:([^"]+)"><i></i><b></b></div>',
                      lambda m: b_status_ios(m.group(1)), b) for b in blocks]
+    if layout == "HOME_SALY_V2":  # la especificación del Home elimina las ondas decorativas
+        return blocks, ""
     return blocks, '<div class="sk-blob"></div><div class="sk-wave"></div>'
 
 
@@ -1749,7 +1755,7 @@ RECIPES = {
                               "type": "Formulario / selección de monto"},
     "HOME_COMPACTO_V1": {"fn": _home, "variants": ["A", "B", "C"], "type": "Home (uso habitual)"},
     "HOME_SALY_V2": {"fn": _home_v2, "variants": ["A"], "type": "Home SALY v2 (referencia del dueño, aviso opcional)",
-                     "max_gap": 26},
+                     "max_gap": 22, "max_accents": 4},
     "LF_TU_OFERTA_V1": {"fn": _lf_oferta, "variants": ["A", "B", "C"], "type": "Oferta (LF)"},
     "FLOW_VERIFY_OTP_V1": {"fn": _otp, "variants": ["A", "B", "C"],
                            "type": "Verificación con código (confirmación, código incorrecto)"},

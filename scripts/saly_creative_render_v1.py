@@ -153,6 +153,11 @@ def evaluate_design(probe: dict, spec: dict) -> dict:
             gap = max(gap, t0 - cur)
         cur = max(cur, t1)
     gap = max(gap, limit - cur)
+    # Límite de familias de tono: 3 por defecto; una receta puede declarar otro por decisión del dueño
+    # (HOME_SALY_V2: 4, los cuatro colores de acceso de la especificación aprobada el 01/12/2026).
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import creative_patterns_v1 as _patterns
+    max_acc = _patterns.RECIPES.get(spec.get("layout"), {}).get("max_accents", 3)
     keys = {
         "visual_anchor": (top >= 1.6 * median, f"héroe {top:.0f}px vs mediana {median:.0f}px (>=1.6x)"),
         "single_hero": (len(heroes) == 1, f"{len(heroes)} texto(s) >=80% del tamaño héroe"),
@@ -161,7 +166,7 @@ def evaluate_design(probe: dict, spec: dict) -> dict:
         "cta_anchored_or_not_applicable": (cta is None or probe.get("hasBottomNav") or H - cta["bottom"] <= 60,
                                            "sin CTA" if cta is None else ("no aplica: pantalla con barra inferior, CTA en la tarjeta héroe"
                                            if probe.get("hasBottomNav") else f"CTA a {H - cta['bottom']:.0f}px del borde (<=60)")),
-        "max_3_accents": (len(chroma) <= 3, f"{len(chroma)} familias de tono (<=3)"),
+        "max_3_accents": (len(chroma) <= max_acc, f"{len(chroma)} familias de tono (<={max_acc})"),
     }
     return {
         "schema_version": "DESIGN_QA_V1_MEASURED",
