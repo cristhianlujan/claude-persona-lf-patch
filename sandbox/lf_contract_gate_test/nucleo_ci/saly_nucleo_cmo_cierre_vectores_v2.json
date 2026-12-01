@@ -202,7 +202,7 @@
       "codigo": "cmo_cierre_46_incumplimiento",
       "tipo_dato": "boolean",
       "unidad": "ninguna",
-      "descripcion": "Existe incumplimiento de: Clasificar alta, actualización autorizada, sin cambios, observada y caso derivado a reactivación para baja previa. Vínculo con otra empresa no bloquea automáticamente; verificar relación laboral independiente. No reactivar ni dar de baja vía carga masiva. Hecho lógico; binding runtime pendiente.",
+      "descripcion": "Existe incumplimiento de: Clasificar alta, actualización autorizada, sin cambios, observada y derivación a reactivación para baja previa. Si existe vínculo laboral activo en otra empresa, observar/rechazar la fila por CMO-058 y continuar las demás. Una baja previa no impide por sí sola un nuevo vínculo, sujeto a validaciones; en reactivación consumir ONB-013/014/015/016/031. Nunca dar de baja ni reactivar directamente por la mera carga; preservar historial. Hecho lógico; binding runtime pendiente.",
       "familia": "CARGA_MASIVA"
     },
     {
@@ -281,6 +281,20 @@
       "unidad": "ninguna",
       "descripcion": "Existe incumplimiento de: Permitir descargar archivo original y reporte de errores de cargas propias según permisos y retención; no exponer archivos de otra empresa. Hecho lógico; binding runtime pendiente.",
       "familia": "CARGA_MASIVA"
+    },
+    {
+      "codigo": "cmo_058_intenta_alta_o_activacion",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "La operación intenta incorporar o activar a una persona en una empresa SALY; incluye alta masiva, individual y reactivación. Binding runtime pendiente.",
+      "familia": "VINCULO_LABORAL"
+    },
+    {
+      "codigo": "cmo_058_otro_vinculo_activo",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "La identidad de la persona, resuelta por tipo y número de documento normalizados y correspondencias acreditadas, mantiene vínculo laboral ACTIVO con otra empresa SALY; independiente de habilitación transaccional. Binding runtime pendiente.",
+      "familia": "VINCULO_LABORAL"
     }
   ],
   "parametros_iniciales": [
@@ -1902,7 +1916,7 @@
         "modo": "SOLO_AQUI",
         "dueno": "PRODUCTO",
         "titulo": "Clasificación de registros",
-        "descripcion": "Clasificar alta, actualización autorizada, sin cambios, observada y caso derivado a reactivación para baja previa. Vínculo con otra empresa no bloquea automáticamente; verificar relación laboral independiente. No reactivar ni dar de baja vía carga masiva. Binding runtime pendiente.",
+        "descripcion": "Clasificar alta, actualización autorizada, sin cambios, observada y derivación a reactivación para baja previa. Si existe vínculo laboral activo en otra empresa, observar/rechazar la fila por CMO-058 y continuar las demás. Una baja previa no impide por sí sola un nuevo vínculo, sujeto a validaciones; en reactivación consumir ONB-013/014/015/016/031. Nunca dar de baja ni reactivar directamente por la mera carga; preservar historial. Binding runtime pendiente.",
         "efecto": "BLOQUEAR",
         "autoridad": "CMO-DEC-20261201",
         "impacto": "REVISAR",
@@ -1937,8 +1951,8 @@
           }
         ]
       },
-      "fuente": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
-      "dependencia": "Clasificar alta, actualización autorizada, sin cambios, observada y caso derivado a reactivación para baja previa. Vínculo con otra empresa no bloquea automáticamente; verificar relación laboral independiente. No reactivar ni dar de baja vía carga masiva.",
+      "fuente": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial; conformidad posterior de exclusividad laboral",
+      "dependencia": "Clasificar alta, actualización autorizada, sin cambios, observada y derivación a reactivación para baja previa. Si existe vínculo laboral activo en otra empresa, observar/rechazar la fila por CMO-058 y continuar las demás. Una baja previa no impide por sí sola un nuevo vínculo, sujeto a validaciones; en reactivación consumir ONB-013/014/015/016/031. Nunca dar de baja ni reactivar directamente por la mera carga; preservar historial.",
       "casos_documentales": "Vectores lógicos; prueba funcional runtime pendiente."
     },
     {
@@ -2545,10 +2559,80 @@
       "fuente": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
       "dependencia": "Permitir descargar archivo original y reporte de errores de cargas propias según permisos y retención; no exponer archivos de otra empresa.",
       "casos_documentales": "Vectores lógicos; prueba funcional runtime pendiente."
+    },
+    {
+      "codigo": "SALY-CMO-058",
+      "hechos": [
+        "cmo_058_intenta_alta_o_activacion",
+        "cmo_058_otro_vinculo_activo"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-CMO-058",
+        "clave": "saly_vinculo_laboral_activo_unico",
+        "familia": "VINCULO_LABORAL",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "EMPRESAS",
+        "modo": "HEREDA",
+        "dueno": "PRODUCTO",
+        "titulo": "Exclusividad de vínculo laboral activo",
+        "descripcion": "Una persona solo puede mantener un vínculo laboral ACTIVO en SALY a la vez, aunque tenga varios empleos. Bloquear alta o activación si tiene vínculo ACTIVO en otra empresa, independientemente de habilitación transaccional; misma empresa permite actualización autorizada; baja anterior permite nuevo vínculo sujeto a controles aplicables. Validar en revisión inicial y nuevamente antes de impacto; garantizar exclusividad atómica en BD frente a concurrencia, sin presumir implementación. En carga masiva observar únicamente fila afectada. Mensaje: El empleado ya se encuentra activo en otra empresa afiliada a SALY. No mostrar nombre de otra empresa. Conservar historial laboral y financiero. Aplica a alta masiva, individual y reactivación; login consume resolución de vínculo único; ONB-001/010/013/014/015/016/031. Estado de bajas temporales sujeto a homologación específica, no inferir liberación del vínculo. Binding runtime pendiente.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "CMO-DEC-20261201",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "Proyecto SALY Carga masiva, 01/12/2026 Lima: decisión explícita del dueño, una empresa activa por persona, y conformidad de controles de exclusividad",
+          "solicitante": "DUENO"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_058_intenta_alta_o_activacion"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_058_otro_vinculo_activo"
+            },
+            "der": {
+              "lit": true
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "cmo_058_intenta_alta_o_activacion": true,
+              "cmo_058_otro_vinculo_activo": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "cmo_058_intenta_alta_o_activacion": true,
+              "cmo_058_otro_vinculo_activo": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Proyecto SALY Carga masiva, 01/12/2026 Lima: decisión explícita del dueño, una empresa activa por persona, y conformidad de controles de exclusividad",
+      "dependencia": "ONB-001/010/013/014/015/016/031; CMO-046; login, alta individual y reactivación; verificar bajas temporales. Sin modificar módulos externos.",
+      "casos_documentales": "Alta/activación en otra empresa activa: bloquear; nuevo vínculo sin otro activo: no bloquear por esta regla. Prueba concurrencia y restricciones de BD pendientes."
     }
   ],
   "pruebas_runtime": "PENDIENTE_PG17_Y_IMPORTADOR",
-  "nota": "Propuesta consolidada, no publicación. Vectores lógicos, no certifican runtime. CMO-010 retiro gobernado; CMO-030 no creada.",
+  "nota": "Propuesta consolidada, no publicación. Vectores lógicos, no certifican runtime. CMO-010 retiro gobernado; CMO-030 no creada. CMO-058 propuesta transversal EMPRESAS; CMO-046 consume su bloqueo por fila.",
   "retiros": [
     {
       "codigo": "SALY-CMO-010",
@@ -2567,6 +2651,7 @@
     "Formatos documentales no DNI y formatos/umbrales por campo",
     "Homologación ONB de extracción nombres, fecha nacimiento y género; CMO-011 no retirar hasta verificar",
     "CMO-001 conserva alcance histórico sin añadir validación nueva; depuración definitiva pendiente",
-    "Juicio independiente y binding runtime"
+    "Juicio independiente y binding runtime",
+    "CMO-058: binding de identidad canónica, garantía atómica de unicidad, prueba de altas simultáneas y homologación de bajas temporales/login."
   ]
 }
