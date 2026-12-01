@@ -91,36 +91,16 @@ def replay_paths(relevant):
             if not path.is_file():
                 raise RuntimeError(f"NUCLEO_CI_REMOVED_MIGRATION {name}")
             paths[path.name] = path
-    # SALY onboarding v2/config bindings require the real, already merged v1.
-    # Its historical filename is outside CORE_NAME. Include it only for these
-    # exact dependent migrations; do not seed or bypass production preconditions.
-    saly_onb_dependents = {
-        "lf_saly_nucleo_onboarding_v2.sql",
-        "lf_saly_onboarding_config_inicial_v1.sql",
-        "lf_saly_nucleo_onboarding_lote1_v1.sql",
-        "lf_saly_nucleo_onboarding_lote2_v1.sql",
-        "lf_saly_nucleo_onboarding_lote3_v1.sql",
-    }
-    if any(re.fullmatch(r"\d{14}_.+", name) and name[15:] in saly_onb_dependents for name in paths):
-        predecessor = "20261126070000_lf_saly_nucleo_onboarding_v1.sql"
-        source = MIG / predecessor
-        if not source.is_file():
-            raise RuntimeError("SALY_ONB_PG17_PREDECESSOR_MISSING " + predecessor)
-        paths[predecessor] = source
-    # Lotes 1/2/3 consume real configuration, including vocabulary from #4834.
-    if any(re.fullmatch(r"\d{14}_.+", name) and name[15:] in {"lf_saly_nucleo_onboarding_lote1_v1.sql", "lf_saly_nucleo_onboarding_lote2_v1.sql", "lf_saly_nucleo_onboarding_lote3_v1.sql"} for name in paths):
-        for suffix in ("lf_saly_onboarding_config_inicial_v1.sql", "lf_saly_onboarding_config_delta27_v1.sql"):
-            matches = [p for p in MIG.glob("*.sql") if re.fullmatch(r"\d{14}_.+", p.name) and p.name[15:] == suffix]
-            if len(matches) != 1:
-                raise RuntimeError("SALY_ONB_PG17_CONFIG_PREDECESSOR_NOT_UNIQUE " + suffix)
-            paths[matches[0].name] = matches[0]
-    # SALY Tesoreria revisions require the real merged v1, regardless of version.
-    if any(re.fullmatch(r"\d{14}_.+", name) and name[15:] == "lf_saly_nucleo_tesoreria_revision_v1.sql" for name in paths):
-        predecessors = [p for p in MIG.glob("*.sql") if re.fullmatch(r"\d{14}_.+", p.name) and p.name[15:] == "lf_saly_nucleo_tesoreria_v1.sql"]
-        if len(predecessors) != 1:
-            raise RuntimeError("SALY_TES_PG17_PREDECESSOR_NOT_UNIQUE " + str(len(predecessors)))
-        source = predecessors[0]
-        paths[source.name] = source
+    # Replay actual SALY nucleus history and configuration seed/delta sources
+    # in migration order. No module allowlists or timestamp-specific dependencies.
+    saly_nucleus = re.compile(r"^\d{14}_lf_saly_nucleo_.+\.sql$")
+    saly_config = re.compile(r"^\d{14}_lf_saly_.+_config_(?:inicial|delta\d+)_v\d+\.sql$")
+    if any(saly_nucleus.fullmatch(name) or saly_config.fullmatch(name) for name in paths):
+        sources = [p for p in MIG.glob("*.sql") if saly_nucleus.fullmatch(p.name) or saly_config.fullmatch(p.name)]
+        suffixes = [p.name[15:] for p in sources]
+        if len(suffixes) != len(set(suffixes)):
+            raise RuntimeError("SALY_NUCLEO_PG17_DUPLICATE_SOURCE_SUFFIX")
+        paths.update({p.name: p for p in sources})
     return [paths[name] for name in sorted(paths)]
 
 def main():
