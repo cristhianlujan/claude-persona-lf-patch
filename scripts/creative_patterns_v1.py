@@ -362,10 +362,21 @@ def b_iconrow(icon: str, color: str, literal: str) -> str:
     return f'<div class="iconrow">{svg(icon, color, 22)}{lit(literal, tag="span")}</div>'
 
 
-def b_slot(items: list[tuple[str, str, str]]) -> str:
-    """Accesos del slot variable: solo iconos; cada uno con el color de módulo de su token."""
-    return '<div class="slot">' + "".join(
-        f'<div style="background:{bg}">{svg(i, fg)}</div>' for i, fg, bg in items) + "</div>"
+def b_slot(items: list[tuple[str, str, str]], labels: list[str] | None = None) -> str:
+    """Accesos del slot variable con el color de módulo de su token. Con `labels` (textos literales del
+    pedido, uno por acceso) cada ícono lleva su nombre debajo; regla del dueño 01/12/2026."""
+    if labels is None:
+        return '<div class="slot">' + "".join(
+            f'<div style="background:{bg}">{svg(i, fg)}</div>' for i, fg, bg in items) + "</div>"
+    if len(labels) != len(items):
+        raise ValueError("RENDER_SLOT_LABELS_COUNT")
+    sl = "flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px"
+    ic = "width:56px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center"
+    sn = "font-size:12px;line-height:1.15;font-weight:600;text-align:center"
+    return '<div class="slot lbl" style="gap:8px">' + "".join(
+        f'<span style="{sl}"><span style="{ic};background:{bg}">{svg(i, fg)}</span>'
+        f'{lit(lab, tag="span", extra=f' style="{sn}"')}</span>'
+        for (i, fg, bg), lab in zip(items, labels)) + "</div>"
 
 
 def b_route(literal: str, origin: str, dest: str, *, literal_nodes=False) -> str:
@@ -982,6 +993,43 @@ def b_status_card(title, text, t, *, kind="EST-02", state="processing", amount=N
             f'align-items:center">{art}<div style="margin-top:12px">{head(21)}</div>{sub(14)}{amt}</div>{act}</div>')
 
 
+# ------------------------------------------------ aviso del sistema (system_notice)
+# Ficha de GPT (01/12/2026) a pedido del dueño: con un adelanto en proceso, el inicio lo avisa con un MENSAJE del
+# sistema y no con una tarjeta de producto. Sin borde, sin sombra, sin flecha, sin ilustración; monto pequeño y
+# neutro dentro del texto (nunca en accent). AV-01 franja sobre la tarjeta principal (recomendada por GPT), AV-02
+# línea dentro de la tarjeta principal (después del botón), AV-03 barra a todo el ancho bajo el encabezado.
+# AV-04 (flotante) quedó fuera: en la prueba tapaba la ayuda. Tonos: normal = accent sobre tint; demora =
+# warn sobre warn_bg; error confirmado = danger sobre surface. El tiempo estimado lo da el sistema, no se inventa.
+NOTICE_STYLES = ("AV-01", "AV-02", "AV-03")
+NOTICE_TONES = {"normal": ("accent", "tint", "clock"), "delay": ("warn", "warn_bg", "clock"),
+                "error": ("danger", "surface", "alert")}
+
+
+def b_system_notice(state, detail, t, *, action=None, style="AV-01", tone="normal"):
+    """Aviso del sistema con `state` y `detail` literales (p. ej. monto y tiempo); `action` es un enlace textual."""
+    if style not in NOTICE_STYLES:
+        raise ValueError("RENDER_NOTICE_STYLE_INVALID")
+    if tone not in NOTICE_TONES:
+        raise ValueError("RENDER_NOTICE_TONE_INVALID")
+    fg_r, bg_r, icon = NOTICE_TONES[tone]
+    ink, muted, acc = t["ink"], t["muted"], t["accent"]
+    small = style == "AV-02"
+    txt = (lit(state, extra=f' style="font-size:{13 if small else 14}px;font-weight:600;color:{ink};line-height:1.25"')
+           + lit(detail, extra=f' style="font-size:{12 if small else 13}px;color:{muted};margin-top:2px;line-height:1.3"'))
+    link = (lit(action, tag="span", extra=f' style="flex:none;font-size:13px;font-weight:700;color:{acc}"')
+            if action is not None else "")
+    row = (f'{svg(icon, t[fg_r], 18 if small else 20, 2.2)}<div style="flex:1;min-width:0;text-align:left">{txt}</div>'
+           f'{link}')
+    if style == "AV-02":
+        return (f'<div class="notice" style="border-top:1px solid {t["line"]};margin-top:14px;padding-top:12px;'
+                f'display:flex;align-items:center;gap:10px">{row}</div>')
+    if style == "AV-03":
+        return (f'<div class="notice" style="margin:0 -20px;background:{t[bg_r]};padding:10px 20px;display:flex;'
+                f'align-items:center;gap:10px">{row}</div>')
+    return (f'<div class="notice" style="background:{t[bg_r]};border-radius:8px;padding:12px;display:flex;'
+            f'align-items:center;gap:10px">{row}</div>')
+
+
 COMPONENTS = {
     "access": b_access, "navigation": b_nav, "banner": b_banner,
     "selection": b_options, "hero": b_hero_amount, "field": b_field,
@@ -992,7 +1040,7 @@ COMPONENTS = {
     "text": b_text, "error": b_error, "action_row": b_action_row, "inline_message": b_inline_message,
     "inline_action": b_inline_action, "inline_meta": b_inline_meta, "sheet": b_sheet,
     "guide_card": b_guide, "info_split": b_info_split, "action_card": b_action_card,
-    "promo_card": b_promo_card, "tx_summary": b_tx_summary, "status_card": b_status_card,
+    "promo_card": b_promo_card, "tx_summary": b_tx_summary, "status_card": b_status_card, "system_notice": b_system_notice,
 }
 
 
@@ -1042,6 +1090,17 @@ def _solicitar(spec, t, logo, variant):
     return blocks, [b_cta_anchored(c["CTA"]), '<div class="homebar"></div>'], ""
 
 
+def _access_labels(c):
+    """Nombres de los 4 accesos (Acceso1..Acceso4): todos o ninguno."""
+    keys = [f"Acceso{i}" for i in range(1, 5)]
+    present = [k in c for k in keys]
+    if not any(present):
+        return None
+    if not all(present):
+        raise SystemExit("RENDER_COPY_MISSING:" + ",".join(k for k, p in zip(keys, present) if not p))
+    return [c[k] for k in keys]
+
+
 def _home(spec, t, logo, variant):
     c, cta = spec["copy"], spec["cta_bg"]
     if "CTA" not in c:
@@ -1055,7 +1114,8 @@ def _home(spec, t, logo, variant):
     blocks = [b_status(t["ink"]), b_header(logo, t["ink"], False), lit(c["Saludo"], cls="title"), hero,
               b_iconrow("calendar", cta, c["Descuento"])]
     slot = b_slot([("wallet", t["accent"], t["tint"]), ("clock", t["accent"], t["tint"]),
-                   ("star", t["reward_icon"], t["reward_bg"]), ("grid", t["benefits_icon"], t["benefits_bg"])])
+                   ("star", t["reward_icon"], t["reward_bg"]), ("grid", t["benefits_icon"], t["benefits_bg"])],
+                  _access_labels(c))
     help_row = b_iconrow("chat", t["ink"], c["Ayuda"])
     blocks += ([help_row, slot] if variant == "C" else [slot, help_row])
     return blocks, [b_nav(cta, t["ink"])], ""
@@ -1503,7 +1563,7 @@ html,body{{background:{t['surface']}}}
 .sk-ill.err{{width:190px;height:190px;margin:0 auto;border-radius:50%;background:{t['warn_bg']};border:2px solid {t['warn']};align-items:center}}
 .sk-ill.err img{{width:150px}}
 .skin .card,.skin .sum,.skin .tl,.skin .route{{border:1px solid {t['line']};box-shadow:0 8px 22px rgba(8,22,49,.06)}}
-.skin .card.halo{{background:{t['tint']};border-color:{t['tint']}}} .skin .card.halo:after{{display:none}}
+.skin .card.halo{{background:{t['surface']}}} .skin .card.halo:after{{display:none}}
 .skin .row{{height:54px}}
 .skin .row>svg,.skin .iconrow>svg,.skin .lrow>svg:first-child,.skin .note>svg{{box-sizing:content-box;padding:8px;
  background:{t['tint']};border-radius:11px;flex:none}}
@@ -1592,7 +1652,9 @@ FIT_JS = """
   // Si aun con huecos mínimos no entra (pantallas bajas, p. ej. 1086x1448), se reduce el contenido
   // de forma proporcional (hasta 82%) para que nada quede tapado por el botón o la barra inferior.
   if (left < 0) {
-    const k = Math.max(0.82, (limit - top) / (used - top));
+    // Accesos con nombre en lienzos grandes (zoom >= 2): el piso baja a 0.74; el texto sigue >= 26 px reales.
+    const floor = (zr >= 2 && content.querySelector('.slot.lbl')) ? 0.74 : 0.82;
+    const k = Math.max(floor, (limit - top) / (used - top));
     content.style.zoom = k;
     used = top + (used - top) * k;
     left = limit - (content.getBoundingClientRect().bottom / zr);
