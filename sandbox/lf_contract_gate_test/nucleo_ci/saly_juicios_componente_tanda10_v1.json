@@ -1,0 +1,449 @@
+{
+  "schema": "SALY_REVISION_DIAGNOSTICA_TANDA10_V1",
+  "fecha": "2026-12-01",
+  "estado": "EVALUACION_REAL_CONTEXTO_ACTUAL_NO_REGISTRADA",
+  "procedencia": {
+    "modelo": "GPT-6.2",
+    "modo": "CONTEXTO_ACTUAL",
+    "revisor_es_productor": true,
+    "llamadas_modelo_independientes": 0,
+    "recibo_independiente": null
+  },
+  "alcance": "Revisión semántica del componente juez en este turno; no es recibo independiente ni payload para persistir. No certifica las 32 pruebas como runtime ejecutado.",
+  "fuentes": [
+    "Supabase SELECT: diez fichas completas y AST, 32 vectores, autoridad registrada, hechos y aplicaciones; 245 títulos/alcances y descripciones focales comparables; rúbrica activa y config REAL; 0 versiones PUBLICADA.",
+    "Estándar LF v2.1 Drive 1YdgFrTkJfHffve8A9py2JK6NS-ZweNzd F08 y molde #4673.",
+    "Adenda SALY v4.2 sección D-42 y corrección de TES-036 informada por el dueño/Claude en este chat. D-43 fuente documental íntegra no localizada; se usa autoridad registrada para diagnóstico, no acreditación."
+  ],
+  "juicios": [
+    {
+      "regla": "SALY-MAB-006",
+      "version": 2,
+      "vectores": 3,
+      "hash_version": "e7ba74c0b20522d754e94e686d2939b2d99f7f14894deed928ecf3bfc8b43a57",
+      "hash_paquete": "2abc347a5a9e7b7a1b3ff9933044b5dbeb933078ea523cf887f8b63f9de93943",
+      "veredicto_diagnostico": "DEVOLVER",
+      "puntajes": {
+        "CAL_CLARIDAD": {
+          "puntaje": 1
+        },
+        "CAL_ACCIONABLE": {
+          "puntaje": 0.7,
+          "observacion": "La definición mezcla disponibilidad, prioridad y costo; no especifica una única salida."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 0.7,
+          "observacion": "La condición exige empresa configurada aunque el texto se refiere a toda empresa y MAB-039 contempla ausencia de configuración."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 0.4,
+          "observacion": "Repite disponibilidad y último lugar de MANUAL de MAB-015/016 y la prioridad por costo de MAB-010."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "No hay reglas publicadas; no se acredita compatibilidad futura."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 0.5,
+          "observacion": "No evalúa orden ni costo y excluye empresa sin configurar."
+        },
+        "COH_EFECTO": {
+          "puntaje": 0.8,
+          "observacion": "DEFINIR es congruente con disponibilidad, pero no con todas las conductas añadidas."
+        }
+      },
+      "dimensiones": {
+        "calidad": 0.8,
+        "semantica": 0.7,
+        "coherencia": 0.65
+      },
+      "accion": "Separar definición de disponibilidad de las reglas de selección ya existentes; revisar el caso de empresa sin configuración. Fuente D-43 documental completa pendiente."
+    },
+    {
+      "regla": "SALY-MAB-030",
+      "version": 1,
+      "vectores": 3,
+      "hash_version": "e9f0c2a2f66b29e93ac4f1e120ce0ed673cef17aa56011a75f8442ac4b1c9520",
+      "hash_paquete": "c560c03901edc065ccab916e0c2c9a10832e5e4484878e80670140a97a61b9e8",
+      "veredicto_diagnostico": "DEVOLVER",
+      "puntajes": {
+        "CAL_CLARIDAD": {
+          "puntaje": 1
+        },
+        "CAL_ACCIONABLE": {
+          "puntaje": 0.7,
+          "observacion": "Etiquetar y conciliar son efectos diferentes del bloqueo; faltan responsables o referencias expresas."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 0.9,
+          "observacion": "MAB-042 regula incertidumbre general; TES-056 etiqueta discrepancia en conciliación, ámbitos complementarios."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "No hay reglas publicadas."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 0.55,
+          "observacion": "Con señales contradictorias y sin reenvío propuesto (vector 2), la condición es falsa; el texto igualmente exige etiqueta y conciliación."
+        },
+        "COH_EFECTO": {
+          "puntaje": 0.65,
+          "observacion": "BLOQUEAR impide reenvío, no acredita etiquetado ni derivación."
+        }
+      },
+      "dimensiones": {
+        "calidad": 0.9,
+        "semantica": 0.95,
+        "coherencia": 0.6
+      },
+      "accion": "Separar o referenciar la etiqueta y conciliación de TES-056 y mantener bloqueo de reenvío como guarda específica. Fuente D-43 documental completa pendiente."
+    },
+    {
+      "regla": "SALY-MAB-046",
+      "version": 1,
+      "vectores": 3,
+      "hash_version": "b8e054ab000e3e1d7750e09d01ace8c37076414f1cb50fbeb7ff7e4fe365a37c",
+      "hash_paquete": "65d23dc5246acdd236d65b5cb7ba762f5d61b2396534a7b1eac691f08257fc1a",
+      "veredicto_diagnostico": "DEVOLVER",
+      "puntajes": {
+        "CAL_CLARIDAD": {
+          "puntaje": 1
+        },
+        "CAL_ACCIONABLE": {
+          "puntaje": 0.85,
+          "observacion": "Bloqueo claro; falta vínculo explícito a tratamiento pendiente y consulta de MAB-042."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 0.9,
+          "observacion": "MAB-029 define estados y MAB-048 gobierna solicitud frente a intento; este control es específico del cierre abonado."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "No hay reglas publicadas."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 0.75,
+          "observacion": "La conjunción solo detecta un cierre abonado propuesto con premisas incompletas; no demuestra la conducta de permanecer pendiente y consultar."
+        },
+        "COH_EFECTO": {
+          "puntaje": 0.75,
+          "observacion": "BLOQUEAR cubre cierre indebido, pero no la salida pendiente/consulta descrita."
+        }
+      },
+      "dimensiones": {
+        "calidad": 0.95,
+        "semantica": 0.95,
+        "coherencia": 0.75
+      },
+      "accion": "Vincular la rama pendiente/consulta a MAB-042 y separar el control de cierre. Fuente D-43 documental completa pendiente."
+    },
+    {
+      "regla": "SALY-ONB-029",
+      "version": 1,
+      "vectores": 2,
+      "hash_version": "e38193f36325f305b7f61267287c53df9fbef7bae6dff48fd170501d52b905ef",
+      "hash_paquete": "17660918fabb7c89298ff34b327b98a8ab7629ea4fd9ac79a57dd86b668098fd",
+      "veredicto_diagnostico": "PASS",
+      "puntajes": {
+        "CAL_CLARIDAD": {
+          "puntaje": 0.95,
+          "observacion": "Descripción extensa por referencias a dependencias legales."
+        },
+        "CAL_ACCIONABLE": {
+          "puntaje": 1
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Distingue definición de estado de la guarda ejecutable ONB-020."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "No hay reglas publicadas; consistente con ONB-019/020/043/050."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "El hecho aprobado incluye texto vigente, capítulo biométrico y aprobación Legal; su negación define pendiente."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "DEFINIR, sin autorización de producción."
+        }
+      },
+      "dimensiones": {
+        "calidad": 0.983,
+        "semantica": 1.0,
+        "coherencia": 1.0
+      },
+      "accion": "Conservar dependencia Legal ONB-029-L01; PASS semántico no valida textos legales ni producción."
+    },
+    {
+      "regla": "SALY-ONB-049",
+      "version": 1,
+      "vectores": 11,
+      "hash_version": "829c92fc0630ea280dab73b5eb5a5d500acc275ec8b780c73f2c5906a7478261",
+      "hash_paquete": "73f67765ee37c9c4e3a04abe9e0d3f4ee476c9037c261259710f8d210b12324b",
+      "veredicto_diagnostico": "PASS",
+      "puntajes": {
+        "CAL_CLARIDAD": {
+          "puntaje": 0.9,
+          "observacion": "La regla contiene múltiples referencias, condiciones de tarifa y dependencias técnicas."
+        },
+        "CAL_ACCIONABLE": {
+          "puntaje": 1
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 0.95,
+          "observacion": "Complementa orden general ONB-053 y gobierno de parámetros ONB-030 con control específico de biometría y tarifa."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "No hay reglas publicadas."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 0.95,
+          "observacion": "Los hechos lógico-compuestos cubren orden y autorización; su binding real todavía debe verificarse."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "BLOQUEAR es coherente con la condición de infracción."
+        }
+      },
+      "dimensiones": {
+        "calidad": 0.967,
+        "semantica": 0.975,
+        "coherencia": 0.975
+      },
+      "accion": "Mantener ONB-049-T01; el parámetro inicial leído es 1.01 USD, REAL. No acredita proveedor, contrato ni ejecución facturable."
+    },
+    {
+      "regla": "SALY-RGL-011",
+      "version": 1,
+      "vectores": 2,
+      "hash_version": "781b9f055d71e812d511a66582b72efee5bffe61ea337426d37e2a762e5929ed",
+      "hash_paquete": "3e6ad12cc62b3f4facaa4bff985bdd56064470a6fcf4f011c5c46dd51b89db19",
+      "veredicto_diagnostico": "DEVOLVER",
+      "puntajes": {
+        "CAL_CLARIDAD": {
+          "puntaje": 0.95,
+          "observacion": "El término floor/clamp requiere precisar el dominio monetario."
+        },
+        "CAL_ACCIONABLE": {
+          "puntaje": 1
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 0.35,
+          "observacion": "GLOBAL/HEREDA impone floor y clamp a todos los cálculos; MAB-045 requiere mitad hacia arriba para costos de abono."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 0.9,
+          "observacion": "MAB-045 trata redondeo final en un dominio específico; no debe confundirse con disponibilidad."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "No existen reglas publicadas; el choque es entre candidatas."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 0.85,
+          "observacion": "Los hechos representan los dos incumplimientos, pero falta vector que aísle falta de floor/clamp."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "RECHAZAR corresponde a una infracción de cálculo."
+        }
+      },
+      "dimensiones": {
+        "calidad": 0.767,
+        "semantica": 0.95,
+        "coherencia": 0.925
+      },
+      "accion": "Acotar al dominio de cálculo de disponibilidad si la autoridad lo confirma; contrastar MAB-045. Agregar vector para falta de floor/clamp con el otro hecho falso. No decidir otra fórmula."
+    },
+    {
+      "regla": "SALY-RGL-012",
+      "version": 1,
+      "vectores": 2,
+      "hash_version": "be52fc720895ef8d6424a4475cd947c43c66da5c4ede0ca58ed80ac4c283e8a0",
+      "hash_paquete": "98840465a07c2e420c6c64b4f11e88f52edaaf2c74fd0da9e8e7ca010dd353f9",
+      "veredicto_diagnostico": "DEVOLVER",
+      "puntajes": {
+        "CAL_CLARIDAD": {
+          "puntaje": 0.95,
+          "observacion": "La lista de campos es clara aunque incluye el término trace sin definición adicional."
+        },
+        "CAL_ACCIONABLE": {
+          "puntaje": 1
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 0.4,
+          "observacion": "GLOBAL/HEREDA obliga a campos de empleado, ciclo y caps incluso en cálculos sin esos conceptos; el contexto del motor de disponibilidad no está delimitado."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "TES-092 se refiere a presentación de desglose, no al contrato de traza."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "No hay reglas publicadas."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 0.8,
+          "observacion": "El hecho traza_incompleta remite a los campos exigidos, sin binding ni prueba individual de campos."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "BLOQUEAR es congruente con traza incompleta."
+        }
+      },
+      "dimensiones": {
+        "calidad": 0.783,
+        "semantica": 1.0,
+        "coherencia": 0.9
+      },
+      "accion": "Delimitar alcance de la traza y definir cómo se acreditan sus campos según el motor; conservar exigencia de trazabilidad."
+    },
+    {
+      "regla": "SALY-TES-036",
+      "version": 1,
+      "vectores": 2,
+      "hash_version": "3bc3ae9afec76a8a22c1d857ba3b38d3554b1af812b89fdace2d28e43402b5c6",
+      "hash_paquete": "d4934048ef5ac5a975b6efee9c8a2317b9b6759763411af3502daac64b23288a",
+      "veredicto_diagnostico": "PASS",
+      "puntajes": {
+        "CAL_CLARIDAD": {
+          "puntaje": 1
+        },
+        "CAL_ACCIONABLE": {
+          "puntaje": 1
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "TESORERIA_DASHBOARD excluye comportamiento, conforme a corrección de autoridad D-42 comunicada en el chat."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "TES-006 define acceso, TES-060 reportes exportables, TES-081 calendario/cola; no duplican este contenido."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "No hay reglas publicadas."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 0.9,
+          "observacion": "El AST activa EXIGIR al consultar; sus dos vectores prueban activación, no cálculo de indicadores ni calendario."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "EXIGIR la presentación es coherente con la consulta."
+        }
+      },
+      "dimensiones": {
+        "calidad": 1.0,
+        "semantica": 1.0,
+        "coherencia": 0.95
+      },
+      "accion": "El ejemplo neto 63h30 y efectivo 30 min es consistente. Faltan pruebas funcionales de métricas, calendario y visualización; no se certifica runtime."
+    },
+    {
+      "regla": "SALY-TES-037",
+      "version": 1,
+      "vectores": 2,
+      "hash_version": "e79f97eaf51cca965af1590a87f5d5c96e7d0ac89a4e3d981853957dcd198e26",
+      "hash_paquete": "ef36ac912fd2ae0cb7089139351f02fb103e1d89ccba2619dc018ee293b54f9a",
+      "veredicto_diagnostico": "PASS",
+      "puntajes": {
+        "CAL_CLARIDAD": {
+          "puntaje": 1
+        },
+        "CAL_ACCIONABLE": {
+          "puntaje": 1
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 0.95,
+          "observacion": "TES-008 referencia explícitamente TES-037 para mostrar, TES-038 para fuente; no duplica fórmula."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "No hay reglas publicadas."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 0.9,
+          "observacion": "El evento de corte activa EXIGIR; vectores no prueban la fórmula ni el disparador de alerta."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "EXIGIR el cálculo/alerta corresponde a la obligación."
+        }
+      },
+      "dimensiones": {
+        "calidad": 1.0,
+        "semantica": 0.975,
+        "coherencia": 0.95
+      },
+      "accion": "D-42 confirma composición y alerta; validar aritmética, fuente y corte en runtime. No se redefine TES-056."
+    },
+    {
+      "regla": "SALY-TES-057",
+      "version": 1,
+      "vectores": 2,
+      "hash_version": "8ce89c9321cbf4ee64692a62075a12220273641ec0ea11fdfb665bfefcf1a0f6",
+      "hash_paquete": "1c9248049278fa4a0245856c77b5a7e17a7705584b2c3904a623f786567f57e5",
+      "veredicto_diagnostico": "PASS",
+      "puntajes": {
+        "CAL_CLARIDAD": {
+          "puntaje": 1
+        },
+        "CAL_ACCIONABLE": {
+          "puntaje": 1
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "TES-035 y TES-061 identifican el módulo; esta regla define el proceso de cobranza."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "No hay reglas publicadas."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 0.9,
+          "observacion": "El evento activa EXIGIR; los dos vectores no prueban antigüedad ni remanente de deuda."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "EXIGIR la conciliación y aplicación es consistente."
+        }
+      },
+      "dimensiones": {
+        "calidad": 1.0,
+        "semantica": 1.0,
+        "coherencia": 0.95
+      },
+      "accion": "D-42 confirma aplicación a los más antiguos; 20 × 105.90 = 2118, menos 1800 = 318. Pendientes pruebas de aplicación real, sin ampliar alcance."
+    }
+  ],
+  "resumen": {
+    "evaluadas": 10,
+    "criterios": 70,
+    "PASS_diagnostico": 5,
+    "DEVOLVER_diagnostico": 5,
+    "juicios_independientes_acreditados": 0,
+    "escrituras_remotas": 0
+  }
+}

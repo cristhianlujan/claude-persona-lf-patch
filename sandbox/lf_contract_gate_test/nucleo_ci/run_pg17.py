@@ -727,7 +727,32 @@ def main():
                 if trial.returncode or "SALY_ONB_ERRORS_DRAFT 71" not in trial.stderr or psql(name, snapshot).stdout != before:
                     raise RuntimeError("SALY_ONB_ERRORS_ROLLBACK_FAILED")
                 print("SALY_ONB_ERRORS_ROLLBACK_PASS 71/71", flush=True)
+            if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
+                snapshot = """SELECT jsonb_build_object(
+                    'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM saly.nucleo_reglas r),
+                    'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM saly.nucleo_regla_versiones v),
+                    'judges',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM saly.nucleo_juicios j),
+                    'evaluations',(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM saly.nucleo_evaluaciones e),
+                    'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY id) FROM saly.nucleo_decisiones d));"""
+                before = psql(name, snapshot).stdout
+                source = path.read_text().rstrip()
+                if not source.endswith("\nCOMMIT;") or source.count("\nCOMMIT;") != 1:
+                    raise RuntimeError("SALY_COMPONENT_TRANSACTION_BOUNDARY")
+                trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(trial.stdout + trial.stderr, flush=True)
+                if trial.returncode or trial.stderr.count("SALY_COMPONENT_RESULT ") != 10 or "SALY_COMPONENT_PASS 10/10 judged" not in trial.stderr or psql(name, snapshot).stdout != before:
+                    raise RuntimeError("SALY_COMPONENT_ROLLBACK_FAILED")
+                print("SALY_COMPONENT_OUTER_ROLLBACK_PASS", flush=True)
             replay = psql(name, path.read_text())
+            if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
+                print(replay.stdout + replay.stderr, flush=True)
+                if replay.stderr.count("SALY_COMPONENT_RESULT ") != 10 or "SALY_COMPONENT_PASS 10/10 judged" not in replay.stderr:
+                    raise RuntimeError("SALY_COMPONENT_REPLAY_FAILED")
+                committed = psql(name, snapshot).stdout
+                duplicate = psql(name, source, check=False)
+                if duplicate.returncode == 0 or "SALY_COMPONENT_JUDGMENT_DUPLICATE" not in duplicate.stderr or psql(name, snapshot).stdout != committed:
+                    raise RuntimeError("SALY_COMPONENT_DUPLICATE_GUARD_FAILED")
+                print("SALY_COMPONENT_PG17_PASS 10/10; no promotion", flush=True)
             if re.fullmatch(r"\d{14}_.+", path.name) and path.name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
                 if "SALY_ONB_ERRORS_DRAFT 71" not in replay.stderr:
