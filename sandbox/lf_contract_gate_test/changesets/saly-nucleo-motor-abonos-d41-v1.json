@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-nucleo-motor-abonos-d41-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_motor_abonos_d41_vectores_v1.json": "ENGINEERING_CHECKPOINTS",
+    "sandbox/lf_contract_gate_test/changesets/saly-nucleo-motor-abonos-d41-v1.json": "CHANGESET_MANIFEST"
+  }
+}
