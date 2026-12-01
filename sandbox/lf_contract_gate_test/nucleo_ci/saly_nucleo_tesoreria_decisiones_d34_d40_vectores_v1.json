@@ -1,0 +1,1771 @@
+{
+  "estado": "CANDIDATA",
+  "preflight": {
+    "base": "c7af619cdde30c96a102867d04eb8153a49a5639",
+    "js_vectors": 44,
+    "pg17": "PENDIENTE"
+  },
+  "parametros_existentes": [],
+  "hechos_existentes": [],
+  "hechos_nuevos": [
+    {
+      "codigo": "tes_d_monto_distinto",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Monto real abonado difiere del solicitado; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_CONTROL"
+    },
+    {
+      "codigo": "tes_d_actor_abona_permiso_total",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Actor que abona posee todos los permisos requeridos para la operación; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ACCESO"
+    },
+    {
+      "codigo": "tes_d_motivo_auditado",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Motivo de discrepancia registrado con usuario fecha hora monto solicitado y monto real; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_CONTROL"
+    },
+    {
+      "codigo": "tes_d_intento_confirmar",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Evento de confirmación y cierre del abono; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_CONTROL"
+    },
+    {
+      "codigo": "tes_d_flujo_masivo",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Operación del abono manual masivo; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_mismo_lote_igual_cuenta_monto",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Solicitudes del mismo lote con igual cuenta destino y monto; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_pendiente_abono",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Adelanto pendiente de abono; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_medianoche_corte",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Se alcanzó medianoche del día de corte de la empresa; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_baja_trabajador",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Trabajador dado de baja o evento de baja según operación; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_descuento_empresa_anticipado",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Empresa ejecuta descuento antes del corte; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_cierre_corte",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Evento de cierre del corte de la empresa; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_intento_reabrir",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Solicitud de reapertura de un abono; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_reaperturas_bajo_limite",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Cantidad de reaperturas confirmadas menor al máximo configurado de la solicitud; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_abono_excesivo",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Monto abonado supera monto solicitado; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_abono_menor",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Monto abonado inferior al solicitado; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_conciliacion_abono",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Evento de conciliación de abono y sus transacciones ligadas; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_CONCILIACION"
+    },
+    {
+      "codigo": "tes_d_exigencia_checker_tesoreria",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Intento de exigir CHECKER propio de Tesorería para abonos; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_CONTROL"
+    },
+    {
+      "codigo": "tes_d_evidencia_abono",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Voucher bancario o correo de confirmación de abono; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_CONTROL"
+    },
+    {
+      "codigo": "tes_d_canal_manual",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Solicitud en canal manual de abono; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_fuera_horario_habil",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Solicitud fuera del horario hábil configurado; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_configuracion_formato_banco",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Operación de configuración de formatos bancarios; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_mantenimiento_costos_canal",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Operación de mantenimiento de catálogo de costos de canal; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_evento_abono",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Evento del proceso de abono; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_CONTROL"
+    },
+    {
+      "codigo": "tes_d_clave_solicitud_archivo",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Número de solicitud presente en el mismo archivo original descargado; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_solicitud_lote_ya_cerrada",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Solicitud del lote ya cerrada; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_CONTROL"
+    },
+    {
+      "codigo": "tes_d_cruce_valido",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Cruce válido por número de solicitud en archivo original; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_intento_nuevo_lote_con_anterior_abierto",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Intento de generar lote nuevo mientras el anterior está abierto; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_intento_cierre",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Intento de cerrar una solicitud; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_flujo_reconciliacion_rechazo",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Flujo excepcional de reconciliación de abono realizado pero rechazado; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    },
+    {
+      "codigo": "tes_d_complemento_abono_menor",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Complemento de un abono menor efectivamente realizado; hecho lógico, binding runtime pendiente",
+      "familia": "TESORERIA_ABONOS"
+    }
+  ],
+  "paquetes": [
+    {
+      "codigo": "SALY-TES-025",
+      "hechos": [
+        "tes_d_monto_distinto",
+        "tes_d_actor_abona_permiso_total",
+        "tes_d_motivo_auditado"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-025",
+        "clave": "saly_tes_monto_discrepante",
+        "familia": "TESORERIA_CONTROL",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Confirmar monto distinto",
+        "descripcion": "Si el monto real abonado difiere del solicitado, la misma persona que abona con todos los permisos puede confirmar y cerrar sin segunda aprobación, con motivo obligatorio y auditoría según TES-046. Si el monto es menor, completar según TES-039; si es mayor, aplicar TES-097. D8 no tiene efecto en esta autorización.",
+        "efecto": "PERMITIR",
+        "autoridad": "D-34",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-34/SALY-TES-025",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "y",
+            "izq": {
+              "op": "=",
+              "izq": {
+                "hecho": "tes_d_monto_distinto"
+              },
+              "der": {
+                "lit": true
+              }
+            },
+            "der": {
+              "op": "=",
+              "izq": {
+                "hecho": "tes_d_actor_abona_permiso_total"
+              },
+              "der": {
+                "lit": true
+              }
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_motivo_auditado"
+            },
+            "der": {
+              "lit": true
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_monto_distinto": true,
+              "tes_d_actor_abona_permiso_total": true,
+              "tes_d_motivo_auditado": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_monto_distinto": false,
+              "tes_d_actor_abona_permiso_total": false,
+              "tes_d_motivo_auditado": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-34 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Si el monto real abonado difiere del solicitado, la misma persona que abona con todos los permisos puede confirmar y cerrar sin segunda aprobación, con motivo obligatorio y auditoría según TES-046. Si el monto es menor, completar según TES-039; si es mayor, aplicar TES-097. D8 no tiene efecto en esta autorización."
+    },
+    {
+      "codigo": "SALY-TES-046",
+      "hechos": [
+        "tes_d_monto_distinto",
+        "tes_d_intento_confirmar"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-046",
+        "clave": "saly_tes_secuencia_aprobacion",
+        "familia": "TESORERIA_CONTROL",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Motivo auditado de monto distinto",
+        "descripcion": "Al confirmar y cerrar un abono de monto distinto, exigir motivo obligatorio auditado con usuario, fecha, hora, monto solicitado y monto real. No exigir segunda aprobación; autorización según TES-025 y D-05; D8 no aplica aquí.",
+        "efecto": "EXIGIR",
+        "autoridad": "D-34",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-34/SALY-TES-046",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_monto_distinto"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_intento_confirmar"
+            },
+            "der": {
+              "lit": true
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_monto_distinto": true,
+              "tes_d_intento_confirmar": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_monto_distinto": false,
+              "tes_d_intento_confirmar": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-34 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Al confirmar y cerrar un abono de monto distinto, exigir motivo obligatorio auditado con usuario, fecha, hora, monto solicitado y monto real. No exigir segunda aprobación; autorización según TES-025 y D-05; D8 no aplica aquí."
+    },
+    {
+      "codigo": "SALY-TES-041",
+      "hechos": [
+        "tes_d_flujo_masivo",
+        "tes_d_mismo_lote_igual_cuenta_monto"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-041",
+        "clave": "saly_tes_cruces_ambiguos",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Coincidencias de igual cuenta y monto",
+        "descripcion": "En un mismo lote de abono masivo con igual cuenta destino y monto, es indiferente cuál voucher corresponde a cuál de esas solicitudes; se mantiene la clave número de solicitud de cada línea y el cierre mediante el archivo original.",
+        "efecto": "PERMITIR",
+        "autoridad": "D-35",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-35/SALY-TES-041",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_flujo_masivo"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_mismo_lote_igual_cuenta_monto"
+            },
+            "der": {
+              "lit": true
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": true,
+              "tes_d_mismo_lote_igual_cuenta_monto": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": false,
+              "tes_d_mismo_lote_igual_cuenta_monto": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-35 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "En un mismo lote de abono masivo con igual cuenta destino y monto, es indiferente cuál voucher corresponde a cuál de esas solicitudes; se mantiene la clave número de solicitud de cada línea y el cierre mediante el archivo original."
+    },
+    {
+      "codigo": "SALY-TES-042",
+      "hechos": [
+        "tes_d_flujo_masivo"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-042",
+        "clave": "saly_tes_identificador_linea",
+        "familia": "TESORERIA_CONTROL",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Clave de línea de archivo masivo",
+        "descripcion": "El archivo descargado de abono masivo lleva el número de solicitud por línea; el cierre utiliza ese mismo archivo y el número de solicitud como clave. No se sustituye por coincidencia exclusiva de cuenta y monto.",
+        "efecto": "EXIGIR",
+        "autoridad": "D-35",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-35/SALY-TES-042",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "tes_d_flujo_masivo"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-35 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "El archivo descargado de abono masivo lleva el número de solicitud por línea; el cierre utiliza ese mismo archivo y el número de solicitud como clave. No se sustituye por coincidencia exclusiva de cuenta y monto."
+    },
+    {
+      "codigo": "SALY-TES-043",
+      "hechos": [
+        "tes_d_pendiente_abono",
+        "tes_d_medianoche_corte",
+        "tes_d_baja_trabajador"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-043",
+        "clave": "saly_tes_vencimiento_observacion",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Cancelar pendientes al corte",
+        "descripcion": "Durante el día de corte de cada empresa se permite abonar; a medianoche cancelar automáticamente todos los adelantos pendientes como rechazado por corte; antes si ocurre baja según TES-066. No cancelar anticipadamente por corte durante el día.",
+        "efecto": "EXIGIR",
+        "autoridad": "D-36",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-36/SALY-TES-043",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_pendiente_abono"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "o",
+            "izq": {
+              "op": "=",
+              "izq": {
+                "hecho": "tes_d_medianoche_corte"
+              },
+              "der": {
+                "lit": true
+              }
+            },
+            "der": {
+              "op": "=",
+              "izq": {
+                "hecho": "tes_d_baja_trabajador"
+              },
+              "der": {
+                "lit": true
+              }
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_pendiente_abono": true,
+              "tes_d_medianoche_corte": true,
+              "tes_d_baja_trabajador": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_pendiente_abono": false,
+              "tes_d_medianoche_corte": false,
+              "tes_d_baja_trabajador": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-36 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Durante el día de corte de cada empresa se permite abonar; a medianoche cancelar automáticamente todos los adelantos pendientes como rechazado por corte; antes si ocurre baja según TES-066. No cancelar anticipadamente por corte durante el día."
+    },
+    {
+      "codigo": "SALY-TES-047",
+      "hechos": [
+        "tes_d_descuento_empresa_anticipado",
+        "tes_d_cierre_corte"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-047",
+        "clave": "saly_tes_pago_previo_rechazado",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Conciliar y reportar cierre de corte",
+        "descripcion": "El corte precede al descuento. Si la empresa descuenta antes, conciliar antes; en el corte SALY envía automáticamente a la empresa el reporte de cierre con pendientes rechazados y pagados, incluso si hubo conciliación anticipada.",
+        "efecto": "EXIGIR",
+        "autoridad": "D-36",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-36/SALY-TES-047",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "o",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_descuento_empresa_anticipado"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_cierre_corte"
+            },
+            "der": {
+              "lit": true
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_descuento_empresa_anticipado": true,
+              "tes_d_cierre_corte": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_descuento_empresa_anticipado": false,
+              "tes_d_cierre_corte": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-36 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "El corte precede al descuento. Si la empresa descuenta antes, conciliar antes; en el corte SALY envía automáticamente a la empresa el reporte de cierre con pendientes rechazados y pagados, incluso si hubo conciliación anticipada."
+    },
+    {
+      "codigo": "SALY-TES-095",
+      "hechos": [
+        "tes_d_intento_reabrir",
+        "tes_d_actor_abona_permiso_total",
+        "tes_d_reaperturas_bajo_limite"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-095",
+        "clave": "saly_tes_perfil_reapertura",
+        "familia": "TESORERIA_ACCESO",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "HEREDA",
+        "dueno": "PRODUCTO",
+        "titulo": "Permiso de reapertura",
+        "descripcion": "Puede reabrir la solicitud quien realiza el abono y tiene el permiso requerido, sujeto al máximo parametrizado de TES-096.",
+        "efecto": "PERMITIR",
+        "autoridad": "D-37",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-37/SALY-TES-095",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "y",
+            "izq": {
+              "op": "=",
+              "izq": {
+                "hecho": "tes_d_intento_reabrir"
+              },
+              "der": {
+                "lit": true
+              }
+            },
+            "der": {
+              "op": "=",
+              "izq": {
+                "hecho": "tes_d_actor_abona_permiso_total"
+              },
+              "der": {
+                "lit": true
+              }
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_reaperturas_bajo_limite"
+            },
+            "der": {
+              "lit": true
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_intento_reabrir": true,
+              "tes_d_actor_abona_permiso_total": true,
+              "tes_d_reaperturas_bajo_limite": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_intento_reabrir": false,
+              "tes_d_actor_abona_permiso_total": false,
+              "tes_d_reaperturas_bajo_limite": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-37 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Puede reabrir la solicitud quien realiza el abono y tiene el permiso requerido, sujeto al máximo parametrizado de TES-096."
+    },
+    {
+      "codigo": "SALY-TES-096",
+      "hechos": [
+        "tes_d_intento_reabrir",
+        "tes_d_reaperturas_bajo_limite"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-096",
+        "clave": "saly_tes_limite_reaperturas",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "HEREDA",
+        "dueno": "PRODUCTO",
+        "titulo": "Límite parametrizado de reaperturas",
+        "descripcion": "Bloquear una nueva reapertura cuando se alcanzó el máximo configurado por solicitud (valor inicial 2). No fijar el máximo en lógica de aplicación.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "D-37",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-37/SALY-TES-096",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_intento_reabrir"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_reaperturas_bajo_limite"
+            },
+            "der": {
+              "lit": false
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_intento_reabrir": true,
+              "tes_d_reaperturas_bajo_limite": false
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_intento_reabrir": false,
+              "tes_d_reaperturas_bajo_limite": true
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-37 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Bloquear una nueva reapertura cuando se alcanzó el máximo configurado por solicitud (valor inicial 2). No fijar el máximo en lógica de aplicación."
+    },
+    {
+      "codigo": "SALY-TES-097",
+      "hechos": [
+        "tes_d_abono_excesivo"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-097",
+        "clave": "saly_tes_exceso_abono_adicional",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "HEREDA",
+        "dueno": "PRODUCTO",
+        "titulo": "Recuperación de exceso de abono",
+        "descripcion": "Ante abono de más, coordinar devolución. Si no devuelve, bloquear nuevos adelantos y ofrecer descuento del próximo adelanto en partes con tope parametrizado; sin acuerdo, baja. Aceptación del monto en app con OTP y notificación previa; únicamente del adelanto, nunca del sueldo. Si no se recupera, registrar pérdida, motivo y aprobador. Validación legal obligatoria antes de habilitar cualquier descuento o baja de este flujo; valor del tope no definido.",
+        "efecto": "EXIGIR",
+        "autoridad": "D-38",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-38/SALY-TES-097",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "tes_d_abono_excesivo"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_abono_excesivo": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_abono_excesivo": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-38 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Ante abono de más, coordinar devolución. Si no devuelve, bloquear nuevos adelantos y ofrecer descuento del próximo adelanto en partes con tope parametrizado; sin acuerdo, baja. Aceptación del monto en app con OTP y notificación previa; únicamente del adelanto, nunca del sueldo. Si no se recupera, registrar pérdida, motivo y aprobador. Validación legal obligatoria antes de habilitar cualquier descuento o baja de este flujo; valor del tope no definido."
+    },
+    {
+      "codigo": "SALY-TES-099",
+      "hechos": [
+        "tes_d_abono_menor",
+        "tes_d_baja_trabajador"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-099",
+        "clave": "saly_tes_abono_menor_baja",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "HEREDA",
+        "dueno": "PRODUCTO",
+        "titulo": "Completar abono menor con baja",
+        "descripcion": "Completar la diferencia de un abono menor aun si el trabajador está de baja, según TES-039, sin revertir ni sustituir el original. La excepción se limita al complemento de un abono ya efectuado; no habilita nuevos adelantos.",
+        "efecto": "EXIGIR",
+        "autoridad": "D-39",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-39/SALY-TES-099",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_abono_menor"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_baja_trabajador"
+            },
+            "der": {
+              "lit": true
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_abono_menor": true,
+              "tes_d_baja_trabajador": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_abono_menor": false,
+              "tes_d_baja_trabajador": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-39 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Completar la diferencia de un abono menor aun si el trabajador está de baja, según TES-039, sin revertir ni sustituir el original. La excepción se limita al complemento de un abono ya efectuado; no habilita nuevos adelantos."
+    },
+    {
+      "codigo": "SALY-TES-100",
+      "hechos": [
+        "tes_d_conciliacion_abono"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-100",
+        "clave": "saly_tes_conciliacion_transacciones_abono",
+        "familia": "TESORERIA_CONCILIACION",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_CONCILIACION",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Conciliar suma de transacciones",
+        "descripcion": "Conciliar el abono por la suma de las transacciones ligadas a la misma solicitud de abono; mantener trazabilidad individual de cada transacción.",
+        "efecto": "EXIGIR",
+        "autoridad": "D-40",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-40/SALY-TES-100",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "tes_d_conciliacion_abono"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_conciliacion_abono": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_conciliacion_abono": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-40 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Conciliar el abono por la suma de las transacciones ligadas a la misma solicitud de abono; mantener trazabilidad individual de cada transacción."
+    },
+    {
+      "codigo": "SALY-TES-070",
+      "hechos": [
+        "tes_d_exigencia_checker_tesoreria"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-070",
+        "clave": "saly_tes_permiso_checker",
+        "familia": "TESORERIA_CONTROL",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Sin CHECKER propio de Tesorería",
+        "descripcion": "No exigir CHECKER propio de Tesorería ni una segunda persona para confirmar abonos; rige D-05 y el permiso total de TES-023.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "D-40",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-40/SALY-TES-070",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "tes_d_exigencia_checker_tesoreria"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_exigencia_checker_tesoreria": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_exigencia_checker_tesoreria": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-40 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "No exigir CHECKER propio de Tesorería ni una segunda persona para confirmar abonos; rige D-05 y el permiso total de TES-023."
+    },
+    {
+      "codigo": "SALY-TES-083",
+      "hechos": [
+        "tes_d_evidencia_abono"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-083",
+        "clave": "saly_tes_retencion_evidencia",
+        "familia": "TESORERIA_CONTROL",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "HEREDA",
+        "dueno": "PRODUCTO",
+        "titulo": "Retención de evidencia de abono",
+        "descripcion": "Conservar vouchers bancarios y correos de confirmación de abono durante el plazo parametrizado, valor inicial 5 años; validar con Legal antes de habilitar eliminación por vencimiento. No extender el plazo contractual de diez años ni definir mecanismo de eliminación.",
+        "efecto": "EXIGIR",
+        "autoridad": "D-40",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-40/SALY-TES-083",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "tes_d_evidencia_abono"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_evidencia_abono": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_evidencia_abono": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-40 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Conservar vouchers bancarios y correos de confirmación de abono durante el plazo parametrizado, valor inicial 5 años; validar con Legal antes de habilitar eliminación por vencimiento. No extender el plazo contractual de diez años ni definir mecanismo de eliminación."
+    },
+    {
+      "codigo": "SALY-TES-081",
+      "hechos": [
+        "tes_d_canal_manual",
+        "tes_d_fuera_horario_habil"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-081",
+        "clave": "saly_tes_horarios_manual",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Cola fuera de horario manual",
+        "descripcion": "Si el abono manual queda fuera del horario hábil, mantenerlo en cola hasta el siguiente horario hábil; no fijar horarios ni calendarios no aprobados.",
+        "efecto": "EXIGIR",
+        "autoridad": "D-40",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-40/SALY-TES-081",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_canal_manual"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_fuera_horario_habil"
+            },
+            "der": {
+              "lit": true
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_canal_manual": true,
+              "tes_d_fuera_horario_habil": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_canal_manual": false,
+              "tes_d_fuera_horario_habil": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión D-40 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Si el abono manual queda fuera del horario hábil, mantenerlo en cola hasta el siguiente horario hábil; no fijar horarios ni calendarios no aprobados."
+    },
+    {
+      "codigo": "SALY-TES-040",
+      "hechos": [
+        "tes_d_configuracion_formato_banco"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-040",
+        "clave": "saly_tes_formatos_banco",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Catálogo de formatos por banco",
+        "descripcion": "Propuesta técnica Claude SIN PROBAR: mantener formatos de carga, descarga y retorno por banco en catálogo configurable. No fijar layouts concretos ni declarar implementación verificada.",
+        "efecto": "EXIGIR",
+        "autoridad": "TES-TEC-20261130",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/TES-TEC-20261130/SALY-TES-040",
+          "solicitante": "CLAUDE"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "tes_d_configuracion_formato_banco"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_configuracion_formato_banco": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_configuracion_formato_banco": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión TES-TEC-20261130 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Propuesta técnica Claude SIN PROBAR: mantener formatos de carga, descarga y retorno por banco en catálogo configurable. No fijar layouts concretos ni declarar implementación verificada."
+    },
+    {
+      "codigo": "SALY-TES-059",
+      "hechos": [
+        "tes_d_mantenimiento_costos_canal"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-059",
+        "clave": "saly_tes_costos_canal",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Catálogo de costos de canal",
+        "descripcion": "Propuesta técnica Claude SIN PROBAR: el jefe de Tesorería mantiene los costos de canal en catálogo configurable, sin fijarlos en código. Binding y funcionamiento pendientes.",
+        "efecto": "EXIGIR",
+        "autoridad": "TES-TEC-20261130",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/TES-TEC-20261130/SALY-TES-059",
+          "solicitante": "CLAUDE"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "tes_d_mantenimiento_costos_canal"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_mantenimiento_costos_canal": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_mantenimiento_costos_canal": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión TES-TEC-20261130 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Propuesta técnica Claude SIN PROBAR: el jefe de Tesorería mantiene los costos de canal en catálogo configurable, sin fijarlos en código. Binding y funcionamiento pendientes."
+    },
+    {
+      "codigo": "SALY-TES-089",
+      "hechos": [
+        "tes_d_evento_abono"
+      ],
+      "paquete": {
+        "tipo": "NUEVA",
+        "codigo": "SALY-TES-089",
+        "clave": "saly_tes_auditoria_abono_default",
+        "familia": "TESORERIA_CONTROL",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "HEREDA",
+        "dueno": "PRODUCTO",
+        "titulo": "Auditoría de eventos del abono",
+        "descripcion": "Propuesta técnica Claude SIN PROBAR: registrar auditoría completa de cada evento del abono; D-34 determina los campos obligatorios de discrepancia. No declarar mecanismo técnico probado.",
+        "efecto": "EXIGIR",
+        "autoridad": "TES-TEC-20261130",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/TES-TEC-20261130/SALY-TES-089",
+          "solicitante": "CLAUDE"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "tes_d_evento_abono"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_evento_abono": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_evento_abono": false
+            },
+            "esperado": false
+          }
+        ]
+      },
+      "fuente": "Decisión TES-TEC-20261130 30/11/2026; cierre de SALY_Tesoreria_v0.4_ABIERTAS.md",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Propuesta técnica Claude SIN PROBAR: registrar auditoría completa de cada evento del abono; D-34 determina los campos obligatorios de discrepancia. No declarar mecanismo técnico probado."
+    },
+    {
+      "codigo": "SALY-TES-012",
+      "hechos": [
+        "tes_d_flujo_masivo"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-TES-012",
+        "clave": "saly_tes_cruce_con_codigo",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Cruce por número de solicitud",
+        "descripcion": "En el flujo masivo usar el número de solicitud por línea del mismo archivo descargado como clave de cierre; no depender de que el banco devuelva código. Aplicar TES-042.",
+        "efecto": "EXIGIR",
+        "autoridad": "D-35",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-35/SALY-TES-012",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "=",
+          "izq": {
+            "hecho": "tes_d_flujo_masivo"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "da5ee6ab556032eb7dc2cd61763205e3a05f825c53ab1eb480b3d31d46549533",
+        "motivo_revision": "D-35 de 30/11/2026 reemplaza el criterio anterior en el alcance explícito."
+      },
+      "fuente": "Decisión D-35 30/11/2026; revisión de candidata actual",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "En el flujo masivo usar el número de solicitud por línea del mismo archivo descargado como clave de cierre; no depender de que el banco devuelva código. Aplicar TES-042."
+    },
+    {
+      "codigo": "SALY-TES-013",
+      "hechos": [
+        "tes_d_flujo_masivo",
+        "tes_d_clave_solicitud_archivo"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-TES-013",
+        "clave": "saly_tes_cruce_sin_codigo",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Impedir cruce sin clave de solicitud",
+        "descripcion": "En el flujo masivo no cerrar una línea sin número de solicitud del archivo original; no sustituirlo por coincidencia de cuenta y monto. La equivalencia de vouchers de igual cuenta y monto se limita a TES-041.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "D-35",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-35/SALY-TES-013",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_flujo_masivo"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_clave_solicitud_archivo"
+            },
+            "der": {
+              "lit": false
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": true,
+              "tes_d_clave_solicitud_archivo": false
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": false,
+              "tes_d_clave_solicitud_archivo": true
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "5452d07c33a572cbd2b2493f65d24b8a0eaf47ab0fe287ada4d5e96012293ec8",
+        "motivo_revision": "D-35 de 30/11/2026 reemplaza el criterio anterior en el alcance explícito."
+      },
+      "fuente": "Decisión D-35 30/11/2026; revisión de candidata actual",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "En el flujo masivo no cerrar una línea sin número de solicitud del archivo original; no sustituirlo por coincidencia de cuenta y monto. La equivalencia de vouchers de igual cuenta y monto se limita a TES-041."
+    },
+    {
+      "codigo": "SALY-TES-014",
+      "hechos": [
+        "tes_d_flujo_masivo",
+        "tes_d_solicitud_lote_ya_cerrada"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-TES-014",
+        "clave": "saly_tes_idempotencia_masiva",
+        "familia": "TESORERIA_CONTROL",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Evitar doble cierre por solicitud",
+        "descripcion": "Una misma solicitud del lote no produce dos cierres aunque se recargue el archivo. El número de solicitud identifica la línea según TES-042.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "D-35",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-35/SALY-TES-014",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_flujo_masivo"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_solicitud_lote_ya_cerrada"
+            },
+            "der": {
+              "lit": true
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": true,
+              "tes_d_solicitud_lote_ya_cerrada": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": false,
+              "tes_d_solicitud_lote_ya_cerrada": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 2,
+        "hash_anterior": "d0e400920f826f49c1b9038a9b38234189216e413e5eb4fcc7023d91cfeccbc2",
+        "motivo_revision": "D-35 de 30/11/2026 reemplaza el criterio anterior en el alcance explícito."
+      },
+      "fuente": "Decisión D-35 30/11/2026; revisión de candidata actual",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Una misma solicitud del lote no produce dos cierres aunque se recargue el archivo. El número de solicitud identifica la línea según TES-042."
+    },
+    {
+      "codigo": "SALY-TES-015",
+      "hechos": [
+        "tes_d_flujo_masivo",
+        "tes_d_clave_solicitud_archivo",
+        "tes_d_cruce_valido",
+        "tes_d_intento_nuevo_lote_con_anterior_abierto"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-TES-015",
+        "clave": "saly_tes_cierre_masivo",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "SOLO_AQUI",
+        "dueno": "PRODUCTO",
+        "titulo": "Cerrar lote masivo",
+        "descripcion": "Cerrar las solicitudes con cruce válido por número de solicitud utilizando el mismo archivo descargado. No generar un lote nuevo sin cerrar el anterior.",
+        "efecto": "EXIGIR",
+        "autoridad": "D-35",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-35/SALY-TES-015",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_flujo_masivo"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "o",
+            "izq": {
+              "op": "y",
+              "izq": {
+                "op": "=",
+                "izq": {
+                  "hecho": "tes_d_clave_solicitud_archivo"
+                },
+                "der": {
+                  "lit": true
+                }
+              },
+              "der": {
+                "op": "=",
+                "izq": {
+                  "hecho": "tes_d_cruce_valido"
+                },
+                "der": {
+                  "lit": true
+                }
+              }
+            },
+            "der": {
+              "op": "=",
+              "izq": {
+                "hecho": "tes_d_intento_nuevo_lote_con_anterior_abierto"
+              },
+              "der": {
+                "lit": true
+              }
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": true,
+              "tes_d_clave_solicitud_archivo": true,
+              "tes_d_cruce_valido": true,
+              "tes_d_intento_nuevo_lote_con_anterior_abierto": true
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_flujo_masivo": false,
+              "tes_d_clave_solicitud_archivo": false,
+              "tes_d_cruce_valido": false,
+              "tes_d_intento_nuevo_lote_con_anterior_abierto": false
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 2,
+        "hash_anterior": "8741afce2fee6e2579978c88813726554cd2628af7470566907513d1530fb345",
+        "motivo_revision": "D-35 de 30/11/2026 reemplaza el criterio anterior en el alcance explícito."
+      },
+      "fuente": "Decisión D-35 30/11/2026; revisión de candidata actual",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Cerrar las solicitudes con cruce válido por número de solicitud utilizando el mismo archivo descargado. No generar un lote nuevo sin cerrar el anterior."
+    },
+    {
+      "codigo": "SALY-TES-087",
+      "hechos": [
+        "tes_d_baja_trabajador",
+        "tes_d_intento_cierre",
+        "tes_d_flujo_reconciliacion_rechazo",
+        "tes_d_complemento_abono_menor"
+      ],
+      "paquete": {
+        "tipo": "REVISION",
+        "codigo": "SALY-TES-087",
+        "clave": "saly_tes_cierre_usuario_baja",
+        "familia": "TESORERIA_ABONOS",
+        "naturaleza": "CONDUCTA",
+        "clase": "BACKEND",
+        "alcance": "TESORERIA_TRANSFERENCIAS",
+        "modo": "HEREDA",
+        "dueno": "PRODUCTO",
+        "titulo": "Excepciones de cierre con baja",
+        "descripcion": "Bloquear cierre de solicitud con usuario de baja salvo reconciliación de abono realizado pero rechazado (D-04) o complemento de abono menor ya realizado según TES-099 (D-39); no habilitar nuevos adelantos.",
+        "efecto": "BLOQUEAR",
+        "autoridad": "D-39",
+        "impacto": "REVISAR",
+        "origen": {
+          "tipo": "CHAT",
+          "ref": "2026-11-30/D-39/SALY-TES-087",
+          "solicitante": "DUENO via Claude"
+        },
+        "condicion": {
+          "op": "y",
+          "izq": {
+            "op": "y",
+            "izq": {
+              "op": "y",
+              "izq": {
+                "op": "=",
+                "izq": {
+                  "hecho": "tes_d_baja_trabajador"
+                },
+                "der": {
+                  "lit": true
+                }
+              },
+              "der": {
+                "op": "=",
+                "izq": {
+                  "hecho": "tes_d_intento_cierre"
+                },
+                "der": {
+                  "lit": true
+                }
+              }
+            },
+            "der": {
+              "op": "=",
+              "izq": {
+                "hecho": "tes_d_flujo_reconciliacion_rechazo"
+              },
+              "der": {
+                "lit": false
+              }
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "tes_d_complemento_abono_menor"
+            },
+            "der": {
+              "lit": false
+            }
+          }
+        },
+        "pruebas": [
+          {
+            "casuistica": "SE_CUMPLE",
+            "entrada": {
+              "tes_d_baja_trabajador": true,
+              "tes_d_intento_cierre": true,
+              "tes_d_flujo_reconciliacion_rechazo": false,
+              "tes_d_complemento_abono_menor": false
+            },
+            "esperado": true
+          },
+          {
+            "casuistica": "NO_SE_CUMPLE",
+            "entrada": {
+              "tes_d_baja_trabajador": false,
+              "tes_d_intento_cierre": false,
+              "tes_d_flujo_reconciliacion_rechazo": true,
+              "tes_d_complemento_abono_menor": true
+            },
+            "esperado": false
+          }
+        ],
+        "version_anterior": 1,
+        "hash_anterior": "39f5e82d6b34bd088c6f0d66138cf62c1d1b9651ac54c51f259e7defc5ef475a",
+        "motivo_revision": "D-39 de 30/11/2026 reemplaza el criterio anterior en el alcance explícito."
+      },
+      "fuente": "Decisión D-39 30/11/2026; revisión de candidata actual",
+      "dependencia": "Referencias textuales; binding runtime pendiente. No se cierran otras decisiones.",
+      "casos_documentales": "Bloquear cierre de solicitud con usuario de baja salvo reconciliación de abono realizado pero rechazado (D-04) o complemento de abono menor ya realizado según TES-099 (D-39); no habilitar nuevos adelantos."
+    }
+  ],
+  "decisiones_abiertas": [
+    "036",
+    "037",
+    "038",
+    "044",
+    "045",
+    "048",
+    "049",
+    "050",
+    "051",
+    "052",
+    "053",
+    "054",
+    "055",
+    "056",
+    "057",
+    "058",
+    "060",
+    "061",
+    "078",
+    "082"
+  ]
+}
