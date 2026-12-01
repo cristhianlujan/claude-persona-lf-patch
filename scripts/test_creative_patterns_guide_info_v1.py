@@ -104,6 +104,33 @@ class GuideInfoTest(unittest.TestCase):
             p.b_tx_summary([{"label": "x"}], tot, T)
         self.assertIs(p.COMPONENTS["tx_summary"], p.b_tx_summary)
 
+    def test_status_card(self):
+        amt = {"label": "Monto solicitado", "value": "S/ 299.00"}
+        for kind in p.STATUS_KINDS:
+            for state in p.STATUS_STATES:
+                kw = {}
+                if kind == "ALT-02":
+                    kw = {"action": "Volver a intentar", "secondary": "Contactar con soporte"}
+                elif kind in ("EST-01", "EST-02"):
+                    kw = {"amount": amt}
+                html = p.b_status_card("Adelanto en proceso", "Estamos procesando tu solicitud.", T,
+                                       kind=kind, state=state, **kw)
+                for v in ["Adelanto en proceso", "Estamos procesando tu solicitud."] + [
+                        x for x in kw.get("amount", {}).values()] + [x for k, x in kw.items() if k != "amount"]:
+                    self.assertIn(f'data-literal="{v}"', html)
+                self.assertNotIn("#0", html.replace("#123456", ""))  # sin colores escritos a mano
+                self.assertIn("<svg", html)  # el estado nunca va solo por color: siempre lleva ícono
+        for kw, code in (({"kind": "EST-09"}, "RENDER_STATUS_KIND_INVALID"),
+                         ({"state": "ok"}, "RENDER_STATUS_STATE_INVALID"),
+                         ({"kind": "ALT-02"}, "RENDER_STATUS_ACTION_REQUIRED"),
+                         ({"kind": "ALT-01", "action": "Ir"}, "RENDER_STATUS_ALERT_NO_ACTIONS"),
+                         ({"amount": {"label": "x"}}, "RENDER_STATUS_AMOUNT_INVALID")):
+            with self.assertRaisesRegex(ValueError, code):
+                p.b_status_card("a", "b", T, **kw)
+        ill = "data:image/png;base64,AAAA"
+        self.assertIn(ill, p.b_status_card("a", "b", T, kind="EST-01", state="success", ill_src=ill))
+        self.assertIs(p.COMPONENTS["status_card"], p.b_status_card)
+
     def test_promo_card(self):
         for style in p.PROMO_STYLES:
             for dismissible in (False, True):

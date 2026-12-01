@@ -895,6 +895,93 @@ def b_promo_card(title, text, action, t, *, style="A", icon="sparkle", module="b
             f'<div style="padding-right:20px">{head(16)}{sub(14)}</div>{bar}</div>')
 
 
+# ------------------------------------------------ tarjetas de estado y alertas
+# Fichas propuestas por GPT el 01/12/2026 y aprobadas por decisión delegada del dueño: EST-01 estado destacado,
+# EST-02 estado compacto, ALT-01 alerta contextual, ALT-02 alerta con resolución. Medidas ESTIMADAS a 390 px.
+# Matriz de roles de GPT: éxito/en proceso/reprogramado = accent sobre tint; información = ink sobre tint;
+# advertencia = warn sobre warn_bg (ALT-01 usa warn_bg también de fondo); error = danger sobre surface (no existe
+# un fondo rojo en THEME_ROLES y no se inventa); premio y beneficio = sus módulos. El estado nunca se comunica
+# solo por color: cada estado tiene su ícono y el texto literal lo dice.
+STATUS_KINDS = ("EST-01", "EST-02", "ALT-01", "ALT-02")
+STATUS_STATES = {
+    "success": ("accent", "tint", "check"), "processing": ("accent", "tint", "clock"),
+    "rescheduled": ("accent", "tint", "calendar"), "info": ("ink", "tint", "alert"),
+    "warning": ("warn", "warn_bg", "alert"), "error": ("danger", "surface", "x"),
+    "reward": ("reward_icon", "reward_bg", "gift"), "benefit": ("benefits_icon", "benefits_bg", "star"),
+}
+
+
+def b_status_card(title, text, t, *, kind="EST-02", state="processing", amount=None, action=None,
+                  secondary=None, ill_src=None):
+    """Tarjeta de estado o alerta. `amount` es {label, value}; textos literales del pedido.
+    ALT-02 exige `action` (acción principal); `secondary` es opcional. ALT-01 no admite acciones."""
+    if kind not in STATUS_KINDS:
+        raise ValueError("RENDER_STATUS_KIND_INVALID")
+    if state not in STATUS_STATES:
+        raise ValueError("RENDER_STATUS_STATE_INVALID")
+    if kind == "ALT-02" and action is None:
+        raise ValueError("RENDER_STATUS_ACTION_REQUIRED")
+    if kind == "ALT-01" and (action is not None or secondary is not None or amount is not None):
+        raise ValueError("RENDER_STATUS_ALERT_NO_ACTIONS")
+    if amount is not None and (not isinstance(amount, dict) or not {"label", "value"} <= set(amount)):
+        raise ValueError("RENDER_STATUS_AMOUNT_INVALID")
+    fg_r, bg_r, icon = STATUS_STATES[state]
+    fg, ibg = t[fg_r], t[bg_r]
+    ink, muted, line, surf = t["ink"], t["muted"], t["line"], t["surface"]
+    nw = "white-space:nowrap"
+    head = lambda fs: lit(title, extra=f' style="font-size:{fs}px;font-weight:800;color:{ink};line-height:1.2"')
+    sub = lambda fs, c=muted: lit(text, extra=f' style="font-size:{fs}px;color:{c};margin-top:4px;line-height:1.35"')
+    ibox = lambda box, ic, r: (f'<div style="flex:none;width:{box}px;height:{box}px;border-radius:{r}px;background:{ibg};'
+                               f'{"border:1px solid " + line + ";" if bg_r == "surface" else ""}'
+                               f'display:flex;align-items:center;justify-content:center">{svg(icon, fg, ic, 2)}</div>')
+    if kind == "EST-02":
+        amt = ""
+        if amount is not None:
+            amt = (f'<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px">'
+                   + lit(amount["label"], tag="span", extra=f' style="font-size:13px;color:{muted}"')
+                   + lit(amount["value"], tag="span", extra=f' style="font-size:18px;font-weight:800;color:{t["accent"]};{nw}"')
+                   + '</div>')
+        return (f'<div style="background:{surf};border:1px solid {line};border-radius:16px;padding:16px;display:flex;'
+                f'align-items:flex-start;gap:12px">{ibox(46, 24, 12)}<div style="flex:1;min-width:0">{head(16)}'
+                f'{sub(14)}{amt}</div>{svg("arrow", muted, 20) if action is None else ""}</div>')
+    if kind == "ALT-01":
+        warn = state == "warning"
+        cbg = t["warn_bg"] if warn else surf
+        return (f'<div style="background:{cbg};border:1px solid {line};border-radius:16px;padding:14px;display:flex;'
+                f'align-items:flex-start;gap:12px">{ibox(38, 22, 10) if not warn else '<div style="flex:none;width:38px;'
+                f'height:38px;border-radius:10px;background:' + surf + ';display:flex;align-items:center;justify-content:center">'
+                + svg(icon, fg, 22, 2) + '</div>'}<div style="flex:1;min-width:0">{head(15)}{sub(14, ink if warn else muted)}'
+                f'</div></div>')
+    if kind == "ALT-02":
+        btn = lit(action, extra=(f' style="height:48px;border-radius:14px;background:{t["accent"]};color:{surf};'
+                                 f'font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center;'
+                                 f'margin-top:16px"'))
+        sec = (lit(secondary, extra=f' style="font-size:14px;font-weight:700;color:{t["accent"]};text-align:center;'
+                                    f'margin-top:12px"') if secondary is not None else "")
+        return (f'<div style="background:{surf};border:1px solid {line};border-radius:20px;padding:18px">'
+                f'<div style="display:flex;align-items:flex-start;gap:12px">{ibox(52, 28, 14)}<div style="flex:1;min-width:0">'
+                f'{head(17)}{sub(14)}</div></div>{btn}{sec}</div>')
+    # EST-01: estado destacado
+    art = (f'<img src="{ill_src}" alt="" style="width:92px;height:92px;object-fit:contain">' if ill_src
+           else f'<div style="width:72px;height:72px;border-radius:50%;background:{ibg};display:flex;align-items:center;'
+                f'justify-content:center">{svg(icon, fg, 36, 2)}</div>')
+    amt = ""
+    if amount is not None:
+        amt = (lit(amount["label"], extra=f' style="font-size:13px;color:{muted};margin-top:12px"')
+               + lit(amount["value"], extra=(f' style="font-size:30px;font-weight:800;color:{t["accent"]};'
+                                             f'letter-spacing:-.4px;{nw}"')))
+    act = ""
+    if action is not None:
+        act = (f'<div style="height:1px;background:{line};margin:16px 0 12px"></div><div style="display:flex;'
+               f'align-items:center;justify-content:center;gap:6px;min-height:44px">'
+               + lit(action, tag="span", extra=f' style="font-size:15px;font-weight:800;color:{t["accent"]}"')
+               + svg("arrow", t["accent"], 18) + '</div>')
+    return (f'<div style="position:relative;overflow:hidden;background:{surf};border:1px solid {line};border-radius:24px;'
+            f'padding:20px;text-align:center"><div style="position:absolute;top:-40px;right:-40px;width:120px;height:120px;'
+            f'border-radius:50%;background:{t["tint"]}"></div><div style="position:relative;display:flex;flex-direction:column;'
+            f'align-items:center">{art}<div style="margin-top:12px">{head(21)}</div>{sub(14)}{amt}</div>{act}</div>')
+
+
 COMPONENTS = {
     "access": b_access, "navigation": b_nav, "banner": b_banner,
     "selection": b_options, "hero": b_hero_amount, "field": b_field,
@@ -905,7 +992,7 @@ COMPONENTS = {
     "text": b_text, "error": b_error, "action_row": b_action_row, "inline_message": b_inline_message,
     "inline_action": b_inline_action, "inline_meta": b_inline_meta, "sheet": b_sheet,
     "guide_card": b_guide, "info_split": b_info_split, "action_card": b_action_card,
-    "promo_card": b_promo_card, "tx_summary": b_tx_summary,
+    "promo_card": b_promo_card, "tx_summary": b_tx_summary, "status_card": b_status_card,
 }
 
 
