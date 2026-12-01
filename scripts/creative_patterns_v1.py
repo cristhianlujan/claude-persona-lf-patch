@@ -1370,20 +1370,27 @@ def _compose(spec, t, logo, variant):
 # Solo usa colores de THEME_ROLES. No agrega texto del pedido; "9:41" es parte del marco del teléfono.
 SKIN_BUSINESSES = ("SALY",)
 SKIN_ILL_DIR = Path(__file__).resolve().parent.parent / "assets" / "saly" / "ill"
-SKIN_ILL_BY_LAYOUT = {"SOLICITAR_ADELANTO_V1": "calendar_forward", "FLOW_VERIFY_OTP_V1": "phone_id_check",
-                      "FLOW_TIMELINE_V1": "calendar_clock", "APP_COMPOSE_GENERIC_V1": "calendar_forward"}
-SKIN_ILL_BY_RESULT = {"success": "calendar_check", "processing": "calendar_clock"}
+SKIN_ILL_BY_LAYOUT = {"SOLICITAR_ADELANTO_V1": "adelanto", "FLOW_VERIFY_OTP_V1": "verificacion",
+                      "FLOW_TIMELINE_V1": "en_proceso", "APP_COMPOSE_GENERIC_V1": "adelanto"}
+SKIN_ILL_BY_RESULT = {"success": "exito", "processing": "en_proceso", "error": "error", "field_error": "error"}
 
 
-def skin_ill(name: str) -> str:
+def skin_ill_manifest() -> dict:
     import json as _json
-    manifest = _json.loads((SKIN_ILL_DIR / "manifest.json").read_text(encoding="utf-8"))
-    item = manifest.get(name)
-    if not item:
-        raise ValueError("RENDER_SKIN_ILL_UNKNOWN:" + name)
+    return _json.loads((SKIN_ILL_DIR / "manifest.json").read_text(encoding="utf-8"))
+
+
+def skin_ill(concept: str, seed: str = "") -> str | None:
+    """Ilustración referencial del concepto. Hay varias por concepto (libertad creativa, aprobada por el dueño);
+    se elige una de forma determinista con la semilla del pedido: el mismo pedido siempre da la misma imagen.
+    Devuelve None si el concepto todavía no tiene ilustraciones (la pantalla conserva su ícono)."""
+    items = skin_ill_manifest()["concepts"].get(concept) or []
+    if not items:
+        return None
+    item = items[int(hashlib.sha256(f"{concept}|{seed}".encode()).hexdigest(), 16) % len(items)]
     data = (SKIN_ILL_DIR / item["file"]).read_bytes()
     if hashlib.sha256(data).hexdigest() != item["sha256"]:
-        raise ValueError("RENDER_SKIN_ILL_SHA_MISMATCH:" + name)
+        raise ValueError("RENDER_SKIN_ILL_SHA_MISMATCH:" + item["file"])
     return "data:image/png;base64," + base64.b64encode(data).decode()
 
 
@@ -1406,6 +1413,8 @@ html,body{{background:{t['surface']}}}
 .sk-top{{display:flex;align-items:center;gap:8px}} .sk-top .sk-tx{{flex:1;min-width:0;display:flex;flex-direction:column;
  gap:12px}} .sk-top img{{width:118px;flex:none}}
 .sk-ill{{display:flex;justify-content:center}} .sk-ill img{{width:170px}}
+.sk-ill.err{{width:190px;height:190px;margin:0 auto;border-radius:50%;background:{t['warn_bg']};border:2px solid {t['warn']};align-items:center}}
+.sk-ill.err img{{width:150px}}
 .skin .card,.skin .sum,.skin .tl,.skin .route{{border:1px solid {t['line']};box-shadow:0 8px 22px rgba(8,22,49,.06)}}
 .skin .card.halo{{background:{t['tint']};border-color:{t['tint']}}} .skin .card.halo:after{{display:none}}
 .skin .row{{height:54px}}
@@ -1434,23 +1443,26 @@ SKIN_JS = """
 
 
 def apply_skin(layout: str, spec: dict, blocks: list[str]) -> tuple[list[str], str]:
-    """Devuelve los bloques con la ilustración aprobada y la capa decorativa de fondo."""
+    """Devuelve los bloques con la ilustración del concepto y la capa decorativa de fondo."""
     blocks = list(blocks)
+    seed = str(spec.get("spec_sha256") or spec.get("order_id") or "")
     if layout == "FLOW_RESULT_V1":
-        name = SKIN_ILL_BY_RESULT.get((spec.get("visual") or {}).get("icon", "success"))
-        if name:
-            ill = f'<div class="sk-ill"><img src="{skin_ill(name)}" alt=""></div>'
+        src = skin_ill(SKIN_ILL_BY_RESULT.get((spec.get("visual") or {}).get("icon", "success"), ""), seed)
+        if src:
+            kind = (spec.get("visual") or {}).get("icon", "success")
+            cls = "sk-ill err" if "error" in kind else "sk-ill"
+            ill = f'<div class="{cls}"><img src="{src}" alt=""></div>'
             blocks = [re.sub(r'<div class="ring"[^>]*><svg.*?</svg></div>', lambda _m: ill, b, count=1, flags=re.S)
                       for b in blocks]
     elif layout in SKIN_ILL_BY_LAYOUT:
-        for i, b in enumerate(blocks):
+        src = skin_ill(SKIN_ILL_BY_LAYOUT[layout], seed)
+        for i, b in enumerate(blocks if src else []):
             if 'class="title"' in b and b.startswith("<div"):
                 end = i + 1
                 if end < len(blocks) and 'class="sub"' in blocks[end]:
                     end += 1
                 group = "".join(blocks[i:end])
-                img = skin_ill(SKIN_ILL_BY_LAYOUT[layout])
-                blocks[i:end] = [f'<div class="sk-top"><div class="sk-tx">{group}</div><img src="{img}" alt=""></div>']
+                blocks[i:end] = [f'<div class="sk-top"><div class="sk-tx">{group}</div><img src="{src}" alt=""></div>']
                 break
     return blocks, '<div class="sk-blob"></div><div class="sk-wave"></div>'
 
