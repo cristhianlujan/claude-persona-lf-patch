@@ -1051,7 +1051,7 @@ def gsvg(name, c1, c2, size, sw, gid):
 def b_owner_notice(state, detail, action, t, bright_gold=None):
     """Aviso de adelanto en proceso según la referencia del dueño. Medidas tomadas de su imagen (base 390 px):
     alto ~84, ícono ~50, título ~18, detalle ~14, enlace ~16. Ícono con degradado dorado de la identidad."""
-    icon = (gsvg("clock_fast", bright_gold, t["warn"], 46, 2.1, "gNotice") if bright_gold
+    icon = (gsvg("clock_fast", bright_gold, f"color-mix(in srgb,{bright_gold} 70%,{t['warn']})", 46, 1.9, "gNotice") if bright_gold
             else svg("clock_fast", t["warn"], 46, 2.1))
     return (f'<div class="notice" style="background:{t["warn_bg"]};border-radius:20px;padding:14px 14px;display:flex;'
             f'align-items:center;gap:12px">{icon}<div style="flex:1;min-width:0">'
@@ -1104,7 +1104,7 @@ def _home_v2(spec, t, logo, variant):
             f'<span style="position:relative;display:inline-flex">{svg("bell", ink, 32, 2.1)}'
             f'<span style="position:absolute;top:0;right:1px;width:10px;height:10px;border-radius:50%;background:{bright};'
             f'border:2px solid {t["surface"]}"></span></span></div>')
-    hello = lit(c["Saludo"], extra=f' style="font-size:30px;font-weight:800;color:{ink};letter-spacing:-.6px;line-height:1.1"')
+    hello = lit(c["Saludo"], extra=f' style="font-size:30px;font-weight:700;color:{ink};letter-spacing:-.4px;line-height:1.1"')
     if "DescuentoFecha" in c:
         disc = (lit(c["Descuento"], tag="span", extra=f' style="flex:1;font-size:16px;color:{ink}"')
                 + lit(c["DescuentoFecha"], tag="span", extra=f' style="font-size:17px;font-weight:800;color:{ink}"'))
@@ -1116,15 +1116,14 @@ def _home_v2(spec, t, logo, variant):
             + f'<div class="hero-a" style="color:{ink};font-size:46px;margin-top:6px;line-height:1.1;letter-spacing:-1.2px" '
             f'data-literal="{esc(c["Monto"])}">{esc(c["Monto"])}</div></div>{svg("chevron", ink, 24, 2.4)}</div>'
             + lit(c["CTA"], cls="cta inl", extra=(f' id=cta style="height:48px;font-size:19px;font-weight:800;margin-top:14px;'
-                                                  f'background-image:linear-gradient(180deg,{bright} 0%,{cta} 42%,{cta} 100%);'
-                                                  f'box-shadow:0 8px 18px {cta}55"'))
+                                                  f'background-image:linear-gradient(180deg,color-mix(in srgb,{bright} 30%,{cta}) 0%,{cta} 45%,{cta} 100%)"'))
             + f'<div style="height:1px;background:{line};margin:14px 0 10px"></div>'
             f'<div style="display:flex;align-items:center;gap:12px">{gsvg("calendar", bright, cta, 26, 2.1, "gCal")}{disc}</div></div>')
     # Accesos (medidos en la referencia: ícono ~32 px, nombre ~15 px en negrita): íconos de línea gruesa con
     # degradado de la identidad; «Mi disponible» va en verde porque SALY no tiene azul.
     icons = [("coins_stack", bright, cta, "none"), ("wallet", bright, cta, t["tint"]),
-             ("crown", gold, t["warn"], t["warn_bg"]), ("star", t["benefits_icon"], t["benefits_icon"], t["benefits_bg"])]
-    icon_html = lambda n, i, c1, c2, fill: gsvg(i, c1, c2, 46, 2.6, f"gAcc{n}").replace('fill="none"', f'fill="{fill}"', 1)
+             ("crown", gold, f"color-mix(in srgb,{gold} 70%,{t['warn']})", t["warn_bg"]), ("star", t["benefits_icon"], t["benefits_icon"], t["benefits_bg"])]
+    icon_html = lambda n, i, c1, c2, fill: gsvg(i, c1, c2, 44, 1.9, f"gAcc{n}")  # solo trazo, como la referencia
     acc = ('<div style="display:flex;justify-content:space-between;gap:4px;padding:0 2px">' + "".join(
         f'<span style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px">'
         f'{icon_html(n, i, c1, c2, fill)}' + lit(lab, tag="span", extra=f' style="font-size:14.5px;font-weight:800;'
@@ -1664,7 +1663,8 @@ def skin_ill(concept: str, seed: str = "") -> str | None:
     return "data:image/png;base64," + base64.b64encode(data).decode()
 
 
-def skin_css(t: dict, cta: str) -> str:
+def skin_css(t: dict, cta: str, bright: str | None = None) -> str:
+    bright = bright or cta
     return f"""
 html,body{{background:{t['surface']}}}
 .skin .z{{background:{t['surface']}}}
@@ -1692,7 +1692,8 @@ html,body{{background:{t['surface']}}}
  background:{t['tint']};border-radius:11px;flex:none}}
 .skin .note{{background:{t['surface']};border:1px solid {t['line']}}}
 .skin .row.hl>svg{{background:{t['surface']}}}
-.skin .cta.anch{{box-shadow:0 10px 22px {cta}44}}
+.skin .cta.anch{{box-shadow:0 10px 22px {cta}55}}
+.skin .cta{{background-image:linear-gradient(180deg,color-mix(in srgb,{bright} 30%,{cta}) 0%,{cta} 45%,{cta} 100%);font-weight:800}}
 .skin .opt{{box-shadow:0 4px 12px rgba(8,22,49,.05)}}
 """
 
@@ -1734,6 +1735,9 @@ def apply_skin(layout: str, spec: dict, blocks: list[str]) -> tuple[list[str], s
                 group = "".join(blocks[i:end])
                 blocks[i:end] = [f'<div class="sk-top"><div class="sk-tx">{group}</div><img src="{src}" alt=""></div>']
                 break
+    # Barra de estado con señal, wifi y batería dibujados (inicio v2, dueño 01/12/2026), en todas las pantallas SALY.
+    blocks = [re.sub(r'<div class="status" style="color:([^"]+)"><i></i><b></b></div>',
+                     lambda m: b_status_ios(m.group(1)), b) for b in blocks]
     return blocks, '<div class="sk-blob"></div><div class="sk-wave"></div>'
 
 
@@ -1745,7 +1749,7 @@ RECIPES = {
                               "type": "Formulario / selección de monto"},
     "HOME_COMPACTO_V1": {"fn": _home, "variants": ["A", "B", "C"], "type": "Home (uso habitual)"},
     "HOME_SALY_V2": {"fn": _home_v2, "variants": ["A"], "type": "Home SALY v2 (referencia del dueño, aviso opcional)",
-                     "max_gap": 22},
+                     "max_gap": 26},
     "LF_TU_OFERTA_V1": {"fn": _lf_oferta, "variants": ["A", "B", "C"], "type": "Oferta (LF)"},
     "FLOW_VERIFY_OTP_V1": {"fn": _otp, "variants": ["A", "B", "C"],
                            "type": "Verificación con código (confirmación, código incorrecto)"},
@@ -1838,7 +1842,7 @@ def build(spec: dict, logo_b64: str, variant: str) -> tuple[str, list[str]]:
     if skinned:
         blocks, deco = apply_skin(layout, spec, blocks)
         under = deco + under
-        css += skin_css(t, spec["cta_bg"])
+        css += skin_css(t, spec["cta_bg"], (spec.get("tokens") or {}).get("color.brand.primary"))
     mg = (24 if variant == "COMPACT" else 72) if layout == "APP_COMPOSE_GENERIC_V1" else r.get("max_gap", 40)
     body = (f'<div class="z">{under}<div class="content" data-maxgap="{mg}">{"".join(blocks)}</div>'
             f'{"".join(fixed)}</div>')
