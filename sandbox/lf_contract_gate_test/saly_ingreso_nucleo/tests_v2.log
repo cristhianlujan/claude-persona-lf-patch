@@ -1,0 +1,72 @@
+test_01 (test_canonical_publication.MutationTarget.test_01) ... ok
+test_02 (test_canonical_publication.MutationTarget.test_02) ... ok
+test_03 (test_canonical_publication.MutationTarget.test_03) ... ok
+test_04 (test_canonical_publication.MutationTarget.test_04) ... ok
+test_05 (test_canonical_publication.MutationTarget.test_05) ... ok
+test_06 (test_canonical_publication.MutationTarget.test_06) ... ok
+test_07 (test_canonical_publication.MutationTarget.test_07) ... ok
+test_08 (test_canonical_publication.MutationTarget.test_08) ... ok
+test_09 (test_canonical_publication.MutationTarget.test_09) ... ok
+test_10 (test_canonical_publication.MutationTarget.test_10) ... ok
+test_11 (test_canonical_publication.MutationTarget.test_11) ... ok
+test_12 (test_canonical_publication.MutationTarget.test_12) ... ok
+test_13 (test_canonical_publication.MutationTarget.test_13) ... ok
+test_14 (test_canonical_publication.MutationTarget.test_14) ... ok
+test_arbitrary_sql_fragment_rejected (test_canonical_publication.NewControls.test_arbitrary_sql_fragment_rejected) ... ok
+test_authority_open (test_canonical_publication.NewControls.test_authority_open) ... ok
+test_batch_dryrun_never_calls_host (test_canonical_publication.NewControls.test_batch_dryrun_never_calls_host) ... ok
+test_duplicate_metadata (test_canonical_publication.NewControls.test_duplicate_metadata) ... ok
+test_exact_plan_no_fake_success (test_canonical_publication.NewControls.test_exact_plan_no_fake_success) ... ok
+test_guard_unknown_table (test_canonical_publication.NewControls.test_guard_unknown_table) ... ok
+test_historical_publication_forbidden (test_canonical_publication.NewControls.test_historical_publication_forbidden) ... ok
+test_metadata_sql_injection_is_data (test_canonical_publication.NewControls.test_metadata_sql_injection_is_data) ... ok
+test_missing_official_readback (test_canonical_publication.NewControls.test_missing_official_readback) ... ok
+test_motor_projection_no_null (test_canonical_publication.NewControls.test_motor_projection_no_null) ... ok
+test_native_resolver_absent (test_canonical_publication.NewControls.test_native_resolver_absent) ... ok
+test_new_nonnull_prior_rejected (test_canonical_publication.NewControls.test_new_nonnull_prior_rejected) ... ok
+test_normalize_null_new (test_canonical_publication.NewControls.test_normalize_null_new) ... ok
+test_publication_lock_real_processes (test_canonical_publication.NewControls.test_publication_lock_real_processes) ... /usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=3333) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  self.pid = os.fork()
+ok
+test_push_budget_persist (test_canonical_publication.NewControls.test_push_budget_persist) ... ok
+test_readback_exact (test_canonical_publication.NewControls.test_readback_exact) ... ok
+test_real_shape_catalog (test_canonical_publication.NewControls.test_real_shape_catalog) ... ok
+test_repeat_compiler (test_canonical_publication.NewControls.test_repeat_compiler) ... ok
+test_retry_persist (test_canonical_publication.NewControls.test_retry_persist) ... ok
+test_revision_null_rejected (test_canonical_publication.NewControls.test_revision_null_rejected) ... ok
+test_state_conflict (test_canonical_publication.NewControls.test_state_conflict) ... ok
+test_tes_036_authority (test_canonical_publication.NewControls.test_tes_036_authority) ... ok
+test_unsupported_catalog_case (test_canonical_publication.NewControls.test_unsupported_catalog_case) ... ok
+test_checks_exact_head_filter (test_canonical_publication.PublisherBoundaryTests.test_checks_exact_head_filter) ... ok
+test_push_reconciles_ambiguous_success (test_canonical_publication.PublisherBoundaryTests.test_push_reconciles_ambiguous_success) ... ok
+test_push_stops_after_second_infra_failure (test_canonical_publication.PublisherBoundaryTests.test_push_stops_after_second_infra_failure) ... ok
+test_train_busy_checks_actual_label_path (test_canonical_publication.PublisherBoundaryTests.test_train_busy_checks_actual_label_path) ... ok
+test_wait_merge_targets_own_pr (test_canonical_publication.PublisherBoundaryTests.test_wait_merge_targets_own_pr) ... ok
+test_01_schema (test_saly_ingreso.Controls.test_01_schema) ... ok
+test_02_transport (test_saly_ingreso.Controls.test_02_transport) ... ok
+test_03_stale_source (test_saly_ingreso.Controls.test_03_stale_source) ... ok
+test_04_replay (test_saly_ingreso.Controls.test_04_replay) ... ok
+test_05_changeset (test_saly_ingreso.Controls.test_05_changeset) ... ok
+test_06_case (test_saly_ingreso.Controls.test_06_case) ... ok
+test_07_head (test_saly_ingreso.Controls.test_07_head) ... ok
+test_08_infra (test_saly_ingreso.Controls.test_08_infra) ... ok
+test_09_train (test_saly_ingreso.Controls.test_09_train) ... ok
+test_10_evidence (test_saly_ingreso.Controls.test_10_evidence) ... ok
+test_11_judge (test_saly_ingreso.Controls.test_11_judge) ... ok
+test_12_skill (test_saly_ingreso.Controls.test_12_skill) ... ok
+test_13_idempotence (test_saly_ingreso.Controls.test_13_idempotence) ... ok
+test_14_corrections (test_saly_ingreso.Controls.test_14_corrections) ... ok
+test_ast_string (test_saly_ingreso.Controls.test_ast_string) ... ok
+test_concurrency_local (test_saly_ingreso.Controls.test_concurrency_local) ... ok
+test_judge_freeze_deep_copy (test_saly_ingreso.Controls.test_judge_freeze_deep_copy) ... ok
+test_judge_frozen_mutation (test_saly_ingreso.Controls.test_judge_frozen_mutation) ... ok
+test_judge_native_receipt_unavailable (test_saly_ingreso.Controls.test_judge_native_receipt_unavailable) ... ok
+test_manifest_readback (test_saly_ingreso.Controls.test_manifest_readback) ... ok
+test_parameter_missing (test_saly_ingreso.Controls.test_parameter_missing) ... ok
+test_positive_rule (test_saly_ingreso.Controls.test_positive_rule) ... ok
+test_vector_mutation (test_saly_ingreso.Controls.test_vector_mutation) ... ok
+
+----------------------------------------------------------------------
+Ran 65 tests in 0.070s
+
+OK

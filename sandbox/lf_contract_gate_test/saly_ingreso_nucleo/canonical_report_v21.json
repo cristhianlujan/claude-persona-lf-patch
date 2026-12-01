@@ -1,0 +1,137 @@
+{
+  "reports": [
+    {
+      "pr": 4993,
+      "head": "1ecd4b5744c9b186b62f7cc63b3b9ea38a601244",
+      "packages": 2,
+      "vectors": 13,
+      "revisions": 0,
+      "metadata_rows": 21,
+      "metadata_sql_readback_rows": 21,
+      "typed_preconditions": 3,
+      "typed_postconditions": 0,
+      "legacy_motor_projection": 0,
+      "null_hashes_normalized": 0,
+      "canonical_hash": "5cb9d4e888d718deb846ec8b961f9e1fa3597a29ebc9694e99daa9abcc3165f6",
+      "source_sha256": "ac46dc88a34aef04f4b75fd8b9a9589cd1d047a32dc6b1e7073eb14902c666fe",
+      "semantic_diffs": 0,
+      "remote_writes": 0,
+      "artifacts": [
+        {
+          "path": "supabase/migrations/20261201082000_lf_saly_nucleo_onboarding_d42_v1.sql",
+          "sha256": "fbb03cf96e8345eb16b0272e19cf1fac550f68fbe13d200c1227607ee1c6b410",
+          "bytes": 38360,
+          "count": 1
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_onboarding_d42_vectores_v1.json",
+          "sha256": "58af7ea5617638862c3b79d8060313eb75995ae1f1c4ea9579da714aada71d7a",
+          "bytes": 14390,
+          "count": 1
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/changesets/saly-nucleo-onboarding-d42-v1.json",
+          "sha256": "ff5ec628042c4a0a52445a16f6f884817c7328008804468882fc2a34728a608d",
+          "bytes": 269,
+          "count": 1
+        }
+      ],
+      "reproducible": true,
+      "pg17": "NOT_RUN",
+      "pase": "NOT_RUN"
+    },
+    {
+      "pr": 4994,
+      "head": "3bebf60e31bb1596541099b22c5ec86c0416d3fa",
+      "packages": 17,
+      "vectors": 51,
+      "revisions": 5,
+      "metadata_rows": 73,
+      "metadata_sql_readback_rows": 73,
+      "typed_preconditions": 4,
+      "typed_postconditions": 1,
+      "legacy_motor_projection": 17,
+      "null_hashes_normalized": 12,
+      "canonical_hash": "ed178d49644d80369d8c303c5118426cee5b638696b5d08c01a176e9d4394583",
+      "source_sha256": "cb6ee5b97e0016365925cfed760ad748b7407db3b47d2216642629640860a77a",
+      "semantic_diffs": 0,
+      "remote_writes": 0,
+      "artifacts": [
+        {
+          "path": "supabase/migrations/20261201112315_lf_saly_nucleo_motor_abonos_d43_v1.sql",
+          "sha256": "afaf3fffc6eeac98996be4259c4d4809b70c46d3457fa17a70e042755587934c",
+          "bytes": 120817,
+          "count": 1
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_motor_abonos_d43_vectores_v1.json",
+          "sha256": "4ee5e8a148077a7605fad4eae01297a528b96b433d815f8757bd4f99b42020e6",
+          "bytes": 56500,
+          "count": 1
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/changesets/saly-nucleo-motor-abonos-d43-v1.json",
+          "sha256": "ff016ba273c468799a203dbd087da16fcdbd67a2d7962d7143fb93591cfe5250",
+          "bytes": 275,
+          "count": 1
+        }
+      ],
+      "reproducible": true,
+      "pg17": "NOT_RUN",
+      "pase": "NOT_RUN"
+    },
+    {
+      "pr": 4995,
+      "head": "014088f4c67b8eb6b0a59b2c05dd28ce4daaaed8",
+      "packages": 22,
+      "vectors": 44,
+      "revisions": 6,
+      "metadata_rows": 34,
+      "metadata_sql_readback_rows": 34,
+      "typed_preconditions": 1,
+      "typed_postconditions": 2,
+      "legacy_motor_projection": 0,
+      "null_hashes_normalized": 0,
+      "canonical_hash": "591c9fb30c87b8543473188d2cf1d20e8696499aed736fcb4c84de8bf7c09118",
+      "source_sha256": "4f0495cd6e0770a10cc5d9b0f40bdcb96d0e22eb86379ae6b60abda16cff5da6",
+      "semantic_diffs": 0,
+      "remote_writes": 0,
+      "artifacts": [
+        {
+          "path": "supabase/migrations/20261201104857_lf_saly_nucleo_tesoreria_d42_d43_v1.sql",
+          "sha256": "fad8de6b593a27d0582ce808f198b9ffa0ed591a83dabe8c9a333a0d6756d719",
+          "bytes": 71184,
+          "count": 1
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_tesoreria_d42_d43_vectores_v1.json",
+          "sha256": "38099a81c8e2008c969e98864b26dbf3c4c5934c122046216bef9e959e0f71ac",
+          "bytes": 31358,
+          "count": 1
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/changesets/saly-nucleo-tesoreria-d42-d43-v1.json",
+          "sha256": "23345446410106df3de55148ab9cd3213747f88f4dd75280629959563861584a",
+          "bytes": 278,
+          "count": 1
+        }
+      ],
+      "reproducible": true,
+      "pg17": "NOT_RUN",
+      "pase": "NOT_RUN"
+    }
+  ],
+  "totals": {
+    "packages": 41,
+    "vectors": 108,
+    "revisions": 11,
+    "metadata_rows": 128,
+    "metadata_sql_readback_rows": 128,
+    "typed_preconditions": 8,
+    "typed_postconditions": 3,
+    "legacy_motor_projection": 17,
+    "semantic_diffs": 0,
+    "remote_writes": 0
+  },
+  "status": "LOCAL_COMPILER_REGRESSION_ONLY"
+}
