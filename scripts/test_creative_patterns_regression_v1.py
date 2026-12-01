@@ -36,7 +36,7 @@ class Regression(unittest.TestCase):
                     result = p.build(spec,'testlogo',v)
                     hashes[f'{idx}:{w}x{h}:{v}'] = hashlib.sha256(json.dumps(result,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
         self.assertEqual(len(hashes),60)
-        self.assertEqual(hashlib.sha256((json.dumps(hashes,indent=2)+'\n').encode()).hexdigest(),'66eccc011b15edce81ae6f7db2d142344b85d4aac18a5f6a178b12bdb7fd5196')
+        self.assertEqual(hashlib.sha256((json.dumps(hashes,indent=2)+'\n').encode()).hexdigest(),'369b47ebd94e948e300ac51cebd1a718d160e743f438a6cd9233bd68dd6f03db')
 
     def test_independent_blocks(self):
         self.assertEqual(p.COMPONENTS['code_cells'](4,True).count('<span></span>'),4)

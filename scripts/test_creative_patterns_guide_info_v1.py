@@ -68,7 +68,16 @@ class GuideInfoTest(unittest.TestCase):
                                                                           '<div class="sub" data-literal="S">S</div>', "<x></x>"])
         self.assertIn('class="sk-top"', blocks[0])
         self.assertEqual(len(blocks), 2)
-        self.assertIn("sk-blob", deco)
+        self.assertNotIn("sk-blob", deco)  # especificación del Home: sin círculos ni ondas
+        self.assertIn("#F5FAFA", deco)
+        t = {"accent": "#008200", "ink": "#0F172A", "surface": "#FFFFFF"}
+        legacy = p.b_nav("#008200", "#0F172A")
+        out = p.apply_skin_fixed({"copy": {}}, t, [legacy])[0]
+        self.assertIn("aria-current=page", out)
+        self.assertIn("width:48px;height:4px", out)
+        self.assertNotIn("data-literal", out)  # sin Nav1..4 en el pedido no se inventan nombres
+        named = p.apply_skin_fixed({"copy": {"Nav1": "Inicio", "Nav2": "Historial", "Nav3": "Explorar", "Nav4": "Perfil"}}, t, [legacy])[0]
+        self.assertIn('data-literal="Historial"', named)
         res, _ = p.apply_skin("FLOW_RESULT_V1", {"visual": {"icon": "error"}}, ['<div class="ring" x><svg></svg></div>'])
         self.assertIn('class="sk-ill err"', res[0])
         self.assertEqual(p.SKIN_BUSINESSES, ("SALY",))
