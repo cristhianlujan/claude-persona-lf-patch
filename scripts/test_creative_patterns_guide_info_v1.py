@@ -104,6 +104,23 @@ class GuideInfoTest(unittest.TestCase):
             p.b_tx_summary([{"label": "x"}], tot, T)
         self.assertIs(p.COMPONENTS["tx_summary"], p.b_tx_summary)
 
+    def test_slot_labels_and_white_hero(self):
+        items = [("wallet", "#1", "#2"), ("clock", "#1", "#2"), ("star", "#1", "#2"), ("grid", "#1", "#2")]
+        names = ["Mi disponible", "Cuándo me descuentan", "Saly Rewards", "Más opciones"]
+        html = p.b_slot(items, names)
+        for n in names:
+            self.assertIn(f'data-literal="{n}"', html)
+        self.assertNotIn("data-literal", p.b_slot(items))  # sin nombres: igual que antes
+        with self.assertRaisesRegex(ValueError, "RENDER_SLOT_LABELS_COUNT"):
+            p.b_slot(items, names[:3])
+        self.assertEqual(p._access_labels({"Saludo": "x"}), None)
+        self.assertEqual(p._access_labels({f"Acceso{i}": n for i, n in enumerate(names, 1)}), names)
+        with self.assertRaises(SystemExit):
+            p._access_labels({"Acceso1": "a"})
+        t = {k: "#%06X" % i for i, k in enumerate(p.THEME_ROLES["SALY"], 1)}
+        css = p.skin_css(t, "#008200") if "skin_css" in dir(p) else ""
+        self.assertIn(".skin .card.halo{background:" + t["surface"] + "}", css)
+
     def test_status_card(self):
         amt = {"label": "Monto solicitado", "value": "S/ 299.00"}
         for kind in p.STATUS_KINDS:
