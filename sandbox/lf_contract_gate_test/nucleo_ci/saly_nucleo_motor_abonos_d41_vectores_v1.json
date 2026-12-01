@@ -1,0 +1,1610 @@
+{
+  "version": "v1",
+  "decision": "D-41 2026-11-30 19:37 Lima",
+  "closed_count": 37,
+  "open_count": 8,
+  "open_ids": [
+    "SALY-MAB-016",
+    "SALY-MAB-021",
+    "SALY-MAB-029",
+    "SALY-MAB-030",
+    "SALY-MAB-037",
+    "SALY-MAB-038",
+    "SALY-MAB-044",
+    "SALY-MAB-045"
+  ],
+  "runtime_bindings": "PENDIENTES",
+  "rules": [
+    {
+      "codigo": "SALY-MAB-001",
+      "descripcion": "Un mismo motor de abonos atiende adelantos, préstamos, devoluciones y otros procesos mediante una interfaz común.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_001_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_001_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_001_contexto": true,
+            "mab_001_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_001_contexto": true,
+            "mab_001_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-002",
+      "descripcion": "Las capacidades, bancos, tarifas, límites, procesamiento y contingencias son propiedades configuradas de cada canal, independientes del motor selector.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_002_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_002_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_002_contexto": true,
+            "mab_002_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_002_contexto": true,
+            "mab_002_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-003",
+      "descripcion": "Los atributos operativos de cada proveedor provienen de la configuración publicada, sin constantes fijas por canal en el selector.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_003_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_003_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_003_contexto": true,
+            "mab_003_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_003_contexto": true,
+            "mab_003_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-004",
+      "descripcion": "El selector calcula los costos con las tarifas configuradas y publicadas del canal, nunca con precios fijados en la lógica.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_004_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_004_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_004_contexto": true,
+            "mab_004_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_004_contexto": true,
+            "mab_004_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-005",
+      "descripcion": "La selección distingue canales automáticos y el canal manual con sus condiciones propias.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_005_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_005_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_005_contexto": true,
+            "mab_005_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_005_contexto": true,
+            "mab_005_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-006",
+      "descripcion": "La empresa configura uno, varios o todos los canales habilitados, incluido manual; solamente los habilitados participan.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_006_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_006_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_006_contexto": true,
+            "mab_006_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_006_contexto": true,
+            "mab_006_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-007",
+      "descripcion": "La empresa habilita canales, pero no impone prioridad entre varios habilitados; entre ellos decide la fórmula de costo.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_007_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_007_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_007_contexto": true,
+            "mab_007_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_007_contexto": true,
+            "mab_007_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-008",
+      "descripcion": "Para abono exclusivamente manual o directo a banco, se habilita solo MANUAL; con un único canal habilitado no se usa uno diferente si falla.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_008_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_008_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_008_contexto": true,
+            "mab_008_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_008_contexto": true,
+            "mab_008_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-009",
+      "descripcion": "Un administrador actualiza tarifas y bancos habilitados; el motor solo consume la versión publicada.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_009_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_009_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_009_contexto": true,
+            "mab_009_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_009_contexto": true,
+            "mab_009_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-010",
+      "descripcion": "Entre canales automáticos habilitados, autorizados y disponibles, elegir el menor costo total efectivo.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_010_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_010_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_010_contexto": true,
+            "mab_010_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_010_contexto": true,
+            "mab_010_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-011",
+      "descripcion": "El motor considera empresa, proceso, banco destino, monto, moneda, límites y condiciones propias del canal.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_011_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_011_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_011_contexto": true,
+            "mab_011_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_011_contexto": true,
+            "mab_011_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-012",
+      "descripcion": "La elegibilidad verifica disponibilidad del canal y del banco destino; un canal activo no implica que todos sus bancos estén disponibles.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_012_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_012_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_012_contexto": true,
+            "mab_012_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_012_contexto": true,
+            "mab_012_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-013",
+      "descripcion": "Cuando hay empate de costo entre métodos, seleccionar primero CCI y después tarjeta.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_013_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_013_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_013_contexto": true,
+            "mab_013_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_013_contexto": true,
+            "mab_013_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-014",
+      "descripcion": "El motor calcula alternativas automáticas elegibles por costo, respetando restricciones y desempates, sin autorizar por sí mismo nuevos envíos.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_014_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_014_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_014_contexto": true,
+            "mab_014_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_014_contexto": true,
+            "mab_014_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-015",
+      "descripcion": "MANUAL es alternativa final si no existe canal automático elegible y está habilitado; nunca sustituye un canal exclusivo diferente.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_015_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_015_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_015_contexto": true,
+            "mab_015_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_015_contexto": true,
+            "mab_015_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-017",
+      "descripcion": "Comparar el costo total efectivo para SALY incluyendo IGV y los componentes tarifarios que correspondan.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_017_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_017_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_017_contexto": true,
+            "mab_017_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_017_contexto": true,
+            "mab_017_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-018",
+      "descripcion": "Ante igual costo y mismo método, escoger el canal con mayor transaccionalidad; cualquiera de los empatados es aceptable.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_018_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_018_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_018_contexto": true,
+            "mab_018_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_018_contexto": true,
+            "mab_018_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-019",
+      "descripcion": "Actualizar disponibilidad según señales y avisos de proveedor para canal y banco destino.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_019_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_019_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_019_contexto": true,
+            "mab_019_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_019_contexto": true,
+            "mab_019_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-020",
+      "descripcion": "Incluir ventanas horarias operativas publicadas del canal al comprobar elegibilidad.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_020_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_020_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_020_contexto": true,
+            "mab_020_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_020_contexto": true,
+            "mab_020_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-022",
+      "descripcion": "Una señal de disponibilidad vencida no acredita disponibilidad; su periodo de validez se parametriza por canal sin valor inicial impuesto.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_022_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_022_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_022_contexto": true,
+            "mab_022_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_022_contexto": true,
+            "mab_022_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-023",
+      "descripcion": "Cada canal define su política de redireccionamiento posterior al envío, incluyendo los eventos que admite.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_023_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_023_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_023_contexto": true,
+            "mab_023_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_023_contexto": true,
+            "mab_023_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-024",
+      "descripcion": "El Gestor de Certeza evalúa señales de ejecución independientemente de la configuración estática del canal.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_024_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_024_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_024_contexto": true,
+            "mab_024_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_024_contexto": true,
+            "mab_024_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-025",
+      "descripcion": "Un nuevo envío por otro canal exige política que lo permita y no ejecución acreditada; una selección alternativa no autoriza pagar.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_025_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_025_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_025_contexto": true,
+            "mab_025_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_025_contexto": true,
+            "mab_025_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-026",
+      "descripcion": "Timeout, silencio o confirmación retrasada representan incertidumbre, no rechazo financiero definitivo.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_026_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_026_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_026_contexto": true,
+            "mab_026_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_026_contexto": true,
+            "mab_026_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-027",
+      "descripcion": "Ante evento admitido y no ejecución acreditada, el motor vuelve a evaluar canales habilitados, disponibles y sus costos.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_027_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_027_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_027_contexto": true,
+            "mab_027_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_027_contexto": true,
+            "mab_027_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-028",
+      "descripcion": "El límite de intentos depende del canal y proceso, mediante un parámetro sin valor inicial inventado.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_028_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_028_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_028_contexto": true,
+            "mab_028_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_028_contexto": true,
+            "mab_028_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-031",
+      "descripcion": "Los procesos solicitan abonos mediante interfaz común sin acoplamiento directo al proveedor bancario.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_031_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_031_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_031_contexto": true,
+            "mab_031_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_031_contexto": true,
+            "mab_031_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-032",
+      "descripcion": "El motor decide la ruta de abono; el dispatcher envía la orden al canal seleccionado.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_032_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_032_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_032_contexto": true,
+            "mab_032_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_032_contexto": true,
+            "mab_032_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-033",
+      "descripcion": "Cada proceso usa actualización del estado final con webhook opcional, o solo actualización sin webhook.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_033_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_033_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_033_contexto": true,
+            "mab_033_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_033_contexto": true,
+            "mab_033_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-034",
+      "descripcion": "La falla del webhook no cambia el resultado financiero ni autoriza repetir el abono.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_034_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_034_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_034_contexto": true,
+            "mab_034_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_034_contexto": true,
+            "mab_034_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-035",
+      "descripcion": "El simulador compara costo por monto y explica la selección para el contexto de proceso, empresa, banco y monto.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_035_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_035_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_035_contexto": true,
+            "mab_035_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_035_contexto": true,
+            "mab_035_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-036",
+      "descripcion": "La vista principal enseña parámetros, gráfico comparativo y canal seleccionado; el detalle técnico permanece opcional.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_036_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_036_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_036_contexto": true,
+            "mab_036_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_036_contexto": true,
+            "mab_036_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-039",
+      "descripcion": "Cuando una empresa no tiene configuración de canales, el motor puede considerar cualquier canal elegible y disponible.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_039_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_039_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_039_contexto": true,
+            "mab_039_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_039_contexto": true,
+            "mab_039_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-040",
+      "descripcion": "Si el único canal habilitado de una empresa no está disponible, la solicitud espera y se informa masivamente a los afectados, registrando el aviso en el timeline.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_040_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_040_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_040_contexto": true,
+            "mab_040_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_040_contexto": true,
+            "mab_040_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-041",
+      "descripcion": "Si MANUAL está habilitado y llega una solicitud fuera de su horario, queda en cola para la siguiente ventana hábil y se comunica en el timeline.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_041_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_041_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_041_contexto": true,
+            "mab_041_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_041_contexto": true,
+            "mab_041_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-042",
+      "descripcion": "Un abono de resultado incierto permanece en proceso, se consulta y escala; nunca se reenvía por otro canal mientras siga incierto.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_042_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_042_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_042_contexto": true,
+            "mab_042_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_042_contexto": true,
+            "mab_042_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    },
+    {
+      "codigo": "SALY-MAB-043",
+      "descripcion": "Conservar la tarifa efectiva aplicada al abono finalmente ejecutado, vinculada al canal e intento correspondiente.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_043_contexto"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_043_condicion"
+          },
+          "der": {
+            "lit": true
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "VALOR_TIPICO",
+          "entrada": {
+            "mab_043_contexto": true,
+            "mab_043_condicion": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "VALOR_BORDE",
+          "entrada": {
+            "mab_043_contexto": true,
+            "mab_043_condicion": false
+          },
+          "esperado": false
+        }
+      ]
+    }
+  ]
+}

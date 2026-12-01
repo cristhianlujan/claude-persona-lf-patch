@@ -101,6 +101,14 @@ def replay_paths(relevant):
         if len(suffixes) != len(set(suffixes)):
             raise RuntimeError("SALY_NUCLEO_PG17_DUPLICATE_SOURCE_SUFFIX")
         paths.update({p.name: p for p in sources})
+    # SALY Motor de Abonos D-41 uses the actual existing node migration as
+    # a replay predecessor, not a fabricated PG17 fixture or a new node.
+    mab_suffix = "lf_saly_motor_abonos_nodo_modulo_v1.sql"
+    if any(re.fullmatch(r"\d{14}_lf_saly_nucleo_motor_abonos_.+\.sql", name) for name in paths):
+        predecessors = [p for p in MIG.glob("*.sql") if re.fullmatch(r"\d{14}_.+", p.name) and p.name[15:] == mab_suffix]
+        if len(predecessors) != 1:
+            raise RuntimeError("SALY_MAB_NODE_PREDECESSOR_NOT_UNIQUE " + str(len(predecessors)))
+        paths[predecessors[0].name] = predecessors[0]
     return [paths[name] for name in sorted(paths)]
 
 def main():
