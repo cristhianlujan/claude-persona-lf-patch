@@ -1,0 +1,10 @@
+{
+  "solution_ref": "saly-v44-native-creative-trial",
+  "paths": {
+    "scripts/saly_visual_director_v44.py": "RUNTIME_TESTING",
+    "sandbox/creative_factory/v4/native_trial_20261202.json": "RUNTIME_TESTING",
+    "scripts/run_saly_native_creative_trial_v44.py": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/saly-v44-native-creative-trial.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -1,0 +1,230 @@
+{
+  "schema": "SALY_NATIVE_GPT_TRIAL_V1",
+  "author": "GPT native chat, 2026-12-02; authored concrete decisions, not simulated judge",
+  "scope": "offline candidate; synthetic order IDs from existing sealed screen fixture; no delivery",
+  "principles": [
+    {
+      "principle": "Keep the amount of context subordinate to the requested decision when the user is selecting an amount.",
+      "scope": "Amount selection tasks",
+      "exception": "A balance consultation may instead make balance the principal hero.",
+      "source_sha256": "65d537d740b9dd19fbf953cbc0574ad55206c00a67f0a10c2035d5e1d21842fc"
+    },
+    {
+      "principle": "Use proximity to group controls that resolve a single decision; separate different tasks.",
+      "scope": "Transaction and status screens",
+      "exception": "Do not force a group when the required pattern or touch target would be violated.",
+      "source_sha256": "5bf71b4e9ec9a752c27c3ac7d3aeb97e0a443a484a75e550cef47c3a5b8b6c58"
+    }
+  ],
+  "alternatives": [
+    {
+      "id": "EXPLORE_A",
+      "mode": "EXPLORE",
+      "approach": "Comparison first: three full-width rows of equal weight, in order of amount. The selected middle row receives the existing semantic highlight. The user scans one axis.",
+      "benefit": "Read all option labels at the same size, reducing risk of misreading maximum.",
+      "tradeoff": "Uses more vertical space and may make the recommendation less prominent.",
+      "nodes": [
+        [
+          "Titulo",
+          22,
+          64,
+          358,
+          54,
+          26,
+          "title"
+        ],
+        [
+          "Disponible",
+          22,
+          132,
+          358,
+          36,
+          17,
+          "title"
+        ],
+        [
+          "Monto",
+          22,
+          168,
+          358,
+          78,
+          42,
+          "soft"
+        ],
+        [
+          "Pregunta",
+          22,
+          280,
+          358,
+          44,
+          22,
+          "title"
+        ],
+        [
+          "Opcion1",
+          22,
+          344,
+          358,
+          80,
+          19,
+          "card"
+        ],
+        [
+          "Opcion2",
+          22,
+          440,
+          358,
+          80,
+          19,
+          "card"
+        ],
+        [
+          "Opcion3",
+          22,
+          536,
+          358,
+          80,
+          19,
+          "card"
+        ],
+        [
+          "Otro",
+          22,
+          664,
+          358,
+          68,
+          17,
+          "card"
+        ],
+        [
+          "CTA",
+          22,
+          803,
+          358,
+          54,
+          18,
+          "action"
+        ]
+      ]
+    },
+    {
+      "id": "EXPLORE_B",
+      "mode": "EXPLORE",
+      "approach": "Recommendation first: compact balance above the decision; a broad selected recommendation followed by two equivalent secondary alternatives in one row. Custom amount stays adjacent to the choice group.",
+      "benefit": "Makes the default recommendation conspicuous without suppressing emergency or maximum.",
+      "tradeoff": "Side-by-side options have less space for labels and may lower legibility.",
+      "nodes": [
+        [
+          "Titulo",
+          22,
+          64,
+          358,
+          54,
+          26,
+          "title"
+        ],
+        [
+          "Disponible",
+          22,
+          140,
+          358,
+          36,
+          17,
+          "title"
+        ],
+        [
+          "Monto",
+          22,
+          176,
+          358,
+          78,
+          42,
+          "soft"
+        ],
+        [
+          "Pregunta",
+          22,
+          292,
+          358,
+          44,
+          22,
+          "title"
+        ],
+        [
+          "Opcion2",
+          22,
+          358,
+          358,
+          96,
+          24,
+          "card"
+        ],
+        [
+          "Opcion1",
+          22,
+          474,
+          174,
+          84,
+          15,
+          "card"
+        ],
+        [
+          "Opcion3",
+          206,
+          474,
+          174,
+          84,
+          15,
+          "card"
+        ],
+        [
+          "Otro",
+          22,
+          636,
+          358,
+          94,
+          17,
+          "card"
+        ],
+        [
+          "CTA",
+          22,
+          803,
+          358,
+          54,
+          18,
+          "action"
+        ]
+      ]
+    },
+    {
+      "id": "PRODUCTION_A",
+      "mode": "PRODUCTION",
+      "approach": "Pattern-preserving baseline: existing contextual recipe with canonical visual guidance.",
+      "benefit": "Keeps the required component family, copy and selected state.",
+      "tradeoff": "May retain excess separation between related decision elements."
+    },
+    {
+      "id": "PRODUCTION_B",
+      "mode": "PRODUCTION",
+      "approach": "Reduce card height moderately, preserve strong selected state and keep related question, choices and field closer than unrelated context; redistribute remaining space rather than moving every block up.",
+      "benefit": "Clearer grouping without replacing the production pattern.",
+      "tradeoff": "If vertical layout cannot absorb redistribution, geometry or optical checks may reject it.",
+      "gaps": [
+        42,
+        54,
+        66,
+        72,
+        42,
+        64
+      ],
+      "hero_padding": 18
+    }
+  ],
+  "iteration": {
+    "prior_head": "c2d4b59508b7025ba14a9c08f8f1fc1ec3aaecad",
+    "prior_job": 143777793075,
+    "observed": "Both EXPLORE candidates failed geometry (4/6, gaps 151/214 logical px). PRODUCTION B passed OCR but had a larger empty lower area (528 real px, score 4/6). Inspected exact production bytes (A and B). Keep content, colors and selected state; distribute available space between functional groups; no change to QA or V4.3.",
+    "intent": "Correct the actual diagnosed vertical imbalance without adding content or inventing colors."
+  }
+}
