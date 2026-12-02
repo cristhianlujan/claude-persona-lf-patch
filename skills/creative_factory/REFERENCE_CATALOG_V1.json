@@ -1,0 +1,51 @@
+{
+  "schema": "SALY_REFERENCE_CATALOG_V1",
+  "source_folder_id": "1qhQwIhuJJ-EvKFRDxEVf-R265_gGh-65",
+  "source_folder_path": "Saly - Planeamiento/01_Diseño_UI/Pantallas_Aprobadas",
+  "evidence_ceiling": "DRIVE_APPROVED_FOLDER_AND_RETRIEVED_BYTES_VERIFIED_20261202; no per-dimension approval inferred",
+  "entries": [
+    {
+      "ref": "SALY_HOME_IPHONE16PRO_REWARDS_SORTEOS_V3_APROBADA.png",
+      "drive_id": "1JbkHTPOhacOdA3dbO_kQgjn8LAP-yHOQ",
+      "sha256": "d8dd1a4da97f3ac180e060a4fb23ba4f91d7e37668fe905135c769fd3aa68850",
+      "dimensions": [
+        1086,
+        1448
+      ],
+      "bytes": 1623170,
+      "layouts": [
+        "HOME_SALY_V2"
+      ],
+      "approval_source": "Drive Pantallas_Aprobadas / explicitly approved filename; visual reference only"
+    },
+    {
+      "ref": "SALY_SOLICITAR_ADELANTO_INTELIGENTE_v1.0.png",
+      "drive_id": "1n9nNgKow7jcMJuX1tI6JXXAeye5rXJhJ",
+      "sha256": "65d537d740b9dd19fbf953cbc0574ad55206c00a67f0a10c2035d5e1d21842fc",
+      "dimensions": [
+        1024,
+        1536
+      ],
+      "bytes": 1639029,
+      "layouts": [
+        "SOLICITAR_ADELANTO_V1"
+      ],
+      "approval_source": "Drive Pantallas_Aprobadas / source folder classification; visual reference only"
+    },
+    {
+      "ref": "SALY_MI_DISPONIBLE_ASIGNACION_DIARIA_v1.0.png",
+      "drive_id": "1HkgD-u2jfqBfyewEkDPepB_f6pKnaXni",
+      "sha256": "5bf71b4e9ec9a752c27c3ac7d3aeb97e0a443a484a75e550cef47c3a5b8b6c58",
+      "dimensions": [
+        1024,
+        1536
+      ],
+      "bytes": 1308404,
+      "layouts": [
+        "SOLICITAR_ADELANTO_V1",
+        "HOME_SALY_V2"
+      ],
+      "approval_source": "Drive Pantallas_Aprobadas / source folder classification; contextual visual reference only"
+    }
+  ]
+}

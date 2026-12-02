@@ -1,0 +1,12 @@
+{
+  "solution_ref": "saly-v44-integrated-candidate-pipeline",
+  "paths": {
+    "skills/creative_factory/REFERENCE_CATALOG_V1.json": "RUNTIME_TESTING",
+    "scripts/saly_creative_v44_pipeline.py": "RUNTIME_TESTING",
+    "scripts/test_saly_creative_v44_pipeline.py": "RUNTIME_TESTING",
+    "scripts/test_saly_creative_art_direction_v43.py": "RUNTIME_TESTING",
+    "scripts/test_saly_creative_cognition_v44.py": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/saly-v44-integrated-candidate-pipeline.json": "CHANGESET_MANIFEST"
+  }
+}
