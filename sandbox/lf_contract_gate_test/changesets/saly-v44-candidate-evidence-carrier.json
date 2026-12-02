@@ -6,6 +6,7 @@
     "supabase/functions/lf-saly-visual-evidence-candidate-v1/core_test.ts": "SUPABASE_FUNCTION",
     ".github/workflows/saly-v44-evidence-candidate.yml": "WORKFLOW",
     "supabase/config.toml": "SUPABASE_FUNCTION",
-    "sandbox/lf_contract_gate_test/changesets/saly-v44-candidate-evidence-carrier.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/saly-v44-candidate-evidence-carrier.json": "CHANGESET_MANIFEST",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW"
   }
 }

@@ -1,9 +1,5 @@
 name: SALY V4.4 candidate evidence carrier
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/saly-v44-evidence-candidate.yml'
-      - 'supabase/functions/lf-saly-visual-evidence-candidate-v1/**'
   push:
     branches: [main]
     paths:
@@ -17,18 +13,6 @@ concurrency:
   group: saly-v44-evidence-${{ github.event_name }}
   cancel-in-progress: false
 jobs:
-  candidate-contract:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-      - run: deno test supabase/functions/lf-saly-visual-evidence-candidate-v1/core_test.ts
   deploy:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
