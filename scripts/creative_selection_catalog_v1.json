@@ -103,7 +103,7 @@
     }
   ],
   "design_guidance_pilot": {
-    "version": 1,
+    "version": 2,
     "activation": "ISOLATED_TEST_ONLY",
     "pattern_id": "SEL-01",
     "pattern_version": 1,
@@ -135,16 +135,17 @@
         "signal": "profundidad suave"
       },
       "min_height_px": {
-        "min": 84,
-        "max": 104,
-        "signal": "aire sin exceso"
+        "min": 80,
+        "max": 88,
+        "signal": "Priorizar densidad móvil transaccional, sin comprimir texto ni estados"
       }
     },
     "delegated": [
       "gap_px",
       "padding_px",
       "card.shadow.y_px",
-      "card.shadow.blur_px"
+      "card.shadow.blur_px",
+      "recommended.badge.padding_y_px"
     ],
     "technical_bounds": {
       "amount.font_weight": [
@@ -178,11 +179,45 @@
       "card.shadow.blur_px": [
         0,
         30
+      ],
+      "recommended.badge.padding_y_px": [
+        1,
+        6
       ]
     },
     "unclassified": "PRESERVE_BASELINE_IN_THIS_PILOT",
     "preference_deviation": "ALLOW_WITH_REASON_NOT_A_REJECTION",
-    "approval_status": "PILOT_VALUES_NOT_HOMOLOGATED",
-    "source": "Owner approval 02/12/2026: pilot three levels, Gemini reference only"
+    "approval_status": "COMPACT_DIRECTION_APPROVED_VALUES_PENDING_RENDER",
+    "source": "Owner approval 02/12/2026: pilot three levels, Gemini reference only",
+    "preferred_treatments": [
+      {
+        "id": "COMPACT_ADJUSTED",
+        "when_all": [
+          "mobile",
+          "transactional",
+          "multiple_options",
+          "preserve_space"
+        ],
+        "when_none": [
+          "editorial",
+          "campaign"
+        ],
+        "intent": "Compacto, ligero, con monto protagonista y profundidad sutil; dejar espacio para las demás acciones",
+        "decisions": {
+          "min_height_px": 84,
+          "radius_px": 12,
+          "amount.font_weight": 700,
+          "card.shadow.opacity": 0.05,
+          "gap_px": 8,
+          "padding_px": 5,
+          "card.shadow.y_px": 3,
+          "card.shadow.blur_px": 9,
+          "recommended.badge.padding_y_px": 2
+        },
+        "reasons": {},
+        "provenance": "Preferencia compacta aprobada por dueño 02/12/2026; valores exactos del piloto sujetos a QA visual"
+      }
+    ],
+    "preference_scope": "PILOT_CONTEXTUAL_NOT_UNIVERSAL"
   }
 }
