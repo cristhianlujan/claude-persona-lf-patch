@@ -973,3 +973,5 @@ jobs:
           test "${#paths[@]}" = '1'
           sha256sum "${paths[0]}" supabase/tests/saly_visual_evidence_v44_pg17.sql
           psql -X -v ON_ERROR_STOP=1 -v migration_path="${paths[0]}" -f supabase/tests/saly_visual_evidence_v44_pg17.sql
+          python -m pip install -q 'psycopg[binary]==3.2.3' pillow==11.0.0 playwright==1.48.0
+          python scripts/test_saly_visual_learning_bridge_v44.py

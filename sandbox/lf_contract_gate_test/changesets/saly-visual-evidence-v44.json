@@ -4,6 +4,7 @@
     "supabase/migrations/20261202170000_lf_saly_visual_evidence_v44_v1.sql": "MIGRATION",
     "supabase/tests/saly_visual_evidence_v44_pg17.sql": "RUNTIME_TESTING",
     ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
-    "sandbox/lf_contract_gate_test/changesets/saly-visual-evidence-v44.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/saly-visual-evidence-v44.json": "CHANGESET_MANIFEST",
+    "scripts/test_saly_visual_learning_bridge_v44.py": "RUNTIME_TESTING"
   }
 }
