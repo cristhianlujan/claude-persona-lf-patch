@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from saly_creative_dispatch_v4 import compile_contract, run
 from saly_creative_contract_v4 import canonical
-from saly_creative_production_v42 import recommend, recommend_selection, build_candidate, ENGINE_VERSION, CATALOG_PATH, sha
+from saly_creative_production_v42 import recommend, recommend_selection, build_candidate, ENGINE_VERSION, CATALOG_PATH, sha, resolve_guided_pilot, render_candidate, read_literal, crop_alpha
 import creative_patterns_v1 as patterns
 from creative_component_catalog_v1 import load_catalog, select_pattern, style_operations, translate, digest
 
@@ -116,6 +116,68 @@ def check(spec, root):
             print("VISUAL_PREVIEW_CHUNK",offset,encoded[offset:offset+8000])
 
 
+def check_guidance_pilot(spec):
+    import base64
+    import io
+    import os
+    from PIL import Image
+    from playwright.sync_api import sync_playwright
+    contract=compile_contract(spec)
+    plan=recommend(spec,contract)
+    baseline_hash=sha(canonical(plan))
+    guidance=json.loads(CATALOG_PATH.read_text())["design_guidance_pilot"]
+    reject(lambda: resolve_guided_pilot(plan,guidance,{"amount.color_role":"danger"},{}),"GUIDANCE_PROTECTED_FIELD")
+    reject(lambda: resolve_guided_pilot(plan,guidance,{"radius_px":80},{}),"GUIDANCE_TECHNICAL_BOUND")
+    reject(lambda: resolve_guided_pilot(plan,guidance,{"radius_px":22},{}),"GUIDANCE_DEVIATION_REASON")
+    reject(lambda: resolve_guided_pilot(plan,guidance,{"recommended.badge.position":"none"},{}),"GUIDANCE_PROTECTED_FIELD")
+    reject(lambda: resolve_guided_pilot(plan,guidance,{"min_height_px":True},{}),"GUIDANCE_TECHNICAL_BOUND")
+    logo=next(b for p in Path(spec["logo_dir"]).rglob("*.png") if sha(b:=p.read_bytes())==spec["logo_sha256"])
+    logo_b64=base64.b64encode(crop_alpha(logo)).decode()
+    cases=[
+        ("BASELINE",{},{}),
+        ("COMPACT",{"min_height_px":88,"radius_px":12,"amount.font_weight":700,"card.shadow.opacity":0.06,"gap_px":8,"padding_px":6,"card.shadow.y_px":3,"card.shadow.blur_px":9},{}),
+        ("EXPRESSIVE",{"min_height_px":104,"radius_px":22,"amount.font_weight":800,"card.shadow.opacity":0.11,"gap_px":10,"padding_px":8,"card.shadow.y_px":6,"card.shadow.blur_px":18},
+         {"radius_px":"Curvas ligeramente mayores para enfatizar el carácter suave de la tarjeta; preservar función y contraste."})
+    ]
+    hashes=[]
+    previews=[]
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=os.environ.get("CHROME_BIN") or None,channel=spec.get("chromium_channel"))
+        try:
+            page=browser.new_page(viewport={"width":1206,"height":2622},device_scale_factor=1)
+            for name,decisions,reasons in cases:
+                candidate=resolve_guided_pilot(plan,guidance,decisions,reasons)
+                choice=candidate["selection_pattern"]
+                assert choice["items"]==plan["selection_pattern"]["items"]
+                assert choice["selected"]==plan["selection_pattern"]["selected"]
+                assert choice["recommended"]==plan["selection_pattern"]["recommended"]
+                assert sha(canonical(plan))==baseline_hash
+                png,img,boxes,qa,gap,styles=render_candidate(page,spec,candidate,"LEFT",logo_b64)
+                proof={k:read_literal(img,next(b for b in boxes if b["t"]==v),v) for k,v in spec["copy"].items()}
+                assert len(proof)==9
+                hashes.append(sha(png))
+                evidence=candidate["design_guidance_evidence"]
+                assert any(x["preference_deviation"] for x in evidence["decisions"])==(name=="EXPRESSIVE")
+                print("GUIDANCE_PILOT_PASS",json.dumps({"case":name,"png_sha":sha(png),"plan_sha":sha(canonical(candidate)),
+                      "ocr":len(proof),"qa":qa["score"],"gap":gap,"guidance":evidence},ensure_ascii=False))
+                previews.append(img.resize((402,874),Image.Resampling.LANCZOS))
+        finally:
+            browser.close()
+    assert len(set(hashes))==3
+    assert hashes[0]=="c689192a5841b87a80d65a8b3195792641c9709eb02cc52292fd214b6ab87f29"
+    sheet=Image.new("RGB",(402*3,874),"white")
+    for i,preview in enumerate(previews):
+        sheet.paste(preview,(402*i,0))
+    buf=io.BytesIO()
+    sheet.save(buf,format="PNG",optimize=True)
+    data=buf.getvalue()
+    print("GUIDANCE_PREVIEW_SHA",sha(data))
+    encoded=base64.b64encode(data).decode("ascii")
+    for offset in range(0,len(encoded),8000):
+        print("GUIDANCE_PREVIEW_CHUNK",offset,encoded[offset:offset+8000])
+    print("GUIDANCE_PILOT_ALL_PASS 3 renders 5 negative controls")
+
+
 if __name__ == "__main__":
     catalog=load_catalog()
     assert set(catalog["registered_families"])==set(patterns.COMPONENTS)
@@ -140,6 +202,7 @@ if __name__ == "__main__":
     for spec in specs:
         with tempfile.TemporaryDirectory() as tmp:
             check(spec,Path(tmp))
+    check_guidance_pilot(next(s for s in specs if s["layout"]=="SOLICITAR_ADELANTO_V1"))
     # EXPLORE's independent V4.1 route must not call the production selector.
     exp=deepcopy(specs[0])
     exp.update(mode="EXPLORE",experiment="26-B")
