@@ -5,6 +5,8 @@
     "scripts/saly_creative_production_v42.py": "SALY_CREATIVE_RUNTIME",
     "scripts/test_saly_creative_png_v4.py": "SALY_CREATIVE_RUNTIME",
     "scripts/creative_patterns_v1.py": "SALY_CREATIVE_RUNTIME",
-    "scripts/creative_selection_catalog_v1.json": "SALY_CREATIVE_RUNTIME"
+    "scripts/creative_selection_catalog_v1.json": "SALY_CREATIVE_RUNTIME",
+    "scripts/creative_component_catalog_v1.json": "SALY_CREATIVE_RUNTIME",
+    "scripts/creative_component_catalog_v1.py": "SALY_CREATIVE_RUNTIME"
   }
 }
