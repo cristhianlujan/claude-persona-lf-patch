@@ -1,0 +1,203 @@
+-- V4.4 candidate evidence persistence. Does not publish a render or change an order.
+BEGIN;
+CREATE TABLE saly.visual_candidate_evidence_v44 (
+ order_id bigint NOT NULL REFERENCES saly.creative_orders(id),
+ item_id bigint NOT NULL REFERENCES saly.creative_order_items(id),
+ attempt integer NOT NULL CHECK (attempt BETWEEN 1 AND 3),
+ spec_sha256 text NOT NULL CHECK (spec_sha256 ~ '^[0-9a-f]{64}$'),
+ candidate_sha256 text NOT NULL CHECK (candidate_sha256 ~ '^[0-9a-f]{64}$'),
+ candidate_envelope_sha256 text NOT NULL CHECK (candidate_envelope_sha256 ~ '^[0-9a-f]{64}$'),
+ prepared_sha256 text NOT NULL CHECK (prepared_sha256 ~ '^[0-9a-f]{64}$'),
+ receipt_sha256 text NOT NULL CHECK (receipt_sha256 ~ '^[0-9a-f]{64}$'),
+ png_bytes integer NOT NULL CHECK (png_bytes BETWEEN 1 AND 5242880),
+ storage_path text NOT NULL,
+ workflow_run_id text NOT NULL CHECK (workflow_run_id ~ '^[0-9]+$'),
+ prepared_text text NOT NULL,
+ candidate_text text NOT NULL,
+ context_text text NOT NULL,
+ receipt_text text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(order_id,attempt),
+ UNIQUE(order_id,candidate_envelope_sha256)
+);
+CREATE TABLE saly.visual_review_evidence_v44 (
+ order_id bigint NOT NULL,
+ attempt integer NOT NULL,
+ review_sha256 text NOT NULL CHECK (review_sha256 ~ '^[0-9a-f]{64}$'),
+ state text NOT NULL CHECK (state IN ('REVISE','EXHAUSTED','REVIEW_ACCEPTED_CANDIDATE')),
+ review_text text NOT NULL,
+ workflow_run_id text NOT NULL CHECK (workflow_run_id ~ '^[0-9]+$'),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(order_id,attempt),
+ UNIQUE(order_id,review_sha256),
+ FOREIGN KEY(order_id,attempt) REFERENCES saly.visual_candidate_evidence_v44(order_id,attempt)
+);
+ALTER TABLE saly.visual_candidate_evidence_v44 ENABLE ROW LEVEL SECURITY;
+ALTER TABLE saly.visual_review_evidence_v44 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON saly.visual_candidate_evidence_v44,saly.visual_review_evidence_v44 FROM PUBLIC,anon,authenticated,service_role;
+-- No API grants on tables. Only exact bounded service-role RPCs below.
+CREATE FUNCTION saly.visual_evidence_text_sha_v1(p text) RETURNS text
+LANGUAGE sql IMMUTABLE STRICT SECURITY INVOKER SET search_path=pg_catalog
+AS $$ SELECT encode(sha256(convert_to(p,'UTF8')),'hex') $$;
+REVOKE ALL ON FUNCTION saly.visual_evidence_text_sha_v1(text) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.lf_saly_visual_knowledge_context_v1(p_order_id bigint,p_phase text,p_dimensions text[] DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,saly,transversal,pg_temp
+AS $fn$
+DECLARE s jsonb;
+BEGIN
+ IF p_order_id IS NULL OR p_order_id<=0 THEN RAISE EXCEPTION 'VISUAL_ORDER_REQUIRED'; END IF;
+ s:=public.lf_saly_creative_dispatch_spec_v4(p_order_id);
+ IF s->>'dispatch_version' IS DISTINCT FROM '4' OR s->>'business' IS DISTINCT FROM 'SALY-001'
+ THEN RAISE EXCEPTION 'VISUAL_V44_SPEC_REQUIRED'; END IF;
+ RETURN jsonb_build_object('order_id',p_order_id,'item_id',s->'item_id','spec_sha256',s->'spec_sha256',
+ 'knowledge',transversal.visual_knowledge_lookup_v1('SALY',p_phase,p_dimensions));
+END $fn$;
+
+CREATE FUNCTION public.lf_saly_visual_candidate_record_v1(p jsonb)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,saly,pg_temp
+SET lock_timeout='3s' SET statement_timeout='15s'
+AS $fn$
+DECLARE o bigint; i bigint; a integer; bytes integer; s jsonb; pr jsonb; c jsonb; ctx jsonb; rc jsonb;
+ path text; existing saly.visual_candidate_evidence_v44; prior saly.visual_review_evidence_v44;
+ csha text; psha text; rsha text; ctxsha text; pngsha text;
+BEGIN
+ IF jsonb_typeof(p) IS DISTINCT FROM 'object' OR NOT (p ?& ARRAY['order_id','attempt','workflow_run_id','prepared_text','candidate_text','context_text','receipt_text','png_bytes'])
+ OR (SELECT count(*) FROM jsonb_object_keys(p))<>8
+ OR COALESCE(p->>'order_id','') !~ '^[1-9][0-9]{0,17}$'
+ OR COALESCE(p->>'attempt','') !~ '^[1-3]$'
+ OR COALESCE(p->>'png_bytes','') !~ '^[1-9][0-9]{0,6}$'
+ OR COALESCE(p->>'workflow_run_id','') !~ '^[0-9]{1,24}$'
+ OR EXISTS(SELECT 1 FROM unnest(ARRAY['prepared_text','candidate_text','context_text','receipt_text']) k
+  WHERE jsonb_typeof(p->k) IS DISTINCT FROM 'string' OR octet_length(p->>k) NOT BETWEEN 2 AND 1048576)
+ THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_CONTRACT'; END IF;
+ o:=(p->>'order_id')::bigint; a:=(p->>'attempt')::integer; bytes:=(p->>'png_bytes')::integer;
+ IF bytes>5242880 THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_SIZE'; END IF;
+ s:=public.lf_saly_creative_dispatch_spec_v4(o);
+ IF s->>'dispatch_version' IS DISTINCT FROM '4' OR s->>'business' IS DISTINCT FROM 'SALY-001'
+ THEN RAISE EXCEPTION 'VISUAL_V44_SPEC_REQUIRED'; END IF;
+ i:=(s->>'item_id')::bigint;
+ IF NOT EXISTS(SELECT 1 FROM saly.creative_order_items WHERE id=i AND order_id=o) THEN RAISE EXCEPTION 'VISUAL_ITEM_MISMATCH'; END IF;
+ pr:=(p->>'prepared_text')::jsonb; c:=(p->>'candidate_text')::jsonb;
+ ctx:=(p->>'context_text')::jsonb; rc:=(p->>'receipt_text')::jsonb;
+ psha:=saly.visual_evidence_text_sha_v1(p->>'prepared_text'); csha:=saly.visual_evidence_text_sha_v1(p->>'candidate_text');
+ ctxsha:=saly.visual_evidence_text_sha_v1(p->>'context_text'); rsha:=saly.visual_evidence_text_sha_v1(p->>'receipt_text');
+ pngsha:=c->>'candidate_sha256';
+ IF jsonb_typeof(pr) IS DISTINCT FROM 'object' OR jsonb_typeof(c) IS DISTINCT FROM 'object'
+ OR jsonb_typeof(ctx) IS DISTINCT FROM 'object' OR jsonb_typeof(rc) IS DISTINCT FROM 'object'
+ OR pr->'context' IS DISTINCT FROM ctx
+ OR ctx->>'schema' IS DISTINCT FROM 'SALY_COGNITIVE_GATE_V1'
+ OR ctx->>'order_id' IS DISTINCT FROM o::text OR ctx->>'spec_sha256' IS DISTINCT FROM s->>'spec_sha256'
+ OR ctx->>'mode' IS DISTINCT FROM s->>'mode'
+ OR ctx->>'engine' IS DISTINCT FROM CASE WHEN s->>'mode'='PRODUCTION' THEN 'DETERMINISTIC_RECIPE' ELSE 'GPT_COMPOSITION' END
+ OR ctx#>>'{device,width}' IS DISTINCT FROM s->>'width' OR ctx#>>'{device,height}' IS DISTINCT FROM s->>'height'
+ OR pr#>>'{assessment,attempt}' IS DISTINCT FROM a::text OR c->>'attempt' IS DISTINCT FROM a::text
+ OR c->>'prepared_sha256' IS DISTINCT FROM psha OR c->>'context_sha256' IS DISTINCT FROM ctxsha
+ OR c->>'receipt_sha256' IS DISTINCT FROM rsha OR COALESCE(pngsha,'') !~ '^[0-9a-f]{64}$'
+ OR rc->>'sha256' IS DISTINCT FROM pngsha OR rc->>'mode' IS DISTINCT FROM ctx->>'mode'
+ OR rc->>'engine' IS DISTINCT FROM ctx->>'engine' OR rc->>'engine_version' IS DISTINCT FROM ctx->>'engine_version'
+ OR rc->>'final_ocr' IS DISTINCT FROM 'PASS' OR rc->>'literals_missing' IS DISTINCT FROM '0'
+ THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_BINDING'; END IF;
+ path:='v44-candidates/order-'||o||'/'||pngsha||'.png';
+ PERFORM pg_advisory_xact_lock(hashtextextended('saly.visual_v44:'||o,0));
+ SELECT * INTO existing FROM saly.visual_candidate_evidence_v44 WHERE order_id=o AND attempt=a;
+ IF FOUND THEN
+  IF existing.candidate_envelope_sha256<>csha OR existing.prepared_sha256<>psha OR existing.receipt_sha256<>rsha
+  OR existing.png_bytes<>bytes THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_CONFLICT'; END IF;
+  RETURN jsonb_build_object('state','IDEMPOTENT','order_id',o,'attempt',a,'candidate_envelope_sha256',csha,'storage_path',existing.storage_path);
+ END IF;
+ IF a>1 THEN
+  SELECT * INTO prior FROM saly.visual_review_evidence_v44 WHERE order_id=o AND attempt=a-1;
+  IF NOT FOUND OR prior.state<>'REVISE' OR pr#>>'{assessment,previous_review_sha256}' IS DISTINCT FROM prior.review_sha256
+  OR EXISTS(SELECT 1 FROM saly.visual_candidate_evidence_v44 WHERE order_id=o AND candidate_sha256=pngsha)
+  THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_SEQUENCE'; END IF;
+ ELSIF pr#>>'{assessment,previous_review_sha256}' IS NOT NULL THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_SEQUENCE';
+ END IF;
+ -- Edge must compute and verify bytes before upload. DB checks durable object metadata,
+ -- not actual bytes; no assertion of independent image-byte verification by SQL.
+ IF NOT EXISTS(SELECT 1 FROM storage.objects WHERE bucket_id='saly-creative-renders' AND name=path
+   AND metadata->>'size'=bytes::text AND metadata->>'mimetype'='image/png')
+ THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_OBJECT_MISSING'; END IF;
+ INSERT INTO saly.visual_candidate_evidence_v44(order_id,item_id,attempt,spec_sha256,candidate_sha256,candidate_envelope_sha256,
+ prepared_sha256,receipt_sha256,png_bytes,storage_path,workflow_run_id,prepared_text,candidate_text,context_text,receipt_text)
+ VALUES(o,i,a,s->>'spec_sha256',pngsha,csha,psha,rsha,bytes,path,p->>'workflow_run_id',p->>'prepared_text',p->>'candidate_text',p->>'context_text',p->>'receipt_text');
+ RETURN jsonb_build_object('state','RECORDED_CANDIDATE','order_id',o,'attempt',a,'candidate_envelope_sha256',csha,'storage_path',path);
+END $fn$;
+
+CREATE FUNCTION public.lf_saly_visual_review_record_v1(p jsonb)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,saly,pg_temp
+SET lock_timeout='3s' SET statement_timeout='15s'
+AS $fn$
+DECLARE o bigint; a integer; s jsonb; r jsonb; h text; st text; c saly.visual_candidate_evidence_v44; old saly.visual_review_evidence_v44;
+BEGIN
+ IF jsonb_typeof(p) IS DISTINCT FROM 'object' OR NOT (p ?& ARRAY['order_id','attempt','workflow_run_id','review_text'])
+ OR (SELECT count(*) FROM jsonb_object_keys(p))<>4
+ OR COALESCE(p->>'order_id','') !~ '^[1-9][0-9]{0,17}$' OR COALESCE(p->>'attempt','') !~ '^[1-3]$'
+ OR COALESCE(p->>'workflow_run_id','') !~ '^[0-9]{1,24}$'
+ OR jsonb_typeof(p->'review_text') IS DISTINCT FROM 'string' OR octet_length(p->>'review_text') NOT BETWEEN 2 AND 1048576
+ THEN RAISE EXCEPTION 'VISUAL_REVIEW_CONTRACT'; END IF;
+ o:=(p->>'order_id')::bigint; a:=(p->>'attempt')::integer;
+ s:=public.lf_saly_creative_dispatch_spec_v4(o);
+ IF s->>'dispatch_version' IS DISTINCT FROM '4' OR s->>'business' IS DISTINCT FROM 'SALY-001'
+ THEN RAISE EXCEPTION 'VISUAL_V44_SPEC_REQUIRED'; END IF;
+ r:=(p->>'review_text')::jsonb; h:=saly.visual_evidence_text_sha_v1(p->>'review_text'); st:=r->>'state';
+ PERFORM pg_advisory_xact_lock(hashtextextended('saly.visual_v44:'||o,0));
+ SELECT * INTO c FROM saly.visual_candidate_evidence_v44 WHERE order_id=o AND attempt=a;
+ IF NOT FOUND THEN RAISE EXCEPTION 'VISUAL_REVIEW_CANDIDATE_MISSING'; END IF;
+ IF c.spec_sha256 IS DISTINCT FROM s->>'spec_sha256' OR r->>'spec_sha256' IS DISTINCT FROM c.spec_sha256
+ OR r->>'schema' IS DISTINCT FROM 'SALY_COGNITIVE_GATE_V1' OR r->>'order_id' IS DISTINCT FROM o::text
+ OR r->>'attempt' IS DISTINCT FROM a::text OR r->>'mode' IS DISTINCT FROM s->>'mode'
+ OR r->>'candidate_sha256' IS DISTINCT FROM c.candidate_sha256 OR r->>'receipt_sha256' IS DISTINCT FROM c.receipt_sha256
+ OR r#>>'{review,candidate_envelope_sha256}' IS DISTINCT FROM c.candidate_envelope_sha256
+ OR r->>'context_sha256' IS DISTINCT FROM (c.candidate_text::jsonb)->>'context_sha256'
+ OR COALESCE(st,'') NOT IN ('REVISE','EXHAUSTED','REVIEW_ACCEPTED_CANDIDATE')
+ OR (st='REVISE' AND a=3) OR (st='EXHAUSTED' AND a<3)
+ THEN RAISE EXCEPTION 'VISUAL_REVIEW_BINDING'; END IF;
+ IF st='REVIEW_ACCEPTED_CANDIDATE' AND (r->'technical_block' IS DISTINCT FROM 'false'::jsonb
+ OR r->'unresolved_dimensions' IS DISTINCT FROM '[]'::jsonb
+ OR r#>'{review,criteria}' IS NULL OR jsonb_typeof(r#>'{review,criteria}')<>'object'
+ OR (SELECT count(*) FROM jsonb_object_keys(r#>'{review,criteria}'))<>12
+ OR EXISTS(SELECT 1 FROM jsonb_each(r#>'{review,criteria}') x WHERE x.value->>'status' IS DISTINCT FROM 'PASS')
+ OR COALESCE((c.receipt_text::jsonb)#>>'{design_qa,score}','0') NOT IN ('5','6'))
+ THEN RAISE EXCEPTION 'VISUAL_REVIEW_ACCEPTANCE_CONFLICT'; END IF;
+ SELECT * INTO old FROM saly.visual_review_evidence_v44 WHERE order_id=o AND attempt=a;
+ IF FOUND THEN
+  IF old.review_sha256<>h THEN RAISE EXCEPTION 'VISUAL_REVIEW_CONFLICT'; END IF;
+  RETURN jsonb_build_object('state','IDEMPOTENT','review_sha256',h,'review_state',old.state);
+ END IF;
+ INSERT INTO saly.visual_review_evidence_v44(order_id,attempt,review_sha256,state,review_text,workflow_run_id)
+ VALUES(o,a,h,st,p->>'review_text',p->>'workflow_run_id');
+ RETURN jsonb_build_object('state','RECORDED_REVIEW','review_sha256',h,'review_state',st);
+END $fn$;
+
+CREATE FUNCTION public.lf_saly_visual_learning_sources_v1(p_order_id bigint)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,saly,pg_temp
+AS $fn$
+DECLARE s jsonb; i bigint; reviews jsonb; renders jsonb; owners jsonb; runs jsonb;
+BEGIN
+ IF p_order_id IS NULL OR p_order_id<=0 THEN RAISE EXCEPTION 'VISUAL_ORDER_REQUIRED'; END IF;
+ s:=public.lf_saly_creative_dispatch_spec_v4(p_order_id);
+ IF s->>'dispatch_version' IS DISTINCT FROM '4' OR s->>'business' IS DISTINCT FROM 'SALY-001' THEN RAISE EXCEPTION 'VISUAL_V44_SPEC_REQUIRED'; END IF;
+ i:=(s->>'item_id')::bigint;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('sha256',r.review_sha256,'payload',r.review_text::jsonb) ORDER BY r.attempt),'[]') INTO reviews
+ FROM saly.visual_review_evidence_v44 r JOIN saly.visual_candidate_evidence_v44 c USING(order_id,attempt)
+ WHERE c.order_id=p_order_id AND c.item_id=i AND c.spec_sha256=s->>'spec_sha256';
+ SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id),'[]') INTO renders FROM (
+ SELECT id,order_id,item_id,layout,spec_sha256,png_sha256,width,height,evidence_source,workflow_run_id,created_at,
+ render_receipt->>'engine' AS engine,render_receipt->>'final_ocr' AS final_ocr
+ FROM saly.creative_renders_v1 WHERE order_id=p_order_id AND item_id=i AND evidence_source='EDGE_COMPUTED_FROM_BYTES') x;
+ SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.decided_at,x.decision,x.comment),'[]') INTO owners FROM (
+ SELECT p_order_id AS order_id,item_id,decision,comment,decided_at FROM saly.creative_owner_decisions_v1 WHERE item_id=i) x;
+ SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id),'[]') INTO runs FROM (
+ SELECT id,order_id,item_id,attempt_number,state,error_code,finished_at FROM saly.creative_runs
+ WHERE order_id=p_order_id AND item_id=i AND finished_at IS NOT NULL) x;
+ RETURN jsonb_build_object('order_id',p_order_id,'item_id',i,'spec_sha256',s->'spec_sha256',
+ 'reviews',reviews,'render_rows',renders,'owner_rows',owners,'run_rows',runs);
+END $fn$;
+REVOKE ALL ON FUNCTION public.lf_saly_visual_knowledge_context_v1(bigint,text,text[]),
+ public.lf_saly_visual_candidate_record_v1(jsonb),public.lf_saly_visual_review_record_v1(jsonb),
+ public.lf_saly_visual_learning_sources_v1(bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.lf_saly_visual_knowledge_context_v1(bigint,text,text[]),
+ public.lf_saly_visual_candidate_record_v1(jsonb),public.lf_saly_visual_review_record_v1(jsonb),
+ public.lf_saly_visual_learning_sources_v1(bigint) TO service_role;
+COMMIT;

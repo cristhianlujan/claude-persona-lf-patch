@@ -2,6 +2,8 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*_lf_saly_visual_evidence_v44_v1.sql'
+      - 'supabase/tests/saly_visual_evidence_v44_pg17.sql'
       - 'supabase/migrations/*_lf_visual_knowledge_topic_index_v1.sql'
       - 'supabase/tests/visual_knowledge_topic_v1_pg17.sql'
       - 'scripts/saly_creative_dispatch_v4.py'
@@ -933,3 +935,41 @@ jobs:
           test "${#paths[@]}" = '1'
           sha256sum "${paths[0]}" supabase/tests/visual_knowledge_topic_v1_pg17.sql
           psql -X -v ON_ERROR_STOP=1 -v migration_path="${paths[0]}" -f supabase/tests/visual_knowledge_topic_v1_pg17.sql
+
+  visual-evidence-v44-pg17:
+    name: SALY visual candidate and review evidence PG17
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: visual_evidence_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d visual_evidence_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGDATABASE: visual_evidence_ci
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact evidence migration and negative controls in disposable PG17
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = '127.0.0.1'
+          test "$PGDATABASE" = 'visual_evidence_ci'
+          shopt -s nullglob
+          paths=(supabase/migrations/*_lf_saly_visual_evidence_v44_v1.sql)
+          test "${#paths[@]}" = '1'
+          sha256sum "${paths[0]}" supabase/tests/saly_visual_evidence_v44_pg17.sql
+          psql -X -v ON_ERROR_STOP=1 -v migration_path="${paths[0]}" -f supabase/tests/saly_visual_evidence_v44_pg17.sql

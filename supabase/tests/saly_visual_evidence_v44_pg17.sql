@@ -1,0 +1,65 @@
+\set ON_ERROR_STOP on
+DO $$ BEGIN IF current_database()<>'visual_evidence_ci' OR current_setting('server_version_num')::int/10000<>17
+ THEN RAISE EXCEPTION 'VISUAL_EVIDENCE_DISPOSABLE_REQUIRED'; END IF; END $$;
+CREATE ROLE anon NOLOGIN;
+CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE service_role NOLOGIN;
+CREATE SCHEMA saly; CREATE SCHEMA transversal; CREATE SCHEMA storage;
+CREATE TABLE saly.creative_orders(id bigint PRIMARY KEY);
+CREATE TABLE saly.creative_order_items(id bigint PRIMARY KEY,order_id bigint REFERENCES saly.creative_orders(id));
+CREATE TABLE saly.creative_renders_v1(id bigint PRIMARY KEY,order_id bigint,item_id bigint,layout text,spec_sha256 text,png_sha256 text,width int,height int,evidence_source text,workflow_run_id text,created_at timestamptz,render_receipt jsonb);
+CREATE TABLE saly.creative_owner_decisions_v1(item_id bigint,decision text,comment text,decided_at timestamptz);
+CREATE TABLE saly.creative_runs(id bigint,order_id bigint,item_id bigint,attempt_number int,state text,error_code text,finished_at timestamptz);
+CREATE TABLE storage.objects(bucket_id text,name text,metadata jsonb);
+INSERT INTO saly.creative_orders VALUES(90001),(90002);
+INSERT INTO saly.creative_order_items VALUES(91001,90001),(91002,90002);
+CREATE FUNCTION public.lf_saly_creative_dispatch_spec_v4(p_order_id bigint) RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT jsonb_build_object('order_id',p_order_id,'item_id',91001,'dispatch_version',4,'business','SALY-001','mode','PRODUCTION','width',1206,'height',2622,'spec_sha256',repeat('a',64)) WHERE p_order_id=90001
+$$;
+CREATE FUNCTION transversal.visual_knowledge_lookup_v1(p_business text,p_phase text,p_dimensions text[]) RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT jsonb_build_object('domain','VISUAL_DESIGN','business',p_business,'phase',p_phase,'dimensions',p_dimensions)
+$$;
+\i :migration_path
+BEGIN;
+DO $test$
+DECLARE ctx jsonb; pr jsonb; rc jsonb; ca jsonb; req jsonb; rv jsonb; reqr jsonb; r jsonb; h text; ph text; ch text; rh text;
+BEGIN
+ ctx:=jsonb_build_object('schema','SALY_COGNITIVE_GATE_V1','order_id',90001,'spec_sha256',repeat('a',64),'mode','PRODUCTION','engine','DETERMINISTIC_RECIPE','engine_version','4.2','device',jsonb_build_object('width',1206,'height',2622));
+ pr:=jsonb_build_object('context',ctx,'assessment',jsonb_build_object('attempt',1,'previous_review_sha256',NULL));
+ rc:=jsonb_build_object('sha256',repeat('b',64),'mode','PRODUCTION','engine','DETERMINISTIC_RECIPE','engine_version','4.2','final_ocr','PASS','literals_missing',0,'design_qa',jsonb_build_object('score',4));
+ ph:=saly.visual_evidence_text_sha_v1(pr::text); ch:=saly.visual_evidence_text_sha_v1(ctx::text); rh:=saly.visual_evidence_text_sha_v1(rc::text);
+ ca:=jsonb_build_object('prepared_sha256',ph,'context_sha256',ch,'receipt_sha256',rh,'candidate_sha256',repeat('b',64),'attempt',1);
+ req:=jsonb_build_object('order_id',90001,'attempt',1,'workflow_run_id','123','prepared_text',pr::text,'candidate_text',ca::text,'context_text',ctx::text,'receipt_text',rc::text,'png_bytes',64);
+ BEGIN
+  PERFORM public.lf_saly_visual_candidate_record_v1(req);
+  RAISE EXCEPTION 'NEGATIVE_MISSING_OBJECT_NOT_REJECTED';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'VISUAL_CANDIDATE_OBJECT_MISSING' THEN RAISE; END IF; END;
+ INSERT INTO storage.objects VALUES('saly-creative-renders','v44-candidates/order-90001/'||repeat('b',64)||'.png','{"size":64,"mimetype":"image/png"}');
+ r:=public.lf_saly_visual_candidate_record_v1(req);
+ IF r->>'state'<>'RECORDED_CANDIDATE' THEN RAISE EXCEPTION 'CANDIDATE_WRITE_FAILED'; END IF;
+ h:=r->>'candidate_envelope_sha256';
+ IF public.lf_saly_visual_candidate_record_v1(req)->>'state'<>'IDEMPOTENT' THEN RAISE EXCEPTION 'CANDIDATE_REPLAY_FAILED'; END IF;
+ rv:=jsonb_build_object('schema','SALY_COGNITIVE_GATE_V1','order_id',90001,'spec_sha256',repeat('a',64),'attempt',1,'mode','PRODUCTION','candidate_sha256',repeat('b',64),'receipt_sha256',rh,'context_sha256',ch,'state','REVISE','review',jsonb_build_object('candidate_envelope_sha256',h));
+ reqr:=jsonb_build_object('order_id',90001,'attempt',1,'workflow_run_id','124','review_text',rv::text);
+ BEGIN
+  PERFORM public.lf_saly_visual_review_record_v1(reqr||jsonb_build_object('review_text',(rv||jsonb_build_object('state','REVIEW_ACCEPTED_CANDIDATE'))::text));
+  RAISE EXCEPTION 'FALSE_PASS_NOT_REJECTED';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'VISUAL_REVIEW_ACCEPTANCE_CONFLICT' THEN RAISE; END IF; END;
+ r:=public.lf_saly_visual_review_record_v1(reqr);
+ IF r->>'review_state'<>'REVISE' OR public.lf_saly_visual_review_record_v1(reqr)->>'state'<>'IDEMPOTENT' THEN RAISE EXCEPTION 'REVIEW_WRITE_FAILED'; END IF;
+ IF jsonb_array_length(public.lf_saly_visual_learning_sources_v1(90001)->'reviews')<>1 THEN RAISE EXCEPTION 'REVIEW_READBACK_FAILED'; END IF;
+ IF public.lf_saly_visual_knowledge_context_v1(90001,'DESIGN',NULL)#>>'{knowledge,domain}'<>'VISUAL_DESIGN' THEN RAISE EXCEPTION 'KNOWLEDGE_ROUTE_FAILED'; END IF;
+ IF EXISTS(SELECT 1 FROM saly.creative_renders_v1) THEN RAISE EXCEPTION 'UNEXPECTED_DELIVERY'; END IF;
+END $test$;
+SET LOCAL ROLE service_role;
+DO $acl$ BEGIN
+ IF NOT has_function_privilege('service_role','public.lf_saly_visual_candidate_record_v1(jsonb)','EXECUTE')
+ OR has_function_privilege('anon','public.lf_saly_visual_candidate_record_v1(jsonb)','EXECUTE')
+ OR has_table_privilege('service_role','saly.visual_candidate_evidence_v44','INSERT')
+ THEN RAISE EXCEPTION 'VISUAL_EVIDENCE_ACL'; END IF;
+ IF jsonb_array_length(public.lf_saly_visual_learning_sources_v1(90001)->'reviews')<>1 THEN RAISE EXCEPTION 'SERVICE_READBACK'; END IF;
+END $acl$;
+RESET ROLE;
+ROLLBACK;
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM saly.visual_candidate_evidence_v44) OR EXISTS(SELECT 1 FROM saly.visual_review_evidence_v44) THEN RAISE EXCEPTION 'ROLLBACK_FAILED'; END IF; END $$;
+SELECT 'VISUAL_EVIDENCE_V44_PG17_RECORD_REVIEW_REPLAY_ACL_ROLLBACK_PASS';
