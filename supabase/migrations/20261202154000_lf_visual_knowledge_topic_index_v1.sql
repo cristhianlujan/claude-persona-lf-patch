@@ -97,7 +97,14 @@ BEGIN
  SELECT * FROM classified WHERE p_dimensions IS NULL OR dimension=ANY(p_dimensions)
  OR jsonb_array_length(active_linked_preventions)>0 OR source_sha256<>current_sha256
  ), sources AS (
- SELECT error_id,best_practice_id,codigo,estado,title,guidance,validation,active_linked_preventions,
+ SELECT error_id,best_practice_id,codigo,estado,title,
+  CASE WHEN NOT bool_or(source_sha256<>current_sha256) AND
+   (best_practice_id IS NOT NULL OR COALESCE(upper(estado) IN ('ACTIVO','ACTIVE','VIGENTE','VERIFICADO','VALIDADO','VALIDATED_TESTED'),false)) THEN guidance END AS guidance,
+  CASE WHEN NOT bool_or(source_sha256<>current_sha256) AND
+   (best_practice_id IS NOT NULL OR COALESCE(upper(estado) IN ('ACTIVO','ACTIVE','VIGENTE','VERIFICADO','VALIDADO','VALIDATED_TESTED'),false)) THEN validation END AS validation,
+  active_linked_preventions,
+  NOT bool_or(source_sha256<>current_sha256) AND
+   (best_practice_id IS NOT NULL OR COALESCE(upper(estado) IN ('ACTIVO','ACTIVE','VIGENTE','VERIFICADO','VALIDADO','VALIDATED_TESTED'),false)) AS advisory_eligible,
   bool_or(source_sha256<>current_sha256) AS stale,
   array_agg(DISTINCT dimension ORDER BY dimension) AS dimensions,
   array_agg(DISTINCT scope ORDER BY scope) AS scopes,
@@ -106,11 +113,11 @@ BEGIN
  GROUP BY error_id,best_practice_id,codigo,estado,title,guidance,validation,active_linked_preventions
  ), packed AS (
  SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY (jsonb_array_length(active_linked_preventions)>0) DESC,codigo NULLS LAST,error_id,best_practice_id),'[]'::jsonb) AS items,
- count(*) FILTER (WHERE stale) AS stale_count
+ count(*) FILTER (WHERE stale) AS stale_count, count(*) FILTER (WHERE NOT advisory_eligible) AS review_required_count
  FROM sources s
  )
  SELECT jsonb_build_object('schema','VISUAL_KNOWLEDGE_LOOKUP_V1','domain','VISUAL_DESIGN','business',p_business,'phase',p_phase,
- 'dimensions',to_jsonb(p_dimensions),'count',jsonb_array_length(items),'stale_count',stale_count,'items',items,
+ 'dimensions',to_jsonb(p_dimensions),'count',jsonb_array_length(items),'stale_count',stale_count,'review_required_count',review_required_count,'items',items,
  'coverage','INITIAL_REVIEWED_SUBSET','policy','Active linked prevention rules are not semantically pruned; existing applicability and source lifecycle remain authoritative.') INTO result FROM packed;
  RETURN result;
 END $fn$;
