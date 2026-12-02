@@ -62,7 +62,7 @@ jobs:
           && github.event.issue.pull_request == null
           && github.event.comment.user.login == 'cristhianlujan'
           && github.event.comment.author_association == 'OWNER'
-          && (startsWith(github.event.comment.body, '/generar ') || startsWith(github.event.comment.body, '/crear-v4 ')) }}
+          && (startsWith(github.event.comment.body, '/generar ') || startsWith(github.event.comment.body, '/crear-v4 ') || startsWith(github.event.comment.body, '/brief-v43 ') || startsWith(github.event.comment.body, '/previsualizar-v43 ') || startsWith(github.event.comment.body, '/juzgar-v43 ')) }}
     name: Render one authorized order
     runs-on: ubuntu-latest
     timeout-minutes: 4
@@ -70,9 +70,11 @@ jobs:
       contents: read
       id-token: write
       issues: write
+      actions: read
     env:
       EDGE_URL: https://mhwmirqcgxxukpctffuv.supabase.co/functions/v1/lf-saly-creative-render-gateway-v1
       COMMENT_BODY: ${{ github.event.comment.body }}
+      SALY_ART_MAX_ATTEMPTS: ${{ vars.SALY_ART_MAX_ATTEMPTS || '3' }}
     steps:
       - name: Start clock
         run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
@@ -85,6 +87,17 @@ jobs:
           set -euo pipefail
           if [[ "$COMMENT_BODY" =~ ^/crear-v4[[:space:]](26-A|26-B|27-A|27-B)$ ]]; then
             echo "EXPERIMENT=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          first="$(printf '%s' "$COMMENT_BODY" | head -n1)"
+          if [[ "$first" =~ ^/(brief|previsualizar|juzgar)-v43[[:space:]](28|30)$ ]]; then
+            case "${BASH_REMATCH[1]}" in
+              brief) stage=brief ;;
+              previsualizar) stage=candidate ;;
+              juzgar) stage=judge ;;
+            esac
+            echo "ART_STAGE=$stage" >> "$GITHUB_ENV"
+            echo "ORDER_ID=${BASH_REMATCH[2]}" >> "$GITHUB_ENV"
             exit 0
           fi
           order="$(printf '%s' "$COMMENT_BODY" | head -n1 | sed -nE 's#^/generar ([0-9]{1,6})[[:space:]]*$#\1#p')"
@@ -129,7 +142,7 @@ jobs:
           jq --arg dir "$GITHUB_WORKSPACE/assets" \
             '.spec + {logo_dir:$dir, chromium_channel:"chrome"}' /tmp/spec_resp.json > /tmp/spec.json
       - name: Dispatch sealed creative contract
-        if: env.EXPERIMENT == ''
+        if: env.EXPERIMENT == '' && env.ART_STAGE == ''
         run: |
           set -euo pipefail
           renderer=scripts/saly_creative_render_v1.py
@@ -138,10 +151,22 @@ jobs:
             renderer=scripts/saly_creative_dispatch_v4.py
           fi
           python "$renderer" /tmp/spec.json /tmp/render.png /tmp/receipt.json 2>&1 | tee /tmp/render.log
-      - name: Record bytes through gateway
-        if: env.EXPERIMENT == ''
+      - name: Art direction and postproduction
+        if: env.ART_STAGE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [[ "$ART_STAGE" == "candidate" ]]; then
+            sudo apt-get install -y -qq tesseract-ocr-spa >/dev/null
+          fi
+          python scripts/saly_creative_art_direction_v43.py /tmp/spec.json "$ART_STAGE" 2>&1 | tee /tmp/render.log
+      - name: Record bytes through gateway
+        if: env.EXPERIMENT == '' && (env.ART_STAGE == '' || env.ART_STAGE == 'judge')
+        # Rejection / exhaustion is a completed post-production state, not a delivery.
+        run: |
+          set -euo pipefail
+          if [[ "${ART_STAGE:-}" == "judge" ]] && ! jq -e '.state=="READY_TO_RECORD"' /tmp/art_status.json >/dev/null; then exit 0; fi
           base64 -w0 /tmp/render.png > /tmp/png.b64
           jq -n --argjson o "$ORDER_ID" --arg s "$(jq -r .spec_sha256 /tmp/spec.json)" \
             --rawfile b /tmp/png.b64 --slurpfile r /tmp/receipt.json \
@@ -154,7 +179,7 @@ jobs:
           local_sha="$(sha256sum /tmp/render.png | cut -c1-64)"
           test "$local_sha" = "$(jq -r .computed.png_sha256 /tmp/rec_resp.json)"
       - uses: actions/upload-artifact@v4
-        if: always() && env.EXPERIMENT == ''
+        if: always() && env.EXPERIMENT == '' && env.ART_STAGE == ''
         with:
           name: saly-render-order-${{ env.ORDER_ID }}-${{ github.run_id }}
           path: |
@@ -171,7 +196,31 @@ jobs:
         run: |
           set -uo pipefail
           secs=$(( $(date +%s) - ${T0:-$(date +%s)} ))
-          if jq -e '.outcome=="OK"' /tmp/rec_resp.json >/dev/null 2>&1; then
+          if [[ -s /tmp/art_status.json ]] && jq -e '.state=="BRIEF_READY"' /tmp/art_status.json >/dev/null; then
+            msg="V4.3 pedido $ORDER_ID · $(jq -c . /tmp/art_status.json) · run $GITHUB_RUN_ID"
+          elif [[ -s /tmp/art_status.json ]] && jq -e '.state=="AWAITING_VISUAL_JUDGE"' /tmp/art_status.json >/dev/null; then
+            job="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '[.jobs[]|select(.name=="Render one authorized order")|.id]|if length==1 then .[0] else error("ART_JOB_ID") end')" || exit 1
+            [[ "$job" =~ ^[1-9][0-9]*$ ]] || exit 1
+            msg="V4.3_STATE $ORDER_ID $(jq -c --argjson j "$job" '.+{candidate_job_id:$j}' /tmp/art_status.json)"
+          elif [[ -s /tmp/art_status.json ]] && jq -e '.state=="REVISE" or .state=="EXHAUSTED"' /tmp/art_status.json >/dev/null; then
+            msg="V4.3_STATE $ORDER_ID $(jq -c . /tmp/art_status.json)"
+          elif [[ -s /tmp/art_status.json ]] && jq -e '.state=="READY_TO_RECORD"' /tmp/art_status.json >/dev/null && jq -e '.outcome=="OK"' /tmp/rec_resp.json >/dev/null 2>&1; then
+            msg="V4.3_STATE $ORDER_ID $(jq -c --slurpfile r /tmp/rec_resp.json '.state="RECORDED" | .+{render_id:$r[0].result.render_id,png_sha256:$r[0].computed.png_sha256}' /tmp/art_status.json)"
+            msg="$msg"
+            msg="Pedido $ORDER_ID: imagen registrada en ${secs}s. render_id=$(jq -r .result.render_id /tmp/rec_resp.json) · sha256=$(jq -r .computed.png_sha256 /tmp/rec_resp.json) · $(jq -r '.computed|"\(.width)x\(.height), \(.png_bytes) bytes"' /tmp/rec_resp.json). Ver: $(jq -r .signed_url /tmp/rec_resp.json) · run ${GITHUB_RUN_ID}"
+          else
+            # Con -e/pipefail un archivo ausente (p. ej. rec_resp.json si falló el SPEC) no debe impedir el aviso.
+            info="$( { for f in /tmp/rec_resp.json /tmp/spec_resp.json; do [ -s "$f" ] && jq -rc '{outcome,code}' "$f"; done; } 2>/dev/null | tr '\n' ' ' || true)"
+            if [ -s /tmp/render.log ]; then
+              render_code="$(grep -oE 'RENDER_[A-Z0-9_]+' /tmp/render.log | tail -n1 || true)"
+              info="${render_code:-RENDER_PROCESS_FAILED} · ${info}"
+            fi
+            msg="Pedido ${ORDER_ID:-?}: BLOQUEADO en ${secs}s. ${info:-sin respuesta del gateway} · ver run ${GITHUB_RUN_ID}"
+          fi
+          echo "$msg"
+          gh api "repos/${GITHUB_REPOSITORY}/issues/4886/comments" -f body="$msg" --jq .html_url
+\n'"Ver: $(jq -r .signed_url /tmp/rec_resp.json) · run $GITHUB_RUN_ID"
+          elif jq -e '.outcome=="OK"' /tmp/rec_resp.json >/dev/null 2>&1; then
             msg="Pedido $ORDER_ID: imagen registrada en ${secs}s. render_id=$(jq -r .result.render_id /tmp/rec_resp.json) · sha256=$(jq -r .computed.png_sha256 /tmp/rec_resp.json) · $(jq -r '.computed|"\(.width)x\(.height), \(.png_bytes) bytes"' /tmp/rec_resp.json). Ver: $(jq -r .signed_url /tmp/rec_resp.json) · run ${GITHUB_RUN_ID}"
           else
             # Con -e/pipefail un archivo ausente (p. ej. rec_resp.json si falló el SPEC) no debe impedir el aviso.

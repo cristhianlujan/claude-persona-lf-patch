@@ -1,0 +1,12 @@
+{
+  "solution_ref": "saly-creative-art-direction-v43-20261202",
+  "paths": {
+    "scripts/saly_creative_production_v42.py": "RUNTIME_TESTING",
+    "scripts/saly_creative_art_direction_v43.py": "RUNTIME_TESTING",
+    "scripts/test_saly_creative_art_direction_v43.py": "RUNTIME_TESTING",
+    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
+    ".github/workflows/saly-creative-render.yml": "WORKFLOW",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/saly-creative-art-direction-v43-20261202.json": "CHANGESET_MANIFEST"
+  }
+}

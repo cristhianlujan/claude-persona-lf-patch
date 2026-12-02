@@ -314,7 +314,24 @@ def render_candidate(page,spec,plan,variant,logo_b64):
     page.evaluate("document.fonts.ready")
     theme={**patterns.theme_of(spec),"cta":spec["cta_bg"],"cta_fg":spec["cta_fg"]}
     style_evidence=page.evaluate(APPLY_STYLES_JS,style_operations(plan["component_catalog"],spec["copy"],theme))
-    page.evaluate(patterns.FIT_JS)
+    if "art_direction" not in plan:
+        page.evaluate(patterns.FIT_JS)
+    else:
+        page.evaluate(patterns.SKIN_JS)
+        # Composition is a per-screen decision; the technical checks below are unchanged.
+        direction=plan["art_direction"]
+        if direction["layout_gaps_px"]:
+            page.evaluate("""gaps=>{
+              const z=document.querySelector('.z'), content=document.querySelector('.content');
+              if(!z||!content)throw Error('ART_COMPOSITION_CONTAINER');
+              const kids=[...content.children];
+              if(kids.length-1!==gaps.length)throw Error('ART_COMPOSITION_CARDINALITY');
+              content.style.setProperty('--gap','0px');
+              content.style.gap='0px';
+              kids.forEach((e,i)=>{
+                if(i){e.style.marginTop=gaps[i-1]+'px';}
+              });
+            }""", direction["layout_gaps_px"])
     require(page.locator("#logo").evaluate("e=>e.complete && e.naturalWidth>0"),"LOGO_MISSING")
     require(page.eval_on_selector_all("img","els=>els.every(e=>e.complete&&e.naturalWidth>0)"),"RENDER_ASSET_NOT_LOADED")
     boxes = page.eval_on_selector_all("[data-literal]", """els=>els.map(e=>{
@@ -372,15 +389,22 @@ def render_candidate(page,spec,plan,variant,logo_b64):
     contrast_boxes = [dict(line,t=b["t"]) for b in boxes for line in (b["lines"] or [b])]
     require(not contrast_failures(img,contrast_boxes),"RENDER_TEXT_CONTRAST_FAIL")
     qa = evaluate_design(probe,spec)
-    require(qa["score"]>=5,"RENDER_DESIGN_QA_FAILED:"+json.dumps(qa))
+    # V4.3 candidates are deliberately provisional: the judge sees aesthetic
+    # observations on the PNG. Publication still requires the existing score.
+    if "art_direction" not in plan:
+        require(qa["score"]>=5,"RENDER_DESIGN_QA_FAILED:"+json.dumps(qa))
     gap = int(re.search(r"máximo (\d+)px",qa["keys"]["balanced_space"]["evidence"]).group(1))
     return png,img,boxes,qa,gap,style_evidence
 
 
-def run_production(spec,contract,out_png,out_receipt):
+def run_production(spec,contract,out_png,out_receipt,directed_plan=None):
     verify_route(contract,"DETERMINISTIC_RECIPE",ENGINE_VERSION)
     baseline = recommend(spec,contract)
-    plan = operational_plan(spec,contract,baseline)
+    plan = operational_plan(spec,contract,baseline) if directed_plan is None else deepcopy(directed_plan)
+    require((directed_plan is None)==("art_direction" not in contract),"ART_DIRECTION_ROUTE_MISMATCH")
+    require(sha(canonical(baseline))==contract["baseline_component_plan_sha256"],"PRODUCTION_BASELINE_SEAL_MISMATCH")
+    if directed_plan is not None:
+        require(sha(canonical(plan["art_direction"]))==contract["art_direction"],"ART_DIRECTION_SEAL_MISMATCH")
     plan_sha = sha(canonical(plan))
     require(plan_sha==contract.get("component_plan_sha256"),"PRODUCTION_PLAN_SEAL_MISMATCH")
     logo = next((b for p in Path(spec["logo_dir"]).rglob("*.png") if sha(b:=p.read_bytes())==spec["logo_sha256"]),None)
@@ -415,6 +439,9 @@ def run_production(spec,contract,out_png,out_receipt):
                        baseline_component_plan_sha256=contract["baseline_component_plan_sha256"],
                        guidance_activation=contract["guidance_activation"],
                        transversal_guidance_evidence=plan["transversal_guidance_evidence"])
+        if directed_plan is not None:
+            receipt["art_direction"]=deepcopy(plan["art_direction"])
+            receipt["art_direction_sha256"]=sha(canonical(plan["art_direction"]))
         Path(out_png).write_bytes(png)
         Path(out_receipt).write_text(json.dumps(receipt,ensure_ascii=False))
         return
