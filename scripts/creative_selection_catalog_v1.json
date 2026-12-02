@@ -1,0 +1,105 @@
+{
+  "schema_version": "SALY_SELECTION_PATTERN_CATALOG_V1",
+  "patterns": [
+    {
+      "pattern_id": "SEL-01",
+      "version": 1,
+      "status": "APPROVED_INITIAL",
+      "family": "amount_selection",
+      "business": "SALY-001",
+      "title": "Selección horizontal con badge destacado",
+      "provenance": {
+        "source": "Referencia visual del dueño, conversación Fábrica Digital 02/12/2026",
+        "filename": "1001966836.jpg",
+        "sha256": "69b760e21380cdc4a7b8a868c9216ed77cde13c83309a51b853bd42f3709e431",
+        "measurement_status": "ESTIMATED_OWNER_APPROVED_INITIAL",
+        "reference_fidelity_status": "PENDING_RENDER_REVIEW"
+      },
+      "applicability": {
+        "columns": 3,
+        "min_options": 3,
+        "max_options": 3,
+        "max_descriptor_chars": 18,
+        "max_amount_chars": 12,
+        "requires_recommended": true,
+        "exclusive": true,
+        "compact": true
+      },
+      "visual": {
+        "layout": "horizontal_grid",
+        "gap_px": 10,
+        "min_height_px": 100,
+        "padding_px": 8,
+        "radius_px": 16,
+        "alignment": "center",
+        "allow_word_break": false,
+        "amount": {
+          "font_size_px": 18,
+          "font_weight": 800,
+          "color_role": "accent",
+          "line_height": 1.5
+        },
+        "description": {
+          "font_size_px": 12,
+          "font_weight": 400,
+          "color_role": "muted",
+          "line_height": 1.5
+        },
+        "card": {
+          "fill_role": "surface",
+          "border_role": "line",
+          "border_px": 1,
+          "shadow": {
+            "x_px": 0,
+            "y_px": 4,
+            "blur_px": 12,
+            "color_role": "ink",
+            "opacity": 0.09
+          }
+        },
+        "recommended": {
+          "fill_role": "tint",
+          "border_role": "accent",
+          "border_px": 1.5,
+          "badge": {
+            "position": "floating_top",
+            "background_role": "accent",
+            "text_role": "surface",
+            "font_size_px": 12,
+            "font_weight": 600,
+            "radius_px": 999,
+            "padding_x_px": 7,
+            "padding_y_px": 3,
+            "offset_y_px": -11
+          }
+        },
+        "selected": {
+          "border_role": "accent",
+          "border_px": 1.5,
+          "indicator": "check",
+          "indicator_fill_role": "accent",
+          "indicator_text_role": "surface",
+          "indicator_size_px": 22
+        }
+      }
+    },
+    {
+      "pattern_id": "SEL-LEGACY",
+      "version": 1,
+      "status": "BASELINE_NOT_APPROVED_FOR_REFERENCE",
+      "family": "amount_selection",
+      "business": "SALY-001",
+      "title": "Selección genérica anterior (sin tratamiento homologado)",
+      "applicability": {
+        "columns": 3,
+        "min_options": 3,
+        "max_options": 3,
+        "max_descriptor_chars": 18,
+        "max_amount_chars": 12,
+        "requires_recommended": false,
+        "exclusive": true,
+        "compact": true
+      }
+    }
+  ]
+}
