@@ -134,8 +134,9 @@ if __name__=="__main__":
             assert c2["sha256"]!=c["sha256"]
             from test_saly_creative_cognition_v44 import exercise_real_production, exercise_explore_contract
             exercise_real_production(spec,d,c,png,receipt,d2,c2,png2,receipt2)
-            from test_saly_visual_learning_quality_v1 import exercise_quality
+            from test_saly_visual_learning_quality_v1 import exercise_quality, exercise_review_audit
             exercise_quality(spec,d)
+            exercise_review_audit(spec,d,png,receipt,d2,png2,receipt2)
             if spec["layout"]=="SOLICITAR_ADELANTO_V1":
                 exercise_explore_contract(spec)
             reject(lambda:release(spec,c2,png2,receipt2,judge_fixture(c,True)),"JUDGE_STALE_CANDIDATE")
