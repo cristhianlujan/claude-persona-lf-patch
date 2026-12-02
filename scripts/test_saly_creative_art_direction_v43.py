@@ -132,6 +132,10 @@ if __name__=="__main__":
                 d2["layout_gaps_px"][2]+=4;d2["layout_gaps_px"][3]-=4
             c2,png2,receipt2=actual(spec,root,d2,prev)
             assert c2["sha256"]!=c["sha256"]
+            from test_saly_creative_cognition_v44 import exercise_real_production, exercise_explore_contract
+            exercise_real_production(spec,d,c,png,receipt,d2,c2,png2,receipt2)
+            if spec["layout"]=="SOLICITAR_ADELANTO_V1":
+                exercise_explore_contract(spec)
             reject(lambda:release(spec,c2,png2,receipt2,judge_fixture(c,True)),"JUDGE_STALE_CANDIDATE")
             final=release(spec,c2,png2,receipt2,judge_fixture(c2,True))
             assert final["state"]=="READY_TO_RECORD"
