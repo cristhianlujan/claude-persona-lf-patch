@@ -53,6 +53,8 @@ if __name__=="__main__":
             c,png,receipt=actual(spec,root,d)
             observed=judge_fixture(c,False)
             assert release(spec,c,png,receipt,observed)["state"]=="REVISE"
+            if receipt["design_qa"]["score"]<5:
+                reject(lambda:release(spec,c,png,receipt,judge_fixture(c,True)),"POST_DESIGN_QA_MINIMUM")
             stale=judge_fixture(c,True);stale["candidate_sha256"]="f"*64
             reject(lambda:release(spec,c,png,receipt,stale),"JUDGE_STALE_CANDIDATE")
             reject(lambda:release(spec,c,png+b"x",receipt,judge_fixture(c,True)),"POST_BYTES_CHANGED")
@@ -62,7 +64,10 @@ if __name__=="__main__":
             d2["previous"]={"run_id":1,"job_id":2,"verdict":observed}
             prev={"candidate":c,"receipt":receipt}
             reject(lambda:directed(spec,d2,prev),"ART_CORRECTION_UNCHANGED")
-            d2["layout_gaps_px"][2]+=4;d2["layout_gaps_px"][3]-=4
+            if spec["layout"]=="SOLICITAR_ADELANTO_V1":
+                d2["layout_gaps_px"]=[48,60,72,72,40,76]
+            else:
+                d2["layout_gaps_px"][2]+=4;d2["layout_gaps_px"][3]-=4
             c2,png2,receipt2=actual(spec,root,d2,prev)
             assert c2["sha256"]!=c["sha256"]
             reject(lambda:release(spec,c2,png2,receipt2,judge_fixture(c,True)),"JUDGE_STALE_CANDIDATE")
