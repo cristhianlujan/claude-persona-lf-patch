@@ -115,6 +115,8 @@ def exercise_explore_contract(spec):
         assert unseal(result)["state"]=="REVISE"
         assert len(extract(result))==12
         print("COGNITIVE_V44_REAL_EXPLORE_BYTES_PROTOCOL_PASS",unseal(bound)["candidate_sha256"])
+        from test_saly_creative_v44_pipeline import exercise_pipeline
+        exercise_pipeline(exp,d,root)
 
 def exercise_learning_contract(order_id,item_id,review):
     from saly_creative_learning_v44 import evidence_pack,analysis_context,admit_semantic_analysis,ANALYSIS

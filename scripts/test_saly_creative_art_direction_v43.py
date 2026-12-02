@@ -137,6 +137,8 @@ if __name__=="__main__":
             from test_saly_visual_learning_quality_v1 import exercise_quality, exercise_review_audit
             exercise_quality(spec,d)
             exercise_review_audit(spec,d,png,receipt,d2,png2,receipt2)
+            from test_saly_creative_v44_pipeline import exercise_pipeline
+            exercise_pipeline(spec,d,root)
             if spec["layout"]=="SOLICITAR_ADELANTO_V1":
                 exercise_explore_contract(spec)
             reject(lambda:release(spec,c2,png2,receipt2,judge_fixture(c,True)),"JUDGE_STALE_CANDIDATE")
