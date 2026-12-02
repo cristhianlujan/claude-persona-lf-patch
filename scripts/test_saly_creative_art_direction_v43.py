@@ -52,6 +52,16 @@ if __name__=="__main__":
             reject(lambda:directed(spec,bad),"ART_GAP_ENVELOPE")
             c,png,receipt=actual(spec,root,d)
             observed=judge_fixture(c,False)
+            state={"state":"AWAITING_VISUAL_JUDGE","candidate":c,"candidate_run_id":1,"candidate_job_id":2}
+            command={"run_id":1,"job_id":2,"verdict":observed}
+            enforce_sequence(None,"candidate",d)
+            enforce_sequence(state,"judge",command)
+            reject(lambda:enforce_sequence(state,"candidate",d),"ART_CHAIN_ALREADY_STARTED")
+            reject(lambda:enforce_sequence(state,"judge",{**command,"job_id":999}),"ART_STALE_RUN")
+            assert latest_state(spec["order_id"],[{"id":1,"user":{"login":"owner"},"body":f'V4.3_STATE {spec["order_id"]} '+json.dumps(state)}]) is None
+            assert latest_state(spec["order_id"],[{"id":2,"user":{"login":"github-actions[bot]"},"body":f'V4.3_STATE {spec["order_id"]} '+json.dumps(state)}])==state
+            closed={**state,"state":"RECORDED"}
+            reject(lambda:enforce_sequence(closed,"judge",command),"ART_CHAIN_CLOSED_OR_MISSING")
             assert release(spec,c,png,receipt,observed)["state"]=="REVISE"
             if receipt["design_qa"]["score"]<5:
                 reject(lambda:release(spec,c,png,receipt,judge_fixture(c,True)),"POST_DESIGN_QA_MINIMUM")
@@ -63,6 +73,10 @@ if __name__=="__main__":
             d2=deepcopy(d);d2["attempt"]=2
             d2["previous"]={"run_id":1,"job_id":2,"verdict":observed}
             prev={"candidate":c,"receipt":receipt}
+            enforce_sequence(state,"candidate",d2)
+            reviewed={**state,"state":"REVISE","judge_sha256":digest(observed)}
+            enforce_sequence(reviewed,"candidate",d2)
+            reject(lambda:enforce_sequence(reviewed,"judge",command),"ART_CANDIDATE_ALREADY_JUDGED")
             reject(lambda:directed(spec,d2,prev),"ART_CORRECTION_UNCHANGED")
             if spec["layout"]=="SOLICITAR_ADELANTO_V1":
                 d2["layout_gaps_px"]=[48,60,72,72,40,76]
@@ -77,5 +91,11 @@ if __name__=="__main__":
             assert final["receipt"]["visual_judge_sha256"]==digest(judge_fixture(c2,True))
             bad=deepcopy(d2);bad["attempt"]=4
             reject(lambda:directed(spec,bad,prev),"ART_ATTEMPT_OR_INTENT")
+            if spec["layout"]=="SOLICITAR_ADELANTO_V1":
+                d3=deepcopy(d2);d3["attempt"]=3;d3["previous"]={"run_id":3,"job_id":4,"verdict":judge_fixture(c2,False)}
+                d3["layout_gaps_px"][2]-=2;d3["layout_gaps_px"][3]+=2
+                c3,png3,receipt3=actual(spec,root,d3,{"candidate":c2,"receipt":receipt2})
+                assert release(spec,c3,png3,receipt3,judge_fixture(c3,False))["state"]=="EXHAUSTED"
+                print("ART_EXHAUSTION_NO_DELIVERY_PASS")
             print("ART_POSTPRODUCTION_PROTOCOL_PASS",spec["layout"],"REVISE->RENDER->PASS")
     print("ART_DIRECTOR_AND_POSTPRODUCTION_PASS")
