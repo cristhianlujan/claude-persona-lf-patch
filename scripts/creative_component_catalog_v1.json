@@ -92,6 +92,15 @@
             "properties": {
               "height_px": 30
             }
+          },
+          {
+            "selector": ".hdr > svg",
+            "properties": {
+              "width_px": 22,
+              "height_px": 22,
+              "stroke_width": 2.2
+            },
+            "expected_count": 1
           }
         ],
         "attributes": {
@@ -390,13 +399,28 @@
               "letter_spacing_px": -0.4,
               "color_role": "ink"
             }
+          },
+          {
+            "selector": ".content > div:has(> #logo) svg",
+            "properties": {
+              "width_px": 32,
+              "height_px": 32,
+              "stroke_width": 2
+            },
+            "expected_count": 1
           }
         ],
         "attributes": {
           "notification_icon_size_px": 32,
           "notification_stroke_width": 2,
           "logo": "official"
-        }
+        },
+        "bindings": [
+          {
+            "role": "home-greeting",
+            "copy_key": "Saludo"
+          }
+        ]
       }
     },
     {
@@ -466,6 +490,16 @@
               "line_height_px": 22,
               "color_role": "accent"
             }
+          },
+          {
+            "selector": ".notice > svg",
+            "properties": {
+              "width_px": 40,
+              "height_px": 40,
+              "stroke_width": 2.2,
+              "stroke_hex": "#D8A00A"
+            },
+            "expected_count": 1
           }
         ],
         "attributes": {
@@ -475,7 +509,21 @@
           "icon_color_hex": "#D8A00A",
           "tone": "operational_pending",
           "color_status": "COMPONENT_REFERENCE_VALUES_NOT_IDENTITY_TOKENS"
-        }
+        },
+        "bindings": [
+          {
+            "role": "notice-title",
+            "copy_key": "Aviso"
+          },
+          {
+            "role": "notice-detail",
+            "copy_key": "AvisoDetalle"
+          },
+          {
+            "role": "notice-action",
+            "copy_key": "AvisoAccion"
+          }
+        ]
       }
     },
     {
@@ -574,6 +622,15 @@
               "background_role": "cta",
               "color_role": "cta_fg"
             }
+          },
+          {
+            "selector": ".card[data-nogrow] > div:last-child > svg",
+            "properties": {
+              "width_px": 26,
+              "height_px": 26,
+              "stroke_width": 2
+            },
+            "expected_count": 1
           }
         ],
         "attributes": {
@@ -586,7 +643,21 @@
           "divider_hex": "#E2E8F0",
           "discount_icon_size_px": 26,
           "discount_icon_stroke": 2
-        }
+        },
+        "bindings": [
+          {
+            "role": "balance-label",
+            "copy_key": "Disponible"
+          },
+          {
+            "role": "discount-label",
+            "copy_key": "Descuento"
+          },
+          {
+            "role": "discount-date",
+            "copy_key": "DescuentoFecha"
+          }
+        ]
       }
     },
     {
@@ -628,7 +699,8 @@
             "properties": {
               "min_width_px": 48,
               "gap_px": 6
-            }
+            },
+            "expected_count": 4
           },
           {
             "selector": "[data-pattern-role='home-access'] [data-literal]",
@@ -638,7 +710,45 @@
               "line_height_px": 18,
               "max_width_px": 84,
               "color_role": "ink"
-            }
+            },
+            "expected_count": 4
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] > span > svg",
+            "properties": {
+              "width_px": 38,
+              "height_px": 38,
+              "stroke_width": 2.1
+            },
+            "expected_count": 4
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] > span:nth-child(1) > svg",
+            "properties": {
+              "stroke_hex": "#0B99E3"
+            },
+            "expected_count": 1
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] > span:nth-child(2) > svg",
+            "properties": {
+              "stroke_hex": "#008200"
+            },
+            "expected_count": 1
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] > span:nth-child(3) > svg",
+            "properties": {
+              "stroke_hex": "#D69F0A"
+            },
+            "expected_count": 1
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] > span:nth-child(4) > svg",
+            "properties": {
+              "stroke_hex": "#9C23FB"
+            },
+            "expected_count": 1
           }
         ],
         "attributes": {
@@ -665,7 +775,14 @@
             }
           ],
           "color_status": "COMPONENT_REFERENCE_VALUES_NOT_IDENTITY_TOKENS"
-        }
+        },
+        "bindings": [
+          {
+            "role": "home-access",
+            "copy_key": "Acceso1",
+            "ancestor_levels": 2
+          }
+        ]
       }
     },
     {
@@ -717,14 +834,16 @@
             "selector": ".nav > div",
             "properties": {
               "gap_px": 3
-            }
+            },
+            "expected_count": 4
           },
           {
             "selector": ".nav [data-literal]",
             "properties": {
               "font_size_px": 14,
               "line_height_px": 14
-            }
+            },
+            "expected_count": 4
           },
           {
             "selector": ".nav [data-literal-role='nav-active']",
@@ -738,7 +857,8 @@
             "properties": {
               "font_weight": 500,
               "color_role": "ink"
-            }
+            },
+            "expected_count": 3
           },
           {
             "selector": ".nav [data-pattern-role='nav-marker']",
@@ -749,6 +869,15 @@
               "radius_px": 2,
               "background_role": "accent"
             }
+          },
+          {
+            "selector": ".nav > div > svg",
+            "properties": {
+              "width_px": 28,
+              "height_px": 28,
+              "stroke_width": 2
+            },
+            "expected_count": 4
           }
         ],
         "attributes": {
@@ -762,7 +891,29 @@
           "icon_size_px": 28,
           "icon_stroke": 2,
           "active_marker": true
-        }
+        },
+        "bindings": [
+          {
+            "role": "nav-active",
+            "copy_key": "Nav1"
+          },
+          {
+            "role": "nav-inactive",
+            "copy_key": "Nav2"
+          },
+          {
+            "role": "nav-inactive",
+            "copy_key": "Nav3"
+          },
+          {
+            "role": "nav-inactive",
+            "copy_key": "Nav4"
+          },
+          {
+            "role": "nav-marker",
+            "selector": ".nav > div:first-child > span[style*='width:48px']"
+          }
+        ]
       }
     },
     {
@@ -2977,5 +3128,70 @@
         ]
       }
     }
-  ]
+  ],
+  "profiles": {
+    "SOLICITAR_ADELANTO_V1": {
+      "slots": [
+        [
+          "request.header",
+          "header"
+        ],
+        [
+          "request.title",
+          "text"
+        ],
+        [
+          "request.hero",
+          "hero"
+        ],
+        [
+          "request.question",
+          "text"
+        ],
+        [
+          "request.selection",
+          "amount_selection"
+        ],
+        [
+          "request.field",
+          "field"
+        ],
+        [
+          "request.cta",
+          "cta"
+        ]
+      ],
+      "variants": [
+        "LEFT",
+        "CENTER"
+      ]
+    },
+    "HOME_SALY_V2": {
+      "slots": [
+        [
+          "home.header",
+          "header"
+        ],
+        [
+          "home.notice",
+          "operational_notice"
+        ],
+        [
+          "home.balance",
+          "balance_card"
+        ],
+        [
+          "home.access",
+          "access"
+        ],
+        [
+          "home.navigation",
+          "navigation"
+        ]
+      ],
+      "variants": [
+        "A"
+      ]
+    }
+  }
 }
