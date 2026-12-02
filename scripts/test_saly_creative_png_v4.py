@@ -10,6 +10,7 @@ from saly_creative_dispatch_v4 import compile_contract, run
 from saly_creative_contract_v4 import canonical
 from saly_creative_production_v42 import recommend, recommend_selection, build_candidate, ENGINE_VERSION, CATALOG_PATH, sha
 import creative_patterns_v1 as patterns
+from creative_component_catalog_v1 import load_catalog, select_pattern, style_operations, translate, digest
 
 
 def reject(fn, code):
@@ -48,6 +49,18 @@ def check(spec, root):
     assert set(receipt["ocr_proof"])==set(spec["copy"])
     assert receipt["sha256"]==hashlib.sha256((root/"screen.png").read_bytes()).hexdigest()
     assert receipt["design_qa"]["score"]>=5
+    slots=plan["component_catalog"]["slots"]
+    assert len(slots)==len(plan["components"])
+    assert {e["slot"] for e in receipt["component_style_evidence"]}=={x["slot"] for x in slots}
+    assert all(e["properties_applied"] for e in receipt["component_style_evidence"])
+    assert all(x["pattern_sha256"]==digest(x["pattern"]) for x in slots)
+    assert plan["component_catalog"]["catalog_sha256"]==digest(load_catalog())
+    theme={**patterns.theme_of(spec),"cta":spec["cta_bg"],"cta_fg":spec["cta_fg"]}
+    invalid=deepcopy(plan["component_catalog"])
+    invalid["slots"][0]["pattern"]["visual"]["styles"][0]["properties"]["font_weight"]=400
+    reject(lambda: style_operations(invalid,spec["copy"],theme),"CREATIVE_CATALOG_PATTERN_HASH")
+    reject(lambda: translate({"css":"color:red"},theme),"CREATIVE_CATALOG_STYLE_UNKNOWN")
+    print("STYLE_READBACK",json.dumps(receipt["component_style_evidence"],ensure_ascii=False))
     if spec["layout"]=="HOME_SALY_V2":
         assert receipt["selected_variant"]=="A"
         assert any(c["implementation"]=="b_owner_notice" for c in plan["components"])
@@ -104,6 +117,25 @@ def check(spec, root):
 
 
 if __name__ == "__main__":
+    catalog=load_catalog()
+    assert set(catalog["registered_families"])==set(patterns.COMPONENTS)
+    assert {e["family"] for e in catalog["patterns"] if e["status"]=="INVENTORIED_PENDING_HOMOLOGATION"}>=set(patterns.COMPONENTS)
+    # Catalog coverage checks actual library style constants (no silent variant omission).
+    for family,variants in {"access":(*patterns.ACCESS_STYLES,"multicolor"),"navigation":patterns.NAV_STYLES,"banner":patterns.BANNER_STYLES,"guide_card":patterns.GUIDE_STYLES,"info_split":patterns.INFO_STYLES,"tx_summary":patterns.TX_STYLES,"action_card":patterns.ACTION_STYLES,"promo_card":patterns.PROMO_STYLES,"status_card":patterns.STATUS_KINDS,"system_notice":patterns.NOTICE_STYLES}.items():
+        assert set(variants)=={p["variant"] for p in catalog["patterns"] if p["family"]==family and p["status"]=="INVENTORIED_PENDING_HOMOLOGATION"},family
+    # Same selector works on another family; an explicitly preferred matching attribute wins independent of list order.
+    original=next(p for p in catalog["patterns"] if p["pattern_id"]=="HOME-ACCESS-01")
+    another=deepcopy(original)
+    another["pattern_id"]="SYNTHETIC-ONLY"
+    another["applicability"]["preferred_when"]=["compact"]
+    ctx={"business":"SALY-001","slot":"home.access","device":"iPhone 16 Pro","copy_keys":["Acceso1","Acceso2","Acceso3","Acceso4"],"facts":["compact"]}
+    assert select_pattern([original,another],"access",ctx)["pattern"]["pattern_id"]=="SYNTHETIC-ONLY"
+    assert select_pattern([another,original],"access",ctx)["pattern"]["pattern_id"]=="SYNTHETIC-ONLY"
+    another["applicability"]["preferred_when"]=[]
+    reject(lambda: select_pattern([another,original],"access",ctx),"PRODUCTION_PATTERN_NONE_OR_AMBIGUOUS")
+    wrong=deepcopy(ctx);wrong["device"]="UNKNOWN"
+    reject(lambda: select_pattern([original],"access",wrong),"PRODUCTION_PATTERN_NONE_OR_AMBIGUOUS")
+    print("TRANSVERSAL_CATALOG_COVERAGE_PASS",len(catalog["registered_families"]),len(catalog["patterns"]))
     specs=json.loads(Path("sandbox/creative_factory/v4/screens.json").read_text())
     for spec in specs:
         with tempfile.TemporaryDirectory() as tmp:
