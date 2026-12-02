@@ -114,7 +114,9 @@ jobs:
           jq --arg dir "$GITHUB_WORKSPACE/assets" \
             '.spec + {logo_dir:$dir, chromium_channel:"chrome"}' /tmp/spec_resp.json > /tmp/spec.json
       - name: Render PNG (deterministic)
-        run: python scripts/saly_creative_render_v1.py /tmp/spec.json /tmp/render.png /tmp/receipt.json
+        run: |
+          set -euo pipefail
+          python scripts/saly_creative_render_v1.py /tmp/spec.json /tmp/render.png /tmp/receipt.json 2>&1 | tee /tmp/render.log
       - name: Record bytes through gateway
         run: |
           set -euo pipefail
@@ -136,6 +138,7 @@ jobs:
           path: |
             /tmp/render.png
             /tmp/receipt.json
+            /tmp/render.log
             /tmp/rec_resp.json
           if-no-files-found: warn
           retention-days: 30
@@ -151,6 +154,10 @@ jobs:
           else
             # Con -e/pipefail un archivo ausente (p. ej. rec_resp.json si falló el SPEC) no debe impedir el aviso.
             info="$( { for f in /tmp/rec_resp.json /tmp/spec_resp.json; do [ -s "$f" ] && jq -rc '{outcome,code}' "$f"; done; } 2>/dev/null | tr '\n' ' ' || true)"
+            if [ -s /tmp/render.log ]; then
+              render_code="$(grep -oE 'RENDER_[A-Z0-9_]+' /tmp/render.log | tail -n1 || true)"
+              info="${render_code:-RENDER_PROCESS_FAILED} · ${info}"
+            fi
             msg="Pedido ${ORDER_ID:-?}: BLOQUEADO en ${secs}s. ${info:-sin respuesta del gateway} · ver run ${GITHUB_RUN_ID}"
           fi
           echo "$msg"
