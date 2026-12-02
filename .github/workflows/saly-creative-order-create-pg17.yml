@@ -12,6 +12,8 @@ on:
       - 'scripts/test_saly_creative_art_direction_v43.py'
       - 'scripts/saly_creative_v44_pipeline.py'
       - 'scripts/saly_visual_director_v44.py'
+      - 'supabase/functions/lf-saly-visual-evidence-candidate-v1/**'
+      - '.github/workflows/saly-v44-evidence-candidate.yml'
       - 'scripts/run_saly_native_creative_trial_v44.py'
       - 'sandbox/creative_factory/v4/native_trial_20261202.json'
       - 'scripts/test_saly_creative_v44_pipeline.py'
@@ -1006,3 +1008,15 @@ jobs:
           sudo apt-get install -y -qq tesseract-ocr-spa tesseract-ocr-eng
           python -m pip install -q playwright==1.48.0 pillow==11.0.0
           python scripts/run_saly_native_creative_trial_v44.py
+
+  v44-candidate-carrier-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno test supabase/functions/lf-saly-visual-evidence-candidate-v1/core_test.ts
