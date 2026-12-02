@@ -358,9 +358,9 @@ GRANT EXECUTE ON FUNCTION public.lf_saly_visual_candidate_read_v1(bigint,integer
 CREATE TABLE saly.visual_operational_failures_v44 (
  order_id bigint NOT NULL REFERENCES saly.creative_orders(id),
  item_id bigint NOT NULL REFERENCES saly.creative_order_items(id),
- workflow_run_id text NOT NULL CHECK(workflow_run_id ~ '^[1-9][0-9]{0,23}),
+ workflow_run_id text NOT NULL CHECK(workflow_run_id ~ '^[1-9][0-9]{0,23}$'),
  workflow_run_attempt integer NOT NULL CHECK(workflow_run_attempt>0),
- failure_sha256 text NOT NULL CHECK(failure_sha256 ~ '^[0-9a-f]{64}),
+ failure_sha256 text NOT NULL CHECK(failure_sha256 ~ '^[0-9a-f]{64}$'),
  failure_text text NOT NULL,
  recorded_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(order_id,workflow_run_id,workflow_run_attempt),
