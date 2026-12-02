@@ -165,6 +165,23 @@ def resolve_guided_pilot(plan, guidance, decisions, reasons):
     return resolved
 
 
+def prefer_guided_pilot(plan, guidance, context):
+    """Choose a contextual direction without making it a universal mandate."""
+    require(guidance["activation"]=="ISOLATED_TEST_ONLY","GUIDANCE_PILOT_SCOPE")
+    require(isinstance(context,list) and all(isinstance(x,str) and x for x in context),
+            "GUIDANCE_CONTEXT_INVALID")
+    facts=set(context)
+    eligible=[p for p in guidance["preferred_treatments"]
+              if set(p["when_all"])<=facts and not set(p["when_none"])&facts]
+    require(len(eligible)<=1,"GUIDANCE_CONTEXT_AMBIGUOUS")
+    direction=eligible[0] if eligible else {"id":"BASELINE","decisions":{},"reasons":{}}
+    result=resolve_guided_pilot(plan,guidance,direction["decisions"],direction["reasons"])
+    result["design_guidance_evidence"].update({"direction":direction["id"],"context":sorted(facts),
+        "selection_reason":"MATCHED_CONTEXTUAL_PREFERENCE" if eligible else "NO_CONTEXTUAL_PREFERENCE",
+        "intent":direction.get("intent","Conservar referencia base")})
+    return result
+
+
 def build_candidate(spec, plan, variant, logo_b64):
     require(variant in plan["variants"] and plan["layout"] == spec["layout"],
             "PRODUCTION_SELECTOR_VARIANT")
