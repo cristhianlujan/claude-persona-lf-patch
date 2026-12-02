@@ -80,6 +80,23 @@ def context(spec, references):
             "restrictions": deepcopy(contract["restrictions"]),
             "references": refs, "questions": deepcopy(QUESTIONS), "thinking": deepcopy(THINKING)}
 
+def material_decision(mode, decision):
+    """Exclude rationales/attempt metadata from material design equivalence."""
+    require(isinstance(decision,dict), "COGNITION_DECISION_SCHEMA")
+    if mode=="PRODUCTION":
+        require(all(k in decision for k in ("variant","styles","selection","layout_gaps_px")), "COGNITION_DECISION_SCHEMA")
+        require(isinstance(decision["styles"],dict) and isinstance(decision["selection"],dict)
+                and all(isinstance(v,dict) for v in decision["styles"].values()),"COGNITION_DECISION_SCHEMA")
+        def values(fields):
+            require(all(isinstance(v,dict) and "value" in v for v in fields.values()),"COGNITION_DECISION_SCHEMA")
+            return {k:v["value"] for k,v in fields.items()}
+        return {"variant":decision["variant"],"styles":{k:values(v) for k,v in decision["styles"].items()},
+                "selection":values(decision["selection"]),"gaps":decision["layout_gaps_px"]}
+    nodes=decision.get("nodes")
+    require(isinstance(nodes,list) and all(isinstance(n,list) and len(n)==7 and isinstance(n[0],str) for n in nodes),
+            "COGNITION_DECISION_SCHEMA")
+    return sorted(nodes,key=lambda n:n[0])
+
 def prepare(spec, references, decision, assessment, previous=None):
     """Pre-render gate: structured concise judgments, not hidden model reasoning."""
     ctx = context(spec, references)
@@ -100,11 +117,21 @@ def prepare(spec, references, decision, assessment, previous=None):
     alternatives = assessment["alternatives"]
     require(isinstance(alternatives,list) and 2 <= len(alternatives) <= 5, "COGNITION_ALTERNATIVES")
     for a in alternatives:
-        exact(a, ("id","approach","benefit","risk","eligible","decision_sha256"), "COGNITION_ALTERNATIVE_SCHEMA")
+        exact(a, ("id","approach","benefit","risk","eligible","decision_sha256","decision"), "COGNITION_ALTERNATIVE_SCHEMA")
         require(all(note(a[k]) for k in ("approach","benefit","risk"))
                 and isinstance(a["id"],str) and a["id"].strip()
                 and type(a["eligible"]) is bool and hash_ok(a["decision_sha256"]), "COGNITION_ALTERNATIVE_INVALID")
-    require(len({a["id"] for a in alternatives}) == len(alternatives)
+        require(isinstance(a["decision"],dict) and digest(a["decision"])==a["decision_sha256"]
+                and a["decision"].get("order_id")==spec["order_id"]
+                and a["decision"].get("spec_sha256" if spec["mode"]=="PRODUCTION" else "source_spec_sha256")==spec["spec_sha256"],
+                "COGNITION_ALTERNATIVE_BINDING")
+        if spec["mode"]=="PRODUCTION":
+            require(a["decision"].get("attempt")==assessment["attempt"],"COGNITION_ALTERNATIVE_BINDING")
+        else:
+            require(sorted(n[0] for n in material_decision(spec["mode"],a["decision"]))==sorted(spec["copy"]),
+                    "COGNITION_ALTERNATIVE_COPY")
+    require(len({digest(material_decision(spec["mode"],a["decision"])) for a in alternatives}) == len(alternatives)
+            and len({a["id"] for a in alternatives}) == len(alternatives)
             and len({a["decision_sha256"] for a in alternatives}) == len(alternatives)
             and len({a["approach"].strip().casefold() for a in alternatives}) == len(alternatives),
             "COGNITION_ALTERNATIVE_DUPLICATE")
@@ -118,7 +145,7 @@ def prepare(spec, references, decision, assessment, previous=None):
         prior = unseal(previous)
         require(prior["context_sha256"] == digest(ctx) and prior["attempt"]+1 == assessment["attempt"]
                 and prior["state"] == "REVISE" and assessment["previous_review_sha256"] == previous["sha256"]
-                and prior["decision_sha256"] != digest(decision), "COGNITION_RETRY_BINDING")
+                and prior["material_decision_sha256"] != digest(material_decision(spec["mode"],decision)), "COGNITION_RETRY_BINDING")
     return seal_payload({"context":ctx,"assessment":assessment,"decision":decision})
 
 def bind_render(prepared, png, receipt):
@@ -173,6 +200,7 @@ def assess(prepared, candidate, png, receipt, review, previous=None):
               "COGNITION_FINDING_SCHEMA")
         require(finding["status"] in ("PASS","DEFECT","UNVERIFIED") and note(finding["observation"])
                 and note(finding["region"]) and isinstance(finding["evidence_refs"],list)
+                and all(hash_ok(x) for x in finding["evidence_refs"])
                 and len(set(finding["evidence_refs"]))==len(finding["evidence_refs"])
                 and c["candidate_sha256"] in finding["evidence_refs"]
                 and set(finding["evidence_refs"]) <= {c["candidate_sha256"],c["receipt_sha256"],*[r["sha256"] for r in ctx["references"]]},
@@ -211,7 +239,8 @@ def assess(prepared, candidate, png, receipt, review, previous=None):
                 defects.append(k)
     state = ("EXHAUSTED" if c["attempt"]==MAX_ATTEMPTS else "REVISE") if defects else "REVIEW_ACCEPTED_CANDIDATE"
     return seal_payload({"schema":VERSION,"context_sha256":c["context_sha256"],"candidate_sha256":c["candidate_sha256"],
-            "receipt_sha256":c["receipt_sha256"],"decision_sha256":digest(p["decision"]),"attempt":c["attempt"],
+            "receipt_sha256":c["receipt_sha256"],"decision_sha256":digest(p["decision"]),
+            "material_decision_sha256":digest(material_decision(ctx["mode"],p["decision"])),"attempt":c["attempt"],
             "state":state,"unresolved_dimensions":sorted(set(defects)),"review":review,
             "order_id":ctx["order_id"],"spec_sha256":ctx["spec_sha256"],"mode":ctx["mode"]})
 

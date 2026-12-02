@@ -24,8 +24,8 @@ def pre_fixture(spec,refs,d,attempt=1,previous=None):
     else: alt["nodes"][0][2]+=1
     return {"schema":VERSION,"context_sha256":digest(ctx),"decision_sha256":digest(d),
             "attempt":attempt,"selected":"A",
-            "alternatives":[{"id":"A","approach":"Maintain balanced readable composition","benefit":"Preserve priority of task","risk":"Check visual density at device scale","eligible":True,"decision_sha256":digest(d)},
-                {"id":"B","approach":"Explore alternative spatial allocation","benefit":"Consider less dense grouping","risk":"May weaken visual continuity","eligible":True,"decision_sha256":digest(alt)}],
+            "alternatives":[{"id":"A","approach":"Maintain balanced readable composition","benefit":"Preserve priority of task","risk":"Check visual density at device scale","eligible":True,"decision_sha256":digest(d),"decision":deepcopy(d)},
+                {"id":"B","approach":"Explore alternative spatial allocation","benefit":"Consider less dense grouping","risk":"May weaken visual continuity","eligible":True,"decision_sha256":digest(alt),"decision":alt}],
             "dimensions":{k:"Protocol fixture only; no aesthetic inference claimed." for k in QUESTIONS},
             "thinking":{k:"Protocol fixture only; no aesthetic inference claimed." for k in THINKING},
             "previous_review_sha256":None if previous is None else previous["sha256"]}
@@ -53,7 +53,7 @@ def exercise_real_production(spec,d,c,png,receipt,d2,c2,png2,receipt2):
     a=pre_fixture(spec,refs,d)
     bad=deepcopy(a); bad["dimensions"].pop("QUALITY")
     rejects(lambda:prepare(spec,refs,d,bad),"COGNITION_QUESTION_COVERAGE")
-    bad=deepcopy(a); bad["alternatives"][1]["decision_sha256"]=bad["decision_sha256"]
+    bad=deepcopy(a); bad["alternatives"][1]["decision_sha256"]=bad["decision_sha256"]; bad["alternatives"][1]["decision"]=deepcopy(d)
     rejects(lambda:prepare(spec,refs,d,bad),"COGNITION_ALTERNATIVE_DUPLICATE")
     pre=prepare(spec,refs,d,a)
     bound=bind_render(pre,png,receipt)
@@ -81,19 +81,36 @@ def exercise_real_production(spec,d,c,png,receipt,d2,c2,png2,receipt2):
     print("COGNITIVE_V44_REAL_PRODUCTION_BYTES_PROTOCOL_PASS",spec["layout"],unseal(r)["candidate_sha256"],unseal(r2)["candidate_sha256"])
 
 def exercise_explore_contract(spec):
+    import json
+    import tempfile
+    from unittest.mock import patch
     exp=deepcopy(spec);exp.update(mode="EXPLORE",experiment="26-B")
-    d={"order_id":exp["order_id"],"source_spec_sha256":exp["spec_sha256"],"nodes":[["Titulo",16,80,370,55,24,"title"]]}
+    # Coordinates used successfully by order 29, issue #4886 comment 7338214238.
+    # Use fixture IDs; this is a fresh offline render, not replay of the production order.
+    d={"order_id":exp["order_id"],"source_spec_sha256":exp["spec_sha256"],"nodes":[
+        ["Titulo",22,66,358,42,25,"title"],["Disponible",22,127,358,40,16,"soft"],
+        ["Monto",22,167,358,83,45,"soft"],["Pregunta",22,288,358,48,21,"title"],
+        ["Opcion2",22,365,358,74,20,"card"],["Opcion1",22,466,174,75,15,"card"],
+        ["Opcion3",205,466,175,75,15,"card"],["Otro",22,637,358,71,18,"card"],
+        ["CTA",22,803,358,54,18,"action"]]}
     refs={"synthetic reference image":ref_bytes()}
     a=pre_fixture(exp,refs,d); pre=prepare(exp,refs,d,a)
     assert unseal(pre)["context"]["engine"]=="GPT_COMPOSITION"
-    # Synthetic receipt tests contract isolation only; no real EXPLORE render is claimed.
-    png=ref_bytes()
-    ctx=unseal(pre)["context"]
-    receipt={"sha256":byte_sha(png),"mode":"EXPLORE","engine":"GPT_COMPOSITION","engine_version":"4.1",
-             "contract_sha256":ctx["contract_sha256"],"composition_sha256":digest(d),
-             "final_ocr":"PASS","literals_missing":0,"design_qa":{"score":5}}
-    bound=bind_render(pre,png,receipt)
-    bad=deepcopy(receipt);bad["composition_sha256"]="f"*64
-    rejects(lambda:bind_render(pre,png,bad),"COGNITION_ACTUAL_DECISION")
-    assert unseal(bound)["candidate_sha256"]==byte_sha(png)
-    print("COGNITIVE_V44_EXPLORE_CONTRACT_FIXTURE_PASS_NOT_RENDER")
+    with tempfile.TemporaryDirectory() as tmp:
+        root=Path(tmp); png_path=root/"screen.png"; receipt_path=root/"receipt.json"
+        bad=deepcopy(pre); bad["payload"]["assessment"]["selected"]="B"
+        with patch("saly_creative_dispatch_v4.run",side_effect=AssertionError("RENDER_BEFORE_GATE")):
+            rejects(lambda:render_candidate(exp,refs,bad,png_path,receipt_path),"COGNITION_ENVELOPE_CHANGED")
+        assert not png_path.exists()
+        with patch("saly_creative_dispatch_v4.recommend",side_effect=AssertionError("MODE_CROSSOVER")):
+            bound=render_candidate(exp,refs,pre,png_path,receipt_path)
+        png=png_path.read_bytes(); receipt=json.loads(receipt_path.read_text())
+        assert receipt["literals_checked"]==len(exp["copy"])
+        assert receipt["final_ocr"]=="PASS"
+        bad=deepcopy(receipt);bad["composition_sha256"]="f"*64
+        rejects(lambda:bind_render(pre,png,bad),"COGNITION_ACTUAL_DECISION")
+        judge=review_fixture(pre,bound,False)
+        result=assess(pre,bound,png,receipt,judge)
+        assert unseal(result)["state"]=="REVISE"
+        assert len(extract(result))==12
+        print("COGNITIVE_V44_REAL_EXPLORE_BYTES_PROTOCOL_PASS",unseal(bound)["candidate_sha256"])
