@@ -9,3 +9,6 @@ verify_jwt = false
 
 [functions.lf-saly-creative-render-gateway-v1]
 verify_jwt = false
+
+[functions.lf-saly-visual-evidence-candidate-v1]
+verify_jwt = false
