@@ -1,0 +1,7 @@
+{
+  "solution_ref": "SALY-CREATIVE-CONTRACT-V4",
+  "paths": {
+    "scripts/saly_creative_contract_v4.py": "SALY_CREATIVE_RUNTIME",
+    "scripts/test_saly_creative_contract_v4.py": "SALY_CREATIVE_RUNTIME"
+  }
+}
