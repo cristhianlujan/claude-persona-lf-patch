@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from saly_creative_dispatch_v4 import compile_contract, run
 from saly_creative_contract_v4 import canonical
-from saly_creative_production_v42 import recommend, recommend_selection, build_candidate, ENGINE_VERSION, CATALOG_PATH, sha, resolve_guided_pilot, render_candidate, read_literal, crop_alpha
+from saly_creative_production_v42 import recommend, recommend_selection, build_candidate, ENGINE_VERSION, CATALOG_PATH, sha, resolve_guided_pilot, prefer_guided_pilot, render_candidate, read_literal, crop_alpha
 import creative_patterns_v1 as patterns
 from creative_component_catalog_v1 import load_catalog, select_pattern, style_operations, translate, digest
 
@@ -133,20 +133,31 @@ def check_guidance_pilot(spec):
     reject(lambda: resolve_guided_pilot(plan,guidance,{"min_height_px":True},{}),"GUIDANCE_TECHNICAL_BOUND")
     logo=next(b for p in Path(spec["logo_dir"]).rglob("*.png") if sha(b:=p.read_bytes())==spec["logo_sha256"])
     logo_b64=base64.b64encode(crop_alpha(logo)).decode()
+    context=["mobile","transactional","multiple_options","preserve_space"]
+    preferred=prefer_guided_pilot(plan,guidance,context)
+    assert preferred["design_guidance_evidence"]["direction"]=="COMPACT_ADJUSTED"
+    assert prefer_guided_pilot(plan,guidance,context+["campaign"])["design_guidance_evidence"]["direction"]=="BASELINE"
+    assert prefer_guided_pilot(plan,guidance,["mobile","editorial"])["design_guidance_evidence"]["direction"]=="BASELINE"
+    ambiguous=deepcopy(guidance)
+    ambiguous["preferred_treatments"].append(deepcopy(ambiguous["preferred_treatments"][0]))
+    reject(lambda: prefer_guided_pilot(plan,ambiguous,context),"GUIDANCE_CONTEXT_AMBIGUOUS")
     cases=[
         ("BASELINE",{},{}),
         ("COMPACT",{"min_height_px":88,"radius_px":12,"amount.font_weight":700,"card.shadow.opacity":0.06,"gap_px":8,"padding_px":6,"card.shadow.y_px":3,"card.shadow.blur_px":9},{}),
         ("EXPRESSIVE",{"min_height_px":104,"radius_px":22,"amount.font_weight":800,"card.shadow.opacity":0.11,"gap_px":10,"padding_px":8,"card.shadow.y_px":6,"card.shadow.blur_px":18},
-         {"radius_px":"Curvas ligeramente mayores para enfatizar el carácter suave de la tarjeta; preservar función y contraste."})
+         {"radius_px":"Curvas ligeramente mayores para enfatizar el carácter suave de la tarjeta; preservar función y contraste.",
+          "min_height_px":"Tratamiento expresivo de contraste para evaluar densidad."}),
+        ("COMPACT_ADJUSTED",{}, {})
     ]
     hashes=[]
     previews=[]
+    heights=[]
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get("CHROME_BIN") or None,channel=spec.get("chromium_channel"))
         try:
             page=browser.new_page(viewport={"width":1206,"height":2622},device_scale_factor=1)
             for name,decisions,reasons in cases:
-                candidate=resolve_guided_pilot(plan,guidance,decisions,reasons)
+                candidate=preferred if name=="COMPACT_ADJUSTED" else resolve_guided_pilot(plan,guidance,decisions,reasons)
                 choice=candidate["selection_pattern"]
                 assert choice["items"]==plan["selection_pattern"]["items"]
                 assert choice["selected"]==plan["selection_pattern"]["selected"]
@@ -156,16 +167,21 @@ def check_guidance_pilot(spec):
                 proof={k:read_literal(img,next(b for b in boxes if b["t"]==v),v) for k,v in spec["copy"].items()}
                 assert len(proof)==9
                 hashes.append(sha(png))
+                card_heights=page.locator(".opt[data-pattern-id='SEL-01']").evaluate_all("els=>els.map(e=>e.getBoundingClientRect().height/3)")
+                assert len(card_heights)==3
+                heights.append(max(card_heights))
                 evidence=candidate["design_guidance_evidence"]
                 assert any(x["preference_deviation"] for x in evidence["decisions"])==(name=="EXPRESSIVE")
                 print("GUIDANCE_PILOT_PASS",json.dumps({"case":name,"png_sha":sha(png),"plan_sha":sha(canonical(candidate)),
-                      "ocr":len(proof),"qa":qa["score"],"gap":gap,"guidance":evidence},ensure_ascii=False))
+                      "ocr":len(proof),"qa":qa["score"],"gap":gap,"card_height_logical_px":card_heights,"guidance":evidence},ensure_ascii=False))
                 previews.append(img.resize((402,874),Image.Resampling.LANCZOS))
         finally:
             browser.close()
-    assert len(set(hashes))==3
+    assert len(set(hashes))==4
+    assert heights[3]<heights[1]<heights[0]
+    print("COMPACT_CONTEXTUAL_PREFERENCE_PASS",heights)
     assert hashes[0]=="c689192a5841b87a80d65a8b3195792641c9709eb02cc52292fd214b6ab87f29"
-    sheet=Image.new("RGB",(402*3,874),"white")
+    sheet=Image.new("RGB",(402*len(previews),874),"white")
     for i,preview in enumerate(previews):
         sheet.paste(preview,(402*i,0))
     buf=io.BytesIO()
@@ -175,7 +191,7 @@ def check_guidance_pilot(spec):
     encoded=base64.b64encode(data).decode("ascii")
     for offset in range(0,len(encoded),8000):
         print("GUIDANCE_PREVIEW_CHUNK",offset,encoded[offset:offset+8000])
-    print("GUIDANCE_PILOT_ALL_PASS 3 renders 5 negative controls")
+    print("GUIDANCE_PILOT_ALL_PASS 4 renders 6 negative controls")
 
 
 if __name__ == "__main__":
