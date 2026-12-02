@@ -108,8 +108,8 @@ def build_candidate(spec, plan, variant, logo_b64):
     fixed = patterns.b_cta_anchored(c["CTA"]) + '<div class="homebar"></div>'
     css = patterns.base_css(t,spec,402,874,3) + patterns.skin_css(t,spec["cta_bg"],spec["tokens"]["color.brand.primary"])
     # Local composition adjustments; keep canonical component shapes, tokens and check.
-    css += (".skin .opt .ol{font-size:14px;line-height:1.3;font-weight:600;color:" + t["ink"] + "}"
-            ".skin .opt{min-height:106px!important}.skin .opt .ol{max-width:100%}"
+    css += (".skin .opt .ol{font-size:12px;line-height:1.4;font-weight:600;color:" + t["ink"] + ";overflow-wrap:normal;word-break:normal}"
+            ".skin .opt{min-height:106px!important;overflow-wrap:normal!important}.skin .opt .ol{max-width:100%;white-space:normal}"
             ".skin .cta.anch{bottom:18px;border-radius:25px;min-height:50px}"
             ".skin .field{font-size:16px;font-weight:500;color:" + t["muted"] + "}")
     return ('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>'+css+
@@ -130,7 +130,7 @@ def read_literal(image, box, expected):
         gray = ImageOps.invert(gray)
     gray = ImageOps.expand(ImageOps.autocontrast(gray),border=16,fill=255)
     readings = []
-    for lang,psm,height in (("spa",7,0),("eng",7,0),("spa+eng",6,0),("spa+eng",6,112),
+    for lang,psm,height in (("spa",7,0),("eng",7,0),("spa+eng",6,0),("spa+eng",6,112),("spa",6,0),("eng",6,0),
                             ("eng",13,62),("spa",13,62)):
         sample = gray if not height else gray.resize((max(1,round(gray.width*height/gray.height)),height),Image.Resampling.LANCZOS)
         buf = io.BytesIO()
