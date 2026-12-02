@@ -3154,7 +3154,15 @@
           "primary_value_px": 26,
           "secondary_value_px": 18,
           "value_weight": 800,
-          "label_px": 14
+          "label_px": 14,
+          "radius_px": 15,
+          "padding_px": 15,
+          "gap_px": 14,
+          "border_px": 1,
+          "icon_container_px": 58,
+          "icon_container_radius_px": 14,
+          "icon_px": 34,
+          "icon_stroke": 1.8
         },
         "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
         "missing": [
@@ -3199,7 +3207,10 @@
           "bottom_padding_x_px": 16,
           "secondary_value_px": 14,
           "secondary_value_weight": 700,
-          "icon_px": 20
+          "icon_px": 20,
+          "radius_px": 16,
+          "border_px": 1,
+          "gap_px": 8
         },
         "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
         "missing": [
@@ -3235,12 +3246,21 @@
         "attributes": {
           "treatment": "dos módulos separados",
           "item_count": 2,
-          "primary_value_px": 26,
-          "secondary_value_px": 18,
+          "primary_value_px": 31,
+          "secondary_value_px": 16,
           "value_weight": 800,
           "label_px": 14,
           "primary_fill_role": "tint",
-          "secondary_border_role": "line"
+          "secondary_border_role": "line",
+          "primary_label_px": 12,
+          "primary_label_weight": 600,
+          "outer_radius_px": 16,
+          "outer_padding_px": 8,
+          "module_radius_px": 12,
+          "module_padding_px": 12,
+          "gap_px": 8,
+          "primary_flex": 1.9,
+          "secondary_flex": 1
         },
         "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
         "missing": [
@@ -4214,5 +4234,12 @@
       },
       "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
     }
-  ]
+  ],
+  "reference_pool": {
+    "status": "SCREEN_LEVEL_CANDIDATES_NOT_INDIVIDUAL_PATTERN_PROOF",
+    "drive_folder_id": "1qhQwIhuJJ-EvKFRDxEVf-R265_gGh-65",
+    "source": "Google Drive metadata readback 2026-12-02",
+    "individual_sets_02_to_12": "NOT_RECOVERED",
+    "note": "Do not infer component fidelity from file names or from the logo variants contact sheet. The previously approved UI screens can support later measured comparison."
+  }
 }
