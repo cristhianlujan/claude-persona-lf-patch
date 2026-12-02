@@ -103,7 +103,7 @@
     }
   ],
   "design_guidance_pilot": {
-    "version": 2,
+    "version": 3,
     "activation": "ISOLATED_TEST_ONLY",
     "pattern_id": "SEL-01",
     "pattern_version": 1,
@@ -215,9 +215,22 @@
           "recommended.badge.padding_y_px": 2
         },
         "reasons": {},
-        "provenance": "Preferencia compacta aprobada por dueño 02/12/2026; valores exactos del piloto sujetos a QA visual"
+        "provenance": "Preferencia compacta aprobada por dueño 02/12/2026; valores exactos del piloto sujetos a QA visual",
+        "composition": {
+          "max_gap_px": 49,
+          "reason": "Distribute the 4 logical px released by the shorter card across existing groups instead of concentrating empty space before the CTA"
+        }
       }
     ],
-    "preference_scope": "PILOT_CONTEXTUAL_NOT_UNIVERSAL"
+    "preference_scope": "PILOT_CONTEXTUAL_NOT_UNIVERSAL",
+    "composition_guidance": {
+      "activation": "ISOLATED_TEST_ONLY",
+      "preferred_max_gap_px": 48,
+      "technical_bounds": [
+        40,
+        52
+      ],
+      "signal": "Redistribute available vertical space across existing groups; never inflate selection cards or add filler copy to pass QA"
+    }
   }
 }
