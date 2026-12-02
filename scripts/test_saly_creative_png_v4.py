@@ -31,7 +31,7 @@ def check(spec, root):
     mutated["copy"].pop(next(iter(mutated["copy"])))
     reject(lambda: recommend(mutated,contract),"PRODUCTION_SELECTOR_")
     altered = deepcopy(contract)
-    altered["source_spec_sha256"] = "0"*64
+    altered["source_spec_sha256"] = "f"*64 if spec["spec_sha256"] != "f"*64 else "e"*64
     reject(lambda: recommend(spec,altered),"PRODUCTION_SELECTOR_BINDING")
     reject(lambda: build_candidate(spec,plan,"UNAPPROVED",""),"PRODUCTION_SELECTOR_VARIANT")
     reject(lambda: run(spec,root/"forbidden.png",root/"forbidden.json",{}),"PRODUCTION_COMPOSITION_FORBIDDEN")
