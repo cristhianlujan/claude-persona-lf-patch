@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 from saly_creative_contract_v4 import ENGINES, VERSION, canonical, require, seal, verify_route
 from saly_creative_render_v1 import crop_alpha, DESIGN_PROBE_JS, evaluate_design
 from creative_patterns_v1 import theme_of
+from saly_creative_production_v42 import ENGINE_VERSION, recommend, operational_plan, run_production
 
 DEVICE = dict(model="iPhone 16 Pro", width=1206, height=2622, logical_width=402,
               logical_height=874, scale=3, frame="SCREEN_ONLY")
@@ -36,34 +37,19 @@ def compile_contract(spec):
     require((spec["width"], spec["height"]) == (1206, 2622), "DEVICE_MISMATCH")
     contract = {k:spec[k] for k in ("project_id","business","order_id","item_id","tokens",
                                      "cta_bg","cta_fg","logo_asset_id","logo_sha256")}
-    contract.update(schema_version=VERSION, mode=mode, engine=ENGINES[mode], engine_version="4.1",
+    contract.update(schema_version=VERSION, mode=mode, engine=ENGINES[mode], engine_version=ENGINE_VERSION if mode == "PRODUCTION" else "4.1",
                     source_spec_sha256=spec["spec_sha256"], device=DEVICE, objective=objective,
                     functional_state={"code":state,"selected":selected},
                     required_copy=list(spec["copy"].values()), restrictions=["Solo textos del pedido", "SCREEN_ONLY"])
     if mode == "PRODUCTION":
         contract["recipe"] = spec["layout"]
+        baseline=recommend(spec,contract)
+        contract["baseline_component_plan_sha256"]=digest(canonical(baseline))
+        contract["guidance_activation"]="PRODUCTION_CONTEXTUAL_V1"
+        contract["component_plan_sha256"]=digest(canonical(operational_plan(spec,contract,baseline)))
     else:
         contract["reference_patterns"] = [spec["layout"]]
     return seal(contract)
-
-
-# Each component supplies its literal key, bounds in logical points, font size and treatment.
-def recipe(layout):
-    if layout == "SOLICITAR_ADELANTO_V1":
-        return [
-            ["Titulo",22,72,358,43,25,"title"],["Disponible",22,133,358,40,17,"soft"],
-            ["Monto",22,173,358,76,44,"soft"],["Pregunta",22,286,358,48,22,"title"],
-            *[[f"Opcion{i+1}",22,349+74*i,358,60,18,"card"] for i in range(3)],
-            ["Otro",22,650,358,70,18,"card"],["CTA",22,802,358,54,19,"action"]]
-    require(layout == "HOME_SALY_V2", "RECIPE_UNKNOWN")
-    return [
-        ["Saludo",20,62,362,45,24,"title"],["Disponible",20,114,362,35,15,"soft"],
-        ["Monto",20,149,362,65,40,"soft"],["CTA",20,223,362,50,18,"action"],
-        ["Aviso",20,298,362,42,19,"soft"],["AvisoDetalle",20,340,362,42,15,"soft"],
-        ["AvisoAccion",20,382,362,34,15,"link"],["Descuento",20,437,212,50,17,"card"],
-        ["DescuentoFecha",235,437,147,50,17,"card"],
-        *[[f"Acceso{i+1}",20+184*(i%2),540+102*(i//2),178,82,16,"card"] for i in range(4)],
-        *[[f"Nav{i+1}",6+98*i,818,96,50,13,"nav"] for i in range(4)]]
 
 
 def document(spec, contract, nodes, logo):
@@ -107,15 +93,13 @@ def normalized(text):
 
 def run(spec, out_png, out_receipt, delivery):
     contract=compile_contract(spec)
-    if contract["mode"]=="EXPLORE":
-        require(isinstance(delivery,dict) and delivery.get("order_id")==spec["order_id"]
-                and delivery.get("source_spec_sha256")==spec["spec_sha256"],"GPT_COMPOSITION_BINDING")
-        nodes=delivery["nodes"]
-        engine="GPT_COMPOSITION"
-    else:
+    if contract["mode"]=="PRODUCTION":
         require(delivery is None,"PRODUCTION_COMPOSITION_FORBIDDEN")
-        nodes=recipe(contract["recipe"])
-        engine="DETERMINISTIC_RECIPE"
+        return run_production(spec,contract,out_png,out_receipt)
+    require(isinstance(delivery,dict) and delivery.get("order_id")==spec["order_id"]
+            and delivery.get("source_spec_sha256")==spec["spec_sha256"],"GPT_COMPOSITION_BINDING")
+    nodes=delivery["nodes"]
+    engine="GPT_COMPOSITION"
     verify_route(contract,engine,"4.1")
     logo=next((b for p in Path(spec["logo_dir"]).rglob("*.png") if digest(b:=p.read_bytes())==spec["logo_sha256"]),None)
     require(logo is not None,"LOGO_SHA_MISMATCH")

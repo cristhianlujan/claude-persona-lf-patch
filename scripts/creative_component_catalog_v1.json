@@ -1,0 +1,4809 @@
+{
+  "schema_version": "CREATIVE_COMPONENT_CATALOG_V1",
+  "business": "SALY-001",
+  "source": {
+    "file": "scripts/creative_patterns_v1.py",
+    "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+    "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+    "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+  },
+  "includes": [
+    "creative_selection_catalog_v1.json"
+  ],
+  "registered_families": [
+    "access",
+    "navigation",
+    "banner",
+    "selection",
+    "hero",
+    "field",
+    "note",
+    "summary",
+    "icon_row",
+    "route",
+    "document",
+    "cta",
+    "status",
+    "header",
+    "icon_slot",
+    "code_cells",
+    "status_ring",
+    "text",
+    "error",
+    "action_row",
+    "inline_message",
+    "inline_action",
+    "inline_meta",
+    "sheet",
+    "guide_card",
+    "info_split",
+    "action_card",
+    "promo_card",
+    "tx_summary",
+    "status_card",
+    "system_notice",
+    "timeline"
+  ],
+  "policy": {
+    "eligible_statuses": [
+      "APPROVED_INITIAL",
+      "IMPLEMENTED_BASELINE",
+      "REFERENCE_BASELINE"
+    ],
+    "homologated_statuses": [
+      "APPROVED_INITIAL"
+    ],
+    "unknown_or_tie": "BLOCK_EXPLICIT",
+    "legacy_baseline_policy": "Existing V4 components may continue; inventory is not approval",
+    "source": "Autorización dueño 02/12/2026: homologar patrones JSON transversalmente"
+  },
+  "patterns": [
+    {
+      "pattern_id": "REQ-HEADER-01",
+      "version": 1,
+      "family": "header",
+      "implementation": "b_header",
+      "status": "IMPLEMENTED_BASELINE",
+      "business": "SALY-001",
+      "function": "Retorno y logo oficial",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "EXISTING_V42_RENDER_BASELINE"
+      },
+      "applicability": {
+        "slots": [
+          "request.header"
+        ],
+        "required_copy_keys": [],
+        "device": "iPhone 16 Pro"
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_EFFECTIVE_BASELINE",
+        "styles": [
+          {
+            "selector": ".hdr",
+            "properties": {
+              "min_height_px": 36,
+              "margin_top_px": -2,
+              "justify_content": "center"
+            }
+          },
+          {
+            "selector": ".hdr img",
+            "properties": {
+              "height_px": 30
+            }
+          },
+          {
+            "selector": ".hdr > svg",
+            "properties": {
+              "width_px": 22,
+              "height_px": 22,
+              "stroke_width": 2.2
+            },
+            "expected_count": 1
+          }
+        ],
+        "attributes": {
+          "back_icon": "back",
+          "icon_size_px": 22,
+          "stroke_width": 2.2,
+          "logo": "official"
+        }
+      }
+    },
+    {
+      "pattern_id": "REQ-TITLE-01",
+      "version": 1,
+      "family": "text",
+      "implementation": "b_text",
+      "status": "IMPLEMENTED_BASELINE",
+      "business": "SALY-001",
+      "function": "Título principal",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "EXISTING_V42_RENDER_BASELINE"
+      },
+      "applicability": {
+        "slots": [
+          "request.title"
+        ],
+        "required_copy_keys": [
+          "Titulo"
+        ],
+        "device": "iPhone 16 Pro"
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_EFFECTIVE_BASELINE",
+        "styles": [
+          {
+            "selector": ".title",
+            "properties": {
+              "font_size_px": 30,
+              "font_weight": 800,
+              "line_height": 1.08,
+              "letter_spacing_px": -0.7
+            }
+          }
+        ],
+        "attributes": {
+          "role": "title",
+          "color_role": "ink"
+        }
+      }
+    },
+    {
+      "pattern_id": "REQ-HERO-01",
+      "version": 1,
+      "family": "hero",
+      "implementation": "b_hero_amount",
+      "status": "IMPLEMENTED_BASELINE",
+      "business": "SALY-001",
+      "function": "Monto protagonista",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "EXISTING_V42_RENDER_BASELINE"
+      },
+      "applicability": {
+        "slots": [
+          "request.hero"
+        ],
+        "required_copy_keys": [
+          "Disponible",
+          "Monto"
+        ],
+        "device": "iPhone 16 Pro"
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_EFFECTIVE_BASELINE",
+        "styles": [
+          {
+            "selector": ".card.halo",
+            "properties": {
+              "radius_px": 24,
+              "padding_x_px": 22,
+              "padding_y_px": 20,
+              "border_px": 1,
+              "border_color_role": "line",
+              "background_role": "surface",
+              "shadow": {
+                "x_px": 0,
+                "y_px": 8,
+                "blur_px": 22,
+                "opacity": 0.06,
+                "color_role": "ink"
+              }
+            }
+          },
+          {
+            "selector": ".hero-l",
+            "properties": {
+              "font_size_px": 14,
+              "font_weight": 700
+            }
+          },
+          {
+            "selector": ".hero-a",
+            "properties": {
+              "font_size_px": 42,
+              "font_weight": 800,
+              "letter_spacing_px": -0.8,
+              "line_height": 1.05,
+              "margin_top_px": 4,
+              "color_role": "accent"
+            }
+          }
+        ],
+        "attributes": {
+          "alignments": [
+            "left",
+            "center"
+          ],
+          "emphasis": "amount"
+        }
+      }
+    },
+    {
+      "pattern_id": "REQ-QUESTION-01",
+      "version": 1,
+      "family": "text",
+      "implementation": "b_text",
+      "status": "IMPLEMENTED_BASELINE",
+      "business": "SALY-001",
+      "function": "Pregunta para elegir monto",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "EXISTING_V42_RENDER_BASELINE"
+      },
+      "applicability": {
+        "slots": [
+          "request.question"
+        ],
+        "required_copy_keys": [
+          "Pregunta"
+        ],
+        "device": "iPhone 16 Pro"
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_EFFECTIVE_BASELINE",
+        "styles": [
+          {
+            "selector": ".q",
+            "properties": {
+              "font_size_px": 17,
+              "font_weight": 800,
+              "margin_bottom_px": -2
+            }
+          }
+        ],
+        "attributes": {
+          "role": "q"
+        }
+      }
+    },
+    {
+      "pattern_id": "REQ-FIELD-01",
+      "version": 1,
+      "family": "field",
+      "implementation": "b_field",
+      "status": "IMPLEMENTED_BASELINE",
+      "business": "SALY-001",
+      "function": "Ingreso de otro monto",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "EXISTING_V42_RENDER_BASELINE"
+      },
+      "applicability": {
+        "slots": [
+          "request.field"
+        ],
+        "required_copy_keys": [
+          "Otro"
+        ],
+        "device": "iPhone 16 Pro"
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_EFFECTIVE_BASELINE",
+        "styles": [
+          {
+            "selector": ".field",
+            "properties": {
+              "height_px": 52,
+              "radius_px": 14,
+              "border_px": 1.5,
+              "border_color_role": "line",
+              "background_role": "surface",
+              "padding_x_px": 16,
+              "font_size_px": 16,
+              "font_weight": 500,
+              "color_role": "muted"
+            }
+          }
+        ],
+        "attributes": {
+          "input_kind": "amount_placeholder"
+        }
+      }
+    },
+    {
+      "pattern_id": "REQ-CTA-01",
+      "version": 1,
+      "family": "cta",
+      "implementation": "b_cta_anchored",
+      "status": "IMPLEMENTED_BASELINE",
+      "business": "SALY-001",
+      "function": "Acción primaria",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "EXISTING_V42_RENDER_BASELINE"
+      },
+      "applicability": {
+        "slots": [
+          "request.cta"
+        ],
+        "required_copy_keys": [
+          "CTA"
+        ],
+        "device": "iPhone 16 Pro"
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_EFFECTIVE_BASELINE",
+        "styles": [
+          {
+            "selector": "#cta",
+            "properties": {
+              "bottom_px": 18,
+              "radius_px": 25,
+              "min_height_px": 50,
+              "font_size_px": 18,
+              "font_weight": 600,
+              "shadow": "none",
+              "background_role": "cta",
+              "color_role": "cta_fg"
+            }
+          }
+        ],
+        "attributes": {
+          "placement": "anchored",
+          "role": "primary"
+        }
+      }
+    },
+    {
+      "pattern_id": "HOME-HEADER-01",
+      "version": 1,
+      "family": "header",
+      "implementation": "_home_v2.header",
+      "status": "REFERENCE_BASELINE",
+      "business": "SALY-001",
+      "function": "Encabezado y saludo",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "OWNER_HOME_V2_REFERENCE_RECORDED_IN_CODE_IMAGE_HASH_NOT_RECOVERED"
+      },
+      "applicability": {
+        "slots": [
+          "home.header"
+        ],
+        "required_copy_keys": [
+          "Saludo"
+        ],
+        "device": "iPhone 16 Pro"
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_EFFECTIVE_BASELINE",
+        "styles": [
+          {
+            "selector": ".content > div:has(> #logo)",
+            "properties": {
+              "min_height_px": 44
+            }
+          },
+          {
+            "selector": "#logo",
+            "properties": {
+              "height_px": 44
+            }
+          },
+          {
+            "selector": "[data-literal-role='home-greeting']",
+            "properties": {
+              "font_size_px": 30,
+              "font_weight": 700,
+              "line_height_px": 36,
+              "letter_spacing_px": -0.4,
+              "color_role": "ink"
+            }
+          },
+          {
+            "selector": ".content > div:has(> #logo) svg",
+            "properties": {
+              "width_px": 32,
+              "height_px": 32,
+              "stroke_width": 2
+            },
+            "expected_count": 1
+          }
+        ],
+        "attributes": {
+          "notification_icon_size_px": 32,
+          "notification_stroke_width": 2,
+          "logo": "official"
+        },
+        "bindings": [
+          {
+            "role": "home-greeting",
+            "copy_key": "Saludo"
+          }
+        ]
+      }
+    },
+    {
+      "pattern_id": "HOME-NOTICE-01",
+      "version": 1,
+      "family": "operational_notice",
+      "implementation": "b_owner_notice",
+      "status": "REFERENCE_BASELINE",
+      "business": "SALY-001",
+      "function": "Aviso operativo temporal",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "OWNER_HOME_V2_REFERENCE_RECORDED_IN_CODE_IMAGE_HASH_NOT_RECOVERED"
+      },
+      "applicability": {
+        "slots": [
+          "home.notice"
+        ],
+        "required_copy_keys": [
+          "Aviso",
+          "AvisoDetalle",
+          "AvisoAccion"
+        ],
+        "device": "iPhone 16 Pro"
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_EFFECTIVE_BASELINE",
+        "styles": [
+          {
+            "selector": ".notice",
+            "properties": {
+              "radius_px": 20,
+              "padding_x_px": 14,
+              "padding_y_px": 14,
+              "gap_px": 12,
+              "border_px": 1,
+              "background_hex": "#FEF7E1",
+              "border_color_hex": "#F2E6BF"
+            }
+          },
+          {
+            "selector": ".notice [data-literal-role='notice-title']",
+            "properties": {
+              "font_size_px": 18,
+              "font_weight": 700,
+              "line_height_px": 23,
+              "color_role": "ink"
+            }
+          },
+          {
+            "selector": ".notice [data-literal-role='notice-detail']",
+            "properties": {
+              "font_size_px": 12.5,
+              "font_weight": 400,
+              "line_height_px": 18,
+              "margin_top_px": 2,
+              "letter_spacing_px": -0.2,
+              "color_role": "ink"
+            }
+          },
+          {
+            "selector": ".notice [data-literal-role='notice-action']",
+            "properties": {
+              "font_size_px": 16,
+              "font_weight": 700,
+              "line_height_px": 22,
+              "color_role": "accent"
+            }
+          },
+          {
+            "selector": ".notice > svg",
+            "properties": {
+              "width_px": 40,
+              "height_px": 40,
+              "stroke_width": 2.2,
+              "stroke_hex": "#D8A00A"
+            },
+            "expected_count": 1
+          }
+        ],
+        "attributes": {
+          "icon": "clock_fast",
+          "icon_size_px": 40,
+          "icon_stroke": 2.2,
+          "icon_color_hex": "#D8A00A",
+          "tone": "operational_pending",
+          "color_status": "COMPONENT_REFERENCE_VALUES_NOT_IDENTITY_TOKENS"
+        },
+        "bindings": [
+          {
+            "role": "notice-title",
+            "copy_key": "Aviso"
+          },
+          {
+            "role": "notice-detail",
+            "copy_key": "AvisoDetalle"
+          },
+          {
+            "role": "notice-action",
+            "copy_key": "AvisoAccion"
+          }
+        ]
+      }
+    },
+    {
+      "pattern_id": "HOME-BALANCE-01",
+      "version": 1,
+      "family": "balance_card",
+      "implementation": "_home_v2.AvailableBalanceCard",
+      "status": "REFERENCE_BASELINE",
+      "business": "SALY-001",
+      "function": "Saldo, acción y próximo descuento",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "OWNER_HOME_V2_REFERENCE_RECORDED_IN_CODE_IMAGE_HASH_NOT_RECOVERED"
+      },
+      "applicability": {
+        "slots": [
+          "home.balance"
+        ],
+        "required_copy_keys": [
+          "Disponible",
+          "Monto",
+          "CTA",
+          "Descuento",
+          "DescuentoFecha"
+        ],
+        "device": "iPhone 16 Pro"
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_EFFECTIVE_BASELINE",
+        "styles": [
+          {
+            "selector": ".card[data-nogrow]",
+            "properties": {
+              "radius_px": 20,
+              "padding_x_px": 16,
+              "padding_y_px": 16,
+              "border_style": "none",
+              "shadow": {
+                "x_px": 0,
+                "y_px": 4,
+                "blur_px": 16,
+                "opacity": 0.06,
+                "color_role": "ink"
+              },
+              "background_role": "surface"
+            }
+          },
+          {
+            "selector": ".card .hero-a",
+            "properties": {
+              "font_size_px": 46,
+              "font_weight": 700,
+              "line_height_px": 54,
+              "margin_top_px": 4,
+              "letter_spacing_px": -0.8,
+              "color_role": "ink"
+            }
+          },
+          {
+            "selector": "[data-literal-role='balance-label']",
+            "properties": {
+              "font_size_px": 16.5,
+              "font_weight": 500,
+              "line_height_px": 22,
+              "color_role": "ink"
+            }
+          },
+          {
+            "selector": "[data-literal-role='discount-label']",
+            "properties": {
+              "font_size_px": 16,
+              "font_weight": 400,
+              "line_height_px": 22,
+              "color_role": "ink"
+            }
+          },
+          {
+            "selector": "[data-literal-role='discount-date']",
+            "properties": {
+              "font_size_px": 17,
+              "font_weight": 700,
+              "line_height_px": 22,
+              "color_role": "ink"
+            }
+          },
+          {
+            "selector": "#cta",
+            "properties": {
+              "height_px": 50,
+              "radius_px": 25,
+              "font_size_px": 19,
+              "font_weight": 700,
+              "margin_top_px": 14,
+              "shadow": "none",
+              "background_role": "cta",
+              "color_role": "cta_fg"
+            }
+          },
+          {
+            "selector": ".card[data-nogrow] > div:last-child > svg",
+            "properties": {
+              "width_px": 26,
+              "height_px": 26,
+              "stroke_width": 2
+            },
+            "expected_count": 1
+          }
+        ],
+        "attributes": {
+          "includes": [
+            "available_balance",
+            "primary_cta",
+            "next_discount"
+          ],
+          "cta_placement": "inside_card",
+          "divider_hex": "#E2E8F0",
+          "discount_icon_size_px": 26,
+          "discount_icon_stroke": 2
+        },
+        "bindings": [
+          {
+            "role": "balance-label",
+            "copy_key": "Disponible"
+          },
+          {
+            "role": "discount-label",
+            "copy_key": "Descuento"
+          },
+          {
+            "role": "discount-date",
+            "copy_key": "DescuentoFecha"
+          }
+        ]
+      }
+    },
+    {
+      "pattern_id": "HOME-ACCESS-01",
+      "version": 1,
+      "family": "access",
+      "implementation": "_home_v2.access",
+      "status": "REFERENCE_BASELINE",
+      "business": "SALY-001",
+      "function": "Cuatro accesos por icono y nombre",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "OWNER_HOME_V2_REFERENCE_RECORDED_IN_CODE_IMAGE_HASH_NOT_RECOVERED"
+      },
+      "applicability": {
+        "slots": [
+          "home.access"
+        ],
+        "required_copy_keys": [
+          "Acceso1",
+          "Acceso2",
+          "Acceso3",
+          "Acceso4"
+        ],
+        "device": "iPhone 16 Pro"
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_EFFECTIVE_BASELINE",
+        "styles": [
+          {
+            "selector": "[data-pattern-role='home-access']",
+            "properties": {
+              "gap_px": 8
+            }
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] > span",
+            "properties": {
+              "min_width_px": 48,
+              "gap_px": 6
+            },
+            "expected_count": 4
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] [data-literal]",
+            "properties": {
+              "font_size_px": 15,
+              "font_weight": 700,
+              "line_height_px": 18,
+              "max_width_px": 84,
+              "color_role": "ink"
+            },
+            "expected_count": 4
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] > span > svg",
+            "properties": {
+              "width_px": 38,
+              "height_px": 38,
+              "stroke_width": 2.1
+            },
+            "expected_count": 4
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] > span:nth-child(1) > svg",
+            "properties": {
+              "stroke_hex": "#0B99E3"
+            },
+            "expected_count": 1
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] > span:nth-child(2) > svg",
+            "properties": {
+              "stroke_hex": "#008200"
+            },
+            "expected_count": 1
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] > span:nth-child(3) > svg",
+            "properties": {
+              "stroke_hex": "#D69F0A"
+            },
+            "expected_count": 1
+          },
+          {
+            "selector": "[data-pattern-role='home-access'] > span:nth-child(4) > svg",
+            "properties": {
+              "stroke_hex": "#9C23FB"
+            },
+            "expected_count": 1
+          }
+        ],
+        "attributes": {
+          "columns": 4,
+          "icon_size_px": 38,
+          "icon_stroke": 2.1,
+          "card_background": "none",
+          "icons": [
+            {
+              "name": "coins_stack",
+              "color": "#0B99E3"
+            },
+            {
+              "name": "wallet",
+              "color": "#008200"
+            },
+            {
+              "name": "crown",
+              "color": "#D69F0A"
+            },
+            {
+              "name": "star",
+              "color": "#9C23FB"
+            }
+          ],
+          "color_status": "COMPONENT_REFERENCE_VALUES_NOT_IDENTITY_TOKENS"
+        },
+        "bindings": [
+          {
+            "role": "home-access",
+            "copy_key": "Acceso1",
+            "ancestor_levels": 2
+          }
+        ]
+      }
+    },
+    {
+      "pattern_id": "HOME-NAV-01",
+      "version": 1,
+      "family": "navigation",
+      "implementation": "_home_v2.BottomNavigation",
+      "status": "REFERENCE_BASELINE",
+      "business": "SALY-001",
+      "function": "Navegación con indicador activo",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "OWNER_HOME_V2_REFERENCE_RECORDED_IN_CODE_IMAGE_HASH_NOT_RECOVERED"
+      },
+      "applicability": {
+        "slots": [
+          "home.navigation"
+        ],
+        "required_copy_keys": [
+          "Nav1",
+          "Nav2",
+          "Nav3",
+          "Nav4"
+        ],
+        "device": "iPhone 16 Pro"
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_EFFECTIVE_BASELINE",
+        "styles": [
+          {
+            "selector": ".nav",
+            "properties": {
+              "height_px": 84,
+              "padding_bottom_px": 20,
+              "border_top_style": "none",
+              "radius_top_px": 24,
+              "shadow": {
+                "x_px": 0,
+                "y_px": -4,
+                "blur_px": 16,
+                "opacity": 0.05,
+                "color_role": "ink"
+              },
+              "background_role": "surface"
+            }
+          },
+          {
+            "selector": ".nav > div",
+            "properties": {
+              "gap_px": 3
+            },
+            "expected_count": 4
+          },
+          {
+            "selector": ".nav [data-literal]",
+            "properties": {
+              "font_size_px": 14,
+              "line_height_px": 14
+            },
+            "expected_count": 4
+          },
+          {
+            "selector": ".nav [data-literal-role='nav-active']",
+            "properties": {
+              "font_weight": 600,
+              "color_role": "accent"
+            }
+          },
+          {
+            "selector": ".nav [data-literal-role='nav-inactive']",
+            "properties": {
+              "font_weight": 500,
+              "color_role": "ink"
+            },
+            "expected_count": 3
+          },
+          {
+            "selector": ".nav [data-pattern-role='nav-marker']",
+            "properties": {
+              "bottom_px": -8,
+              "width_px": 48,
+              "height_px": 4,
+              "radius_px": 2,
+              "background_role": "accent"
+            }
+          },
+          {
+            "selector": ".nav > div > svg",
+            "properties": {
+              "width_px": 28,
+              "height_px": 28,
+              "stroke_width": 2
+            },
+            "expected_count": 4
+          }
+        ],
+        "attributes": {
+          "columns": 4,
+          "icons": [
+            "home",
+            "clock",
+            "grid",
+            "user"
+          ],
+          "icon_size_px": 28,
+          "icon_stroke": 2,
+          "active_marker": true
+        },
+        "bindings": [
+          {
+            "role": "nav-active",
+            "copy_key": "Nav1"
+          },
+          {
+            "role": "nav-inactive",
+            "copy_key": "Nav2"
+          },
+          {
+            "role": "nav-inactive",
+            "copy_key": "Nav3"
+          },
+          {
+            "role": "nav-inactive",
+            "copy_key": "Nav4"
+          },
+          {
+            "role": "nav-marker",
+            "selector": ".nav > div:first-child > span[style*='width:48px']"
+          }
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-ICON-GRID",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "icon_grid",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "OWNER_APPROVED_REPLACEMENT_NOT_ORIGINAL"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "icono circular, sin tarjeta",
+          "gap_px": 6,
+          "padding_y_px": 6,
+          "padding_x_px": 2,
+          "icon_container_px": 40,
+          "icon_container_shape": "circle",
+          "icon_background_role": "tint",
+          "font_size_px": 13
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-OUTLINE-TILE",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "outline_tile",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "OWNER_APPROVED_REPLACEMENT_NOT_ORIGINAL"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "tarjeta centrada delineada",
+          "gap_px": 6,
+          "padding_y_px": 10,
+          "padding_x_px": 6,
+          "border_px": 1,
+          "radius_px": 12,
+          "fill_role": "surface",
+          "font_size_px": 13
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-DIVIDED-LIST",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "divided_list",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "OWNER_APPROVED_REPLACEMENT_NOT_ORIGINAL"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "lista con separador y flecha",
+          "gap_px": 10,
+          "padding_y_px": 9,
+          "padding_x_px": 4,
+          "columns": 1,
+          "divider_px": 1,
+          "arrow_px": 16,
+          "font_size_px": 13
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-COMPACT-PILL",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "compact_pill",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "OWNER_APPROVED_REPLACEMENT_NOT_ORIGINAL"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "cápsula horizontal",
+          "gap_px": 6,
+          "padding_px": 8,
+          "max_columns": 2,
+          "radius_px": 22,
+          "fill_role": "tint",
+          "icon_px": 18,
+          "font_size_px": 13
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-LEAD-TILE",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "lead_tile",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "OWNER_APPROVED_REPLACEMENT_NOT_ORIGINAL"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "primer acceso a ancho completo, secundarios en cuadrícula",
+          "lead": {
+            "gap_px": 12,
+            "padding_px": 12,
+            "radius_px": 14,
+            "fill_role": "tint",
+            "icon_container_px": 40
+          },
+          "secondary": {
+            "gap_px": 4,
+            "padding_px": 8,
+            "radius_px": 12,
+            "border_px": 1,
+            "fill_role": "surface"
+          },
+          "font_size_px": 13
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-ACCENT-RAIL",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "accent_rail",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "OWNER_APPROVED_REPLACEMENT_NOT_ORIGINAL"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "fila con acento lateral",
+          "gap_px": 8,
+          "padding_px": 10,
+          "radius_px": 8,
+          "border_px": 1,
+          "accent_border_px": 3,
+          "columns": 1,
+          "font_size_px": 13
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-PASTEL",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "pastel",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "superficie suave",
+          "fill_role": "tint",
+          "shadow": "none",
+          "action_arrow_px": 16,
+          "padding_px": 10,
+          "gap_px": 6
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-HORIZONTAL",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "horizontal",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "fila horizontal",
+          "columns": 1,
+          "padding_px": 10,
+          "gap_px": 6
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-STACKED",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "stacked",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "lista vertical de tarjetas",
+          "columns": 1,
+          "padding_px": 10,
+          "gap_px": 6
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-CAROUSEL",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "carousel",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "viewport estático, indicadores opcionales",
+          "padding_px": 10,
+          "gap_px": 6,
+          "visible_only": true
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-INFORMATIVE",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "informative",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "dato informativo",
+          "columns": 1,
+          "padding_px": 10,
+          "gap_px": 6,
+          "border_px": 1,
+          "shadow": "none"
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-MIXED",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "mixed",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "dirección alterna, span explícito",
+          "padding_px": 10,
+          "gap_px": 6
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACCESS-MULTICOLOR",
+      "version": 1,
+      "family": "access",
+      "implementation": "b_access",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar a servicios",
+      "variant": "multicolor",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "02",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "roles semánticos alternos de identidad",
+          "padding_px": 10,
+          "gap_px": 6,
+          "shadow": "none",
+          "role_pairs": [
+            [
+              "accent",
+              "tint"
+            ],
+            [
+              "reward_icon",
+              "reward_bg"
+            ],
+            [
+              "benefits_icon",
+              "benefits_bg"
+            ]
+          ]
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-NAVIGATION-CLASSIC",
+      "version": 1,
+      "family": "navigation",
+      "implementation": "b_nav",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar entre módulos",
+      "variant": "classic",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "03",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "height_px": 56
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-NAVIGATION-FLOATING",
+      "version": 1,
+      "family": "navigation",
+      "implementation": "b_nav",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar entre módulos",
+      "variant": "floating",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "03",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "left_px": 16,
+          "right_px": 16,
+          "bottom_px": 10,
+          "radius_px": 24,
+          "border_px": 1,
+          "shadow_role": "theme.shadow"
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-NAVIGATION-COMPACT",
+      "version": 1,
+      "family": "navigation",
+      "implementation": "b_nav",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar entre módulos",
+      "variant": "compact",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "03",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "height_px": 48
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-NAVIGATION-ACTIVE-PILL",
+      "version": 1,
+      "family": "navigation",
+      "implementation": "b_nav",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar entre módulos",
+      "variant": "active_pill",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "03",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "active_background_role": "tint",
+          "active_radius_px": 18,
+          "active_padding_y_px": 4,
+          "active_padding_x_px": 10
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-NAVIGATION-CENTRAL-ACTION",
+      "version": 1,
+      "family": "navigation",
+      "implementation": "b_nav",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar entre módulos",
+      "variant": "central_action",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "03",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "height_px": 68,
+          "action_circle_px": 36,
+          "action_icon_px": 22,
+          "requires_odd_count": true,
+          "requires_central_index": true,
+          "min_count": 3
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-NAVIGATION-MINIMAL",
+      "version": 1,
+      "family": "navigation",
+      "implementation": "b_nav",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Navegar entre módulos",
+      "variant": "minimal",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "03",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "background": "transparent",
+          "border": "none"
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-BANNER-HORIZONTAL",
+      "version": 1,
+      "family": "banner",
+      "implementation": "b_banner",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Comunicar campaña o información destacada",
+      "variant": "horizontal",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "04",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "padding_px": 14
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-BANNER-PHOTO-FRAMED",
+      "version": 1,
+      "family": "banner",
+      "implementation": "b_banner",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Comunicar campaña o información destacada",
+      "variant": "photo_framed",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "04",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "photo_width_percent": 36,
+          "photo_height_px": 96,
+          "photo_border_px": 1,
+          "photo_radius_px": 12,
+          "requires_sealed_photo": true
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-BANNER-COMPACT",
+      "version": 1,
+      "family": "banner",
+      "implementation": "b_banner",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Comunicar campaña o información destacada",
+      "variant": "compact",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "04",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "padding_y_px": 8,
+          "padding_x_px": 12,
+          "icon_px": 18
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-BANNER-PREMIUM",
+      "version": 1,
+      "family": "banner",
+      "implementation": "b_banner",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Comunicar campaña o información destacada",
+      "variant": "premium",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "04",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "padding_px": 20,
+          "fill_role": "band",
+          "text_role": "band_ink",
+          "icon_px": 24
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-BANNER-CAROUSEL",
+      "version": 1,
+      "family": "banner",
+      "implementation": "b_banner",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Comunicar campaña o información destacada",
+      "variant": "carousel",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "04",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "inner_gap_px": 10,
+          "visible_only": true,
+          "requires_page_count": true
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-BANNER-INFORMATIVE",
+      "version": 1,
+      "family": "banner",
+      "implementation": "b_banner",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Comunicar campaña o información destacada",
+      "variant": "informative",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "04",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "fill_role": "surface",
+          "border_px": 1
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-BANNER-PHOTO-INTEGRATED",
+      "version": 1,
+      "family": "banner",
+      "implementation": "b_banner",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Comunicar campaña o información destacada",
+      "variant": "photo_integrated",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "04",
+        "concept_status": "RECOVERED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "padding_left_px": 14,
+          "photo_width_percent": 36,
+          "photo_height_px": 96,
+          "requires_sealed_photo": true,
+          "overflow": "hidden"
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-SELECTION-DEFAULT",
+      "version": 1,
+      "family": "selection",
+      "implementation": "b_options",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Seleccionar una alternativa excluyente",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "tarjetas con selección simple",
+          "radius_px": 16,
+          "card_height_px": 84,
+          "border_px": 1.5,
+          "selected_border_px": 2,
+          "selected_fill_role": "tint",
+          "amount_px": 19,
+          "amount_weight": 800,
+          "selected_amount_px": 21,
+          "label_px": 12,
+          "badge_font_px": 11,
+          "badge_weight": 700,
+          "check_px": 22,
+          "columns_range": [
+            1,
+            4
+          ],
+          "disabled_border": "dashed"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-HERO-DEFAULT",
+      "version": 1,
+      "family": "hero",
+      "implementation": "b_hero_amount",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Destacar monto o dato protagonista",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "tarjeta monto",
+          "radius_role": "theme.radius",
+          "shadow_role": "theme.shadow",
+          "padding_y_px": 20,
+          "padding_x_px": 22,
+          "label_px": 14,
+          "label_weight": 700,
+          "amount_px": 42,
+          "amount_weight": 800,
+          "amount_line_height": 1.05,
+          "amount_letter_spacing_px": -0.8,
+          "alignments": [
+            "left",
+            "center"
+          ]
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-FIELD-DEFAULT",
+      "version": 1,
+      "family": "field",
+      "implementation": "b_field",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Capturar un dato",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "etiqueta y campo",
+          "height_px": 52,
+          "radius_px": 14,
+          "border_px": 1.5,
+          "padding_x_px": 16,
+          "fill_role": "surface",
+          "label_px": 13,
+          "label_weight": 600,
+          "value_px": 18,
+          "value_weight": 800
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-NOTE-DEFAULT",
+      "version": 1,
+      "family": "note",
+      "implementation": "b_note",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Informar condición o enlace",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "nota con icono y enlace opcional",
+          "radius_px": 14,
+          "padding_y_px": 12,
+          "padding_x_px": 14,
+          "gap_px": 12,
+          "icon_px": 26,
+          "icon_stroke": 1.9,
+          "text_px": 12.5,
+          "text_line_height": 1.4,
+          "link_weight": 700
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-SUMMARY-DEFAULT",
+      "version": 1,
+      "family": "summary",
+      "implementation": "b_summary",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Resumir información",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "resumen por filas",
+          "radius_px": 16,
+          "padding_y_px": 6,
+          "padding_x_px": 12,
+          "row_height_px": 50,
+          "gap_px": 10,
+          "icon_px": 20,
+          "label_px": 14,
+          "value_px": 15,
+          "value_weight": 800,
+          "divider_px": 1,
+          "highlight_radius_px": 10,
+          "highlight_role": "tint",
+          "shadow_role": "theme.shadow"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ICON-ROW-DEFAULT",
+      "version": 1,
+      "family": "icon_row",
+      "implementation": "b_iconrow",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Mostrar información con icono",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "fila de información con icono",
+          "radius_px": 14,
+          "border_px": 1,
+          "padding_y_px": 12,
+          "padding_x_px": 14,
+          "gap_px": 12,
+          "icon_px": 22,
+          "text_px": 13,
+          "text_weight": 600
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ROUTE-DEFAULT",
+      "version": 1,
+      "family": "route",
+      "implementation": "b_route",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Comunicar origen y destino",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "origen y destino conectados",
+          "radius_px": 16,
+          "border_px": 1,
+          "padding_px": 18,
+          "node_font_px": 16,
+          "node_weight": 800,
+          "dot_px": 14,
+          "dot_border_px": 2,
+          "line_height_px": 3,
+          "detail_font_px": 14.5,
+          "detail_weight": 600
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-DOCUMENT-DEFAULT",
+      "version": 1,
+      "family": "document",
+      "implementation": "b_document",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Representar un documento",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "representación de documento",
+          "radius_px": 16,
+          "padding_y_px": 22,
+          "padding_x_px": 20,
+          "gap_px": 16,
+          "document_width_px": 64,
+          "document_height_px": 80,
+          "document_radius_px": 8,
+          "check_px": 26,
+          "text_px": 16.5,
+          "text_weight": 700
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-CTA-DEFAULT",
+      "version": 1,
+      "family": "cta",
+      "implementation": "b_cta_anchored",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Acción primaria",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "acción primaria anclada",
+          "height_min_px": 56,
+          "radius_px": 16,
+          "font_px": 18,
+          "font_weight": 700,
+          "left_px": 20,
+          "right_px": 20,
+          "bottom_px": 30,
+          "fill_role": "cta",
+          "text_role": "cta_fg",
+          "shadow": {
+            "x_px": 0,
+            "y_px": 10,
+            "blur_px": 22,
+            "opacity": 0.14
+          }
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-STATUS-DEFAULT",
+      "version": 1,
+      "family": "status",
+      "implementation": "b_status",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Estado del dispositivo",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "barra de estado",
+          "height_px": 44,
+          "gap_px": 6,
+          "alignment": "right"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-HEADER-DEFAULT",
+      "version": 1,
+      "family": "header",
+      "implementation": "b_header",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Encabezado",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "logo y retorno opcional",
+          "gap_px": 10,
+          "margin_top_px": -6,
+          "logo_height_px": 24,
+          "back_icon_px": 22,
+          "back_icon_stroke": 2.2
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ICON-SLOT-DEFAULT",
+      "version": 1,
+      "family": "icon_slot",
+      "implementation": "b_slot",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Agrupar accesos visuales",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "accesos de módulo con etiqueta opcional",
+          "unlabeled_box_width_px": 74,
+          "unlabeled_box_height_px": 52,
+          "unlabeled_radius_px": 14,
+          "labeled_box_width_px": 56,
+          "labeled_box_height_px": 36,
+          "labeled_radius_px": 11,
+          "label_px": 12,
+          "label_weight": 600,
+          "group_gap_px": 8,
+          "label_gap_px": 3
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-CODE-CELLS-DEFAULT",
+      "version": 1,
+      "family": "code_cells",
+      "implementation": "b_code_cells",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Ingresar código",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "celdas OTP",
+          "min_cells": 1,
+          "max_cells": 12,
+          "cell_height_px": 54,
+          "radius_px": 12,
+          "border_px": 1.5,
+          "gap_px": 8,
+          "error_border_px": 2,
+          "error_border_role": "danger"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-STATUS-RING-DEFAULT",
+      "version": 1,
+      "family": "status_ring",
+      "implementation": "b_status_ring",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Comunicar resultado",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "resultado con icono protagonista",
+          "size_px": 148,
+          "shape": "circle",
+          "icon_px": 70,
+          "icon_stroke": 2,
+          "outer_ring_px": 18,
+          "outer_border_ring_px": 19
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-TEXT-TITLE",
+      "version": 1,
+      "family": "text",
+      "implementation": "b_text",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Jerarquía textual",
+      "variant": "title",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 26,
+          "font_weight": 800,
+          "letter_spacing_px": -0.4
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-TEXT-SUB",
+      "version": 1,
+      "family": "text",
+      "implementation": "b_text",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Jerarquía textual",
+      "variant": "sub",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 14.5,
+          "line_height": 1.4,
+          "margin_top_px": -6,
+          "color_role": "muted"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-TEXT-Q",
+      "version": 1,
+      "family": "text",
+      "implementation": "b_text",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Jerarquía textual",
+      "variant": "q",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 17,
+          "font_weight": 800,
+          "margin_bottom_px": -2
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-TEXT-BIG",
+      "version": 1,
+      "family": "text",
+      "implementation": "b_text",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Jerarquía textual",
+      "variant": "big",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 34,
+          "font_weight": 800,
+          "line_height": 1.15,
+          "letter_spacing_px": -0.4,
+          "alignment": "center"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-TEXT-MSG",
+      "version": 1,
+      "family": "text",
+      "implementation": "b_text",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Jerarquía textual",
+      "variant": "msg",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 15,
+          "line_height": 1.45,
+          "color_role": "muted",
+          "alignment": "center"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-TEXT-ERRD",
+      "version": 1,
+      "family": "text",
+      "implementation": "b_text",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Jerarquía textual",
+      "variant": "errd",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 13.5,
+          "margin_top_px": -8,
+          "color_role": "muted"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ERROR-DEFAULT",
+      "version": 1,
+      "family": "error",
+      "implementation": "b_error",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Comunicar error",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "mensaje de error",
+          "icon_px": 20,
+          "icon_stroke": 2,
+          "gap_px": 8,
+          "font_px": 15,
+          "font_weight": 700,
+          "color_role": "danger"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACTION-ROW-DEFAULT",
+      "version": 1,
+      "family": "action_row",
+      "implementation": "b_action_row",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Acción secundaria",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "fila accionable",
+          "radius_px": 14,
+          "border_px": 1,
+          "padding_y_px": 14,
+          "padding_x_px": 16,
+          "gap_px": 12,
+          "icon_px": 22,
+          "arrow_px": 20,
+          "font_px": 15,
+          "font_weight": 700
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-INLINE-MESSAGE-DEFAULT",
+      "version": 1,
+      "family": "inline_message",
+      "implementation": "b_inline_message",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Mensaje contextual",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "mensaje con icono",
+          "font_px": 14.5,
+          "line_height": 1.4,
+          "icon_px": 18,
+          "gap_px": 6,
+          "margin_top_px": -4
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-INLINE-ACTION-DEFAULT",
+      "version": 1,
+      "family": "inline_action",
+      "implementation": "b_inline_action",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Acción en línea",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "acción textual en línea",
+          "font_px": 14,
+          "gap_px": 6,
+          "base_role": "muted",
+          "action_weight": 700,
+          "action_color_role": "cta"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-INLINE-META-DEFAULT",
+      "version": 1,
+      "family": "inline_meta",
+      "implementation": "b_inline_meta",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Metadato contextual",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "metadato con icono",
+          "font_px": 14,
+          "gap_px": 6,
+          "icon_px": 18,
+          "base_role": "muted",
+          "emphasis_role": "ink"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-SHEET-DEFAULT",
+      "version": 1,
+      "family": "sheet",
+      "implementation": "b_sheet",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Hoja inferior",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "hoja inferior",
+          "radius_top_px": 26,
+          "padding_top_px": 14,
+          "padding_x_px": 22,
+          "gap_px": 12,
+          "shadow": {
+            "x_px": 0,
+            "y_px": -12,
+            "blur_px": 40,
+            "opacity": 0.22,
+            "color_role": "ink"
+          },
+          "grab_width_px": 44,
+          "grab_height_px": 5,
+          "title_px": 21,
+          "title_weight": 800,
+          "body_px": 14,
+          "question_px": 15,
+          "question_weight": 800,
+          "cta_min_height_px": 54,
+          "cta_radius_px": 16,
+          "cta_font_px": 17
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-GUIDE-CARD-B",
+      "version": 1,
+      "family": "guide_card",
+      "implementation": "b_guide",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Orientar usuario",
+      "variant": "B",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "06",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "icono lateral, divisor y flecha",
+          "radius_px": 14,
+          "border_px": 1,
+          "padding_y_px": 14,
+          "padding_x_px": 16,
+          "gap_px": 12,
+          "title_px": 15,
+          "title_weight": 800,
+          "description_px": 13,
+          "icon_container_px": 48,
+          "icon_px": 30,
+          "arrow_px": 18
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-GUIDE-CARD-C",
+      "version": 1,
+      "family": "guide_card",
+      "implementation": "b_guide",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Orientar usuario",
+      "variant": "C",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "06",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "editorial con ilustración y botón secundario",
+          "radius_px": 18,
+          "padding_px": 20,
+          "gap_px": 12,
+          "fill_role": "tint",
+          "title_px": 20,
+          "title_weight": 800,
+          "description_px": 15,
+          "illustration_container_px": 96,
+          "icon_px": 46,
+          "button_border_px": 1.5,
+          "button_radius_px": 999,
+          "requires_action": true
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-GUIDE-CARD-D",
+      "version": 1,
+      "family": "guide_card",
+      "implementation": "b_guide",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Orientar usuario",
+      "variant": "D",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "06",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "acción circular",
+          "radius_px": 14,
+          "border_px": 1,
+          "padding_y_px": 18,
+          "padding_x_px": 20,
+          "gap_px": 12,
+          "title_px": 17,
+          "title_weight": 800,
+          "description_px": 14,
+          "action_circle_px": 32,
+          "arrow_px": 18
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-GUIDE-CARD-E",
+      "version": 1,
+      "family": "guide_card",
+      "implementation": "b_guide",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Orientar usuario",
+      "variant": "E",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "06",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "icono, divisor y enlace textual",
+          "radius_px": 14,
+          "border_px": 1,
+          "padding_px": 16,
+          "gap_px": 10,
+          "title_px": 17,
+          "title_weight": 800,
+          "description_px": 13,
+          "icon_container_px": 52,
+          "icon_px": 34,
+          "action_font_px": 14,
+          "action_weight": 700,
+          "requires_action": true
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-INFO-SPLIT-A",
+      "version": 1,
+      "family": "info_split",
+      "implementation": "b_info_split",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Información comparativa",
+      "variant": "A",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "07",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "dos columnas sin contenedor",
+          "item_count": 2,
+          "primary_value_px": 30,
+          "primary_value_weight": 800,
+          "secondary_value_px": 19,
+          "label_px": 14,
+          "divider_px": 1
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-INFO-SPLIT-D",
+      "version": 1,
+      "family": "info_split",
+      "implementation": "b_info_split",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Información comparativa",
+      "variant": "D",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "07",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "tarjeta con divisor y caja de icono",
+          "item_count": 2,
+          "primary_value_px": 26,
+          "secondary_value_px": 18,
+          "value_weight": 800,
+          "label_px": 14,
+          "radius_px": 15,
+          "padding_px": 15,
+          "gap_px": 14,
+          "border_px": 1,
+          "icon_container_px": 58,
+          "icon_container_radius_px": 14,
+          "icon_px": 34,
+          "icon_stroke": 1.8
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-INFO-SPLIT-B2",
+      "version": 1,
+      "family": "info_split",
+      "implementation": "b_info_split",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Información comparativa",
+      "variant": "B2",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "07",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "héroe suave con franja inferior",
+          "item_count": 2,
+          "primary_fill_role": "tint",
+          "primary_value_px": 36,
+          "primary_value_weight": 800,
+          "top_padding_y_px": 14,
+          "top_padding_x_px": 16,
+          "bottom_padding_y_px": 12,
+          "bottom_padding_x_px": 16,
+          "secondary_value_px": 14,
+          "secondary_value_weight": 700,
+          "icon_px": 20,
+          "radius_px": 16,
+          "border_px": 1,
+          "gap_px": 8
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-INFO-SPLIT-B3",
+      "version": 1,
+      "family": "info_split",
+      "implementation": "b_info_split",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Información comparativa",
+      "variant": "B3",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "07",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "dos módulos separados",
+          "item_count": 2,
+          "primary_value_px": 31,
+          "secondary_value_px": 16,
+          "value_weight": 800,
+          "label_px": 14,
+          "primary_fill_role": "tint",
+          "secondary_border_role": "line",
+          "primary_label_px": 12,
+          "primary_label_weight": 600,
+          "outer_radius_px": 16,
+          "outer_padding_px": 8,
+          "module_radius_px": 12,
+          "module_padding_px": 12,
+          "gap_px": 8,
+          "primary_flex": 1.9,
+          "secondary_flex": 1
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACTION-CARD-A",
+      "version": 1,
+      "family": "action_card",
+      "implementation": "b_action_card",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Invitar a acción",
+      "variant": "A",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "08",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "enlace horizontal compacto",
+          "radius_px": 16,
+          "border_px": 1,
+          "padding_px": 12,
+          "gap_px": 12,
+          "icon_container_px": 48,
+          "icon_container_radius_px": 12,
+          "icon_px": 24,
+          "title_px": 16,
+          "title_weight": 800,
+          "description_px": 13,
+          "arrow_px": 20
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACTION-CARD-B",
+      "version": 1,
+      "family": "action_card",
+      "implementation": "b_action_card",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Invitar a acción",
+      "variant": "B",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "08",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "editorial, acción textual",
+          "radius_px": 20,
+          "padding_px": 16,
+          "gap_px": 12,
+          "illustration_container_px": 90,
+          "icon_px": 48,
+          "title_px": 20,
+          "title_weight": 800,
+          "description_px": 14,
+          "action_min_height_px": 48,
+          "requires_action": true
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-ACTION-CARD-D",
+      "version": 1,
+      "family": "action_card",
+      "implementation": "b_action_card",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Invitar a acción",
+      "variant": "D",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "08",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "integrado sin contenedor",
+          "padding_y_px": 12,
+          "padding_x_px": 8,
+          "gap_px": 12,
+          "divider_px": 1,
+          "icon_px": 28,
+          "title_px": 16,
+          "title_weight": 800,
+          "description_px": 13,
+          "arrow_px": 20
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-PROMO-CARD-A",
+      "version": 1,
+      "family": "promo_card",
+      "implementation": "b_promo_card",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Promoción",
+      "variant": "A",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "09",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "editorial con ilustración",
+          "radius_px": 20,
+          "padding_px": 16,
+          "gap_px": 12,
+          "illustration_container_px": 100,
+          "icon_px": 52,
+          "title_px": 20,
+          "title_weight": 800,
+          "description_px": 14
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-PROMO-CARD-B",
+      "version": 1,
+      "family": "promo_card",
+      "implementation": "b_promo_card",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Promoción",
+      "variant": "B",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "09",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "franja compacta",
+          "radius_px": 14,
+          "border_px": 1,
+          "padding_px": 12,
+          "gap_px": 12,
+          "icon_container_px": 44,
+          "icon_px": 24,
+          "title_px": 16,
+          "title_weight": 800,
+          "description_px": 13
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-PROMO-CARD-C",
+      "version": 1,
+      "family": "promo_card",
+      "implementation": "b_promo_card",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Promoción",
+      "variant": "C",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "09",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "visual vertical",
+          "radius_px": 20,
+          "border_px": 1,
+          "visual_zone_height_px": 112,
+          "icon_px": 64,
+          "text_padding_px": 16,
+          "title_px": 18,
+          "title_weight": 800,
+          "description_px": 14
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-PROMO-CARD-D",
+      "version": 1,
+      "family": "promo_card",
+      "implementation": "b_promo_card",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Promoción",
+      "variant": "D",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "09",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "integrada con acción independiente",
+          "radius_px": 16,
+          "padding_px": 12,
+          "action_radius_px": 8,
+          "action_min_height_px": 48,
+          "action_padding_x_px": 14,
+          "title_px": 16,
+          "title_weight": 800,
+          "description_px": 14
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-TX-SUMMARY-A",
+      "version": 1,
+      "family": "tx_summary",
+      "implementation": "b_tx_summary",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Resumen transaccional",
+      "variant": "A",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "10",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "desglose clásico",
+          "radius_px": 16,
+          "padding_px": 16,
+          "gap_px": 8,
+          "row_min_height_px": 32,
+          "total_px": 20,
+          "total_weight": 800
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-TX-SUMMARY-B",
+      "version": 1,
+      "family": "tx_summary",
+      "implementation": "b_tx_summary",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Resumen transaccional",
+      "variant": "B",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "10",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "total protagonista sobre fondo suave",
+          "radius_px": 20,
+          "padding_px": 16,
+          "primary_fill_role": "tint",
+          "total_px": 36,
+          "total_weight": 800,
+          "row_min_height_px": 24,
+          "rows_gap_px": 12
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-TX-SUMMARY-C",
+      "version": 1,
+      "family": "tx_summary",
+      "implementation": "b_tx_summary",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Resumen transaccional",
+      "variant": "C",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "10",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "dos conceptos y total abajo",
+          "radius_px": 16,
+          "padding_px": 12,
+          "gap_px": 12,
+          "module_radius_px": 12,
+          "module_padding_px": 12,
+          "module_value_px": 18,
+          "total_px": 20,
+          "total_weight": 800,
+          "requires_row_count": 2,
+          "sum_symbol_only_if_authorized": true
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-TX-SUMMARY-D",
+      "version": 1,
+      "family": "tx_summary",
+      "implementation": "b_tx_summary",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Resumen transaccional",
+      "variant": "D",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "10",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "resumen integrado sin contenedor",
+          "padding_px": 8,
+          "gap_px": 6,
+          "row_min_height_px": 28,
+          "total_px": 20,
+          "total_weight": 800
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-STATUS-CARD-EST-01",
+      "version": 1,
+      "family": "status_card",
+      "implementation": "b_status_card",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Estado operacional",
+      "variant": "EST-01",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "11",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "estado destacado",
+          "radius_px": 24,
+          "border_px": 1,
+          "padding_px": 20,
+          "illustration_px": 92,
+          "icon_container_px": 72,
+          "icon_px": 36,
+          "title_px": 21,
+          "title_weight": 800,
+          "description_px": 14,
+          "amount_px": 30,
+          "amount_weight": 800,
+          "action_min_height_px": 44
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-STATUS-CARD-EST-02",
+      "version": 1,
+      "family": "status_card",
+      "implementation": "b_status_card",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Estado operacional",
+      "variant": "EST-02",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "11",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "estado compacto",
+          "radius_px": 16,
+          "border_px": 1,
+          "padding_px": 16,
+          "gap_px": 12,
+          "icon_container_px": 46,
+          "icon_container_radius_px": 12,
+          "icon_px": 24,
+          "title_px": 16,
+          "title_weight": 800,
+          "description_px": 14,
+          "amount_px": 18,
+          "amount_weight": 800
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-STATUS-CARD-ALT-01",
+      "version": 1,
+      "family": "status_card",
+      "implementation": "b_status_card",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Estado operacional",
+      "variant": "ALT-01",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "11",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "alerta contextual sin acciones ni monto",
+          "radius_px": 16,
+          "border_px": 1,
+          "padding_px": 14,
+          "gap_px": 12,
+          "icon_container_px": 38,
+          "icon_container_radius_px": 10,
+          "icon_px": 22,
+          "title_px": 15,
+          "title_weight": 800,
+          "description_px": 14,
+          "forbids_actions_and_amount": true
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-STATUS-CARD-ALT-02",
+      "version": 1,
+      "family": "status_card",
+      "implementation": "b_status_card",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Estado operacional",
+      "variant": "ALT-02",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "11",
+        "concept_status": "OWNER_APPROVED_CONCEPT"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "alerta con resolución",
+          "radius_px": 20,
+          "border_px": 1,
+          "padding_px": 18,
+          "gap_px": 12,
+          "icon_container_px": 52,
+          "icon_container_radius_px": 14,
+          "icon_px": 28,
+          "title_px": 17,
+          "title_weight": 800,
+          "description_px": 14,
+          "button_height_px": 48,
+          "button_radius_px": 14,
+          "button_font_px": 16,
+          "button_weight": 800,
+          "requires_action": true
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-SYSTEM-NOTICE-AV-01",
+      "version": 1,
+      "family": "system_notice",
+      "implementation": "b_system_notice",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Aviso del sistema",
+      "variant": "AV-01",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "12",
+        "concept_status": "SUPERSEDED_FOR_HOME_V2"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "franja sobre la tarjeta",
+          "radius_px": 8,
+          "padding_px": 12,
+          "icon_px": 20,
+          "title_px": 14,
+          "title_weight": 600,
+          "detail_px": 13
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-SYSTEM-NOTICE-AV-02",
+      "version": 1,
+      "family": "system_notice",
+      "implementation": "b_system_notice",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Aviso del sistema",
+      "variant": "AV-02",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "12",
+        "concept_status": "SUPERSEDED_FOR_HOME_V2"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "línea integrada tras botón",
+          "divider_px": 1,
+          "margin_top_px": 14,
+          "padding_top_px": 12,
+          "icon_px": 18,
+          "title_px": 13,
+          "title_weight": 600,
+          "detail_px": 12
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-SYSTEM-NOTICE-AV-03",
+      "version": 1,
+      "family": "system_notice",
+      "implementation": "b_system_notice",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Aviso del sistema",
+      "variant": "AV-03",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION",
+        "skill_file": "skills/creative_factory/SKILL.md",
+        "skill_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8",
+        "reference_set": "12",
+        "concept_status": "SUPERSEDED_FOR_HOME_V2"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "barra a todo ancho",
+          "margin_x_px": -20,
+          "padding_y_px": 10,
+          "padding_x_px": 20,
+          "icon_px": 20,
+          "title_px": 14,
+          "title_weight": 600,
+          "detail_px": 13
+        },
+        "measurement_status": "SOURCE_CODE_BASELINE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_hash_or_explicit_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    },
+    {
+      "pattern_id": "LIB-TIMELINE-DEFAULT",
+      "version": 1,
+      "family": "timeline",
+      "implementation": "b_timeline",
+      "status": "INVENTORIED_PENDING_HOMOLOGATION",
+      "business": "SALY-001",
+      "function": "Seguimiento por etapas",
+      "variant": "default",
+      "provenance": {
+        "file": "scripts/creative_patterns_v1.py",
+        "git_blob": "e05793403185506686a442f989640592b8ddabfe",
+        "reference_status": "SOURCE_CODE_OBSERVED_NOT_VISUAL_HOMOLOGATION"
+      },
+      "applicability": {
+        "slots": []
+      },
+      "visual": {
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "seguimiento por etapas",
+          "radius_role": "theme.radius",
+          "shadow_role": "theme.shadow",
+          "padding_x_px": 18,
+          "padding_top_px": 18,
+          "padding_bottom_px": 6,
+          "step_gap_px": 14,
+          "step_bottom_padding_px": 18,
+          "step_dot_px": 28,
+          "step_dot_border_px": 2,
+          "connector_px": 2,
+          "icon_px": 15,
+          "icon_stroke": 3,
+          "title_px": 15,
+          "title_weight": 700,
+          "detail_px": 13.5,
+          "states": [
+            "done",
+            "active",
+            "pending",
+            "error",
+            "warn"
+          ]
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
+        "missing": [
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
+        ]
+      }
+    }
+  ],
+  "profiles": {
+    "SOLICITAR_ADELANTO_V1": {
+      "slots": [
+        [
+          "request.header",
+          "header"
+        ],
+        [
+          "request.title",
+          "text"
+        ],
+        [
+          "request.hero",
+          "hero"
+        ],
+        [
+          "request.question",
+          "text"
+        ],
+        [
+          "request.selection",
+          "amount_selection"
+        ],
+        [
+          "request.field",
+          "field"
+        ],
+        [
+          "request.cta",
+          "cta"
+        ]
+      ],
+      "variants": [
+        "LEFT",
+        "CENTER"
+      ]
+    },
+    "HOME_SALY_V2": {
+      "slots": [
+        [
+          "home.header",
+          "header"
+        ],
+        [
+          "home.notice",
+          "operational_notice"
+        ],
+        [
+          "home.balance",
+          "balance_card"
+        ],
+        [
+          "home.access",
+          "access"
+        ],
+        [
+          "home.navigation",
+          "navigation"
+        ]
+      ],
+      "variants": [
+        "A"
+      ]
+    }
+  },
+  "recipe_reference_inventory": [
+    {
+      "code": "H01",
+      "variant": "MINIMAL",
+      "concept": "minimalista",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    },
+    {
+      "code": "H02",
+      "variant": "BENTO",
+      "concept": "bento compacto",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    },
+    {
+      "code": "H03",
+      "variant": "HERO",
+      "concept": "hero premium",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    },
+    {
+      "code": "H04",
+      "variant": "CAMPAIGN",
+      "concept": "campaña activa",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    },
+    {
+      "code": "H05",
+      "variant": "HABITUAL",
+      "concept": "uso habitual",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    },
+    {
+      "code": "H06",
+      "variant": "MULTICOLOR",
+      "concept": "accesos multicolor",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    }
+  ],
+  "reference_pool": {
+    "status": "SCREEN_LEVEL_CANDIDATES_NOT_INDIVIDUAL_PATTERN_PROOF",
+    "drive_folder_id": "1qhQwIhuJJ-EvKFRDxEVf-R265_gGh-65",
+    "source": "Google Drive metadata readback 2026-12-02",
+    "individual_sets_02_to_12": "NOT_RECOVERED",
+    "note": "Do not infer component fidelity from file names or from the logo variants contact sheet. The previously approved UI screens can support later measured comparison."
+  },
+  "design_guidance": {
+    "version": 1,
+    "activation": "ISOLATED_TEST_ONLY",
+    "principle": "Orientar sin convertir las señales en plantillas rígidas. Gemini es referencia, no fuente de valores oficiales.",
+    "mandatory": [
+      "sealed_identity",
+      "sealed_copy",
+      "sealed_functional_state",
+      "compatible_device",
+      "visible_semantic_states",
+      "no_clipping",
+      "contrast",
+      "existing_QA",
+      "exact_OCR"
+    ],
+    "unclassified": "KEEP_BASELINE_UNTIL_ADAPTER_HOMOLOGATED",
+    "preference_deviation": "ALLOW_WITH_REASON_WITHIN_TECHNICAL_BOUNDS",
+    "family_signals": {
+      "access": {
+        "mandatory_semantics": "Identificación rápida de cada destino",
+        "preference": "Iconografía consistente y densidad móvil",
+        "delegated": "Composición, separación y tratamiento del contenedor",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "action_card": {
+        "mandatory_semantics": "Acción principal y contexto inequívocos",
+        "preference": "Ligera si frecuente; expresiva si orienta",
+        "delegated": "Ilustración autorizada, composición y elevación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "action_row": {
+        "mandatory_semantics": "Acción y destino reconocibles",
+        "preference": "Fila compacta con jerarquía clara",
+        "delegated": "Icono, radio y distribución",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "amount_selection": {
+        "mandatory_semantics": "Alternativas comparables, estados independientes",
+        "preference": "Compacto en transacciones, monto protagonista y profundidad suave",
+        "delegated": "Radio, sombra, proporciones y ritmo",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "balance_card": {
+        "mandatory_semantics": "Saldo protagonista, acción y descuento distinguibles",
+        "preference": "Integración compacta y profundidad discreta",
+        "delegated": "Distribución interna, tipografía y elevación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "banner": {
+        "mandatory_semantics": "Mensaje y acción legibles sin recortes",
+        "preference": "Composición editorial cuando aporte, evitar saturación",
+        "delegated": "Proporciones, tratamiento de imagen y jerarquía",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "code_cells": {
+        "mandatory_semantics": "Celdas y estados visibles; foco inequívoco",
+        "preference": "Espaciado consistente y cómodo",
+        "delegated": "Radio, separación y pesos",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "cta": {
+        "mandatory_semantics": "Acción primaria inequívoca y accesible",
+        "preference": "Protagonismo sin exceso de masa visual",
+        "delegated": "Radio, profundidad, distribución de icono y texto",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "document": {
+        "mandatory_semantics": "Documento identificable y acción clara",
+        "preference": "Representación visual reconocible sin copiar datos ajenos",
+        "delegated": "Profundidad, composición e ilustración autorizada",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "error": {
+        "mandatory_semantics": "Error y recuperación claros",
+        "preference": "Contraste y tono sin dramatización decorativa",
+        "delegated": "Jerarquía y composición",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "field": {
+        "mandatory_semantics": "Campo, valor y estados legibles; no esconder foco ni error",
+        "preference": "Geometría compacta y separación clara",
+        "delegated": "Radio, espaciado y tratamiento superficial",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "guide_card": {
+        "mandatory_semantics": "Orientación y próxima acción comprensibles",
+        "preference": "Tratamiento editorial cuando facilite entender",
+        "delegated": "Ilustración autorizada, ritmo y jerarquía",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "header": {
+        "mandatory_semantics": "Identidad reconocible, navegación clara y encabezado ligero",
+        "preference": "Jerarquía del saludo o título y espacio para acciones",
+        "delegated": "Alineación, proporciones y ritmo",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "hero": {
+        "mandatory_semantics": "Monto o dato protagonista; evitar competir con otras cifras",
+        "preference": "Jerarquía contundente, aire proporcionado y profundidad suave",
+        "delegated": "Composición, alineación y proporciones",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "icon_row": {
+        "mandatory_semantics": "Icono y significado asociado",
+        "preference": "Iconografía legible y fila ligera",
+        "delegated": "Alineación, tamaño y separación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "icon_slot": {
+        "mandatory_semantics": "Cada acceso mantiene su significado",
+        "preference": "Iconos reconocibles y densidad proporcionada",
+        "delegated": "Tamaño, alineación y tratamiento superficial",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "info_split": {
+        "mandatory_semantics": "Valores comparables y relación inequívoca",
+        "preference": "Contraste de jerarquía antes que exceso de tamaño",
+        "delegated": "Distribución, superficie y proporciones",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "inline_action": {
+        "mandatory_semantics": "Acción diferenciada del texto",
+        "preference": "Énfasis discreto y legible",
+        "delegated": "Peso, espaciado y alineación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "inline_message": {
+        "mandatory_semantics": "Mensaje contextual asociado a su contenido",
+        "preference": "Tratamiento ligero, semántica clara",
+        "delegated": "Ritmo, icono y alineación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "inline_meta": {
+        "mandatory_semantics": "Dato secundario legible",
+        "preference": "Jerarquía subordinada y poca masa visual",
+        "delegated": "Agrupación, iconografía y ritmo",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "navigation": {
+        "mandatory_semantics": "Destino y estado activo inequívocos",
+        "preference": "Barra ligera, segura y reconocible",
+        "delegated": "Ritmo, tamaño de iconos y tratamiento del indicador",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "note": {
+        "mandatory_semantics": "Información auxiliar claramente subordinada",
+        "preference": "Poco ruido visual y buen contraste",
+        "delegated": "Iconografía, alineación y espaciado",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "operational_notice": {
+        "mandatory_semantics": "Estado y acción distinguibles, sin apariencia promocional",
+        "preference": "Color semántico autorizado, icono expresivo y texto breve",
+        "delegated": "Jerarquía, ritmo y composición interna",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "promo_card": {
+        "mandatory_semantics": "Propuesta y acción legibles; distinguir campaña",
+        "preference": "Editorial, expresivo y equilibrado",
+        "delegated": "Proporciones, profundidad e imagen autorizada",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "route": {
+        "mandatory_semantics": "Origen y destino distinguibles y ordenados",
+        "preference": "Continuidad visual sin ornamentación excesiva",
+        "delegated": "Conectores, ritmo y proporciones",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "selection": {
+        "mandatory_semantics": "Alternativas comparables, estados independientes",
+        "preference": "Compacto en transacciones, monto protagonista",
+        "delegated": "Radio, sombra, proporciones y ritmo",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "sheet": {
+        "mandatory_semantics": "Contenido y salida reconocibles; no ocultar CTA",
+        "preference": "Superficie elevada, separación del fondo",
+        "delegated": "Radio, altura, profundidad y composición",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "status": {
+        "mandatory_semantics": "Estado legible sin interferir con el contenido",
+        "preference": "Tratamiento ligero y consistente con dispositivo",
+        "delegated": "Ritmo y distribución compatible",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "status_card": {
+        "mandatory_semantics": "Estado, importe y acción según contrato",
+        "preference": "Profundidad proporcional a importancia",
+        "delegated": "Composición, iconos y ritmo",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "status_ring": {
+        "mandatory_semantics": "Resultado inequívoco, no depender solo del color",
+        "preference": "Protagonismo visual proporcional a importancia",
+        "delegated": "Escala, profundidad e ilustración autorizada",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "summary": {
+        "mandatory_semantics": "Importes y conceptos asociados de forma inequívoca",
+        "preference": "Comparabilidad y agrupación visual",
+        "delegated": "Separación, tratamiento del total y alineación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "system_notice": {
+        "mandatory_semantics": "Aviso semántico legible y contextual",
+        "preference": "Tratamiento discreto, sin protagonismo de campaña",
+        "delegated": "Alineación y superficie",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "text": {
+        "mandatory_semantics": "Lectura inmediata y jerarquía por contraste y peso",
+        "preference": "Tipografía con carácter sin multiplicar tamaños",
+        "delegated": "Ritmo, énfasis y alineación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "timeline": {
+        "mandatory_semantics": "Orden y estado de cada etapa inequívocos",
+        "preference": "Ritmo continuo y lectura rápida",
+        "delegated": "Conectores, iconos y espaciado",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "tx_summary": {
+        "mandatory_semantics": "Conceptos, importes y total inequívocos",
+        "preference": "Jerarquía de total y comparabilidad numérica",
+        "delegated": "Divisores, distribución y superficie",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      }
+    },
+    "profiles": {
+      "SOLICITAR_ADELANTO_V1": [
+        "mobile",
+        "transactional",
+        "multiple_options",
+        "preserve_space"
+      ],
+      "HOME_SALY_V2": [
+        "mobile",
+        "habitual",
+        "preserve_space"
+      ]
+    },
+    "active_adapters": {
+      "REQ-HEADER-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.min_height_px",
+            "selector": ".hdr",
+            "property": "min_height_px",
+            "level": "preference",
+            "preferred": [
+              32,
+              44
+            ],
+            "technical_bounds": [
+              28,
+              52
+            ],
+            "pilot_value": 34,
+            "baseline": 36
+          }
+        ]
+      },
+      "REQ-TITLE-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.font_weight",
+            "selector": ".title",
+            "property": "font_weight",
+            "level": "preference",
+            "preferred": [
+              700,
+              800
+            ],
+            "technical_bounds": [
+              600,
+              900
+            ],
+            "pilot_value": 700,
+            "baseline": 800
+          }
+        ]
+      },
+      "REQ-HERO-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_px",
+            "selector": ".card.halo",
+            "property": "radius_px",
+            "level": "preference",
+            "preferred": [
+              16,
+              24
+            ],
+            "technical_bounds": [
+              10,
+              32
+            ],
+            "pilot_value": 20,
+            "baseline": 24
+          }
+        ]
+      },
+      "REQ-QUESTION-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.font_weight",
+            "selector": ".q",
+            "property": "font_weight",
+            "level": "preference",
+            "preferred": [
+              600,
+              800
+            ],
+            "technical_bounds": [
+              500,
+              900
+            ],
+            "pilot_value": 700,
+            "baseline": 800
+          }
+        ]
+      },
+      "REQ-FIELD-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_px",
+            "selector": ".field",
+            "property": "radius_px",
+            "level": "delegated",
+            "preferred": [
+              10,
+              16
+            ],
+            "technical_bounds": [
+              6,
+              24
+            ],
+            "pilot_value": 12,
+            "baseline": 14
+          }
+        ]
+      },
+      "REQ-CTA-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_px",
+            "selector": "#cta",
+            "property": "radius_px",
+            "level": "delegated",
+            "preferred": [
+              18,
+              25
+            ],
+            "technical_bounds": [
+              12,
+              30
+            ],
+            "pilot_value": 22,
+            "baseline": 25
+          }
+        ]
+      },
+      "HOME-HEADER-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style2.font_weight",
+            "selector": "[data-literal-role='home-greeting']",
+            "property": "font_weight",
+            "level": "preference",
+            "preferred": [
+              700,
+              800
+            ],
+            "technical_bounds": [
+              600,
+              900
+            ],
+            "pilot_value": 800,
+            "baseline": 700
+          }
+        ]
+      },
+      "HOME-NOTICE-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_px",
+            "selector": ".notice",
+            "property": "radius_px",
+            "level": "delegated",
+            "preferred": [
+              14,
+              22
+            ],
+            "technical_bounds": [
+              8,
+              30
+            ],
+            "pilot_value": 18,
+            "baseline": 20
+          }
+        ]
+      },
+      "HOME-BALANCE-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_px",
+            "selector": ".card[data-nogrow]",
+            "property": "radius_px",
+            "level": "preference",
+            "preferred": [
+              16,
+              24
+            ],
+            "technical_bounds": [
+              10,
+              32
+            ],
+            "pilot_value": 18,
+            "baseline": 20
+          }
+        ]
+      },
+      "HOME-ACCESS-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style2.font_weight",
+            "selector": "[data-pattern-role='home-access'] [data-literal]",
+            "property": "font_weight",
+            "level": "preference",
+            "preferred": [
+              600,
+              700
+            ],
+            "technical_bounds": [
+              500,
+              800
+            ],
+            "pilot_value": 600,
+            "baseline": 700
+          }
+        ]
+      },
+      "HOME-NAV-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_top_px",
+            "selector": ".nav",
+            "property": "radius_top_px",
+            "level": "delegated",
+            "preferred": [
+              16,
+              24
+            ],
+            "technical_bounds": [
+              10,
+              32
+            ],
+            "pilot_value": 20,
+            "baseline": 24
+          }
+        ]
+      }
+    }
+  }
+}
