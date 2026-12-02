@@ -39,7 +39,31 @@ def actual(spec,root,d,previous=None):
     print("ART_REAL_RENDER",spec["layout"],d["attempt"],candidate["sha256"],receipt["design_qa"]["score"],receipt["literals_checked"])
     return candidate,png,receipt
 
+def test_live_workflow_transport():
+    import yaml
+    import subprocess
+    from pathlib import Path
+    path=Path(".github/workflows/saly-creative-render.yml")
+    raw=path.read_text()
+    workflow=yaml.load(raw,Loader=yaml.BaseLoader)
+    assert set(workflow["jobs"])=={"deploy-gateway","render"}
+    assert "issue_comment" in workflow["on"]
+    for job in workflow["jobs"].values():
+        for step in job["steps"]:
+            if "run" in step:
+                subprocess.run(["bash","-n"],input=step["run"],text=True,check=True)
+    steps={s.get("name"):s for s in workflow["jobs"]["render"]["steps"] if "name" in s}
+    report=steps["Report back on the issue"]["run"]
+    assert report.count('gh api "repos/${GITHUB_REPOSITORY}/issues/4886/comments"')==1
+    assert report.count('V4.3_STATE $ORDER_ID')==3
+    assert 'candidate_job_id' in report and 'RECORDED' in report and 'READY_TO_RECORD' in report
+    assert steps["Record bytes through gateway"]["if"]=="env.EXPERIMENT == '' && (env.ART_STAGE == '' || env.ART_STAGE == 'judge')"
+    assert 'state=="READY_TO_RECORD"' in steps["Record bytes through gateway"]["run"]
+    print("ART_WORKFLOW_YAML_BASH_AND_GATE_PASS")
+
+
 if __name__=="__main__":
+    test_live_workflow_transport()
     specs=json.loads(Path("sandbox/creative_factory/v4/screens.json").read_text())
     for spec in specs:
         with tempfile.TemporaryDirectory() as tmp:
