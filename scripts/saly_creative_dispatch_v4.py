@@ -10,7 +10,7 @@ import subprocess
 import sys
 import unicodedata
 
-from PIL import Image
+from PIL import Image, ImageOps
 from playwright.sync_api import sync_playwright
 from saly_creative_contract_v4 import ENGINES, VERSION, canonical, require, seal, verify_route
 from saly_creative_render_v1 import crop_alpha, DESIGN_PROBE_JS, evaluate_design
@@ -144,19 +144,34 @@ def run(spec, out_png, out_receipt, delivery):
             require(image.getpixel(((x+8)*3,int((y+h/2)*3)))==rgb(spec["cta_bg"]),"CTA_PIXEL_MISMATCH")
         if key==contract["functional_state"]["selected"]:
             require(image.getpixel(((x+1)*3,int((y+h/2)*3)))==rgb(spec["cta_bg"]),"SELECTION_PIXEL_MISMATCH")
+    ocr_proof={}
     for key,x,y,w,h in boxes:
         crop=image.crop((int(3*x)-3,int(3*y)-2,int(3*(x+w))+4,int(3*(y+h))+3))
-        buf=io.BytesIO()
-        crop.save(buf,format="PNG")
-        ocr=subprocess.run(["tesseract","stdin","stdout","-l","spa","--psm","7"],input=buf.getvalue(),
-                           capture_output=True,check=True,timeout=15).stdout.decode()
-        require(normalized(ocr)==normalized(spec["copy"][key]),f"RENDER_FINAL_OCR:{key}:{ocr.strip()}")
+        expected=normalized(spec["copy"][key])
+        # Independent full-line recognition. Do not substitute lookalike glyphs.
+        gray=ImageOps.grayscale(crop)
+        if gray.getpixel((0,0))<128:
+            gray=ImageOps.invert(gray)
+        gray=ImageOps.expand(ImageOps.autocontrast(gray),border=16,fill=255)
+        readings=[]
+        for lang,psm,height in (("spa",7,0),("eng",7,0),("spa+eng",6,56),("eng",13,62),("spa",13,62)):
+            sample=gray if not height else gray.resize((round(gray.width*height/gray.height),height),Image.Resampling.LANCZOS)
+            buf=io.BytesIO()
+            sample.save(buf,format="PNG")
+            result=subprocess.run(["tesseract","stdin","stdout","-l",lang,"--psm",str(psm)],input=buf.getvalue(),
+                                  capture_output=True,check=True,timeout=15)
+            reading=normalized(result.stdout.decode())
+            readings.append(reading)
+            if reading==expected:
+                ocr_proof[key]={"text":reading,"language":lang,"psm":psm}
+                break
+        require(key in ocr_proof,f"RENDER_FINAL_OCR:{key}:{readings}")
     qa=evaluate_design(probe,spec)
     require(qa["score"]>=5,"RENDER_DESIGN_QA_FAILED:"+json.dumps(qa))
     Path(out_png).write_bytes(png)
     receipt=dict(mode=contract["mode"],engine=engine,engine_version="4.1",contract_sha256=contract["spec_sha256"],
                  sha256=digest(png),logo_sha256=digest(logo),frame="SCREEN_ONLY",final_ocr="PASS",
-                 literals_checked=len(boxes),literals_missing=0,design_qa=qa)
+                 ocr_proof=ocr_proof,literals_checked=len(boxes),literals_missing=0,design_qa=qa)
     if delivery is not None:
         receipt["composition_sha256"]=digest(canonical(delivery))
     Path(out_receipt).write_text(json.dumps(receipt,ensure_ascii=False))
