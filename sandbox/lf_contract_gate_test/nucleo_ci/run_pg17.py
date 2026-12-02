@@ -743,7 +743,17 @@ def main():
                 if trial.returncode or trial.stderr.count("SALY_COMPONENT_RESULT ") != 10 or "SALY_COMPONENT_PASS 10/10 judged" not in trial.stderr or psql(name, snapshot).stdout != before:
                     raise RuntimeError("SALY_COMPONENT_ROLLBACK_FAILED")
                 print("SALY_COMPONENT_OUTER_ROLLBACK_PASS", flush=True)
+            if path.name[15:] == "lf_saly_nucleo_juicio_admision_v2.sql":
+                admission_snapshot = "SELECT coalesce(jsonb_agg(to_jsonb(j) ORDER BY id),'[]'::jsonb) FROM saly.nucleo_juicios j;"
+                admission_before = psql(name, admission_snapshot).stdout
             replay = psql(name, path.read_text())
+            if path.name[15:] == "lf_saly_nucleo_juicio_admision_v2.sql":
+                if psql(name, admission_snapshot).stdout != admission_before:
+                    raise RuntimeError("SALY_ADMISION_HISTORICAL_CHANGED")
+                trial = psql(name, (HERE / "saly_juez_admision_v2_pg17.sql").read_text(), check=False)
+                print(trial.stdout + trial.stderr, flush=True)
+                if trial.returncode or "SALY_ADMISION_V2_PASS 12/12" not in trial.stderr or psql(name, admission_snapshot).stdout != admission_before:
+                    raise RuntimeError("SALY_ADMISION_V2_PG17_FAILED")
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
                 if replay.stderr.count("SALY_COMPONENT_RESULT ") != 10 or "SALY_COMPONENT_PASS 10/10 judged" not in replay.stderr:
