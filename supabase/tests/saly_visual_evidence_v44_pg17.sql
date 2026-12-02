@@ -49,7 +49,27 @@ BEGIN
  IF r->>'review_state'<>'REVISE' OR public.lf_saly_visual_review_record_v1(reqr)->>'state'<>'IDEMPOTENT' THEN RAISE EXCEPTION 'REVIEW_WRITE_FAILED'; END IF;
  IF jsonb_array_length(public.lf_saly_visual_learning_sources_v1(90001)->'reviews')<>1 THEN RAISE EXCEPTION 'REVIEW_READBACK_FAILED'; END IF;
  IF public.lf_saly_visual_knowledge_context_v1(90001,'DESIGN',NULL)#>>'{knowledge,domain}'<>'VISUAL_DESIGN' THEN RAISE EXCEPTION 'KNOWLEDGE_ROUTE_FAILED'; END IF;
+ IF public.lf_saly_visual_candidate_read_v1(90001,1)#>>'{review,payload,state}'<>'REVISE' THEN RAISE EXCEPTION 'CANDIDATE_REVIEW_READBACK'; END IF;
  IF EXISTS(SELECT 1 FROM saly.creative_renders_v1) THEN RAISE EXCEPTION 'UNEXPECTED_DELIVERY'; END IF;
+END $test$;
+DO $test$
+DECLARE src jsonb; pack jsonb; ctx jsonb; prop jsonb; req jsonb; r jsonb; ph text; ch text;
+BEGIN
+ src:=public.lf_saly_visual_learning_sources_v1(90001);
+ pack:=jsonb_build_object('schema','VISUAL_LEARNING_EVIDENCE_V1','order_id',90001,'item_id',91001,'events','[]'::jsonb);
+ ph:=saly.visual_evidence_text_sha_v1(pack::text);
+ ctx:=jsonb_build_object('schema','VISUAL_LEARNING_ANALYSIS_V1','order_id',90001,'item_id',91001,'evidence_pack_sha256',ph,'events','[]'::jsonb,'known_knowledge','[]'::jsonb);
+ ch:=saly.visual_evidence_text_sha_v1(ctx::text);
+ prop:=jsonb_build_object('schema','VISUAL_LEARNING_ANALYSIS_V1','order_id',90001,'item_id',91001,'analysis_context_sha256',ch,'state','PENDING_GOVERNED_HOMOLOGATION','candidates','[]'::jsonb,'unclassified_events','[]'::jsonb);
+ req:=jsonb_build_object('order_id',90001,'workflow_run_id','126','source_text',src::text,'evidence_pack_text',pack::text,'analysis_context_text',ctx::text,'proposal_text',prop::text);
+ BEGIN
+  PERFORM public.lf_saly_visual_learning_proposals_record_v1(req||jsonb_build_object('source_text',(src||jsonb_build_object('reviews','[]'::jsonb))::text));
+  RAISE EXCEPTION 'STALE_SOURCE_NOT_REJECTED';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'VISUAL_PROPOSAL_SOURCE_STALE' THEN RAISE; END IF; END;
+ r:=public.lf_saly_visual_learning_proposals_record_v1(req);
+ IF r->>'state'<>'PENDING_GOVERNED_HOMOLOGATION' OR public.lf_saly_visual_learning_proposals_record_v1(req)->>'state'<>'IDEMPOTENT'
+ THEN RAISE EXCEPTION 'PROPOSAL_REPLAY_FAILED'; END IF;
+ IF (SELECT count(*) FROM saly.visual_learning_proposals_v44)<>1 THEN RAISE EXCEPTION 'PROPOSAL_COUNT'; END IF;
 END $test$;
 SET LOCAL ROLE service_role;
 DO $acl$ BEGIN
@@ -61,5 +81,5 @@ DO $acl$ BEGIN
 END $acl$;
 RESET ROLE;
 ROLLBACK;
-DO $$ BEGIN IF EXISTS(SELECT 1 FROM saly.visual_candidate_evidence_v44) OR EXISTS(SELECT 1 FROM saly.visual_review_evidence_v44) THEN RAISE EXCEPTION 'ROLLBACK_FAILED'; END IF; END $$;
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM saly.visual_candidate_evidence_v44) OR EXISTS(SELECT 1 FROM saly.visual_review_evidence_v44) OR EXISTS(SELECT 1 FROM saly.visual_learning_proposals_v44) THEN RAISE EXCEPTION 'ROLLBACK_FAILED'; END IF; END $$;
 SELECT 'VISUAL_EVIDENCE_V44_PG17_RECORD_REVIEW_REPLAY_ACL_ROLLBACK_PASS';

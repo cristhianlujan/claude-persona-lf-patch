@@ -200,4 +200,101 @@ REVOKE ALL ON FUNCTION public.lf_saly_visual_knowledge_context_v1(bigint,text,te
 GRANT EXECUTE ON FUNCTION public.lf_saly_visual_knowledge_context_v1(bigint,text,text[]),
  public.lf_saly_visual_candidate_record_v1(jsonb),public.lf_saly_visual_review_record_v1(jsonb),
  public.lf_saly_visual_learning_sources_v1(bigint) TO service_role;
+CREATE TABLE saly.visual_learning_proposals_v44 (
+ order_id bigint NOT NULL REFERENCES saly.creative_orders(id),
+ item_id bigint NOT NULL REFERENCES saly.creative_order_items(id),
+ source_sha256 text NOT NULL CHECK(source_sha256 ~ '^[0-9a-f]{64}$'),
+ evidence_pack_sha256 text NOT NULL CHECK(evidence_pack_sha256 ~ '^[0-9a-f]{64}$'),
+ analysis_context_sha256 text NOT NULL CHECK(analysis_context_sha256 ~ '^[0-9a-f]{64}$'),
+ proposal_sha256 text NOT NULL CHECK(proposal_sha256 ~ '^[0-9a-f]{64}$'),
+ source_text text NOT NULL,
+ evidence_pack_text text NOT NULL,
+ analysis_context_text text NOT NULL,
+ proposal_text text NOT NULL,
+ workflow_run_id text NOT NULL CHECK(workflow_run_id ~ '^[0-9]+$'),
+ state text NOT NULL DEFAULT 'PENDING_GOVERNED_HOMOLOGATION' CHECK(state='PENDING_GOVERNED_HOMOLOGATION'),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(order_id,source_sha256)
+);
+ALTER TABLE saly.visual_learning_proposals_v44 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON saly.visual_learning_proposals_v44 FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.lf_saly_visual_candidate_read_v1(p_order_id bigint,p_attempt integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,saly,pg_temp
+AS $fn$
+DECLARE s jsonb; c saly.visual_candidate_evidence_v44; r saly.visual_review_evidence_v44;
+BEGIN
+ IF p_order_id IS NULL OR p_order_id<=0 OR p_attempt IS NULL OR p_attempt NOT BETWEEN 1 AND 3 THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_READ_CONTRACT'; END IF;
+ s:=public.lf_saly_creative_dispatch_spec_v4(p_order_id);
+ IF s->>'dispatch_version' IS DISTINCT FROM '4' OR s->>'business' IS DISTINCT FROM 'SALY-001' THEN RAISE EXCEPTION 'VISUAL_V44_SPEC_REQUIRED'; END IF;
+ SELECT * INTO c FROM saly.visual_candidate_evidence_v44 WHERE order_id=p_order_id AND attempt=p_attempt;
+ IF NOT FOUND THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_READ_MISSING'; END IF;
+ IF c.spec_sha256 IS DISTINCT FROM s->>'spec_sha256' OR c.item_id::text IS DISTINCT FROM s->>'item_id' THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_SPEC_STALE'; END IF;
+ SELECT * INTO r FROM saly.visual_review_evidence_v44 WHERE order_id=p_order_id AND attempt=p_attempt;
+ RETURN jsonb_build_object('order_id',c.order_id,'item_id',c.item_id,'attempt',c.attempt,'storage_path',c.storage_path,
+ 'candidate_sha256',c.candidate_sha256,'png_bytes',c.png_bytes,
+ 'prepared',jsonb_build_object('payload',c.prepared_text::jsonb,'sha256',c.prepared_sha256),
+ 'candidate',jsonb_build_object('payload',c.candidate_text::jsonb,'sha256',c.candidate_envelope_sha256),
+ 'receipt',c.receipt_text::jsonb,'receipt_sha256',c.receipt_sha256,
+ 'review',CASE WHEN r.review_sha256 IS NOT NULL THEN jsonb_build_object('payload',r.review_text::jsonb,'sha256',r.review_sha256) END);
+END $fn$;
+
+CREATE FUNCTION public.lf_saly_visual_learning_proposals_record_v1(p jsonb)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,saly,pg_temp
+SET lock_timeout='3s' SET statement_timeout='15s'
+AS $fn$
+DECLARE o bigint; i bigint; src jsonb; pack jsonb; ctx jsonb; proposal jsonb; sh text; ph text; ch text; ah text; old saly.visual_learning_proposals_v44;
+BEGIN
+ IF jsonb_typeof(p) IS DISTINCT FROM 'object' OR NOT (p ?& ARRAY['order_id','workflow_run_id','source_text','evidence_pack_text','analysis_context_text','proposal_text'])
+ OR (SELECT count(*) FROM jsonb_object_keys(p))<>6 OR COALESCE(p->>'order_id','') !~ '^[1-9][0-9]{0,17}$'
+ OR COALESCE(p->>'workflow_run_id','') !~ '^[0-9]{1,24}$'
+ OR EXISTS(SELECT 1 FROM unnest(ARRAY['source_text','evidence_pack_text','analysis_context_text','proposal_text']) k
+ WHERE jsonb_typeof(p->k) IS DISTINCT FROM 'string' OR octet_length(p->>k) NOT BETWEEN 2 AND 2097152)
+ THEN RAISE EXCEPTION 'VISUAL_PROPOSAL_CONTRACT'; END IF;
+ o:=(p->>'order_id')::bigint;
+ PERFORM pg_advisory_xact_lock(hashtextextended('saly.visual_v44:'||o,0));
+ src:=(p->>'source_text')::jsonb; pack:=(p->>'evidence_pack_text')::jsonb;
+ ctx:=(p->>'analysis_context_text')::jsonb; proposal:=(p->>'proposal_text')::jsonb;
+ sh:=saly.visual_evidence_text_sha_v1(p->>'source_text'); ph:=saly.visual_evidence_text_sha_v1(p->>'evidence_pack_text');
+ ch:=saly.visual_evidence_text_sha_v1(p->>'analysis_context_text'); ah:=saly.visual_evidence_text_sha_v1(p->>'proposal_text');
+ IF jsonb_typeof(src) IS DISTINCT FROM 'object' OR jsonb_typeof(pack) IS DISTINCT FROM 'object'
+ OR jsonb_typeof(ctx) IS DISTINCT FROM 'object' OR jsonb_typeof(proposal) IS DISTINCT FROM 'object'
+ OR src->>'order_id' IS DISTINCT FROM o::text OR COALESCE(src->>'item_id','') !~ '^[1-9][0-9]{0,17}$'
+ OR pack->>'schema' IS DISTINCT FROM 'VISUAL_LEARNING_EVIDENCE_V1'
+ OR ctx->>'schema' IS DISTINCT FROM 'VISUAL_LEARNING_ANALYSIS_V1'
+ OR proposal->>'schema' IS DISTINCT FROM 'VISUAL_LEARNING_ANALYSIS_V1'
+ OR ctx->>'evidence_pack_sha256' IS DISTINCT FROM ph
+ OR ctx->'events' IS DISTINCT FROM pack->'events'
+ OR proposal->>'analysis_context_sha256' IS DISTINCT FROM ch
+ OR proposal->>'state' IS DISTINCT FROM 'PENDING_GOVERNED_HOMOLOGATION'
+ OR pack->>'order_id' IS DISTINCT FROM o::text OR ctx->>'order_id' IS DISTINCT FROM o::text OR proposal->>'order_id' IS DISTINCT FROM o::text
+ OR pack->>'item_id' IS DISTINCT FROM src->>'item_id' OR ctx->>'item_id' IS DISTINCT FROM src->>'item_id'
+ OR proposal->>'item_id' IS DISTINCT FROM src->>'item_id'
+ OR jsonb_typeof(pack->'events') IS DISTINCT FROM 'array'
+ OR jsonb_typeof(proposal->'candidates') IS DISTINCT FROM 'array'
+ OR jsonb_typeof(proposal->'unclassified_events') IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'VISUAL_PROPOSAL_BINDING'; END IF;
+ i:=(src->>'item_id')::bigint;
+ -- Verify exact source identity on first admission; changed facts require re-extraction.
+ SELECT * INTO old FROM saly.visual_learning_proposals_v44 WHERE order_id=o AND source_sha256=sh;
+ IF FOUND THEN
+  IF old.proposal_sha256<>ah OR old.analysis_context_sha256<>ch OR old.evidence_pack_sha256<>ph
+  THEN RAISE EXCEPTION 'VISUAL_PROPOSAL_CONFLICT'; END IF;
+  RETURN jsonb_build_object('state','IDEMPOTENT','proposal_sha256',ah,'candidate_count',jsonb_array_length(proposal->'candidates'));
+ END IF;
+ IF public.lf_saly_visual_learning_sources_v1(o) IS DISTINCT FROM src THEN RAISE EXCEPTION 'VISUAL_PROPOSAL_SOURCE_STALE'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(proposal->'candidates') c
+  WHERE c->>'state' IS DISTINCT FROM 'HOMOLOGATION_REQUIRED' OR c->>'domain' IS DISTINCT FROM 'VISUAL_DESIGN'
+  OR c->>'analysis_context_sha256' IS DISTINCT FROM ch OR COALESCE(c->>'fingerprint','') !~ '^[0-9a-f]{64}$'
+  OR jsonb_typeof(c->'source_evidence_ids') IS DISTINCT FROM 'array')
+ THEN RAISE EXCEPTION 'VISUAL_PROPOSAL_NOT_CANDIDATE'; END IF;
+ -- Full evidence membership and semantic candidate contract are validated by Python before RPC.
+ -- This SQL does not independently evaluate model reasoning or promote a proposal.
+ INSERT INTO saly.visual_learning_proposals_v44(order_id,item_id,source_sha256,evidence_pack_sha256,
+ analysis_context_sha256,proposal_sha256,source_text,evidence_pack_text,analysis_context_text,proposal_text,workflow_run_id)
+ VALUES(o,i,sh,ph,ch,ah,p->>'source_text',p->>'evidence_pack_text',p->>'analysis_context_text',p->>'proposal_text',p->>'workflow_run_id');
+ RETURN jsonb_build_object('state','PENDING_GOVERNED_HOMOLOGATION','proposal_sha256',ah,'candidate_count',jsonb_array_length(proposal->'candidates'));
+END $fn$;
+REVOKE ALL ON FUNCTION public.lf_saly_visual_candidate_read_v1(bigint,integer),public.lf_saly_visual_learning_proposals_record_v1(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.lf_saly_visual_candidate_read_v1(bigint,integer),public.lf_saly_visual_learning_proposals_record_v1(jsonb) TO service_role;
 COMMIT;
