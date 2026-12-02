@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 from saly_creative_dispatch_v4 import compile_contract, run
 from saly_creative_contract_v4 import canonical
-from saly_creative_production_v42 import recommend, build_candidate, ENGINE_VERSION
+from saly_creative_production_v42 import recommend, recommend_selection, build_candidate, ENGINE_VERSION, CATALOG_PATH, sha
+import creative_patterns_v1 as patterns
 
 
 def reject(fn, code):
@@ -51,7 +52,36 @@ def check(spec, root):
         assert receipt["selected_variant"]=="A"
         assert any(c["implementation"]=="b_owner_notice" for c in plan["components"])
     else:
-        assert any(c["implementation"]=="b_options" and c["selected"]=="Opcion2" for c in plan["components"])
+        assert any(c["implementation"]=="b_pattern_options" and c["selected"]=="Opcion2" for c in plan["components"])
+        choice=plan["selection_pattern"]
+        assert choice["pattern"]["pattern_id"]=="SEL-01"
+        assert choice["pattern_sha256"]==sha(canonical(choice["pattern"]))
+        assert any(not c["eligible"] and c["pattern_id"]=="SEL-LEGACY" for c in choice["candidates"])
+        assert choice["selected"]==choice["recommended"]=="Opcion2"
+        alternative=deepcopy(contract)
+        alternative["functional_state"]["selected"]="Opcion1"
+        other=recommend_selection(spec,alternative)
+        assert other["selected"]=="Opcion1" and other["recommended"]=="Opcion2"
+        html=patterns.b_pattern_options(other["items"],other["selected"],other["recommended"],patterns.theme_of(spec),other["pattern"])
+        assert 'aria-checked="true" data-recommended="false"' in html
+        assert 'aria-checked="false" data-recommended="true"' in html
+        assert html.count('class="chk"')==1
+        catalog=json.loads(CATALOG_PATH.read_text())
+        changed=deepcopy(catalog)
+        changed["patterns"][0]["applicability"]["max_options"]=2
+        reject(lambda: recommend_selection(spec,contract,changed),"PRODUCTION_PATTERN_NONE_OR_AMBIGUOUS")
+        changed=deepcopy(catalog)
+        changed["patterns"].append(deepcopy(changed["patterns"][0]))
+        reject(lambda: recommend_selection(spec,contract,changed),"PRODUCTION_PATTERN_NONE_OR_AMBIGUOUS")
+        altered_plan=deepcopy(plan)
+        altered_plan["selection_pattern"]["pattern"]["visual"]["amount"]["font_weight"]=400
+        reject(lambda: build_candidate(spec,altered_plan,"LEFT",""),"PRODUCTION_PATTERN_HASH")
+        # Style values must originate from the JSON, not a hardcoded override in the renderer.
+        modified=deepcopy(plan)
+        modified["selection_pattern"]["pattern"]["visual"]["amount"]["font_weight"]=700
+        modified["selection_pattern"]["pattern_sha256"]=sha(canonical(modified["selection_pattern"]["pattern"]))
+        assert "font-weight:700" in build_candidate(spec,modified,"LEFT","")
+        assert "font-weight:800" in build_candidate(spec,plan,"LEFT","")
         assert len({x["variant"] for x in receipt["candidates"]})==2
     print("PRODUCTION_V42_PASS",spec["layout"],receipt["selected_variant"],receipt["design_qa"]["score"],receipt["sha256"],receipt["candidates"])
     print("PLAN",json.dumps(plan,ensure_ascii=False))
