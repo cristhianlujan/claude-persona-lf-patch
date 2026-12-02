@@ -54,7 +54,7 @@ def recipe(layout):
             ["Titulo",22,72,358,43,25,"title"],["Disponible",22,133,358,40,17,"soft"],
             ["Monto",22,173,358,76,44,"soft"],["Pregunta",22,286,358,48,22,"title"],
             *[[f"Opcion{i+1}",22,349+74*i,358,60,18,"card"] for i in range(3)],
-            ["Otro",22,596,358,70,18,"card"],["CTA",22,802,358,54,19,"action"]]
+            ["Otro",22,650,358,70,18,"card"],["CTA",22,802,358,54,19,"action"]]
     require(layout == "HOME_SALY_V2", "RECIPE_UNKNOWN")
     return [
         ["Saludo",20,62,362,45,24,"title"],["Disponible",20,114,362,35,15,"soft"],
@@ -62,7 +62,7 @@ def recipe(layout):
         ["Aviso",20,298,362,42,19,"soft"],["AvisoDetalle",20,340,362,42,15,"soft"],
         ["AvisoAccion",20,382,362,34,15,"link"],["Descuento",20,437,212,50,17,"card"],
         ["DescuentoFecha",235,437,147,50,17,"card"],
-        *[[f"Acceso{i+1}",20+184*(i%2),526+86*(i//2),178,70,16,"card"] for i in range(4)],
+        *[[f"Acceso{i+1}",20+184*(i%2),540+102*(i//2),178,82,16,"card"] for i in range(4)],
         *[[f"Nav{i+1}",6+98*i,818,96,50,13,"nav"] for i in range(4)]]
 
 

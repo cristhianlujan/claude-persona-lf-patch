@@ -2,6 +2,9 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'scripts/saly_creative_dispatch_v4.py'
+      - 'scripts/test_saly_creative_png_v4.py'
+      - 'sandbox/creative_factory/v4/screens.json'
       - 'scripts/creative_patterns_v1.py'
       - 'scripts/saly_creative_render_v1.py'
       - 'scripts/test_creative_patterns_*_v1.py'
@@ -869,3 +872,18 @@ jobs:
           set -euo pipefail
           sha256sum creative_patterns_v1.py saly_creative_render_v1.py test_creative_patterns_browser_v1.py
           python test_creative_patterns_browser_v1.py
+
+  optical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get install -y -qq tesseract-ocr-spa tesseract-ocr-eng
+          python -m pip install -q playwright==1.48.0 pillow==11.0.0
+          python scripts/test_saly_creative_png_v4.py
