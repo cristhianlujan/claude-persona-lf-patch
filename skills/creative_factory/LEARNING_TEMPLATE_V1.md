@@ -54,3 +54,9 @@ Cada recibo se vincula al hash del contenido completo del candidato (no solo al 
 - HOLDOUT: caso distinto real que no guió la corrección, sin repetir la fuente original.
 - REGRESSION: conservar comportamiento válido.
 Los recibos sintéticos son útiles para probar el protocolo, pero no sustituyen los tres roles de evidencia real. El gate valida la cobertura y vinculación; el carrier debe comprobar procedencia y resultados antes de alimentar el ledger. Un resultado listo para homologación sigue pendiente de decisión gobernada.
+
+## 6. Experiencia sin imagen: caso operativo real recuperado
+Pedido 28: el reporte oficial de GitHub Actions (issue #4886, comentario 7338057112) informó RENDER_FINAL_OCR en 26 s. El run 46831713206, job 143290154861, HEAD 92bc35d79eb8ff9ae7aee78cdd0502bbdc198303 terminó failure; Fetch sealed spec = success, Dispatch sealed creative contract = failure, Record bytes through gateway = skipped. Esto prueba una falla del render antes de registrar la entrega, no su mecanismo causal.
+- Estado: observación técnica pendiente de análisis. El SHA del spec y el número de intento creativo no se infieren del número de intento GitHub.
+- Extracción determinista: recuperar comentario, run y job oficiales; verificar repositorio, workflow, bot, pedido, run, intento GitHub y etapa fallida; conservar hash del reporte y códigos estructurados. No copiar logs completos ni credenciales.
+- Siguiente: recuperar el diagnóstico exacto del OCR y evidencia de la causa, contrastar EKB y validar prevención antes de homologar. El extractor candidato no sustituye la captura duradera en la ruta operativa.

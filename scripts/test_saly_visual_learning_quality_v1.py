@@ -60,3 +60,31 @@ def exercise_quality(spec,decision):
     v["validation_refs"].append(v["validation_refs"][0])
     rejects(lambda:judge_learning(ctx,prop,l,j),"QUALITY_VALIDATION_DUPLICATE")
     print("V44_QUALITY_REPEATED_ANSWERS_REFERENCE_MATERIALITY_AND_PROMOTION_NEGATIVES_PASS")
+    exercise_failure_extractor()
+
+def exercise_failure_extractor():
+    from saly_visual_failure_evidence_v1 import extract_failure,REPO,ISSUE,WORKFLOW
+    # Projection of actual readback from issue #4886, comment 7338057112,
+    # run 46831713206, job 143290154861. No fabricated spec or causal claim.
+    report={"id":7338057112,"user":{"login":"github-actions[bot]"},"issue_url":ISSUE,
+        "body":'Pedido 28: BLOQUEADO en 26s. RENDER_FINAL_OCR · {"outcome":"OK","code":null}  · ver run 46831713206'}
+    run={"id":46831713206,"repository":{"full_name":REPO},"path":WORKFLOW,"event":"issue_comment",
+        "status":"completed","conclusion":"failure","run_attempt":1,"head_sha":"92bc35d79eb8ff9ae7aee78cdd0502bbdc198303"}
+    jobs=[{"name":"Render one authorized order","id":143290154861,"run_id":run["id"],"run_attempt":1,
+           "conclusion":"failure","steps":[{"name":"Fetch sealed spec","conclusion":"success","number":9},
+                {"name":"Dispatch sealed creative contract","conclusion":"failure","number":10},
+                {"name":"Record bytes through gateway","conclusion":"skipped","number":11}]}]
+    result=extract_failure(28,report,run,jobs)
+    assert result==extract_failure(28,report,run,jobs)
+    fact=unseal(result)
+    assert fact["stage"]=="RENDER" and fact["reported_error_codes"]==["RENDER_FINAL_OCR"]
+    assert fact["record_step_conclusion"]=="skipped" and fact["cause_status"]=="UNRESOLVED"
+    assert fact["spec_sha256"] is None and fact["creative_attempt"] is None
+    rejects(lambda:extract_failure(30,report,run,jobs),"FAILURE_REPORT_BINDING")
+    bad=deepcopy(report);bad["user"]["login"]="untrusted"
+    rejects(lambda:extract_failure(28,bad,run,jobs),"FAILURE_REPORT_PROVENANCE")
+    bad=deepcopy(jobs);bad[0]["run_attempt"]=2
+    rejects(lambda:extract_failure(28,report,run,bad),"FAILURE_JOB_BINDING")
+    bad=deepcopy(jobs);bad[0]["steps"][1]["conclusion"]="success"
+    rejects(lambda:extract_failure(28,report,run,bad),"FAILURE_STAGE_UNVERIFIED")
+    print("V44_OPERATIONAL_FAILURE_EXTRACTION_REAL_SOURCE_PROJECTION_PASS")
