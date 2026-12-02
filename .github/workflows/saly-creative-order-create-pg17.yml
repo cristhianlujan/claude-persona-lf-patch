@@ -875,7 +875,7 @@ jobs:
 
   optical:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -887,3 +887,4 @@ jobs:
           sudo apt-get install -y -qq tesseract-ocr-spa tesseract-ocr-eng
           python -m pip install -q playwright==1.48.0 pillow==11.0.0
           python scripts/test_saly_creative_png_v4.py
+          python scripts/test_saly_creative_art_direction_v43.py
