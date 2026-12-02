@@ -111,6 +111,60 @@ def recommend(spec, contract):
 
 
 
+def resolve_guided_pilot(plan, guidance, decisions, reasons):
+    """Opt-in pilot; never replace the active production defaults.
+
+    A preference miss is evidence, not failure. Technical adapter bounds and
+    unclassified fields are protected; functional and identity checks remain
+    in the canonical renderer. No arbitrary CSS or user-provided paths.
+    """
+    require(guidance["activation"]=="ISOLATED_TEST_ONLY","GUIDANCE_PILOT_SCOPE")
+    choice=plan["selection_pattern"]
+    original=choice["pattern"]
+    require(original["pattern_id"]==guidance["pattern_id"] and
+            original["version"]==guidance["pattern_version"],"GUIDANCE_PATTERN_BINDING")
+    require(sha(canonical(original))==choice["pattern_sha256"],"GUIDANCE_PATTERN_HASH")
+    prefs=guidance["preferences"]
+    delegated=guidance["delegated"]
+    allowed=set(prefs)|set(delegated)
+    require(not set(prefs)&set(delegated) and allowed==set(guidance["technical_bounds"]),
+            "GUIDANCE_POLICY_INVALID")
+    require(isinstance(decisions,dict) and isinstance(reasons,dict) and
+            set(decisions)<=allowed and set(reasons)<=set(decisions),"GUIDANCE_PROTECTED_FIELD")
+    resolved=deepcopy(plan)
+    target=resolved["selection_pattern"]["pattern"]
+    evidence=[]
+    for key,value in sorted(decisions.items()):
+        low,high=guidance["technical_bounds"][key]
+        require(type(value) in (int,float) and low<=value<=high,"GUIDANCE_TECHNICAL_BOUND:"+key)
+        parts=key.split(".")
+        obj=target["visual"]
+        for name in parts[:-1]:
+            obj=obj[name]
+        before=obj[parts[-1]]
+        require(type(before) in (int,float),"GUIDANCE_NON_NUMERIC")
+        obj[parts[-1]]=value
+        level="DELEGATED" if key in delegated else "PREFERENCE"
+        outside=key in prefs and not prefs[key]["min"]<=value<=prefs[key]["max"]
+        reason=reasons.get(key,"")
+        require(not outside or isinstance(reason,str) and bool(reason.strip()),"GUIDANCE_DEVIATION_REASON:"+key)
+        evidence.append({"field":key,"level":level,"baseline":before,"value":value,
+                         "preference_deviation":outside,"reason":reason})
+    digest=sha(canonical(target))
+    resolved["selection_pattern"]["pattern_sha256"]=digest
+    for slot in resolved["component_catalog"]["slots"]:
+        if slot["slot"]=="request.selection":
+            slot["pattern"]=deepcopy(target)
+            slot["pattern_sha256"]=digest
+    for component in resolved["components"]:
+        if component["family"]=="selection":
+            component["pattern_sha256"]=digest
+    resolved["design_guidance_evidence"]={"policy_sha256":sha(canonical(guidance)),
+        "baseline_pattern_sha256":choice["pattern_sha256"],"resolved_pattern_sha256":digest,
+        "decisions":evidence,"scope":"ISOLATED_TEST_ONLY"}
+    return resolved
+
+
 def build_candidate(spec, plan, variant, logo_b64):
     require(variant in plan["variants"] and plan["layout"] == spec["layout"],
             "PRODUCTION_SELECTOR_VARIANT")
