@@ -408,7 +408,7 @@ BEGIN
  IF jsonb_array_length(v->'reported_error_codes')>64
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(v->'reported_error_codes') x
   WHERE jsonb_typeof(x) IS DISTINCT FROM 'string'
-  OR (x#>>'{}') !~ '^[A-Z][A-Z0-9_]{2,100}(:[A-Za-z0-9_,.-]{1,160})*)$'
+  OR (x#>>'{}') !~ '^[A-Z][A-Z0-9_]{2,100}(:[A-Za-z0-9_,.-]{1,160})*$')
  OR (SELECT count(*) FROM jsonb_array_elements(v->'reported_error_codes'))<>
     (SELECT count(DISTINCT x) FROM jsonb_array_elements(v->'reported_error_codes') x)
  THEN RAISE EXCEPTION 'VISUAL_FAILURE_CODES'; END IF;
