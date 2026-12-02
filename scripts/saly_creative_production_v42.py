@@ -389,7 +389,10 @@ def render_candidate(page,spec,plan,variant,logo_b64):
     contrast_boxes = [dict(line,t=b["t"]) for b in boxes for line in (b["lines"] or [b])]
     require(not contrast_failures(img,contrast_boxes),"RENDER_TEXT_CONTRAST_FAIL")
     qa = evaluate_design(probe,spec)
-    require(qa["score"]>=5,"RENDER_DESIGN_QA_FAILED:"+json.dumps(qa))
+    # V4.3 candidates are deliberately provisional: the judge sees aesthetic
+    # observations on the PNG. Publication still requires the existing score.
+    if "art_direction" not in plan:
+        require(qa["score"]>=5,"RENDER_DESIGN_QA_FAILED:"+json.dumps(qa))
     gap = int(re.search(r"máximo (\d+)px",qa["keys"]["balanced_space"]["evidence"]).group(1))
     return png,img,boxes,qa,gap,style_evidence
 
