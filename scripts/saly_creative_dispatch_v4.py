@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 from saly_creative_contract_v4 import ENGINES, VERSION, canonical, require, seal, verify_route
 from saly_creative_render_v1 import crop_alpha, DESIGN_PROBE_JS, evaluate_design
 from creative_patterns_v1 import theme_of
-from saly_creative_production_v42 import ENGINE_VERSION, recommend, run_production
+from saly_creative_production_v42 import ENGINE_VERSION, recommend, operational_plan, run_production
 
 DEVICE = dict(model="iPhone 16 Pro", width=1206, height=2622, logical_width=402,
               logical_height=874, scale=3, frame="SCREEN_ONLY")
@@ -43,7 +43,10 @@ def compile_contract(spec):
                     required_copy=list(spec["copy"].values()), restrictions=["Solo textos del pedido", "SCREEN_ONLY"])
     if mode == "PRODUCTION":
         contract["recipe"] = spec["layout"]
-        contract["component_plan_sha256"] = digest(canonical(recommend(spec, contract)))
+        baseline=recommend(spec,contract)
+        contract["baseline_component_plan_sha256"]=digest(canonical(baseline))
+        contract["guidance_activation"]="PRODUCTION_CONTEXTUAL_V1"
+        contract["component_plan_sha256"]=digest(canonical(operational_plan(spec,contract,baseline)))
     else:
         contract["reference_patterns"] = [spec["layout"]]
     return seal(contract)
