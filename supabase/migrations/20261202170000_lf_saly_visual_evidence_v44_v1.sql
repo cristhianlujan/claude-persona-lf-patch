@@ -376,7 +376,7 @@ DECLARE o bigint; i bigint; s jsonb; v jsonb; h text; a integer; rid text; old s
 BEGIN
  IF jsonb_typeof(p) IS DISTINCT FROM 'object' OR NOT(p ?& ARRAY['order_id','failure_text'])
  OR (SELECT count(*) FROM jsonb_object_keys(p))<>2
- OR COALESCE(p->>'order_id','') !~ '^[1-9][0-9]{0,17}
+ OR COALESCE(p->>'order_id','') !~ '^[1-9][0-9]{0,17}$'
  OR jsonb_typeof(p->'failure_text') IS DISTINCT FROM 'string'
  OR octet_length(p->>'failure_text') NOT BETWEEN 2 AND 65536
  THEN RAISE EXCEPTION 'VISUAL_FAILURE_CONTRACT'; END IF;
@@ -389,15 +389,15 @@ BEGIN
  OR v->>'schema' IS DISTINCT FROM 'VISUAL_OPERATIONAL_FAILURE_V1'
  OR v->>'kind' IS DISTINCT FROM 'WORKFLOW_FAILURE'
  OR v->>'order_id' IS DISTINCT FROM o::text
- OR COALESCE(v->>'workflow_run_id','') !~ '^[1-9][0-9]{0,23}
- OR COALESCE(v->>'workflow_run_attempt','') !~ '^[1-9][0-9]{0,8}
- OR COALESCE(v->>'workflow_head_sha','') !~ '^[0-9a-f]{40}
- OR COALESCE(v->>'job_id','') !~ '^[1-9][0-9]{0,23}
- OR COALESCE(v->>'report_comment_id','') !~ '^[1-9][0-9]{0,23}
- OR COALESCE(v->>'report_sha256','') !~ '^[0-9a-f]{64}
- OR COALESCE(v->>'step_number','') !~ '^[1-9][0-9]{0,8}
+ OR COALESCE(v->>'workflow_run_id','') !~ '^[1-9][0-9]{0,23}$'
+ OR COALESCE(v->>'workflow_run_attempt','') !~ '^[1-9][0-9]{0,8}$'
+ OR COALESCE(v->>'workflow_head_sha','') !~ '^[0-9a-f]{40}$'
+ OR COALESCE(v->>'job_id','') !~ '^[1-9][0-9]{0,23}$'
+ OR COALESCE(v->>'report_comment_id','') !~ '^[1-9][0-9]{0,23}$'
+ OR COALESCE(v->>'report_sha256','') !~ '^[0-9a-f]{64}$'
+ OR COALESCE(v->>'step_number','') !~ '^[1-9][0-9]{0,8}$'
  OR COALESCE(v->>'stage','') NOT IN ('COMMAND','DEPENDENCIES','AUTH','SPEC','RENDER','ART','RECORD')
- OR COALESCE(v->>'elapsed_reported_seconds','') !~ '^[0-9]{1,8}
+ OR COALESCE(v->>'elapsed_reported_seconds','') !~ '^[0-9]{1,8}$'
  OR COALESCE(v->>'record_step_conclusion','') NOT IN ('success','failure','skipped','cancelled')
  OR jsonb_typeof(v->'reported_error_codes') IS DISTINCT FROM 'array'
  OR v->'spec_sha256' IS DISTINCT FROM 'null'::jsonb
@@ -408,7 +408,7 @@ BEGIN
  IF jsonb_array_length(v->'reported_error_codes')>64
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(v->'reported_error_codes') x
   WHERE jsonb_typeof(x) IS DISTINCT FROM 'string'
-  OR (x#>>'{}') !~ '^[A-Z][A-Z0-9_]{2,100}(:[A-Za-z0-9_,.-]{1,160})*)
+  OR (x#>>'{}') !~ '^[A-Z][A-Z0-9_]{2,100}(:[A-Za-z0-9_,.-]{1,160})*)$'
  OR (SELECT count(*) FROM jsonb_array_elements(v->'reported_error_codes'))<>
     (SELECT count(DISTINCT x) FROM jsonb_array_elements(v->'reported_error_codes') x)
  THEN RAISE EXCEPTION 'VISUAL_FAILURE_CODES'; END IF;
