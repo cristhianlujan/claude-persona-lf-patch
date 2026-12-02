@@ -1938,13 +1938,32 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_options",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "tarjetas con selección simple",
+          "radius_px": 16,
+          "card_height_px": 84,
+          "border_px": 1.5,
+          "selected_border_px": 2,
+          "selected_fill_role": "tint",
+          "amount_px": 19,
+          "amount_weight": 800,
+          "selected_amount_px": 21,
+          "label_px": 12,
+          "badge_font_px": 11,
+          "badge_weight": 700,
+          "check_px": 22,
+          "columns_range": [
+            1,
+            4
+          ],
+          "disabled_border": "dashed"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -1966,13 +1985,29 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_hero_amount",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "tarjeta monto",
+          "radius_role": "theme.radius",
+          "shadow_role": "theme.shadow",
+          "padding_y_px": 20,
+          "padding_x_px": 22,
+          "label_px": 14,
+          "label_weight": 700,
+          "amount_px": 42,
+          "amount_weight": 800,
+          "amount_line_height": 1.05,
+          "amount_letter_spacing_px": -0.8,
+          "alignments": [
+            "left",
+            "center"
+          ]
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -1994,13 +2029,24 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_field",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "etiqueta y campo",
+          "height_px": 52,
+          "radius_px": 14,
+          "border_px": 1.5,
+          "padding_x_px": 16,
+          "fill_role": "surface",
+          "label_px": 13,
+          "label_weight": 600,
+          "value_px": 18,
+          "value_weight": 800
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2022,13 +2068,24 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_note",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "nota con icono y enlace opcional",
+          "radius_px": 14,
+          "padding_y_px": 12,
+          "padding_x_px": 14,
+          "gap_px": 12,
+          "icon_px": 26,
+          "icon_stroke": 1.9,
+          "text_px": 12.5,
+          "text_line_height": 1.4,
+          "link_weight": 700
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2050,13 +2107,28 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_summary",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "resumen por filas",
+          "radius_px": 16,
+          "padding_y_px": 6,
+          "padding_x_px": 12,
+          "row_height_px": 50,
+          "gap_px": 10,
+          "icon_px": 20,
+          "label_px": 14,
+          "value_px": 15,
+          "value_weight": 800,
+          "divider_px": 1,
+          "highlight_radius_px": 10,
+          "highlight_role": "tint",
+          "shadow_role": "theme.shadow"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2078,13 +2150,23 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_iconrow",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "fila de información con icono",
+          "radius_px": 14,
+          "border_px": 1,
+          "padding_y_px": 12,
+          "padding_x_px": 14,
+          "gap_px": 12,
+          "icon_px": 22,
+          "text_px": 13,
+          "text_weight": 600
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2106,13 +2188,25 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_route",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "origen y destino conectados",
+          "radius_px": 16,
+          "border_px": 1,
+          "padding_px": 18,
+          "node_font_px": 16,
+          "node_weight": 800,
+          "dot_px": 14,
+          "dot_border_px": 2,
+          "line_height_px": 3,
+          "detail_font_px": 14.5,
+          "detail_weight": 600
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2134,13 +2228,25 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_document",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "representación de documento",
+          "radius_px": 16,
+          "padding_y_px": 22,
+          "padding_x_px": 20,
+          "gap_px": 16,
+          "document_width_px": 64,
+          "document_height_px": 80,
+          "document_radius_px": 8,
+          "check_px": 26,
+          "text_px": 16.5,
+          "text_weight": 700
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2162,13 +2268,30 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_cta_anchored",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "acción primaria anclada",
+          "height_min_px": 56,
+          "radius_px": 16,
+          "font_px": 18,
+          "font_weight": 700,
+          "left_px": 20,
+          "right_px": 20,
+          "bottom_px": 30,
+          "fill_role": "cta",
+          "text_role": "cta_fg",
+          "shadow": {
+            "x_px": 0,
+            "y_px": 10,
+            "blur_px": 22,
+            "opacity": 0.14
+          }
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2190,13 +2313,18 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_status",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "barra de estado",
+          "height_px": 44,
+          "gap_px": 6,
+          "alignment": "right"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2218,13 +2346,20 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_header",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "logo y retorno opcional",
+          "gap_px": 10,
+          "margin_top_px": -6,
+          "logo_height_px": 24,
+          "back_icon_px": 22,
+          "back_icon_stroke": 2.2
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2246,13 +2381,25 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_slot",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "accesos de módulo con etiqueta opcional",
+          "unlabeled_box_width_px": 74,
+          "unlabeled_box_height_px": 52,
+          "unlabeled_radius_px": 14,
+          "labeled_box_width_px": 56,
+          "labeled_box_height_px": 36,
+          "labeled_radius_px": 11,
+          "label_px": 12,
+          "label_weight": 600,
+          "group_gap_px": 8,
+          "label_gap_px": 3
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2274,13 +2421,23 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_code_cells",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "celdas OTP",
+          "min_cells": 1,
+          "max_cells": 12,
+          "cell_height_px": 54,
+          "radius_px": 12,
+          "border_px": 1.5,
+          "gap_px": 8,
+          "error_border_px": 2,
+          "error_border_role": "danger"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2302,13 +2459,21 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_status_ring",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "resultado con icono protagonista",
+          "size_px": 148,
+          "shape": "circle",
+          "icon_px": 70,
+          "icon_stroke": 2,
+          "outer_ring_px": 18,
+          "outer_border_ring_px": 19
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2330,13 +2495,17 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_text",
-        "variant": "title",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 26,
+          "font_weight": 800,
+          "letter_spacing_px": -0.4
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2358,13 +2527,18 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_text",
-        "variant": "sub",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 14.5,
+          "line_height": 1.4,
+          "margin_top_px": -6,
+          "color_role": "muted"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2386,13 +2560,17 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_text",
-        "variant": "q",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 17,
+          "font_weight": 800,
+          "margin_bottom_px": -2
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2414,13 +2592,19 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_text",
-        "variant": "big",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 34,
+          "font_weight": 800,
+          "line_height": 1.15,
+          "letter_spacing_px": -0.4,
+          "alignment": "center"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2442,13 +2626,18 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_text",
-        "variant": "msg",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 15,
+          "line_height": 1.45,
+          "color_role": "muted",
+          "alignment": "center"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2470,13 +2659,17 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_text",
-        "variant": "errd",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "font_px": 13.5,
+          "margin_top_px": -8,
+          "color_role": "muted"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2498,13 +2691,21 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_error",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "mensaje de error",
+          "icon_px": 20,
+          "icon_stroke": 2,
+          "gap_px": 8,
+          "font_px": 15,
+          "font_weight": 700,
+          "color_role": "danger"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2526,13 +2727,24 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_action_row",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "fila accionable",
+          "radius_px": 14,
+          "border_px": 1,
+          "padding_y_px": 14,
+          "padding_x_px": 16,
+          "gap_px": 12,
+          "icon_px": 22,
+          "arrow_px": 20,
+          "font_px": 15,
+          "font_weight": 700
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2554,13 +2766,20 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_inline_message",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "mensaje con icono",
+          "font_px": 14.5,
+          "line_height": 1.4,
+          "icon_px": 18,
+          "gap_px": 6,
+          "margin_top_px": -4
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2582,13 +2801,20 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_inline_action",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "acción textual en línea",
+          "font_px": 14,
+          "gap_px": 6,
+          "base_role": "muted",
+          "action_weight": 700,
+          "action_color_role": "cta"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2610,13 +2836,20 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_inline_meta",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "metadato con icono",
+          "font_px": 14,
+          "gap_px": 6,
+          "icon_px": 18,
+          "base_role": "muted",
+          "emphasis_role": "ink"
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -2638,13 +2871,36 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_sheet",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "hoja inferior",
+          "radius_top_px": 26,
+          "padding_top_px": 14,
+          "padding_x_px": 22,
+          "gap_px": 12,
+          "shadow": {
+            "x_px": 0,
+            "y_px": -12,
+            "blur_px": 40,
+            "opacity": 0.22,
+            "color_role": "ink"
+          },
+          "grab_width_px": 44,
+          "grab_height_px": 5,
+          "title_px": 21,
+          "title_weight": 800,
+          "body_px": 14,
+          "question_px": 15,
+          "question_weight": 800,
+          "cta_min_height_px": 54,
+          "cta_radius_px": 16,
+          "cta_font_px": 17
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     },
@@ -3785,13 +4041,37 @@
         "slots": []
       },
       "visual": {
-        "definition_status": "LEGACY_CODE_ONLY",
-        "source_symbol": "b_timeline",
-        "variant": "default",
+        "definition_status": "STRUCTURED_FROM_EXISTING_CODE_PENDING_ADAPTER",
+        "attributes": {
+          "treatment": "seguimiento por etapas",
+          "radius_role": "theme.radius",
+          "shadow_role": "theme.shadow",
+          "padding_x_px": 18,
+          "padding_top_px": 18,
+          "padding_bottom_px": 6,
+          "step_gap_px": 14,
+          "step_bottom_padding_px": 18,
+          "step_dot_px": 28,
+          "step_dot_border_px": 2,
+          "connector_px": 2,
+          "icon_px": 15,
+          "icon_stroke": 3,
+          "title_px": 15,
+          "title_weight": 700,
+          "detail_px": 13.5,
+          "states": [
+            "done",
+            "active",
+            "pending",
+            "error",
+            "warn"
+          ]
+        },
+        "measurement_status": "BASE_CSS_OR_RENDERER_SOURCE_NOT_PIXEL_MEASUREMENT",
         "missing": [
-          "visual_reference",
-          "structured_style_values",
-          "eligibility_validation"
+          "individual_reference_status",
+          "production_slot_adapter",
+          "visual_review"
         ]
       }
     }
@@ -3860,5 +4140,79 @@
         "A"
       ]
     }
-  }
+  },
+  "recipe_reference_inventory": [
+    {
+      "code": "H01",
+      "variant": "MINIMAL",
+      "concept": "minimalista",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    },
+    {
+      "code": "H02",
+      "variant": "BENTO",
+      "concept": "bento compacto",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    },
+    {
+      "code": "H03",
+      "variant": "HERO",
+      "concept": "hero premium",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    },
+    {
+      "code": "H04",
+      "variant": "CAMPAIGN",
+      "concept": "campaña activa",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    },
+    {
+      "code": "H05",
+      "variant": "HABITUAL",
+      "concept": "uso habitual",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    },
+    {
+      "code": "H06",
+      "variant": "MULTICOLOR",
+      "concept": "accesos multicolor",
+      "recipe": "APP_HOME_GENERIC_V1",
+      "status": "RECOVERED_CONCEPT",
+      "provenance": {
+        "file": "skills/creative_factory/SKILL.md",
+        "git_blob": "e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8"
+      },
+      "runtime_status": "EXISTING_LEGACY_RECIPE_NOT_V4_PROFILE"
+    }
+  ]
 }
