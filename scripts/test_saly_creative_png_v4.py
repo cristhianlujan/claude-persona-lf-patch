@@ -86,6 +86,21 @@ def check(spec, root):
     print("PRODUCTION_V42_PASS",spec["layout"],receipt["selected_variant"],receipt["design_qa"]["score"],receipt["sha256"],receipt["candidates"])
     print("PLAN",json.dumps(plan,ensure_ascii=False))
     print("OCR",receipt["ocr_proof"])
+    # The fixture is synthetic; a reduced preview is audit evidence, not delivery.
+    # Keep the real source PNG digest, and make inspection possible without ZIP.
+    if spec["layout"]=="SOLICITAR_ADELANTO_V1":
+        import base64
+        import io
+        from PIL import Image
+        with Image.open(root/"screen.png") as im:
+            preview=im.convert("RGB").resize((402,874),Image.Resampling.LANCZOS)
+            buf=io.BytesIO()
+            preview.save(buf,format="PNG",optimize=True)
+        data=buf.getvalue()
+        print("VISUAL_PREVIEW_SHA",receipt["sha256"],hashlib.sha256(data).hexdigest())
+        encoded=base64.b64encode(data).decode("ascii")
+        for offset in range(0,len(encoded),8000):
+            print("VISUAL_PREVIEW_CHUNK",offset,encoded[offset:offset+8000])
 
 
 if __name__ == "__main__":
