@@ -103,6 +103,16 @@ SELECT 'TEST-'||code,code,'Conditional prevention fixture',5,true,'testing',ARRA
 FROM unnest(ARRAY['EKB-P0-007','EKB-P0-012','EKB-P0-014','EKB-P0-015','EKB-P0-016','EKB-P0-017','EKB-P0-020','EKB-P0-021','EKB-P0-022','EKB-P0-024','VIS-005','VIS-008']) code;
 INSERT INTO transversal.prevention_rules(regla_codigo,error_codigo,regla,prioridad,activa)
 VALUES('TEST-P0-INACTIVE','EKB-P0-012','Inactive fixture',5,false);
+-- Minimal authorized-spec fixture; not an attestation of live order authorization.
+CREATE SCHEMA saly;
+CREATE FUNCTION public.lf_saly_creative_dispatch_spec_v4(p_order_id bigint) RETURNS jsonb
+LANGUAGE plpgsql STABLE AS $fixture$
+BEGIN
+ IF p_order_id=999 THEN RAISE EXCEPTION 'SALY_RENDER_ORDER_NOT_AUTHORIZED'; END IF;
+ RETURN jsonb_build_object('order_id',CASE WHEN p_order_id=3 THEN 1 ELSE p_order_id END,
+  'item_id',101,'spec_sha256',repeat('a',64),'business',CASE WHEN p_order_id=2 THEN 'LF-001' ELSE 'SALY-001' END,
+  'dispatch_version',4);
+END $fixture$;
 \set coverage_path `find supabase/migrations -maxdepth 1 -name '*_lf_visual_knowledge_coverage_v2.sql' -print`
 \i :coverage_path
 SET ROLE service_role;
@@ -119,3 +129,38 @@ BEGIN
 END $test$;
 RESET ROLE;
 SELECT 'VISUAL_KNOWLEDGE_V2_SCOPE_PHASE_AND_CONDITIONAL_PREVENTION_POOL_PASS';
+
+SET ROLE service_role;
+DO $test$
+DECLARE r jsonb; blocked boolean;
+BEGIN
+ r:=public.lf_saly_visual_knowledge_context_v2(1,'DESIGN',ARRAY['HARMONY']);
+ IF r->>'order_id' IS DISTINCT FROM '1'
+ OR r->>'item_id' IS DISTINCT FROM '101'
+ OR r->>'spec_sha256' IS DISTINCT FROM repeat('a',64)
+ OR r->'knowledge'->'prevention_candidates' IS DISTINCT FROM transversal.visual_knowledge_lookup_v2('SALY','DESIGN',ARRAY['HARMONY'])->'prevention_candidates'
+ THEN RAISE EXCEPTION 'VISUAL_CONTEXT_V2_BINDING'; END IF;
+ blocked:=false;
+ BEGIN PERFORM public.lf_saly_visual_knowledge_context_v2(999,'DESIGN',NULL);
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM='SALY_RENDER_ORDER_NOT_AUTHORIZED' THEN blocked:=true; ELSE RAISE; END IF;
+ END;
+ IF NOT blocked THEN RAISE EXCEPTION 'VISUAL_CONTEXT_UNAUTHORIZED_ACCEPTED'; END IF;
+ blocked:=false;
+  BEGIN PERFORM public.lf_saly_visual_knowledge_context_v2(2,'DESIGN',NULL);
+  EXCEPTION WHEN raise_exception THEN
+   IF SQLERRM='VISUAL_V44_SPEC_REQUIRED' THEN blocked:=true; ELSE RAISE; END IF;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'VISUAL_CONTEXT_FOREIGN_BUSINESS_ACCEPTED'; END IF;
+ blocked:=false;
+ BEGIN PERFORM public.lf_saly_visual_knowledge_context_v2(3,'DESIGN',NULL);
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM='VISUAL_V44_SPEC_REQUIRED' THEN blocked:=true; ELSE RAISE; END IF;
+ END;
+ IF NOT blocked THEN RAISE EXCEPTION 'VISUAL_CONTEXT_WRONG_ORDER_ACCEPTED'; END IF;
+ IF has_function_privilege('anon','public.lf_saly_visual_knowledge_context_v2(bigint,text,text[])','EXECUTE')
+ OR has_function_privilege('authenticated','public.lf_saly_visual_knowledge_context_v2(bigint,text,text[])','EXECUTE')
+ THEN RAISE EXCEPTION 'VISUAL_CONTEXT_PUBLIC_PRIVILEGE'; END IF;
+END $test$;
+RESET ROLE;
+SELECT 'VISUAL_KNOWLEDGE_V2_AUTHORIZED_CONTEXT_BINDING_AND_NEGATIVES_PASS';

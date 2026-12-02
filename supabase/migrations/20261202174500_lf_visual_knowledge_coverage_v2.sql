@@ -66,4 +66,25 @@ BEGIN
  OR r->'items' IS DISTINCT FROM transversal.visual_knowledge_lookup_v1('SALY','DESIGN',ARRAY['HARMONY'])->'items'
  THEN RAISE EXCEPTION 'VISUAL_COVERAGE_SCOPE_OR_PHASE_PRUNING'; END IF;
 END $assert$;
+
+-- Authorized order-bound access for the candidate consumer. V1 remains intact.
+CREATE FUNCTION public.lf_saly_visual_knowledge_context_v2(p_order_id bigint,p_phase text,p_dimensions text[] DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,saly,transversal,pg_temp
+AS $fn$
+DECLARE s jsonb;
+BEGIN
+ IF p_order_id IS NULL OR p_order_id<=0 THEN RAISE EXCEPTION 'VISUAL_ORDER_REQUIRED'; END IF;
+ s:=public.lf_saly_creative_dispatch_spec_v4(p_order_id);
+ IF s->>'dispatch_version' IS DISTINCT FROM '4'
+ OR s->>'business' IS DISTINCT FROM 'SALY-001'
+ OR s->>'order_id' IS DISTINCT FROM p_order_id::text
+ OR COALESCE(s->>'item_id','') !~ '^[1-9][0-9]*
+ OR COALESCE(s->>'spec_sha256','') !~ '^[0-9a-f]{64}
+ THEN RAISE EXCEPTION 'VISUAL_V44_SPEC_REQUIRED'; END IF;
+ RETURN jsonb_build_object('order_id',p_order_id,'item_id',s->'item_id','spec_sha256',s->'spec_sha256',
+  'knowledge',transversal.visual_knowledge_lookup_v2('SALY',p_phase,p_dimensions));
+END $fn$;
+REVOKE ALL ON FUNCTION public.lf_saly_visual_knowledge_context_v2(bigint,text,text[]) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.lf_saly_visual_knowledge_context_v2(bigint,text,text[]) TO service_role;
+
 COMMIT;
