@@ -10,6 +10,8 @@ import hashlib
 import json
 import re
 import sys
+import os
+import subprocess
 from pathlib import Path
 from saly_creative_contract_v4 import canonical, require, seal
 from saly_creative_dispatch_v4 import compile_contract
@@ -82,8 +84,11 @@ def directed(spec,direction,previous=None):
         require(isinstance(previous,dict),"ART_PREVIOUS_REQUIRED")
         old=previous["candidate"]
         require(old["order_id"]==spec["order_id"] and old["spec_sha256"]==spec["spec_sha256"] and old["attempt"]==n-1,"ART_SEQUENCE")
+        exact(direction["previous"],("run_id","job_id","verdict"),"ART_PREVIOUS_SCHEMA")
         j=validate_verdict(old,direction["previous"]["verdict"])
-        require(j["verdict"]=="REVISE" and old["direction_sha256"]!=digest(direction),"ART_PREVIOUS_NOT_REJECTED")
+        require(j["verdict"]=="REVISE","ART_PREVIOUS_NOT_REJECTED")
+        prior=previous["receipt"]["art_direction"]
+        require(any(direction[k]!=prior[k] for k in ("variant","styles","selection","layout_gaps_px")),"ART_CORRECTION_UNCHANGED")
     gaps=direction["layout_gaps_px"]
     require(isinstance(gaps,list) and len(gaps)==context["gap_count"] and all(type(x) in (int,float) and 0<=x<=80 for x in gaps),"ART_GAP_ENVELOPE")
     c=compile_contract(spec)
@@ -136,6 +141,15 @@ def directed(spec,direction,previous=None):
                 rec["pattern"]=deepcopy(temp["selection_pattern"]["pattern"])
                 rec["pattern_sha256"]=component["pattern_sha256"]=temp["selection_pattern"]["pattern_sha256"]
         changes.extend(temp["design_guidance_evidence"]["decisions"])
+    # Keep the contextual baseline evidence separate from the actual final pattern hashes.
+    for ev in plan["transversal_guidance_evidence"]["slots"]:
+        record=next(x for x in plan["component_catalog"]["slots"] if x["slot"]==ev["slot"])
+        ev["contextual_resolved_sha256"]=ev["resolved_sha256"]
+        ev["resolved_sha256"]=record["pattern_sha256"]
+    if "design_guidance_evidence" in plan:
+        ev=plan["design_guidance_evidence"]
+        ev["contextual_resolved_sha256"]=ev["resolved_pattern_sha256"]
+        ev["resolved_pattern_sha256"]=plan["selection_pattern"]["pattern_sha256"]
     plan["art_direction"]={**deepcopy(direction),"changes":changes}
     raw={k:v for k,v in c.items() if k!="spec_sha256"}
     raw["art_direction"]=digest(plan["art_direction"])
@@ -158,6 +172,10 @@ def release(spec,candidate,png,receipt,verdict):
     require(receipt["final_ocr"]=="PASS" and receipt["literals_missing"]==0 and receipt["design_qa"]["score"]>=5
             and receipt["engine"]=="DETERMINISTIC_RECIPE" and receipt["mode"]=="PRODUCTION"
             and receipt["contract_sha256"]==candidate["contract_sha256"],"POST_TECHNICAL_QA")
+    require(receipt["art_direction_sha256"]==digest(receipt["art_direction"]) and
+            receipt["art_direction"]["attempt"]==candidate["attempt"] and
+            receipt["art_direction"]["spec_sha256"]==candidate["spec_sha256"],"POST_DIRECTION_BINDING")
+    require(candidate["direction_sha256"]==digest({k:v for k,v in receipt["art_direction"].items() if k!="changes"}),"POST_DIRECTION_BINDING")
     judge=validate_verdict(candidate,verdict)
     if judge["verdict"]!="PASS":
         return {"state":"EXHAUSTED" if candidate["attempt"]==MAX_ATTEMPTS else "REVISE","judge":judge}
@@ -186,3 +204,59 @@ def read_candidate_log(log):
     png=data("PNG"); receipt=json.loads(data("RECEIPT"))
     require(result["sha256"]==sha(png) and result["receipt_sha256"]==digest(receipt),"POST_BYTES_CHANGED")
     return result,png,receipt
+
+
+def gh(endpoint):
+    result=subprocess.run(["gh","api",endpoint],capture_output=True,check=True,timeout=30)
+    return result.stdout.decode("utf-8")
+
+def prior_candidate(ref):
+    """Read only a successful trusted main issue-comment run, never arbitrary URLs."""
+    require(type(ref.get("run_id")) is int and ref["run_id"]>0 and
+            type(ref.get("job_id")) is int and ref["job_id"]>0,"POST_RUN_REFERENCE")
+    repo=os.environ["GITHUB_REPOSITORY"]
+    run=json.loads(gh(f"repos/{repo}/actions/runs/{ref['run_id']}"))
+    job=json.loads(gh(f"repos/{repo}/actions/jobs/{ref['job_id']}"))
+    require(run["event"]=="issue_comment" and run["path"].split("@")[0]==".github/workflows/saly-creative-render.yml"
+            and run["head_branch"]=="main" and run["conclusion"]=="success"
+            and run["actor"]["login"]=="cristhianlujan","POST_UNTRUSTED_RUN")
+    require(job["run_id"]==run["id"] and job["conclusion"]=="success"
+            and job["name"]=="Render one authorized order","POST_UNTRUSTED_JOB")
+    return read_candidate_log(gh(f"repos/{repo}/actions/jobs/{ref['job_id']}/logs"))
+
+def main():
+    spec=json.loads(Path(sys.argv[1]).read_text())
+    stage=sys.argv[2]
+    require(spec["order_id"] in AUTHORIZED_ORDERS and spec["mode"]=="PRODUCTION" and spec["dispatch_version"]==4,
+            "ART_PILOT_ORDER_NOT_AUTHORIZED")
+    if stage=="brief":
+        out=brief(spec)
+        Path("/tmp/art_status.json").write_text(json.dumps({"state":"BRIEF_READY","brief":out},ensure_ascii=False))
+        return
+    body=os.environ["COMMENT_BODY"].splitlines()[1:]
+    payload=json.loads("\n".join(body))
+    if stage=="candidate":
+        previous=None
+        if payload.get("attempt",0)>1:
+            ref=payload.get("previous")
+            require(isinstance(ref,dict),"ART_PREVIOUS_REQUIRED")
+            candidate,png,receipt=prior_candidate(ref)
+            post=release(spec,candidate,png,receipt,ref["verdict"])
+            require(post["state"]=="REVISE","ART_PREVIOUS_NOT_REJECTED")
+            previous={"candidate":candidate,"receipt":receipt}
+        candidate=make_candidate(spec,payload,"/tmp/candidate.png","/tmp/candidate_receipt.json",previous)
+        emit_candidate(candidate,Path("/tmp/candidate.png").read_bytes(),json.loads(Path("/tmp/candidate_receipt.json").read_text()))
+        Path("/tmp/art_status.json").write_text(json.dumps({"state":"AWAITING_VISUAL_JUDGE","candidate":candidate}))
+    elif stage=="judge":
+        exact(payload,("run_id","job_id","verdict"),"POST_REVIEW_SCHEMA")
+        candidate,png,receipt=prior_candidate(payload)
+        result=release(spec,candidate,png,receipt,payload["verdict"])
+        if result["state"]=="READY_TO_RECORD":
+            Path("/tmp/render.png").write_bytes(png)
+            Path("/tmp/receipt.json").write_text(json.dumps(result["receipt"],ensure_ascii=False))
+        Path("/tmp/art_status.json").write_text(json.dumps({"state":result["state"],"candidate":candidate,"judge_sha256":digest(payload["verdict"])}))
+    else:
+        raise ValueError("ART_STAGE_UNKNOWN")
+
+if __name__=="__main__":
+    main()
