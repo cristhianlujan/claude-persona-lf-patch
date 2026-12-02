@@ -198,6 +198,7 @@ def run_production(spec,contract,out_png,out_receipt):
     verify_route(contract,"DETERMINISTIC_RECIPE",ENGINE_VERSION)
     plan = recommend(spec,contract)
     plan_sha = sha(canonical(plan))
+    require(plan_sha==contract.get("component_plan_sha256"),"PRODUCTION_PLAN_SEAL_MISMATCH")
     logo = next((b for p in Path(spec["logo_dir"]).rglob("*.png") if sha(b:=p.read_bytes())==spec["logo_sha256"]),None)
     require(logo is not None,"LOGO_SHA_MISMATCH")
     logo_b64 = base64.b64encode(crop_alpha(logo)).decode()
