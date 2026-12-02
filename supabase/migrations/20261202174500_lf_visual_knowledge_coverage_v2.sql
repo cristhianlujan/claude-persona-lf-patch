@@ -78,8 +78,8 @@ BEGIN
  IF s->>'dispatch_version' IS DISTINCT FROM '4'
  OR s->>'business' IS DISTINCT FROM 'SALY-001'
  OR s->>'order_id' IS DISTINCT FROM p_order_id::text
- OR COALESCE(s->>'item_id','') !~ '^[1-9][0-9]*
- OR COALESCE(s->>'spec_sha256','') !~ '^[0-9a-f]{64}
+ OR COALESCE(s->>'item_id','') !~ '^[1-9][0-9]*$'
+ OR COALESCE(s->>'spec_sha256','') !~ '^[0-9a-f]{64}$'
  THEN RAISE EXCEPTION 'VISUAL_V44_SPEC_REQUIRED'; END IF;
  RETURN jsonb_build_object('order_id',p_order_id,'item_id',s->'item_id','spec_sha256',s->'spec_sha256',
   'knowledge',transversal.visual_knowledge_lookup_v2('SALY',p_phase,p_dimensions));
