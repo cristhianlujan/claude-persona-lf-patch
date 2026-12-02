@@ -39,6 +39,11 @@ BEGIN
  IF r->>'state'<>'RECORDED_CANDIDATE' THEN RAISE EXCEPTION 'CANDIDATE_WRITE_FAILED'; END IF;
  h:=r->>'candidate_envelope_sha256';
  IF public.lf_saly_visual_candidate_record_v1(req)->>'state'<>'IDEMPOTENT' THEN RAISE EXCEPTION 'CANDIDATE_REPLAY_FAILED'; END IF;
+ BEGIN
+  DELETE FROM storage.objects WHERE bucket_id='saly-creative-renders';
+  PERFORM public.lf_saly_visual_candidate_record_v1(req);
+  RAISE EXCEPTION 'REPLAY_MISSING_OBJECT_NOT_REJECTED';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'VISUAL_CANDIDATE_OBJECT_MISSING' THEN RAISE; END IF; END;
  rv:=jsonb_build_object('schema','SALY_COGNITIVE_GATE_V1','order_id',90001,'spec_sha256',repeat('a',64),'attempt',1,'mode','PRODUCTION','candidate_sha256',repeat('b',64),'receipt_sha256',rh,'context_sha256',ch,'state','REVISE','technical_qa',rc->'design_qa','technical_block',true,
  'review',jsonb_build_object('candidate_envelope_sha256',h,'comparison',NULL,
  'criteria',(SELECT jsonb_object_agg(d,jsonb_build_object('status','DEFECT','observation','Synthetic fixture')) FROM unnest(ARRAY['PROPORTIONALITY','HIERARCHY','COMPOSITION','HARMONY','QUALITY','LEGIBILITY','IDENTITY','USABILITY','REFERENCE_FIDELITY','SELF_CRITIQUE','DIAGNOSIS','OPTIMIZATION']) d)));

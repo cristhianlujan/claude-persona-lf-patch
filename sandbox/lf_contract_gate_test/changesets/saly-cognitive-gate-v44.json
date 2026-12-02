@@ -1,0 +1,10 @@
+{
+  "solution_ref": "saly-cognitive-gate-v44",
+  "paths": {
+    "scripts/saly_creative_cognition_v44.py": "RUNTIME_TESTING",
+    "scripts/test_saly_creative_cognition_v44.py": "RUNTIME_TESTING",
+    "scripts/test_saly_creative_art_direction_v43.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-cognitive-gate-v44.json": "CHANGESET_MANIFEST",
+    "scripts/saly_creative_learning_v44.py": "RUNTIME_TESTING"
+  }
+}

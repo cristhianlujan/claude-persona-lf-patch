@@ -89,7 +89,7 @@ BEGIN
  OR ctx->>'schema' IS DISTINCT FROM 'SALY_COGNITIVE_GATE_V1'
  OR ctx->>'order_id' IS DISTINCT FROM o::text OR ctx->>'spec_sha256' IS DISTINCT FROM s->>'spec_sha256'
  OR ctx->>'mode' IS DISTINCT FROM s->>'mode'
- OR ctx->>'engine' IS DISTINCT FROM CASE WHEN s->>'mode'='PRODUCTION' THEN 'DETERMINISTIC_RECIPE' ELSE 'GPT_COMPOSITION' END
+ OR ctx->>'engine' IS DISTINCT FROM (CASE WHEN s->>'mode'='PRODUCTION' THEN 'DETERMINISTIC_RECIPE' ELSE 'GPT_COMPOSITION' END)
  OR ctx#>>'{device,width}' IS DISTINCT FROM s->>'width' OR ctx#>>'{device,height}' IS DISTINCT FROM s->>'height'
  OR pr#>>'{assessment,attempt}' IS DISTINCT FROM a::text OR c->>'attempt' IS DISTINCT FROM a::text
  OR c->>'prepared_sha256' IS DISTINCT FROM psha OR c->>'context_sha256' IS DISTINCT FROM ctxsha
@@ -100,6 +100,9 @@ BEGIN
  THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_BINDING'; END IF;
  path:='v44-candidates/order-'||o||'/'||pngsha||'.png';
  PERFORM pg_advisory_xact_lock(hashtextextended('saly.visual_v44:'||o,0));
+ IF NOT EXISTS(SELECT 1 FROM storage.objects WHERE bucket_id='saly-creative-renders' AND name=path
+   AND metadata->>'size'=bytes::text AND metadata->>'mimetype'='image/png')
+ THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_OBJECT_MISSING'; END IF;
  SELECT * INTO existing FROM saly.visual_candidate_evidence_v44 WHERE order_id=o AND attempt=a;
  IF FOUND THEN
   IF existing.candidate_envelope_sha256<>csha OR existing.prepared_sha256<>psha OR existing.receipt_sha256<>rsha
@@ -115,9 +118,7 @@ BEGIN
  END IF;
  -- Edge must compute and verify bytes before upload. DB checks durable object metadata,
  -- not actual bytes; no assertion of independent image-byte verification by SQL.
- IF NOT EXISTS(SELECT 1 FROM storage.objects WHERE bucket_id='saly-creative-renders' AND name=path
-   AND metadata->>'size'=bytes::text AND metadata->>'mimetype'='image/png')
- THEN RAISE EXCEPTION 'VISUAL_CANDIDATE_OBJECT_MISSING'; END IF;
+
  INSERT INTO saly.visual_candidate_evidence_v44(order_id,item_id,attempt,spec_sha256,candidate_sha256,candidate_envelope_sha256,
  prepared_sha256,receipt_sha256,png_bytes,storage_path,workflow_run_id,prepared_text,candidate_text,context_text,receipt_text)
  VALUES(o,i,a,s->>'spec_sha256',pngsha,csha,psha,rsha,bytes,path,p->>'workflow_run_id',p->>'prepared_text',p->>'candidate_text',p->>'context_text',p->>'receipt_text');
