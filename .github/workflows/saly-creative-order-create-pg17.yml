@@ -5,6 +5,7 @@ on:
       - 'supabase/migrations/*_lf_saly_visual_evidence_v44_v1.sql'
       - 'supabase/tests/saly_visual_evidence_v44_pg17.sql'
       - 'supabase/migrations/*_lf_visual_knowledge_topic_index_v1.sql'
+      - 'supabase/migrations/*_lf_visual_knowledge_coverage_v2.sql'
       - 'supabase/tests/visual_knowledge_topic_v1_pg17.sql'
       - 'scripts/saly_creative_dispatch_v4.py'
       - 'scripts/saly_creative_art_direction_v43.py'
@@ -934,6 +935,11 @@ jobs:
           paths=(supabase/migrations/*_lf_visual_knowledge_topic_index_v1.sql)
           test "${#paths[@]}" = '1'
           sha256sum "${paths[0]}" supabase/tests/visual_knowledge_topic_v1_pg17.sql
+          coverage=(supabase/migrations/*_lf_visual_knowledge_coverage_v2.sql)
+          if (("${#coverage[@]}" > 0)); then
+            test "${#coverage[@]}" = '1'
+            sha256sum "${coverage[0]}"
+          fi
           psql -X -v ON_ERROR_STOP=1 -v migration_path="${paths[0]}" -f supabase/tests/visual_knowledge_topic_v1_pg17.sql
 
   visual-evidence-v44-pg17:
