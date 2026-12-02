@@ -1,0 +1,8 @@
+{
+  "solution_ref": "SALY-CREATIVE-DISPATCH-V4",
+  "paths": {
+    "scripts/saly_creative_dispatch_v4.py": "SALY_CREATIVE_RUNTIME",
+    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
+    ".github/workflows/saly-creative-render.yml": "WORKFLOW"
+  }
+}
