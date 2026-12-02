@@ -38,6 +38,45 @@ class Prevention(unittest.TestCase):
         s.judge_gate(r,'a'*64)
         r['evaluation_valid']=False;self.rejects('SALY_SELF_JUDGE',s.judge_gate,r,'a'*64)
         r['evaluation_valid']=True;r['phase3_certified']=False;self.rejects('SALY_JUDGE_NOT_CERTIFIED',s.judge_gate,r,'a'*64)
+    def test_judge_spec_frozen(self):
+        self.assertEqual(self.f['body']['judge_spec'],j.JUDGE_SPEC)
+        self.assertEqual(set(j.JUDGE_SPEC['criterios']),j.RUBRIC)
+    def _failed_score(self):
+        return {'puntaje':0.9,'evidencia':'El AST solo contiene el evento de consulta.','argumento':'No representa la condición adicional descrita.','correccion':'Incluir la condición adicional en el AST.'}
+    def test_pass_with_partial_score_rejected(self):
+        self.r['puntajes']['COH_TEXTO_CONDICION']=self._failed_score()
+        self.rejects('SALY_JUDGE_VERDICT_INCONSISTENT',self.registration)
+    def test_return_without_failed_criterion_rejected(self):
+        self.r['veredicto']='DEVOLVER'
+        self.rejects('SALY_JUDGE_VERDICT_INCONSISTENT',self.registration)
+    def test_preliminary_pass_rejected(self):
+        self.r['veredicto']='PASS_PRELIMINAR'
+        self.rejects('SALY_JUDGE_VERDICT_INCONSISTENT',self.registration)
+    def test_pass_with_observation_rejected(self):
+        self.r['puntajes']['CAL_CLARIDAD']['observacion']='Hay una ambigüedad.'
+        self.rejects('SALY_JUDGE_VERDICT_INCONSISTENT',self.registration)
+    def test_argumented_return(self):
+        self.r['veredicto']='DEVOLVER'
+        self.r['puntajes']['COH_TEXTO_CONDICION']=self._failed_score()
+        result=self.registration()['puntajes']['COH_TEXTO_CONDICION']
+        self.assertIn('Evidencia:',result['observacion'])
+        self.assertIn('Argumento:',result['observacion'])
+        self.assertIn('Corrección:',result['observacion'])
+        self.assertNotIn('observacion',self.r['puntajes']['COH_TEXTO_CONDICION'])
+    def test_return_missing_each_reason_part_rejected(self):
+        self.r['veredicto']='DEVOLVER'
+        for field in ('evidencia','argumento','correccion'):
+            with self.subTest(field=field):
+                score=self._failed_score()
+                score.pop(field)
+                self.r['puntajes']['COH_TEXTO_CONDICION']=score
+                self.rejects('SALY_JUDGE_REASON_REQUIRED',self.registration)
+    def test_return_repeated_reason_rejected(self):
+        self.r['veredicto']='DEVOLVER'
+        score=self._failed_score()
+        score['argumento']=score['evidencia']
+        self.r['puntajes']['COH_TEXTO_CONDICION']=score
+        self.rejects('SALY_JUDGE_REASON_REQUIRED',self.registration)
     def test_missing_context(self):self.context.pop('comparison_rules');self.rejects('SALY_JUDGE_CONTEXT_INVALID',j.freeze,self.a,self.rb,execution_id='r',producer_call_ref='p',context=self.context)
     def test_eval_relative_shape(self):self.rejects('SALY_EVAL_INPUT_INVALID',s.eval_ast,{'hecho':'h'},{'h':{'param':'X','mas':0,'extra':True}},{'X':1})
     def test_eval_comparison_type(self):self.rejects('SALY_EVAL_INPUT_INVALID',s.eval_ast,{'op':'<','izq':{'lit':1},'der':{'lit':'2'}},{},{})
