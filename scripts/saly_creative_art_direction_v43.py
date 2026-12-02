@@ -235,7 +235,7 @@ def candidate_log(repo,run_id,job_id):
     # Authorization to a different origin (never use --location-trusted).
     token=os.environ.get("GH_TOKEN","")
     require(bool(token) and re.fullmatch(r"[A-Za-z0-9_]+",token),"POST_LOG_TOKEN_MISSING")
-    cfg=f'header = "Authorization: Bearer {token}"\\n'
+    cfg=f'header = "Authorization: Bearer {token}"' + chr(10)
     result=subprocess.run(["curl","--config","-","--fail","--silent","--show-error",
         "--location","--max-time","40","--proto","=https","--proto-redir","=https",
         f"https://api.github.com/{endpoint}"],input=cfg.encode(),capture_output=True,timeout=45)
