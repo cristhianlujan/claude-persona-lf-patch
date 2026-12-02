@@ -61,6 +61,7 @@ def exercise_quality(spec,decision):
     rejects(lambda:judge_learning(ctx,prop,l,j),"QUALITY_VALIDATION_DUPLICATE")
     print("V44_QUALITY_REPEATED_ANSWERS_REFERENCE_MATERIALITY_AND_PROMOTION_NEGATIVES_PASS")
     exercise_failure_extractor()
+    exercise_positive_learning_and_metrics()
 
 def exercise_failure_extractor():
     from saly_visual_failure_evidence_v1 import extract_failure,REPO,ISSUE,WORKFLOW
@@ -170,3 +171,60 @@ def exercise_review_audit(spec,d,png,receipt,d2,png2,receipt2):
     audited_bad=review_quality(pre2,c2,png2,receipt2,rbad,make_audit(rbad,png2),r)
     assert unseal(verify_remediation(plan,r,rbad,audited_bad))["unresolved"]==["PROPORTIONALITY"]
     print("V44_REVIEW_AUDIT_CROP_BINDING_AND_REMEDIATION_PROTOCOL_PASS",spec["layout"])
+
+
+def exercise_positive_learning_and_metrics():
+    """Protocol fixtures only; no source below is claimed to be real approval or a blind evaluation."""
+    e="a"*64;k="b"*64;png="c"*64
+    event={"event_id":e,"kind":"JUDGE_OBSERVATION","payload":{"dimension":"HIERARCHY","candidate_sha256":png,"finding":{"status":"PASS"}}}
+    ctx=seal_payload({"events":[event],"known_knowledge":[]})
+    candidate={"fingerprint":k,"source_evidence_ids":[e],"certainty":"SUPPORTED","duplicate_keys":[],
+               "kind":"BEST_PRACTICE","dimension":"HIERARCHY"}
+    prop=seal_payload({"analysis_context_sha256":ctx["sha256"],"candidates":[candidate],"unclassified_events":[]})
+    receipts={}
+    for role in POSITIVE_ROLES:
+        same=role in POSITIVE_ROLES[:2]
+        row={"candidate_sha256":digest(candidate),"source_ref":"Synthetic receipt "+role,"source_sha256":digest(role),
+             "case_id":"same source case" if same else "distinct case "+role,"role":role,"evidence_class":"REAL","result":"PASS"}
+        receipts[digest(row)]=row
+    neg=next(x for x,r in receipts.items() if r["role"]=="SPECIFIC_NEGATIVE")
+    approval={"artifact_sha256":png,"dimension":"HIERARCHY","source_ref":"Synthetic approval fixture","source_sha256":"d"*64}
+    ar=digest(approval); approvals={ar:approval}
+    j={"schema":VERSION_V2,"proposal_sha256":prop["sha256"],"residuals":{},"no_learning_conclusion":None,
+       "candidates":{k:{"criteria":{x:{"status":"PASS","reason":"Synthetic criterion "+x,"evidence_ids":[e]} for x in CRITERIA},
+          "decision":"READY_FOR_HOMOLOGATION","validation_refs":list(receipts),
+          "duplicate_resolution":{"action":"NEW","keys":[],"reason":"Synthetic uniqueness fixture"},
+          "applicability":"Synthetic conditions for use","exceptions":"Synthetic conditions for abstention"}}}
+    basis={k:{"event_id":e,"mechanism":"Hierarchy may follow grouping by task priority",
+              "rival_hypothesis":"Grouping alone may not affect comprehension","specific_negative_ref":neg,"approval_ref":ar}}
+    rejects(lambda:judge_learning_v2(ctx,prop,receipts,j,{},basis),"QUALITY_POSITIVE_SOURCE_REQUIRED")
+    bad=deepcopy(basis);bad[k]["rival_hypothesis"]=bad[k]["mechanism"]
+    rejects(lambda:judge_learning_v2(ctx,prop,receipts,j,approvals,bad),"QUALITY_CAUSAL_CONTRAST")
+    bad=deepcopy(basis);bad[k]["specific_negative_ref"]=next(x for x,r in receipts.items() if r["role"]=="HOLDOUT")
+    rejects(lambda:judge_learning_v2(ctx,prop,receipts,j,approvals,bad),"QUALITY_CAUSAL_TEST_UNBOUND")
+    badapproval={**approval,"artifact_sha256":"e"*64};ba=digest(badapproval)
+    bad=deepcopy(basis);bad[k]["approval_ref"]=ba
+    rejects(lambda:judge_learning_v2(ctx,prop,receipts,j,{ba:badapproval},bad),"QUALITY_POSITIVE_ARTIFACT_BINDING")
+    assert unseal(judge_learning_v2(ctx,prop,receipts,j,approvals,basis))["state"]=="REVIEWED_PENDING_GOVERNED_DECISION"
+    cases=[{"case_id":"synthetic "+str(i),"candidate_sha256":digest(["case",i]),"dimension":"HIERARCHY",
+            "expected":expected,"source_ref":"Synthetic label "+str(i),"source_sha256":digest(i),"evidence_class":"SYNTHETIC"}
+           for i,expected in enumerate(["PASS","DEFECT","PASS","DEFECT"])]
+    manifest=seal_payload({"schema":"VISUAL_JUDGE_CALIBRATION_V1","cases":cases})
+    actual=["PASS","PASS","DEFECT","UNVERIFIED"]
+    reviews={c["case_id"]:seal_payload({"candidate_sha256":c["candidate_sha256"],
+                "review":{"criteria":{"HIERARCHY":{"status":a}}}}) for c,a in zip(cases,actual)}
+    summary=unseal(calibrate_visual_judge(manifest,reviews))
+    assert summary["counts"]["SYNTHETIC:HIERARCHY"]=={"expected_pass":2,"expected_defect":2,"correct":1,
+        "false_approval":1,"false_rejection":1,"abstained":1}
+    bad=deepcopy(reviews);bad[cases[0]["case_id"]]=reviews[cases[1]["case_id"]]
+    rejects(lambda:calibrate_visual_judge(manifest,bad),"QUALITY_CALIBRATION_BINDING")
+    row={"knowledge_key":"synthetic prevention","mode":"PRODUCTION","period":"AFTER","case_id":"synthetic case 1",
+         "applicability":"APPLICABLE","application":"APPLIED","outcome":"RECURRENCE","regression":"NO","source_sha256":"f"*64}
+    unknown={**row,"case_id":"synthetic case 2","outcome":"UNKNOWN"}
+    not_applied={**row,"case_id":"synthetic case 3","applicability":"NOT_APPLICABLE"}
+    report=unseal(measure_learning_effectiveness([row,row,unknown,not_applied]))
+    g=report["groups"][0]
+    assert g["observations"]==3 and g["applicable"]==2 and g["known_outcome"]==1 and g["recurrences"]==1 and g["unknown_outcome"]==1
+    rejects(lambda:measure_learning_effectiveness([row,{**row,"outcome":"NO_RECURRENCE"}]),"QUALITY_EFFECTIVENESS_CONFLICT")
+    assert unseal(measure_learning_effectiveness([unknown]))["groups"][0]["recurrence_rate"] is None
+    print("V44_POSITIVE_LEARNING_CAUSAL_CONTRAST_CALIBRATION_AND_EFFECTIVENESS_PROTOCOL_PASS")

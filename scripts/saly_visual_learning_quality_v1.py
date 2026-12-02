@@ -10,6 +10,8 @@ from saly_creative_cognition_v44 import (digest, exact, hash_ok, note, seal_payl
 VERSION="VISUAL_LEARNING_QUALITY_V1"
 CRITERIA=("VERACITY","CAUSALITY","GENERALIZATION","NOVELTY","APPLICABILITY","EFFECTIVENESS","RISK")
 VALIDATION_ROLES=("ORIGINAL_REPRODUCTION","CORRECTION","SPECIFIC_NEGATIVE","HOLDOUT","REGRESSION")
+POSITIVE_ROLES=("POSITIVE_REPRODUCTION","CONTROLLED_COMPARISON","SPECIFIC_NEGATIVE","HOLDOUT","REGRESSION")
+VERSION_V2="VISUAL_LEARNING_QUALITY_V2"
 
 def normalized(value):
     return " ".join(unicodedata.normalize("NFKC",value).casefold().split())
@@ -57,19 +59,23 @@ def preflight_quality(prepared, official_references, appraisal):
                          "appraisal":appraisal,"state":"PREFLIGHT_ACCEPTED_CANDIDATE" if ok else "REVISE"})
 
 def judge_learning(context, proposal, trusted_validation, judgment):
+    return _judge_learning(context,proposal,trusted_validation,judgment)
+
+
+def _judge_learning(context, proposal, trusted_validation, judgment, v2=False):
     """A candidate may be recorded without proof; only ready-for-homologation requires it.
     trusted_validation is a recovered verification ledger, not a self-reported test plan.
     """
     c=unseal(context); p=unseal(proposal)
     require(p["analysis_context_sha256"]==context["sha256"],"QUALITY_PROPOSAL_BINDING")
     exact(judgment,("schema","proposal_sha256","candidates","residuals","no_learning_conclusion"),"QUALITY_JUDGE_SCHEMA")
-    require(judgment["schema"]==VERSION and judgment["proposal_sha256"]==proposal["sha256"],"QUALITY_JUDGE_BINDING")
+    require(judgment["schema"]==(VERSION_V2 if v2 else VERSION) and judgment["proposal_sha256"]==proposal["sha256"],"QUALITY_JUDGE_BINDING")
     require(isinstance(trusted_validation,dict),"QUALITY_VALIDATION_LEDGER")
     for key,row in trusted_validation.items():
         exact(row,("candidate_sha256","source_ref","source_sha256","case_id","role","evidence_class","result"),"QUALITY_VALIDATION_SCHEMA")
         require(hash_ok(key) and key==digest(row) and hash_ok(row["candidate_sha256"])
                 and note(row["source_ref"]) and hash_ok(row["source_sha256"]) and note(row["case_id"])
-                and row["role"] in VALIDATION_ROLES and row["evidence_class"] in ("REAL","SYNTHETIC")
+                and row["role"] in (set(VALIDATION_ROLES)|set(POSITIVE_ROLES) if v2 else VALIDATION_ROLES) and row["evidence_class"] in ("REAL","SYNTHETIC")
                 and row["result"] in ("PASS","FAIL"),"QUALITY_VALIDATION_SCHEMA")
     candidates={v["fingerprint"]:v for v in p["candidates"]}
     exact(judgment["candidates"],candidates,"QUALITY_CANDIDATE_COVERAGE")
@@ -117,13 +123,15 @@ def judge_learning(context, proposal, trusted_validation, judgment):
                     and dup["action"] in ("NEW","RECURRENCE","EXTENSION"),"QUALITY_PROMOTION_UNSUPPORTED")
             # A generic PASS or a synthetic fixture cannot prove a real causal correction.
             receipts=[trusted_validation[x] for x in refs]
-            require(set(VALIDATION_ROLES) <= {r["role"] for r in receipts},"QUALITY_VALIDATION_COVERAGE")
+            roles=POSITIVE_ROLES if v2 and candidates[k].get("kind")=="BEST_PRACTICE" else VALIDATION_ROLES
+            original_role,contrast_role=roles[:2]
+            require(set(roles) <= {r["role"] for r in receipts},"QUALITY_VALIDATION_COVERAGE")
             real={r["role"] for r in receipts if r["evidence_class"]=="REAL"}
-            require({"ORIGINAL_REPRODUCTION","CORRECTION","HOLDOUT"} <= real,"QUALITY_REAL_EVIDENCE_REQUIRED")
-            original={r["case_id"] for r in receipts if r["role"]=="ORIGINAL_REPRODUCTION"}
-            corrected={r["case_id"] for r in receipts if r["role"]=="CORRECTION"}
+            require({original_role,contrast_role,"HOLDOUT"} <= real,"QUALITY_REAL_EVIDENCE_REQUIRED")
+            original={r["case_id"] for r in receipts if r["role"]==original_role}
+            corrected={r["case_id"] for r in receipts if r["role"]==contrast_role}
             holdout={r["case_id"] for r in receipts if r["role"]=="HOLDOUT"}
-            original_sources={r["source_sha256"] for r in receipts if r["role"]=="ORIGINAL_REPRODUCTION"}
+            original_sources={r["source_sha256"] for r in receipts if r["role"]==original_role}
             require(bool(original & corrected) and not (holdout & (original|corrected))
                     and not (original_sources & {r["source_sha256"] for r in receipts if r["role"]=="HOLDOUT"}),
                     "QUALITY_HOLDOUT_NOT_DISTINCT")
@@ -131,7 +139,7 @@ def judge_learning(context, proposal, trusted_validation, judgment):
     ready=(all(v=="READY_FOR_HOMOLOGATION" for v in out.values())
            and all(v["decision"]=="JUSTIFIED" for v in judgment["residuals"].values())
            and (conclusion is None or conclusion["decision"]=="JUSTIFIED"))
-    return seal_payload({"schema":VERSION,"proposal_sha256":proposal["sha256"],"validation_ledger_sha256":digest(trusted_validation),
+    return seal_payload({"schema":VERSION_V2 if v2 else VERSION,"proposal_sha256":proposal["sha256"],"validation_ledger_sha256":digest(trusted_validation),
              "judgment":judgment,"decisions":out,"state":"REVIEWED_PENDING_GOVERNED_DECISION" if ready else "RETURN"})
 
 
@@ -233,3 +241,127 @@ def verify_remediation(plan, previous, current, current_audit):
     return seal_payload({"schema":"VISUAL_REMEDIATION_RESULT_V1","plan_sha256":plan["sha256"],
                          "current_review_sha256":current["sha256"],"current_audit_sha256":current_audit["sha256"],"unresolved":unresolved,
                          "regressions":regression,"state":"CORRECTION_VERIFIED_CANDIDATE" if ready else "RETURN"})
+
+
+def judge_learning_v2(context,proposal,trusted_validation,judgment,approval_ledger,causal_basis):
+    """Kind-specific validation: learn from successes without inventing a prior failure.
+    The caller independently recovers approvals and receipt bytes; hashes/labels here
+    cannot establish the authenticity or semantic quality of those external sources.
+    """
+    result=_judge_learning(context,proposal,trusted_validation,judgment,True)
+    c=unseal(context); p=unseal(proposal)
+    events={e["event_id"]:e for e in c["events"]}
+    candidates={v["fingerprint"]:v for v in p["candidates"]}
+    require(isinstance(approval_ledger,dict) and isinstance(causal_basis,dict),"QUALITY_V2_LEDGER_SCHEMA")
+    for sha,row in approval_ledger.items():
+        exact(row,("artifact_sha256","dimension","source_ref","source_sha256"),"QUALITY_POSITIVE_APPROVAL_SCHEMA")
+        require(hash_ok(sha) and sha==digest(row) and hash_ok(row["artifact_sha256"])
+                and row["dimension"] in QUESTIONS and note(row["source_ref"]) and hash_ok(row["source_sha256"]),
+                "QUALITY_POSITIVE_APPROVAL_SCHEMA")
+    ready={k for k,v in judgment["candidates"].items() if v["decision"]=="READY_FOR_HOMOLOGATION"}
+    exact(causal_basis,ready,"QUALITY_CAUSAL_BASIS_COVERAGE")
+    for k,v in candidates.items():
+        require(v.get("kind") in ("BEST_PRACTICE","ERROR_PREVENTION"),"QUALITY_LEARNING_KIND")
+        if k not in ready:
+            continue
+        b=causal_basis[k]
+        exact(b,("event_id","mechanism","rival_hypothesis","specific_negative_ref","approval_ref"),"QUALITY_CAUSAL_BASIS_SCHEMA")
+        require(b["event_id"] in v["source_evidence_ids"] and b["event_id"] in events
+                and note(b["mechanism"]) and note(b["rival_hypothesis"])
+                and normalized(b["mechanism"])!=normalized(b["rival_hypothesis"]),"QUALITY_CAUSAL_CONTRAST")
+        rid=b["specific_negative_ref"]
+        require(rid in judgment["candidates"][k]["validation_refs"] and rid in trusted_validation
+                and trusted_validation[rid]["role"]=="SPECIFIC_NEGATIVE"
+                and trusted_validation[rid]["candidate_sha256"]==digest(v),"QUALITY_CAUSAL_TEST_UNBOUND")
+        e=events[b["event_id"]]; payload=e.get("payload",{})
+        finding=payload.get("finding",{})
+        if v["kind"]=="BEST_PRACTICE":
+            ar=b["approval_ref"]
+            require(e["kind"]=="JUDGE_OBSERVATION" and finding.get("status")=="PASS"
+                    and payload.get("dimension")==v.get("dimension") and ar in approval_ledger,
+                    "QUALITY_POSITIVE_SOURCE_REQUIRED")
+            approved=approval_ledger[ar]
+            require(approved["artifact_sha256"]==payload.get("candidate_sha256")
+                    and approved["dimension"]==v["dimension"],"QUALITY_POSITIVE_ARTIFACT_BINDING")
+        else:
+            require(b["approval_ref"] is None and
+                    ((e["kind"]=="JUDGE_OBSERVATION" and finding.get("status")=="DEFECT")
+                     or (e["kind"]=="EXECUTION_RESULT" and payload.get("state") in ("FALLIDO","FAILED") and bool(payload.get("error_code")))
+                     or (e["kind"]=="WORKFLOW_FAILURE" and payload.get("cause_status")=="UNRESOLVED")),
+                    "QUALITY_ERROR_SOURCE_REQUIRED")
+    raw=unseal(result);raw["approval_ledger_sha256"]=digest(approval_ledger);raw["causal_basis"]=deepcopy(causal_basis)
+    return seal_payload(raw)
+
+
+def calibrate_visual_judge(frozen_manifest,reviewed_cases):
+    """Compare the judge to externally established criterion labels; not a model independence claim."""
+    m=unseal(frozen_manifest)
+    exact(m,("schema","cases"),"QUALITY_CALIBRATION_MANIFEST")
+    require(m["schema"]=="VISUAL_JUDGE_CALIBRATION_V1" and isinstance(m["cases"],list) and bool(m["cases"]),
+            "QUALITY_CALIBRATION_MANIFEST")
+    cases={}
+    for row in m["cases"]:
+        exact(row,("case_id","candidate_sha256","dimension","expected","source_ref","source_sha256","evidence_class"),"QUALITY_CALIBRATION_CASE")
+        require(note(row["case_id"]) and hash_ok(row["candidate_sha256"]) and row["dimension"] in QUESTIONS
+                and row["expected"] in ("PASS","DEFECT") and note(row["source_ref"]) and hash_ok(row["source_sha256"])
+                and row["evidence_class"] in ("REAL","SYNTHETIC") and row["case_id"] not in cases,"QUALITY_CALIBRATION_CASE")
+        cases[row["case_id"]]=row
+    exact(reviewed_cases,cases,"QUALITY_CALIBRATION_COVERAGE")
+    counts={}
+    for key,row in cases.items():
+        review=unseal(reviewed_cases[key])
+        require(review.get("candidate_sha256")==row["candidate_sha256"],"QUALITY_CALIBRATION_BINDING")
+        actual=review["review"]["criteria"][row["dimension"]]["status"]
+        require(actual in ("PASS","DEFECT","UNVERIFIED"),"QUALITY_CALIBRATION_STATUS")
+        cell=counts.setdefault(row["evidence_class"]+":"+row["dimension"],
+            {"expected_pass":0,"expected_defect":0,"correct":0,"false_approval":0,"false_rejection":0,"abstained":0})
+        cell["expected_"+row["expected"].lower()]+=1
+        outcome=("abstained" if actual=="UNVERIFIED" else "correct" if actual==row["expected"]
+                 else "false_approval" if actual=="PASS" else "false_rejection")
+        cell[outcome]+=1
+    return seal_payload({"schema":"VISUAL_JUDGE_CALIBRATION_V1","manifest_sha256":frozen_manifest["sha256"],
+        "review_set_sha256":digest(reviewed_cases),"counts":counts,
+        "balanced_cells":sorted(k for k,v in counts.items() if v["expected_pass"] and v["expected_defect"]),
+        "state":"MEASURED_DECLARED_CORPUS_NOT_ACTIVATION"})
+
+
+def measure_learning_effectiveness(rows):
+    """Count only explicitly applicable observations, and report unknowns separately.
+    The before/after comparison is descriptive, never evidence of causation by itself.
+    """
+    require(isinstance(rows,list),"QUALITY_EFFECTIVENESS_SCHEMA")
+    seen={};out={}
+    for row in rows:
+        exact(row,("knowledge_key","mode","period","case_id","applicability","application","outcome","regression","source_sha256"),
+              "QUALITY_EFFECTIVENESS_SCHEMA")
+        require(note(row["knowledge_key"]) and row["mode"] in ("PRODUCTION","EXPLORE")
+                and row["period"] in ("BEFORE","AFTER") and note(row["case_id"])
+                and row["applicability"] in ("APPLICABLE","NOT_APPLICABLE","UNKNOWN")
+                and row["application"] in ("APPLIED","NOT_APPLIED","UNKNOWN")
+                and row["outcome"] in ("RECURRENCE","NO_RECURRENCE","UNKNOWN")
+                and row["regression"] in ("YES","NO","UNKNOWN") and hash_ok(row["source_sha256"]),
+                "QUALITY_EFFECTIVENESS_SCHEMA")
+        key=(row["knowledge_key"],row["mode"],row["period"],row["case_id"])
+        if key in seen:
+            require(seen[key]==row,"QUALITY_EFFECTIVENESS_CONFLICT")
+            continue
+        seen[key]=deepcopy(row)
+        cell=out.setdefault((row["knowledge_key"],row["mode"],row["period"]),
+          {"observations":0,"applicable":0,"unknown_applicability":0,"applied":0,"known_outcome":0,
+           "recurrences":0,"unknown_outcome":0,"known_regression":0,"regressions":0})
+        cell["observations"]+=1
+        if row["applicability"]=="UNKNOWN":cell["unknown_applicability"]+=1
+        if row["applicability"]!="APPLICABLE":continue
+        cell["applicable"]+=1
+        if row["application"]=="APPLIED":cell["applied"]+=1
+        if row["outcome"]=="UNKNOWN":cell["unknown_outcome"]+=1
+        else:
+            cell["known_outcome"]+=1
+            if row["outcome"]=="RECURRENCE":cell["recurrences"]+=1
+        if row["regression"]!="UNKNOWN":
+            cell["known_regression"]+=1
+            if row["regression"]=="YES":cell["regressions"]+=1
+    return seal_payload({"schema":"VISUAL_EFFECTIVENESS_V1","source_set_sha256":digest([seen[k] for k in sorted(seen)]),
+        "groups":[{"knowledge_key":k[0],"mode":k[1],"period":k[2],**v,
+            "recurrence_rate":None if not v["known_outcome"] else v["recurrences"]/v["known_outcome"]}
+            for k,v in sorted(out.items())],"state":"DESCRIPTIVE_ONLY"})

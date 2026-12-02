@@ -60,3 +60,12 @@ Pedido 28: el reporte oficial de GitHub Actions (issue #4886, comentario 7338057
 - Estado: observación técnica pendiente de análisis. El SHA del spec y el número de intento creativo no se infieren del número de intento GitHub.
 - Extracción determinista: recuperar comentario, run y job oficiales; verificar repositorio, workflow, bot, pedido, run, intento GitHub y etapa fallida; conservar hash del reporte y códigos estructurados. No copiar logs completos ni credenciales.
 - Siguiente: recuperar el diagnóstico exacto del OCR y evidencia de la causa, contrastar EKB y validar prevención antes de homologar. El extractor candidato no sustituye la captura duradera en la ruta operativa.
+
+
+## 7. V2 candidato: aprendizaje de éxito y medición
+- ERROR_PREVENTION mantiene reproducción del defecto, corrección, negativo específico, holdout y regresión.
+- BEST_PRACTICE exige observación positiva, aprobación de ese artefacto/dimensión recuperada por el verificador, reproducción positiva, comparación controlada, negativo específico, holdout y regresión. Un render entregado o un ítem terminado sin aprobación inequívoca no se vuelve ejemplo positivo certificado.
+- Contrastar mecanismo e hipótesis rival y vincular el negativo específico; no promover una hipótesis por su redacción.
+- Calibrar al juez con etiquetas de criterio establecidas por fuente externa al veredicto, antes de evaluarlo; reportar falsas aprobaciones, falsos rechazos, abstenciones y cobertura de positivos/negativos, separando corpus real y sintético. No atribuir independencia entre modelos.
+- Medir recurrencias y regresiones por principio, modo y periodo, con denominador de casos aplicables y resultado observado; registrar desconocidos y no deducir causalidad por una comparación descriptiva.
+- El protocolo técnico no es una prueba semántica, ni autorización de publicación. Pendiente recuperar fuentes oficiales, conectar carrier, homologación y medir casos reales.
