@@ -5,6 +5,8 @@ CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 CREATE ROLE service_role NOLOGIN;
 CREATE SCHEMA saly; CREATE SCHEMA transversal; CREATE SCHEMA storage;
+-- Match the schema-resolution privileges used by the RPC-only consumer; no table grants.
+GRANT USAGE ON SCHEMA saly TO service_role;
 CREATE TABLE saly.creative_orders(id bigint PRIMARY KEY);
 CREATE TABLE saly.creative_order_items(id bigint PRIMARY KEY,order_id bigint REFERENCES saly.creative_orders(id));
 CREATE TABLE saly.creative_renders_v1(id bigint PRIMARY KEY,order_id bigint,item_id bigint,layout text,spec_sha256 text,png_sha256 text,width int,height int,evidence_source text,workflow_run_id text,created_at timestamptz,render_receipt jsonb);
