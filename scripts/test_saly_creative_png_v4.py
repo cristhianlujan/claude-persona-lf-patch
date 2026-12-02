@@ -141,6 +141,12 @@ def check_guidance_pilot(spec):
     ambiguous=deepcopy(guidance)
     ambiguous["preferred_treatments"].append(deepcopy(ambiguous["preferred_treatments"][0]))
     reject(lambda: prefer_guided_pilot(plan,ambiguous,context),"GUIDANCE_CONTEXT_AMBIGUOUS")
+    invalid_composition=deepcopy(guidance)
+    invalid_composition["preferred_treatments"][0]["composition"]["max_gap_px"]=80
+    reject(lambda: prefer_guided_pilot(plan,invalid_composition,context),"GUIDANCE_COMPOSITION_INVALID")
+    assert preferred["design_guidance_evidence"]["composition"]["max_gap_px"]==49
+    assert 'data-maxgap="49"' in build_candidate(spec,preferred,"LEFT","")
+    assert 'data-maxgap="48"' in build_candidate(spec,plan,"LEFT","")
     cases=[
         ("BASELINE",{},{}),
         ("COMPACT",{"min_height_px":88,"radius_px":12,"amount.font_weight":700,"card.shadow.opacity":0.06,"gap_px":8,"padding_px":6,"card.shadow.y_px":3,"card.shadow.blur_px":9},{}),
@@ -191,7 +197,7 @@ def check_guidance_pilot(spec):
     encoded=base64.b64encode(data).decode("ascii")
     for offset in range(0,len(encoded),8000):
         print("GUIDANCE_PREVIEW_CHUNK",offset,encoded[offset:offset+8000])
-    print("GUIDANCE_PILOT_ALL_PASS 4 renders 6 negative controls")
+    print("GUIDANCE_PILOT_ALL_PASS 4 renders 7 negative controls")
 
 
 if __name__ == "__main__":
