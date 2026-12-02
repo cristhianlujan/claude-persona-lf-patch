@@ -336,6 +336,84 @@ def b_options(items, selected: str, check_color: str, check_fg: str, *, columns:
             f'row-gap:18px;overflow:visible">{out}</div>')
 
 
+def b_pattern_options(items, selected, recommended, t, pattern):
+    """Opt-in JSON-driven selection. Legacy b_options output stays unchanged."""
+    v = pattern["visual"]
+    a = pattern["applicability"]
+    keys = [i["key"] for i in items]
+    if (v["layout"] != "horizontal_grid" or v["alignment"] != "center" or v["allow_word_break"]
+            or selected not in keys or recommended not in keys or len(set(keys)) != len(keys)
+            or not a["min_options"] <= len(keys) <= a["max_options"] or a["columns"] != len(keys)):
+        raise ValueError("RENDER_SELECTION_PATTERN_INVALID")
+
+    def number(n, low=0, high=1000):
+        if type(n) not in (int, float) or not low <= n <= high:
+            raise ValueError("RENDER_SELECTION_PATTERN_NUMBER")
+        return str(n)
+
+    def px(n, low=0, high=1000):
+        return number(n, low, high) + "px"
+
+    def color(role):
+        c = t.get(role)
+        if not isinstance(c, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", c):
+            raise ValueError("RENDER_SELECTION_PATTERN_ROLE:" + str(role))
+        return c
+
+    def font(cfg):
+        return ("font-size:" + px(cfg["font_size_px"], 10, 60) + ";font-weight:"
+                + number(cfg["font_weight"], 100, 900) + ";line-height:"
+                + number(cfg.get("line_height", 1.3), 1, 2.5))
+
+    def border(cfg):
+        return px(cfg["border_px"], 0.5, 5) + " solid " + color(cfg["border_role"])
+
+    shadow = v["card"]["shadow"]
+    rgb = ",".join(str(int(color(shadow["color_role"])[i:i+2], 16)) for i in (1, 3, 5))
+    shadow_css = " ".join(px(shadow[k], -20, 40) for k in ("x_px", "y_px", "blur_px"))
+    shadow_css += " rgba(" + rgb + "," + number(shadow["opacity"], 0, .3) + ")"
+    badge = v["recommended"]["badge"]
+    indicator = v["selected"]
+    if badge["position"] != "floating_top" or indicator["indicator"] != "check":
+        raise ValueError("RENDER_SELECTION_PATTERN_TREATMENT")
+    out = []
+    for item in items:
+        key, amount, descriptor, literal = (item[k] for k in ("key","amount","descriptor","literal"))
+        if literal != amount + " " + descriptor:
+            raise ValueError("RENDER_SELECTION_PATTERN_LITERAL")
+        is_rec, is_sel = key == recommended, key == selected
+        treatment = v["recommended"] if is_rec else v["card"]
+        card_style = ("position:relative;display:flex;align-items:center;justify-content:center;"
+                      "box-sizing:border-box;min-width:0;height:auto;overflow:visible;"
+                      "min-height:" + px(v["min_height_px"], 48, 250) + ";padding:"
+                      + px(v["padding_px"], 0, 32) + ";border-radius:" + px(v["radius_px"], 0, 64)
+                      + ";background:" + color(treatment["fill_role"]) + ";border:"
+                      + border(indicator if is_sel else treatment) + ";box-shadow:" + shadow_css)
+        amount_style = "display:block;white-space:nowrap;" + font(v["amount"]) + ";color:" + color(v["amount"]["color_role"])
+        desc_style = "display:block;white-space:nowrap;" + font(v["description"]) + ";color:" + color(v["description"]["color_role"])
+        if is_rec:
+            desc_style = ("position:absolute;top:" + px(badge["offset_y_px"], -40, 0)
+                          + ";left:50%;transform:translateX(-50%);white-space:nowrap;"
+                          "z-index:1;background:" + color(badge["background_role"])
+                          + ";color:" + color(badge["text_role"]) + ";border-radius:" + px(badge["radius_px"])
+                          + ";padding:" + px(badge["padding_y_px"], 0, 16) + " "
+                          + px(badge["padding_x_px"], 0, 20) + ";" + font(badge))
+        inner = (f'<span class="choice-amount" style="{amount_style}">{esc(amount)}</span> '
+                 f'<span class="choice-label" style="{desc_style}">{esc(descriptor)}</span>')
+        # The two independent states have independent DOM evidence; the check is never
+        # used as a substitute for the recommendation badge.
+        check = ""
+        if is_sel:
+            size = px(indicator["indicator_size_px"], 12, 40)
+            check = (f'<span class="chk" style="width:{size};height:{size};background:{color(indicator["indicator_fill_role"])}">'
+                     + svg("check", color(indicator["indicator_text_role"]), 12, 3) + '</span>')
+        out.append(f'<div class="opt{" sel" if is_sel else ""}" role="radio" aria-checked="{str(is_sel).lower()}" '
+                   f'data-recommended="{str(is_rec).lower()}" data-pattern-id="{esc(pattern["pattern_id"])}" style="{card_style}">'
+                   + lit(literal, inner=inner, cls="choice-literal", extra=' style="width:100%;text-align:center"') + check + '</div>')
+    return (f'<div class="opts" role="radiogroup" style="display:grid;grid-template-columns:repeat({a["columns"]},minmax(0,1fr));'
+            f'gap:{px(v["gap_px"],0,32)};overflow:visible">' + "".join(out) + "</div>")
+
+
 def b_field(literal: str | None, label: str, value: str) -> str:
     if literal is None:
         return lit(label, cls="flab") + lit(value, cls="field")
