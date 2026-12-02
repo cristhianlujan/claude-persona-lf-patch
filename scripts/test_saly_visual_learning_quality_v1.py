@@ -94,3 +94,71 @@ def exercise_failure_extractor():
     bad=deepcopy(jobs);bad[0]["steps"][1]["conclusion"]="success"
     rejects(lambda:extract_failure(28,report,run,bad),"FAILURE_STAGE_UNVERIFIED")
     print("V44_OPERATIONAL_FAILURE_EXTRACTION_REAL_SOURCE_PROJECTION_PASS")
+
+
+def exercise_review_audit(spec,d,png,receipt,d2,png2,receipt2):
+    """Real renderer bytes; semantic verdicts are deliberately synthetic protocol fixtures."""
+    import hashlib
+    import io
+    from PIL import Image
+    from saly_creative_cognition_v44 import prepare, bind_render, assess
+    from test_saly_creative_cognition_v44 import review_fixture
+    refs={"synthetic reference image":ref_bytes()}
+    pre=prepare(spec,refs,d,pre_fixture(spec,refs,d))
+    c=bind_render(pre,png,receipt)
+    judge=review_fixture(pre,c,False)
+    r=assess(pre,c,png,receipt,judge)
+    def make_audit(rev,raw_png):
+        data=unseal(rev)
+        with Image.open(io.BytesIO(raw_png)) as im:
+            box=[0,0,min(80,im.width),min(80,im.height)]
+            sha=hashlib.sha256(im.convert("RGBA").crop(tuple(box)).tobytes()).hexdigest()
+        return {"schema":"VISUAL_REVIEW_AUDIT_V1","review_sha256":rev["sha256"],
+                "candidate_sha256":data["candidate_sha256"],"criteria":{
+                k:{"status":v["status"],"observation":"Synthetic audit observation of "+k,
+                   "impact":"Synthetic functional impact for "+k,"region":box[:],"pixel_sha256":sha,
+                   "decision":"AGREE"} for k,v in data["review"]["criteria"].items()}}
+    a=make_audit(r,png)
+    rejects(lambda:review_quality(pre,c,png,receipt,r,a),"QUALITY_REPEATED_ANSWER")
+    for k,v in judge["criteria"].items():
+        v["observation"]="Synthetic original judge observation of "+k
+    r=assess(pre,c,png,receipt,judge); a=make_audit(r,png)
+    bad=deepcopy(a);bad["review_sha256"]="f"*64
+    rejects(lambda:review_quality(pre,c,png,receipt,r,bad),"QUALITY_REVIEW_AUDIT_BINDING")
+    bad=deepcopy(a);bad["criteria"]["QUALITY"]["pixel_sha256"]="f"*64
+    rejects(lambda:review_quality(pre,c,png,receipt,r,bad),"QUALITY_REVIEW_CROP")
+    bad=deepcopy(a);bad["criteria"]["QUALITY"]["region"]=[0,0,999999,10]
+    rejects(lambda:review_quality(pre,c,png,receipt,r,bad),"QUALITY_REVIEW_REGION")
+    bad=deepcopy(a);bad["criteria"]["QUALITY"]["status"]="DEFECT"
+    rejects(lambda:review_quality(pre,c,png,receipt,r,bad),"QUALITY_REVIEW_FALSE_AGREEMENT")
+    bad["criteria"]["QUALITY"]["decision"]="RETURN"
+    returned=review_quality(pre,c,png,receipt,r,bad)
+    assert unseal(returned)["state"]=="RETURN"
+    rejects(lambda:remediation_plan(r,returned),"QUALITY_REMEDIATION_NOT_READY")
+    audited=review_quality(pre,c,png,receipt,r,a)
+    assert unseal(audited)["state"]=="AUDITED_CANDIDATE"
+    if unseal(r)["technical_block"]:
+        rejects(lambda:remediation_plan(r,audited),"QUALITY_REMEDIATION_TECHNICAL_ACTION_REQUIRED")
+        tech="Synthetic action to investigate failing geometry control."
+    else:
+        tech=None
+    plan=remediation_plan(r,audited,tech)
+    assert [t["dimension"] for t in unseal(plan)["targets"]]==["PROPORTIONALITY"]
+    assert set(unseal(plan)["preserve_dimensions"])==set(QUESTIONS)-{"PROPORTIONALITY"}
+    pre2=prepare(spec,refs,d2,pre_fixture(spec,refs,d2,2,r),r)
+    c2=bind_render(pre2,png2,receipt2)
+    judge2=review_fixture(pre2,c2,True,r)
+    for k,v in judge2["criteria"].items():
+        v["observation"]="Synthetic followup observation of "+k
+    r2=assess(pre2,c2,png2,receipt2,judge2,r)
+    assert unseal(verify_remediation(plan,r,r2))["state"]=="CORRECTION_VERIFIED_CANDIDATE"
+    bad=deepcopy(judge2)
+    bad["comparison"]["results"]["QUALITY"]["change"]="REGRESSED"
+    rbad=assess(pre2,c2,png2,receipt2,bad,r)
+    outcome=unseal(verify_remediation(plan,r,rbad))
+    assert outcome["state"]=="RETURN" and outcome["regressions"]==["QUALITY"]
+    bad=deepcopy(judge2)
+    bad["comparison"]["results"]["PROPORTIONALITY"]["change"]="UNCHANGED"
+    rbad=assess(pre2,c2,png2,receipt2,bad,r)
+    assert unseal(verify_remediation(plan,r,rbad))["unresolved"]==["PROPORTIONALITY"]
+    print("V44_REVIEW_AUDIT_CROP_BINDING_AND_REMEDIATION_PROTOCOL_PASS",spec["layout"])
