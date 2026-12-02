@@ -1,0 +1,76 @@
+"""Real Chromium + OCR post-production protocol test; judge inputs are fixtures, not aesthetic approval."""
+from copy import deepcopy
+from pathlib import Path
+import io
+import json
+import tempfile
+from contextlib import redirect_stdout
+from saly_creative_art_direction_v43 import *
+from test_saly_creative_png_v4 import reject
+
+def direction_for(spec):
+    b=brief(spec)
+    d={"schema":VERSION,"order_id":b["order_id"],"spec_sha256":b["spec_sha256"],
+       "baseline_plan_sha256":b["baseline_plan_sha256"],"attempt":1,
+       "intent":"Agrupar información relacionada y mantener la identidad transaccional de esta pantalla.",
+       "variant":b["variants"][0],"styles":{},"selection":{},"previous":None,
+       "layout_gaps_px":[38,48,60,62,30,72] if b["gap_count"]==6 else [22,22,22,22,22]}
+    if spec["layout"]=="SOLICITAR_ADELANTO_V1":
+        d["styles"]={"request.hero":{"style0.padding_y_px":{"value":14,"reason":"Reducir la masa visual del saldo sin modificar el monto."}}}
+    return d
+
+def judge_fixture(c,passed):
+    criteria={k:{"assessment":"PASS","observation":"Fixture de protocolo; no equivale a evaluación estética real."} for k in CRITERIA}
+    if not passed: criteria["composition"]["assessment"]="OBSERVED"
+    return {"schema":JUDGE,"candidate_sha256":c["sha256"],"order_id":c["order_id"],
+            "spec_sha256":c["spec_sha256"],"attempt":c["attempt"],"verdict":"PASS" if passed else "REVISE",
+            "criteria":criteria,"summary":"Fixture de prueba de transporte, no aprobación visual de un juez GPT."}
+
+def actual(spec,root,d,previous=None):
+    p=root/"candidate.png";r=root/"receipt.json"
+    candidate=make_candidate(spec,d,p,r,previous)
+    png=p.read_bytes(); receipt=json.loads(r.read_text())
+    buf=io.StringIO()
+    with redirect_stdout(buf): emit_candidate(candidate,png,receipt)
+    read=read_candidate_log(buf.getvalue())
+    assert read==(candidate,png,receipt)
+    assert receipt["component_plan"]["art_direction"]["layout_gaps_px"]==d["layout_gaps_px"]
+    assert receipt["final_ocr"]=="PASS"
+    print("ART_REAL_RENDER",spec["layout"],d["attempt"],candidate["sha256"],receipt["design_qa"]["score"],receipt["literals_checked"])
+    return candidate,png,receipt
+
+if __name__=="__main__":
+    specs=json.loads(Path("sandbox/creative_factory/v4/screens.json").read_text())
+    for spec in specs:
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);d=direction_for(spec)
+            bad=deepcopy(d);bad["styles"]={"request.hero":{"color":{"value":"red","reason":"No debe permitir color arbitrario."}}} if spec["layout"]=="SOLICITAR_ADELANTO_V1" else {"home.balance":{"color":{"value":"red","reason":"No debe permitir color arbitrario."}}}
+            reject(lambda:directed(spec,bad),"ART_PROTECTED_STYLE")
+            bad=deepcopy(d);bad["spec_sha256"]="f"*64
+            reject(lambda:directed(spec,bad),"ART_STALE_BRIEF")
+            bad=deepcopy(d);bad["layout_gaps_px"][0]=999
+            reject(lambda:directed(spec,bad),"ART_GAP_ENVELOPE")
+            c,png,receipt=actual(spec,root,d)
+            observed=judge_fixture(c,False)
+            assert release(spec,c,png,receipt,observed)["state"]=="REVISE"
+            stale=judge_fixture(c,True);stale["candidate_sha256"]="f"*64
+            reject(lambda:release(spec,c,png,receipt,stale),"JUDGE_STALE_CANDIDATE")
+            reject(lambda:release(spec,c,png+b"x",receipt,judge_fixture(c,True)),"POST_BYTES_CHANGED")
+            altered=deepcopy(receipt);altered["literals_missing"]=1
+            reject(lambda:release(spec,c,png,altered,judge_fixture(c,True)),"POST_BYTES_CHANGED")
+            d2=deepcopy(d);d2["attempt"]=2
+            d2["previous"]={"run_id":1,"job_id":2,"verdict":observed}
+            prev={"candidate":c,"receipt":receipt}
+            reject(lambda:directed(spec,d2,prev),"ART_CORRECTION_UNCHANGED")
+            d2["layout_gaps_px"][2]+=4;d2["layout_gaps_px"][3]-=4
+            c2,png2,receipt2=actual(spec,root,d2,prev)
+            assert c2["sha256"]!=c["sha256"]
+            reject(lambda:release(spec,c2,png2,receipt2,judge_fixture(c,True)),"JUDGE_STALE_CANDIDATE")
+            final=release(spec,c2,png2,receipt2,judge_fixture(c2,True))
+            assert final["state"]=="READY_TO_RECORD"
+            assert final["receipt"]["sha256"]==sha(png2)
+            assert final["receipt"]["visual_judge_sha256"]==digest(judge_fixture(c2,True))
+            bad=deepcopy(d2);bad["attempt"]=4
+            reject(lambda:directed(spec,bad,prev),"ART_ATTEMPT_OR_INTENT")
+            print("ART_POSTPRODUCTION_PROTOCOL_PASS",spec["layout"],"REVISE->RENDER->PASS")
+    print("ART_DIRECTOR_AND_POSTPRODUCTION_PASS")
