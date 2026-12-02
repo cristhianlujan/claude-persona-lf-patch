@@ -133,3 +133,100 @@ def judge_learning(context, proposal, trusted_validation, judgment):
            and (conclusion is None or conclusion["decision"]=="JUSTIFIED"))
     return seal_payload({"schema":VERSION,"proposal_sha256":proposal["sha256"],"validation_ledger_sha256":digest(trusted_validation),
              "judgment":judgment,"decisions":out,"state":"REVIEWED_PENDING_GOVERNED_DECISION" if ready else "RETURN"})
+
+
+# Additive opt-in gate. Same authorized GPT, distinct evaluation role; never claim
+# model independence, semantic truth from hashes, or activation of this route.
+def review_quality(prepared, candidate, png, receipt, reviewed, audit, previous=None):
+    """Audit every visual finding against the actual candidate and bounded pixel evidence.
+    The caller must recover official sources and run the differentiated semantic role.
+    This checks evidence and agreement, not whether the model actually saw the pixels.
+    """
+    import io
+    from PIL import Image
+    from saly_creative_cognition_v44 import assess
+    r=unseal(reviewed)
+    require(assess(prepared,candidate,png,receipt,r["review"],previous)==reviewed,
+            "QUALITY_REVIEW_RECHECK")
+    exact(audit,("schema","review_sha256","candidate_sha256","criteria"),"QUALITY_REVIEW_AUDIT_SCHEMA")
+    require(audit["schema"]=="VISUAL_REVIEW_AUDIT_V1"
+            and audit["review_sha256"]==reviewed["sha256"]
+            and audit["candidate_sha256"]==r["candidate_sha256"],"QUALITY_REVIEW_AUDIT_BINDING")
+    exact(audit["criteria"],QUESTIONS,"QUALITY_REVIEW_AUDIT_COVERAGE")
+    # Catch repeated boilerplate in both roles; distinct strings alone are not semantic proof.
+    distinct_answers({k:v["observation"] for k,v in r["review"]["criteria"].items()},QUESTIONS)
+    distinct_answers({k:v["observation"] for k,v in audit["criteria"].items()},QUESTIONS)
+    unresolved=[]
+    with Image.open(io.BytesIO(png)) as image:
+        image=image.convert("RGBA")
+        for k,v in audit["criteria"].items():
+            exact(v,("status","observation","impact","region","pixel_sha256","decision"),"QUALITY_REVIEW_FINDING_SCHEMA")
+            require(v["status"] in ("PASS","DEFECT","UNVERIFIED") and note(v["impact"])
+                    and v["decision"] in ("AGREE","RETURN","UNVERIFIED"),"QUALITY_REVIEW_FINDING_SCHEMA")
+            box=v["region"]
+            require(isinstance(box,list) and len(box)==4 and all(type(x) is int for x in box)
+                    and 0<=box[0]<box[2]<=image.width and 0<=box[1]<box[3]<=image.height,
+                    "QUALITY_REVIEW_REGION")
+            import hashlib
+            pixels=image.crop(tuple(box)).tobytes()
+            require(v["pixel_sha256"]==hashlib.sha256(pixels).hexdigest(),"QUALITY_REVIEW_CROP")
+            if v["decision"]=="AGREE":
+                require(v["status"]==r["review"]["criteria"][k]["status"] and v["status"]!="UNVERIFIED",
+                        "QUALITY_REVIEW_FALSE_AGREEMENT")
+            else:
+                unresolved.append(k)
+    state="RETURN" if unresolved else "AUDITED_CANDIDATE"
+    return seal_payload({"schema":"VISUAL_REVIEW_AUDIT_V1","review_sha256":reviewed["sha256"],
+                         "candidate_sha256":r["candidate_sha256"],"audit":audit,
+                         "unresolved_dimensions":sorted(unresolved),"state":state})
+
+
+def remediation_plan(reviewed, audited, technical_action=None):
+    """Derive actionable targets and preserved dimensions; never release or render.
+    A disagreement is returned to evaluation, not automatically converted into a design change.
+    """
+    r=unseal(reviewed); a=unseal(audited)
+    require(a["schema"]=="VISUAL_REVIEW_AUDIT_V1" and a["review_sha256"]==reviewed["sha256"]
+            and a["candidate_sha256"]==r["candidate_sha256"],"QUALITY_REMEDIATION_BINDING")
+    require(a["state"]=="AUDITED_CANDIDATE" and not a["unresolved_dimensions"]
+            and r["state"]=="REVISE","QUALITY_REMEDIATION_NOT_READY")
+    targets=[]; preserve=[]
+    for k,f in r["review"]["criteria"].items():
+        observation=a["audit"]["criteria"][k]
+        if f["status"]=="DEFECT":
+            targets.append({"dimension":k,"region":observation["region"],"pixel_sha256":observation["pixel_sha256"],
+                            "finding":f["observation"],"impact":observation["impact"],"action":f["correction"],
+                            "cause_status":f["confidence"],"required_result":"IMPROVED"})
+        elif f["status"]=="PASS":
+            preserve.append(k)
+    if r["technical_block"]:
+        require(note(technical_action),"QUALITY_REMEDIATION_TECHNICAL_ACTION_REQUIRED")
+    else:
+        require(technical_action is None,"QUALITY_REMEDIATION_UNSUPPORTED_TECHNICAL_ACTION")
+    require(bool(targets) or r["technical_block"],"QUALITY_REMEDIATION_NO_TARGET")
+    return seal_payload({"schema":"VISUAL_REMEDIATION_PLAN_V1","review_sha256":reviewed["sha256"],
+                         "audit_sha256":audited["sha256"],"candidate_sha256":r["candidate_sha256"],
+                         "targets":targets,"preserve_dimensions":preserve,"technical_action":technical_action,
+                         "state":"CORRECTION_REQUIRED"})
+
+
+def verify_remediation(plan, previous, current):
+    """A changed PNG is not success: require resolved targets and no regression of preserved dimensions."""
+    p=unseal(plan); prior=unseal(previous); cur=unseal(current)
+    require(p["schema"]=="VISUAL_REMEDIATION_PLAN_V1" and p["review_sha256"]==previous["sha256"]
+            and p["candidate_sha256"]==prior["candidate_sha256"],"QUALITY_REMEDIATION_BINDING")
+    require(cur["order_id"]==prior["order_id"] and cur["context_sha256"]==prior["context_sha256"]
+            and cur["attempt"]==prior["attempt"]+1 and cur["candidate_sha256"]!=prior["candidate_sha256"],
+            "QUALITY_REMEDIATION_SEQUENCE")
+    cmp=cur["review"]["comparison"]
+    require(isinstance(cmp,dict) and cmp["previous_review_sha256"]==previous["sha256"]
+            and cmp["previous_candidate_sha256"]==prior["candidate_sha256"],"QUALITY_REMEDIATION_SEQUENCE")
+    findings=cur["review"]["criteria"]; changes=cmp["results"]
+    unresolved=[t["dimension"] for t in p["targets"] if findings[t["dimension"]]["status"]!="PASS"
+                or changes[t["dimension"]]["change"]!="IMPROVED"]
+    regression=[k for k in p["preserve_dimensions"] if findings[k]["status"]!="PASS"
+                or changes[k]["change"] in ("REGRESSED","UNVERIFIED")]
+    ready=not unresolved and not regression and not cur["technical_block"] and cur["state"]=="REVIEW_ACCEPTED_CANDIDATE"
+    return seal_payload({"schema":"VISUAL_REMEDIATION_RESULT_V1","plan_sha256":plan["sha256"],
+                         "current_review_sha256":current["sha256"],"unresolved":unresolved,
+                         "regressions":regression,"state":"CORRECTION_VERIFIED_CANDIDATE" if ready else "RETURN"})
