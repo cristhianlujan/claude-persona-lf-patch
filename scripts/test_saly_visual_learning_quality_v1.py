@@ -14,7 +14,7 @@ def exercise_quality(spec,decision):
     raw["assessment"]["thinking"]={k:"Distinct protocol answer for mechanism "+k for k in THINKING}
     p=seal_payload(raw)
     rejects(lambda:preflight_quality(p,[],{}),"QUALITY_REFERENCE_UNVERIFIED")
-    ledger=[{"ref":r["ref"],"sha256":r["sha256"],"approval_source":"synthetic test source only"} for r in raw["context"]["references"]}]
+    ledger=[{"ref":r["ref"],"sha256":r["sha256"],"approval_source":"synthetic test source only"} for r in raw["context"]["references"]]
     appraisal={"schema":VERSION,"prepared_sha256":p["sha256"],"dimensions":{k:{"observation":"Synthetic observation for "+k,"functional_impact":"Test impact for "+k,"decision":"Test decision for "+k,"status":"PASS"} for k in QUESTIONS},
         "alternatives":{a["id"]:{"material_effect":"Synthetic assessment of materiality","tradeoff":"Synthetic tradeoff fixture","status":"MATERIAL" if a["id"]=="A" else "IMMATERIAL"} for a in raw["assessment"]["alternatives"]},"verdict":"PASS"}
     rejects(lambda:preflight_quality(p,ledger,appraisal),"QUALITY_PREFLIGHT_VERDICT")
