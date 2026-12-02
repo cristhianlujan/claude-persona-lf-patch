@@ -885,6 +885,6 @@ jobs:
           python-version: '3.12'
       - run: |
           sudo apt-get install -y -qq tesseract-ocr-spa tesseract-ocr-eng
-          python -m pip install -q playwright==1.48.0 pillow==11.0.0
+          python -m pip install -q playwright==1.48.0 pillow==11.0.0 pyyaml==6.0.2
           python scripts/test_saly_creative_png_v4.py
           python scripts/test_saly_creative_art_direction_v43.py
