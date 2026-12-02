@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from saly_creative_dispatch_v4 import compile_contract, run
 from saly_creative_contract_v4 import canonical
-from saly_creative_production_v42 import recommend, recommend_selection, build_candidate, ENGINE_VERSION, CATALOG_PATH, sha, resolve_guided_pilot, prefer_guided_pilot, resolve_transversal_pilot, render_candidate, read_literal, crop_alpha
+from saly_creative_production_v42 import recommend, recommend_selection, build_candidate, ENGINE_VERSION, CATALOG_PATH, sha, resolve_guided_pilot, prefer_guided_pilot, resolve_transversal_pilot, operational_plan, render_candidate, read_literal, crop_alpha
 import creative_patterns_v1 as patterns
 from creative_component_catalog_v1 import load_catalog, select_pattern, style_operations, translate, digest, guidance_inventory, validate_guidance
 
@@ -26,7 +26,10 @@ def check(spec, root):
     contract = compile_contract(spec)
     plan = recommend(spec, contract)
     assert contract["engine_version"] == ENGINE_VERSION
-    assert contract["component_plan_sha256"] == hashlib.sha256(canonical(plan)).hexdigest()
+    assert contract["baseline_component_plan_sha256"] == hashlib.sha256(canonical(plan)).hexdigest()
+    actual=operational_plan(spec,contract,plan)
+    assert contract["component_plan_sha256"] == sha(canonical(actual))
+    assert contract["component_plan_sha256"] != contract["baseline_component_plan_sha256"]
     assert sorted(k for c in plan["components"] for k in c.get("keys", [])) == sorted(spec["copy"])
     assert plan["excluded"]
     mutated = deepcopy(spec)
@@ -43,8 +46,20 @@ def check(spec, root):
         run(spec,root/"screen.png",root/"receipt.json",None)
     receipt=json.loads((root/"receipt.json").read_text())
     assert receipt["engine"]=="DETERMINISTIC_RECIPE" and receipt["engine_version"]==ENGINE_VERSION
-    assert receipt["component_plan"]==plan
+    assert receipt["component_plan"]==actual
+    assert receipt["guidance_activation"]=="PRODUCTION_CONTEXTUAL_V1"
+    assert receipt["transversal_guidance_evidence"]["scope"]=="PRODUCTION_CONTEXTUAL_V1"
+    assert receipt["baseline_component_plan_sha256"]==contract["baseline_component_plan_sha256"]
+    assert all(x["matched_context"] for x in receipt["transversal_guidance_evidence"]["slots"])
+    expected_hash={"SOLICITAR_ADELANTO_V1":"85772dd4d6f698d748a9926b83241b7349ed247dd2fbf708fba91a43f34db2fa","HOME_SALY_V2":"ea5fd4212cd5a681d52aee6a1e30aa77b7d44bfed63e4469986a96c7871586cb"}[spec["layout"]]
+    assert receipt["sha256"]==expected_hash
+    print("OPERATIONAL_GUIDANCE_PASS",spec["layout"],receipt["sha256"],receipt["component_plan_sha256"])
     assert receipt["component_plan_sha256"]==contract["component_plan_sha256"]
+    from saly_creative_contract_v4 import seal
+    from saly_creative_production_v42 import run_production
+    bad=deepcopy(contract);bad.pop("spec_sha256");bad["component_plan_sha256"]="f"*64
+    reject(lambda: run_production(spec,seal(bad),root/"tampered.png",root/"tampered.json"),"PRODUCTION_PLAN_SEAL_MISMATCH")
+    assert not (root/"tampered.png").exists()
     assert receipt["selected_variant"] in plan["variants"]
     assert set(receipt["ocr_proof"])==set(spec["copy"])
     assert receipt["sha256"]==hashlib.sha256((root/"screen.png").read_bytes()).hexdigest()
