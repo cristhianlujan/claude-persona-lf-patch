@@ -159,11 +159,17 @@ Deno.serve(async (req: Request) => {
     if (!SUPABASE_URL || !SERVICE_ROLE_KEY) throw new GatewayError("RUNTIME_CONFIG_MISSING", 500);
     const oidc = await requireOidc(req);
     const body = (await req.json()) as Record<string, unknown>;
+    if (body.action === "CREATE_V4" && Object.keys(body).length === 2 && typeof body.experiment === "string") {
+      const result = await rpc("lf_saly_creative_experiment_create_v4", {p_experiment: body.experiment});
+      const order = result as {order_id: number};
+      const spec = await rpc("lf_saly_creative_dispatch_spec_v4", {p_order_id: order.order_id}) as Record<string, unknown>;
+      return json({outcome: "OK", result: {...order, source_spec_sha256: spec.spec_sha256, copy: spec.copy, state: spec.state_code}});
+    }
     const allowed = new Set(["action", "order_id", "spec_sha256", "png_base64", "render_receipt"]);
     if (Object.keys(body).some((k) => !allowed.has(k))) throw new GatewayError("REQUEST_FIELD_NOT_ALLOWED", 400);
 
     if (body.action === "SPEC") {
-      const spec = await rpc("lf_saly_creative_render_spec_v1", { p_order_id: Number(body.order_id) });
+      const spec = await rpc("lf_saly_creative_dispatch_spec_v4", { p_order_id: Number(body.order_id) });
       return json({ outcome: "OK", spec });
     }
     if (body.action === "RECORD") {

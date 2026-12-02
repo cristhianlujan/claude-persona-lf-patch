@@ -62,7 +62,7 @@ jobs:
           && github.event.issue.pull_request == null
           && github.event.comment.user.login == 'cristhianlujan'
           && github.event.comment.author_association == 'OWNER'
-          && startsWith(github.event.comment.body, '/generar ') }}
+          && (startsWith(github.event.comment.body, '/generar ') || startsWith(github.event.comment.body, '/crear-v4 ')) }}
     name: Render one authorized order
     runs-on: ubuntu-latest
     timeout-minutes: 4
@@ -83,6 +83,10 @@ jobs:
       - name: Parse command
         run: |
           set -euo pipefail
+          if [[ "$COMMENT_BODY" =~ ^/crear-v4[[:space:]](26-A|26-B|27-A|27-B)$ ]]; then
+            echo "EXPERIMENT=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+            exit 0
+          fi
           order="$(printf '%s' "$COMMENT_BODY" | head -n1 | sed -nE 's#^/generar ([0-9]{1,6})[[:space:]]*$#\1#p')"
           test -n "$order" || { echo "COMMAND_INVALID"; exit 1; }
           echo "ORDER_ID=$order" >> "$GITHUB_ENV"
@@ -102,7 +106,18 @@ jobs:
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=lf-saly-creative-render-gateway-v1" | jq -er '.value')"
           echo "::add-mask::$tok"
           echo "OIDC=$tok" >> "$GITHUB_ENV"
+      - name: Create authorized V4 experiment
+        if: env.EXPERIMENT != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jq -n --arg e "$EXPERIMENT" '{action:"CREATE_V4",experiment:$e}' > /tmp/create.json
+          curl --fail-with-body -sS -H "Authorization: Bearer $OIDC" -H 'content-type: application/json' --data-binary @/tmp/create.json "$EDGE_URL" > /tmp/created.json
+          jq -e '.outcome=="OK" and (.result.order_id > 0)' /tmp/created.json
+          gh api "repos/${GITHUB_REPOSITORY}/issues/4886/comments" -f body="Experimento $EXPERIMENT · $(jq -c .result /tmp/created.json)"
       - name: Fetch sealed spec
+        if: env.EXPERIMENT == ''
         run: |
           set -euo pipefail
           jq -n --argjson o "$ORDER_ID" '{action:"SPEC",order_id:$o}' > /tmp/req.json
@@ -113,11 +128,18 @@ jobs:
           jq -e '.outcome=="OK"' /tmp/spec_resp.json >/dev/null
           jq --arg dir "$GITHUB_WORKSPACE/assets" \
             '.spec + {logo_dir:$dir, chromium_channel:"chrome"}' /tmp/spec_resp.json > /tmp/spec.json
-      - name: Render PNG (deterministic)
+      - name: Dispatch sealed creative contract
+        if: env.EXPERIMENT == ''
         run: |
           set -euo pipefail
-          python scripts/saly_creative_render_v1.py /tmp/spec.json /tmp/render.png /tmp/receipt.json 2>&1 | tee /tmp/render.log
+          renderer=scripts/saly_creative_render_v1.py
+          if jq -e '.dispatch_version == 4' /tmp/spec.json >/dev/null; then
+            sudo apt-get install -y -qq tesseract-ocr-spa >/dev/null
+            renderer=scripts/saly_creative_dispatch_v4.py
+          fi
+          python "$renderer" /tmp/spec.json /tmp/render.png /tmp/receipt.json 2>&1 | tee /tmp/render.log
       - name: Record bytes through gateway
+        if: env.EXPERIMENT == ''
         run: |
           set -euo pipefail
           base64 -w0 /tmp/render.png > /tmp/png.b64
@@ -132,7 +154,7 @@ jobs:
           local_sha="$(sha256sum /tmp/render.png | cut -c1-64)"
           test "$local_sha" = "$(jq -r .computed.png_sha256 /tmp/rec_resp.json)"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && env.EXPERIMENT == ''
         with:
           name: saly-render-order-${{ env.ORDER_ID }}-${{ github.run_id }}
           path: |
@@ -143,7 +165,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Report back on the issue
-        if: always()
+        if: always() && env.EXPERIMENT == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

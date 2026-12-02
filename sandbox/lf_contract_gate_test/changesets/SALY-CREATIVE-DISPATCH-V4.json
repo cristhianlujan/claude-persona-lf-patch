@@ -1,0 +1,1 @@
+{"solution_ref":"SALY-CREATIVE-DISPATCH-V4","paths":{"scripts/saly_creative_dispatch_v4.py":"SALY_CREATIVE_RUNTIME","skills/creative_factory/SKILL.md":"SALY_CREATIVE_RUNTIME",".github/workflows/saly-creative-render.yml":"SALY_CREATIVE_RUNTIME","supabase/functions/lf-saly-creative-render-gateway-v1/index.ts":"SALY_CREATIVE_RUNTIME"}}

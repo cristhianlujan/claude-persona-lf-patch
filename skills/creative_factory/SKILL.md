@@ -7,6 +7,14 @@ description: Genera la imagen (PNG) de un pedido gráfico SALY o LF autorizado, 
 
 Esta es la única instrucción vigente. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican.
 
+## Contrato V4 para pantallas SALY
+
+El alta experimental opera en el issue #4886 mediante `/crear-v4 26-A`, `26-B`, `27-A` o `27-B` (un comando por experimento). Leer la respuesta con los IDs reales, textos y SHA del spec. Ejecutar un pedido completo antes de crear el siguiente.
+
+- **PRODUCTION** usa DETERMINISTIC_RECIPE. Enviar `/generar <order_id>` en una línea.
+- **EXPLORE** usa GPT_COMPOSITION. GPT compone en este chat usando el spec devuelto y los patrones como referencia. Enviar en #4886 la primera línea `/generar <order_id>` y debajo el JSON de composición sin cercas Markdown. El JSON contiene `order_id`, `source_spec_sha256` y `nodes`. Cada nodo es una lista [clave literal, x, y, ancho, alto, tamaño de letra, tratamiento]. Coordenadas en puntos sobre 402 × 874, reservando los primeros 52 pt al logo. Tratamientos disponibles: title, card, nav, link, soft y action. Solo CTA lleva action. Incluir todos los literales una vez. La selección funcional la aplica el compositor común. Una composición ausente o vinculada a otro spec bloquea EXPLORE.
+- Ambos modos generan pantalla sin marco, 1206 × 2622 px. Verificar logo, CTA y selección en la imagen, OCR por literal sobre el PNG final, SHA de bytes, recibo con motor y versión. Conservar el JSON entregado para auditar su hash. La comparación funcional necesita cuatro pedidos verificados.
+
 ## Entrada
 
 Un solo dato: **el número de pedido** (`order_id`). Todo lo demás (textos, colores, logo, tamaño y restricciones) sale del spec sellado en la base. No se agregan textos, montos ni decisiones de diseño fuera del spec.
