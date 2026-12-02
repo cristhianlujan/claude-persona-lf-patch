@@ -200,7 +200,7 @@ def resolve_transversal_pilot(spec,contract,plan,context=None,overrides=None):
     catalog=load_catalog()
     require(contract["mode"]=="PRODUCTION" and contract["source_spec_sha256"]==spec["spec_sha256"],
             "GUIDANCE_TRANSVERSAL_CONTRACT")
-    require(sha(canonical(plan))==contract["component_plan_sha256"],"GUIDANCE_TRANSVERSAL_PLAN_SEAL")
+    require(sha(canonical(plan))==contract.get("baseline_component_plan_sha256",contract.get("component_plan_sha256")),"GUIDANCE_TRANSVERSAL_PLAN_SEAL")
     policy=catalog["design_guidance"]
     facts=deepcopy(policy["profiles"][spec["layout"]]) if context is None else context
     resolved=resolve_style_guidance(plan,catalog,facts,overrides)
@@ -217,6 +217,19 @@ def resolve_transversal_pilot(spec,contract,plan,context=None,overrides=None):
             "decisions":ev["decisions"],"signals":deepcopy(policy["family_signals"]["amount_selection"])})
     require({x["slot"] for x in resolved["transversal_guidance_evidence"]["slots"]}==
             {x["slot"] for x in resolved["component_catalog"]["slots"]},"GUIDANCE_TRANSVERSAL_COVERAGE")
+    return resolved
+
+
+def operational_plan(spec,contract,baseline):
+    """Activate only the proven contextual policies for the two V4 production profiles.
+    The baseline is immutable; the final resolved plan is sealed independently.
+    """
+    require(contract.get("guidance_activation")=="PRODUCTION_CONTEXTUAL_V1","GUIDANCE_OPERATIONAL_ACTIVATION")
+    require(contract.get("baseline_component_plan_sha256")==sha(canonical(baseline)),"GUIDANCE_TRANSVERSAL_PLAN_SEAL")
+    resolved=resolve_transversal_pilot(spec,contract,baseline)
+    resolved["transversal_guidance_evidence"]["scope"]="PRODUCTION_CONTEXTUAL_V1"
+    if "design_guidance_evidence" in resolved:
+        resolved["design_guidance_evidence"]["scope"]="PRODUCTION_CONTEXTUAL_V1"
     return resolved
 
 
@@ -251,7 +264,7 @@ def build_candidate(spec, plan, variant, logo_b64):
     max_gap=48
     evidence=plan.get("design_guidance_evidence",{})
     if "composition" in evidence:
-        require(evidence.get("scope")=="ISOLATED_TEST_ONLY","GUIDANCE_COMPOSITION_SCOPE")
+        require(evidence.get("scope") in ("ISOLATED_TEST_ONLY","PRODUCTION_CONTEXTUAL_V1"),"GUIDANCE_COMPOSITION_SCOPE")
         max_gap=evidence["composition"]["max_gap_px"]
         require(type(max_gap) is int and 40<=max_gap<=52,"GUIDANCE_COMPOSITION_INVALID")
     return ('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>'+css+
@@ -366,7 +379,8 @@ def render_candidate(page,spec,plan,variant,logo_b64):
 
 def run_production(spec,contract,out_png,out_receipt):
     verify_route(contract,"DETERMINISTIC_RECIPE",ENGINE_VERSION)
-    plan = recommend(spec,contract)
+    baseline = recommend(spec,contract)
+    plan = operational_plan(spec,contract,baseline)
     plan_sha = sha(canonical(plan))
     require(plan_sha==contract.get("component_plan_sha256"),"PRODUCTION_PLAN_SEAL_MISMATCH")
     logo = next((b for p in Path(spec["logo_dir"]).rglob("*.png") if sha(b:=p.read_bytes())==spec["logo_sha256"]),None)
@@ -397,7 +411,10 @@ def run_production(spec,contract,out_png,out_receipt):
                        contract_sha256=contract["spec_sha256"],sha256=sha(png),logo_sha256=sha(logo),
                        frame="SCREEN_ONLY",final_ocr="PASS",ocr_proof=proof,literals_checked=len(proof),
                        literals_missing=0,design_qa=qa,component_plan=plan,component_plan_sha256=plan_sha,
-                       selected_variant=variant,candidates=reports,component_style_evidence=style_evidence)
+                       selected_variant=variant,candidates=reports,component_style_evidence=style_evidence,
+                       baseline_component_plan_sha256=contract["baseline_component_plan_sha256"],
+                       guidance_activation=contract["guidance_activation"],
+                       transversal_guidance_evidence=plan["transversal_guidance_evidence"])
         Path(out_png).write_bytes(png)
         Path(out_receipt).write_text(json.dumps(receipt,ensure_ascii=False))
         return
