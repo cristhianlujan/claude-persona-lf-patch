@@ -352,4 +352,100 @@ BEGIN
 END $fn$;
 REVOKE ALL ON FUNCTION public.lf_saly_visual_candidate_read_v1(bigint,integer),public.lf_saly_visual_learning_proposals_record_v1(jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.lf_saly_visual_candidate_read_v1(bigint,integer),public.lf_saly_visual_learning_proposals_record_v1(jsonb) TO service_role;
+
+-- Durable pre-PNG failure facts, not an assertion of historical spec/attempt or causal certainty.
+-- The restricted caller must independently recover GitHub comment/run/job and verify provenance.
+CREATE TABLE saly.visual_operational_failures_v44 (
+ order_id bigint NOT NULL REFERENCES saly.creative_orders(id),
+ item_id bigint NOT NULL REFERENCES saly.creative_order_items(id),
+ workflow_run_id text NOT NULL CHECK(workflow_run_id ~ '^[1-9][0-9]{0,23}),
+ workflow_run_attempt integer NOT NULL CHECK(workflow_run_attempt>0),
+ failure_sha256 text NOT NULL CHECK(failure_sha256 ~ '^[0-9a-f]{64}),
+ failure_text text NOT NULL,
+ recorded_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(order_id,workflow_run_id,workflow_run_attempt),
+ UNIQUE(order_id,failure_sha256)
+);
+ALTER TABLE saly.visual_operational_failures_v44 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON saly.visual_operational_failures_v44 FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION public.lf_saly_visual_failure_record_v1(p jsonb)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,saly,pg_temp
+SET lock_timeout='3s' SET statement_timeout='15s'
+AS $fn$
+DECLARE o bigint; i bigint; s jsonb; v jsonb; h text; a integer; rid text; old saly.visual_operational_failures_v44;
+BEGIN
+ IF jsonb_typeof(p) IS DISTINCT FROM 'object' OR NOT(p ?& ARRAY['order_id','failure_text'])
+ OR (SELECT count(*) FROM jsonb_object_keys(p))<>2
+ OR COALESCE(p->>'order_id','') !~ '^[1-9][0-9]{0,17}
+ OR jsonb_typeof(p->'failure_text') IS DISTINCT FROM 'string'
+ OR octet_length(p->>'failure_text') NOT BETWEEN 2 AND 65536
+ THEN RAISE EXCEPTION 'VISUAL_FAILURE_CONTRACT'; END IF;
+ o:=(p->>'order_id')::bigint; v:=(p->>'failure_text')::jsonb;
+ IF jsonb_typeof(v) IS DISTINCT FROM 'object'
+ OR NOT(v ?& ARRAY['schema','kind','order_id','workflow_run_id','workflow_run_attempt','workflow_head_sha','job_id',
+  'report_comment_id','report_sha256','step_number','stage','elapsed_reported_seconds','reported_error_codes',
+  'record_step_conclusion','spec_sha256','creative_attempt','cause_status','state'])
+ OR (SELECT count(*) FROM jsonb_object_keys(v))<>18
+ OR v->>'schema' IS DISTINCT FROM 'VISUAL_OPERATIONAL_FAILURE_V1'
+ OR v->>'kind' IS DISTINCT FROM 'WORKFLOW_FAILURE'
+ OR v->>'order_id' IS DISTINCT FROM o::text
+ OR COALESCE(v->>'workflow_run_id','') !~ '^[1-9][0-9]{0,23}
+ OR COALESCE(v->>'workflow_run_attempt','') !~ '^[1-9][0-9]{0,8}
+ OR COALESCE(v->>'workflow_head_sha','') !~ '^[0-9a-f]{40}
+ OR COALESCE(v->>'job_id','') !~ '^[1-9][0-9]{0,23}
+ OR COALESCE(v->>'report_comment_id','') !~ '^[1-9][0-9]{0,23}
+ OR COALESCE(v->>'report_sha256','') !~ '^[0-9a-f]{64}
+ OR COALESCE(v->>'step_number','') !~ '^[1-9][0-9]{0,8}
+ OR COALESCE(v->>'stage','') NOT IN ('COMMAND','DEPENDENCIES','AUTH','SPEC','RENDER','ART','RECORD')
+ OR COALESCE(v->>'elapsed_reported_seconds','') !~ '^[0-9]{1,8}
+ OR COALESCE(v->>'record_step_conclusion','') NOT IN ('success','failure','skipped','cancelled')
+ OR jsonb_typeof(v->'reported_error_codes') IS DISTINCT FROM 'array'
+ OR v->'spec_sha256' IS DISTINCT FROM 'null'::jsonb
+ OR v->'creative_attempt' IS DISTINCT FROM 'null'::jsonb
+ OR v->>'cause_status' IS DISTINCT FROM 'UNRESOLVED'
+ OR v->>'state' IS DISTINCT FROM 'CANDIDATE_ANALYSIS_REQUIRED'
+ THEN RAISE EXCEPTION 'VISUAL_FAILURE_BINDING'; END IF;
+ IF jsonb_array_length(v->'reported_error_codes')>64
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(v->'reported_error_codes') x
+  WHERE jsonb_typeof(x) IS DISTINCT FROM 'string'
+  OR (x#>>'{}') !~ '^[A-Z][A-Z0-9_]{2,100}(:[A-Za-z0-9_,.-]{1,160})*)
+ OR (SELECT count(*) FROM jsonb_array_elements(v->'reported_error_codes'))<>
+    (SELECT count(DISTINCT x) FROM jsonb_array_elements(v->'reported_error_codes') x)
+ THEN RAISE EXCEPTION 'VISUAL_FAILURE_CODES'; END IF;
+ s:=public.lf_saly_creative_dispatch_spec_v4(o);
+ IF s->>'dispatch_version' IS DISTINCT FROM '4' OR s->>'business' IS DISTINCT FROM 'SALY-001'
+ OR s->>'order_id' IS DISTINCT FROM o::text THEN RAISE EXCEPTION 'VISUAL_V44_SPEC_REQUIRED'; END IF;
+ i:=(s->>'item_id')::bigint;
+ IF NOT EXISTS(SELECT 1 FROM saly.creative_order_items WHERE id=i AND order_id=o) THEN RAISE EXCEPTION 'VISUAL_ITEM_MISMATCH'; END IF;
+ a:=(v->>'workflow_run_attempt')::integer; rid:=v->>'workflow_run_id';
+ h:=saly.visual_evidence_text_sha_v1(p->>'failure_text');
+ PERFORM pg_advisory_xact_lock(hashtextextended('saly.visual_v44:'||o,0));
+ SELECT * INTO old FROM saly.visual_operational_failures_v44
+ WHERE order_id=o AND workflow_run_id=rid AND workflow_run_attempt=a;
+ IF FOUND THEN
+  IF old.failure_sha256<>h THEN RAISE EXCEPTION 'VISUAL_FAILURE_CONFLICT'; END IF;
+  RETURN jsonb_build_object('state','IDEMPOTENT','failure_sha256',h);
+ END IF;
+ INSERT INTO saly.visual_operational_failures_v44(order_id,item_id,workflow_run_id,workflow_run_attempt,failure_sha256,failure_text)
+ VALUES(o,i,rid,a,h,p->>'failure_text');
+ RETURN jsonb_build_object('state','RECORDED_FAILURE_CANDIDATE','failure_sha256',h);
+END $fn$;
+CREATE FUNCTION public.lf_saly_visual_failure_sources_v1(p_order_id bigint)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,saly,pg_temp
+AS $fn$
+DECLARE s jsonb;
+BEGIN
+ IF p_order_id IS NULL OR p_order_id<=0 THEN RAISE EXCEPTION 'VISUAL_ORDER_REQUIRED'; END IF;
+ s:=public.lf_saly_creative_dispatch_spec_v4(p_order_id);
+ IF s->>'dispatch_version' IS DISTINCT FROM '4' OR s->>'business' IS DISTINCT FROM 'SALY-001'
+ OR s->>'order_id' IS DISTINCT FROM p_order_id::text THEN RAISE EXCEPTION 'VISUAL_V44_SPEC_REQUIRED'; END IF;
+ RETURN jsonb_build_object('order_id',p_order_id,'item_id',s->'item_id',
+ 'failures',(SELECT coalesce(jsonb_agg(jsonb_build_object('payload',f.failure_text::jsonb,'sha256',f.failure_sha256)
+ ORDER BY f.workflow_run_id,f.workflow_run_attempt),'[]') FROM saly.visual_operational_failures_v44 f
+ WHERE f.order_id=p_order_id AND f.item_id::text=s->>'item_id'));
+END $fn$;
+REVOKE ALL ON FUNCTION public.lf_saly_visual_failure_record_v1(jsonb),public.lf_saly_visual_failure_sources_v1(bigint)
+ FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.lf_saly_visual_failure_record_v1(jsonb),public.lf_saly_visual_failure_sources_v1(bigint) TO service_role;
+
 COMMIT;

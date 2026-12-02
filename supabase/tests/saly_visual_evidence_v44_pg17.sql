@@ -96,3 +96,45 @@ RESET ROLE;
 ROLLBACK;
 DO $$ BEGIN IF EXISTS(SELECT 1 FROM saly.visual_candidate_evidence_v44) OR EXISTS(SELECT 1 FROM saly.visual_review_evidence_v44) OR EXISTS(SELECT 1 FROM saly.visual_learning_proposals_v44) THEN RAISE EXCEPTION 'ROLLBACK_FAILED'; END IF; END $$;
 SELECT 'VISUAL_EVIDENCE_V44_PG17_RECORD_REVIEW_REPLAY_ACL_ROLLBACK_PASS';
+
+BEGIN;
+DO $failure$
+DECLARE v jsonb; req jsonb; out jsonb;
+BEGIN
+ v:=jsonb_build_object('schema','VISUAL_OPERATIONAL_FAILURE_V1','kind','WORKFLOW_FAILURE','order_id',90001,
+ 'workflow_run_id',1234,'workflow_run_attempt',1,'workflow_head_sha',repeat('a',40),'job_id',1235,
+ 'report_comment_id',1236,'report_sha256',repeat('b',64),'step_number',10,'stage','RENDER',
+ 'elapsed_reported_seconds',26,'reported_error_codes',jsonb_build_array('RENDER_FINAL_OCR'),
+ 'record_step_conclusion','skipped','spec_sha256',NULL,'creative_attempt',NULL,
+ 'cause_status','UNRESOLVED','state','CANDIDATE_ANALYSIS_REQUIRED');
+ req:=jsonb_build_object('order_id',90001,'failure_text',v::text);
+ BEGIN
+  PERFORM public.lf_saly_visual_failure_record_v1(req||jsonb_build_object('failure_text',(v||jsonb_build_object('cause_status','CONFIRMED'))::text));
+  RAISE EXCEPTION 'FALSE_CAUSAL_CERTAINTY_ACCEPTED';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'VISUAL_FAILURE_BINDING' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.lf_saly_visual_failure_record_v1(req||jsonb_build_object('order_id',90002));
+  RAISE EXCEPTION 'FOREIGN_FAILURE_ACCEPTED';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'VISUAL_FAILURE_BINDING' THEN RAISE; END IF; END;
+ out:=public.lf_saly_visual_failure_record_v1(req);
+ IF out->>'state' IS DISTINCT FROM 'RECORDED_FAILURE_CANDIDATE'
+ OR public.lf_saly_visual_failure_record_v1(req)->>'state' IS DISTINCT FROM 'IDEMPOTENT'
+ OR public.lf_saly_visual_failure_sources_v1(90001)#>>'{failures,0,sha256}' IS DISTINCT FROM out->>'failure_sha256'
+ THEN RAISE EXCEPTION 'VISUAL_FAILURE_READBACK'; END IF;
+ BEGIN
+  PERFORM public.lf_saly_visual_failure_record_v1(req||jsonb_build_object('failure_text',(v||jsonb_build_object('elapsed_reported_seconds',27))::text));
+  RAISE EXCEPTION 'FAILURE_REPLAY_CONFLICT_ACCEPTED';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'VISUAL_FAILURE_CONFLICT' THEN RAISE; END IF; END;
+ IF EXISTS(SELECT 1 FROM saly.creative_renders_v1) THEN RAISE EXCEPTION 'FAILURE_PUBLISHED_RENDER'; END IF;
+END $failure$;
+SET LOCAL ROLE service_role;
+DO $acl$ BEGIN
+ IF jsonb_array_length(public.lf_saly_visual_failure_sources_v1(90001)->'failures')<>1
+ OR has_table_privilege('service_role','saly.visual_operational_failures_v44','INSERT')
+ OR has_function_privilege('anon','public.lf_saly_visual_failure_record_v1(jsonb)','EXECUTE')
+ THEN RAISE EXCEPTION 'VISUAL_FAILURE_ACL'; END IF;
+END $acl$;
+RESET ROLE;
+ROLLBACK;
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM saly.visual_operational_failures_v44) THEN RAISE EXCEPTION 'VISUAL_FAILURE_ROLLBACK'; END IF; END $$;
+SELECT 'VISUAL_PRE_PNG_FAILURE_DURABILITY_SCOPE_REPLAY_ACL_ROLLBACK_PASS';
