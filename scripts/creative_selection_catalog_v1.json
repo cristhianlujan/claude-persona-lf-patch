@@ -101,5 +101,88 @@
         "compact": true
       }
     }
-  ]
+  ],
+  "design_guidance_pilot": {
+    "version": 1,
+    "activation": "ISOLATED_TEST_ONLY",
+    "pattern_id": "SEL-01",
+    "pattern_version": 1,
+    "principle": "Preservar identidad y función; orientar tratamiento sin convertir preferencias en gates",
+    "mandatory": [
+      "sealed_copy",
+      "sealed_identity",
+      "independent_recommended_and_selected",
+      "visible_badge_and_check",
+      "no_clipping",
+      "contrast",
+      "existing_QA_threshold",
+      "exact_OCR"
+    ],
+    "preferences": {
+      "amount.font_weight": {
+        "min": 700,
+        "max": 800,
+        "signal": "monto protagonista"
+      },
+      "radius_px": {
+        "min": 12,
+        "max": 20,
+        "signal": "curvas suaves"
+      },
+      "card.shadow.opacity": {
+        "min": 0.05,
+        "max": 0.12,
+        "signal": "profundidad suave"
+      },
+      "min_height_px": {
+        "min": 84,
+        "max": 104,
+        "signal": "aire sin exceso"
+      }
+    },
+    "delegated": [
+      "gap_px",
+      "padding_px",
+      "card.shadow.y_px",
+      "card.shadow.blur_px"
+    ],
+    "technical_bounds": {
+      "amount.font_weight": [
+        600,
+        900
+      ],
+      "radius_px": [
+        4,
+        32
+      ],
+      "card.shadow.opacity": [
+        0,
+        0.22
+      ],
+      "min_height_px": [
+        64,
+        144
+      ],
+      "gap_px": [
+        4,
+        20
+      ],
+      "padding_px": [
+        4,
+        16
+      ],
+      "card.shadow.y_px": [
+        0,
+        12
+      ],
+      "card.shadow.blur_px": [
+        0,
+        30
+      ]
+    },
+    "unclassified": "PRESERVE_BASELINE_IN_THIS_PILOT",
+    "preference_deviation": "ALLOW_WITH_REASON_NOT_A_REJECTION",
+    "approval_status": "PILOT_VALUES_NOT_HOMOLOGATED",
+    "source": "Owner approval 02/12/2026: pilot three levels, Gemini reference only"
+  }
 }
