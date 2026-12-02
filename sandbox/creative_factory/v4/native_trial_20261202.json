@@ -36,7 +36,7 @@
         [
           "Disponible",
           22,
-          126,
+          132,
           358,
           36,
           17,
@@ -45,7 +45,7 @@
         [
           "Monto",
           22,
-          162,
+          168,
           358,
           78,
           42,
@@ -54,7 +54,7 @@
         [
           "Pregunta",
           22,
-          256,
+          280,
           358,
           44,
           22,
@@ -63,36 +63,36 @@
         [
           "Opcion1",
           22,
-          312,
+          344,
           358,
-          76,
+          80,
           19,
           "card"
         ],
         [
           "Opcion2",
           22,
-          400,
+          440,
           358,
-          76,
+          80,
           19,
           "card"
         ],
         [
           "Opcion3",
           22,
-          488,
+          536,
           358,
-          76,
+          80,
           19,
           "card"
         ],
         [
           "Otro",
           22,
-          590,
+          664,
           358,
-          62,
+          68,
           17,
           "card"
         ],
@@ -126,7 +126,7 @@
         [
           "Disponible",
           22,
-          130,
+          140,
           358,
           36,
           17,
@@ -135,16 +135,16 @@
         [
           "Monto",
           22,
-          166,
+          176,
           358,
-          68,
+          78,
           42,
           "soft"
         ],
         [
           "Pregunta",
           22,
-          258,
+          292,
           358,
           44,
           22,
@@ -153,7 +153,7 @@
         [
           "Opcion2",
           22,
-          312,
+          358,
           358,
           96,
           24,
@@ -162,7 +162,7 @@
         [
           "Opcion1",
           22,
-          422,
+          474,
           174,
           84,
           15,
@@ -171,7 +171,7 @@
         [
           "Opcion3",
           206,
-          422,
+          474,
           174,
           84,
           15,
@@ -180,9 +180,9 @@
         [
           "Otro",
           22,
-          527,
+          636,
           358,
-          62,
+          94,
           17,
           "card"
         ],
@@ -207,18 +207,24 @@
     {
       "id": "PRODUCTION_B",
       "mode": "PRODUCTION",
-      "approach": "Keep recipe, reduce excessive spacing between question and choices and shift space toward separation of context and action; preserve selection controls and type.",
+      "approach": "Reduce card height moderately, preserve strong selected state and keep related question, choices and field closer than unrelated context; redistribute remaining space rather than moving every block up.",
       "benefit": "Clearer grouping without replacing the production pattern.",
       "tradeoff": "If vertical layout cannot absorb redistribution, geometry or optical checks may reject it.",
       "gaps": [
-        38,
-        48,
-        38,
-        32,
-        44,
-        72
+        42,
+        54,
+        66,
+        72,
+        42,
+        64
       ],
-      "hero_padding": 14
+      "hero_padding": 18
     }
-  ]
+  ],
+  "iteration": {
+    "prior_head": "c2d4b59508b7025ba14a9c08f8f1fc1ec3aaecad",
+    "prior_job": 143777793075,
+    "observed": "Both EXPLORE candidates failed geometry (4/6, gaps 151/214 logical px). PRODUCTION B passed OCR but had a larger empty lower area (528 real px, score 4/6). Inspected exact production bytes (A and B). Keep content, colors and selected state; distribute available space between functional groups; no change to QA or V4.3.",
+    "intent": "Correct the actual diagnosed vertical imbalance without adding content or inventing colors."
+  }
 }
