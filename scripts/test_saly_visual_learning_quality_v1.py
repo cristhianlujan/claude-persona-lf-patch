@@ -34,4 +34,29 @@ def exercise_quality(spec,decision):
     rejects(lambda:judge_learning(ctx,prop,{},j),"QUALITY_PROMOTION_UNSUPPORTED")
     j["candidates"][k]["decision"]="RETURN"
     assert unseal(judge_learning(ctx,prop,{},j))["state"]=="RETURN"
+    # Mutate one specific quality boundary at a time. Labels below are isolated protocol
+    # inputs, never evidence that real visual judgment or a holdout actually occurred.
+    raw=unseal(prop); raw["candidates"][0]["certainty"]="SUPPORTED"; prop=seal_payload(raw)
+    j["proposal_sha256"]=prop["sha256"]; v=j["candidates"][k]; v["decision"]="READY_FOR_HOMOLOGATION"
+    candidate_sha=digest(raw["candidates"][0])
+    def ledger(roles, synthetic=False, reused_holdout=False):
+        result={}
+        for role in roles:
+            same=role in ("ORIGINAL_REPRODUCTION","CORRECTION")
+            case="case original screen" if same or (role=="HOLDOUT" and reused_holdout) else "case "+role
+            row={"candidate_sha256":candidate_sha,"source_ref":"Protocol fixture receipt "+role,
+                 "source_sha256":digest(["fixture",role]),"case_id":case,"role":role,
+                 "evidence_class":"SYNTHETIC" if synthetic else "REAL","result":"PASS"}
+            result[digest(row)]=row
+        return result
+    l=ledger(["CORRECTION"]);v["validation_refs"]=list(l)
+    rejects(lambda:judge_learning(ctx,prop,l,j),"QUALITY_VALIDATION_COVERAGE")
+    l=ledger(VALIDATION_ROLES,synthetic=True);v["validation_refs"]=list(l)
+    rejects(lambda:judge_learning(ctx,prop,l,j),"QUALITY_REAL_EVIDENCE_REQUIRED")
+    l=ledger(VALIDATION_ROLES,reused_holdout=True);v["validation_refs"]=list(l)
+    rejects(lambda:judge_learning(ctx,prop,l,j),"QUALITY_HOLDOUT_NOT_DISTINCT")
+    l=ledger(VALIDATION_ROLES);v["validation_refs"]=list(l)
+    assert unseal(judge_learning(ctx,prop,l,j))["state"]=="REVIEWED_PENDING_GOVERNED_DECISION"
+    v["validation_refs"].append(v["validation_refs"][0])
+    rejects(lambda:judge_learning(ctx,prop,l,j),"QUALITY_VALIDATION_DUPLICATE")
     print("V44_QUALITY_REPEATED_ANSWERS_REFERENCE_MATERIALITY_AND_PROMOTION_NEGATIVES_PASS")

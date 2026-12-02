@@ -44,3 +44,13 @@ Fuente oficial existente: EKB-P0-012. Este ejemplo resume esa entrada, no crea o
 
 ## 4. Regla de cierre
 Puede no existir aprendizaje nuevo. El analista debe explicar la disposición de cada experiencia y el juez revisar explícitamente esa conclusión. Una hipótesis puede registrarse como candidata pero no entrar como prevención oficial efectiva sin evidencia. La clasificación temática no sustituye la aplicabilidad de prevenciones obligatorias. Las pruebas sintéticas acreditan contratos, nunca calidad estética ni efectividad del aprendizaje.
+
+## 5. Evidencia de efectividad: estructura mínima de recibos
+El gate candidato exige evidencia recuperada por el verificador, no el PASS que el analista declara.
+Cada recibo se vincula al hash del contenido completo del candidato (no solo al fingerprint del principio), caso, fuente y hash de fuente, rol de prueba y resultado. Registrar cinco roles:
+- ORIGINAL_REPRODUCTION: reproducir el defecto real original. PASS significa que la prueba reprodujo el defecto esperado, no que el diseño original era correcto.
+- CORRECTION: comprobar que el mismo caso mejora bajo el contrato vigente.
+- SPECIFIC_NEGATIVE: detectar la mutación del control concreto, no cualquier error.
+- HOLDOUT: caso distinto real que no guió la corrección, sin repetir la fuente original.
+- REGRESSION: conservar comportamiento válido.
+Los recibos sintéticos son útiles para probar el protocolo, pero no sustituyen los tres roles de evidencia real. El gate valida la cobertura y vinculación; el carrier debe comprobar procedencia y resultados antes de alimentar el ledger. Un resultado listo para homologación sigue pendiente de decisión gobernada.

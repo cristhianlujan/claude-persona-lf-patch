@@ -9,6 +9,7 @@ from saly_creative_cognition_v44 import (digest, exact, hash_ok, note, seal_payl
 
 VERSION="VISUAL_LEARNING_QUALITY_V1"
 CRITERIA=("VERACITY","CAUSALITY","GENERALIZATION","NOVELTY","APPLICABILITY","EFFECTIVENESS","RISK")
+VALIDATION_ROLES=("ORIGINAL_REPRODUCTION","CORRECTION","SPECIFIC_NEGATIVE","HOLDOUT","REGRESSION")
 
 def normalized(value):
     return " ".join(unicodedata.normalize("NFKC",value).casefold().split())
@@ -65,9 +66,11 @@ def judge_learning(context, proposal, trusted_validation, judgment):
     require(judgment["schema"]==VERSION and judgment["proposal_sha256"]==proposal["sha256"],"QUALITY_JUDGE_BINDING")
     require(isinstance(trusted_validation,dict),"QUALITY_VALIDATION_LEDGER")
     for key,row in trusted_validation.items():
-        exact(row,("candidate_fingerprint","source_ref","result"),"QUALITY_VALIDATION_SCHEMA")
-        require(hash_ok(key) and hash_ok(row["candidate_fingerprint"]) and note(row["source_ref"]) and row["result"] in ("PASS","FAIL"),
-                "QUALITY_VALIDATION_SCHEMA")
+        exact(row,("candidate_sha256","source_ref","source_sha256","case_id","role","evidence_class","result"),"QUALITY_VALIDATION_SCHEMA")
+        require(hash_ok(key) and key==digest(row) and hash_ok(row["candidate_sha256"])
+                and note(row["source_ref"]) and hash_ok(row["source_sha256"]) and note(row["case_id"])
+                and row["role"] in VALIDATION_ROLES and row["evidence_class"] in ("REAL","SYNTHETIC")
+                and row["result"] in ("PASS","FAIL"),"QUALITY_VALIDATION_SCHEMA")
     candidates={v["fingerprint"]:v for v in p["candidates"]}
     exact(judgment["candidates"],candidates,"QUALITY_CANDIDATE_COVERAGE")
     residual={v["event_id"]:v for v in p["unclassified_events"]}
@@ -103,13 +106,27 @@ def judge_learning(context, proposal, trusted_validation, judgment):
         require(dup["action"]!="NEW" or (not dup["keys"] and not candidates[k]["duplicate_keys"]),"QUALITY_DUPLICATE_CONFLICT")
         refs=v["validation_refs"]
         require(isinstance(refs,list) and all(hash_ok(x) and x in trusted_validation
-                and trusted_validation[x]["candidate_fingerprint"]==k for x in refs),"QUALITY_VALIDATION_UNSUPPORTED")
+                and trusted_validation[x]["candidate_sha256"]==digest(candidates[k]) for x in refs),
+                "QUALITY_VALIDATION_UNSUPPORTED")
+        require(len(set(refs))==len(refs),"QUALITY_VALIDATION_DUPLICATE")
         require(v["decision"] in ("READY_FOR_HOMOLOGATION","RETURN","REJECT"),"QUALITY_JUDGE_DECISION")
         if v["decision"]=="READY_FOR_HOMOLOGATION":
             require(all(r["status"]=="PASS" for r in v["criteria"].values())
                     and candidates[k]["certainty"]=="SUPPORTED" and bool(refs)
                     and all(trusted_validation[x]["result"]=="PASS" for x in refs)
                     and dup["action"] in ("NEW","RECURRENCE","EXTENSION"),"QUALITY_PROMOTION_UNSUPPORTED")
+            # A generic PASS or a synthetic fixture cannot prove a real causal correction.
+            receipts=[trusted_validation[x] for x in refs]
+            require(set(VALIDATION_ROLES) <= {r["role"] for r in receipts},"QUALITY_VALIDATION_COVERAGE")
+            real={r["role"] for r in receipts if r["evidence_class"]=="REAL"}
+            require({"ORIGINAL_REPRODUCTION","CORRECTION","HOLDOUT"} <= real,"QUALITY_REAL_EVIDENCE_REQUIRED")
+            original={r["case_id"] for r in receipts if r["role"]=="ORIGINAL_REPRODUCTION"}
+            corrected={r["case_id"] for r in receipts if r["role"]=="CORRECTION"}
+            holdout={r["case_id"] for r in receipts if r["role"]=="HOLDOUT"}
+            original_sources={r["source_sha256"] for r in receipts if r["role"]=="ORIGINAL_REPRODUCTION"}
+            require(bool(original & corrected) and not (holdout & (original|corrected))
+                    and not (original_sources & {r["source_sha256"] for r in receipts if r["role"]=="HOLDOUT"}),
+                    "QUALITY_HOLDOUT_NOT_DISTINCT")
         out[k]=v["decision"]
     ready=(all(v=="READY_FOR_HOMOLOGATION" for v in out.values())
            and all(v["decision"]=="JUSTIFIED" for v in judgment["residuals"].values())
