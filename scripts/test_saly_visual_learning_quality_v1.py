@@ -85,6 +85,12 @@ def exercise_failure_extractor():
     rejects(lambda:extract_failure(28,bad,run,jobs),"FAILURE_REPORT_PROVENANCE")
     bad=deepcopy(jobs);bad[0]["run_attempt"]=2
     rejects(lambda:extract_failure(28,report,run,bad),"FAILURE_JOB_BINDING")
+    # Connector returns latest-attempt jobs without run_attempt. Only unambiguous
+    # single-attempt historical runs are allowed through that reduced projection.
+    reduced=deepcopy(jobs);del reduced[0]["run_attempt"]
+    assert extract_failure(28,report,run,reduced)==result
+    rerun=deepcopy(run);rerun["run_attempt"]=2
+    rejects(lambda:extract_failure(28,report,rerun,reduced),"FAILURE_JOB_BINDING")
     bad=deepcopy(jobs);bad[0]["steps"][1]["conclusion"]="success"
     rejects(lambda:extract_failure(28,report,run,bad),"FAILURE_STAGE_UNVERIFIED")
     print("V44_OPERATIONAL_FAILURE_EXTRACTION_REAL_SOURCE_PROJECTION_PASS")

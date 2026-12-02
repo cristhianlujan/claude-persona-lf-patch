@@ -41,7 +41,8 @@ def extract_failure(order_id, report, run, jobs):
     require(len(render_jobs)==1,"FAILURE_JOB_AMBIGUOUS")
     job=render_jobs[0]
     require(positive_id(job.get("id")) and job.get("run_id")==run["id"]
-            and job.get("run_attempt")==run["run_attempt"]
+            and (job.get("run_attempt")==run["run_attempt"] or
+                 ("run_attempt" not in job and run["run_attempt"]==1))
             and job.get("conclusion")=="failure" and isinstance(job.get("steps"),list),
             "FAILURE_JOB_BINDING")
     failed=[s for s in job["steps"] if s.get("conclusion")=="failure" and s.get("name") in STAGES]
