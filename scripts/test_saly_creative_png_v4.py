@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 from saly_creative_dispatch_v4 import compile_contract, run
 from saly_creative_contract_v4 import canonical
-from saly_creative_production_v42 import recommend, recommend_selection, build_candidate, ENGINE_VERSION, CATALOG_PATH, sha, resolve_guided_pilot, prefer_guided_pilot, render_candidate, read_literal, crop_alpha
+from saly_creative_production_v42 import recommend, recommend_selection, build_candidate, ENGINE_VERSION, CATALOG_PATH, sha, resolve_guided_pilot, prefer_guided_pilot, resolve_transversal_pilot, render_candidate, read_literal, crop_alpha
 import creative_patterns_v1 as patterns
-from creative_component_catalog_v1 import load_catalog, select_pattern, style_operations, translate, digest
+from creative_component_catalog_v1 import load_catalog, select_pattern, style_operations, translate, digest, guidance_inventory, validate_guidance
 
 
 def reject(fn, code):
@@ -54,6 +54,7 @@ def check(spec, root):
     assert {e["slot"] for e in receipt["component_style_evidence"]}=={x["slot"] for x in slots}
     assert all(e["properties_applied"] for e in receipt["component_style_evidence"])
     assert all(x["pattern_sha256"]==digest(x["pattern"]) for x in slots)
+    assert all(c["design_signals"]["preference"] and c["design_signals"]["delegated"] for c in plan["components"])
     assert plan["component_catalog"]["catalog_sha256"]==digest(load_catalog())
     theme={**patterns.theme_of(spec),"cta":spec["cta_bg"],"cta_fg":spec["cta_fg"]}
     invalid=deepcopy(plan["component_catalog"])
@@ -200,8 +201,66 @@ def check_guidance_pilot(spec):
     print("GUIDANCE_PILOT_ALL_PASS 4 renders 7 negative controls")
 
 
+def check_transversal(spec):
+    import base64
+    import io
+    import os
+    from PIL import Image
+    from playwright.sync_api import sync_playwright
+    contract=compile_contract(spec)
+    plan=recommend(spec,contract)
+    baseline_sha=sha(canonical(plan))
+    catalog=load_catalog()
+    policy=catalog["design_guidance"]
+    facts=policy["profiles"][spec["layout"]]
+    resolved=resolve_transversal_pilot(spec,contract,plan)
+    assert sha(canonical(plan))==baseline_sha
+    assert all(x["matched_context"] and x["decisions"] and x["resolved_sha256"]!=x["baseline_sha256"]
+               for x in resolved["transversal_guidance_evidence"]["slots"])
+    outside=resolve_transversal_pilot(spec,contract,plan,facts+["campaign"])
+    assert all(not x["matched_context"] and not x["decisions"] and x["resolved_sha256"]==x["baseline_sha256"]
+               for x in outside["transversal_guidance_evidence"]["slots"])
+    slot=plan["component_catalog"]["slots"][0]
+    adapter=policy["active_adapters"][slot["pattern"]["pattern_id"]]["decision_fields"][0]
+    reject(lambda: resolve_transversal_pilot(spec,contract,plan,overrides={slot["slot"]:{"color_role":{"value":"danger","reason":""}}}),"GUIDANCE_PROTECTED_FIELD")
+    reject(lambda: resolve_transversal_pilot(spec,contract,plan,overrides={slot["slot"]:{adapter["id"]:{"value":999,"reason":""}}}),"GUIDANCE_TECHNICAL_BOUND")
+    bad=deepcopy(plan)
+    bad["components"][0]["design_signals"]["preference"]="changed"
+    reject(lambda: resolve_transversal_pilot(spec,contract,bad),"GUIDANCE_TRANSVERSAL_PLAN_SEAL")
+    logo=next(b for p in Path(spec["logo_dir"]).rglob("*.png") if sha(b:=p.read_bytes())==spec["logo_sha256"])
+    logo_b64=base64.b64encode(crop_alpha(logo)).decode()
+    variant=plan["variants"][0]
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=os.environ.get("CHROME_BIN") or None,channel=spec.get("chromium_channel"))
+        try:
+            page=browser.new_page(viewport={"width":1206,"height":2622},device_scale_factor=1)
+            png,img,boxes,qa,gap,styles=render_candidate(page,spec,resolved,variant,logo_b64)
+            proof={k:read_literal(img,next(b for b in boxes if b["t"]==v),v) for k,v in spec["copy"].items()}
+            assert len(proof)==len(spec["copy"])
+            assert {x["slot"] for x in styles}=={x["slot"] for x in resolved["transversal_guidance_evidence"]["slots"]}
+            print("TRANSVERSAL_GUIDANCE_RENDER_PASS",json.dumps({"layout":spec["layout"],"sha":sha(png),"plan_sha":sha(canonical(resolved)),"qa":qa,"ocr":len(proof),"gap":gap,"slots":resolved["transversal_guidance_evidence"]["slots"],"style_readback":styles},ensure_ascii=False))
+            preview=img.resize((402,874),Image.Resampling.LANCZOS)
+            buf=io.BytesIO()
+            preview.save(buf,format="PNG",optimize=True)
+            data=buf.getvalue()
+            print("TRANSVERSAL_PREVIEW_SHA",spec["layout"],sha(data))
+            encoded=base64.b64encode(data).decode("ascii")
+            for offset in range(0,len(encoded),8000):
+                print("TRANSVERSAL_PREVIEW_CHUNK",spec["layout"],offset,encoded[offset:offset+8000])
+        finally:
+            browser.close()
+
+
 if __name__ == "__main__":
     catalog=load_catalog()
+    inventory=guidance_inventory(catalog)
+    assert len(inventory)==len(catalog["patterns"])==92
+    assert len({x["family"] for x in inventory})==35
+    assert sum(x["activation"]=="PILOT_ADAPTER" for x in inventory)==12
+    incomplete=deepcopy(catalog["design_guidance"])
+    incomplete["family_signals"].pop("timeline")
+    reject(lambda: validate_guidance(incomplete,catalog["patterns"]),"GUIDANCE_FAMILY_COVERAGE")
+    print("TRANSVERSAL_GUIDANCE_INVENTORY_PASS",len(inventory),len({x["family"] for x in inventory}),12)
     assert set(catalog["registered_families"])==set(patterns.COMPONENTS)
     assert {e["family"] for e in catalog["patterns"] if e["status"]=="INVENTORIED_PENDING_HOMOLOGATION"}>=set(patterns.COMPONENTS)
     # Catalog coverage checks actual library style constants (no silent variant omission).
@@ -225,6 +284,9 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as tmp:
             check(spec,Path(tmp))
     check_guidance_pilot(next(s for s in specs if s["layout"]=="SOLICITAR_ADELANTO_V1"))
+    for spec in specs:
+        check_transversal(spec)
+    print("TRANSVERSAL_GUIDANCE_PILOT_PASS 2 screens 12 slots")
     # EXPLORE's independent V4.1 route must not call the production selector.
     exp=deepcopy(specs[0])
     exp.update(mode="EXPLORE",experiment="26-B")
