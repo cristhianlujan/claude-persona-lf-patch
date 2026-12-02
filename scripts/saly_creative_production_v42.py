@@ -20,6 +20,7 @@ from playwright.sync_api import sync_playwright
 import creative_patterns_v1 as patterns
 from saly_creative_contract_v4 import canonical, require, verify_route
 from saly_creative_render_v1 import crop_alpha, DESIGN_PROBE_JS, evaluate_design, contrast_failures
+from creative_component_catalog_v1 import load_catalog, select_pattern, recommend_slots, style_operations, APPLY_STYLES_JS
 
 ENGINE_VERSION = "4.2"
 LIBRARY = "scripts/creative_patterns_v1.py"
@@ -54,32 +55,14 @@ def recommend_selection(spec, contract, catalog=None):
     recommended = recommendation[0]
     catalog = deepcopy(catalog) if catalog is not None else json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
     require(catalog.get("schema_version") == "SALY_SELECTION_PATTERN_CATALOG_V1", "PRODUCTION_CATALOG_VERSION")
-    candidates, eligible = [], []
-    for pattern in catalog["patterns"]:
-        a = pattern["applicability"]
-        reasons = []
-        if pattern["family"] != "amount_selection" or pattern["business"] != spec["business"]:
-            reasons.append("FAMILY_OR_IDENTITY_MISMATCH")
-        if pattern["status"] != "APPROVED_INITIAL":
-            reasons.append("REFERENCE_NOT_APPROVED")
-        if not a["min_options"] <= len(items) <= a["max_options"] or a["columns"] != len(items):
-            reasons.append("OPTION_COUNT_MISMATCH")
-        if any(len(i["descriptor"]) > a["max_descriptor_chars"] or len(i["amount"]) > a["max_amount_chars"] for i in items):
-            reasons.append("TEXT_CAPACITY_MISMATCH")
-        if not a["exclusive"] or not a["compact"]:
-            reasons.append("CONTEXT_MISMATCH")
-        if a["requires_recommended"] and not recommended:
-            reasons.append("RECOMMENDATION_REQUIRED")
-        candidates.append({"pattern_id":pattern["pattern_id"],"version":pattern["version"],
-                           "eligible":not reasons,"reasons":reasons or ["APPROVED_REFERENCE","THREE_SHORT_EXCLUSIVE_OPTIONS","COMPACT_CONTEXT"]})
-        if not reasons:
-            eligible.append(pattern)
-    # An ambiguous choice must not silently become list-order preference.
-    require(len(eligible) == 1, "PRODUCTION_PATTERN_NONE_OR_AMBIGUOUS")
-    pattern = eligible[0]
-    return {"pattern":pattern,"pattern_sha256":sha(canonical(pattern)),
-            "catalog_sha256":sha(canonical(catalog)),"candidates":candidates,
+    result=select_pattern(catalog["patterns"],"amount_selection",{"business":spec["business"],
+        "slot":"request.selection","device":contract["device"]["model"],"copy_keys":list(spec["copy"]),
+        "option_count":len(items),"descriptor_chars":max(len(i["descriptor"]) for i in items),
+        "amount_chars":max(len(i["amount"]) for i in items),"facts":["exclusive","compact","recommended"]},
+        {"APPROVED_INITIAL"})
+    return {**result,"catalog_sha256":sha(canonical(catalog)),
             "selected":selected,"recommended":recommended,"items":items}
+
 
 
 def recommend(spec, contract):
@@ -92,62 +75,53 @@ def recommend(spec, contract):
     require(len(set(c.values())) == len(c), "PRODUCTION_SELECTOR_DUPLICATE_COPY")
     layout = contract["recipe"]
     require(spec["layout"] == layout, "PRODUCTION_SELECTOR_LAYOUT")
-    if layout == "SOLICITAR_ADELANTO_V1":
-        require(set(c) == SOLICITAR and contract["functional_state"]["selected"] == "Opcion2",
+    choice=None
+    if layout=="SOLICITAR_ADELANTO_V1":
+        require(set(c)==SOLICITAR and contract["functional_state"]["selected"]=="Opcion2",
                 "PRODUCTION_SELECTOR_SOLICITAR_CONTRACT")
-        choice = recommend_selection(spec,contract)
-        return {
-            "layout": layout, "library": LIBRARY,
-            "selection_pattern": choice,
-            "components": [
-                {"family":"header","implementation":"b_header","reason":"Retorno a la pantalla anterior"},
-                {"family":"text","implementation":"b_text","keys":["Titulo"],"reason":"Identificar la operación"},
-                {"family":"hero","implementation":"b_hero_amount","keys":["Disponible","Monto"],"reason":"Monto como dato principal"},
-                {"family":"text","implementation":"b_text","keys":["Pregunta"],"reason":"Introducir selección"},
-                {"family":"selection","implementation":"b_pattern_options","keys":["Opcion1","Opcion2","Opcion3"],
-                 "pattern_id":choice["pattern"]["pattern_id"],"pattern_version":choice["pattern"]["version"],
-                 "selected":choice["selected"],"recommended":choice["recommended"],
-                 "reason":"Referencia aprobada y compatible por atributos del catálogo"},
-                {"family":"field","implementation":"b_field","keys":["Otro"],"reason":"Permitir importe alternativo"},
-                {"family":"cta","implementation":"b_cta_anchored","keys":["CTA"],"reason":"Acción primaria única"},
-            ],
-            "variants":["LEFT","CENTER"],
-            "excluded":[{"family":"access","reason":"Navegación no equivale a seleccionar importe"},
-                        {"family":"summary","reason":"No hay comisión ni restante sellados"}],
-        }
-    require(layout == "HOME_SALY_V2", "PRODUCTION_SELECTOR_UNKNOWN_LAYOUT")
-    require(set(c) == HOME and contract["functional_state"]["selected"] == "Nav1",
-            "PRODUCTION_SELECTOR_HOME_CONTRACT")
-    return {
-        "layout": layout, "library": LIBRARY,
-        "components":[
-            {"family":"header","implementation":"_home_v2.header","keys":["Saludo"],"reason":"Referencia Home SALY v2 aprobada"},
-            {"family":"operational_notice","implementation":"b_owner_notice",
-             "keys":["Aviso","AvisoDetalle","AvisoAccion"],"reason":"Estado temporal con aviso crema aprobado; no producto"},
-            {"family":"balance_card","implementation":"_home_v2.AvailableBalanceCard",
-             "keys":["Disponible","Monto","CTA","Descuento","DescuentoFecha"],"reason":"Monto, CTA y descuento integrados"},
-            {"family":"access","implementation":"_home_v2.access",
-             "keys":["Acceso1","Acceso2","Acceso3","Acceso4"],"style":"icon_and_label",
-             "reason":"Cuatro accesos con icono de identidad y nombre, sin caja"},
-            {"family":"navigation","implementation":"_home_v2.BottomNavigation",
-             "keys":["Nav1","Nav2","Nav3","Nav4"],"selected":"Nav1","reason":"Barra aprobada con indicador activo"},
-        ],
-        "variants":["A"],
-        "excluded":[{"family":"system_notice","reason":"AV-01/02/03 sustituidos por referencia aprobada"},
-                    {"family":"banner","reason":"No hay campaña en el contrato"},
-                    {"family":"access.divided_list","reason":"Consume más altura y cambia referencia aprobada"}],
-    }
+        choice=recommend_selection(spec,contract)
+        excluded=[{"family":"access","reason":"Navegación no equivale a seleccionar importe"},
+                  {"family":"summary","reason":"No hay comisión ni restante sellados"}]
+    else:
+        require(layout=="HOME_SALY_V2","PRODUCTION_SELECTOR_UNKNOWN_LAYOUT")
+        require(set(c)==HOME and contract["functional_state"]["selected"]=="Nav1",
+                "PRODUCTION_SELECTOR_HOME_CONTRACT")
+        excluded=[{"family":"banner","reason":"No hay campaña en el contrato"}]
+    slots=recommend_slots(spec,contract,choice)
+    components=[]
+    for r in slots["slots"]:
+        p=r["pattern"]
+        if p["family"]=="amount_selection":
+            component={"family":"selection","implementation":"b_pattern_options",
+                       "keys":[i["key"] for i in choice["items"]],
+                       "selected":choice["selected"],"recommended":choice["recommended"],
+                       "reason":"Referencia aprobada y compatible por atributos del catálogo"}
+        else:
+            component={"family":p["family"],"implementation":p["implementation"],
+                       "keys":p["applicability"]["required_copy_keys"],"reason":p["function"]}
+            if p["family"]=="navigation":
+                component["selected"]=contract["functional_state"]["selected"]
+        component.update(pattern_id=p["pattern_id"],pattern_version=p["version"],pattern_sha256=r["pattern_sha256"])
+        components.append(component)
+    plan={"layout":layout,"library":LIBRARY,"components":components,"variants":slots["variants"],
+          "excluded":excluded,"component_catalog":slots}
+    if choice is not None:
+        plan["selection_pattern"]=choice
+    return plan
+
 
 
 def build_candidate(spec, plan, variant, logo_b64):
     require(variant in plan["variants"] and plan["layout"] == spec["layout"],
             "PRODUCTION_SELECTOR_VARIANT")
     if plan["layout"] == "HOME_SALY_V2":
-        # Exactly the owner's existing reference recipe, not a new visual approximation.
+        expected=["_home_v2.header","b_owner_notice","_home_v2.AvailableBalanceCard","_home_v2.access","_home_v2.BottomNavigation"]
+        require([c["implementation"] for c in plan["components"]]==expected,"PRODUCTION_CATALOG_ADAPTER_UNSUPPORTED")
         return patterns.build(spec, logo_b64, variant)[0]
     c, t = spec["copy"], patterns.theme_of(spec)
     expected = ["header","text","hero","text","selection","field","cta"]
     require([x["family"] for x in plan["components"]] == expected, "PRODUCTION_SELECTOR_PLAN")
+    require([x["implementation"] for x in plan["components"]]==["b_header","b_text","b_hero_amount","b_text","b_pattern_options","b_field","b_cta_anchored"],"PRODUCTION_CATALOG_ADAPTER_UNSUPPORTED")
     choice = plan["selection_pattern"]
     require(choice["pattern_sha256"] == sha(canonical(choice["pattern"])), "PRODUCTION_PATTERN_HASH")
     require(choice["items"] == selection_items(c), "PRODUCTION_PATTERN_COPY_BINDING")
@@ -164,9 +138,7 @@ def build_candidate(spec, plan, variant, logo_b64):
               selection, field]
     fixed = patterns.b_cta_anchored(c["CTA"]) + '<div class="homebar"></div>'
     css = patterns.base_css(t,spec,402,874,3) + patterns.skin_css(t,spec["cta_bg"],spec["tokens"]["color.brand.primary"])
-    # Screen-only composition adjustments; all selection styling is read from JSON.
-    css += (".skin .cta.anch{bottom:18px;border-radius:25px;min-height:50px}"
-            ".skin .field{font-size:16px;font-weight:500;color:" + t["muted"] + "}")
+    # All active slot styling is materialized from the sealed catalog before fitting.
     return ('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>'+css+
             '</style></head><body class="skin"><div class="z">'+patterns.SPEC_BG+
             '<div class="content" data-maxgap="48">'+"".join(blocks)+'</div>'+fixed+'</div></body></html>')
@@ -212,6 +184,8 @@ def read_literal(image, box, expected):
 def render_candidate(page,spec,plan,variant,logo_b64):
     page.set_content(build_candidate(spec,plan,variant,logo_b64),wait_until="load")
     page.evaluate("document.fonts.ready")
+    theme={**patterns.theme_of(spec),"cta":spec["cta_bg"],"cta_fg":spec["cta_fg"]}
+    style_evidence=page.evaluate(APPLY_STYLES_JS,style_operations(plan["component_catalog"],spec["copy"],theme))
     page.evaluate(patterns.FIT_JS)
     require(page.locator("#logo").evaluate("e=>e.complete && e.naturalWidth>0"),"LOGO_MISSING")
     require(page.eval_on_selector_all("img","els=>els.every(e=>e.complete&&e.naturalWidth>0)"),"RENDER_ASSET_NOT_LOADED")
@@ -239,7 +213,7 @@ def render_candidate(page,spec,plan,variant,logo_b64):
         nav = page.locator(".nav")
         require(nav.count()==1,"PRODUCTION_NAV_MISSING")
         active = nav.locator("div").filter(has_text=spec["copy"]["Nav1"]).first
-        mark = active.locator("span[style*='width:48px']")
+        mark = active.locator("[data-pattern-role='nav-marker']")
         require(mark.count()==1,"PRODUCTION_NAV_ACTIVE_MISSING")
         selection_box = mark.bounding_box()
         probe["hasBottomNav"] = True
@@ -251,6 +225,7 @@ def render_candidate(page,spec,plan,variant,logo_b64):
         rec = page.locator(".opt[data-recommended='true']")
         require(rec.count()==1 and rec.locator("[data-literal]").get_attribute("data-literal")==spec["copy"][choice["recommended"]],"PRODUCTION_RECOMMENDATION_MISSING")
         require(rec.locator(".choice-label").evaluate("e=>getComputedStyle(e).position")=="absolute","PRODUCTION_BADGE_NOT_FLOATING")
+        style_evidence.append({"slot":"request.selection","pattern_id":choice["pattern"]["pattern_id"],"properties_applied":"CANONICAL_JSON_RENDERER","badge":"FLOATING"})
         selected = page.locator(".opt.sel[aria-checked='true']")
         require(selected.count()==1 and selected.locator(".chk svg").count()==1 and
                 selected.locator("[data-literal]").get_attribute("data-literal")==spec["copy"][choice["selected"]],
@@ -271,7 +246,7 @@ def render_candidate(page,spec,plan,variant,logo_b64):
     qa = evaluate_design(probe,spec)
     require(qa["score"]>=5,"RENDER_DESIGN_QA_FAILED:"+json.dumps(qa))
     gap = int(re.search(r"máximo (\d+)px",qa["keys"]["balanced_space"]["evidence"]).group(1))
-    return png,img,boxes,qa,gap
+    return png,img,boxes,qa,gap,style_evidence
 
 
 def run_production(spec,contract,out_png,out_receipt):
@@ -289,14 +264,14 @@ def run_production(spec,contract,out_png,out_receipt):
             page = browser.new_page(viewport={"width":1206,"height":2622},device_scale_factor=1)
             for variant in plan["variants"]:
                 try:
-                    png,img,boxes,qa,gap = render_candidate(page,spec,deepcopy(plan),variant,logo_b64)
+                    png,img,boxes,qa,gap,style_evidence = render_candidate(page,spec,deepcopy(plan),variant,logo_b64)
                     reports.append({"variant":variant,"qa":qa["score"],"gap":gap,"state":"GEOMETRY_PASS"})
-                    candidates.append((variant,png,img,boxes,qa,gap))
+                    candidates.append((variant,png,img,boxes,qa,gap,style_evidence))
                 except Exception as exc:
                     reports.append({"variant":variant,"state":"REJECTED","reason":str(exc)})
         finally:
             browser.close()
-    for variant,png,img,boxes,qa,gap in sorted(candidates,key=lambda c:(-c[4]["score"],c[5],plan["variants"].index(c[0]))):
+    for variant,png,img,boxes,qa,gap,style_evidence in sorted(candidates,key=lambda c:(-c[4]["score"],c[5],plan["variants"].index(c[0]))):
         try:
             proof = {key:read_literal(img,next(b for b in boxes if b["t"]==value),value) for key,value in spec["copy"].items()}
         except Exception as exc:
@@ -307,7 +282,7 @@ def run_production(spec,contract,out_png,out_receipt):
                        contract_sha256=contract["spec_sha256"],sha256=sha(png),logo_sha256=sha(logo),
                        frame="SCREEN_ONLY",final_ocr="PASS",ocr_proof=proof,literals_checked=len(proof),
                        literals_missing=0,design_qa=qa,component_plan=plan,component_plan_sha256=plan_sha,
-                       selected_variant=variant,candidates=reports)
+                       selected_variant=variant,candidates=reports,component_style_evidence=style_evidence)
         Path(out_png).write_bytes(png)
         Path(out_receipt).write_text(json.dumps(receipt,ensure_ascii=False))
         return
