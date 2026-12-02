@@ -212,6 +212,36 @@ def gh(endpoint,*args):
     result=subprocess.run(["gh","api",endpoint,*args],capture_output=True,check=True,timeout=30)
     return result.stdout.decode("utf-8")
 
+def candidate_log(repo,run_id,job_id):
+    """Try the authenticated job log, then CLI run-log archive fallback.
+
+    Both transports remain scoped to the previously verified job and run.
+    No user-supplied receipt or regenerated PNG is accepted.
+    """
+    endpoint=f"repos/{repo}/actions/jobs/{job_id}/logs"
+    try:
+        return gh(endpoint)
+    except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
+        pass
+    # gh run view can retrieve a job from the run log archive when the
+    # individual log download fails. Never expose auth headers or signed URLs.
+    try:
+        result=subprocess.run(["gh","run","view",str(run_id),"--repo",repo,
+            "--job",str(job_id),"--log"],capture_output=True,check=True,timeout=45)
+        return result.stdout.decode("utf-8")
+    except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
+        pass
+    # REST logs uses an expiring redirect. curl --location does not forward
+    # Authorization to a different origin (never use --location-trusted).
+    token=os.environ.get("GH_TOKEN","")
+    require(bool(token) and re.fullmatch(r"[A-Za-z0-9_]+",token),"POST_LOG_TOKEN_MISSING")
+    cfg=f'header = "Authorization: Bearer {token}"' + chr(10)
+    result=subprocess.run(["curl","--config","-","--fail","--silent","--show-error",
+        "--location","--max-time","40","--proto","=https","--proto-redir","=https",
+        f"https://api.github.com/{endpoint}"],input=cfg.encode(),capture_output=True,timeout=45)
+    require(result.returncode==0,"POST_LOG_TRANSPORT_FAILED")
+    return result.stdout.decode("utf-8")
+
 def prior_candidate(ref):
     """Read only a successful trusted main issue-comment run, never arbitrary URLs."""
     require(type(ref.get("run_id")) is int and ref["run_id"]>0 and
@@ -224,7 +254,7 @@ def prior_candidate(ref):
             and run["actor"]["login"]=="cristhianlujan","POST_UNTRUSTED_RUN")
     require(job["run_id"]==run["id"] and job["conclusion"]=="success"
             and job["name"]=="Render one authorized order","POST_UNTRUSTED_JOB")
-    return read_candidate_log(gh(f"repos/{repo}/actions/jobs/{ref['job_id']}/logs"))
+    return read_candidate_log(candidate_log(repo,ref["run_id"],ref["job_id"]))
 
 def latest_state(order_id,comments):
     """Serial owner command lane, latest trusted bot readback; not a DB transaction."""

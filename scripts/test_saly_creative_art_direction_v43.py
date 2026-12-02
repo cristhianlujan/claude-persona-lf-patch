@@ -62,8 +62,32 @@ def test_live_workflow_transport():
     print("ART_WORKFLOW_YAML_BASH_AND_GATE_PASS")
 
 
+def test_candidate_log_transport():
+    from unittest.mock import patch
+    from subprocess import CompletedProcess, CalledProcessError
+    import saly_creative_art_direction_v43 as art
+    # Direct success retains old behavior; failure uses the scoped CLI archive.
+    with patch.object(art,"gh",return_value="direct"):
+        assert art.candidate_log("owner/repo",12,34)=="direct"
+    with patch.object(art,"gh",side_effect=CalledProcessError(1,["gh"])), patch.object(
+            art.subprocess,"run",return_value=CompletedProcess([],0,b"archive",b"")) as run:
+        assert art.candidate_log("owner/repo",12,34)=="archive"
+        assert run.call_args.args[0]==["gh","run","view","12","--repo","owner/repo","--job","34","--log"]
+    with patch.dict(art.os.environ,{"GH_TOKEN":"mock_token"}), patch.object(
+            art,"gh",side_effect=CalledProcessError(1,["gh"])), patch.object(
+            art.subprocess,"run",side_effect=[CalledProcessError(1,["gh"]),CompletedProcess([],0,b"rest",b"")]) as run:
+        assert art.candidate_log("owner/repo",12,34)=="rest"
+        args=run.call_args.args[0]
+        assert "--location" in args and "--location-trusted" not in args
+        assert "https://api.github.com/repos/owner/repo/actions/jobs/34/logs" in args
+        assert run.call_args.kwargs["input"]==b'header = "Authorization: Bearer mock_token"\n'
+        assert "mock_token" not in " ".join(args)
+    print("ART_CANDIDATE_LOG_TRANSPORT_FALLBACK_PASS")
+
+
 if __name__=="__main__":
     test_live_workflow_transport()
+    test_candidate_log_transport()
     specs=json.loads(Path("sandbox/creative_factory/v4/screens.json").read_text())
     for spec in specs:
         with tempfile.TemporaryDirectory() as tmp:
