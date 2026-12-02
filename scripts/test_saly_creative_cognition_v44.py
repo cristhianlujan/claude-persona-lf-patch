@@ -62,6 +62,7 @@ def exercise_real_production(spec,d,c,png,receipt,d2,c2,png2,receipt2):
     judge=review_fixture(pre,bound,False)
     r=assess(pre,bound,png,receipt,judge)
     assert unseal(r)["state"]=="REVISE"
+    exercise_learning_contract(spec["order_id"],spec["item_id"],r)
     events=extract(r)
     assert len(events)==12 and events==extract(r) and len({e["event_id"] for e in events})==12
     assert all(e["state"]=="CANDIDATE_ANALYSIS_REQUIRED" for e in events)
@@ -114,3 +115,33 @@ def exercise_explore_contract(spec):
         assert unseal(result)["state"]=="REVISE"
         assert len(extract(result))==12
         print("COGNITIVE_V44_REAL_EXPLORE_BYTES_PROTOCOL_PASS",unseal(bound)["candidate_sha256"])
+
+def exercise_learning_contract(order_id,item_id,review):
+    from saly_creative_learning_v44 import evidence_pack,analysis_context,admit_semantic_analysis,ANALYSIS
+    owner={"order_id":order_id,"item_id":item_id,"decision":"REVISE","comment":"Synthetic feedback only","decided_at":"2026-12-02T00:00:00Z"}
+    pack=evidence_pack(order_id,item_id,[review],[],[owner],[])
+    assert pack==evidence_pack(order_id,item_id,[review,review],[],[owner,owner],[])
+    p=unseal(pack); events=p["events"]
+    assert len(events)==14
+    assert next(e for e in events if e["kind"]=="OWNER_DECISION")["payload"]["artifact_binding"]=="ITEM_ONLY_UNLESS_SEPARATELY_VERIFIED"
+    selected=next(e for e in events if e["kind"]=="JUDGE_OBSERVATION" and e["payload"]["dimension"]=="PROPORTIONALITY")
+    ctx=analysis_context(pack,[])
+    proposal={"schema":ANALYSIS,"context_sha256":ctx["sha256"],"findings":[{
+        "dimension":"PROPORTIONALITY","scope":"TRANSVERSAL","phase":"DESIGN","kind":"ERROR_PREVENTION",
+        "evidence_ids":[selected["event_id"]],"observation":"Synthetic defect observation, not a confirmed design result.",
+        "root_cause":"Relative visual weight may be inconsistent with functional priority.",
+        "certainty":"HYPOTHESIS","principle":"Compare perceived visual weight against functional priority.",
+        "validation_plan":"Compare the next candidate with the previous image under the same contract.",
+        "duplicate_keys":[]}],"unclassified_events":[{"event_id":e["event_id"],"reason":"Not used by this synthetic learning fixture."}
+            for e in events if e["event_id"]!=selected["event_id"]]}
+    out=admit_semantic_analysis(ctx,proposal)
+    assert out==admit_semantic_analysis(ctx,proposal)
+    candidate=unseal(out)["candidates"][0]
+    assert candidate["state"]=="HOMOLOGATION_REQUIRED" and candidate["domain"]=="VISUAL_DESIGN"
+    bad=deepcopy(proposal);bad["findings"][0]["evidence_ids"]=["f"*64]
+    rejects(lambda:admit_semantic_analysis(ctx,bad),"LEARNING_FINDING_EVIDENCE")
+    bad=deepcopy(proposal);bad["unclassified_events"].pop()
+    rejects(lambda:admit_semantic_analysis(ctx,bad),"LEARNING_EVENT_COVERAGE")
+    bad=deepcopy(proposal);bad["findings"][0]["duplicate_keys"]=["INVENTED"]
+    rejects(lambda:admit_semantic_analysis(ctx,bad),"LEARNING_DUPLICATE_UNKNOWN")
+    print("VISUAL_LEARNING_DETERMINISTIC_EXTRACTION_AND_SEMANTIC_CANDIDATE_PROTOCOL_PASS")

@@ -157,7 +157,8 @@ def bind_render(prepared, png, receipt):
             and receipt.get("engine") == ctx["engine"] and receipt.get("engine_version") == ctx["engine_version"],
             "COGNITION_RENDER_ROUTE_OR_BYTES")
     require(receipt.get("final_ocr") == "PASS" and receipt.get("literals_missing") == 0
-            and receipt.get("design_qa",{}).get("score",0) >= 5, "COGNITION_TECHNICAL_QA")
+            and type(receipt.get("design_qa",{}).get("score")) is int
+            and 0 <= receipt["design_qa"]["score"] <= 6, "COGNITION_TECHNICAL_QA")
     if ctx["mode"] == "PRODUCTION":
         actual = receipt.get("art_direction",{})
         require(isinstance(actual,dict) and digest({k:v for k,v in actual.items() if k!="changes"})
@@ -237,11 +238,15 @@ def assess(prepared, candidate, png, receipt, review, previous=None):
             if (before!="PASS" and after=="PASS" and v["change"]!="IMPROVED"
                     or before=="PASS" and after!="PASS" or v["change"] in ("REGRESSED","UNVERIFIED")):
                 defects.append(k)
-    state = ("EXHAUSTED" if c["attempt"]==MAX_ATTEMPTS else "REVISE") if defects else "REVIEW_ACCEPTED_CANDIDATE"
+    # Geometry QA below minimum is material evidence for diagnosis, not a reason
+    # to hide the candidate. It remains a hard publication barrier.
+    technical_block = receipt["design_qa"]["score"] < 5
+    state = ("EXHAUSTED" if c["attempt"]==MAX_ATTEMPTS else "REVISE") if defects or technical_block else "REVIEW_ACCEPTED_CANDIDATE"
     return seal_payload({"schema":VERSION,"context_sha256":c["context_sha256"],"candidate_sha256":c["candidate_sha256"],
             "receipt_sha256":c["receipt_sha256"],"decision_sha256":digest(p["decision"]),
             "material_decision_sha256":digest(material_decision(ctx["mode"],p["decision"])),"attempt":c["attempt"],
-            "state":state,"unresolved_dimensions":sorted(set(defects)),"review":review,
+            "state":state,"unresolved_dimensions":sorted(set(defects)),"technical_qa":deepcopy(receipt["design_qa"]),
+            "technical_block":technical_block,"review":review,
             "order_id":ctx["order_id"],"spec_sha256":ctx["spec_sha256"],"mode":ctx["mode"]})
 
 def extract(review_envelope):
