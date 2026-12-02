@@ -54,7 +54,97 @@ def load_catalog():
     entries=base["patterns"]+included["patterns"]
     require(len({(p["pattern_id"],p["version"]) for p in entries})==len(entries),"CREATIVE_CATALOG_DUPLICATE")
     require(set(base["policy"]["eligible_statuses"])==ALLOWED_STATUS,"CREATIVE_CATALOG_POLICY")
+    validate_guidance(base["design_guidance"],entries)
     return {**base,"patterns":entries,"include_sha256":digest(included)}
+
+
+GUIDANCE_SAFE_FIELDS={"radius_px","radius_top_px","min_height_px","font_weight"}
+
+
+def validate_guidance(policy,entries):
+    require(policy["activation"]=="ISOLATED_TEST_ONLY","GUIDANCE_TRANSVERSAL_SCOPE")
+    require(set(policy["family_signals"])=={p["family"] for p in entries},"GUIDANCE_FAMILY_COVERAGE")
+    for signal in policy["family_signals"].values():
+        require(all(isinstance(signal.get(k),str) and signal[k].strip()
+                    for k in ("mandatory_semantics","preference","delegated")),"GUIDANCE_EMPTY_SIGNAL")
+    active={p["pattern_id"]:p for p in entries if p["status"] in ALLOWED_STATUS and p["family"]!="amount_selection"}
+    require(set(policy["active_adapters"])==set(active),"GUIDANCE_ACTIVE_COVERAGE")
+    for id,adapter in policy["active_adapters"].items():
+        p=active[id]
+        require(adapter["version"]==p["version"],"GUIDANCE_ADAPTER_VERSION")
+        require(bool(adapter["decision_fields"]),"GUIDANCE_EMPTY_ADAPTER")
+        require(len({d["id"] for d in adapter["decision_fields"]})==len(adapter["decision_fields"]),"GUIDANCE_DUPLICATE_FIELD")
+        for d in adapter["decision_fields"]:
+            rules=[r for r in p["visual"]["styles"] if r["selector"]==d["selector"]]
+            require(len(rules)==1 and d["property"] in GUIDANCE_SAFE_FIELDS and
+                    rules[0]["properties"].get(d["property"])==d["baseline"],"GUIDANCE_ADAPTER_DRIFT")
+            require(d["level"] in ("preference","delegated"),"GUIDANCE_FIELD_LEVEL")
+            lo,hi=d["technical_bounds"]
+            a,b=d["preferred"]
+            require(lo<=a<=b<=hi and lo<=d["pilot_value"]<=hi,"GUIDANCE_FIELD_BOUNDS")
+
+
+def guidance_inventory(catalog):
+    policy=catalog["design_guidance"]
+    validate_guidance(policy,catalog["patterns"])
+    return [{"pattern_id":p["pattern_id"],"family":p["family"],
+             "version":p["version"],"status":p["status"],
+             "guidance":deepcopy(policy["family_signals"][p["family"]]),
+             "activation":"PILOT_ADAPTER" if p["pattern_id"] in policy["active_adapters"] or p["pattern_id"]=="SEL-01" else "SIGNALS_ONLY_NOT_RENDERABLE"}
+            for p in catalog["patterns"]]
+
+
+def resolve_style_guidance(plan,catalog,context,overrides=None):
+    """Resolve only declared compatible style fields. Pending patterns remain blocked.
+    Called by isolated pilot; neither catalog nor baseline plan can be mutated.
+    """
+    policy=catalog["design_guidance"]
+    validate_guidance(policy,catalog["patterns"])
+    require(plan["component_catalog"]["catalog_sha256"]==digest(catalog),"GUIDANCE_CATALOG_BINDING")
+    require(isinstance(context,list) and all(isinstance(x,str) for x in context),"GUIDANCE_CONTEXT_INVALID")
+    overrides={} if overrides is None else overrides
+    require(isinstance(overrides,dict),"GUIDANCE_OVERRIDE_INVALID")
+    slots=plan["component_catalog"]["slots"]
+    require(set(overrides)<={s["slot"] for s in slots if s["pattern"]["family"]!="amount_selection"},"GUIDANCE_PROTECTED_SLOT")
+    facts=set(context)
+    result=deepcopy(plan)
+    records=[]
+    for s,component in zip(result["component_catalog"]["slots"],result["components"]):
+        p=s["pattern"]
+        require(digest(p)==s["pattern_sha256"]==component["pattern_sha256"],"GUIDANCE_PATTERN_HASH")
+        require(p["status"] in ALLOWED_STATUS,"GUIDANCE_UNHOMOLOGATED_PATTERN")
+        original=s["pattern_sha256"]
+        if p["family"]=="amount_selection":
+            continue
+        adapter=policy["active_adapters"][p["pattern_id"]]
+        eligible=set(adapter["context_all"])<=facts and not set(adapter["context_none"])&facts
+        proposed=overrides.get(s["slot"],{})
+        fields={d["id"]:d for d in adapter["decision_fields"]}
+        require(isinstance(proposed,dict) and set(proposed)<=set(fields),"GUIDANCE_PROTECTED_FIELD")
+        require(eligible or not proposed,"GUIDANCE_CONTEXT_MISMATCH")
+        decisions=[]
+        for id,d in fields.items():
+            if not eligible:
+                continue
+            change=proposed.get(id,{"value":d["pilot_value"],"reason":""})
+            require(isinstance(change,dict) and set(change)=={"value","reason"},"GUIDANCE_OVERRIDE_INVALID")
+            value,reason=change["value"],change["reason"]
+            lo,hi=d["technical_bounds"]
+            require(type(value) in (int,float) and lo<=value<=hi,"GUIDANCE_TECHNICAL_BOUND")
+            outside=d["level"]=="preference" and not d["preferred"][0]<=value<=d["preferred"][1]
+            require(not outside or isinstance(reason,str) and reason.strip(),"GUIDANCE_DEVIATION_REASON")
+            rule=next(r for r in p["visual"]["styles"] if r["selector"]==d["selector"])
+            require(rule["properties"][d["property"]]==d["baseline"],"GUIDANCE_ADAPTER_DRIFT")
+            rule["properties"][d["property"]]=value
+            decisions.append({"field":id,"level":d["level"],"baseline":d["baseline"],"value":value,
+                              "deviation":outside,"reason":reason})
+        s["pattern_sha256"]=component["pattern_sha256"]=digest(p)
+        records.append({"slot":s["slot"],"pattern_id":p["pattern_id"],"baseline_sha256":original,
+                        "resolved_sha256":digest(p),"matched_context":eligible,"decisions":decisions,
+                        "signals":deepcopy(policy["family_signals"][p["family"]])})
+    result["transversal_guidance_evidence"]={"scope":"ISOLATED_TEST_ONLY","policy_sha256":digest(policy),
+                                            "context":sorted(facts),"slots":records}
+    return result
 
 
 def select_pattern(entries,family,context,allowed_status=ALLOWED_STATUS):
