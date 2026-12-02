@@ -12,6 +12,7 @@ on:
       - 'scripts/test_saly_creative_art_direction_v43.py'
       - 'scripts/saly_creative_v44_pipeline.py'
       - 'scripts/saly_visual_director_v44.py'
+      - 'scripts/run_saly_production_grouping_pilot_v1.py'
       - 'supabase/functions/lf-saly-visual-evidence-candidate-v1/**'
       - '.github/workflows/saly-v44-evidence-candidate.yml'
       - 'scripts/run_saly_native_creative_trial_v44.py'
@@ -1020,3 +1021,33 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno test supabase/functions/lf-saly-visual-evidence-candidate-v1/core_test.ts
+
+  production-grouping-pilot-order28:
+    name: Isolated first render PRODUCTION order 28 (no publication)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Execute exactly one first pilot render
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y -qq tesseract-ocr-spa tesseract-ocr-eng
+          python -m pip install -q playwright==1.48.0 pillow==11.0.0
+          python scripts/run_saly_production_grouping_pilot_v1.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: order28-first-render-comparison
+          path: pilot-output/
+          if-no-files-found: error
+          retention-days: 7
