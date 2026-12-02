@@ -23,6 +23,7 @@ from saly_creative_render_v1 import crop_alpha, DESIGN_PROBE_JS, evaluate_design
 
 ENGINE_VERSION = "4.2"
 LIBRARY = "scripts/creative_patterns_v1.py"
+CATALOG_PATH = Path(__file__).with_name("creative_selection_catalog_v1.json")
 SOLICITAR = {"Titulo","Disponible","Monto","Pregunta","Opcion1","Opcion2","Opcion3","Otro","CTA"}
 HOME = {"Saludo","Disponible","Monto","CTA","Aviso","AvisoDetalle","AvisoAccion",
         "Descuento","DescuentoFecha","Acceso1","Acceso2","Acceso3","Acceso4","Nav1","Nav2","Nav3","Nav4"}
@@ -30,6 +31,55 @@ HOME = {"Saludo","Disponible","Monto","CTA","Aviso","AvisoDetalle","AvisoAccion"
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def selection_items(copy):
+    items = []
+    for key in ("Opcion1", "Opcion2", "Opcion3"):
+        literal = copy[key]
+        parts = literal.split(" — ", 1)
+        require(len(parts) == 2 and all(parts), "PRODUCTION_SELECTION_LITERAL_SHAPE")
+        items.append({"key":key,"literal":literal,"amount":parts[0],"descriptor":"— "+parts[1]})
+    return items
+
+
+def recommend_selection(spec, contract, catalog=None):
+    # The current V4 experiment encodes recommendation in its sealed copy.
+    # Selection is a separate functional-state field, never the source of recommendation.
+    items = selection_items(spec["copy"])
+    recommendation = [i["key"] for i in items if i["descriptor"] == "— Recomendado"]
+    require(len(recommendation) == 1, "PRODUCTION_RECOMMENDATION_AMBIGUOUS")
+    selected = contract["functional_state"]["selected"]
+    require(selected in [i["key"] for i in items], "PRODUCTION_SELECTION_UNKNOWN")
+    recommended = recommendation[0]
+    catalog = deepcopy(catalog) if catalog is not None else json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    require(catalog.get("schema_version") == "SALY_SELECTION_PATTERN_CATALOG_V1", "PRODUCTION_CATALOG_VERSION")
+    candidates, eligible = [], []
+    for pattern in catalog["patterns"]:
+        a = pattern["applicability"]
+        reasons = []
+        if pattern["family"] != "amount_selection" or pattern["business"] != spec["business"]:
+            reasons.append("FAMILY_OR_IDENTITY_MISMATCH")
+        if pattern["status"] != "APPROVED_INITIAL":
+            reasons.append("REFERENCE_NOT_APPROVED")
+        if not a["min_options"] <= len(items) <= a["max_options"] or a["columns"] != len(items):
+            reasons.append("OPTION_COUNT_MISMATCH")
+        if any(len(i["descriptor"]) > a["max_descriptor_chars"] or len(i["amount"]) > a["max_amount_chars"] for i in items):
+            reasons.append("TEXT_CAPACITY_MISMATCH")
+        if not a["exclusive"] or not a["compact"]:
+            reasons.append("CONTEXT_MISMATCH")
+        if a["requires_recommended"] and not recommended:
+            reasons.append("RECOMMENDATION_REQUIRED")
+        candidates.append({"pattern_id":pattern["pattern_id"],"version":pattern["version"],
+                           "eligible":not reasons,"reasons":reasons or ["APPROVED_REFERENCE","THREE_SHORT_EXCLUSIVE_OPTIONS","COMPACT_CONTEXT"]})
+        if not reasons:
+            eligible.append(pattern)
+    # An ambiguous choice must not silently become list-order preference.
+    require(len(eligible) == 1, "PRODUCTION_PATTERN_NONE_OR_AMBIGUOUS")
+    pattern = eligible[0]
+    return {"pattern":pattern,"pattern_sha256":sha(canonical(pattern)),
+            "catalog_sha256":sha(canonical(catalog)),"candidates":candidates,
+            "selected":selected,"recommended":recommended,"items":items}
 
 
 def recommend(spec, contract):
@@ -45,15 +95,19 @@ def recommend(spec, contract):
     if layout == "SOLICITAR_ADELANTO_V1":
         require(set(c) == SOLICITAR and contract["functional_state"]["selected"] == "Opcion2",
                 "PRODUCTION_SELECTOR_SOLICITAR_CONTRACT")
+        choice = recommend_selection(spec,contract)
         return {
             "layout": layout, "library": LIBRARY,
+            "selection_pattern": choice,
             "components": [
                 {"family":"header","implementation":"b_header","reason":"Retorno a la pantalla anterior"},
                 {"family":"text","implementation":"b_text","keys":["Titulo"],"reason":"Identificar la operación"},
                 {"family":"hero","implementation":"b_hero_amount","keys":["Disponible","Monto"],"reason":"Monto como dato principal"},
                 {"family":"text","implementation":"b_text","keys":["Pregunta"],"reason":"Introducir selección"},
-                {"family":"selection","implementation":"b_options","keys":["Opcion1","Opcion2","Opcion3"],
-                 "style":"three_columns","selected":"Opcion2","reason":"Tres alternativas excluyentes, con check visible"},
+                {"family":"selection","implementation":"b_pattern_options","keys":["Opcion1","Opcion2","Opcion3"],
+                 "pattern_id":choice["pattern"]["pattern_id"],"pattern_version":choice["pattern"]["version"],
+                 "selected":choice["selected"],"recommended":choice["recommended"],
+                 "reason":"Referencia aprobada y compatible por atributos del catálogo"},
                 {"family":"field","implementation":"b_field","keys":["Otro"],"reason":"Permitir importe alternativo"},
                 {"family":"cta","implementation":"b_cta_anchored","keys":["CTA"],"reason":"Acción primaria única"},
             ],
@@ -94,17 +148,10 @@ def build_candidate(spec, plan, variant, logo_b64):
     c, t = spec["copy"], patterns.theme_of(spec)
     expected = ["header","text","hero","text","selection","field","cta"]
     require([x["family"] for x in plan["components"]] == expected, "PRODUCTION_SELECTOR_PLAN")
-    items = [{"key": k, "label": c[k]} for k in ("Opcion1","Opcion2","Opcion3")]
-    selection = patterns.b_options(items,"Opcion2",t["accent"],t["surface"],columns=3)
-    # Preserve the sealed literal, but give amount and descriptor independent visual hierarchy.
-    for item in items:
-        label = item["label"]
-        amount, descriptor = label.split(" — ",1)
-        original = patterns.lit(label,cls="ol")
-        grouped = patterns.lit(label,inner=('<span class="choice-amount">' + patterns.esc(amount) + '</span> '
-                               + '<span class="choice-label">' + patterns.esc("— " + descriptor) + '</span>'),cls="ol")
-        require(selection.count(original)==1,"PRODUCTION_SELECTION_ADAPTER_DRIFT")
-        selection = selection.replace(original,grouped)
+    choice = plan["selection_pattern"]
+    require(choice["pattern_sha256"] == sha(canonical(choice["pattern"])), "PRODUCTION_PATTERN_HASH")
+    require(choice["items"] == selection_items(c), "PRODUCTION_PATTERN_COPY_BINDING")
+    selection = patterns.b_pattern_options(choice["items"],choice["selected"],choice["recommended"],t,choice["pattern"])
     # Reuse the field component with one sealed placeholder, not an invented label/value.
     field = patterns.b_field(None, "", c["Otro"])
     blank = patterns.lit("", cls="flab")
@@ -117,12 +164,8 @@ def build_candidate(spec, plan, variant, logo_b64):
               selection, field]
     fixed = patterns.b_cta_anchored(c["CTA"]) + '<div class="homebar"></div>'
     css = patterns.base_css(t,spec,402,874,3) + patterns.skin_css(t,spec["cta_bg"],spec["tokens"]["color.brand.primary"])
-    # Local composition adjustments; keep canonical component shapes, tokens and check.
-    css += (".skin .opt .ol{font-size:12px;line-height:1.4;font-weight:600;color:" + t["ink"] + ";overflow-wrap:normal;word-break:normal}"
-            ".skin .opt{min-height:106px!important;overflow-wrap:normal!important}.skin .opt .ol{max-width:100%;white-space:normal}"
-            ".choice-amount{display:block;white-space:nowrap;font-size:18px;font-weight:700;line-height:1.5}"
-            ".choice-label{display:block;white-space:nowrap;font-size:12px;font-weight:500;line-height:1.5}"
-            ".skin .cta.anch{bottom:18px;border-radius:25px;min-height:50px}"
+    # Screen-only composition adjustments; all selection styling is read from JSON.
+    css += (".skin .cta.anch{bottom:18px;border-radius:25px;min-height:50px}"
             ".skin .field{font-size:16px;font-weight:500;color:" + t["muted"] + "}")
     return ('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>'+css+
             '</style></head><body class="skin"><div class="z">'+patterns.SPEC_BG+
@@ -177,16 +220,17 @@ def render_candidate(page,spec,plan,variant,logo_b64):
       const r=range.getBoundingClientRect(), cs=getComputedStyle(e);
       if(r.width<1||r.height<1||r.top<0||r.left<0||r.bottom>innerHeight+.5||r.right>innerWidth+.5)
         throw Error('TEXT_CLIPPED:'+e.dataset.literal);
-      const pts=[[.5,.5],[.1,.5],[.9,.5],[.5,.15],[.5,.85]].map(([a,b])=>document.elementFromPoint(r.left+r.width*a,r.top+r.height*b));
-      if(pts.some(h=>!h||!e.contains(h)))throw Error('TEXT_OCCLUDED:'+e.dataset.literal);
+      const unobscured=(q,n)=>[[.5,.5],[.1,.5],[.9,.5],[.5,.15],[.5,.85]].every(([a,b])=>{const h=document.elementFromPoint(q.left+q.width*a,q.top+q.height*b);return h&&n.contains(h)});
       const lines=[...e.querySelectorAll(".choice-amount,.choice-label")].map(n=>{
         const q=document.createRange();q.selectNodeContents(n);const z=q.getBoundingClientRect();
         if(z.width<1||z.height<1||z.left<0||z.right>innerWidth+.5||z.top<0||z.bottom>innerHeight+.5)
           throw Error("CHOICE_LINE_CLIPPED");
-        if(z.left<e.getBoundingClientRect().left-.5||z.right>e.getBoundingClientRect().right+.5)
-          throw Error("CHOICE_LINE_OVERFLOW");
+        const card=e.closest(".opt").getBoundingClientRect();
+        if(z.left<card.left-.5||z.right>card.right+.5||!unobscured(z,n))
+          throw Error("CHOICE_LINE_OVERFLOW_OR_OCCLUDED:"+e.dataset.literal);
         return {x:z.left,y:z.top,w:z.width,h:z.height,c:getComputedStyle(n).color};
       });
+      if(!lines.length&&!unobscured(r,e))throw Error("TEXT_OCCLUDED:"+e.dataset.literal);
       return {t:e.dataset.literal,x:r.left,y:r.top,w:r.width,h:r.height,c:cs.color,lines};
     })""")
     require(Counter(b["t"] for b in boxes)==Counter(spec["copy"].values()),"PRODUCTION_LITERAL_MISMATCH")
@@ -202,9 +246,14 @@ def render_candidate(page,spec,plan,variant,logo_b64):
         probe["navTop"] = nav.bounding_box()["y"]
         selection_pixel = (selection_box["x"]+selection_box["width"]/2,selection_box["y"]+selection_box["height"]/2)
     else:
+        choice = plan["selection_pattern"]
+        require(page.locator(".opt[data-pattern-id='"+choice["pattern"]["pattern_id"]+"']").count()==len(choice["items"]),"PRODUCTION_PATTERN_NOT_RENDERED")
+        rec = page.locator(".opt[data-recommended='true']")
+        require(rec.count()==1 and rec.locator("[data-literal]").get_attribute("data-literal")==spec["copy"][choice["recommended"]],"PRODUCTION_RECOMMENDATION_MISSING")
+        require(rec.locator(".choice-label").evaluate("e=>getComputedStyle(e).position")=="absolute","PRODUCTION_BADGE_NOT_FLOATING")
         selected = page.locator(".opt.sel[aria-checked='true']")
         require(selected.count()==1 and selected.locator(".chk svg").count()==1 and
-                selected.locator("[data-literal]").get_attribute("data-literal")==spec["copy"]["Opcion2"],
+                selected.locator("[data-literal]").get_attribute("data-literal")==spec["copy"][choice["selected"]],
                 "PRODUCTION_SELECTION_MISSING")
         selection_box = selected.bounding_box()
         selection_pixel = (selection_box["x"]+2,selection_box["y"]+selection_box["height"]/2)
@@ -217,7 +266,8 @@ def render_candidate(page,spec,plan,variant,logo_b64):
     rgb = tuple(bytes.fromhex(spec["cta_bg"][1:]))
     require(img.getpixel((int(cb["x"]+24),int(cb["y"]+cb["height"]/2)))==rgb,"CTA_PIXEL_MISMATCH")
     require(img.getpixel(tuple(map(int,selection_pixel)))==rgb,"SELECTION_PIXEL_MISMATCH")
-    require(not contrast_failures(img,boxes),"RENDER_TEXT_CONTRAST_FAIL")
+    contrast_boxes = [dict(line,t=b["t"]) for b in boxes for line in (b["lines"] or [b])]
+    require(not contrast_failures(img,contrast_boxes),"RENDER_TEXT_CONTRAST_FAIL")
     qa = evaluate_design(probe,spec)
     require(qa["score"]>=5,"RENDER_DESIGN_QA_FAILED:"+json.dumps(qa))
     gap = int(re.search(r"máximo (\d+)px",qa["keys"]["balanced_space"]["evidence"]).group(1))
