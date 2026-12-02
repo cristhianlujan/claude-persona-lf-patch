@@ -4241,5 +4241,569 @@
     "source": "Google Drive metadata readback 2026-12-02",
     "individual_sets_02_to_12": "NOT_RECOVERED",
     "note": "Do not infer component fidelity from file names or from the logo variants contact sheet. The previously approved UI screens can support later measured comparison."
+  },
+  "design_guidance": {
+    "version": 1,
+    "activation": "ISOLATED_TEST_ONLY",
+    "principle": "Orientar sin convertir las señales en plantillas rígidas. Gemini es referencia, no fuente de valores oficiales.",
+    "mandatory": [
+      "sealed_identity",
+      "sealed_copy",
+      "sealed_functional_state",
+      "compatible_device",
+      "visible_semantic_states",
+      "no_clipping",
+      "contrast",
+      "existing_QA",
+      "exact_OCR"
+    ],
+    "unclassified": "KEEP_BASELINE_UNTIL_ADAPTER_HOMOLOGATED",
+    "preference_deviation": "ALLOW_WITH_REASON_WITHIN_TECHNICAL_BOUNDS",
+    "family_signals": {
+      "access": {
+        "mandatory_semantics": "Identificación rápida de cada destino",
+        "preference": "Iconografía consistente y densidad móvil",
+        "delegated": "Composición, separación y tratamiento del contenedor",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "action_card": {
+        "mandatory_semantics": "Acción principal y contexto inequívocos",
+        "preference": "Ligera si frecuente; expresiva si orienta",
+        "delegated": "Ilustración autorizada, composición y elevación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "action_row": {
+        "mandatory_semantics": "Acción y destino reconocibles",
+        "preference": "Fila compacta con jerarquía clara",
+        "delegated": "Icono, radio y distribución",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "amount_selection": {
+        "mandatory_semantics": "Alternativas comparables, estados independientes",
+        "preference": "Compacto en transacciones, monto protagonista y profundidad suave",
+        "delegated": "Radio, sombra, proporciones y ritmo",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "balance_card": {
+        "mandatory_semantics": "Saldo protagonista, acción y descuento distinguibles",
+        "preference": "Integración compacta y profundidad discreta",
+        "delegated": "Distribución interna, tipografía y elevación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "banner": {
+        "mandatory_semantics": "Mensaje y acción legibles sin recortes",
+        "preference": "Composición editorial cuando aporte, evitar saturación",
+        "delegated": "Proporciones, tratamiento de imagen y jerarquía",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "code_cells": {
+        "mandatory_semantics": "Celdas y estados visibles; foco inequívoco",
+        "preference": "Espaciado consistente y cómodo",
+        "delegated": "Radio, separación y pesos",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "cta": {
+        "mandatory_semantics": "Acción primaria inequívoca y accesible",
+        "preference": "Protagonismo sin exceso de masa visual",
+        "delegated": "Radio, profundidad, distribución de icono y texto",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "document": {
+        "mandatory_semantics": "Documento identificable y acción clara",
+        "preference": "Representación visual reconocible sin copiar datos ajenos",
+        "delegated": "Profundidad, composición e ilustración autorizada",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "error": {
+        "mandatory_semantics": "Error y recuperación claros",
+        "preference": "Contraste y tono sin dramatización decorativa",
+        "delegated": "Jerarquía y composición",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "field": {
+        "mandatory_semantics": "Campo, valor y estados legibles; no esconder foco ni error",
+        "preference": "Geometría compacta y separación clara",
+        "delegated": "Radio, espaciado y tratamiento superficial",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "guide_card": {
+        "mandatory_semantics": "Orientación y próxima acción comprensibles",
+        "preference": "Tratamiento editorial cuando facilite entender",
+        "delegated": "Ilustración autorizada, ritmo y jerarquía",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "header": {
+        "mandatory_semantics": "Identidad reconocible, navegación clara y encabezado ligero",
+        "preference": "Jerarquía del saludo o título y espacio para acciones",
+        "delegated": "Alineación, proporciones y ritmo",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "hero": {
+        "mandatory_semantics": "Monto o dato protagonista; evitar competir con otras cifras",
+        "preference": "Jerarquía contundente, aire proporcionado y profundidad suave",
+        "delegated": "Composición, alineación y proporciones",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "icon_row": {
+        "mandatory_semantics": "Icono y significado asociado",
+        "preference": "Iconografía legible y fila ligera",
+        "delegated": "Alineación, tamaño y separación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "icon_slot": {
+        "mandatory_semantics": "Cada acceso mantiene su significado",
+        "preference": "Iconos reconocibles y densidad proporcionada",
+        "delegated": "Tamaño, alineación y tratamiento superficial",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "info_split": {
+        "mandatory_semantics": "Valores comparables y relación inequívoca",
+        "preference": "Contraste de jerarquía antes que exceso de tamaño",
+        "delegated": "Distribución, superficie y proporciones",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "inline_action": {
+        "mandatory_semantics": "Acción diferenciada del texto",
+        "preference": "Énfasis discreto y legible",
+        "delegated": "Peso, espaciado y alineación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "inline_message": {
+        "mandatory_semantics": "Mensaje contextual asociado a su contenido",
+        "preference": "Tratamiento ligero, semántica clara",
+        "delegated": "Ritmo, icono y alineación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "inline_meta": {
+        "mandatory_semantics": "Dato secundario legible",
+        "preference": "Jerarquía subordinada y poca masa visual",
+        "delegated": "Agrupación, iconografía y ritmo",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "navigation": {
+        "mandatory_semantics": "Destino y estado activo inequívocos",
+        "preference": "Barra ligera, segura y reconocible",
+        "delegated": "Ritmo, tamaño de iconos y tratamiento del indicador",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "note": {
+        "mandatory_semantics": "Información auxiliar claramente subordinada",
+        "preference": "Poco ruido visual y buen contraste",
+        "delegated": "Iconografía, alineación y espaciado",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "operational_notice": {
+        "mandatory_semantics": "Estado y acción distinguibles, sin apariencia promocional",
+        "preference": "Color semántico autorizado, icono expresivo y texto breve",
+        "delegated": "Jerarquía, ritmo y composición interna",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "promo_card": {
+        "mandatory_semantics": "Propuesta y acción legibles; distinguir campaña",
+        "preference": "Editorial, expresivo y equilibrado",
+        "delegated": "Proporciones, profundidad e imagen autorizada",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "route": {
+        "mandatory_semantics": "Origen y destino distinguibles y ordenados",
+        "preference": "Continuidad visual sin ornamentación excesiva",
+        "delegated": "Conectores, ritmo y proporciones",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "selection": {
+        "mandatory_semantics": "Alternativas comparables, estados independientes",
+        "preference": "Compacto en transacciones, monto protagonista",
+        "delegated": "Radio, sombra, proporciones y ritmo",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "sheet": {
+        "mandatory_semantics": "Contenido y salida reconocibles; no ocultar CTA",
+        "preference": "Superficie elevada, separación del fondo",
+        "delegated": "Radio, altura, profundidad y composición",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "status": {
+        "mandatory_semantics": "Estado legible sin interferir con el contenido",
+        "preference": "Tratamiento ligero y consistente con dispositivo",
+        "delegated": "Ritmo y distribución compatible",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "status_card": {
+        "mandatory_semantics": "Estado, importe y acción según contrato",
+        "preference": "Profundidad proporcional a importancia",
+        "delegated": "Composición, iconos y ritmo",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "status_ring": {
+        "mandatory_semantics": "Resultado inequívoco, no depender solo del color",
+        "preference": "Protagonismo visual proporcional a importancia",
+        "delegated": "Escala, profundidad e ilustración autorizada",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "summary": {
+        "mandatory_semantics": "Importes y conceptos asociados de forma inequívoca",
+        "preference": "Comparabilidad y agrupación visual",
+        "delegated": "Separación, tratamiento del total y alineación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "system_notice": {
+        "mandatory_semantics": "Aviso semántico legible y contextual",
+        "preference": "Tratamiento discreto, sin protagonismo de campaña",
+        "delegated": "Alineación y superficie",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "text": {
+        "mandatory_semantics": "Lectura inmediata y jerarquía por contraste y peso",
+        "preference": "Tipografía con carácter sin multiplicar tamaños",
+        "delegated": "Ritmo, énfasis y alineación",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "timeline": {
+        "mandatory_semantics": "Orden y estado de cada etapa inequívocos",
+        "preference": "Ritmo continuo y lectura rápida",
+        "delegated": "Conectores, iconos y espaciado",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      },
+      "tx_summary": {
+        "mandatory_semantics": "Conceptos, importes y total inequívocos",
+        "preference": "Jerarquía de total y comparabilidad numérica",
+        "delegated": "Divisores, distribución y superficie",
+        "status": "CANDIDATE_DESIGN_GUIDANCE"
+      }
+    },
+    "profiles": {
+      "SOLICITAR_ADELANTO_V1": [
+        "mobile",
+        "transactional",
+        "multiple_options",
+        "preserve_space"
+      ],
+      "HOME_SALY_V2": [
+        "mobile",
+        "habitual",
+        "preserve_space"
+      ]
+    },
+    "active_adapters": {
+      "REQ-HEADER-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.min_height_px",
+            "selector": ".hdr",
+            "property": "min_height_px",
+            "level": "preference",
+            "preferred": [
+              32,
+              44
+            ],
+            "technical_bounds": [
+              28,
+              52
+            ],
+            "pilot_value": 34,
+            "baseline": 36
+          }
+        ]
+      },
+      "REQ-TITLE-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.font_weight",
+            "selector": ".title",
+            "property": "font_weight",
+            "level": "preference",
+            "preferred": [
+              700,
+              800
+            ],
+            "technical_bounds": [
+              600,
+              900
+            ],
+            "pilot_value": 700,
+            "baseline": 800
+          }
+        ]
+      },
+      "REQ-HERO-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_px",
+            "selector": ".card.halo",
+            "property": "radius_px",
+            "level": "preference",
+            "preferred": [
+              16,
+              24
+            ],
+            "technical_bounds": [
+              10,
+              32
+            ],
+            "pilot_value": 20,
+            "baseline": 24
+          }
+        ]
+      },
+      "REQ-QUESTION-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.font_weight",
+            "selector": ".q",
+            "property": "font_weight",
+            "level": "preference",
+            "preferred": [
+              600,
+              800
+            ],
+            "technical_bounds": [
+              500,
+              900
+            ],
+            "pilot_value": 700,
+            "baseline": 800
+          }
+        ]
+      },
+      "REQ-FIELD-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_px",
+            "selector": ".field",
+            "property": "radius_px",
+            "level": "delegated",
+            "preferred": [
+              10,
+              16
+            ],
+            "technical_bounds": [
+              6,
+              24
+            ],
+            "pilot_value": 12,
+            "baseline": 14
+          }
+        ]
+      },
+      "REQ-CTA-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_px",
+            "selector": "#cta",
+            "property": "radius_px",
+            "level": "delegated",
+            "preferred": [
+              18,
+              25
+            ],
+            "technical_bounds": [
+              12,
+              30
+            ],
+            "pilot_value": 22,
+            "baseline": 25
+          }
+        ]
+      },
+      "HOME-HEADER-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style2.font_weight",
+            "selector": "[data-literal-role='home-greeting']",
+            "property": "font_weight",
+            "level": "preference",
+            "preferred": [
+              700,
+              800
+            ],
+            "technical_bounds": [
+              600,
+              900
+            ],
+            "pilot_value": 800,
+            "baseline": 700
+          }
+        ]
+      },
+      "HOME-NOTICE-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_px",
+            "selector": ".notice",
+            "property": "radius_px",
+            "level": "delegated",
+            "preferred": [
+              14,
+              22
+            ],
+            "technical_bounds": [
+              8,
+              30
+            ],
+            "pilot_value": 18,
+            "baseline": 20
+          }
+        ]
+      },
+      "HOME-BALANCE-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_px",
+            "selector": ".card[data-nogrow]",
+            "property": "radius_px",
+            "level": "preference",
+            "preferred": [
+              16,
+              24
+            ],
+            "technical_bounds": [
+              10,
+              32
+            ],
+            "pilot_value": 18,
+            "baseline": 20
+          }
+        ]
+      },
+      "HOME-ACCESS-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style2.font_weight",
+            "selector": "[data-pattern-role='home-access'] [data-literal]",
+            "property": "font_weight",
+            "level": "preference",
+            "preferred": [
+              600,
+              700
+            ],
+            "technical_bounds": [
+              500,
+              800
+            ],
+            "pilot_value": 600,
+            "baseline": 700
+          }
+        ]
+      },
+      "HOME-NAV-01": {
+        "version": 1,
+        "context_all": [
+          "mobile",
+          "preserve_space"
+        ],
+        "context_none": [
+          "campaign",
+          "editorial"
+        ],
+        "decision_fields": [
+          {
+            "id": "style0.radius_top_px",
+            "selector": ".nav",
+            "property": "radius_top_px",
+            "level": "delegated",
+            "preferred": [
+              16,
+              24
+            ],
+            "technical_bounds": [
+              10,
+              32
+            ],
+            "pilot_value": 20,
+            "baseline": 24
+          }
+        ]
+      }
+    }
   }
 }
