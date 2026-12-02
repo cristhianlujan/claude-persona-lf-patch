@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-v43-ekb-20261202",
+  "paths": {
+    "supabase/migrations/20261202143800_lf_ekb_saly_v43_transport_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-v43-ekb-20261202.json": "CHANGESET_MANIFEST"
+  }
+}
