@@ -5,7 +5,7 @@ No failure cause, spec hash, render, chain attempt or EKB promotion is inferred.
 import json
 import re
 from saly_creative_contract_v4 import require
-from saly_creative_cognition_v44 import hash_ok, seal_payload, digest
+from saly_creative_cognition_v44 import seal_payload, digest
 
 REPO="cristhianlujan/claude-persona-lf-patch"
 ISSUE="https://api.github.com/repos/"+REPO+"/issues/4886"
@@ -31,7 +31,8 @@ def extract_failure(order_id, report, run, jobs):
     require(run.get("repository",{}).get("full_name")==REPO and run.get("path")==WORKFLOW
             and run.get("event")=="issue_comment" and run.get("status")=="completed"
             and run.get("conclusion")=="failure" and positive_id(run.get("id"))
-            and positive_id(run.get("run_attempt")) and hash_ok(run.get("head_sha")),"FAILURE_RUN_PROVENANCE")
+            and positive_id(run.get("run_attempt")) and isinstance(run.get("head_sha"),str)
+            and re.fullmatch(r"[0-9a-f]{40}",run["head_sha"]) is not None,"FAILURE_RUN_PROVENANCE")
     body=report.get("body")
     match=REPORT.fullmatch(body.strip()) if isinstance(body,str) else None
     require(match is not None,"FAILURE_REPORT_FORMAT")

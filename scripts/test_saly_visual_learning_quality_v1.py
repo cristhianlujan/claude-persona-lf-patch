@@ -74,6 +74,10 @@ def exercise_failure_extractor():
            "conclusion":"failure","steps":[{"name":"Fetch sealed spec","conclusion":"success","number":9},
                 {"name":"Dispatch sealed creative contract","conclusion":"failure","number":10},
                 {"name":"Record bytes through gateway","conclusion":"skipped","number":11}]}]
+    bad=deepcopy(run);bad["head_sha"]="a"*64
+    rejects(lambda:extract_failure(28,report,bad,jobs),"FAILURE_RUN_PROVENANCE")
+    bad=deepcopy(run);bad["head_sha"]="z"*40
+    rejects(lambda:extract_failure(28,report,bad,jobs),"FAILURE_RUN_PROVENANCE")
     result=extract_failure(28,report,run,jobs)
     assert result==extract_failure(28,report,run,jobs)
     fact=unseal(result)
@@ -151,14 +155,18 @@ def exercise_review_audit(spec,d,png,receipt,d2,png2,receipt2):
     for k,v in judge2["criteria"].items():
         v["observation"]="Synthetic followup observation of "+k
     r2=assess(pre2,c2,png2,receipt2,judge2,r)
-    assert unseal(verify_remediation(plan,r,r2))["state"]=="CORRECTION_VERIFIED_CANDIDATE"
+    audited2=review_quality(pre2,c2,png2,receipt2,r2,make_audit(r2,png2),r)
+    rejects(lambda:verify_remediation(plan,r,r2,audited),"QUALITY_REMEDIATION_AUDIT_BINDING")
+    assert unseal(verify_remediation(plan,r,r2,audited2))["state"]=="CORRECTION_VERIFIED_CANDIDATE"
     bad=deepcopy(judge2)
     bad["comparison"]["results"]["QUALITY"]["change"]="REGRESSED"
     rbad=assess(pre2,c2,png2,receipt2,bad,r)
-    outcome=unseal(verify_remediation(plan,r,rbad))
+    audited_bad=review_quality(pre2,c2,png2,receipt2,rbad,make_audit(rbad,png2),r)
+    outcome=unseal(verify_remediation(plan,r,rbad,audited_bad))
     assert outcome["state"]=="RETURN" and outcome["regressions"]==["QUALITY"]
     bad=deepcopy(judge2)
     bad["comparison"]["results"]["PROPORTIONALITY"]["change"]="UNCHANGED"
     rbad=assess(pre2,c2,png2,receipt2,bad,r)
-    assert unseal(verify_remediation(plan,r,rbad))["unresolved"]==["PROPORTIONALITY"]
+    audited_bad=review_quality(pre2,c2,png2,receipt2,rbad,make_audit(rbad,png2),r)
+    assert unseal(verify_remediation(plan,r,rbad,audited_bad))["unresolved"]==["PROPORTIONALITY"]
     print("V44_REVIEW_AUDIT_CROP_BINDING_AND_REMEDIATION_PROTOCOL_PASS",spec["layout"])

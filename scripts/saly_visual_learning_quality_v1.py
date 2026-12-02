@@ -210,9 +210,11 @@ def remediation_plan(reviewed, audited, technical_action=None):
                          "state":"CORRECTION_REQUIRED"})
 
 
-def verify_remediation(plan, previous, current):
+def verify_remediation(plan, previous, current, current_audit):
     """A changed PNG is not success: require resolved targets and no regression of preserved dimensions."""
-    p=unseal(plan); prior=unseal(previous); cur=unseal(current)
+    p=unseal(plan); prior=unseal(previous); cur=unseal(current); audited=unseal(current_audit)
+    require(audited["schema"]=="VISUAL_REVIEW_AUDIT_V1" and audited["review_sha256"]==current["sha256"]
+            and audited["candidate_sha256"]==cur["candidate_sha256"],"QUALITY_REMEDIATION_AUDIT_BINDING")
     require(p["schema"]=="VISUAL_REMEDIATION_PLAN_V1" and p["review_sha256"]==previous["sha256"]
             and p["candidate_sha256"]==prior["candidate_sha256"],"QUALITY_REMEDIATION_BINDING")
     require(cur["order_id"]==prior["order_id"] and cur["context_sha256"]==prior["context_sha256"]
@@ -226,7 +228,8 @@ def verify_remediation(plan, previous, current):
                 or changes[t["dimension"]]["change"]!="IMPROVED"]
     regression=[k for k in p["preserve_dimensions"] if findings[k]["status"]!="PASS"
                 or changes[k]["change"] in ("REGRESSED","UNVERIFIED")]
-    ready=not unresolved and not regression and not cur["technical_block"] and cur["state"]=="REVIEW_ACCEPTED_CANDIDATE"
+    ready=(not unresolved and not regression and not cur["technical_block"] and cur["state"]=="REVIEW_ACCEPTED_CANDIDATE"
+           and audited["state"]=="AUDITED_CANDIDATE" and not audited["unresolved_dimensions"])
     return seal_payload({"schema":"VISUAL_REMEDIATION_RESULT_V1","plan_sha256":plan["sha256"],
-                         "current_review_sha256":current["sha256"],"unresolved":unresolved,
+                         "current_review_sha256":current["sha256"],"current_audit_sha256":current_audit["sha256"],"unresolved":unresolved,
                          "regressions":regression,"state":"CORRECTION_VERIFIED_CANDIDATE" if ready else "RETURN"})
