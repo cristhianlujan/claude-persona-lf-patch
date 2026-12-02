@@ -1,0 +1,8 @@
+{
+  "solution_ref": "saly-v44-knowledge-coverage",
+  "paths": {
+    "supabase/migrations/20261202174500_lf_visual_knowledge_coverage_v2.sql": "MIGRATION",
+    "supabase/tests/visual_knowledge_topic_v1_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-v44-knowledge-coverage.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -93,3 +93,29 @@ DO $test$ BEGIN
  THEN RAISE EXCEPTION 'VISUAL_KNOWLEDGE_FINAL_READBACK_FAILED'; END IF;
 END $test$;
 SELECT 'VISUAL_KNOWLEDGE_PG17_EXACT_MIGRATION_AND_NEGATIVES_PASS' AS result;
+
+-- V2 coverage regression uses the exact original migration plus the new reviewed bindings.
+INSERT INTO transversal.error_knowledge(codigo,categoria,titulo,descripcion,causa_raiz,patron,prevencion,validacion,estado)
+SELECT code,'TEST',code,'synthetic fixture','cause','pattern','advice','validation','ACTIVO'
+FROM unnest(ARRAY['EKB-P0-007','EKB-P0-012','EKB-P0-014','EKB-P0-015','EKB-P0-016','EKB-P0-017','EKB-P0-020','EKB-P0-021','EKB-P0-022','EKB-P0-024','VIS-005','VIS-008','SALY-CREATIVE-MODE-ENGINE-EVIDENCE-20261202']) code;
+INSERT INTO transversal.prevention_rules(regla_codigo,error_codigo,regla,prioridad,activa,lifecycle_phase,consumer_role)
+SELECT 'TEST-'||code,code,'Conditional prevention fixture',5,true,'testing',ARRAY['Judge']
+FROM unnest(ARRAY['EKB-P0-007','EKB-P0-012','EKB-P0-014','EKB-P0-015','EKB-P0-016','EKB-P0-017','EKB-P0-020','EKB-P0-021','EKB-P0-022','EKB-P0-024','VIS-005','VIS-008']) code;
+INSERT INTO transversal.prevention_rules(regla_codigo,error_codigo,regla,prioridad,activa)
+VALUES('TEST-P0-INACTIVE','EKB-P0-012','Inactive fixture',5,false);
+\set coverage_path `find supabase/migrations -maxdepth 1 -name '*_lf_visual_knowledge_coverage_v2.sql' -print`
+\i :coverage_path
+SET ROLE service_role;
+DO $test$
+DECLARE r jsonb; q jsonb;
+BEGIN
+ r:=transversal.visual_knowledge_lookup_v2('SALY','DESIGN',ARRAY['HARMONY']);
+ q:=transversal.visual_knowledge_lookup_v2('SALY','QA',ARRAY['LEGIBILITY']);
+ IF r->'prevention_candidates' IS DISTINCT FROM q->'prevention_candidates'
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(r->'prevention_candidates') p WHERE p->>'code'='TEST-P0-INACTIVE')
+ OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r->'prevention_candidates') p WHERE p->>'code'='TEST-EKB-P0-012' AND p->>'disposition'='DETERMINISTIC_APPLICABILITY_REQUIRED')
+ OR has_function_privilege('anon','transversal.visual_knowledge_lookup_v2(text,text,text[])','EXECUTE')
+ THEN RAISE EXCEPTION 'VISUAL_COVERAGE_POOL_NEGATIVE'; END IF;
+END $test$;
+RESET ROLE;
+SELECT 'VISUAL_KNOWLEDGE_V2_SCOPE_PHASE_AND_CONDITIONAL_PREVENTION_POOL_PASS';
