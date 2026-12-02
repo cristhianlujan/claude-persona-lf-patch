@@ -1,0 +1,9 @@
+{
+  "solution_ref": "visual-knowledge-v44",
+  "paths": {
+    "supabase/migrations/20261202154000_lf_visual_knowledge_topic_index_v1.sql": "MIGRATION",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "supabase/tests/visual_knowledge_topic_v1_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/visual-knowledge-v44.json": "CHANGESET_MANIFEST"
+  }
+}

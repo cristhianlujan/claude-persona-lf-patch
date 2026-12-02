@@ -1,0 +1,95 @@
+-- Disposable PG17 only: synthetic data with the exact reviewed source identifiers.
+-- Source content and applicability were separately checked against the live read-only catalog.
+\set ON_ERROR_STOP on
+DO $guard$ BEGIN
+ IF current_database()<>'visual_knowledge_ci' OR current_setting('server_version_num')::int/10000<>17 THEN
+  RAISE EXCEPTION 'VISUAL_KNOWLEDGE_DISPOSABLE_PG17_REQUIRED';
+ END IF;
+END $guard$;
+CREATE ROLE anon NOLOGIN;
+CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE service_role NOLOGIN BYPASSRLS;
+CREATE SCHEMA transversal;
+CREATE TABLE transversal.error_knowledge (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), codigo text NOT NULL UNIQUE, categoria text, titulo text,
+ descripcion text, causa_raiz text, patron text, prevencion text, validacion text, estado text
+);
+CREATE TABLE transversal.best_practices (
+ id uuid PRIMARY KEY, categoria text, titulo text, practica text, evidencia text
+);
+CREATE TABLE transversal.prevention_rules (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), regla_codigo text, error_codigo text,
+ regla text, prioridad integer, activa boolean, lifecycle_phase text, consumer_role text[]
+);
+INSERT INTO transversal.error_knowledge(codigo,categoria,titulo,descripcion,causa_raiz,patron,prevencion,validacion,estado)
+SELECT code,'TEST',code,'synthetic fixture','cause','pattern','advice','validation','ACTIVO'
+FROM unnest(ARRAY['VIS-003','VIS-009','VIS-010','VIS-001','VIS-002','VIS-004','VIS-006','VIS-007','LF-B2B-TOKEN-NAME-DRIFT-001','SALY-CREATIVE-GROUPED-COMPONENT-SPACE-QA-20261130-001','SALY-CREATIVE-EXACT-VISUAL-QA-DETERMINISTIC-COMPOSITE-20261130-001','SALY-CREATIVE-REFERENCE-CATALOG-PROVENANCE-20261130-001']) code;
+INSERT INTO transversal.best_practices(id,categoria,titulo,practica,evidencia)
+SELECT id,'TEST',id::text,'practice','synthetic evidence' FROM unnest(ARRAY['a9d401f6-bb52-4b8f-9a35-05ee32ab4368'::uuid,'19d728f6-97cf-4919-8ceb-09e66ff4f1d7'::uuid,'fc2fff8c-dfae-4462-af19-a960cf1052a7'::uuid,'87b72b42-39c7-42c6-a60e-5c51aeb90132'::uuid]) id;
+INSERT INTO transversal.prevention_rules(regla_codigo,error_codigo,regla,prioridad,activa,lifecycle_phase,consumer_role)
+VALUES ('TEST-ACTIVE','VIS-003','preserve approved rule',2,true,'DESIGN',ARRAY['DESIGNER']),
+ ('TEST-INACTIVE','VIS-003','do not include',1,false,'DESIGN',ARRAY['DESIGNER']);
+GRANT USAGE ON SCHEMA transversal TO service_role;
+GRANT SELECT ON ALL TABLES IN SCHEMA transversal TO service_role;
+\i :migration_path
+SET ROLE service_role;
+DO $test$
+DECLARE r jsonb; item jsonb;
+BEGIN
+ r:=transversal.visual_knowledge_lookup_v1('SALY','DESIGN',ARRAY['IDENTITY']);
+ SELECT i INTO STRICT item FROM jsonb_array_elements(r->'items') i WHERE i->>'codigo'='VIS-003';
+ IF NOT (item->>'advisory_eligible')::bool OR item->>'guidance'<>'advice'
+ OR jsonb_array_length(item->'active_linked_preventions')<>1
+ OR item->'active_linked_preventions'->0->>'code'<>'TEST-ACTIVE'
+ THEN RAISE EXCEPTION 'VISUAL_KNOWLEDGE_RULE_OR_GUIDANCE_LOST'; END IF;
+ IF has_table_privilege('service_role','transversal.knowledge_topic_binding_v1','INSERT')
+ OR has_table_privilege('service_role','transversal.knowledge_topic_binding_v1','UPDATE')
+ OR has_function_privilege('anon','transversal.visual_knowledge_lookup_v1(text,text,text[])','EXECUTE')
+ OR has_function_privilege('authenticated','transversal.visual_knowledge_lookup_v1(text,text,text[])','EXECUTE')
+ THEN RAISE EXCEPTION 'VISUAL_KNOWLEDGE_PRIVILEGE_EXPANSION'; END IF;
+END $test$;
+RESET ROLE;
+BEGIN;
+UPDATE transversal.error_knowledge SET prevencion='changed source content' WHERE codigo='VIS-003';
+DO $test$
+DECLARE r jsonb; item jsonb;
+BEGIN
+ r:=transversal.visual_knowledge_lookup_v1('SALY','DESIGN',ARRAY['IDENTITY']);
+ SELECT i INTO STRICT item FROM jsonb_array_elements(r->'items') i WHERE i->>'codigo'='VIS-003';
+ IF NOT (item->>'stale')::bool OR (item->>'advisory_eligible')::bool OR item->>'guidance' IS NOT NULL
+ OR (r->>'review_required_count')::int<>1 OR jsonb_array_length(item->'active_linked_preventions')<>1
+ THEN RAISE EXCEPTION 'VISUAL_KNOWLEDGE_STALE_GUIDANCE_NOT_BLOCKED'; END IF;
+END $test$;
+ROLLBACK;
+BEGIN;
+UPDATE transversal.error_knowledge SET estado='SUPERSEDED' WHERE codigo='VIS-003';
+DO $test$
+DECLARE item jsonb;
+BEGIN
+ SELECT i INTO STRICT item FROM jsonb_array_elements(transversal.visual_knowledge_lookup_v1('SALY','DESIGN',NULL)->'items') i WHERE i->>'codigo'='VIS-003';
+ IF (item->>'stale')::bool OR (item->>'advisory_eligible')::bool OR item->>'guidance' IS NOT NULL
+ OR jsonb_array_length(item->'active_linked_preventions')<>1
+ THEN RAISE EXCEPTION 'VISUAL_KNOWLEDGE_INACTIVE_SOURCE_NOT_BLOCKED'; END IF;
+END $test$;
+ROLLBACK;
+BEGIN;
+UPDATE transversal.knowledge_topic_binding_v1 SET classification_state='CANDIDATE'
+ WHERE error_id=(SELECT id FROM transversal.error_knowledge WHERE codigo='VIS-003');
+DO $test$ BEGIN
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(transversal.visual_knowledge_lookup_v1('SALY','DESIGN',NULL)->'items') i WHERE i->>'codigo'='VIS-003')
+ THEN RAISE EXCEPTION 'VISUAL_KNOWLEDGE_CANDIDATE_VISIBLE'; END IF;
+END $test$;
+ROLLBACK;
+DO $test$ BEGIN
+ BEGIN
+  INSERT INTO transversal.knowledge_topic_binding_v1(error_id,best_practice_id,domain,dimension,scope,phase,classification_state,source_sha256,classification_reason)
+  SELECT error_id,best_practice_id,domain,dimension,scope,phase,classification_state,source_sha256,classification_reason
+  FROM transversal.knowledge_topic_binding_v1 LIMIT 1;
+  RAISE EXCEPTION 'VISUAL_KNOWLEDGE_DUPLICATE_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN NULL; END;
+ IF (SELECT count(*) FROM transversal.knowledge_topic_binding_v1)<>17
+ OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='transversal' AND indexname='knowledge_topic_binding_lookup_v1')
+ OR EXISTS (SELECT 1 FROM transversal.knowledge_topic_binding_v1 WHERE classification_state<>'ACTIVE')
+ THEN RAISE EXCEPTION 'VISUAL_KNOWLEDGE_FINAL_READBACK_FAILED'; END IF;
+END $test$;
+SELECT 'VISUAL_KNOWLEDGE_PG17_EXACT_MIGRATION_AND_NEGATIVES_PASS' AS result;
