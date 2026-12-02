@@ -27,7 +27,8 @@ BOUNDS={"radius_px":(0,40),"radius_top_px":(0,40),"padding_x_px":(4,40),
         "margin_top_px":(0,40),"margin_bottom_px":(-4,20)}
 CRITERIA=("hierarchy","composition","density","harmony","reference_fidelity")
 LAYOUTS={"SOLICITAR_ADELANTO_V1":6,"HOME_SALY_V2":5}
-MAX_ATTEMPTS=3
+MAX_ATTEMPTS=int(os.environ.get("SALY_ART_MAX_ATTEMPTS","3"))
+require(1<=MAX_ATTEMPTS<=5,"ART_MAX_ATTEMPTS_CONFIG")
 AUTHORIZED_ORDERS={28,30}
 def digest(x): return sha(canonical(x))
 def is_hash(x): return isinstance(x,str) and re.fullmatch("[0-9a-f]{64}",x) is not None
@@ -83,7 +84,7 @@ def directed(spec,direction,previous=None):
     else:
         require(isinstance(previous,dict),"ART_PREVIOUS_REQUIRED")
         old=previous["candidate"]
-        require(old["order_id"]==spec["order_id"] and old["spec_sha256"]==spec["spec_sha256"] and old["attempt"]==n-1,"ART_SEQUENCE")
+        require(old["order_id"]==spec["order_id"] and old["spec_sha256"]==spec["spec_sha256"] and old["attempt"]==n-1 and old["max_attempts"]==MAX_ATTEMPTS,"ART_SEQUENCE")
         exact(direction["previous"],("run_id","job_id","verdict"),"ART_PREVIOUS_SCHEMA")
         j=validate_verdict(old,direction["previous"]["verdict"])
         require(j["verdict"]=="REVISE","ART_PREVIOUS_NOT_REJECTED")
@@ -163,7 +164,7 @@ def make_candidate(spec,direction,out_png,out_receipt,previous=None):
     png=Path(out_png).read_bytes()
     require(receipt["sha256"]==sha(png),"ART_CANDIDATE_HASH")
     return {"schema":VERSION,"order_id":spec["order_id"],"spec_sha256":spec["spec_sha256"],
-            "attempt":direction["attempt"],"direction_sha256":digest(direction),"sha256":sha(png),
+            "attempt":direction["attempt"],"max_attempts":MAX_ATTEMPTS,"direction_sha256":digest(direction),"sha256":sha(png),
             "receipt_sha256":digest(receipt),"contract_sha256":c["spec_sha256"]}
 
 def release(spec,candidate,png,receipt,verdict):
@@ -178,7 +179,7 @@ def release(spec,candidate,png,receipt,verdict):
     require(candidate["direction_sha256"]==digest({k:v for k,v in receipt["art_direction"].items() if k!="changes"}),"POST_DIRECTION_BINDING")
     judge=validate_verdict(candidate,verdict)
     if judge["verdict"]!="PASS":
-        return {"state":"EXHAUSTED" if candidate["attempt"]==MAX_ATTEMPTS else "REVISE","judge":judge}
+        return {"state":"EXHAUSTED" if candidate["attempt"]==candidate["max_attempts"] else "REVISE","judge":judge}
     require(receipt["design_qa"]["score"]>=5,"POST_DESIGN_QA_MINIMUM")
     return {"state":"READY_TO_RECORD","receipt":{**deepcopy(receipt),"visual_judge":judge,
             "visual_judge_sha256":digest(judge),"candidate_evidence":deepcopy(candidate)}}
@@ -207,8 +208,8 @@ def read_candidate_log(log):
     return result,png,receipt
 
 
-def gh(endpoint):
-    result=subprocess.run(["gh","api",endpoint],capture_output=True,check=True,timeout=30)
+def gh(endpoint,*args):
+    result=subprocess.run(["gh","api",endpoint,*args],capture_output=True,check=True,timeout=30)
     return result.stdout.decode("utf-8")
 
 def prior_candidate(ref):
@@ -225,6 +226,46 @@ def prior_candidate(ref):
             and job["name"]=="Render one authorized order","POST_UNTRUSTED_JOB")
     return read_candidate_log(gh(f"repos/{repo}/actions/jobs/{ref['job_id']}/logs"))
 
+def latest_state(order_id,comments):
+    """Serial owner command lane, latest trusted bot readback; not a DB transaction."""
+    states=[]
+    for comment in comments:
+        if comment.get("user",{}).get("login")!="github-actions[bot]":
+            continue
+        prefix=f"V4.3_STATE {order_id} "
+        body=comment.get("body","")
+        if not body.startswith(prefix):
+            continue
+        try:
+            state=json.loads(body[len(prefix):].splitlines()[0])
+        except (ValueError,IndexError):
+            raise ValueError("ART_STATE_CORRUPT")
+        require(state.get("state") in ("AWAITING_VISUAL_JUDGE","REVISE","EXHAUSTED","RECORDED"),"ART_STATE_CORRUPT")
+        require(state.get("candidate",{}).get("order_id")==order_id,"ART_STATE_CORRUPT")
+        states.append((comment["id"],state))
+    return max(states,key=lambda x:x[0])[1] if states else None
+
+def enforce_sequence(state,stage,payload):
+    if stage=="candidate" and payload.get("attempt")==1:
+        require(state is None,"ART_CHAIN_ALREADY_STARTED")
+        return
+    require(isinstance(state,dict) and state["state"] in ("AWAITING_VISUAL_JUDGE","REVISE"),"ART_CHAIN_CLOSED_OR_MISSING")
+    if stage=="judge":
+        require(state["state"]=="AWAITING_VISUAL_JUDGE","ART_CANDIDATE_ALREADY_JUDGED")
+        ref=payload
+    else:
+        ref=payload.get("previous")
+        require(isinstance(ref,dict) and payload.get("attempt")==state["candidate"]["attempt"]+1,"ART_SEQUENCE")
+    require(ref.get("run_id")==state["candidate_run_id"] and ref.get("job_id")==state["candidate_job_id"],"ART_STALE_RUN")
+    validate_verdict(state["candidate"],ref["verdict"])
+    if stage=="candidate" and state["state"]=="REVISE":
+        require(digest(ref["verdict"])==state["judge_sha256"],"ART_JUDGE_CHANGED")
+
+def current_state(order_id):
+    repo=os.environ["GITHUB_REPOSITORY"]
+    pages=json.loads(gh(f"repos/{repo}/issues/4886/comments?per_page=100","--paginate","--slurp"))
+    return latest_state(order_id,[c for page in pages for c in page])
+
 def main():
     spec=json.loads(Path(sys.argv[1]).read_text())
     stage=sys.argv[2]
@@ -236,6 +277,7 @@ def main():
         return
     body=os.environ["COMMENT_BODY"].splitlines()[1:]
     payload=json.loads("\n".join(body))
+    enforce_sequence(current_state(spec["order_id"]),stage,payload)
     if stage=="candidate":
         previous=None
         if payload.get("attempt",0)>1:
@@ -247,7 +289,7 @@ def main():
             previous={"candidate":candidate,"receipt":receipt}
         candidate=make_candidate(spec,payload,"/tmp/candidate.png","/tmp/candidate_receipt.json",previous)
         emit_candidate(candidate,Path("/tmp/candidate.png").read_bytes(),json.loads(Path("/tmp/candidate_receipt.json").read_text()))
-        Path("/tmp/art_status.json").write_text(json.dumps({"state":"AWAITING_VISUAL_JUDGE","candidate":candidate}))
+        Path("/tmp/art_status.json").write_text(json.dumps({"state":"AWAITING_VISUAL_JUDGE","candidate":candidate,"candidate_run_id":int(os.environ["GITHUB_RUN_ID"])}))
     elif stage=="judge":
         exact(payload,("run_id","job_id","verdict"),"POST_REVIEW_SCHEMA")
         candidate,png,receipt=prior_candidate(payload)
@@ -256,7 +298,7 @@ def main():
             Path("/tmp/render.png").write_bytes(png)
             result["receipt"]["candidate_workflow"]={"run_id":payload["run_id"],"job_id":payload["job_id"]}
             Path("/tmp/receipt.json").write_text(json.dumps(result["receipt"],ensure_ascii=False))
-        Path("/tmp/art_status.json").write_text(json.dumps({"state":result["state"],"candidate":candidate,"judge_sha256":digest(payload["verdict"])}))
+        Path("/tmp/art_status.json").write_text(json.dumps({"state":result["state"],"candidate":candidate,"candidate_run_id":payload["run_id"],"candidate_job_id":payload["job_id"],"judge_sha256":digest(payload["verdict"])}))
     else:
         raise ValueError("ART_STAGE_UNKNOWN")
 
