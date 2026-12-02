@@ -163,10 +163,9 @@ jobs:
       - name: Record bytes through gateway
         if: env.EXPERIMENT == '' && (env.ART_STAGE == '' || env.ART_STAGE == 'judge')
         # Rejection / exhaustion is a completed post-production state, not a delivery.
-        
         run: |
           set -euo pipefail
-          if [[ "$ART_STAGE" == "judge" ]] && ! jq -e '.state=="READY_TO_RECORD"' /tmp/art_status.json >/dev/null; then exit 0; fi
+          if [[ "${ART_STAGE:-}" == "judge" ]] && ! jq -e '.state=="READY_TO_RECORD"' /tmp/art_status.json >/dev/null; then exit 0; fi
           base64 -w0 /tmp/render.png > /tmp/png.b64
           jq -n --argjson o "$ORDER_ID" --arg s "$(jq -r .spec_sha256 /tmp/spec.json)" \
             --rawfile b /tmp/png.b64 --slurpfile r /tmp/receipt.json \
