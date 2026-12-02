@@ -95,6 +95,16 @@ def build_candidate(spec, plan, variant, logo_b64):
     expected = ["header","text","hero","text","selection","field","cta"]
     require([x["family"] for x in plan["components"]] == expected, "PRODUCTION_SELECTOR_PLAN")
     items = [{"key": k, "label": c[k]} for k in ("Opcion1","Opcion2","Opcion3")]
+    selection = patterns.b_options(items,"Opcion2",t["accent"],t["surface"],columns=3)
+    # Preserve the sealed literal, but give amount and descriptor independent visual hierarchy.
+    for item in items:
+        label = item["label"]
+        amount, descriptor = label.split(" — ",1)
+        original = patterns.lit(label,cls="ol")
+        grouped = patterns.lit(label,inner=('<span class="choice-amount">' + patterns.esc(amount) + '</span> '
+                               + '<span class="choice-label">' + patterns.esc("— " + descriptor) + '</span>'),cls="ol")
+        require(selection.count(original)==1,"PRODUCTION_SELECTION_ADAPTER_DRIFT")
+        selection = selection.replace(original,grouped)
     # Reuse the field component with one sealed placeholder, not an invented label/value.
     field = patterns.b_field(None, "", c["Otro"])
     blank = patterns.lit("", cls="flab")
@@ -104,12 +114,14 @@ def build_candidate(spec, plan, variant, logo_b64):
               patterns.b_text(c["Titulo"]),
               patterns.b_hero_amount("",c["Disponible"],c["Monto"],align=variant.lower(),label_lit=True),
               patterns.b_text(c["Pregunta"],"q"),
-              patterns.b_options(items,"Opcion2",t["accent"],t["surface"],columns=3), field]
+              selection, field]
     fixed = patterns.b_cta_anchored(c["CTA"]) + '<div class="homebar"></div>'
     css = patterns.base_css(t,spec,402,874,3) + patterns.skin_css(t,spec["cta_bg"],spec["tokens"]["color.brand.primary"])
     # Local composition adjustments; keep canonical component shapes, tokens and check.
     css += (".skin .opt .ol{font-size:12px;line-height:1.4;font-weight:600;color:" + t["ink"] + ";overflow-wrap:normal;word-break:normal}"
             ".skin .opt{min-height:106px!important;overflow-wrap:normal!important}.skin .opt .ol{max-width:100%;white-space:normal}"
+            ".choice-amount{display:block;white-space:nowrap;font-size:18px;font-weight:700;line-height:1.5}"
+            ".choice-label{display:block;white-space:nowrap;font-size:12px;font-weight:500;line-height:1.5}"
             ".skin .cta.anch{bottom:18px;border-radius:25px;min-height:50px}"
             ".skin .field{font-size:16px;font-weight:500;color:" + t["muted"] + "}")
     return ('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>'+css+
@@ -122,6 +134,16 @@ def norm(value):
 
 
 def read_literal(image, box, expected):
+    # For deliberately grouped labels, OCR each actual line independently. The joined
+    # recognized text must equal the full sealed literal, including its punctuation.
+    if box.get("lines"):
+        pieces = expected.split(" — ",1)
+        require(len(pieces)==2 and len(box["lines"])==2,"PRODUCTION_OCR_GROUP_SHAPE")
+        proofs = [read_literal(image,b,v) for b,v in zip(box["lines"],[pieces[0],"— "+pieces[1]])]
+        reading = " ".join(p["text"] for p in proofs)
+        require(reading==norm(expected),"PRODUCTION_OCR_GROUP_MISMATCH")
+        return {"text":reading,"method":"INDEPENDENT_LINE_OCR","lines":proofs}
+
     x,y,w,h = [box[k] for k in ("x","y","w","h")]
     crop = image.crop((max(0,int(x)-3),max(0,int(y)-2),
                        min(image.width,int(x+w)+4),min(image.height,int(y+h)+3)))
@@ -130,7 +152,7 @@ def read_literal(image, box, expected):
         gray = ImageOps.invert(gray)
     gray = ImageOps.expand(ImageOps.autocontrast(gray),border=16,fill=255)
     readings = []
-    for lang,psm,height in (("spa",7,0),("eng",7,0),("spa+eng",6,0),("spa+eng",6,112),("spa",6,0),("eng",6,0),
+    for lang,psm,height in (("spa",7,0),("eng",7,0),("spa+eng",6,0),("spa+eng",6,112),("spa",6,0),("eng",6,0),("spa",7,75),("eng",7,75),("spa",8,0),("eng",8,0),
                             ("eng",13,62),("spa",13,62)):
         sample = gray if not height else gray.resize((max(1,round(gray.width*height/gray.height)),height),Image.Resampling.LANCZOS)
         buf = io.BytesIO()
@@ -157,7 +179,15 @@ def render_candidate(page,spec,plan,variant,logo_b64):
         throw Error('TEXT_CLIPPED:'+e.dataset.literal);
       const pts=[[.5,.5],[.1,.5],[.9,.5],[.5,.15],[.5,.85]].map(([a,b])=>document.elementFromPoint(r.left+r.width*a,r.top+r.height*b));
       if(pts.some(h=>!h||!e.contains(h)))throw Error('TEXT_OCCLUDED:'+e.dataset.literal);
-      return {t:e.dataset.literal,x:r.left,y:r.top,w:r.width,h:r.height,c:cs.color};
+      const lines=[...e.querySelectorAll(".choice-amount,.choice-label")].map(n=>{
+        const q=document.createRange();q.selectNodeContents(n);const z=q.getBoundingClientRect();
+        if(z.width<1||z.height<1||z.left<0||z.right>innerWidth+.5||z.top<0||z.bottom>innerHeight+.5)
+          throw Error("CHOICE_LINE_CLIPPED");
+        if(z.left<e.getBoundingClientRect().left-.5||z.right>e.getBoundingClientRect().right+.5)
+          throw Error("CHOICE_LINE_OVERFLOW");
+        return {x:z.left,y:z.top,w:z.width,h:z.height,c:getComputedStyle(n).color};
+      });
+      return {t:e.dataset.literal,x:r.left,y:r.top,w:r.width,h:r.height,c:cs.color,lines};
     })""")
     require(Counter(b["t"] for b in boxes)==Counter(spec["copy"].values()),"PRODUCTION_LITERAL_MISMATCH")
     probe = page.evaluate(DESIGN_PROBE_JS)
