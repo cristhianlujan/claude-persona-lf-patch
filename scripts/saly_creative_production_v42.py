@@ -179,6 +179,16 @@ def prefer_guided_pilot(plan, guidance, context):
     result["design_guidance_evidence"].update({"direction":direction["id"],"context":sorted(facts),
         "selection_reason":"MATCHED_CONTEXTUAL_PREFERENCE" if eligible else "NO_CONTEXTUAL_PREFERENCE",
         "intent":direction.get("intent","Conservar referencia base")})
+    if "composition" in direction:
+        composition=direction["composition"]
+        bounds=guidance["composition_guidance"]
+        require(bounds["activation"]=="ISOLATED_TEST_ONLY","GUIDANCE_COMPOSITION_SCOPE")
+        require(set(composition)=={"max_gap_px","reason"} and
+                type(composition["max_gap_px"]) is int and
+                bounds["technical_bounds"][0]<=composition["max_gap_px"]<=bounds["technical_bounds"][1] and
+                isinstance(composition["reason"],str) and bool(composition["reason"].strip()),
+                "GUIDANCE_COMPOSITION_INVALID")
+        result["design_guidance_evidence"]["composition"]=deepcopy(composition)
     return result
 
 
@@ -210,9 +220,15 @@ def build_candidate(spec, plan, variant, logo_b64):
     fixed = patterns.b_cta_anchored(c["CTA"]) + '<div class="homebar"></div>'
     css = patterns.base_css(t,spec,402,874,3) + patterns.skin_css(t,spec["cta_bg"],spec["tokens"]["color.brand.primary"])
     # All active slot styling is materialized from the sealed catalog before fitting.
+    max_gap=48
+    evidence=plan.get("design_guidance_evidence",{})
+    if "composition" in evidence:
+        require(evidence.get("scope")=="ISOLATED_TEST_ONLY","GUIDANCE_COMPOSITION_SCOPE")
+        max_gap=evidence["composition"]["max_gap_px"]
+        require(type(max_gap) is int and 40<=max_gap<=52,"GUIDANCE_COMPOSITION_INVALID")
     return ('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>'+css+
             '</style></head><body class="skin"><div class="z">'+patterns.SPEC_BG+
-            '<div class="content" data-maxgap="48">'+"".join(blocks)+'</div>'+fixed+'</div></body></html>')
+            '<div class="content" data-maxgap="'+str(max_gap)+'">'+"".join(blocks)+'</div>'+fixed+'</div></body></html>')
 
 
 def norm(value):
