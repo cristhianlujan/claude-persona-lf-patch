@@ -39,7 +39,9 @@ BEGIN
  IF r->>'state'<>'RECORDED_CANDIDATE' THEN RAISE EXCEPTION 'CANDIDATE_WRITE_FAILED'; END IF;
  h:=r->>'candidate_envelope_sha256';
  IF public.lf_saly_visual_candidate_record_v1(req)->>'state'<>'IDEMPOTENT' THEN RAISE EXCEPTION 'CANDIDATE_REPLAY_FAILED'; END IF;
- rv:=jsonb_build_object('schema','SALY_COGNITIVE_GATE_V1','order_id',90001,'spec_sha256',repeat('a',64),'attempt',1,'mode','PRODUCTION','candidate_sha256',repeat('b',64),'receipt_sha256',rh,'context_sha256',ch,'state','REVISE','review',jsonb_build_object('candidate_envelope_sha256',h));
+ rv:=jsonb_build_object('schema','SALY_COGNITIVE_GATE_V1','order_id',90001,'spec_sha256',repeat('a',64),'attempt',1,'mode','PRODUCTION','candidate_sha256',repeat('b',64),'receipt_sha256',rh,'context_sha256',ch,'state','REVISE','technical_qa',rc->'design_qa','technical_block',true,
+ 'review',jsonb_build_object('candidate_envelope_sha256',h,'comparison',NULL,
+ 'criteria',(SELECT jsonb_object_agg(d,jsonb_build_object('status','DEFECT','observation','Synthetic fixture')) FROM unnest(ARRAY['PROPORTIONALITY','HIERARCHY','COMPOSITION','HARMONY','QUALITY','LEGIBILITY','IDENTITY','USABILITY','REFERENCE_FIDELITY','SELF_CRITIQUE','DIAGNOSIS','OPTIMIZATION']) d)));
  reqr:=jsonb_build_object('order_id',90001,'attempt',1,'workflow_run_id','124','review_text',rv::text);
  BEGIN
   PERFORM public.lf_saly_visual_review_record_v1(reqr||jsonb_build_object('review_text',(rv||jsonb_build_object('state','REVIEW_ACCEPTED_CANDIDATE'))::text));
@@ -56,16 +58,22 @@ DO $test$
 DECLARE src jsonb; pack jsonb; ctx jsonb; prop jsonb; req jsonb; r jsonb; ph text; ch text;
 BEGIN
  src:=public.lf_saly_visual_learning_sources_v1(90001);
- pack:=jsonb_build_object('schema','VISUAL_LEARNING_EVIDENCE_V1','order_id',90001,'item_id',91001,'events','[]'::jsonb);
+ pack:=jsonb_build_object('schema','VISUAL_LEARNING_EVIDENCE_V1','order_id',90001,'item_id',91001,'events',
+ (SELECT jsonb_agg(e||jsonb_build_object('event_id',saly.visual_evidence_text_sha_v1(e::text)) ORDER BY e->>'source_key') FROM saly.visual_learning_expected_events_v1(src) e));
+ IF jsonb_array_length(pack->'events')<>13 THEN RAISE EXCEPTION 'EXTRACTED_EVENT_COUNT'; END IF;
  ph:=saly.visual_evidence_text_sha_v1(pack::text);
- ctx:=jsonb_build_object('schema','VISUAL_LEARNING_ANALYSIS_V1','order_id',90001,'item_id',91001,'evidence_pack_sha256',ph,'events','[]'::jsonb,'known_knowledge','[]'::jsonb);
+ ctx:=jsonb_build_object('schema','VISUAL_LEARNING_ANALYSIS_V1','order_id',90001,'item_id',91001,'evidence_pack_sha256',ph,'events',pack->'events','known_knowledge','[]'::jsonb);
  ch:=saly.visual_evidence_text_sha_v1(ctx::text);
- prop:=jsonb_build_object('schema','VISUAL_LEARNING_ANALYSIS_V1','order_id',90001,'item_id',91001,'analysis_context_sha256',ch,'state','PENDING_GOVERNED_HOMOLOGATION','candidates','[]'::jsonb,'unclassified_events','[]'::jsonb);
+ prop:=jsonb_build_object('schema','VISUAL_LEARNING_ANALYSIS_V1','order_id',90001,'item_id',91001,'analysis_context_sha256',ch,'state','PENDING_GOVERNED_HOMOLOGATION','candidates','[]'::jsonb,'unclassified_events',(SELECT jsonb_agg(jsonb_build_object('event_id',e->'event_id','reason','Synthetic fixture, no semantic analysis')) FROM jsonb_array_elements(pack->'events') e));
  req:=jsonb_build_object('order_id',90001,'workflow_run_id','126','source_text',src::text,'evidence_pack_text',pack::text,'analysis_context_text',ctx::text,'proposal_text',prop::text);
  BEGIN
   PERFORM public.lf_saly_visual_learning_proposals_record_v1(req||jsonb_build_object('source_text',(src||jsonb_build_object('reviews','[]'::jsonb))::text));
   RAISE EXCEPTION 'STALE_SOURCE_NOT_REJECTED';
  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'VISUAL_PROPOSAL_SOURCE_STALE' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.lf_saly_visual_learning_proposals_record_v1(req||jsonb_build_object('proposal_text',(prop||jsonb_build_object('unclassified_events','[]'::jsonb))::text));
+  RAISE EXCEPTION 'EVENT_COVERAGE_NOT_REJECTED';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'VISUAL_PROPOSAL_EVENT_COVERAGE' THEN RAISE; END IF; END;
  r:=public.lf_saly_visual_learning_proposals_record_v1(req);
  IF r->>'state'<>'PENDING_GOVERNED_HOMOLOGATION' OR public.lf_saly_visual_learning_proposals_record_v1(req)->>'state'<>'IDEMPOTENT'
  THEN RAISE EXCEPTION 'PROPOSAL_REPLAY_FAILED'; END IF;

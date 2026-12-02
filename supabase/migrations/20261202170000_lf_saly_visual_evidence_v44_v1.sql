@@ -152,6 +152,12 @@ BEGIN
  OR r->>'context_sha256' IS DISTINCT FROM (c.candidate_text::jsonb)->>'context_sha256'
  OR COALESCE(st,'') NOT IN ('REVISE','EXHAUSTED','REVIEW_ACCEPTED_CANDIDATE')
  OR (st='REVISE' AND a=3) OR (st='EXHAUSTED' AND a<3)
+ OR jsonb_typeof(r#>'{review,criteria}') IS DISTINCT FROM 'object'
+ OR NOT (r#>'{review,criteria}' ?& ARRAY['PROPORTIONALITY','HIERARCHY','COMPOSITION','HARMONY','QUALITY','LEGIBILITY','IDENTITY','USABILITY','REFERENCE_FIDELITY','SELF_CRITIQUE','DIAGNOSIS','OPTIMIZATION'])
+ OR (SELECT count(*) FROM jsonb_object_keys(r#>'{review,criteria}'))<>12
+ OR EXISTS(SELECT 1 FROM jsonb_each(r#>'{review,criteria}') x WHERE COALESCE(x.value->>'status','') NOT IN ('PASS','DEFECT','UNVERIFIED'))
+ OR r->'technical_qa' IS DISTINCT FROM (c.receipt_text::jsonb)->'design_qa'
+ OR r->'technical_block' IS DISTINCT FROM to_jsonb(COALESCE((c.receipt_text::jsonb)#>>'{design_qa,score}','0') NOT IN ('5','6'))
  THEN RAISE EXCEPTION 'VISUAL_REVIEW_BINDING'; END IF;
  IF st='REVIEW_ACCEPTED_CANDIDATE' AND (r->'technical_block' IS DISTINCT FROM 'false'::jsonb
  OR r->'unresolved_dimensions' IS DISTINCT FROM '[]'::jsonb
@@ -239,6 +245,35 @@ BEGIN
  'review',CASE WHEN r.review_sha256 IS NOT NULL THEN jsonb_build_object('payload',r.review_text::jsonb,'sha256',r.review_sha256) END);
 END $fn$;
 
+-- Canonical expected facts derived directly from authorized source snapshots.
+-- JSON object comparison avoids depending on Python/PG key ordering.
+CREATE FUNCTION saly.visual_learning_expected_events_v1(src jsonb)
+RETURNS SETOF jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,saly
+AS $fn$
+ WITH rev AS (SELECT v->>'sha256' h,v->'payload' r FROM jsonb_array_elements(src->'reviews') v),
+ facts AS (
+ SELECT jsonb_build_object('kind','JUDGE_OBSERVATION','source_key',saly.visual_evidence_text_sha_v1('["'||h||'","'||d.key||'"]'),
+  'payload',jsonb_build_object('event_id',saly.visual_evidence_text_sha_v1('["'||h||'","'||d.key||'"]'),
+  'review_sha256',h,'order_id',r->'order_id','spec_sha256',r->'spec_sha256','candidate_sha256',r->'candidate_sha256',
+  'receipt_sha256',r->'receipt_sha256','attempt',r->'attempt','mode',r->'mode','dimension',d.key,'finding',d.value,
+  'comparison',CASE WHEN r#>'{review,comparison}'='null'::jsonb THEN NULL ELSE r#>'{review,comparison,results}'->d.key END,
+  'state','CANDIDATE_ANALYSIS_REQUIRED')) j FROM rev CROSS JOIN LATERAL jsonb_each(r#>'{review,criteria}') d
+ UNION ALL
+ SELECT jsonb_build_object('kind','TECHNICAL_QA','source_key',h,'payload',jsonb_build_object('order_id',r->'order_id',
+ 'candidate_sha256',r->'candidate_sha256','attempt',r->'attempt','qa',r->'technical_qa','blocked',r->'technical_block')) FROM rev
+ UNION ALL
+ SELECT jsonb_build_object('kind','RENDER_RECEIPT','source_key','saly.creative_renders_v1:'||(v->>'id'),'payload',v)
+ FROM jsonb_array_elements(src->'render_rows') v
+ UNION ALL
+ SELECT jsonb_build_object('kind','OWNER_DECISION','source_key','saly.creative_owner_decisions_v1:'||(v->>'item_id')||':'||(v->>'decided_at'),
+ 'payload',v||jsonb_build_object('artifact_binding','ITEM_ONLY_UNLESS_SEPARATELY_VERIFIED')) FROM jsonb_array_elements(src->'owner_rows') v
+ UNION ALL
+ SELECT jsonb_build_object('kind','EXECUTION_RESULT','source_key','saly.creative_runs:'||(v->>'id'),'payload',v)
+ FROM jsonb_array_elements(src->'run_rows') v
+ ) SELECT DISTINCT j FROM facts
+$fn$;
+REVOKE ALL ON FUNCTION saly.visual_learning_expected_events_v1(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION public.lf_saly_visual_learning_proposals_record_v1(p jsonb)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,saly,pg_temp
 SET lock_timeout='3s' SET statement_timeout='15s'
@@ -255,7 +290,7 @@ BEGIN
  PERFORM pg_advisory_xact_lock(hashtextextended('saly.visual_v44:'||o,0));
  src:=(p->>'source_text')::jsonb; pack:=(p->>'evidence_pack_text')::jsonb;
  ctx:=(p->>'analysis_context_text')::jsonb; proposal:=(p->>'proposal_text')::jsonb;
- sh:=saly.visual_evidence_text_sha_v1(p->>'source_text'); ph:=saly.visual_evidence_text_sha_v1(p->>'evidence_pack_text');
+ sh:=saly.visual_evidence_text_sha_v1(src::text); ph:=saly.visual_evidence_text_sha_v1(p->>'evidence_pack_text');
  ch:=saly.visual_evidence_text_sha_v1(p->>'analysis_context_text'); ah:=saly.visual_evidence_text_sha_v1(p->>'proposal_text');
  IF jsonb_typeof(src) IS DISTINCT FROM 'object' OR jsonb_typeof(pack) IS DISTINCT FROM 'object'
  OR jsonb_typeof(ctx) IS DISTINCT FROM 'object' OR jsonb_typeof(proposal) IS DISTINCT FROM 'object'
@@ -283,12 +318,31 @@ BEGIN
   RETURN jsonb_build_object('state','IDEMPOTENT','proposal_sha256',ah,'candidate_count',jsonb_array_length(proposal->'candidates'));
  END IF;
  IF public.lf_saly_visual_learning_sources_v1(o) IS DISTINCT FROM src THEN RAISE EXCEPTION 'VISUAL_PROPOSAL_SOURCE_STALE'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(pack->'events') e
+  WHERE COALESCE(e->>'event_id','') !~ '^[0-9a-f]{64}$')
+ OR (SELECT count(*) FROM jsonb_array_elements(pack->'events'))<>(SELECT count(DISTINCT e->>'event_id') FROM jsonb_array_elements(pack->'events') e)
+ OR (SELECT count(*) FROM jsonb_array_elements(pack->'events'))<>(SELECT count(*) FROM saly.visual_learning_expected_events_v1(src))
+ OR EXISTS(
+  (SELECT e-'event_id' FROM jsonb_array_elements(pack->'events') e EXCEPT SELECT * FROM saly.visual_learning_expected_events_v1(src))
+  UNION ALL
+  (SELECT * FROM saly.visual_learning_expected_events_v1(src) EXCEPT SELECT e-'event_id' FROM jsonb_array_elements(pack->'events') e))
+ THEN RAISE EXCEPTION 'VISUAL_PROPOSAL_EXTRACTION_MISMATCH'; END IF;
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(proposal->'candidates') c
   WHERE c->>'state' IS DISTINCT FROM 'HOMOLOGATION_REQUIRED' OR c->>'domain' IS DISTINCT FROM 'VISUAL_DESIGN'
   OR c->>'analysis_context_sha256' IS DISTINCT FROM ch OR COALESCE(c->>'fingerprint','') !~ '^[0-9a-f]{64}$'
   OR jsonb_typeof(c->'source_evidence_ids') IS DISTINCT FROM 'array')
  THEN RAISE EXCEPTION 'VISUAL_PROPOSAL_NOT_CANDIDATE'; END IF;
- -- Full evidence membership and semantic candidate contract are validated by Python before RPC.
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(proposal->'candidates') c
+ WHERE jsonb_array_length(c->'source_evidence_ids')=0 OR EXISTS(
+ SELECT 1 FROM jsonb_array_elements_text(c->'source_evidence_ids') eid
+ WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(pack->'events') e WHERE e->>'event_id'=eid)))
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(proposal->'unclassified_events') u
+ WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(pack->'events') e WHERE e->>'event_id'=u->>'event_id'))
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(pack->'events') e WHERE
+  (EXISTS(SELECT 1 FROM jsonb_array_elements(proposal->'candidates') c WHERE c->'source_evidence_ids' ? (e->>'event_id')))
+  = (EXISTS(SELECT 1 FROM jsonb_array_elements(proposal->'unclassified_events') u WHERE u->>'event_id'=e->>'event_id')))
+ THEN RAISE EXCEPTION 'VISUAL_PROPOSAL_EVENT_COVERAGE'; END IF;
+ -- Semantic candidate contract is validated by Python before RPC.
  -- This SQL does not independently evaluate model reasoning or promote a proposal.
  INSERT INTO saly.visual_learning_proposals_v44(order_id,item_id,source_sha256,evidence_pack_sha256,
  analysis_context_sha256,proposal_sha256,source_text,evidence_pack_text,analysis_context_text,proposal_text,workflow_run_id)
