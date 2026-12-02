@@ -1,0 +1,11 @@
+{
+  "solution_ref": "saly-v44-learning-quality",
+  "paths": {
+    "scripts/saly_visual_learning_quality_v1.py": "RUNTIME_TESTING",
+    "scripts/test_saly_visual_learning_quality_v1.py": "RUNTIME_TESTING",
+    "skills/creative_factory/LEARNING_TEMPLATE_V1.md": "RUNTIME_TESTING",
+    "scripts/test_saly_creative_art_direction_v43.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-v44-learning-quality.json": "CHANGESET_MANIFEST",
+    "scripts/saly_visual_failure_evidence_v1.py": "RUNTIME_TESTING"
+  }
+}
