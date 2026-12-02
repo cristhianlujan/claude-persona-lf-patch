@@ -1,0 +1,9 @@
+{
+  "solution_ref": "saly-v43-workflow-syntax-repair-20261202",
+  "paths": {
+    ".github/workflows/saly-creative-render.yml": "WORKFLOW",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "scripts/test_saly_creative_art_direction_v43.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-v43-workflow-syntax-repair-20261202.json": "CHANGESET_MANIFEST"
+  }
+}
