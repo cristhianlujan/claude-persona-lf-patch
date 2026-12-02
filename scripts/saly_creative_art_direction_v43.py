@@ -169,7 +169,7 @@ def make_candidate(spec,direction,out_png,out_receipt,previous=None):
 def release(spec,candidate,png,receipt,verdict):
     require(candidate["order_id"]==spec["order_id"] and candidate["spec_sha256"]==spec["spec_sha256"],"POST_SPEC_CHANGED")
     require(candidate["sha256"]==sha(png)==receipt["sha256"] and candidate["receipt_sha256"]==digest(receipt),"POST_BYTES_CHANGED")
-    require(receipt["final_ocr"]=="PASS" and receipt["literals_missing"]==0 and receipt["design_qa"]["score"]>=5
+    require(receipt["final_ocr"]=="PASS" and receipt["literals_missing"]==0
             and receipt["engine"]=="DETERMINISTIC_RECIPE" and receipt["mode"]=="PRODUCTION"
             and receipt["contract_sha256"]==candidate["contract_sha256"],"POST_TECHNICAL_QA")
     require(receipt["art_direction_sha256"]==digest(receipt["art_direction"]) and
@@ -179,6 +179,7 @@ def release(spec,candidate,png,receipt,verdict):
     judge=validate_verdict(candidate,verdict)
     if judge["verdict"]!="PASS":
         return {"state":"EXHAUSTED" if candidate["attempt"]==MAX_ATTEMPTS else "REVISE","judge":judge}
+    require(receipt["design_qa"]["score"]>=5,"POST_DESIGN_QA_MINIMUM")
     return {"state":"READY_TO_RECORD","receipt":{**deepcopy(receipt),"visual_judge":judge,
             "visual_judge_sha256":digest(judge),"candidate_evidence":deepcopy(candidate)}}
 
@@ -253,6 +254,7 @@ def main():
         result=release(spec,candidate,png,receipt,payload["verdict"])
         if result["state"]=="READY_TO_RECORD":
             Path("/tmp/render.png").write_bytes(png)
+            result["receipt"]["candidate_workflow"]={"run_id":payload["run_id"],"job_id":payload["job_id"]}
             Path("/tmp/receipt.json").write_text(json.dumps(result["receipt"],ensure_ascii=False))
         Path("/tmp/art_status.json").write_text(json.dumps({"state":result["state"],"candidate":candidate,"judge_sha256":digest(payload["verdict"])}))
     else:
