@@ -20,7 +20,7 @@ from playwright.sync_api import sync_playwright
 import creative_patterns_v1 as patterns
 from saly_creative_contract_v4 import canonical, require, verify_route
 from saly_creative_render_v1 import crop_alpha, DESIGN_PROBE_JS, evaluate_design, contrast_failures
-from creative_component_catalog_v1 import load_catalog, select_pattern, recommend_slots, style_operations, APPLY_STYLES_JS
+from creative_component_catalog_v1 import load_catalog, select_pattern, recommend_slots, style_operations, APPLY_STYLES_JS, resolve_style_guidance, digest
 
 ENGINE_VERSION = "4.2"
 LIBRARY = "scripts/creative_patterns_v1.py"
@@ -87,7 +87,9 @@ def recommend(spec, contract):
         require(set(c)==HOME and contract["functional_state"]["selected"]=="Nav1",
                 "PRODUCTION_SELECTOR_HOME_CONTRACT")
         excluded=[{"family":"banner","reason":"No hay campaña en el contrato"}]
-    slots=recommend_slots(spec,contract,choice)
+    catalog=load_catalog()
+    slots=recommend_slots(spec,contract,choice,catalog)
+    signals=catalog['design_guidance']['family_signals']
     components=[]
     for r in slots["slots"]:
         p=r["pattern"]
@@ -101,7 +103,8 @@ def recommend(spec, contract):
                        "keys":p["applicability"]["required_copy_keys"],"reason":p["function"]}
             if p["family"]=="navigation":
                 component["selected"]=contract["functional_state"]["selected"]
-        component.update(pattern_id=p["pattern_id"],pattern_version=p["version"],pattern_sha256=r["pattern_sha256"])
+        component.update(pattern_id=p["pattern_id"],pattern_version=p["version"],pattern_sha256=r["pattern_sha256"],
+                         design_signals=deepcopy(signals[p["family"]]))
         components.append(component)
     plan={"layout":layout,"library":LIBRARY,"components":components,"variants":slots["variants"],
           "excluded":excluded,"component_catalog":slots}
@@ -190,6 +193,31 @@ def prefer_guided_pilot(plan, guidance, context):
                 "GUIDANCE_COMPOSITION_INVALID")
         result["design_guidance_evidence"]["composition"]=deepcopy(composition)
     return result
+
+
+def resolve_transversal_pilot(spec,contract,plan,context=None,overrides=None):
+    """Use one shared policy and the existing selection adapter, no production activation."""
+    catalog=load_catalog()
+    require(contract["mode"]=="PRODUCTION" and contract["source_spec_sha256"]==spec["spec_sha256"],
+            "GUIDANCE_TRANSVERSAL_CONTRACT")
+    require(sha(canonical(plan))==contract["component_plan_sha256"],"GUIDANCE_TRANSVERSAL_PLAN_SEAL")
+    policy=catalog["design_guidance"]
+    facts=deepcopy(policy["profiles"][spec["layout"]]) if context is None else context
+    resolved=resolve_style_guidance(plan,catalog,facts,overrides)
+    if "selection_pattern" in resolved:
+        guidance=json.loads(CATALOG_PATH.read_text(encoding="utf-8"))["design_guidance_pilot"]
+        # The component-level policy remains independent of the other families.
+        resolved=prefer_guided_pilot(resolved,guidance,facts)
+        ev=resolved["design_guidance_evidence"]
+        resolved["transversal_guidance_evidence"]["slots"].append({
+            "slot":"request.selection","pattern_id":"SEL-01",
+            "baseline_sha256":ev["baseline_pattern_sha256"],
+            "resolved_sha256":ev["resolved_pattern_sha256"],
+            "matched_context":ev["selection_reason"]=="MATCHED_CONTEXTUAL_PREFERENCE",
+            "decisions":ev["decisions"],"signals":deepcopy(policy["family_signals"]["amount_selection"])})
+    require({x["slot"] for x in resolved["transversal_guidance_evidence"]["slots"]}==
+            {x["slot"] for x in resolved["component_catalog"]["slots"]},"GUIDANCE_TRANSVERSAL_COVERAGE")
+    return resolved
 
 
 def build_candidate(spec, plan, variant, logo_b64):
