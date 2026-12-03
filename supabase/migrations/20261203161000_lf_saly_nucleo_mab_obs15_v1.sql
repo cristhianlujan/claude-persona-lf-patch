@@ -42,7 +42,7 @@ BEGIN
  IF a->>'resultado' IS DISTINCT FROM 'CANDIDATA' OR (a->>'version')::int IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'MAB_OBS15_REGISTER_FAIL %',a; END IF;
  IF NOT EXISTS(SELECT 1 FROM saly.nucleo_reglas WHERE codigo='SALY-MAB-050' AND estado='CANDIDATA') OR NOT EXISTS(SELECT 1 FROM saly.nucleo_regla_versiones WHERE regla='SALY-MAB-050' AND version=1 AND estado='CANDIDATA' AND condicion=p->'condicion' AND efecto='BLOQUEAR') THEN RAISE EXCEPTION 'MAB_OBS15_STATE_FAIL'; END IF;
  IF NOT EXISTS(SELECT 1 FROM saly.nucleo_aplicaciones WHERE regla='SALY-MAB-050' AND nodo='MOTOR_ABONOS' AND modo='SOLO_AQUI') THEN RAISE EXCEPTION 'MAB_OBS15_APPLICATION_FAIL'; END IF;
- FOR t IN SELECT entrada,esperado FROM saly.nucleo_regla_pruebas WHERE regla='SALY-MAB-050' AND version=1 LOOP
+ FOR t IN SELECT rp.entrada,rp.esperado FROM saly.nucleo_regla_pruebas rp WHERE rp.regla='SALY-MAB-050' AND rp.version=1 LOOP
   IF saly.nucleo_eval_v1(p->'condicion',t.entrada) IS DISTINCT FROM t.esperado THEN RAISE EXCEPTION 'MAB_OBS15_PERSISTED_VECTOR_FAIL'; END IF;
   n:=n+1;
  END LOOP;
