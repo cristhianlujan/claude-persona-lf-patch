@@ -1,0 +1,289 @@
+{
+  "decision": "OBS-15 2026-12-03 Lima, aprobada por el dueño; registro de una candidata únicamente",
+  "source_node": "MOTOR_ABONOS",
+  "base_main": "21a31ee929bb8bf6555780b0d9fc15de44268d5f",
+  "preflight": "CLASIFICACION_LEIDA; PASE_REMOTO_PENDIENTE; PG17_PENDIENTE",
+  "expected": {
+    "new_rules": 1,
+    "revisions_v2": 0,
+    "vectors": 9
+  },
+  "reference_only": [
+    "SALY-MAB-025",
+    "SALY-MAB-042",
+    "SALY-MAB-048",
+    "SALY-TES-099"
+  ],
+  "reglas_documentales": [
+    "MAB-L1-05",
+    "MAB-L5-01",
+    "MAB-L5-02",
+    "MAB-L5-05"
+  ],
+  "rules": [
+    {
+      "codigo": "SALY-MAB-050",
+      "tipo": "NUEVA",
+      "descripcion": "Antes de autorizar, reservar o emitir cualquier nueva orden de abono automático o manual de la misma obligación, revalidar el importe acumulado acreditado de todos los canales bajo la exclusión financiera de la obligación. Bloquear cuando el acumulado acreditado cubra o supere el importe autorizado o el importe de la orden propuesta supere el faltante confirmado. El estado operativo abierto, cambio de canal, relanzamiento o reapertura no levantan el bloqueo. Un faltante positivo solo permite continuar la evaluación del importe pendiente, sujeto a certeza, ausencia de órdenes ejecutables, límites y demás controles. Las consultas y regularizaciones sin desembolso no quedan bloqueadas. Reconocer movimientos distintos aunque falle la idempotencia; no contar confirmaciones repetidas del mismo movimiento. Esta regla no autoriza pagos ni determina cierre contable.",
+      "condicion": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "mab_control_financiero_previo"
+          },
+          "der": {
+            "lit": true
+          }
+        },
+        "der": {
+          "op": "o",
+          "izq": {
+            "op": "=",
+            "izq": {
+              "hecho": "mab_importe_autorizado_cubierto"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "der": {
+            "op": "=",
+            "izq": {
+              "hecho": "mab_orden_supera_faltante"
+            },
+            "der": {
+              "lit": true
+            }
+          }
+        }
+      },
+      "pruebas": [
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_control_financiero_previo": true,
+            "mab_importe_autorizado_cubierto": false,
+            "mab_orden_supera_faltante": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_control_financiero_previo": true,
+            "mab_importe_autorizado_cubierto": false,
+            "mab_orden_supera_faltante": false
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_control_financiero_previo": true,
+            "mab_importe_autorizado_cubierto": false,
+            "mab_orden_supera_faltante": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_control_financiero_previo": true,
+            "mab_importe_autorizado_cubierto": true,
+            "mab_orden_supera_faltante": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_control_financiero_previo": true,
+            "mab_importe_autorizado_cubierto": true,
+            "mab_orden_supera_faltante": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_control_financiero_previo": true,
+            "mab_importe_autorizado_cubierto": true,
+            "mab_orden_supera_faltante": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "NO_SE_CUMPLE",
+          "entrada": {
+            "mab_control_financiero_previo": false,
+            "mab_importe_autorizado_cubierto": true,
+            "mab_orden_supera_faltante": true
+          },
+          "esperado": false
+        },
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_control_financiero_previo": true,
+            "mab_importe_autorizado_cubierto": false,
+            "mab_orden_supera_faltante": true
+          },
+          "esperado": true
+        },
+        {
+          "casuistica": "SE_CUMPLE",
+          "entrada": {
+            "mab_control_financiero_previo": true,
+            "mab_importe_autorizado_cubierto": true,
+            "mab_orden_supera_faltante": false
+          },
+          "esperado": true
+        }
+      ]
+    }
+  ],
+  "casos_monetarios": [
+    {
+      "id": "inicial",
+      "evento": true,
+      "autorizado": 500,
+      "acreditado": 0,
+      "propuesto": 500,
+      "esperado": false,
+      "entrada": {
+        "mab_control_financiero_previo": true,
+        "mab_importe_autorizado_cubierto": false,
+        "mab_orden_supera_faltante": false
+      }
+    },
+    {
+      "id": "complemento_exacto",
+      "evento": true,
+      "autorizado": 500,
+      "acreditado": 300,
+      "propuesto": 200,
+      "esperado": false,
+      "entrada": {
+        "mab_control_financiero_previo": true,
+        "mab_importe_autorizado_cubierto": false,
+        "mab_orden_supera_faltante": false
+      }
+    },
+    {
+      "id": "complemento_excesivo",
+      "evento": true,
+      "autorizado": 500,
+      "acreditado": 300,
+      "propuesto": 201,
+      "esperado": true,
+      "entrada": {
+        "mab_control_financiero_previo": true,
+        "mab_importe_autorizado_cubierto": false,
+        "mab_orden_supera_faltante": true
+      }
+    },
+    {
+      "id": "completo",
+      "evento": true,
+      "autorizado": 500,
+      "acreditado": 500,
+      "propuesto": 1,
+      "esperado": true,
+      "entrada": {
+        "mab_control_financiero_previo": true,
+        "mab_importe_autorizado_cubierto": true,
+        "mab_orden_supera_faltante": true
+      }
+    },
+    {
+      "id": "tercer_abono_mismo_canal",
+      "evento": true,
+      "autorizado": 500,
+      "acreditado": 1000,
+      "propuesto": 500,
+      "esperado": true,
+      "entrada": {
+        "mab_control_financiero_previo": true,
+        "mab_importe_autorizado_cubierto": true,
+        "mab_orden_supera_faltante": true
+      }
+    },
+    {
+      "id": "tercer_abono_otro_canal",
+      "evento": true,
+      "autorizado": 500,
+      "acreditado": 1000,
+      "propuesto": 1,
+      "esperado": true,
+      "entrada": {
+        "mab_control_financiero_previo": true,
+        "mab_importe_autorizado_cubierto": true,
+        "mab_orden_supera_faltante": true
+      }
+    },
+    {
+      "id": "consulta_sin_envio",
+      "evento": false,
+      "autorizado": 500,
+      "acreditado": 1000,
+      "propuesto": 1,
+      "esperado": false,
+      "entrada": {
+        "mab_control_financiero_previo": false,
+        "mab_importe_autorizado_cubierto": true,
+        "mab_orden_supera_faltante": true
+      }
+    },
+    {
+      "id": "primer_envio_excesivo",
+      "evento": true,
+      "autorizado": 500,
+      "acreditado": 0,
+      "propuesto": 501,
+      "esperado": true,
+      "entrada": {
+        "mab_control_financiero_previo": true,
+        "mab_importe_autorizado_cubierto": false,
+        "mab_orden_supera_faltante": true
+      }
+    },
+    {
+      "id": "importe_cubierto_orden_cero",
+      "evento": true,
+      "autorizado": 500,
+      "acreditado": 500,
+      "propuesto": 0,
+      "esperado": true,
+      "entrada": {
+        "mab_control_financiero_previo": true,
+        "mab_importe_autorizado_cubierto": true,
+        "mab_orden_supera_faltante": false
+      }
+    }
+  ],
+  "hechos": [
+    {
+      "codigo": "mab_control_financiero_previo",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Se evalúa una nueva autorización, reserva o emisión de desembolso automático o manual, incluida extracción ejecutable, relanzamiento, reapertura o cambio de canal, para una obligación identificada. Hecho lógico; binding runtime pendiente."
+    },
+    {
+      "codigo": "mab_importe_autorizado_cubierto",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Por obligación y moneda, el importe acumulado de movimientos de abono distintos acreditados con evidencia concluyente es mayor o igual al importe autorizado. No sumar dos confirmaciones del mismo movimiento ni omitir movimientos distintos aunque haya fallado la idempotencia; costos e impuestos separados. Hecho lógico derivado; binding runtime pendiente."
+    },
+    {
+      "codigo": "mab_orden_supera_faltante",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "El importe de la orden financiera propuesta excede el faltante confirmado de la misma obligación y moneda, calculado como máximo entre autorizado menos acumulado acreditado bruto y cero. No usar reversión sin tratamiento autorizado ni incertidumbre para conceder un pago. Hecho lógico derivado; binding runtime pendiente."
+    }
+  ],
+  "limitations": [
+    "Los hechos relacionales se derivan de importes y evidencia de movimientos; binding runtime pendiente. Control 8 del núcleo impide números no cero directos en pruebas de propuesta; no se crean parámetros monetarios ficticios. Los casos monetarios de diagnóstico se prueban aparte en la misma migración. No acredita ejecución financiera, concurrencia real ni promoción.",
+    "La revisión semántica oficial y vinculación transversal futura quedan fuera de este único registro candidato."
+  ]
+}
