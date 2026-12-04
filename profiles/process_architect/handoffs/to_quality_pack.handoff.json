@@ -1,0 +1,23 @@
+{
+  "handoff_version": "v1",
+  "from": "process_architect",
+  "to": "quality_pack_review",
+  "requires_artifact": true,
+  "required_receiver_context": [
+    "deliverable_artifact_ref",
+    "profile_pack_id",
+    "source_authority",
+    "main_contract_ref",
+    "output_schema_ref",
+    "evidence_map",
+    "score_rubric_ref",
+    "blocking_codes",
+    "remaining_risks"
+  ],
+  "failure_routing": {
+    "artifact_unresolvable": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+    "evidence_incomplete": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+    "authority_or_safety_conflict": "BLOCK_PIPELINE"
+  },
+  "next_gate": "SEMANTIC_QUALITY_REVIEW"
+}

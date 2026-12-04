@@ -1,0 +1,13 @@
+{
+  "request": "Diseña el ingreso funcional de una carga de lotes SALY en un sandbox local, usando el contrato sintético adjunto.",
+  "business": "SALY",
+  "execution_authority": "NONE",
+  "owner_role": "Responsable de operaciones de cargas (fixture)",
+  "source_revision": "PA-FIX-1",
+  "facts": {
+    "AUTH": "El fixture autoriza solo diseñar y revisar cargas en sandbox. Solo el dueño valida cambios de reglas.",
+    "RULE": "Un lote con formato válido y huella nueva puede pasar a revisión. Un lote inválido o repetido retorna un resultado explícito y queda sin efectos. Si una etiqueta es ambigua, una persona la revisa.",
+    "CHANGE": "El flujo actual deriva toda carga a revisión manual. El almacén y mecanismo posterior de autorización quedan fuera del diseño.",
+    "METRIC": "Solicitar línea base de tiempo y tasa de revisión manual. No se aporta recibo de simulación."
+  }
+}

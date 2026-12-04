@@ -1,0 +1,27 @@
+{
+  "solution_ref": "LF-PROCESS-ARCHITECT-CANDIDATE-V1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/changesets/LF-PROCESS-ARCHITECT-CANDIDATE-V1.json": "CHANGESET_MANIFEST",
+    "profiles/process_architect/README.md": "PROFILE_CANDIDATE",
+    "profiles/process_architect/SKILL.md": "PROFILE_CANDIDATE",
+    "profiles/process_architect/adapters/github_pack_adapter.md": "PROFILE_CANDIDATE",
+    "profiles/process_architect/adapters/skill_routing.md": "PROFILE_CANDIDATE",
+    "profiles/process_architect/checklists/preflight_checklist.md": "PROFILE_CANDIDATE",
+    "profiles/process_architect/contracts/main_contract.md": "PROFILE_CANDIDATE",
+    "profiles/process_architect/evals/eval_matrix.json": "PROFILE_CANDIDATE",
+    "profiles/process_architect/examples/bad_output.json": "PROFILE_CANDIDATE",
+    "profiles/process_architect/examples/blocked_output.json": "PROFILE_CANDIDATE",
+    "profiles/process_architect/examples/good_output.json": "PROFILE_CANDIDATE",
+    "profiles/process_architect/fixtures/happy_path/input.json": "PROFILE_CANDIDATE",
+    "profiles/process_architect/fixtures/missing_inputs/input.json": "PROFILE_CANDIDATE",
+    "profiles/process_architect/fixtures/unsafe_or_blocked/input.json": "PROFILE_CANDIDATE",
+    "profiles/process_architect/handoffs/to_quality_pack.handoff.json": "PROFILE_CANDIDATE",
+    "profiles/process_architect/judges/mini_judge.md": "PROFILE_CANDIDATE",
+    "profiles/process_architect/judges/score_rubric.md": "PROFILE_CANDIDATE",
+    "profiles/process_architect/manifest.json": "PROFILE_CANDIDATE",
+    "profiles/process_architect/references/decision_matrix.md": "PROFILE_CANDIDATE",
+    "profiles/process_architect/references/research_to_rules_matrix.md": "PROFILE_CANDIDATE",
+    "profiles/process_architect/schemas/output.schema.json": "PROFILE_CANDIDATE",
+    "profiles/process_architect/validators/validate_pack.py": "PROFILE_CANDIDATE"
+  }
+}
