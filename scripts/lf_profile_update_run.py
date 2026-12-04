@@ -460,15 +460,17 @@ def prepare_comparison(slug, cases, runs, base_tree, cand_tree):
     pairs = []
     pending = []
     for case_id, case in sorted(cases.items()):
-        bound = [row for row in runs if row["case_id"] == case_id
-                 and row["profile_tree_sha256"] in (base_tree, cand_tree)]
+        case_runs = [row for row in runs if row["case_id"] == case_id]
+        bound = [row for row in case_runs if row["profile_tree_sha256"] in (base_tree, cand_tree)]
         input_literal = case.get("input_literal")
         if not isinstance(input_literal, str) or not input_literal.strip():
-            literals = {row["input_literal"] for row in bound
+            literals = {row["input_literal"] for row in case_runs
                         if isinstance(row.get("input_literal"), str) and row["input_literal"].strip()}
             input_literal = next(iter(literals)) if len(literals) == 1 else None
         if not input_literal:
-            pending.append({"case_id": case_id, "action": "RESOLVE_CASE_LITERAL_FROM_AUTHORITY"})
+            pending.append({"case_id": case_id, "action": "RESOLVE_CASE_LITERAL_FROM_AUTHORITY",
+                            "case": case, "trusted_case_dir": f"{OP_REL}/{slug}/",
+                            "historical_run_refs": sorted(row["_trusted_run_file"] for row in case_runs)})
             continue
         arms = {}
         for arm, tree in (("original", base_tree), ("candidate", cand_tree)):

@@ -178,6 +178,15 @@ class OperationalCheckpointTest(unittest.TestCase):
         self.assertEqual(pairs["paired_cases"], [])
         self.assertEqual(pending[0]["action"], "RECONCILE_MISMATCHED_RUN_INPUT")
 
+    def test_historical_input_guides_new_runs_without_counting_as_current_evidence(self):
+        historical = self.recorded("c" * 64, self.CASE["input_literal"])
+        case = {"case_id": "C1", "description": "Existing case."}
+        pairs, pending = M["prepare_comparison"]("p_x", {"C1": case}, [historical],
+                                                 self.BASE, self.CANDIDATE)
+        self.assertEqual(pairs["paired_cases"], [])
+        self.assertEqual([row["arm"] for row in pending], ["original", "candidate"])
+        self.assertTrue(all(row["input_literal"] == self.CASE["input_literal"] for row in pending))
+
     def test_matching_pair_reaches_review_checkpoint(self):
         preflight = M["preflight_operational"]
         trusted = {"C1": self.CASE}, [
