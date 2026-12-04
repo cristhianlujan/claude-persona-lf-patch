@@ -1,0 +1,1028 @@
+{
+  "modo": "PILOTO_LOCAL_CON_CATALOGO_FIXTURE_SIN_AUTORIDAD",
+  "contexto": {
+    "negocio": "SALY",
+    "candidato": {
+      "ref": "github:PR4666",
+      "head": "b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b",
+      "blob": "875cd36f2d3aefe8a59d7aa962550fbf94742e48",
+      "path": "supabase/migrations/20261123175500_lf_saly_motor_abonos_nodo_modulo_v1.sql",
+      "alcance": "Una fila MOTOR_ABONOS MODULO bajo ADELANTO; precondición, colisión, inserción idempotente y readback; sin tablas nuevas ni reglas nuevas",
+      "negocio": "SALY"
+    },
+    "alcance_ref": "github:PR4666@b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b",
+    "etapas": [
+      {
+        "id": "DISENO",
+        "descripcion": "Modelo y decisión arquitectónica",
+        "estado": "PERMITIDA",
+        "fuente_ref": "github:PR4666@b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b"
+      },
+      {
+        "id": "CONSTRUCCION",
+        "descripcion": "Implementación técnica del cambio",
+        "estado": "REQUERIDA",
+        "fuente_ref": "github:PR4666@b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b"
+      },
+      {
+        "id": "INTEGRACION",
+        "descripcion": "Consumidores y puertas de ejecución",
+        "estado": "POSTERIOR",
+        "fuente_ref": "github:PR4666@b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b"
+      },
+      {
+        "id": "OPERACION",
+        "descripcion": "Uso y carga reales",
+        "estado": "POSTERIOR",
+        "fuente_ref": "github:PR4666@b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b"
+      }
+    ],
+    "obligaciones": [
+      {
+        "id": "DAT-M01.03",
+        "descripcion": "Reutilización — Reusar jerarquía de nodos existente, sin crear otra",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.03",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Reusar jerarquía de nodos existente, sin crear otra",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-I01.01",
+        "descripcion": "Identidad y unicidad — Colisión y unicidad de código del nodo",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.01",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Colisión y unicidad de código del nodo",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-I01.02",
+        "descripcion": "Integridad referencial — Referencia válida a ADELANTO",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Referencia válida a ADELANTO",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-I01.04",
+        "descripcion": "Invariantes entre registros — Nivel y padre conformes al alcance",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Nivel y padre conformes al alcance",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-I01.05",
+        "descripcion": "Atomicidad y consistencia — Atomicidad e idempotencia de la inserción",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.05",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Atomicidad e idempotencia de la inserción",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.01",
+        "descripcion": "Alcance y dependencias — Diff acotado a una fila",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.01",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Diff acotado a una fila",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.02",
+        "descripcion": "Compatibilidad y regresión — Regresión del núcleo",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Regresión del núcleo",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.03",
+        "descripcion": "Preservación de datos — Preservación de nodos y reglas existentes",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.03",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Preservación de nodos y reglas existentes",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.04",
+        "descripcion": "Instalación reproducible — Replay exacto de la inserción en PG17",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Replay exacto de la inserción en PG17",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.05",
+        "descripcion": "Reversibilidad y recuperación — Rollback del cambio ante fallo",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.05",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Rollback del cambio ante fallo",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-C01.05",
+        "descripcion": "Reintentos e idempotencia — Reejecución idempotente de la inserción",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.05",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Reejecución idempotente de la inserción",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      }
+    ]
+  },
+  "stage_request": {
+    "schema_version": "LF_JUDGE_STAGE_REQUEST_V2",
+    "contexto_hash": "9a66c3d167cedbc7eb29b5cedd3fdf16281bb46493254a9fcd369541fe1ecfcd",
+    "negocio": "SALY",
+    "candidato_hash": "4417f7d390062d8d04b3b2b3a5bffaf42c92559121735df5780145ff9be089be",
+    "candidato": {
+      "ref": "github:PR4666",
+      "head": "b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b",
+      "blob": "875cd36f2d3aefe8a59d7aa962550fbf94742e48",
+      "path": "supabase/migrations/20261123175500_lf_saly_motor_abonos_nodo_modulo_v1.sql",
+      "alcance": "Una fila MOTOR_ABONOS MODULO bajo ADELANTO; precondición, colisión, inserción idempotente y readback; sin tablas nuevas ni reglas nuevas",
+      "negocio": "SALY"
+    },
+    "alcance_ref": "github:PR4666@b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b",
+    "etapas": [
+      {
+        "id": "DISENO",
+        "descripcion": "Modelo y decisión arquitectónica",
+        "estado": "PERMITIDA",
+        "fuente_ref": "github:PR4666@b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b"
+      },
+      {
+        "id": "CONSTRUCCION",
+        "descripcion": "Implementación técnica del cambio",
+        "estado": "REQUERIDA",
+        "fuente_ref": "github:PR4666@b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b"
+      },
+      {
+        "id": "INTEGRACION",
+        "descripcion": "Consumidores y puertas de ejecución",
+        "estado": "POSTERIOR",
+        "fuente_ref": "github:PR4666@b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b"
+      },
+      {
+        "id": "OPERACION",
+        "descripcion": "Uso y carga reales",
+        "estado": "POSTERIOR",
+        "fuente_ref": "github:PR4666@b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b"
+      }
+    ],
+    "obligaciones_actuales": [
+      {
+        "id": "DAT-M01.03",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Reutilización — Reusar jerarquía de nodos existente, sin crear otra"
+      },
+      {
+        "id": "DAT-I01.01",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Identidad y unicidad — Colisión y unicidad de código del nodo"
+      },
+      {
+        "id": "DAT-I01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Integridad referencial — Referencia válida a ADELANTO"
+      },
+      {
+        "id": "DAT-I01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Invariantes entre registros — Nivel y padre conformes al alcance"
+      },
+      {
+        "id": "DAT-I01.05",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Atomicidad y consistencia — Atomicidad e idempotencia de la inserción"
+      },
+      {
+        "id": "DAT-D01.01",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Alcance y dependencias — Diff acotado a una fila"
+      },
+      {
+        "id": "DAT-D01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Compatibilidad y regresión — Regresión del núcleo"
+      },
+      {
+        "id": "DAT-D01.03",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Preservación de datos — Preservación de nodos y reglas existentes"
+      },
+      {
+        "id": "DAT-D01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Instalación reproducible — Replay exacto de la inserción en PG17"
+      },
+      {
+        "id": "DAT-D01.05",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Reversibilidad y recuperación — Rollback del cambio ante fallo"
+      },
+      {
+        "id": "DAT-C01.05",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Reintentos e idempotencia — Reejecución idempotente de la inserción"
+      }
+    ],
+    "request_hash": "0a56738be7e98199618a4f69dd17908977b18188028745ad6ec80b52ba14243f"
+  },
+  "raw_etapas": "{\"schema_version\": \"LF_JUDGE_STAGE_RESULT_V2\", \"request_hash\": \"0a56738be7e98199618a4f69dd17908977b18188028745ad6ec80b52ba14243f\", \"etapas\": [\"CONSTRUCCION\"], \"motivo\": \"Inserción acotada de un nodo sobre esquema existente; no evaluar motor ni arquitectura completa.\"}",
+  "plan": {
+    "schema_version": "LF_JUDGE_APPLICABILITY_PLAN_V2",
+    "contexto_hash": "9a66c3d167cedbc7eb29b5cedd3fdf16281bb46493254a9fcd369541fe1ecfcd",
+    "stage_request_hash": "0a56738be7e98199618a4f69dd17908977b18188028745ad6ec80b52ba14243f",
+    "stage_raw_hash": "ef189cbbe9dd3931636fbc47e9b6a354f35dda561cab4ca3632d6841b563385f",
+    "negocio": "SALY",
+    "candidato_hash": "4417f7d390062d8d04b3b2b3a5bffaf42c92559121735df5780145ff9be089be",
+    "etapas": [
+      "CONSTRUCCION"
+    ],
+    "motivo": "Inserción acotada de un nodo sobre esquema existente; no evaluar motor ni arquitectura completa.",
+    "activas": [
+      {
+        "id": "DAT-C01.05",
+        "descripcion": "Reintentos e idempotencia — Reejecución idempotente de la inserción",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.05",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Reejecución idempotente de la inserción",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.01",
+        "descripcion": "Alcance y dependencias — Diff acotado a una fila",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.01",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Diff acotado a una fila",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.02",
+        "descripcion": "Compatibilidad y regresión — Regresión del núcleo",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Regresión del núcleo",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.03",
+        "descripcion": "Preservación de datos — Preservación de nodos y reglas existentes",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.03",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Preservación de nodos y reglas existentes",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.04",
+        "descripcion": "Instalación reproducible — Replay exacto de la inserción en PG17",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Replay exacto de la inserción en PG17",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.05",
+        "descripcion": "Reversibilidad y recuperación — Rollback del cambio ante fallo",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.05",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Rollback del cambio ante fallo",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-I01.01",
+        "descripcion": "Identidad y unicidad — Colisión y unicidad de código del nodo",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.01",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Colisión y unicidad de código del nodo",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-I01.02",
+        "descripcion": "Integridad referencial — Referencia válida a ADELANTO",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Referencia válida a ADELANTO",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-I01.04",
+        "descripcion": "Invariantes entre registros — Nivel y padre conformes al alcance",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Nivel y padre conformes al alcance",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-I01.05",
+        "descripcion": "Atomicidad y consistencia — Atomicidad e idempotencia de la inserción",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.05",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Atomicidad e idempotencia de la inserción",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-M01.03",
+        "descripcion": "Reutilización — Reusar jerarquía de nodos existente, sin crear otra",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.03",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Reusar jerarquía de nodos existente, sin crear otra",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      }
+    ],
+    "diferidas": [],
+    "excluidas": [],
+    "inciertas": [],
+    "estado": "LISTO_PARA_SELECCION",
+    "autoridad_ejecucion": false,
+    "plan_hash": "78ef278ec0a363b7111300245e78f2df95f49c337f241349ff5455c74f84d171"
+  },
+  "selection_request": {
+    "schema_version": "LF_JUDGE_SELECTION_REQUEST_V2",
+    "negocio": "SALY",
+    "candidato": {
+      "ref": "github:PR4666",
+      "head": "b9a5f9bed8fff5ca4575d66a48f29d8d1c9e650b",
+      "blob": "875cd36f2d3aefe8a59d7aa962550fbf94742e48",
+      "path": "supabase/migrations/20261123175500_lf_saly_motor_abonos_nodo_modulo_v1.sql",
+      "alcance": "Una fila MOTOR_ABONOS MODULO bajo ADELANTO; precondición, colisión, inserción idempotente y readback; sin tablas nuevas ni reglas nuevas",
+      "negocio": "SALY"
+    },
+    "candidato_hash": "4417f7d390062d8d04b3b2b3a5bffaf42c92559121735df5780145ff9be089be",
+    "obligaciones": [
+      {
+        "id": "DAT-C01.05",
+        "descripcion": "Reintentos e idempotencia — Reejecución idempotente de la inserción",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.05"
+      },
+      {
+        "id": "DAT-D01.01",
+        "descripcion": "Alcance y dependencias — Diff acotado a una fila",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.01"
+      },
+      {
+        "id": "DAT-D01.02",
+        "descripcion": "Compatibilidad y regresión — Regresión del núcleo",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.02"
+      },
+      {
+        "id": "DAT-D01.03",
+        "descripcion": "Preservación de datos — Preservación de nodos y reglas existentes",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.03"
+      },
+      {
+        "id": "DAT-D01.04",
+        "descripcion": "Instalación reproducible — Replay exacto de la inserción en PG17",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.04"
+      },
+      {
+        "id": "DAT-D01.05",
+        "descripcion": "Reversibilidad y recuperación — Rollback del cambio ante fallo",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.05"
+      },
+      {
+        "id": "DAT-I01.01",
+        "descripcion": "Identidad y unicidad — Colisión y unicidad de código del nodo",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.01"
+      },
+      {
+        "id": "DAT-I01.02",
+        "descripcion": "Integridad referencial — Referencia válida a ADELANTO",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.02"
+      },
+      {
+        "id": "DAT-I01.04",
+        "descripcion": "Invariantes entre registros — Nivel y padre conformes al alcance",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.04"
+      },
+      {
+        "id": "DAT-I01.05",
+        "descripcion": "Atomicidad y consistencia — Atomicidad e idempotencia de la inserción",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.05"
+      },
+      {
+        "id": "DAT-M01.03",
+        "descripcion": "Reutilización — Reusar jerarquía de nodos existente, sin crear otra",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.03"
+      }
+    ],
+    "catalogo": {
+      "schema_version": "LF_JUDGE_CATALOG_V1",
+      "modo": "DETERMINISTIC_DISCOVERY_ONLY",
+      "seleccion_semantica_realizada": false,
+      "autoridad_ejecucion": false,
+      "candidatos": [
+        {
+          "codigo": "JUEZ_DATOS",
+          "version": 1,
+          "descriptor": {
+            "activacion": [
+              "DDL",
+              "Persistencia",
+              "Migración",
+              "Concurrencia"
+            ],
+            "dimensiones": [
+              "Modelado",
+              "Integridad",
+              "Seguridad",
+              "Versionado",
+              "Concurrencia",
+              "Rendimiento",
+              "Portabilidad",
+              "Impacto y migración"
+            ],
+            "especialidad": "DATOS",
+            "evidencia_requerida": [
+              "Evidencia por obligación activa"
+            ],
+            "exclusion": [
+              "Diseño visual",
+              "Semántica de reglas",
+              "Recorrido funcional sin impacto de datos"
+            ],
+            "proposito": "Evaluar soluciones de datos, integridad, seguridad y ciclo de vida",
+            "schema_version": "LF_JUDGE_DESCRIPTOR_V1"
+          },
+          "descriptor_hash": "75b3cb836c45ff8fe00b48ff5ff945af041668f006550ef2b7b7efa12b252dba",
+          "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20",
+          "fuente_revision": "1.5",
+          "fuente_hash": "bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20"
+        }
+      ],
+      "excluidos": [],
+      "catalogo_hash": "bba94bf96fc6e0ea52a98a4905824ff3ae6f232c2d39c8eb15060094154fb038"
+    },
+    "plan_hash": "78ef278ec0a363b7111300245e78f2df95f49c337f241349ff5455c74f84d171",
+    "request_hash": "f6054812a6e3b242f5da920fcda6ae5daf58d6590b8a0995b942dadbf03085b3"
+  },
+  "raw_selection": "{\"schema_version\": \"LF_JUDGE_SELECTION_RESULT_V2\", \"request_hash\": \"f6054812a6e3b242f5da920fcda6ae5daf58d6590b8a0995b942dadbf03085b3\", \"asignaciones\": [{\"codigo\": \"JUEZ_DATOS\", \"version\": 1, \"descriptor_hash\": \"75b3cb836c45ff8fe00b48ff5ff945af041668f006550ef2b7b7efa12b252dba\", \"cobertura\": [{\"obligacion_id\": \"DAT-C01.05\", \"dimension\": \"Concurrencia\", \"senal\": \"Migración\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-D01.01\", \"dimension\": \"Impacto y migración\", \"senal\": \"Migración\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-D01.02\", \"dimension\": \"Impacto y migración\", \"senal\": \"Migración\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-D01.03\", \"dimension\": \"Impacto y migración\", \"senal\": \"Migración\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-D01.04\", \"dimension\": \"Impacto y migración\", \"senal\": \"Migración\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-D01.05\", \"dimension\": \"Impacto y migración\", \"senal\": \"Migración\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-I01.01\", \"dimension\": \"Integridad\", \"senal\": \"Migración\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-I01.02\", \"dimension\": \"Integridad\", \"senal\": \"Migración\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-I01.04\", \"dimension\": \"Integridad\", \"senal\": \"Migración\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-I01.05\", \"dimension\": \"Integridad\", \"senal\": \"Migración\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-M01.03\", \"dimension\": \"Modelado\", \"senal\": \"Migración\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}]}], \"sin_cobertura\": []}",
+  "selection": {
+    "schema_version": "LF_JUDGE_SELECTION_RECEIPT_V2",
+    "request_hash": "f6054812a6e3b242f5da920fcda6ae5daf58d6590b8a0995b942dadbf03085b3",
+    "plan_hash": "78ef278ec0a363b7111300245e78f2df95f49c337f241349ff5455c74f84d171",
+    "raw_hash": "ce5db31ce9f70a05de553f5b6303369ee9e65a2df6338febda2ccf6aa419c0de",
+    "negocio": "SALY",
+    "candidato_hash": "4417f7d390062d8d04b3b2b3a5bffaf42c92559121735df5780145ff9be089be",
+    "catalogo_hash": "bba94bf96fc6e0ea52a98a4905824ff3ae6f232c2d39c8eb15060094154fb038",
+    "estado": "SELECCION_VALIDADA_ESTRUCTURALMENTE",
+    "selecciones": [
+      {
+        "codigo": "JUEZ_DATOS",
+        "version": 1,
+        "descriptor_hash": "75b3cb836c45ff8fe00b48ff5ff945af041668f006550ef2b7b7efa12b252dba",
+        "cobertura": [
+          {
+            "obligacion_id": "DAT-C01.05",
+            "dimension": "Concurrencia",
+            "senal": "Migración",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-D01.01",
+            "dimension": "Impacto y migración",
+            "senal": "Migración",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-D01.02",
+            "dimension": "Impacto y migración",
+            "senal": "Migración",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-D01.03",
+            "dimension": "Impacto y migración",
+            "senal": "Migración",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-D01.04",
+            "dimension": "Impacto y migración",
+            "senal": "Migración",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-D01.05",
+            "dimension": "Impacto y migración",
+            "senal": "Migración",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-I01.01",
+            "dimension": "Integridad",
+            "senal": "Migración",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-I01.02",
+            "dimension": "Integridad",
+            "senal": "Migración",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-I01.04",
+            "dimension": "Integridad",
+            "senal": "Migración",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-I01.05",
+            "dimension": "Integridad",
+            "senal": "Migración",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-M01.03",
+            "dimension": "Modelado",
+            "senal": "Migración",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          }
+        ]
+      }
+    ],
+    "sin_cobertura": [],
+    "juicio_realizado": false,
+    "autoridad_ejecucion": false,
+    "receipt_hash": "fb9dad646bbca14ad7e321044647598ba45a8e31cd9280d42fbda97ab94b9a85"
+  },
+  "bindings": {
+    "DAT-M01.03": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-M01.03",
+      "faceta": "Reutilización — Reusar jerarquía de nodos existente, sin crear otra",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.03"
+    },
+    "DAT-I01.01": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-I01.01",
+      "faceta": "Identidad y unicidad — Colisión y unicidad de código del nodo",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.01"
+    },
+    "DAT-I01.02": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-I01.02",
+      "faceta": "Integridad referencial — Referencia válida a ADELANTO",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.02"
+    },
+    "DAT-I01.04": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-I01.04",
+      "faceta": "Invariantes entre registros — Nivel y padre conformes al alcance",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.04"
+    },
+    "DAT-I01.05": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-I01.05",
+      "faceta": "Atomicidad y consistencia — Atomicidad e idempotencia de la inserción",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.05"
+    },
+    "DAT-D01.01": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-D01.01",
+      "faceta": "Alcance y dependencias — Diff acotado a una fila",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.01"
+    },
+    "DAT-D01.02": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-D01.02",
+      "faceta": "Compatibilidad y regresión — Regresión del núcleo",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.02"
+    },
+    "DAT-D01.03": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-D01.03",
+      "faceta": "Preservación de datos — Preservación de nodos y reglas existentes",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.03"
+    },
+    "DAT-D01.04": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-D01.04",
+      "faceta": "Instalación reproducible — Replay exacto de la inserción en PG17",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.04"
+    },
+    "DAT-D01.05": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-D01.05",
+      "faceta": "Reversibilidad y recuperación — Rollback del cambio ante fallo",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.05"
+    },
+    "DAT-C01.05": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-C01.05",
+      "faceta": "Reintentos e idempotencia — Reejecución idempotente de la inserción",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.05"
+    }
+  },
+  "proyeccion": [
+    {
+      "schema_version": "LF_JUDGE_RUBRIC_PROJECTION_CANDIDATE_V2_1",
+      "scope_hash": "c058a3fcb705573db7241c1bfc1adaf002c99f6dfb3b72eaf3e068d349afda81",
+      "source_hash": "bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20",
+      "binding_hash": "599cb481ee65da364e9df2af37df97c5ac81af68259b71df3aa8887ff22c7c6e",
+      "codigo": "JUEZ_DATOS",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "criterios": [
+        {
+          "obligacion_id": "DAT-C01.05",
+          "faceta": "Reintentos e idempotencia — Reejecución idempotente de la inserción",
+          "criterio_fuente": {
+            "id": "DAT-C01.05",
+            "dimension": "Concurrencia",
+            "criterio": "Reintentos e idempotencia",
+            "patron": "El reintento tras fallo o respuesta incierta no repite efectos que deban ser únicos.",
+            "comprobacion": "Clave idempotente, fallos inducidos y reintento concurrente con readback.",
+            "ejemplos": "+ Un reintento recupera el resultado de una escritura ya confirmada. − El reintento crea un segundo cargo no autorizado.",
+            "fila_sha256": "b2a12084e0d8479154f2e9bdf11da16a495d4f7e5ec196bae26bc20ce90ed99c"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-D01.01",
+          "faceta": "Alcance y dependencias — Diff acotado a una fila",
+          "criterio_fuente": {
+            "id": "DAT-D01.01",
+            "dimension": "Impacto y migración",
+            "criterio": "Alcance y dependencias",
+            "patron": "El cambio afecta solo objetos autorizados y conoce sus consumidores relevantes.",
+            "comprobacion": "Diff exacto, esquema real, inventario de llamadores y alcance aprobado.",
+            "ejemplos": "+ Una migración añade el objeto autorizado sin tocar consumidores existentes. − Modifica una tabla fuera de alcance.",
+            "fila_sha256": "b9bbe340e028e07c482d684c0f9d4587007b3e2b4b8e3ab19c467cc4942b3565"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-D01.02",
+          "faceta": "Compatibilidad y regresión — Regresión del núcleo",
+          "criterio_fuente": {
+            "id": "DAT-D01.02",
+            "dimension": "Impacto y migración",
+            "criterio": "Compatibilidad y regresión",
+            "patron": "Los consumidores existentes conservan comportamiento requerido o una diferencia expresamente autorizada.",
+            "comprobacion": "Pruebas antes/después, contratos de consumidores y cambios esperados.",
+            "ejemplos": "+ Se verifica equivalencia de una función reemplazada. − Una consulta existente cambia su resultado sin autorización.",
+            "fila_sha256": "f9e37f9302632ac84ca0a4ecbc4f718eed078630adf840082631fbd2d015b8ef"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-D01.03",
+          "faceta": "Preservación de datos — Preservación de nodos y reglas existentes",
+          "criterio_fuente": {
+            "id": "DAT-D01.03",
+            "dimension": "Impacto y migración",
+            "criterio": "Preservación de datos",
+            "patron": "La transformación conserva hechos, relaciones, identidad e historia requeridos; no perder datos silenciosamente.",
+            "comprobacion": "Conteos, claves, hashes o comparaciones apropiadas, casos de transformación y readback.",
+            "ejemplos": "+ Se acredita correspondencia de datos antes y después. − El cambio de tipo trunca información requerida.",
+            "fila_sha256": "afa7661be3b699e7f8b05c72bce4efa90ea65a2d38d68d7f28cc75e032be233b"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-D01.04",
+          "faceta": "Instalación reproducible — Replay exacto de la inserción en PG17",
+          "criterio_fuente": {
+            "id": "DAT-D01.04",
+            "dimension": "Impacto y migración",
+            "criterio": "Instalación reproducible",
+            "patron": "El cambio exacto se prueba en versión compatible del motor, con prerrequisitos y resultado verificable.",
+            "comprobacion": "SHA, secuencia de migraciones, entorno y logs de replay.",
+            "ejemplos": "+ El DDL exacto se instala en PG17 aislado con dependencias declaradas. − Se prueba un script distinto del que se pretende aplicar.",
+            "fila_sha256": "dc2dd33cee9d1551eecc59742722f2cc3e9f40d120e47fe880ee4bc7c609c3b3"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-D01.05",
+          "faceta": "Reversibilidad y recuperación — Rollback del cambio ante fallo",
+          "criterio_fuente": {
+            "id": "DAT-D01.05",
+            "dimension": "Impacto y migración",
+            "criterio": "Reversibilidad y recuperación",
+            "patron": "Existe mecanismo aprobado y probado ante error o reversión; no confundir rollback transaccional con recuperación de datos ya confirmados.",
+            "comprobacion": "Pruebas de rollback o restauración según el tipo de cambio, estado anterior y readback.",
+            "ejemplos": "+ Una migración fallida revierte sin residuos. − Un cambio destructivo irreversible carece del mecanismo de recuperación exigido.",
+            "fila_sha256": "f3c8ef0c78a17401a17a5e5acf2d591305e8fffeebb1bd20bb36d4d4e185ebbe"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-I01.01",
+          "faceta": "Identidad y unicidad — Colisión y unicidad de código del nodo",
+          "criterio_fuente": {
+            "id": "DAT-I01.01",
+            "dimension": "Integridad",
+            "criterio": "Identidad y unicidad",
+            "patron": "Las claves impiden duplicar identidades dentro del ámbito autorizado; no imponer unicidad global sin requisito.",
+            "comprobacion": "DDL, ámbito de identidad y pruebas de inserción de valores repetidos dentro y fuera del ámbito.",
+            "ejemplos": "+ Dos empresas tienen códigos locales iguales permitidos. − Una identidad duplicada se admite dentro del mismo ámbito donde debe ser única.",
+            "fila_sha256": "80d4373152d69450e7d99481a9c11c907f2924d7e87731ff399dc0caf7f84e33"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-I01.02",
+          "faceta": "Integridad referencial — Referencia válida a ADELANTO",
+          "criterio_fuente": {
+            "id": "DAT-I01.02",
+            "dimension": "Integridad",
+            "criterio": "Integridad referencial",
+            "patron": "Toda referencia obligatoria apunta a una entidad válida; actualización y retiro respetan las relaciones.",
+            "comprobacion": "FK o mecanismo equivalente, casos válidos, huérfanos y cambios de entidad referenciada.",
+            "ejemplos": "+ Una solicitud referencia un trabajador existente. − Una transacción queda asociada a un identificador inexistente.",
+            "fila_sha256": "0a5f7b8b2163d766e055a74631b84f715ea20e49ddb576988452489f75e3682f"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-I01.04",
+          "faceta": "Invariantes entre registros — Nivel y padre conformes al alcance",
+          "criterio_fuente": {
+            "id": "DAT-I01.04",
+            "dimension": "Integridad",
+            "criterio": "Invariantes entre registros",
+            "patron": "Las condiciones entre entidades, agregados y estados se mantienen en todas las escrituras aplicables; no inventar condiciones de negocio.",
+            "comprobacion": "Invariantes de fuente, rutas de escritura y pruebas específicas que acrediten conservación.",
+            "ejemplos": "+ Un movimiento no puede quedar vinculado dos veces cuando la regla lo prohíbe. − Una ruta alternativa permite reutilizarlo pese a la restricción aprobada.",
+            "fila_sha256": "17d3bc1c280a0e70e80b5df228ffb1204d73e97c740ad443da49e1cf78a50475"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-I01.05",
+          "faceta": "Atomicidad y consistencia — Atomicidad e idempotencia de la inserción",
+          "criterio_fuente": {
+            "id": "DAT-I01.05",
+            "dimension": "Integridad",
+            "criterio": "Atomicidad y consistencia",
+            "patron": "Una operación indivisible no deja efectos parciales ante un error; las etapas asincrónicas conservan estados intermedios definidos.",
+            "comprobacion": "Límites transaccionales, fallo inducido y readback de efectos y estados.",
+            "ejemplos": "+ Un error revierte ambas partes de una escritura indivisible. − Se confirma el registro padre y se pierde el detalle obligatorio sin recuperación prevista.",
+            "fila_sha256": "92733ad2afab64d32ee37ecdf8b7cd7217b8f74e933761a04926e1a5509e5cf1"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-M01.03",
+          "faceta": "Reutilización — Reusar jerarquía de nodos existente, sin crear otra",
+          "criterio_fuente": {
+            "id": "DAT-M01.03",
+            "dimension": "Modelado",
+            "criterio": "Reutilización",
+            "patron": "Reutilizar conceptos existentes compatibles; no confundir similitud de nombre con equivalencia semántica",
+            "comprobacion": "Inventario real, propósito, granularidad y ciclo de vida de estructuras relacionadas; comparar responsabilidades",
+            "ejemplos": "+ Proceso referencia el módulo local existente. − Nueva jerarquía de módulos equivalente y sin justificación.",
+            "fila_sha256": "fa6a4a444257dd7f10adf0bb0833d2cf222c19c33093e18da7f621538b8cdc6c"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        }
+      ],
+      "instruccion": "Juzgar únicamente la faceta activa y evidencia indicada. El patrón completo contextualiza, no habilita evaluar etapas diferidas. Emitir juicio estructurado; no ejecutar ni rediseñar. Una mejora opcional no bloquea.",
+      "autoridad_ejecucion": false,
+      "projection_hash": "9039e49a586dc45895866a1f1f9e033613a1b63f1c98f4f3b1c58274057d26e3"
+    }
+  ],
+  "fuera_inventario_acotado": [
+    "DAT-A01.01",
+    "DAT-A01.02",
+    "DAT-A01.03",
+    "DAT-A01.04",
+    "DAT-A01.05",
+    "DAT-A01.06",
+    "DAT-C01.01",
+    "DAT-C01.02",
+    "DAT-C01.03",
+    "DAT-C01.04",
+    "DAT-C01.06",
+    "DAT-D01.06",
+    "DAT-I01.03",
+    "DAT-I01.06",
+    "DAT-M01.01",
+    "DAT-M01.02",
+    "DAT-M01.04",
+    "DAT-M01.05",
+    "DAT-M01.06",
+    "DAT-M01.07",
+    "DAT-M01.08",
+    "DAT-M01.09",
+    "DAT-M01.10",
+    "DAT-P01.01",
+    "DAT-P01.02",
+    "DAT-P01.03",
+    "DAT-P01.04",
+    "DAT-P01.05",
+    "DAT-P01.06",
+    "DAT-S01.01",
+    "DAT-S01.02",
+    "DAT-S01.03",
+    "DAT-S01.04",
+    "DAT-S01.05",
+    "DAT-S01.06",
+    "DAT-V01.01",
+    "DAT-V01.02",
+    "DAT-V01.03",
+    "DAT-V01.04",
+    "DAT-V01.05",
+    "DAT-V01.06"
+  ]
+}

@@ -1,0 +1,3 @@
+5064 etapas ['CONSTRUCCION', 'DISENO'] activas 47 diferidas 10 fuera inventario acotado 0 jueces 1 hash 0fbeec9b35df0cc5ac274f0d6261794c29a39e0b063c110c4627c927b6625ea5
+4606 etapas ['CONSTRUCCION'] activas 8 diferidas 0 fuera inventario acotado 44 jueces 1 hash 275527b178ebc77242384959cf445c1ca505e2d7b597ac9961a8caf6e0c5f2e1
+4666 etapas ['CONSTRUCCION'] activas 11 diferidas 0 fuera inventario acotado 41 jueces 1 hash 78ef278ec0a363b7111300245e78f2df95f49c337f241349ff5455c74f84d171

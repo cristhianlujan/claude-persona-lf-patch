@@ -1,0 +1,53 @@
+MUTACION DETECTADA: omitir bloqueo de obligatorio | test_mandatory_fail
+F
+======================================================================
+FAIL: test_mandatory_fail (test_enforcement.Enforcement.test_mandatory_fail)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/tmprydg2yy2/package/test_enforcement.py", line 31, in test_mandatory_fail
+    r=self.consume(self.rec({self.ids[0]:'FAIL'}));self.assertEqual(r['decision'],'BLOQUEO_ACCION');self.assertTrue(r['diagnostic_allowed']);self.assertEqual(r['content_state'],'FAILED')
+                                                   ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'SIN_BLOQUEO_EN_PUERTA_CANDIDATA' != 'BLOQUEO_ACCION'
+- SIN_BLOQUEO_EN_PUERTA_CANDIDATA
++ BLOQUEO_ACCION
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.102s
+
+FAILED (failures=1)
+
+MUTACION DETECTADA: ignorar politica incompleta | test_no_silent_advisory
+F
+======================================================================
+FAIL: test_no_silent_advisory (test_enforcement.Enforcement.test_no_silent_advisory)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/tmpqa5c65ur/package/test_enforcement.py", line 68, in test_no_silent_advisory
+    r=self.consume(self.rec(),bad);self.assertEqual(r['decision'],'SIN_AUTORIDAD_VERIFICADA');self.assertEqual(r['reasons'],['BINDING_COBERTURA_INCOMPLETA']);self.assertTrue(r['unbound_results'])
+                                   ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'SIN_BLOQUEO_EN_PUERTA_CANDIDATA' != 'SIN_AUTORIDAD_VERIFICADA'
+- SIN_BLOQUEO_EN_PUERTA_CANDIDATA
++ SIN_AUTORIDAD_VERIFICADA
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.094s
+
+FAILED (failures=1)
+
+MUTACION DETECTADA: omitir actualidad de candidato | test_bad_current_candidate
+F
+======================================================================
+FAIL: test_bad_current_candidate (test_enforcement.Enforcement.test_bad_current_candidate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/tmprznfxxw3/package/test_enforcement.py", line 54, in test_bad_current_candidate
+    with self.assertRaisesRegex(ValueError,'^ENF_CANDIDATO_O_CATALOGO_OBSOLETO$'):self.consume(self.rec(),ctx=c)
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.089s
+
+FAILED (failures=1)

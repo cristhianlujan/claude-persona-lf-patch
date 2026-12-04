@@ -1,0 +1,32 @@
+{
+  "estado": "CANDIDATO_PENDIENTE_DUPLICIDAD_Y_REGISTRO_GOBERNADO",
+  "codigo_propuesto": "LF-JUDGE-RUBRIC-PRESELECTION-COVERAGE-GAP-001",
+  "categoria": "CALIDAD_EVALUACION",
+  "titulo": "Inventario prefiltrado oculta criterios relevantes antes del selector",
+  "descripcion": "En el piloto #4666 se recibieron 11 de 52 criterios y quedaron 41 fuera del inventario sin decisión de aplicabilidad. La nueva revisión de la rúbrica íntegra detectó 13 adicionales y retiró uno. El resultado anterior no acreditaba cobertura completa.",
+  "causa_raiz": "La preparación construía obligaciones desde un subconjunto elegido antes de la selección; la proyección validaba solo dicho subconjunto.",
+  "patron": "Cobertura completa del universo elegible antes de proyectar facetas actuales.",
+  "prevencion": "Entregar la rúbrica exacta completa después de elegir etapas/especialidad; exigir disposición justificada de cada criterio, preservar deberes expresos y vincular recibo al alcance, sin exigir ejecutar criterios diferidos o excluidos.",
+  "validacion": "Pruebas negativas por omisión, duplicidad, criterio inventado, exclusión de deber anclado y diferimiento incompatible. Mutaciones específicas de omisión, ancla y diferimiento detectadas.",
+  "severidad": "High",
+  "lifecycle_phase": "EVALUACION",
+  "consumer_role": [
+    "SELECTOR_JUECES",
+    "JUEZ_DATOS"
+  ],
+  "root_cause_family": "R2_NO_VE",
+  "detectability": "SILENT",
+  "source_context": "Prototipo V2.1–V2.4; evaluación nativa #4666 y corrección V2.5; no incidente de producción.",
+  "source_ref": "local:piloto_4666.json; local:piloto_4666_v2_5.json",
+  "evidencia": {
+    "old_plan_hash": "78ef278ec0a363b7111300245e78f2df95f49c337f241349ff5455c74f84d171",
+    "new_receipt_hash": "7b8a5d706c7341729e12a3bc259e70bff3cee5d5703214e913329496bb6ffbdb",
+    "old_count": 11,
+    "full_count": 52,
+    "new_count": 23,
+    "tests": "resultados_v2_5.txt",
+    "mutaciones": "mutaciones_v2_5.txt"
+  },
+  "duplicidad": "NO_RESUELTA_SEMANTICAMENTE; consulta focalizada mostró entradas relacionadas, no identidad confirmada.",
+  "registro_oficial": false
+}

@@ -1,0 +1,819 @@
+{
+  "negocio": "LF_SALY_PILOTO_DOCUMENTAL",
+  "candidato": {
+    "ref": "github:PR5064",
+    "head_historico": "8b0fee9269eb0cf69ed091fbbd468f987e209a70",
+    "descripcion": "DDL aditivo de 12 tablas espejo, definiciones versionadas y QA. Sin escritores ni consumidores nuevos. No desplegado en el juicio histórico.",
+    "rubrica_sha256": "bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20",
+    "juicio_sha256": "d050dd41775edec9e6eb037a966d1073fb604e8445e0bf002b533cf58ecf9006"
+  },
+  "alcance_ref": "propuesta-local:revision-pertinencia:7fef5d24619f64c6a9e7267e766f5368edaae9141dad4523c4d893d549ab65ce",
+  "etapas": [
+    {
+      "id": "DISENO",
+      "estado": "REQUERIDA",
+      "descripcion": "Modelo, dependencias y alternativas materiales",
+      "fuente_ref": "propuesta-local:revision-pertinencia:7fef5d24619f64c6a9e7267e766f5368edaae9141dad4523c4d893d549ab65ce"
+    },
+    {
+      "id": "CONSTRUCCION",
+      "estado": "REQUERIDA",
+      "descripcion": "DDL, integridad, RLS, versionado, concurrencia, consultas y autonomía actuales",
+      "fuente_ref": "propuesta-local:revision-pertinencia:7fef5d24619f64c6a9e7267e766f5368edaae9141dad4523c4d893d549ab65ce"
+    },
+    {
+      "id": "INTEGRACION",
+      "estado": "POSTERIOR",
+      "descripcion": "Roles, puertas, contratos, consumidores y trazas futuros",
+      "fuente_ref": "propuesta-local:revision-pertinencia:7fef5d24619f64c6a9e7267e766f5368edaae9141dad4523c4d893d549ab65ce"
+    },
+    {
+      "id": "OPERACION",
+      "estado": "POSTERIOR",
+      "descripcion": "Carga, recuperación y evolución con condiciones operativas definidas",
+      "fuente_ref": "propuesta-local:revision-pertinencia:7fef5d24619f64c6a9e7267e766f5368edaae9141dad4523c4d893d549ab65ce"
+    }
+  ],
+  "obligaciones": [
+    {
+      "id": "DAT-M01.01",
+      "descripcion": "Necesidad de entidades",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.01",
+      "etapas": [
+        "DISENO"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "MODELO_DDL"
+      ]
+    },
+    {
+      "id": "DAT-M01.02",
+      "descripcion": "Normalización y redundancia",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.02",
+      "etapas": [
+        "DISENO"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "MODELO_DDL"
+      ]
+    },
+    {
+      "id": "DAT-M01.03",
+      "descripcion": "Reutilización",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.03",
+      "etapas": [
+        "DISENO"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "MODELO_DDL"
+      ]
+    },
+    {
+      "id": "DAT-M01.04",
+      "descripcion": "Tipos y dominios",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.04",
+      "etapas": [
+        "DISENO"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "MODELO_DDL"
+      ]
+    },
+    {
+      "id": "DAT-M01.05",
+      "descripcion": "Cardinalidad y opcionalidad",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.05",
+      "etapas": [
+        "DISENO"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "MODELO_DDL"
+      ]
+    },
+    {
+      "id": "DAT-M01.06",
+      "descripcion": "Separación de responsabilidades",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.06",
+      "etapas": [
+        "DISENO"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "MODELO_DDL"
+      ]
+    },
+    {
+      "id": "DAT-M01.07",
+      "descripcion": "Evolución del modelo",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.07",
+      "etapas": [
+        "DISENO"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "MODELO_DDL"
+      ]
+    },
+    {
+      "id": "DAT-M01.08",
+      "descripcion": "Simplicidad y proporcionalidad",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.08",
+      "etapas": [
+        "DISENO"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "MODELO_DDL"
+      ]
+    },
+    {
+      "id": "DAT-M01.09",
+      "descripcion": "Autoridad del dato",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.09",
+      "etapas": [
+        "DISENO"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "MODELO_DDL"
+      ]
+    },
+    {
+      "id": "DAT-M01.10",
+      "descripcion": "Alternativas y trade-offs",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-M01.10",
+      "etapas": [
+        "DISENO"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "MODELO_DDL"
+      ]
+    },
+    {
+      "id": "DAT-I01.01",
+      "descripcion": "Identidad y unicidad",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.01",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-I01.02",
+      "descripcion": "Integridad referencial",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.02",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-I01.03",
+      "descripcion": "Dominios y nulabilidad",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.03",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-I01.04",
+      "descripcion": "Invariantes entre registros",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.04",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-I01.05",
+      "descripcion": "Atomicidad y consistencia",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.05",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-I01.06",
+      "descripcion": "Cambios indirectos",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-I01.06",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-S01.01",
+      "descripcion": "Aislamiento de datos",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-S01.01",
+      "etapas": [
+        "INTEGRACION"
+      ],
+      "exigible_ahora": false,
+      "aplicabilidad": "INCIERTA",
+      "motivo": "Diferimiento candidato; Antes de habilitar roles y puertas por negocio",
+      "activador": "Antes de habilitar roles y puertas por negocio",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-S01.02",
+      "descripcion": "Privilegios mínimos",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-S01.02",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-S01.03",
+      "descripcion": "Efectividad de RLS",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-S01.03",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-S01.04",
+      "descripcion": "Rutas indirectas",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-S01.04",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-S01.05",
+      "descripcion": "Separación de autoridad",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-S01.05",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-S01.06",
+      "descripcion": "Protección y exposición",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-S01.06",
+      "etapas": [
+        "INTEGRACION"
+      ],
+      "exigible_ahora": false,
+      "aplicabilidad": "INCIERTA",
+      "motivo": "Diferimiento candidato; Antes de cargar datos reales o exponer trazas",
+      "activador": "Antes de cargar datos reales o exponer trazas",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-V01.01",
+      "descripcion": "Identidad y numeración",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.01",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-V01.02",
+      "descripcion": "Inmutabilidad histórica",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.02",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-V01.03",
+      "descripcion": "Registro frente a vigencia",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.03",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-V01.04",
+      "descripcion": "Vigencia y referencias exactas",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.04",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-V01.05",
+      "descripcion": "Linaje y auditoría",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.05",
+      "etapas": [
+        "INTEGRACION"
+      ],
+      "exigible_ahora": false,
+      "aplicabilidad": "INCIERTA",
+      "motivo": "Diferimiento candidato; Al definir contrato de escritura y auditoría autenticada",
+      "activador": "Al definir contrato de escritura y auditoría autenticada",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-V01.06",
+      "descripcion": "Corrección, retiro y recuperación",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.06",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-C01.01",
+      "descripcion": "Pérdida de actualización",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.01",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-C01.02",
+      "descripcion": "Admisión y unicidad concurrente",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.02",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-C01.03",
+      "descripcion": "Invariantes y sellado concurrentes",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.03",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-C01.04",
+      "descripcion": "Orden de bloqueos",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.04",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-C01.05",
+      "descripcion": "Reintentos e idempotencia",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.05",
+      "etapas": [
+        "INTEGRACION"
+      ],
+      "exigible_ahora": false,
+      "aplicabilidad": "INCIERTA",
+      "motivo": "Diferimiento candidato; Al incorporar ruta de escritura con reintentos",
+      "activador": "Al incorporar ruta de escritura con reintentos",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-C01.06",
+      "descripcion": "Aislamiento y progreso",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.06",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-P01.01",
+      "descripcion": "Patrones de acceso",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-P01.01",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-P01.02",
+      "descripcion": "Índices y planes",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-P01.02",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-P01.03",
+      "descripcion": "Crecimiento y complejidad",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-P01.03",
+      "etapas": [
+        "OPERACION"
+      ],
+      "exigible_ahora": false,
+      "aplicabilidad": "INCIERTA",
+      "motivo": "Diferimiento candidato; Cuando exista volumen representativo; complejidad estructural sigue en P01.02",
+      "activador": "Cuando exista volumen representativo; complejidad estructural sigue en P01.02",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-P01.04",
+      "descripcion": "Costo de escritura",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-P01.04",
+      "etapas": [
+        "OPERACION"
+      ],
+      "exigible_ahora": false,
+      "aplicabilidad": "INCIERTA",
+      "motivo": "Diferimiento candidato; Cuando existan volumen y consumidores definidos",
+      "activador": "Cuando existan volumen y consumidores definidos",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-P01.05",
+      "descripcion": "Consultas repetidas y transferencia",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-P01.05",
+      "etapas": [
+        "INTEGRACION"
+      ],
+      "exigible_ahora": false,
+      "aplicabilidad": "INCIERTA",
+      "motivo": "Diferimiento candidato; Al integrar consultas de servicio",
+      "activador": "Al integrar consultas de servicio",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-P01.06",
+      "descripcion": "Presupuesto y evidencia",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-P01.06",
+      "etapas": [
+        "OPERACION"
+      ],
+      "exigible_ahora": false,
+      "aplicabilidad": "INCIERTA",
+      "motivo": "Diferimiento candidato; Al definir volumen y presupuesto operacional",
+      "activador": "Al definir volumen y presupuesto operacional",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-A01.01",
+      "descripcion": "Dependencias locales",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-A01.01",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-A01.02",
+      "descripcion": "Paridad de definición",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-A01.02",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-A01.03",
+      "descripcion": "Configuración y datos de instancia",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-A01.03",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-A01.04",
+      "descripcion": "Instalación autónoma",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-A01.04",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-A01.05",
+      "descripcion": "Exportación y restauración",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-A01.05",
+      "etapas": [
+        "OPERACION"
+      ],
+      "exigible_ahora": false,
+      "aplicabilidad": "INCIERTA",
+      "motivo": "Diferimiento candidato; Antes de certificar portabilidad integral",
+      "activador": "Antes de certificar portabilidad integral",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-A01.06",
+      "descripcion": "Evolución independiente",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-A01.06",
+      "etapas": [
+        "OPERACION"
+      ],
+      "exigible_ahora": false,
+      "aplicabilidad": "INCIERTA",
+      "motivo": "Diferimiento candidato; Al existir una actualización independiente real",
+      "activador": "Al existir una actualización independiente real",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-D01.01",
+      "descripcion": "Alcance y dependencias",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.01",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-D01.02",
+      "descripcion": "Compatibilidad y regresión",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.02",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-D01.03",
+      "descripcion": "Preservación de datos",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.03",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-D01.04",
+      "descripcion": "Instalación reproducible",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.04",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-D01.05",
+      "descripcion": "Reversibilidad y recuperación",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.05",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    },
+    {
+      "id": "DAT-D01.06",
+      "descripcion": "Operabilidad del cambio",
+      "fuente_ref": "rubrica:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.06",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "exigible_ahora": true,
+      "aplicabilidad": "APLICA",
+      "motivo": "Evaluación estructural y técnica exigible en el alcance histórico",
+      "activador": "Etapa actual del candidato",
+      "evidencia_requerida": [
+        "EVIDENCIA_ESPECIFICA_DEL_CRITERIO"
+      ]
+    }
+  ]
+}

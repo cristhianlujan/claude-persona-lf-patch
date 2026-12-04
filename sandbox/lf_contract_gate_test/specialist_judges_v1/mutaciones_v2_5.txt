@@ -1,0 +1,49 @@
+omision: True
+F
+======================================================================
+FAIL: test_02_missing (test_seleccion_completa.CoberturaCompleta.test_02_missing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/tmpq1lceoc9/test_seleccion_completa.py", line 16, in test_02_missing
+    with self.assertRaisesRegex(Rechazo,'^COMPLETA_CRITERIO_OMITIDO$'):self.validar(lambda d:d['decisiones'].pop())
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Rechazo not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+FAILED (failures=1)
+
+
+deber_actual: True
+F
+======================================================================
+FAIL: test_05_anchor_excluded (test_seleccion_completa.CoberturaCompleta.test_05_anchor_excluded)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/tmpd44l1ioz/test_seleccion_completa.py", line 23, in test_05_anchor_excluded
+    with self.assertRaisesRegex(Rechazo,'^COMPLETA_DEBER_ACTUAL_OCULTO$'):self.validar(change)
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Rechazo not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+FAILED (failures=1)
+
+
+diferimiento: True
+F
+======================================================================
+FAIL: test_07_defer_current (test_seleccion_completa.CoberturaCompleta.test_07_defer_current)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/tmpgiv1f49m/test_seleccion_completa.py", line 29, in test_07_defer_current
+    with self.assertRaisesRegex(Rechazo,'^COMPLETA_DIFERIMIENTO_INVALIDO$'):self.validar(change)
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Rechazo not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)
