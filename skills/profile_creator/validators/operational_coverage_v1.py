@@ -136,7 +136,7 @@ def load_runs(operational_root: Path, slug: str, cases: dict[str, dict]) -> tupl
         if ok:
             # Report-only provenance: the trusted file path comes from the loader,
             # never from a run's self-declared source or model-generated output.
-            run["_trusted_run_file"] = str(path.relative_to(operational_root))
+            run["_trusted_run_file"] = path.relative_to(operational_root).as_posix()
             run["_trusted_run_file_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
             runs.append(run)
         else:

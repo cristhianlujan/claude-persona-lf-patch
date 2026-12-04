@@ -1,6 +1,10 @@
+import hashlib
+import json
 import runpy
 import unittest
 from pathlib import Path
+from subprocess import CompletedProcess
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 M = runpy.run_path(str(ROOT / "scripts" / "lf_profile_update_run.py"), run_name="runner_test")
@@ -28,13 +32,39 @@ class RunnerBuildersTest(unittest.TestCase):
         self.assertIs(pre["rebind_performed"], False)
 
     def test_post_and_close_steps_are_valid_and_judge_is_declared_not_independent(self):
-        post = M["build_post_steps"](EX, "p_x", A, B, "456", OP)
+        post = M["build_post_steps"](EX, "p_x", A, B, "456", {})
         self.assertEqual([s["step_id"] for s in post], ["deterministic_validation", "semantic_judge", "regression_after"])
         self.assertIs(post[1]["evidence_payload"]["independent"], False)
         self.valid(post)
         close = M["build_close_steps"]("p_x", "e" * 40, B, "456", "f" * 40, "1" * 40, "PACK", "NO_HABILITADO")
         self.assertEqual([s["step_id"] for s in close], ["post_merge_reconcile", "close", "report_output"])
         self.valid(close)
+
+    def test_behavioral_change_requires_independent_review(self):
+        build = M["build_post_steps"]
+        with self.assertRaisesRegex(M["Stop"], "BLOCKED_OPERATIONAL_REVIEW_REQUIRED"):
+            build(EX, "p_x", A, B, "456", OP)
+        review = {"source_ref": "git:main:receipt.json", "case_id": "CASE-1",
+                  "verdict": "PASS_TO_COMPOSER", "comparison_sha256": "a" * 64, "receipt_sha256": "b" * 64,
+                  "holdout_result": "NOT_TESTED_BY_OPERATIONAL_COMPARISON"}
+        actual = build(EX, "p_x", A, B, "456", OP, review=review)
+        self.assertEqual(actual[1]["evidence_ref"], review["source_ref"])
+        self.assertIs(actual[1]["evidence_payload"]["independent"], True)
+        self.assertEqual(actual[1]["evidence_payload"]["router_direct_consistency"], "NOT_TESTED")
+        self.valid(actual)
+
+    def test_structural_gain_cannot_substitute_for_measured_operational_gain(self):
+        validate = M["validate_operational_proof"]
+        review = {"base_tree": "a" * 64, "candidate_tree": "b" * 64}
+        proof = {"base_tree_sha256": review["base_tree"], "candidate_tree_sha256": review["candidate_tree"],
+                 "status": "MEASURED", "improved_checks": ["case:check"], "regressed_checks": []}
+        validate(proof, review)
+        with self.assertRaisesRegex(M["Stop"], "BLOCKED_OPERATIONAL_GAIN_NOT_DEMONSTRATED"):
+            validate({**proof, "improved_checks": []}, review)
+        with self.assertRaisesRegex(M["Stop"], "BLOCKED_OPERATIONAL_PROOF_REVIEW_MISMATCH"):
+            validate({**proof, "cases_unmeasured": ["case"]}, review)
+        with self.assertRaisesRegex(M["Stop"], "BLOCKED_OPERATIONAL_PROOF_REVIEW_MISMATCH"):
+            validate({**proof, "candidate_tree_sha256": "c" * 64}, review)
 
     def test_unknown_action_is_rejected_by_the_validator(self):
         with self.assertRaises(ValueError):
@@ -121,6 +151,87 @@ class PreflightTest(unittest.TestCase):
         b = M["Blocked"]("X", "why", [{"what": "w"}], "how")
         self.assertEqual(set(b.detail), {"status", "code", "why", "missing", "how"})
         self.assertEqual(b.detail["status"], "BLOCKED")
+
+
+class OperationalCheckpointTest(unittest.TestCase):
+    BASE = "a" * 64
+    CANDIDATE = "b" * 64
+    CASE = {"case_id": "C1", "input_literal": "La misma entrada.\n"}
+
+    def recorded(self, tree, text):
+        return {"case_id": "C1", "profile_tree_sha256": tree, "input_literal": text,
+                "_trusted_run_file": f"p_x/runs/{tree}.json", "output": {"value": text}}
+
+    def test_prepare_requests_native_execution_with_exact_input_before_candidate_exists(self):
+        pairs, pending = M["prepare_comparison"]("p_x", {"C1": self.CASE}, [], self.BASE, None)
+        self.assertEqual(pairs["paired_cases"], [])
+        self.assertEqual([item["action"] for item in pending],
+                         ["CONTINUE_NATIVE_PROFILE_EXECUTION", "AUTHOR_CANDIDATE_AFTER_BASELINE"])
+        self.assertEqual(pending[0]["input_literal"], self.CASE["input_literal"])
+        self.assertEqual(pending[0]["input_sha256"], hashlib.sha256(self.CASE["input_literal"].encode()).hexdigest())
+
+    def test_mismatched_literal_never_becomes_a_pair(self):
+        original = self.recorded(self.BASE, self.CASE["input_literal"])
+        candidate = self.recorded(self.CANDIDATE, self.CASE["input_literal"].strip())
+        pairs, pending = M["prepare_comparison"]("p_x", {"C1": self.CASE}, [original, candidate],
+                                                 self.BASE, self.CANDIDATE)
+        self.assertEqual(pairs["paired_cases"], [])
+        self.assertEqual(pending[0]["action"], "RECONCILE_MISMATCHED_RUN_INPUT")
+
+    def test_matching_pair_reaches_review_checkpoint(self):
+        preflight = M["preflight_operational"]
+        trusted = {"C1": self.CASE}, [
+            self.recorded(self.BASE, self.CASE["input_literal"]),
+            self.recorded(self.CANDIDATE, self.CASE["input_literal"]),
+        ], self.BASE, self.CANDIDATE, []
+        with patch.dict(preflight.__globals__, {"gather_operational": lambda *args: trusted,
+                                                   "read_review": lambda slug, packet, revision: (None, packet)}):
+            result = preflight("p_x", Path("candidate"))
+        self.assertEqual(result["next_action"], "INDEPENDENT_QUALITY_PACK_REVIEW")
+        self.assertEqual(len(result["review_bundle"]["paired_cases"]), 1)
+        self.assertEqual(set(result["review_bundle"]["paired_cases"][0]["runs"]), {"original", "candidate"})
+
+    def test_no_case_requires_explicit_structural_scope(self):
+        preflight = M["preflight_operational"]
+        with patch.dict(preflight.__globals__, {"gather_operational": lambda *args: ({}, [], self.BASE, self.CANDIDATE, [])}):
+            self.assertEqual(preflight("p_x", Path("candidate"))["next_action"], "RESOLVE_OPERATIONAL_CASE")
+            self.assertEqual(preflight("p_x", Path("candidate"), "structural")["scope"], "STRUCTURAL_ONLY")
+            proposed = preflight("p_x", None, proposed_case=self.CASE)
+            self.assertEqual(proposed["next_action"], "REGISTER_OPERATIONAL_CASE")
+            self.assertEqual(proposed["case"], self.CASE)
+
+    def test_quality_pack_receipt_must_be_independent_complete_and_bound_to_exact_pair(self):
+        load = M["read_review"]
+        root = ROOT / "profiles/quality_pack/fixtures/independent_chat_semantic_review"
+        packet = json.loads((root / "valid_receipt.json").read_text(encoding="utf-8"))
+        comparison = {"paired_cases": [{"input_literal": "fixed", "output": {"value": 1}}]}
+        digest = M["OPERATIONAL"]["canonical_sha256"](comparison)
+        packet["review_case_id"] = f"PROFILE-UPDATE-{digest[:24]}"
+        packet["source_bundle"].update(artifact_ref="bundle://comparison.json", artifact_sha_or_digest=digest)
+        packet["quality_review"]["reviewed_artifact"] = f"bundle://comparison.json#sha256={digest}"
+        packet["quality_review"]["verdict"] = "PASS_TO_COMPOSER"
+        packet["quality_review"]["blocking_codes"] = []
+        scores = packet["quality_review"]["score_breakdown"]
+        for field in scores.keys() - {"total"}:
+            scores[field] = 5
+        scores["total"] = 25
+
+        def tracked_read(*args, **kwargs):
+            return CompletedProcess(args, 0, json.dumps(packet).encode(), b"")
+
+        with patch.dict(load.__globals__, {"run": lambda commands: commands[-1]}), patch(
+            "subprocess.run", side_effect=tracked_read
+        ):
+            result, pending = load("p_x", comparison, A)
+            self.assertEqual(result["comparison_sha256"], digest)
+            self.assertIsNone(pending)
+            packet["source_bundle"]["artifact_sha_or_digest"] = "0" * 64
+            with self.assertRaisesRegex(M["Stop"], "BLOCKED_OPERATIONAL_REVIEW_BINDING_MISMATCH"):
+                load("p_x", comparison, A)
+            packet["source_bundle"]["artifact_sha_or_digest"] = digest
+            packet["reviewer_is_producer"] = True
+            with self.assertRaisesRegex(M["Stop"], "BLOCKED_OPERATIONAL_REVIEW_INVALID"):
+                load("p_x", comparison, A)
 
 
 if __name__ == "__main__":

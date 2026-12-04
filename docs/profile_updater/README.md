@@ -40,6 +40,19 @@ Estas reglas aplican a cualquier agente (GPT o Claude) que ejecute `ACTUALIZACIO
 
 ## 1. ¿Qué hace y quién es responsable?
 
+Para una mejora de comportamiento, la sesión que recibe la solicitud inicia la preparación a partir del caso aportado, un incidente verificable o un caso existente del perfil. Puede hacerlo antes de redactar el candidato:
+
+```bash
+python3 -B scripts/lf_profile_update_run.py --prepare-operational \
+  --slug <slug> --target-code <código-canónico>
+```
+
+Si la solicitud aporta un caso nuevo con controles verificables, añadir `--case-file <case.json>`. El archivo usa `PROFILE_OPERATIONAL_CASE_V1` e incluye `input_literal` con la entrada exacta. Se publica mediante la vía gobernada en el directorio de casos existente antes de contar como evidencia. Si falta un caso, la sesión busca primero en la solicitud y las fuentes autorizadas. Pide un dato al usuario cuando la búsqueda no permite resolverlo.
+
+El ejecutor devuelve un checkpoint para que la **misma sesión** continúe por el flujo de perfil nativo de [Profiles LF](../../ops/runbook-profiles-lf.md). Por cada caso, conserva la misma entrada y ejecuta el original y el candidato con el árbol y el validador de su versión. Tras obtener el original, vuelve a preparar con `--candidate-dir` para resolver el segundo brazo. La salida `INDEPENDENT_QUALITY_PACK_REVIEW` incluye el artefacto comparativo y su huella para la revisión en contexto independiente. La ubicación de publicación del recibo se entrega en `trusted_receipt_path`; el paso 100 comprueba el recibo de Quality Pack registrado allí y su vínculo con el par exacto. GitHub Actions verifica y transporta la evidencia. La sesión nativa ejecuta el modelo a través de la operación establecida.
+
+Con el caso, las dos corridas y el dictamen independiente listos en la fuente confiable, se usa el comando de actualización de la sección 6. `--mode structural` permite declarar una actualización exclusivamente estructural cuando el perfil carece de casos registrados. Los perfiles con casos mantienen sus controles operacionales.
+
 - **Router ACT-0001:** clasifica la solicitud y deriva la acción `PROFILE_UPDATE` hacia `ACTUALIZACION_PERFIL_LF`; no ejecuta ni modifica el perfil.
 - **Perfil reparador (`systemic_root_cause_repair_lf`):** cuando una solicitud se refiere a crear/reparar/evolucionar otro perfil, identifica el problema y retorna el handoff gobernado; no reemplaza el actualizador ni se concede permisos.
 - **Actualizador de perfiles:** mide el estado actual, decide si la evolución está justificada, determina métodos de forma dinámica, crea el candidato completo, lo prueba, somete el cambio al Train y hace readback. Puede **agregar, sustituir o retirar** pasos según evidencia y contrato; no obliga a todos los perfiles a tener pasos idénticos.
