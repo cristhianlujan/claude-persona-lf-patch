@@ -48,6 +48,34 @@ revision. Official creation and registration require governed execution and
 catalog readback. A candidate starts as `CANDIDATO / READ_ONLY / NO_HABILITADO / BLOQUEADO`.
 Promotion and runtime activation are separate governed operations.
 
+### Process Architect admission rehearsal
+
+The [source-only route candidate](contracts/profile_creation_governed_route_candidate_v1.sql)
+extends the existing governed Router function for a single documentary creation.
+It binds `PERFIL-PROCESS-ARCHITECT` to `profiles/process_architect` and the exact
+published tree. The Router already requires `PROFILE_CREATE` targets to be
+absent. The new branch observes that requirement and sends the proposed subject
+to the existing semantic-resume checks. The updater branch still requires an
+existing asset. The source candidate checks the live readback fingerprint of
+the function before editing its definition.
+
+The active caller record must come from the authorized governance change. The
+protected OIDC boundary must derive the caller identity and the tree observed
+in GitHub `main` on the server. This source candidate covers Router derivation
+only. The identity registration, transport integration and operational rollout
+remain separate. A route result carries `downstream_execution_allowed=false`.
+
+The [isolated PostgreSQL rehearsal](../../sandbox/lf_contract_gate_test/edge_function_operation/test_process_architect_creation_route_v1.mjs)
+loads the exact repository versions of the governed caller and its two
+semantic-resume functions. It uses a fixture for the final resolver and verifies
+the baseline failure, creation for an absent target, and unchanged update
+behavior. Run it from the repository root with Node and PGlite 0.6.1 installed
+in a disposable prefix. Set `LF_PGLITE_TEST_ROOT` to that prefix.
+
+```bash
+node sandbox/lf_contract_gate_test/edge_function_operation/test_process_architect_creation_route_v1.mjs
+```
+
 ## S26 existing-profile baseline
 
 For `ACTUALIZACION_PERFIL_LF`, first materialize a fresh Learning Preflight bound to the target profile and current HEAD, then run:
