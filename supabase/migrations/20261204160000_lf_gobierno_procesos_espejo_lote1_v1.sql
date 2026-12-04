@@ -4,6 +4,7 @@
 -- Adaptaciones: esquema parametrizado, mensajes neutrales, objetivo versionado.
 -- SELLADA congela definición; NO publica ni activa un proceso.
 -- El vínculo con nucleo_nodos es local a cada instancia, no cruza negocios.
+BEGIN;
 DO $instalar$
 DECLARE s text;
 BEGIN
@@ -308,3 +309,4 @@ BEGIN
   RAISE NOTICE 'GOV_PROCESOS_LOTE1_ESPEJO_PASS';
 END;
 $qa$;
+COMMIT;
