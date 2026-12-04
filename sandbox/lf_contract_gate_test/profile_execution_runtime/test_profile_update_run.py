@@ -3,7 +3,8 @@ import json
 import runpy
 import unittest
 from pathlib import Path
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, run as run_process
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -46,6 +47,7 @@ class RunnerBuildersTest(unittest.TestCase):
             build(EX, "p_x", A, B, "456", OP)
         review = {"source_ref": "git:main:receipt.json", "case_id": "CASE-1",
                   "verdict": "PASS_TO_COMPOSER", "comparison_sha256": "a" * 64, "receipt_sha256": "b" * 64,
+                  "comparison_evidence_sha256": "c" * 64,
                   "holdout_result": "NOT_TESTED_BY_OPERATIONAL_COMPARISON"}
         actual = build(EX, "p_x", A, B, "456", OP, review=review)
         self.assertEqual(actual[1]["evidence_ref"], review["source_ref"])
@@ -55,8 +57,9 @@ class RunnerBuildersTest(unittest.TestCase):
 
     def test_structural_gain_cannot_substitute_for_measured_operational_gain(self):
         validate = M["validate_operational_proof"]
-        review = {"base_tree": "a" * 64, "candidate_tree": "b" * 64}
+        review = {"base_tree": "a" * 64, "candidate_tree": "b" * 64, "comparison_evidence_sha256": "c" * 64}
         proof = {"base_tree_sha256": review["base_tree"], "candidate_tree_sha256": review["candidate_tree"],
+                 "comparison_evidence_sha256": review["comparison_evidence_sha256"],
                  "status": "MEASURED", "improved_checks": ["case:check"], "regressed_checks": []}
         validate(proof, review)
         with self.assertRaisesRegex(M["Stop"], "BLOCKED_OPERATIONAL_GAIN_NOT_DEMONSTRATED"):
@@ -65,6 +68,8 @@ class RunnerBuildersTest(unittest.TestCase):
             validate({**proof, "cases_unmeasured": ["case"]}, review)
         with self.assertRaisesRegex(M["Stop"], "BLOCKED_OPERATIONAL_PROOF_REVIEW_MISMATCH"):
             validate({**proof, "candidate_tree_sha256": "c" * 64}, review)
+        with self.assertRaisesRegex(M["Stop"], "BLOCKED_OPERATIONAL_PROOF_REVIEW_MISMATCH"):
+            validate({**proof, "comparison_evidence_sha256": "d" * 64}, review)
 
     def test_unknown_action_is_rejected_by_the_validator(self):
         with self.assertRaises(ValueError):
@@ -241,6 +246,85 @@ class OperationalCheckpointTest(unittest.TestCase):
             packet["reviewer_is_producer"] = True
             with self.assertRaisesRegex(M["Stop"], "BLOCKED_OPERATIONAL_REVIEW_INVALID"):
                 load("p_x", comparison, A)
+
+    def test_complete_checkpoint_chain_reads_git_and_rejects_changed_records(self):
+        preflight = M["preflight_operational"]
+        operational = M["OPERATIONAL"]
+        fixture = ROOT / "profiles/quality_pack/fixtures/independent_chat_semantic_review/valid_receipt.json"
+        with TemporaryDirectory(prefix="lf-update-test-") as directory:
+            root = Path(directory)
+            repo, candidate = root / "repo", root / "candidate"
+            repo.mkdir()
+            candidate.mkdir()
+
+            def git(*args):
+                return run_process(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+            def commit(message):
+                git("add", ".")
+                git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", message)
+                return git("rev-parse", "HEAD")
+
+            def put(path, value):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(value), encoding="utf-8")
+
+            git("init", "-q")
+            git("config", "core.autocrlf", "false")
+            baseline = repo / "profiles/p_x"
+            baseline.mkdir(parents=True)
+            (baseline / "SKILL.md").write_bytes(b"original\n")
+            (candidate / "SKILL.md").write_bytes(b"candidate\n")
+            case_root = repo / M["OP_REL"] / "p_x"
+            case = {**self.CASE, "schema_version": operational["CASE_SCHEMA"], "profile_slug": "p_x",
+                    "checks": [{"id": "correct_result", "pointer": "/output/result", "op": "eq", "value": "correct"}]}
+            put(case_root / "C1.case.json", case)
+            base_revision = commit("Freeze profile and case")
+
+            with patch.dict(preflight.__globals__, {"ROOT": repo}):
+                checkpoint = preflight("p_x", candidate, base_ref=base_revision, trusted_ref=base_revision)
+                self.assertEqual(checkpoint["next_action"], "CONTINUE_OPERATIONAL_COMPARISON")
+                self.assertEqual(len(checkpoint["pending"]), 2)
+
+                for item in checkpoint["pending"]:
+                    arm = item["arm"]
+                    output = {"result": "wrong" if arm == "original" else "correct"}
+                    put(case_root / f"runs/{arm}.json", {
+                        "schema_version": operational["RUN_SCHEMA"], "profile_slug": "p_x", "run_id": arm,
+                        "case_id": "C1", "profile_tree_sha256": item["profile_tree_sha256"],
+                        "input_literal": item["input_literal"], "attestation": "NONE",
+                        "validator": {"valid": True}, "output": output,
+                        "output_sha256": operational["canonical_sha256"](output),
+                    })
+                runs_revision = commit("Record synthetic inputs and outputs")
+                checkpoint = preflight("p_x", candidate, base_ref=base_revision, trusted_ref=runs_revision)
+                self.assertEqual(checkpoint["next_action"], "INDEPENDENT_QUALITY_PACK_REVIEW")
+
+                bundle = checkpoint["review_bundle"]
+                packet = json.loads(fixture.read_text(encoding="utf-8"))
+                packet["review_case_id"] = bundle["review_case_id"]
+                digest = bundle["artifact_sha256"]
+                packet["source_bundle"].update(artifact_ref=bundle["artifact_ref"], artifact_sha_or_digest=digest)
+                review = packet["quality_review"]
+                review.update(reviewed_artifact=f"bundle://comparison.json#sha256={digest}",
+                              verdict="PASS_TO_COMPOSER", blocking_codes=[])
+                for field in review["score_breakdown"]:
+                    review["score_breakdown"][field] = 25 if field == "total" else 5
+                put(repo / bundle["trusted_receipt_path"], packet)
+                approved_revision = commit("Record synthetic independent-review fixture")
+                ready = preflight("p_x", candidate, base_ref=base_revision, trusted_ref=approved_revision)
+                self.assertEqual(ready["status"], "READY")
+                proof = operational["evaluate"](case_root.parent, "p_x", baseline, candidate)
+                M["validate_operational_proof"](proof, ready["review"])
+
+                put(case_root / "C1.case.json", {**case, "description": "Scope modified after review."})
+                changed_revision = commit("Change a case without altering its predicate")
+                stale = preflight("p_x", candidate, base_ref=base_revision, trusted_ref=changed_revision)
+                self.assertEqual(stale["next_action"], "INDEPENDENT_QUALITY_PACK_REVIEW")
+                changed = operational["evaluate"](case_root.parent, "p_x", baseline, candidate)
+                self.assertEqual(changed["improved_checks"], proof["improved_checks"])
+                with self.assertRaisesRegex(M["Stop"], "BLOCKED_OPERATIONAL_PROOF_REVIEW_MISMATCH"):
+                    M["validate_operational_proof"](changed, ready["review"])
 
 
 if __name__ == "__main__":

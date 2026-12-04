@@ -167,6 +167,7 @@ def build_post_steps(execution_id, slug, base, commit, compare_run, op, matrix_r
             known_limits=["Receipt validation and trusted-source readback do not verify provider attestation."],
             review_case_id=review["case_id"],
             comparison_sha256=review["comparison_sha256"],
+            comparison_evidence_sha256=review["comparison_evidence_sha256"],
             receipt_sha256=review["receipt_sha256"],
         )
     if not review and op.get("checks_total"):
@@ -500,9 +501,9 @@ def read_review(slug, comparison, revision):
     if not run(["git", "ls-tree", "--name-only", revision, ref]):
         return None, {"review_case_id": case_id, "artifact_ref": "bundle://comparison.json",
                       "artifact_sha256": digest, "trusted_receipt_path": ref, "artifact": comparison}
-    raw = subprocess.run(["git", "show", f"{revision}:{ref}"], capture_output=True, cwd=ROOT)
+    raw = subprocess.run(["git", "cat-file", "blob", f"{revision}:{ref}"], capture_output=True, cwd=ROOT)
     if raw.returncode:
-        raise Stop("BLOCKED_OPERATIONAL_REVIEW_READBACK")
+        raise Stop("BLOCKED_OPERATIONAL_REVIEW_READBACK:" + raw.stderr.decode(errors="replace").strip()[:200])
     try:
         packet = json.loads(raw.stdout)
         if not isinstance(packet, dict):
@@ -532,6 +533,7 @@ def validate_operational_proof(proof, review):
         return
     if (proof.get("base_tree_sha256") != review["base_tree"]
             or proof.get("candidate_tree_sha256") != review["candidate_tree"]
+            or proof.get("comparison_evidence_sha256") != review["comparison_evidence_sha256"]
             or proof.get("status") != "MEASURED" or proof.get("problems") or proof.get("cases_unmeasured")):
         raise Stop("BLOCKED_OPERATIONAL_PROOF_REVIEW_MISMATCH")
     if not proof.get("improved_checks") or proof.get("regressed_checks"):
@@ -565,6 +567,9 @@ def preflight_operational(slug, cand_dir, mode="operational", base_ref="origin/m
         return {"status": "CONTINUATION_REQUIRED", "next_action": "INDEPENDENT_QUALITY_PACK_REVIEW",
                 "review_bundle": review_bundle, "operational_cases": len(cases)}
     review.update(base_tree=base_tree, candidate_tree=cand_tree,
+                  comparison_evidence_sha256=OPERATIONAL["comparison_evidence_sha256"](
+                      cases, runs, base_tree, cand_tree
+                  ),
                   holdout_result="NOT_TESTED_BY_OPERATIONAL_COMPARISON")
     return {"status": "READY", "operational_cases": len(cases), "base_tree": base_tree,
             "candidate_tree": cand_tree, "review": review}
