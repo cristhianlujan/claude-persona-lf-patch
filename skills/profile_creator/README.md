@@ -39,6 +39,15 @@ Create profile packs that are reusable, auditable, and aligned with LF governanc
 7. Controlled PR.
 8. Post-merge verification.
 
+## Delivery and initial state
+
+The [delivery checkpoint](validators/prepare_profile_creation_delivery.py) records
+whether the candidate is local or matches the source in `main`. The producer
+continues through the authorized GitHub route and records the PR and exact
+revision. Official creation and registration require governed execution and
+catalog readback. A candidate starts as `CANDIDATO / READ_ONLY / NO_HABILITADO / BLOQUEADO`.
+Promotion and runtime activation are separate governed operations.
+
 ## S26 existing-profile baseline
 
 For `ACTUALIZACION_PERFIL_LF`, first materialize a fresh Learning Preflight bound to the target profile and current HEAD, then run:

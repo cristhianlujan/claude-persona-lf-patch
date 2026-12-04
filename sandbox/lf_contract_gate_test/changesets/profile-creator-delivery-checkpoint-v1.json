@@ -1,0 +1,13 @@
+{
+  "solution_ref": "profile-creator-delivery-checkpoint-v1",
+  "paths": {
+    "skills/profile_creator/README.md": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/SKILL.md": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/adapters/github_pack_adapter.md": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/contracts/main_contract.md": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/evals/test_creation_delivery_checkpoint.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/validators/prepare_profile_creation_delivery.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/validators/validate_pack.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/profile-creator-delivery-checkpoint-v1.json": "CHANGESET_MANIFEST"
+  }
+}
