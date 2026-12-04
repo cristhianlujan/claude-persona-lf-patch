@@ -1,0 +1,8 @@
+{
+  "solution_ref": "diagnostico-i0106-pg17-5064-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "PASE_SUPPORT",
+    "sandbox/lf_contract_gate_test/nucleo_ci/diagnostico_i0106/20261204160000_lf_gobierno_procesos_espejo_lote1_v1.sql": "PASE_SUPPORT",
+    "sandbox/lf_contract_gate_test/changesets/diagnostico-i0106-pg17-5064-v1.json": "CHANGESET_MANIFEST"
+  }
+}
