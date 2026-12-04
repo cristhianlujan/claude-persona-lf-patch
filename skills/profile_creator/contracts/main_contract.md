@@ -29,6 +29,17 @@ When `status=PROFILE_PACK_CREATED`, it must additionally include:
 - `depth_gate.semantic_quality_review=NOT_EXECUTED`;
 - empty `depth_gate.blocking_codes`.
 
+For newly produced results, `evidence_map.delivery_checkpoint` must bind the same
+artifact reference and its SHA-256 to the resolved profile path. The checkpoint
+reports `GITHUB_PUBLICATION_PENDING` until the exact candidate source is observed
+on the fetched `origin/main`. A partial or different tree requires reconciliation.
+`CANDIDATE_SOURCE_VERIFIED` is source readback. Official creation and candidate
+registration require the corresponding governed execution and catalog evidence.
+Historical producer receipts retain their original evidence scope.
+
+A newly registered profile starts as `CANDIDATO / READ_ONLY / NO_HABILITADO / BLOQUEADO`.
+Promotion and runtime activation require separate governed evidence.
+
 ## Candidate depth contract
 
 The materialized candidate must contain developed, reviewable content rather than nominal files or stubs. The deterministic gate requires:

@@ -51,6 +51,18 @@ When returning `PROFILE_PACK_CREATED`, the output must deliver the created candi
 
 When `exposes_user_facing_output=true`, the generated profile must separate user-facing content from orchestration metadata through an explicit contract boundary such as `user_payload` / `internal_envelope`. When false, the candidate must not invent that boundary merely to satisfy a template.
 
+## Continue to controlled delivery
+
+`PROFILE_PACK_CREATED` identifies a materialized candidate. Attach the output of
+`python3 -B skills/profile_creator/validators/prepare_profile_creation_delivery.py <artifact.json> --slug <resolved-slug>`
+as `evidence_map.delivery_checkpoint` in new results. Resolve the slug and destination from the operation authority. The checkpoint anchors the artifact hash and returns the next action. Preserve the artifact and evidence to resume the same delivery.
+
+1. Resolve the authorized creation caller and destination. Record the specific missing binding when the governed route cannot initialize. The artifact stays a local candidate until a permitted publication path is available.
+2. Run independent Quality Pack review and the sandbox case with the exact candidate. Keep the literal case, expected results, observed results, validator receipts and decision. Address findings in the same candidate before recommending the governed merge.
+3. Continue through the [GitHub adapter](adapters/github_pack_adapter.md). The canonical operation requires execution and destination binding before its `github_write` and `github_readback` steps. When authority permits a separately approved candidate-source PR, identify that scope explicitly and keep the official execution pending.
+4. After Merge Train, refresh `origin/main` and rerun the delivery checkpoint with `--repo-root <checkout> --main-revision <verified-main-sha>`. Require `CANDIDATE_SOURCE_VERIFIED` and report the PR and exact revision. This readback verifies the source tree. Confirm the official operation and catalog separately against Supabase before reporting registration or Router eligibility.
+5. Preserve `CANDIDATO / READ_ONLY / NO_HABILITADO / BLOQUEADO` at creation and registration. Promotion and runtime activation require their separately authorized operations and evidence.
+
 ## Deterministic depth gate
 
 Before returning `PROFILE_PACK_CREATED`, execute:
