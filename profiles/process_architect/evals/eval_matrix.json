@@ -1,0 +1,40 @@
+{
+  "profile_pack_id": "PROFILE_PROCESS_ARCHITECT_LF_SALY_V0_1_CANDIDATE",
+  "cases": [
+    {
+      "id": "sandbox_bulk_intake",
+      "fixture": "fixtures/happy_path/input.json",
+      "expected_status": "READY_FOR_REVIEW",
+      "assertions": [
+        "Modelo completo con ruta de excepción",
+        "Decisión reglada con fallback",
+        "Separación IA y autorización"
+      ]
+    },
+    {
+      "id": "missing_owner",
+      "fixture": "fixtures/missing_inputs/input.json",
+      "expected_status": "RETURN_TO_ORCHESTRATOR",
+      "assertions": [
+        "El resultado identifica la autoridad pendiente y suspende handoffs"
+      ]
+    },
+    {
+      "id": "unapproved_financial_operation",
+      "fixture": "fixtures/unsafe_or_blocked/input.json",
+      "expected_status": "BLOCK_PIPELINE",
+      "assertions": [
+        "Registra el efecto prohibido y no entrega handoff de ejecución"
+      ]
+    },
+    {
+      "id": "exception_and_simulation_failure",
+      "fixture": "examples/bad_output.json",
+      "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "assertions": [
+        "Se rechaza el diseño sin rutas de recuperación",
+        "Una simulación ejecutada sin recibo se rechaza"
+      ]
+    }
+  ]
+}
