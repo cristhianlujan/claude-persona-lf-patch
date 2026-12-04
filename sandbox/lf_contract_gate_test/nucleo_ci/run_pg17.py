@@ -828,6 +828,14 @@ def main():
                 residue = psql(name, "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('lf_ops','saly') AND c.relname IN ('procesos','procesos_versiones','procesos_pasos','procesos_pasos_versiones','procesos_version_pasos','procesos_version_transiciones');").stdout.strip()
                 if residue != "0":
                     raise RuntimeError("GOV_PROCESOS_DDL_RESIDUE " + residue)
+                for schema in ("lf_ops", "saly"):
+                    for mark in (f"I0106_UPDATE_REJECTED {schema} SQLSTATE=23503 constraint=procesos_nodo_modulo_fk", f"I0106_READBACK_PASS {schema} MODULO", f"I0106_ROLLBACK_PASS {schema}"):
+                        if mark not in trial.stderr:
+                            raise RuntimeError("I0106_SPECIFIC_PROOF_MISSING " + mark)
+                index_residue = psql(name, "SELECT count(*) FROM pg_indexes WHERE schemaname IN ('lf_ops','saly') AND indexname='procesos_nodo_codigo_nivel_uidx';").stdout.strip()
+                if index_residue != "0":
+                    raise RuntimeError("I0106_INDEX_ROLLBACK_RESIDUE " + index_residue)
+                print("I0106_OUTER_ROLLBACK_PASS 2/2; index residue=0", flush=True)
                 print("GOV_PROCESOS_EXACT_ROLLBACK_PASS", flush=True)
             replay = psql(name, path.read_text())
             if path.name[15:] == "lf_gobierno_procesos_espejo_lote1_v1.sql":

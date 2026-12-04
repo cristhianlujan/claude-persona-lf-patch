@@ -10,11 +10,16 @@ DECLARE s text;
 BEGIN
   FOREACH s IN ARRAY ARRAY['lf_ops','saly'] LOOP
     EXECUTE replace($plantilla$
+-- Key required by the composite FK; codigo is already unique. No change to nucleus behavior.
+CREATE UNIQUE INDEX procesos_nodo_codigo_nivel_uidx ON __SCHEMA__.nucleo_nodos(codigo,nivel);
 CREATE TABLE __SCHEMA__.procesos (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   codigo text NOT NULL UNIQUE CHECK (btrim(codigo) <> ''),
-  nodo_codigo text NOT NULL REFERENCES __SCHEMA__.nucleo_nodos(codigo),
-  creado_en timestamptz NOT NULL DEFAULT now()
+  nodo_codigo text NOT NULL,
+  nodo_nivel text GENERATED ALWAYS AS ('MODULO'::text) STORED NOT NULL,
+  creado_en timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT procesos_nodo_modulo_fk FOREIGN KEY (nodo_codigo,nodo_nivel)
+    REFERENCES __SCHEMA__.nucleo_nodos(codigo,nivel) ON UPDATE RESTRICT ON DELETE RESTRICT
 );
 $plantilla$, '__SCHEMA__', quote_ident(s));
     EXECUTE replace($plantilla$
@@ -207,6 +212,8 @@ DO $qa$
 DECLARE
   s text;
   modulo text;
+  padre_qa text;
+  nivel_qa text;
   v integer;
   n bigint;
   e text;
@@ -257,6 +264,25 @@ BEGIN
     EXECUTE format('SELECT codigo FROM %I.nucleo_nodos WHERE nivel=$1 ORDER BY codigo LIMIT 1',s) INTO modulo USING 'MODULO';
     IF modulo IS NULL THEN RAISE EXCEPTION 'GOV_PROCESOS_MODULO_LOCAL_NO_DISPONIBLE %',s; END IF;
     BEGIN
+      -- I01.06: isolated leaf, so the nucleus hierarchy guard cannot mask the FK.
+      EXECUTE format('SELECT codigo FROM %I.nucleo_nodos WHERE nivel=$1 ORDER BY codigo LIMIT 1',s) INTO padre_qa USING 'AMBITO';
+      IF padre_qa IS NULL THEN RAISE EXCEPTION 'I0106_FIXTURE_NO_AMBITO %',s; END IF;
+      EXECUTE format('INSERT INTO %I.nucleo_nodos(codigo,padre,nivel) VALUES ($1,$2,$3)',s) USING '__QA_I0106_NODE__',padre_qa,'MODULO';
+      -- Positive control: an unreferenced node can still change level.
+      EXECUTE format('UPDATE %I.nucleo_nodos SET nivel=$1 WHERE codigo=$2',s) USING 'COMPONENTE','__QA_I0106_NODE__';
+      EXECUTE format('UPDATE %I.nucleo_nodos SET nivel=$1 WHERE codigo=$2',s) USING 'MODULO','__QA_I0106_NODE__';
+      EXECUTE format('INSERT INTO %I.procesos(id,codigo,nodo_codigo) OVERRIDING SYSTEM VALUE VALUES (-91006,$1,$2)',s) USING '__QA_I0106_PROC__','__QA_I0106_NODE__';
+      BEGIN
+        EXECUTE format('UPDATE %I.nucleo_nodos SET nivel=$1 WHERE codigo=$2',s) USING 'COMPONENTE','__QA_I0106_NODE__';
+        RAISE EXCEPTION 'I0106_UPDATE_ALLOWED %',s;
+      EXCEPTION WHEN foreign_key_violation THEN
+        GET STACKED DIAGNOSTICS err=CONSTRAINT_NAME;
+        IF err IS DISTINCT FROM 'procesos_nodo_modulo_fk' THEN RAISE; END IF;
+        RAISE NOTICE 'I0106_UPDATE_REJECTED % SQLSTATE=% constraint=%',s,SQLSTATE,err;
+      END;
+      EXECUTE format('SELECT n.nivel FROM %I.procesos p JOIN %I.nucleo_nodos n ON n.codigo=p.nodo_codigo WHERE p.id=-91006',s,s) INTO nivel_qa;
+      IF nivel_qa IS DISTINCT FROM 'MODULO' THEN RAISE EXCEPTION 'I0106_READBACK_FAILED %',s; END IF;
+      RAISE NOTICE 'I0106_READBACK_PASS % MODULO',s;
       EXECUTE format('INSERT INTO %I.procesos(id,codigo,nodo_codigo) OVERRIDING SYSTEM VALUE VALUES (-1,$1,$2)',s) USING '__QA_PROCESO__',modulo;
       EXECUTE format('SELECT %I.procesos_version_crear_v1(-1,$1,$2,$3,$4,$5)',s) INTO v USING 'QA','Objetivo QA','Motivo QA','fixture:qa','fixture';
       IF v IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'GOV_PROCESOS_VERSION_1 %',s; END IF;
@@ -302,6 +328,9 @@ BEGIN
     EXCEPTION WHEN SQLSTATE 'PZ001' THEN
       IF SQLERRM IS DISTINCT FROM 'GOV_PROCESOS_ROLLBACK_FIXTURES' THEN RAISE; END IF;
     END;
+    EXECUTE format('SELECT count(*) FROM %I.nucleo_nodos WHERE codigo=$1',s) INTO n USING '__QA_I0106_NODE__';
+    IF n IS DISTINCT FROM 0::bigint THEN RAISE EXCEPTION 'I0106_NODE_RESIDUE %',s; END IF;
+    RAISE NOTICE 'I0106_ROLLBACK_PASS %',s;
     FOREACH t IN ARRAY ARRAY['procesos','procesos_versiones','procesos_pasos','procesos_pasos_versiones','procesos_version_pasos','procesos_version_transiciones'] LOOP
       EXECUTE format('SELECT count(*) FROM %I.%I',s,t) INTO n;
       IF n IS DISTINCT FROM 0::bigint THEN RAISE EXCEPTION 'GOV_PROCESOS_RESIDUO % %',s,t; END IF;

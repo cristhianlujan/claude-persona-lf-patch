@@ -1,0 +1,26 @@
+{
+  "request": "Rediseña el proceso de validación sin identificar negocio ni dueño.",
+  "expected_response": {
+    "status": "RETURN_TO_ORCHESTRATOR",
+    "business": "UNRESOLVED",
+    "process": {
+      "objective": "Registrar solicitud fuera de alcance.",
+      "owner_role": "Autoridad por resolver",
+      "as_is": "Consulta de sandbox.",
+      "reuse_assessment": "Pertenece al proceso financiero gobernado.",
+      "nodes": [],
+      "transitions": [],
+      "decisions": [],
+      "impact": [],
+      "reversal_plan": [],
+      "metrics": []
+    },
+    "scenarios": [],
+    "evidence_map": [],
+    "risks": [
+      "Falta la identidad autoritativa del owner y del negocio."
+    ],
+    "verification_plan": [],
+    "handoffs": []
+  }
+}

@@ -1,0 +1,821 @@
+{
+  "modo": "PILOTO_LOCAL_CON_CATALOGO_FIXTURE_SIN_AUTORIDAD",
+  "contexto": {
+    "negocio": "SALY",
+    "candidato": {
+      "ref": "github:PR4606",
+      "head": "0640356079d611cf85c6f24fb63a42f61d98bd39",
+      "blob": "a9d7d72083a5bde989f6e8277ea3ffa8cd44e4b3",
+      "path": "sandbox/lf_contract_gate_test/nucleo_ci/procesos_saly/base_candidata.sql",
+      "alcance": "v3 de candidato existente: numeración automática, TRUNCATE y pruebas concurrentes en laboratorio; sin migración ni consumidores",
+      "negocio": "SALY"
+    },
+    "alcance_ref": "github:PR4606@0640356079d611cf85c6f24fb63a42f61d98bd39",
+    "etapas": [
+      {
+        "id": "DISENO",
+        "descripcion": "Modelo y decisión arquitectónica",
+        "estado": "PERMITIDA",
+        "fuente_ref": "github:PR4606@0640356079d611cf85c6f24fb63a42f61d98bd39"
+      },
+      {
+        "id": "CONSTRUCCION",
+        "descripcion": "Implementación técnica del cambio",
+        "estado": "REQUERIDA",
+        "fuente_ref": "github:PR4606@0640356079d611cf85c6f24fb63a42f61d98bd39"
+      },
+      {
+        "id": "INTEGRACION",
+        "descripcion": "Consumidores y puertas de ejecución",
+        "estado": "POSTERIOR",
+        "fuente_ref": "github:PR4606@0640356079d611cf85c6f24fb63a42f61d98bd39"
+      },
+      {
+        "id": "OPERACION",
+        "descripcion": "Uso y carga reales",
+        "estado": "POSTERIOR",
+        "fuente_ref": "github:PR4606@0640356079d611cf85c6f24fb63a42f61d98bd39"
+      }
+    ],
+    "obligaciones": [
+      {
+        "id": "DAT-V01.01",
+        "descripcion": "Identidad y numeración — Numeración automática de versiones",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.01",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Numeración automática de versiones",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-V01.02",
+        "descripcion": "Inmutabilidad histórica — Protección de historia frente a TRUNCATE",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Protección de historia frente a TRUNCATE",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-C01.02",
+        "descripcion": "Admisión y unicidad concurrente — Altas concurrentes de versiones",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Altas concurrentes de versiones",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-C01.03",
+        "descripcion": "Invariantes y sellado concurrentes — Sellado frente a edición concurrente",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.03",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Sellado frente a edición concurrente",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-C01.04",
+        "descripcion": "Orden de bloqueos — Orden de bloqueos en estas operaciones",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Orden de bloqueos en estas operaciones",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-C01.06",
+        "descripcion": "Aislamiento y progreso — Progreso y resolución de conflictos en laboratorio",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.06",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Progreso y resolución de conflictos en laboratorio",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.02",
+        "descripcion": "Compatibilidad y regresión — Regresión de los controles modificados",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Regresión de los controles modificados",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.04",
+        "descripcion": "Instalación reproducible — Replay exacto del candidato en PG17 aislado",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Replay exacto del candidato en PG17 aislado",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      }
+    ]
+  },
+  "stage_request": {
+    "schema_version": "LF_JUDGE_STAGE_REQUEST_V2",
+    "contexto_hash": "d802d5fa0ff306cf07cbd2e48b88be6f75f6eed32a0962541d89d318cad403a9",
+    "negocio": "SALY",
+    "candidato_hash": "c497e1ec1e74cba35c76599501e817271d93615d81b3141b12ac905ad9865461",
+    "candidato": {
+      "ref": "github:PR4606",
+      "head": "0640356079d611cf85c6f24fb63a42f61d98bd39",
+      "blob": "a9d7d72083a5bde989f6e8277ea3ffa8cd44e4b3",
+      "path": "sandbox/lf_contract_gate_test/nucleo_ci/procesos_saly/base_candidata.sql",
+      "alcance": "v3 de candidato existente: numeración automática, TRUNCATE y pruebas concurrentes en laboratorio; sin migración ni consumidores",
+      "negocio": "SALY"
+    },
+    "alcance_ref": "github:PR4606@0640356079d611cf85c6f24fb63a42f61d98bd39",
+    "etapas": [
+      {
+        "id": "DISENO",
+        "descripcion": "Modelo y decisión arquitectónica",
+        "estado": "PERMITIDA",
+        "fuente_ref": "github:PR4606@0640356079d611cf85c6f24fb63a42f61d98bd39"
+      },
+      {
+        "id": "CONSTRUCCION",
+        "descripcion": "Implementación técnica del cambio",
+        "estado": "REQUERIDA",
+        "fuente_ref": "github:PR4606@0640356079d611cf85c6f24fb63a42f61d98bd39"
+      },
+      {
+        "id": "INTEGRACION",
+        "descripcion": "Consumidores y puertas de ejecución",
+        "estado": "POSTERIOR",
+        "fuente_ref": "github:PR4606@0640356079d611cf85c6f24fb63a42f61d98bd39"
+      },
+      {
+        "id": "OPERACION",
+        "descripcion": "Uso y carga reales",
+        "estado": "POSTERIOR",
+        "fuente_ref": "github:PR4606@0640356079d611cf85c6f24fb63a42f61d98bd39"
+      }
+    ],
+    "obligaciones_actuales": [
+      {
+        "id": "DAT-V01.01",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Identidad y numeración — Numeración automática de versiones"
+      },
+      {
+        "id": "DAT-V01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Inmutabilidad histórica — Protección de historia frente a TRUNCATE"
+      },
+      {
+        "id": "DAT-C01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Admisión y unicidad concurrente — Altas concurrentes de versiones"
+      },
+      {
+        "id": "DAT-C01.03",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Invariantes y sellado concurrentes — Sellado frente a edición concurrente"
+      },
+      {
+        "id": "DAT-C01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Orden de bloqueos — Orden de bloqueos en estas operaciones"
+      },
+      {
+        "id": "DAT-C01.06",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Aislamiento y progreso — Progreso y resolución de conflictos en laboratorio"
+      },
+      {
+        "id": "DAT-D01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Compatibilidad y regresión — Regresión de los controles modificados"
+      },
+      {
+        "id": "DAT-D01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "descripcion": "Instalación reproducible — Replay exacto del candidato en PG17 aislado"
+      }
+    ],
+    "request_hash": "79bc8fb8264c707fa7256ba97099fe64384b56330ee2a4f96b05e94b1152f5b5"
+  },
+  "raw_etapas": "{\"schema_version\": \"LF_JUDGE_STAGE_RESULT_V2\", \"request_hash\": \"79bc8fb8264c707fa7256ba97099fe64384b56330ee2a4f96b05e94b1152f5b5\", \"etapas\": [\"CONSTRUCCION\"], \"motivo\": \"Cambio de controles y QA de candidato existente; no rediseñar ni desplegar.\"}",
+  "plan": {
+    "schema_version": "LF_JUDGE_APPLICABILITY_PLAN_V2",
+    "contexto_hash": "d802d5fa0ff306cf07cbd2e48b88be6f75f6eed32a0962541d89d318cad403a9",
+    "stage_request_hash": "79bc8fb8264c707fa7256ba97099fe64384b56330ee2a4f96b05e94b1152f5b5",
+    "stage_raw_hash": "005da91323d66e734a2593f4f563ba31a5bff37f873e1e6f2b18e4560150e9da",
+    "negocio": "SALY",
+    "candidato_hash": "c497e1ec1e74cba35c76599501e817271d93615d81b3141b12ac905ad9865461",
+    "etapas": [
+      "CONSTRUCCION"
+    ],
+    "motivo": "Cambio de controles y QA de candidato existente; no rediseñar ni desplegar.",
+    "activas": [
+      {
+        "id": "DAT-C01.02",
+        "descripcion": "Admisión y unicidad concurrente — Altas concurrentes de versiones",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Altas concurrentes de versiones",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-C01.03",
+        "descripcion": "Invariantes y sellado concurrentes — Sellado frente a edición concurrente",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.03",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Sellado frente a edición concurrente",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-C01.04",
+        "descripcion": "Orden de bloqueos — Orden de bloqueos en estas operaciones",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Orden de bloqueos en estas operaciones",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-C01.06",
+        "descripcion": "Aislamiento y progreso — Progreso y resolución de conflictos en laboratorio",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.06",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Progreso y resolución de conflictos en laboratorio",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.02",
+        "descripcion": "Compatibilidad y regresión — Regresión de los controles modificados",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Regresión de los controles modificados",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-D01.04",
+        "descripcion": "Instalación reproducible — Replay exacto del candidato en PG17 aislado",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.04",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Replay exacto del candidato en PG17 aislado",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-V01.01",
+        "descripcion": "Identidad y numeración — Numeración automática de versiones",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.01",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Numeración automática de versiones",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      },
+      {
+        "id": "DAT-V01.02",
+        "descripcion": "Inmutabilidad histórica — Protección de historia frente a TRUNCATE",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.02",
+        "etapas": [
+          "CONSTRUCCION"
+        ],
+        "exigible_ahora": true,
+        "aplicabilidad": "APLICA",
+        "motivo": "Protección de historia frente a TRUNCATE",
+        "activador": "Alcance actual del candidato",
+        "evidencia_requerida": [
+          "EVIDENCIA_CRITERIO"
+        ]
+      }
+    ],
+    "diferidas": [],
+    "excluidas": [],
+    "inciertas": [],
+    "estado": "LISTO_PARA_SELECCION",
+    "autoridad_ejecucion": false,
+    "plan_hash": "275527b178ebc77242384959cf445c1ca505e2d7b597ac9961a8caf6e0c5f2e1"
+  },
+  "selection_request": {
+    "schema_version": "LF_JUDGE_SELECTION_REQUEST_V2",
+    "negocio": "SALY",
+    "candidato": {
+      "ref": "github:PR4606",
+      "head": "0640356079d611cf85c6f24fb63a42f61d98bd39",
+      "blob": "a9d7d72083a5bde989f6e8277ea3ffa8cd44e4b3",
+      "path": "sandbox/lf_contract_gate_test/nucleo_ci/procesos_saly/base_candidata.sql",
+      "alcance": "v3 de candidato existente: numeración automática, TRUNCATE y pruebas concurrentes en laboratorio; sin migración ni consumidores",
+      "negocio": "SALY"
+    },
+    "candidato_hash": "c497e1ec1e74cba35c76599501e817271d93615d81b3141b12ac905ad9865461",
+    "obligaciones": [
+      {
+        "id": "DAT-C01.02",
+        "descripcion": "Admisión y unicidad concurrente — Altas concurrentes de versiones",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.02"
+      },
+      {
+        "id": "DAT-C01.03",
+        "descripcion": "Invariantes y sellado concurrentes — Sellado frente a edición concurrente",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.03"
+      },
+      {
+        "id": "DAT-C01.04",
+        "descripcion": "Orden de bloqueos — Orden de bloqueos en estas operaciones",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.04"
+      },
+      {
+        "id": "DAT-C01.06",
+        "descripcion": "Aislamiento y progreso — Progreso y resolución de conflictos en laboratorio",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.06"
+      },
+      {
+        "id": "DAT-D01.02",
+        "descripcion": "Compatibilidad y regresión — Regresión de los controles modificados",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.02"
+      },
+      {
+        "id": "DAT-D01.04",
+        "descripcion": "Instalación reproducible — Replay exacto del candidato en PG17 aislado",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.04"
+      },
+      {
+        "id": "DAT-V01.01",
+        "descripcion": "Identidad y numeración — Numeración automática de versiones",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.01"
+      },
+      {
+        "id": "DAT-V01.02",
+        "descripcion": "Inmutabilidad histórica — Protección de historia frente a TRUNCATE",
+        "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.02"
+      }
+    ],
+    "catalogo": {
+      "schema_version": "LF_JUDGE_CATALOG_V1",
+      "modo": "DETERMINISTIC_DISCOVERY_ONLY",
+      "seleccion_semantica_realizada": false,
+      "autoridad_ejecucion": false,
+      "candidatos": [
+        {
+          "codigo": "JUEZ_DATOS",
+          "version": 1,
+          "descriptor": {
+            "activacion": [
+              "DDL",
+              "Persistencia",
+              "Migración",
+              "Concurrencia"
+            ],
+            "dimensiones": [
+              "Modelado",
+              "Integridad",
+              "Seguridad",
+              "Versionado",
+              "Concurrencia",
+              "Rendimiento",
+              "Portabilidad",
+              "Impacto y migración"
+            ],
+            "especialidad": "DATOS",
+            "evidencia_requerida": [
+              "Evidencia por obligación activa"
+            ],
+            "exclusion": [
+              "Diseño visual",
+              "Semántica de reglas",
+              "Recorrido funcional sin impacto de datos"
+            ],
+            "proposito": "Evaluar soluciones de datos, integridad, seguridad y ciclo de vida",
+            "schema_version": "LF_JUDGE_DESCRIPTOR_V1"
+          },
+          "descriptor_hash": "75b3cb836c45ff8fe00b48ff5ff945af041668f006550ef2b7b7efa12b252dba",
+          "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20",
+          "fuente_revision": "1.5",
+          "fuente_hash": "bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20"
+        }
+      ],
+      "excluidos": [],
+      "catalogo_hash": "bba94bf96fc6e0ea52a98a4905824ff3ae6f232c2d39c8eb15060094154fb038"
+    },
+    "plan_hash": "275527b178ebc77242384959cf445c1ca505e2d7b597ac9961a8caf6e0c5f2e1",
+    "request_hash": "ede7891fdc3d274d8930159ac4c736c12551f8a3a771f3407829028f90bc9b51"
+  },
+  "raw_selection": "{\"schema_version\": \"LF_JUDGE_SELECTION_RESULT_V2\", \"request_hash\": \"ede7891fdc3d274d8930159ac4c736c12551f8a3a771f3407829028f90bc9b51\", \"asignaciones\": [{\"codigo\": \"JUEZ_DATOS\", \"version\": 1, \"descriptor_hash\": \"75b3cb836c45ff8fe00b48ff5ff945af041668f006550ef2b7b7efa12b252dba\", \"cobertura\": [{\"obligacion_id\": \"DAT-C01.02\", \"dimension\": \"Concurrencia\", \"senal\": \"Concurrencia\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-C01.03\", \"dimension\": \"Concurrencia\", \"senal\": \"Concurrencia\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-C01.04\", \"dimension\": \"Concurrencia\", \"senal\": \"Concurrencia\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-C01.06\", \"dimension\": \"Concurrencia\", \"senal\": \"Concurrencia\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-D01.02\", \"dimension\": \"Impacto y migración\", \"senal\": \"Concurrencia\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-D01.04\", \"dimension\": \"Impacto y migración\", \"senal\": \"Concurrencia\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-V01.01\", \"dimension\": \"Versionado\", \"senal\": \"Concurrencia\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}, {\"obligacion_id\": \"DAT-V01.02\", \"dimension\": \"Versionado\", \"senal\": \"Concurrencia\", \"motivo\": \"Pertenece al alcance de datos y a la dimensión de su criterio fuente.\"}]}], \"sin_cobertura\": []}",
+  "selection": {
+    "schema_version": "LF_JUDGE_SELECTION_RECEIPT_V2",
+    "request_hash": "ede7891fdc3d274d8930159ac4c736c12551f8a3a771f3407829028f90bc9b51",
+    "plan_hash": "275527b178ebc77242384959cf445c1ca505e2d7b597ac9961a8caf6e0c5f2e1",
+    "raw_hash": "a796b7c30acc34c7db8534de1fd50df0dd4790e33d22f281282ee946e68d613d",
+    "negocio": "SALY",
+    "candidato_hash": "c497e1ec1e74cba35c76599501e817271d93615d81b3141b12ac905ad9865461",
+    "catalogo_hash": "bba94bf96fc6e0ea52a98a4905824ff3ae6f232c2d39c8eb15060094154fb038",
+    "estado": "SELECCION_VALIDADA_ESTRUCTURALMENTE",
+    "selecciones": [
+      {
+        "codigo": "JUEZ_DATOS",
+        "version": 1,
+        "descriptor_hash": "75b3cb836c45ff8fe00b48ff5ff945af041668f006550ef2b7b7efa12b252dba",
+        "cobertura": [
+          {
+            "obligacion_id": "DAT-C01.02",
+            "dimension": "Concurrencia",
+            "senal": "Concurrencia",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-C01.03",
+            "dimension": "Concurrencia",
+            "senal": "Concurrencia",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-C01.04",
+            "dimension": "Concurrencia",
+            "senal": "Concurrencia",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-C01.06",
+            "dimension": "Concurrencia",
+            "senal": "Concurrencia",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-D01.02",
+            "dimension": "Impacto y migración",
+            "senal": "Concurrencia",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-D01.04",
+            "dimension": "Impacto y migración",
+            "senal": "Concurrencia",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-V01.01",
+            "dimension": "Versionado",
+            "senal": "Concurrencia",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          },
+          {
+            "obligacion_id": "DAT-V01.02",
+            "dimension": "Versionado",
+            "senal": "Concurrencia",
+            "motivo": "Pertenece al alcance de datos y a la dimensión de su criterio fuente."
+          }
+        ]
+      }
+    ],
+    "sin_cobertura": [],
+    "juicio_realizado": false,
+    "autoridad_ejecucion": false,
+    "receipt_hash": "c739c84ffe8334090d77b8fed89051a5640e4a62584e0c9a005593bcb85c8305"
+  },
+  "bindings": {
+    "DAT-V01.01": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-V01.01",
+      "faceta": "Identidad y numeración — Numeración automática de versiones",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.01"
+    },
+    "DAT-V01.02": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-V01.02",
+      "faceta": "Inmutabilidad histórica — Protección de historia frente a TRUNCATE",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-V01.02"
+    },
+    "DAT-C01.02": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-C01.02",
+      "faceta": "Admisión y unicidad concurrente — Altas concurrentes de versiones",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.02"
+    },
+    "DAT-C01.03": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-C01.03",
+      "faceta": "Invariantes y sellado concurrentes — Sellado frente a edición concurrente",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.03"
+    },
+    "DAT-C01.04": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-C01.04",
+      "faceta": "Orden de bloqueos — Orden de bloqueos en estas operaciones",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.04"
+    },
+    "DAT-C01.06": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-C01.06",
+      "faceta": "Aislamiento y progreso — Progreso y resolución de conflictos en laboratorio",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-C01.06"
+    },
+    "DAT-D01.02": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-D01.02",
+      "faceta": "Compatibilidad y regresión — Regresión de los controles modificados",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.02"
+    },
+    "DAT-D01.04": {
+      "juez": "JUEZ_DATOS",
+      "criterio_id": "DAT-D01.04",
+      "faceta": "Instalación reproducible — Replay exacto del candidato en PG17 aislado",
+      "fuente_ref": "local-candidate:rubrica_v1_5:sha256:bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20#DAT-D01.04"
+    }
+  },
+  "proyeccion": [
+    {
+      "schema_version": "LF_JUDGE_RUBRIC_PROJECTION_CANDIDATE_V2_1",
+      "scope_hash": "7761c1290772542bac744c27a801a90b8c788132cf335aff14a83d53f45a3865",
+      "source_hash": "bd64012f8fe63a0cb4a905ae3b83c3e0f0e5679ed77837147a0e15e8818e1a20",
+      "binding_hash": "dc133b11818a685ef8019e650ba44f745dd0891006c8b559d37754c0ab4e3df7",
+      "codigo": "JUEZ_DATOS",
+      "etapas": [
+        "CONSTRUCCION"
+      ],
+      "criterios": [
+        {
+          "obligacion_id": "DAT-C01.02",
+          "faceta": "Admisión y unicidad concurrente — Altas concurrentes de versiones",
+          "criterio_fuente": {
+            "id": "DAT-C01.02",
+            "dimension": "Concurrencia",
+            "criterio": "Admisión y unicidad concurrente",
+            "patron": "Las altas simultáneas conservan unicidad, límites e idempotencia aprobados.",
+            "comprobacion": "Dos altas competidoras, claves, resultado de cada sesión y conteo final.",
+            "ejemplos": "+ Dos solicitudes del mismo identificador admiten un solo registro cuando debe ser único. − Ambas pasan una comprobación previa y crean duplicados.",
+            "fila_sha256": "6d40160b7ec9c8def642e5fc29625b293796b918ebbeadac6a4969c502bb3142"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-C01.03",
+          "faceta": "Invariantes y sellado concurrentes — Sellado frente a edición concurrente",
+          "criterio_fuente": {
+            "id": "DAT-C01.03",
+            "dimension": "Concurrencia",
+            "criterio": "Invariantes y sellado concurrentes",
+            "patron": "El cambio de estado, composición o dependencia no puede confirmarse en combinación inválida.",
+            "comprobacion": "Sesiones con intercalaciones relevantes, ambos órdenes, aislamiento declarado y readback.",
+            "ejemplos": "+ El sellado serializa frente a la edición de su composición. − Se sella una versión al mismo tiempo que una edición no validada.",
+            "fila_sha256": "11f78e307f0e40a5f1c25e54d4da0b5b6ea3717754fd73e0ca980781679456cd"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-C01.04",
+          "faceta": "Orden de bloqueos — Orden de bloqueos en estas operaciones",
+          "criterio_fuente": {
+            "id": "DAT-C01.04",
+            "dimension": "Concurrencia",
+            "criterio": "Orden de bloqueos",
+            "patron": "Las operaciones adquieren bloqueos en orden compatible y gestionan conflictos sin pérdida de invariantes.",
+            "comprobacion": "Rutas de adquisición, competencia real y diagnóstico de bloqueo; alcance de reintentos.",
+            "ejemplos": "+ Operaciones cruzadas conservan un orden estable. − Dos rutas toman los mismos recursos en orden opuesto sin tratamiento de conflicto.",
+            "fila_sha256": "bfa32e18ea7d1dd8c51378f9d7e529df5ed9bf8aab17a8c01ed7c13189b28f8b"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-C01.06",
+          "faceta": "Aislamiento y progreso — Progreso y resolución de conflictos en laboratorio",
+          "criterio_fuente": {
+            "id": "DAT-C01.06",
+            "dimension": "Concurrencia",
+            "criterio": "Aislamiento y progreso",
+            "patron": "El nivel de aislamiento y las esperas son compatibles con invariantes y requisitos operativos; no imponer SLA inexistente.",
+            "comprobacion": "Aislamientos soportados, pruebas de esperas/abortos y recuperación; límites autorizados si existen.",
+            "ejemplos": "+ Un conflicto de serialización se devuelve y trata según contrato. − Una operación queda indefinidamente sin estado recuperable.",
+            "fila_sha256": "c915e0aec3910555e09572835daa71d7a2f0e95c3dd81dc70ed4bf0d7f2f83e1"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-D01.02",
+          "faceta": "Compatibilidad y regresión — Regresión de los controles modificados",
+          "criterio_fuente": {
+            "id": "DAT-D01.02",
+            "dimension": "Impacto y migración",
+            "criterio": "Compatibilidad y regresión",
+            "patron": "Los consumidores existentes conservan comportamiento requerido o una diferencia expresamente autorizada.",
+            "comprobacion": "Pruebas antes/después, contratos de consumidores y cambios esperados.",
+            "ejemplos": "+ Se verifica equivalencia de una función reemplazada. − Una consulta existente cambia su resultado sin autorización.",
+            "fila_sha256": "f9e37f9302632ac84ca0a4ecbc4f718eed078630adf840082631fbd2d015b8ef"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-D01.04",
+          "faceta": "Instalación reproducible — Replay exacto del candidato en PG17 aislado",
+          "criterio_fuente": {
+            "id": "DAT-D01.04",
+            "dimension": "Impacto y migración",
+            "criterio": "Instalación reproducible",
+            "patron": "El cambio exacto se prueba en versión compatible del motor, con prerrequisitos y resultado verificable.",
+            "comprobacion": "SHA, secuencia de migraciones, entorno y logs de replay.",
+            "ejemplos": "+ El DDL exacto se instala en PG17 aislado con dependencias declaradas. − Se prueba un script distinto del que se pretende aplicar.",
+            "fila_sha256": "dc2dd33cee9d1551eecc59742722f2cc3e9f40d120e47fe880ee4bc7c609c3b3"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-V01.01",
+          "faceta": "Identidad y numeración — Numeración automática de versiones",
+          "criterio_fuente": {
+            "id": "DAT-V01.01",
+            "dimension": "Versionado",
+            "criterio": "Identidad y numeración",
+            "patron": "La identidad permanece estable y las versiones se distinguen sin ambigüedad.",
+            "comprobacion": "Claves, contrato de versión y pruebas de altas sucesivas; concurrencia se verifica en DAT-C01.",
+            "ejemplos": "+ Dos revisiones conservan un código de entidad y versiones distintas. − Una revisión reemplaza la identidad previa e impide identificarla.",
+            "fila_sha256": "4869dbb8a49e2df4e3cbdc83e40def9500f42f0c58f0e4e66c036c7eee5ab6dc"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        },
+        {
+          "obligacion_id": "DAT-V01.02",
+          "faceta": "Inmutabilidad histórica — Protección de historia frente a TRUNCATE",
+          "criterio_fuente": {
+            "id": "DAT-V01.02",
+            "dimension": "Versionado",
+            "criterio": "Inmutabilidad histórica",
+            "patron": "Una versión protegida conserva sus campos y referencias según contrato; las correcciones quedan trazadas.",
+            "comprobacion": "DDL, triggers/puertas y pruebas de mutación directa e indirecta.",
+            "ejemplos": "+ Una corrección crea otra versión y conserva el original. − Se sobrescribe una versión sellada sin autorización.",
+            "fila_sha256": "ec45e13f37cca7e2f3fe4cb8071272ee9d08f00ad1cbbe053ce0b82d660d1c0b"
+          },
+          "evidencia_requerida": [
+            "EVIDENCIA_CRITERIO"
+          ]
+        }
+      ],
+      "instruccion": "Juzgar únicamente la faceta activa y evidencia indicada. El patrón completo contextualiza, no habilita evaluar etapas diferidas. Emitir juicio estructurado; no ejecutar ni rediseñar. Una mejora opcional no bloquea.",
+      "autoridad_ejecucion": false,
+      "projection_hash": "56111cc03157b7b20be3d07c949f687fcae0c1f283e9d12998dbc3e809ae058c"
+    }
+  ],
+  "fuera_inventario_acotado": [
+    "DAT-A01.01",
+    "DAT-A01.02",
+    "DAT-A01.03",
+    "DAT-A01.04",
+    "DAT-A01.05",
+    "DAT-A01.06",
+    "DAT-C01.01",
+    "DAT-C01.05",
+    "DAT-D01.01",
+    "DAT-D01.03",
+    "DAT-D01.05",
+    "DAT-D01.06",
+    "DAT-I01.01",
+    "DAT-I01.02",
+    "DAT-I01.03",
+    "DAT-I01.04",
+    "DAT-I01.05",
+    "DAT-I01.06",
+    "DAT-M01.01",
+    "DAT-M01.02",
+    "DAT-M01.03",
+    "DAT-M01.04",
+    "DAT-M01.05",
+    "DAT-M01.06",
+    "DAT-M01.07",
+    "DAT-M01.08",
+    "DAT-M01.09",
+    "DAT-M01.10",
+    "DAT-P01.01",
+    "DAT-P01.02",
+    "DAT-P01.03",
+    "DAT-P01.04",
+    "DAT-P01.05",
+    "DAT-P01.06",
+    "DAT-S01.01",
+    "DAT-S01.02",
+    "DAT-S01.03",
+    "DAT-S01.04",
+    "DAT-S01.05",
+    "DAT-S01.06",
+    "DAT-V01.03",
+    "DAT-V01.04",
+    "DAT-V01.05",
+    "DAT-V01.06"
+  ]
+}

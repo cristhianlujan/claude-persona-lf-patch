@@ -1,0 +1,24 @@
+test_advisory_fail_not_converted_to_pass (test_enforcement.Enforcement.test_advisory_fail_not_converted_to_pass) ... ok
+test_bad_current_candidate (test_enforcement.Enforcement.test_bad_current_candidate) ... ok
+test_binding_cannot_demote_required (test_enforcement.Enforcement.test_binding_cannot_demote_required) ... ok
+test_binding_empty_enforcement (test_enforcement.Enforcement.test_binding_empty_enforcement) ... ok
+test_hidden_required_criterion (test_enforcement.Enforcement.test_hidden_required_criterion) ... ok
+test_incomplete_judgment (test_enforcement.Enforcement.test_incomplete_judgment) ... ok
+test_legacy_bypass (test_enforcement.Enforcement.test_legacy_bypass) ... ok
+test_mandatory_blocked (test_enforcement.Enforcement.test_mandatory_blocked) ... ok
+test_mandatory_fail (test_enforcement.Enforcement.test_mandatory_fail) ... ok
+test_mandatory_pass (test_enforcement.Enforcement.test_mandatory_pass) ... ok
+test_mandatory_review (test_enforcement.Enforcement.test_mandatory_review) ... ok
+test_no_binding (test_enforcement.Enforcement.test_no_binding) ... ok
+test_no_record_explicit_na (test_enforcement.Enforcement.test_no_record_explicit_na) ... ok
+test_no_record_required (test_enforcement.Enforcement.test_no_record_required) ... ok
+test_no_record_unknown (test_enforcement.Enforcement.test_no_record_unknown) ... ok
+test_observe_only (test_enforcement.Enforcement.test_observe_only) ... ok
+test_readback_children (test_enforcement.Enforcement.test_readback_children) ... ok
+test_wrong_run (test_enforcement.Enforcement.test_wrong_run) ... ok
+test_wrong_scope (test_enforcement.Enforcement.test_wrong_scope) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 1.672s
+
+OK

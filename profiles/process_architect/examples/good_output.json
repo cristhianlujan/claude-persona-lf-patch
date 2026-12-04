@@ -1,0 +1,177 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "SALY",
+  "process": {
+    "objective": "Reducir revisión repetitiva de cargas candidatas conservando el control del dueño.",
+    "owner_role": "Responsable de operaciones de cargas (fixture)",
+    "as_is": "Revisión manual previa de todo lote, según PA-FIX-1.",
+    "reuse_assessment": "Reutilizar clasificación de formato y autorización existente si el inventario técnico confirma sus contratos.",
+    "nodes": [
+      {
+        "id": "START",
+        "kind": "START",
+        "actor": "Recepción",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Inicio por recepción de lote.",
+        "fallback": "Sin evento, no hay proceso."
+      },
+      {
+        "id": "CHECK",
+        "kind": "DECISION",
+        "actor": "Validador",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Validez y huella se resuelven por reglas del fixture.",
+        "fallback": "Revisión manual si la verificación no concluye."
+      },
+      {
+        "id": "TAG",
+        "kind": "ACTIVITY",
+        "actor": "Analista",
+        "mode": "AI_ASSISTED",
+        "effect": "INTERNAL_PROPOSAL",
+        "reason": "Sugerir una etiqueta según texto sin decidir elegibilidad.",
+        "fallback": "La persona revisa si la sugerencia falta o es ambigua."
+      },
+      {
+        "id": "REVIEW",
+        "kind": "ACTIVITY",
+        "actor": "Responsable de cargas",
+        "mode": "HUMAN",
+        "effect": "INTERNAL_PROPOSAL",
+        "reason": "Revisar el expediente y conservar referencia a la regla.",
+        "fallback": "Retornar a origen si falta evidencia."
+      },
+      {
+        "id": "END_OK",
+        "kind": "END",
+        "actor": "Responsable de cargas",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Entregar expediente a la revisión autorizada.",
+        "fallback": "Cierre de diseño."
+      },
+      {
+        "id": "END_RETURN",
+        "kind": "END",
+        "actor": "Recepción",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Retornar resumen sin publicar o modificar datos.",
+        "fallback": "Cierre con motivo."
+      }
+    ],
+    "transitions": [
+      {
+        "from": "START",
+        "to": "CHECK",
+        "condition": "Lote recibido",
+        "route": "NORMAL"
+      },
+      {
+        "from": "CHECK",
+        "to": "TAG",
+        "condition": "Formato válido y huella nueva",
+        "route": "NORMAL"
+      },
+      {
+        "from": "CHECK",
+        "to": "END_RETURN",
+        "condition": "Inválido, duplicado o verificación inconclusa",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "TAG",
+        "to": "REVIEW",
+        "condition": "Con o sin sugerencia",
+        "route": "NORMAL"
+      },
+      {
+        "from": "REVIEW",
+        "to": "END_OK",
+        "condition": "Expediente trazable",
+        "route": "NORMAL"
+      },
+      {
+        "from": "REVIEW",
+        "to": "END_RETURN",
+        "condition": "Evidencia insuficiente",
+        "route": "EXCEPTION"
+      }
+    ],
+    "decisions": [
+      {
+        "node_id": "CHECK",
+        "rule_ref": "fixtures/happy_path/input.json#/facts/RULE",
+        "default_to": "END_RETURN"
+      }
+    ],
+    "impact": [
+      "Mantener el contrato del consumidor final y separar propuesta de aprobación."
+    ],
+    "reversal_plan": [
+      "Volver a revisión manual y preservar el historial de expedientes."
+    ],
+    "metrics": [
+      "Tiempo de recepción a revisión en minutos y tasa de revisión manual, por ventana semanal. Responsable de cargas. Fuente propuesta: recibos del sandbox."
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "nominal",
+      "scenario": "Lote válido de huella nueva",
+      "expected": "Un expediente para revisión, sin cambios productivos",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "duplicate",
+      "scenario": "Dos entregas del mismo lote",
+      "expected": "La segunda termina con motivo explícito",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "ai_timeout",
+      "scenario": "El asistente no devuelve etiqueta",
+      "expected": "Se conserva la revisión humana",
+      "status": "PLANNED",
+      "receipt_refs": []
+    }
+  ],
+  "evidence_map": [
+    {
+      "source_ref": "fixtures/happy_path/input.json#/facts/RULE",
+      "supports": [
+        "process.decisions",
+        "process.transitions",
+        "scenarios"
+      ]
+    },
+    {
+      "source_ref": "fixtures/happy_path/input.json#/facts/CHANGE",
+      "supports": [
+        "process.as_is",
+        "process.reversal_plan"
+      ]
+    },
+    {
+      "source_ref": "fixtures/happy_path/input.json#/facts/METRIC",
+      "supports": [
+        "process.metrics",
+        "scenarios"
+      ]
+    }
+  ],
+  "risks": [
+    "Falta medir una línea base y verificar las capacidades publicadas de la fase técnica."
+  ],
+  "verification_plan": [
+    "Validar rutas y controles, probar repetición y timeout con el fixture, y conservar recibo de QA."
+  ],
+  "handoffs": [
+    "PERFIL-QUALITY-PACK",
+    "backend_integration_architect_lf"
+  ]
+}
