@@ -191,7 +191,7 @@ DO $$ DECLARE t text; BEGIN
     EXECUTE format('REVOKE ALL ON TABLE __SCHEMA__.%I FROM PUBLIC, anon, authenticated, service_role',t);
   END LOOP;
   EXECUTE 'REVOKE ALL ON SEQUENCE __SCHEMA__.procesos_id_seq, __SCHEMA__.procesos_pasos_paso_id_seq FROM PUBLIC, anon, authenticated, service_role';
-END $;
+END $$;
 $plantilla$, '__SCHEMA__', quote_ident(s));
     EXECUTE replace($plantilla$
 REVOKE ALL ON FUNCTION __SCHEMA__.procesos_inmutable_v1(), __SCHEMA__.procesos_composicion_guard_v1(), __SCHEMA__.procesos_version_guard_v1(), __SCHEMA__.procesos_nodo_guard_v1(), __SCHEMA__.procesos_version_crear_v1(bigint,text,text,text,text,text) FROM PUBLIC, anon, authenticated, service_role;
