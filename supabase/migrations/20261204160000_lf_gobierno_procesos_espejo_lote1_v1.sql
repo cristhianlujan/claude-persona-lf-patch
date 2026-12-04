@@ -186,9 +186,11 @@ $plantilla$, '__SCHEMA__', quote_ident(s));
 DO $$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['procesos','procesos_versiones','procesos_pasos','procesos_pasos_versiones','procesos_version_pasos','procesos_version_transiciones'] LOOP
     EXECUTE format('ALTER TABLE __SCHEMA__.%I ENABLE ROW LEVEL SECURITY',t);
+    EXECUTE format('CREATE POLICY deny_direct_client_access ON __SCHEMA__.%I AS PERMISSIVE FOR ALL TO anon, authenticated USING (false) WITH CHECK (false)',t);
     EXECUTE format('REVOKE ALL ON TABLE __SCHEMA__.%I FROM PUBLIC, anon, authenticated, service_role',t);
   END LOOP;
-END $$;
+  EXECUTE 'REVOKE ALL ON SEQUENCE __SCHEMA__.procesos_id_seq, __SCHEMA__.procesos_pasos_paso_id_seq FROM PUBLIC, anon, authenticated, service_role';
+END $;
 $plantilla$, '__SCHEMA__', quote_ident(s));
     EXECUTE replace($plantilla$
 REVOKE ALL ON FUNCTION __SCHEMA__.procesos_inmutable_v1(), __SCHEMA__.procesos_composicion_guard_v1(), __SCHEMA__.procesos_version_guard_v1(), __SCHEMA__.procesos_nodo_guard_v1(), __SCHEMA__.procesos_version_crear_v1(bigint,text,text,text,text,text) FROM PUBLIC, anon, authenticated, service_role;
@@ -235,10 +237,19 @@ BEGIN
   FOREACH s IN ARRAY ARRAY['lf_ops','saly'] LOOP
     FOREACH t IN ARRAY ARRAY['procesos','procesos_versiones','procesos_pasos','procesos_pasos_versiones','procesos_version_pasos','procesos_version_transiciones'] LOOP
       IF NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace a ON a.oid=c.relnamespace WHERE a.nspname=s AND c.relname=t AND c.relrowsecurity) THEN RAISE EXCEPTION 'GOV_PROCESOS_RLS % %',s,t; END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname=s AND p.tablename=t AND p.policyname='deny_direct_client_access' AND p.permissive='PERMISSIVE' AND p.cmd='ALL' AND p.roles @> ARRAY['anon','authenticated']::name[] AND cardinality(p.roles)=2 AND p.qual='false' AND p.with_check='false') OR (SELECT count(*) FROM pg_policies p WHERE p.schemaname=s AND p.tablename=t) <> 1 THEN
+        RAISE EXCEPTION 'GOV_PROCESOS_POLICY % %',s,t;
+      END IF;
       FOREACH rol IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
         IF has_table_privilege(rol,format('%I.%I',s,t),'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN RAISE EXCEPTION 'GOV_PROCESOS_ACL % % %',s,t,rol; END IF;
       END LOOP;
     END LOOP;
+    FOREACH rol IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+      IF has_sequence_privilege(rol,format('%I.procesos_id_seq',s),'USAGE,SELECT,UPDATE') OR has_sequence_privilege(rol,format('%I.procesos_pasos_paso_id_seq',s),'USAGE,SELECT,UPDATE') OR has_function_privilege(rol,format('%I.procesos_version_crear_v1(bigint,text,text,text,text,text)',s),'EXECUTE') THEN
+        RAISE EXCEPTION 'GOV_PROCESOS_PRIVILEGIO_INDIRECTO % %',s,rol;
+      END IF;
+    END LOOP;
+    RAISE NOTICE 'GOV_PROCESOS_RLS_CONFIG_PASS % 6/6',s;
     -- The module is an existing local dependency, not a fixture inserted into rules.
     EXECUTE format('SELECT codigo FROM %I.nucleo_nodos WHERE nivel=$1 ORDER BY codigo LIMIT 1',s) INTO modulo USING 'MODULO';
     IF modulo IS NULL THEN RAISE EXCEPTION 'GOV_PROCESOS_MODULO_LOCAL_NO_DISPONIBLE %',s; END IF;
