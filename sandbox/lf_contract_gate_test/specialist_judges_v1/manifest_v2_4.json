@@ -1,0 +1,15 @@
+{
+  "version": "2.4",
+  "status": "CANDIDATO_LOCAL_SIN_AUTORIDAD",
+  "tests": {
+    "previous": 142,
+    "new": 15,
+    "passed": 157
+  },
+  "sha256": {
+    "lote_aprendizaje.py": "fc21b045a6bcd875ffe2ec724508f455dc2f4f1b46b6b50f893d83dcb37afe6a",
+    "test_lote_aprendizaje.py": "2273e8b8122017481049bcc52786f8586c2c719f18ab0c21a5c99515c142c450",
+    "README_v2_4.md": "12c4508b3c13be307cfeb816f6c0e394d0730e46695e394f75c75321d0d8b438",
+    "resultados_v2_4.txt": "915204f3dd8a8e69f10210fc8e3271f9c7b7f2d885c8027e68fa607aa1a6ffe6"
+  }
+}
