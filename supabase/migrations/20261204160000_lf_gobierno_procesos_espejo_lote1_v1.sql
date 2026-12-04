@@ -162,7 +162,9 @@ $plantilla$, '__SCHEMA__', quote_ident(s));
 CREATE TRIGGER procesos_version_guard BEFORE INSERT OR UPDATE OR DELETE ON __SCHEMA__.procesos_versiones FOR EACH ROW EXECUTE FUNCTION __SCHEMA__.procesos_version_guard_v1();
 $plantilla$, '__SCHEMA__', quote_ident(s));
     EXECUTE replace($plantilla$
--- Ni siquiera el dueño puede vaciar tablas de identidad/historia (los triggers de fila no se disparan con TRUNCATE).
+-- Rechaza TRUNCATE mediante un trigger de sentencia mientras el trigger permanezca habilitado.
+-- Los triggers de fila no cubren TRUNCATE. No protege contra un dueño o administrador
+-- autorizado que pueda deshabilitar/eliminar el trigger o alterar/eliminar la tabla.
 DO $$ DECLARE t text; BEGIN
 FOREACH t IN ARRAY ARRAY['procesos','procesos_versiones','procesos_pasos','procesos_pasos_versiones','procesos_version_pasos','procesos_version_transiciones'] LOOP
 EXECUTE format('CREATE TRIGGER procesos_truncate_bloqueado BEFORE TRUNCATE ON __SCHEMA__.%I FOR EACH STATEMENT EXECUTE FUNCTION __SCHEMA__.procesos_inmutable_v1()',t);
