@@ -104,12 +104,86 @@ def replay_paths(relevant):
     # SALY Motor de Abonos D-41 uses the actual existing node migration as
     # a replay predecessor, not a fabricated PG17 fixture or a new node.
     mab_suffix = "lf_saly_motor_abonos_nodo_modulo_v1.sql"
-    if any(re.fullmatch(r"\d{14}_lf_saly_nucleo_motor_abonos_.+\.sql", name) for name in paths):
+    if any(re.fullmatch(r"\d{14}_lf_saly_nucleo_motor_abonos_.+\.sql", name)
+           or name[15:] == "lf_gobierno_procesos_espejo_lote1_v1.sql" for name in paths):
         predecessors = [p for p in MIG.glob("*.sql") if re.fullmatch(r"\d{14}_.+", p.name) and p.name[15:] == mab_suffix]
         if len(predecessors) != 1:
             raise RuntimeError("SALY_MAB_NODE_PREDECESSOR_NOT_UNIQUE " + str(len(predecessors)))
         paths[predecessors[0].name] = predecessors[0]
     return [paths[name] for name in sorted(paths)]
+
+
+def procesos_rls_sql(schema):
+    if schema not in ("lf_ops", "saly"):
+        raise RuntimeError("PROCESOS_RLS_SCHEMA")
+    tables = ("procesos", "procesos_versiones", "procesos_pasos", "procesos_pasos_versiones",
+              "procesos_version_pasos", "procesos_version_transiciones")
+    qualified = ", ".join(f"{schema}.{t}" for t in tables)
+    parts = [f"""BEGIN;
+DO $roles$ BEGIN
+  IF (SELECT count(*) FROM pg_roles WHERE rolname IN ('anon','authenticated') AND NOT rolbypassrls AND NOT rolsuper) <> 2 THEN
+    RAISE EXCEPTION 'GOV_PROCESOS_RLS_TEST_ROLES';
+  END IF;
+END $roles$;
+INSERT INTO {schema}.procesos(id,codigo,nodo_codigo) OVERRIDING SYSTEM VALUE
+SELECT -90001,'__QA_RLS__',codigo FROM {schema}.nucleo_nodos WHERE nivel='MODULO' ORDER BY codigo LIMIT 1;
+INSERT INTO {schema}.procesos_versiones(proceso_id,version,titulo,objetivo,motivo,origen_ref,creado_por)
+VALUES (-90001,1,'QA','QA','QA','fixture:rls','fixture');
+INSERT INTO {schema}.procesos_pasos(proceso_id,paso_id,codigo) OVERRIDING SYSTEM VALUE
+VALUES (-90001,-90001,'INICIO'),(-90001,-90002,'FIN');
+INSERT INTO {schema}.procesos_pasos_versiones(proceso_id,paso_id,version,titulo,descripcion)
+VALUES (-90001,-90001,1,'Inicio','Inicio'),(-90001,-90002,1,'Fin','Fin');
+INSERT INTO {schema}.procesos_version_pasos(proceso_id,proceso_version,paso_id,paso_version,orden,es_inicio,es_fin)
+VALUES (-90001,1,-90001,1,1,true,false),(-90001,1,-90002,1,2,false,true);
+INSERT INTO {schema}.procesos_version_transiciones(proceso_id,proceso_version,desde_paso,hacia_paso,ruta)
+VALUES (-90001,1,-90001,-90002,'NORMAL');
+DO $owner$ BEGIN
+"""]
+    for t in tables:
+        parts.append(f"IF NOT EXISTS (SELECT 1 FROM {schema}.{t}) THEN RAISE EXCEPTION 'GOV_PROCESOS_RLS_OWNER {schema}.{t}'; END IF;")
+    parts.append(f"""END $owner$;
+-- Only in disposable PG17, only until ROLLBACK: isolate RLS from ACL rejection.
+GRANT USAGE ON SCHEMA {schema} TO anon,authenticated;
+GRANT SELECT ON TABLE {qualified} TO anon,authenticated;
+GRANT INSERT ON TABLE {schema}.procesos_versiones TO anon,authenticated;
+""")
+    for role in ("anon", "authenticated"):
+        parts.append(f"SET LOCAL ROLE {role};\nDO $client$ BEGIN")
+        for t in tables:
+            parts.append(f"IF EXISTS (SELECT 1 FROM {schema}.{t}) THEN RAISE EXCEPTION 'GOV_PROCESOS_RLS_LEAK {schema}.{t} {role}'; END IF;")
+        parts.append(f"""
+BEGIN
+  INSERT INTO {schema}.procesos_versiones(proceso_id,version,titulo,objetivo,motivo,origen_ref,creado_por)
+  VALUES (-90001,2,'QA','QA','QA','fixture:rls','fixture');
+  RAISE EXCEPTION 'GOV_PROCESOS_RLS_WRITE_ALLOWED {schema} {role}';
+EXCEPTION WHEN insufficient_privilege THEN
+  IF SQLERRM NOT LIKE 'new row violates row-level security policy%' THEN RAISE; END IF;
+END;
+RAISE NOTICE 'GOV_PROCESOS_RLS_CLIENT_PASS {schema} {role} 6/6 read + write';
+END $client$;
+RESET ROLE;""")
+    # Mutation: prove the policy, not another hidden filter, causes invisibility.
+    parts.append(f"""
+ALTER POLICY deny_direct_client_access ON {schema}.procesos USING (true) WITH CHECK (true);
+SET LOCAL ROLE authenticated;
+DO $mutation$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM {schema}.procesos WHERE codigo='__QA_RLS__') THEN
+    RAISE EXCEPTION 'GOV_PROCESOS_RLS_MUTATION_MASKED {schema}';
+  END IF;
+  RAISE NOTICE 'GOV_PROCESOS_RLS_MUTATION_PASS {schema}';
+END $mutation$;
+RESET ROLE;
+ROLLBACK;
+DO $residue$ BEGIN
+""")
+    for t in tables:
+        parts.append(f"""IF EXISTS (SELECT 1 FROM {schema}.{t}) OR has_table_privilege('anon','{schema}.{t}','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR has_table_privilege('authenticated','{schema}.{t}','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN RAISE EXCEPTION 'GOV_PROCESOS_RLS_RESIDUE {schema}.{t}'; END IF;""")
+    parts.append(f"""
+IF (SELECT qual FROM pg_policies WHERE schemaname='{schema}' AND tablename='procesos' AND policyname='deny_direct_client_access') IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'GOV_PROCESOS_RLS_POLICY_RESIDUE {schema}'; END IF;
+RAISE NOTICE 'GOV_PROCESOS_RLS_ROLLBACK_PASS {schema}';
+END $residue$;""")
+    return "\n".join(parts) + "\n"
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -743,7 +817,34 @@ def main():
                 if trial.returncode or trial.stderr.count("SALY_COMPONENT_RESULT ") != 10 or "SALY_COMPONENT_PASS 10/10 judged" not in trial.stderr or psql(name, snapshot).stdout != before:
                     raise RuntimeError("SALY_COMPONENT_ROLLBACK_FAILED")
                 print("SALY_COMPONENT_OUTER_ROLLBACK_PASS", flush=True)
+            if path.name[15:] == "lf_gobierno_procesos_espejo_lote1_v1.sql":
+                source = path.read_text().rstrip()
+                if not source.endswith("\nCOMMIT;"):
+                    raise RuntimeError("GOV_PROCESOS_TRANSACTION_BOUNDARY")
+                trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(trial.stdout + trial.stderr, flush=True)
+                if trial.returncode or "GOV_PROCESOS_LOTE1_ESPEJO_PASS" not in trial.stderr:
+                    raise RuntimeError("GOV_PROCESOS_EXACT_ROLLBACK_FAILED")
+                residue = psql(name, "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('lf_ops','saly') AND c.relname IN ('procesos','procesos_versiones','procesos_pasos','procesos_pasos_versiones','procesos_version_pasos','procesos_version_transiciones');").stdout.strip()
+                if residue != "0":
+                    raise RuntimeError("GOV_PROCESOS_DDL_RESIDUE " + residue)
+                print("GOV_PROCESOS_EXACT_ROLLBACK_PASS", flush=True)
             replay = psql(name, path.read_text())
+            if path.name[15:] == "lf_gobierno_procesos_espejo_lote1_v1.sql":
+                print(replay.stdout + replay.stderr, flush=True)
+                if "GOV_PROCESOS_LOTE1_ESPEJO_PASS" not in replay.stderr:
+                    raise RuntimeError("GOV_PROCESOS_REPLAY_MISSING_PROOF")
+                for schema in ("lf_ops", "saly"):
+                    if f"GOV_PROCESOS_RLS_CONFIG_PASS {schema} 6/6" not in replay.stderr:
+                        raise RuntimeError("GOV_PROCESOS_RLS_CONFIG_MISSING " + schema)
+                    proof = psql(name, procesos_rls_sql(schema), check=False)
+                    print(proof.stdout + proof.stderr, flush=True)
+                    if proof.returncode or any(mark not in proof.stderr for mark in (
+                        f"GOV_PROCESOS_RLS_CLIENT_PASS {schema} anon",
+                        f"GOV_PROCESOS_RLS_CLIENT_PASS {schema} authenticated",
+                        f"GOV_PROCESOS_RLS_MUTATION_PASS {schema}",
+                        f"GOV_PROCESOS_RLS_ROLLBACK_PASS {schema}")):
+                        raise RuntimeError("GOV_PROCESOS_RLS_TEST_FAILED " + schema)
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
                 if replay.stderr.count("SALY_COMPONENT_RESULT ") != 10 or "SALY_COMPONENT_PASS 10/10 judged" not in replay.stderr:
