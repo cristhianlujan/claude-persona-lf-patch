@@ -136,7 +136,7 @@ def load_runs(operational_root: Path, slug: str, cases: dict[str, dict]) -> tupl
         if ok:
             # Report-only provenance: the trusted file path comes from the loader,
             # never from a run's self-declared source or model-generated output.
-            run["_trusted_run_file"] = str(path.relative_to(operational_root))
+            run["_trusted_run_file"] = path.relative_to(operational_root).as_posix()
             run["_trusted_run_file_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
             runs.append(run)
         else:
@@ -158,6 +158,18 @@ def measure(cases: dict[str, dict], runs: list[dict], tree_sha: str) -> dict[str
         out[case_id] = {"measured": True, "run_ids": sorted(r.get("run_id", "?") for r in bound),
                         "attestation": sorted({r["attestation"] for r in bound}), "checks": checks}
     return out
+
+
+def comparison_evidence_sha256(cases, runs, base_tree, candidate_tree):
+    """Bind the case definitions and every measured record to the reviewed comparison."""
+    records = [row for row in runs
+               if row["case_id"] in cases and row["profile_tree_sha256"] in (base_tree, candidate_tree)]
+    return canonical_sha256({
+        "cases": cases,
+        "runs": sorted(records, key=lambda row: row["_trusted_run_file"]),
+        "base_tree": base_tree,
+        "candidate_tree": candidate_tree,
+    })
 
 
 def compare(base: dict[str, Any], cand: dict[str, Any]) -> dict[str, Any]:
@@ -210,6 +222,7 @@ def evaluate(operational_root: Path, slug: str, base_dir: Path, candidate_dir: P
     result = compare(measure(cases, runs, base_sha), measure(cases, runs, cand_sha))
     result.update({"status": "MEASURED" if result["checks_total"] else "UNMEASURED", "problems": problems + rejected,
                    "base_tree_sha256": base_sha, "candidate_tree_sha256": cand_sha,
+                   "comparison_evidence_sha256": comparison_evidence_sha256(cases, runs, base_sha, cand_sha),
                    "candidate_validator_schema_contradictions": validator_schema_contradictions(runs, cand_sha),
                    "semantic_pending": sorted({p for c in cases.values() for p in c.get("semantic_pending", [])})})
     # Complementary side-by-side report, automatically carried by the EXISTING Group2 proof.
