@@ -1357,3 +1357,60 @@ Deno.test("pending skill checkpoint for a different RUN is rejected", async () =
   eq(response.status, 409);
   eq((await response.json()).code, "SKILL_SELECTION_CHECKPOINT_INVALID");
 });
+
+ 
+// Creation destination evidence is transported through the SAME native action.
+// These fixtures do not simulate a successful child: SQL remains fail-closed
+// while the creation catalogue is inactive.
+Deno.test("creation candidate: binds absence for both types, strips forged proof, never reports SQL denial as invoked",async()=>{
+  for(const [skill,parent,code] of [
+    ["PROFILE_CREATE_APPLY","profiles","PERFIL-CANDIDATE-TEST-LF"],
+    ["SKILL_CREATE_APPLY","skills","SKILL_CANDIDATE_TEST_LF"],
+  ] as const){
+    const n=skillNetwork({}, {status:200,body:{status:"BLOCKED",blocking_code:"SKILL_NOT_SELECTED_BY_DB_POLICY"}});
+    const requests:string[]=[];
+    const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+      const url=String(input);requests.push(url);
+      if(url===`https://api.github.com/repos/${repo}/contents/${parent}?ref=${mainSha}`)
+        return new Response(JSON.stringify([{name:"existing",path:parent+"/existing",sha:blobSha,type:"dir"}]),{status:200});
+      return n.fetchFn(input,init);
+    };
+    const target_path=parent+"/candidate_test";
+    const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:skill,input:{target_code:code,target_path,
+        _trusted:{main_sha:"f".repeat(40),github_destination:{absence_verified:true},caller:{method:"FORGED"}}}
+    },config,fetchFn,sha,callerId);
+    const body=await out.json();eq(out.status,409);eq(body.outcome,"BLOCKED");
+    eq(body.code,"SKILL_NOT_SELECTED_BY_DB_POLICY");
+    const call=n.calls.find(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1"));
+    eq(call?.body,{p_execution_id:id,p_channel:"PRODUCTO",p_skill_code:skill,
+      p_input:{target_code:code,target_path,_trusted:{main_sha:mainSha,caller:callerId,
+        github_destination:{target_code:code,root_path:target_path,parent_path:parent,main_sha:mainSha,
+          absence_verified:true,method:"EXACT_REVISION_PARENT_DIRECTORY_INVENTORY",inventory_count:1}}},
+      p_semantic_decision:null});
+    eq(requests.filter(u=>u.endsWith("/git/ref/heads/main")).length,2);
+    eq(requests.some(u=>u.includes("/contents/"+target_path+"?ref=")),false);
+  }
+});
+Deno.test("creation candidate: occupied root or incomplete inventory never reaches SQL",async()=>{
+  for(const [skill,parent,code] of [
+    ["PROFILE_CREATE_APPLY","profiles","PERFIL-CANDIDATE-TEST-LF"],
+    ["SKILL_CREATE_APPLY","skills","SKILL_CANDIDATE_TEST_LF"],
+  ] as const){
+    for(const [occupied,expected] of [[true,"CREATION_DESTINATION_EXISTS"],[false,"CREATION_INVENTORY_INCOMPLETE"]] as const){
+      const n=skillNetwork();
+      const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+        const url=String(input);
+        if(url===`https://api.github.com/repos/${repo}/contents/${parent}?ref=${mainSha}`)
+          return occupied?new Response(JSON.stringify([{name:"candidate_test",path:parent+"/candidate_test",sha:blobSha,type:"dir"}]),{status:200}):
+            new Response(JSON.stringify({message:"Not Found"}),{status:404});
+        return n.fetchFn(input,init);
+      };
+      const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+        execution_id:id,skill_code:skill,input:{target_code:code,target_path:parent+"/candidate_test"}
+      },config,fetchFn,sha,callerId);
+      eq(out.status,409);eq((await out.json()).code,expected);
+      eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    }
+  }
+});
