@@ -1,0 +1,8 @@
+{
+  "solution_ref": "saly-production-grouping-pilot-order28",
+  "paths": {
+    "scripts/run_saly_production_grouping_pilot_v1.py": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/saly-production-grouping-pilot-order28.json": "CHANGESET_MANIFEST"
+  }
+}
