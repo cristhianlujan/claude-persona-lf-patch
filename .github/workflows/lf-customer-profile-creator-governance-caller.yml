@@ -17,7 +17,7 @@ on:
         description: "Governed Profile operation action"
         required: true
         type: choice
-        options: [source_canary_only, profile_update_init, profile_update_record_batch, saly_profile_create_init]
+        options: [source_canary_only, profile_update_init, profile_update_record_batch, saly_profile_create_init, process_architect_documentary_preflight]
       target_code:
         description: "Exact existing profile code for profile_update_init"
         required: false
@@ -170,7 +170,7 @@ jobs:
           print(f'GOVERNED_BATCH_REQUEST_PREFLIGHT=PASS:{len(steps)}')
           PY
       - name: Obtain exact GitHub OIDC identity
-        if: (github.event_name == 'push' && (steps.target.outputs.code != '' || steps.record.outputs.single == 'true' || steps.record.outputs.batch == 'true')) || (github.event_name == 'workflow_dispatch' && (inputs.action == 'profile_update_init' || inputs.action == 'profile_update_record_batch' || inputs.action == 'saly_profile_create_init'))
+        if: (github.event_name == 'push' && (steps.target.outputs.code != '' || steps.record.outputs.single == 'true' || steps.record.outputs.batch == 'true')) || (github.event_name == 'workflow_dispatch' && (inputs.action == 'profile_update_init' || inputs.action == 'profile_update_record_batch' || inputs.action == 'saly_profile_create_init' || inputs.action == 'process_architect_documentary_preflight'))
         id: oidc
         uses: actions/github-script@v7
         with:
@@ -185,6 +185,38 @@ jobs:
           echo 'NON_CANARY_PROFILE_CREATION_EXECUTED=false'
           echo 'RUNTIME_DEPLOYMENT_EXECUTED=false'
           echo 'PRODUCTION_AUTHORIZED=false'
+      - name: Verify the Process Architect documentary route with main OIDC
+        if: github.event_name == 'workflow_dispatch' && inputs.action == 'process_architect_documentary_preflight'
+        env:
+          OIDC_TOKEN: ${{ steps.oidc.outputs.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+          code=$(curl --silent --show-error -o process-architect-preflight-result.json -w '%{http_code}' \
+            -H "Authorization: Bearer $OIDC_TOKEN" \
+            -H 'Content-Type: application/json' \
+            --data-binary '{"action":"process_architect_documentary_preflight_v1"}' \
+            'https://mhwmirqcgxxukpctffuv.supabase.co/functions/v1/lf-profile-creator-governance-caller-v1')
+          HTTP_CODE="$code" python3 - <<'PY'
+          import json, os, re
+          with open("process-architect-preflight-result.json", encoding="utf-8") as f:
+              result = json.load(f)
+          if os.environ["HTTP_CODE"] != "200":
+              error = result.get("code", "")
+              error = error if isinstance(error, str) and re.fullmatch(r"[A-Z0-9_]+", error) else "DOCUMENTARY_PROFILE_PREFLIGHT_BLOCKED"
+              raise SystemExit(error)
+          assert result.get("outcome") == "DOCUMENTARY_PROFILE_ROUTE_VERIFIED"
+          assert result.get("target_code") == "PERFIL-PROCESS-ARCHITECT"
+          assert result.get("target_path") == "profiles/process_architect"
+          for field in ("write_executed", "downstream_execution_allowed", "production_authorized", "runtime_enabled", "promotion_authorized"):
+              assert result.get(field) is False, field
+          assert re.fullmatch(r"[0-9a-f]{40}", result.get("main_revision", ""))
+          assert re.fullmatch(r"[0-9a-f]{40}", result.get("profile_source_tree_sha", ""))
+          assert re.fullmatch(r"[0-9a-f]{64}", result.get("semantic_receipt_sha256", ""))
+          print("DOCUMENTARY_PROFILE_ROUTE_VERIFIED", result["main_revision"], result["profile_source_tree_sha"],
+                result["semantic_receipt_sha256"])
+          PY
+
       - name: Initialize SALY-only documentary profile by exact main OIDC
         if: github.event_name == 'workflow_dispatch' && inputs.action == 'saly_profile_create_init'
         env:

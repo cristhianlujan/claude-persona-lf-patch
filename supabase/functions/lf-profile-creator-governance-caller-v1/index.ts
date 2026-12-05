@@ -15,6 +15,7 @@ const AUDIENCE = "lf-profile-creator-governance-caller-v1";
 const ISSUER = "https://token.actions.githubusercontent.com";
 const CUSTOMER_CALLER_METHOD = "GITHUB_ACTIONS_OIDC_EXACT_PROFILE_CREATOR_CUSTOMER_V1";
 const UPDATE_CALLER_METHOD = "GITHUB_ACTIONS_OIDC_EXACT_PROFILE_UPDATE_V1";
+const DOCUMENTARY_CREATOR_METHOD = "GITHUB_ACTIONS_OIDC_EXACT_PROFILE_CREATOR_DOCUMENTARY_V1";
 const PROJECT_ID = "AGENTE_PROFILE_CREATOR";
 const OWNER_LANE = "CUSTOMER_PROFILES";
 const EXECUTION_ORIGIN = "AUTOMATION_PROFILE_CREATOR_DUAL_EXECUTOR";
@@ -64,7 +65,7 @@ async function requireOidc(req: Request): Promise<{ payload: JWTPayload; method:
   return { payload, method, workflowRef };
 }
 
-async function callRuntime(body: Record<string, unknown>): Promise<Record<string, any>> {
+async function callRuntime(body: Record<string, unknown>, returnBlocked = false): Promise<Record<string, any>> {
   const response = await fetch(`${SUPABASE_URL}/functions/v1/run-creacion-perfil-lf`, {
     method: "POST",
     headers: { authorization: `Bearer ${SERVICE_ROLE_KEY}`, "content-type": "application/json" },
@@ -74,6 +75,7 @@ async function callRuntime(body: Record<string, unknown>): Promise<Record<string
   const text = await response.text();
   let payload: Record<string, any>;
   try { payload = text ? JSON.parse(text) : {}; } catch { payload = { raw: text.slice(0, 1000) }; }
+  if (returnBlocked && response.status === 409 && payload?.outcome === "BLOCKED") return payload;
   if (!response.ok) throw new Error(`PROFILE_OPERATION_RUNTIME_${response.status}:${JSON.stringify(payload).slice(0, 1500)}`);
   return payload;
 }
@@ -170,6 +172,20 @@ Deno.serve(async (req: Request) => {
     let body: Record<string, unknown>;
     try { body = await req.json(); } catch { return json({ outcome: "BLOCKED", code: "INVALID_JSON" }, 400); }
     const caller = { method: identity.method, repository: REPOSITORY, workflow_ref: identity.workflowRef, run_id: String(claims.run_id), workflow_sha: String(claims.workflow_sha), project_id: PROJECT_ID, owner_lane: OWNER_LANE, execution_origin: EXECUTION_ORIGIN, workstream_id: WORKSTREAM_ID };
+
+    if (body.action === "process_architect_documentary_preflight_v1") {
+      if (caller.method !== UPDATE_CALLER_METHOD || identity.workflowRef !== UPDATE_WORKFLOW_REF) {
+        return json({ outcome: "BLOCKED", code: "PROFILE_CREATION_PREFLIGHT_OIDC_SCOPE_DENIED", write_executed: false }, 403);
+      }
+      if (Object.keys(body).length !== 1) {
+        return json({ outcome: "BLOCKED", code: "PROFILE_CREATE_DOCUMENTARY_INPUT_INVALID", write_executed: false }, 400);
+      }
+      const result = await callRuntime({
+        action: "process_architect_documentary_preflight_v1",
+        caller: { ...caller, method: DOCUMENTARY_CREATOR_METHOD },
+      }, true);
+      return json(result, result.outcome === "DOCUMENTARY_PROFILE_ROUTE_VERIFIED" ? 200 : 409);
+    }
 
     if (body.action === "profile_creator_init_v1") {
       if (caller.method !== CUSTOMER_CALLER_METHOD) return json({ outcome: "BLOCKED", code: "PROFILE_CREATE_CALLER_NOT_ALLOWED", caller }, 403);

@@ -3,6 +3,7 @@ import { resolveProfileRequiredSteps } from "./required_profile_steps.ts";
 import { verifyGithubReadback, verifyGithubWrite } from "./verified_write_evidence.ts";
 import { verifyEvolutionProofRun } from "./verified_proof_evidence.ts";
 import { RECONCILE_RESOLVER, verifyPostMergeReconcile } from "./verified_reconcile_evidence.ts";
+import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
 
 const ENDPOINT_VERSION = "v22-profile-update-server-trust-context";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")?.trim() ?? "";
@@ -43,7 +44,7 @@ function requireServiceRole(req: Request): Response | null {
 
 type Caller = { method?: unknown; repository?: unknown; workflow_ref?: unknown; run_id?: unknown; workflow_sha?: unknown };
 type ValidCaller = { method: string; repository: string; workflow_ref: string; run_id: string; workflow_sha: string };
-function validateCaller(value: unknown): { ok: true; caller: ValidCaller } | { ok: false; code: string } {
+function validateCaller(value: unknown, documentaryPreflight = false): { ok: true; caller: ValidCaller } | { ok: false; code: string } {
   if (!value || typeof value !== "object") return { ok: false, code: "GOVERNED_CALLER_MISSING" };
   const c = value as Caller;
   if (c.repository !== REPOSITORY) return { ok: false, code: "GOVERNED_CALLER_REPOSITORY_INVALID" };
@@ -52,7 +53,8 @@ function validateCaller(value: unknown): { ok: true; caller: ValidCaller } | { o
   if (!(
     (method === LEGACY_CALLER_METHOD && workflow === LEGACY_WORKFLOW) ||
     (method === CUSTOMER_CALLER_METHOD && workflow === CUSTOMER_WORKFLOW) ||
-    (method === UPDATE_CALLER_METHOD && workflow === UPDATE_WORKFLOW)
+    (method === UPDATE_CALLER_METHOD && workflow === UPDATE_WORKFLOW) ||
+    (documentaryPreflight && method === DOCUMENTARY_CREATOR_METHOD && workflow === UPDATE_WORKFLOW)
   )) return { ok: false, code: "GOVERNED_CALLER_WORKFLOW_INVALID" };
   if (typeof c.run_id !== "string" || !/^\d+$/.test(c.run_id)) return { ok: false, code: "GOVERNED_CALLER_RUN_ID_INVALID" };
   if (typeof c.workflow_sha !== "string" || !SHA40.test(c.workflow_sha)) return { ok: false, code: "GOVERNED_CALLER_SHA_INVALID" };
@@ -230,8 +232,25 @@ Deno.serve(async (req: Request) => {
   try {
     let body: Record<string, unknown>;
     try { body = await req.json(); } catch { return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "INVALID_JSON" }, 400); }
-    const cv = validateCaller(body.caller); if (!cv.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: cv.code }, 403);
+    const documentaryPreflight = body.action === "process_architect_documentary_preflight_v1";
+    const cv = validateCaller(body.caller, documentaryPreflight); if (!cv.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: cv.code }, 403);
     const caller = cv.caller;
+
+    if (documentaryPreflight) {
+      if (Object.keys(body).length !== 2) {
+        return json({ outcome: "BLOCKED", code: "PROFILE_CREATE_DOCUMENTARY_INPUT_INVALID", write_executed: false }, 400);
+      }
+      const result = await verifyProcessArchitectPreflight(
+        caller,
+        (path, label) => githubJson(`https://api.github.com/repos/${REPOSITORY}${path}`, label),
+        (verified, targetCode, targetPath) => rpc("lf_router_governed_caller_route_v1", {
+          p_caller: verified,
+          p_target_code: targetCode,
+          p_target_path: targetPath,
+        }),
+      );
+      return json(result, result.outcome === "DOCUMENTARY_PROFILE_ROUTE_VERIFIED" ? 200 : 409);
+    }
 
     if (body.action === "initialize_profile_update_v1") {
       if (caller.method !== UPDATE_CALLER_METHOD || caller.workflow_ref !== UPDATE_WORKFLOW) {
