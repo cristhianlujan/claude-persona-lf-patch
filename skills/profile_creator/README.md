@@ -48,6 +48,41 @@ revision. Official creation and registration require governed execution and
 catalog readback. A candidate starts as `CANDIDATO / READ_ONLY / NO_HABILITADO / BLOQUEADO`.
 Promotion and runtime activation are separate governed operations.
 
+### Process Architect admission rehearsal
+
+The [source-only route candidate](contracts/profile_creation_governed_route_candidate_v1.sql)
+extends the existing governed Router function for a single documentary creation.
+It binds `PERFIL-PROCESS-ARCHITECT` to `profiles/process_architect` and the exact
+published tree. The Router already requires `PROFILE_CREATE` targets to be
+absent. The new branch observes that requirement and sends the proposed subject
+to the existing semantic-resume checks. The updater branch still requires an
+existing asset. The source candidate checks the live readback fingerprint of
+the function before editing its definition.
+
+The existing GitHub workflow exposes `process_architect_documentary_preflight`
+in the proposed source. GitHub OIDC supplies the identity from `main`. The
+runtime reads the exact tree from GitHub and passes the bound request to the
+Router. The action reports a read-only route check and preserves
+`downstream_execution_allowed=false`. The active caller record and the authorized
+database and Edge rollout are prerequisites for exercising it live. The
+official creation run follows through its governed steps.
+
+The [isolated PostgreSQL rehearsal](../../sandbox/lf_contract_gate_test/edge_function_operation/test_process_architect_creation_route_v1.mjs)
+loads the exact repository versions of the governed caller and its two
+semantic-resume functions. It uses a fixture for the final resolver and verifies
+the baseline failure, creation for an absent target, and unchanged update
+behavior. Run it from the repository root with Node and PGlite 0.6.1 installed
+in a disposable prefix. Set `LF_PGLITE_TEST_ROOT` to that prefix.
+
+```bash
+node sandbox/lf_contract_gate_test/edge_function_operation/test_process_architect_creation_route_v1.mjs
+```
+
+The [transport test](../../supabase/functions/run-creacion-perfil-lf/process_architect_preflight.test.mjs)
+executes both Edge handlers with fixture OIDC claims, GitHub responses and
+Router receipts. It verifies the positive route and the failures for an
+unregistered caller, source drift, invalid identity and effect claims.
+
 ## S26 existing-profile baseline
 
 For `ACTUALIZACION_PERFIL_LF`, first materialize a fresh Learning Preflight bound to the target profile and current HEAD, then run:
