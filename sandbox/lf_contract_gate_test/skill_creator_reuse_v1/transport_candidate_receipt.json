@@ -1,0 +1,36 @@
+{
+  "scope": "CANDIDATE_TRANSPORT_COMPONENTS",
+  "target_function": "recordSkillChildSteps",
+  "outside_function_unchanged": true,
+  "python_tests": "PUBLISHED_NOT_REEXECUTED_ON_THIS_REVISION",
+  "edge_helper": {
+    "tests": 12,
+    "passed": 12,
+    "method": "native JS isolate, mock fetch and merge",
+    "cases": [
+      "bound runner and exact catalog",
+      "wrong OIDC",
+      "wrong run",
+      "wrong child",
+      "wrong revision",
+      "changed terms",
+      "catalog truncated",
+      "catalog count missing",
+      "catalog denied",
+      "merge fails closed",
+      "wire limit",
+      "snapshot limit"
+    ]
+  },
+  "production_contract_active": false,
+  "not_proven": [
+    "Python test execution on exact published revision",
+    "Deno compilation",
+    "full route",
+    "live OIDC",
+    "SQL gate",
+    "PG17",
+    "qualification",
+    "EKB"
+  ]
+}

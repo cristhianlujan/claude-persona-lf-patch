@@ -1,0 +1,26 @@
+{
+  "solution_ref": "skill-creator-sc17-capability-discovery-candidate",
+  "paths": {
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/reuse_validator.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/reuse_validator_test.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/receipt.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/README.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/ekb_candidate.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/skill-creator-sc17-capability-discovery-candidate.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/discovery_producer.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/test_discovery_producer.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/producer_receipt.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/discovery_snapshot_v1.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/discovery_snapshot_test.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/snapshot_integration_receipt.json": "RUNTIME_TESTING",
+    "scripts/lf_skill_discovery_v1.py": "RUNTIME_TESTING",
+    "scripts/lf_skill_discovery_batch_v1.py": "RUNTIME_TESTING",
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "supabase/functions/lf-profiles-governance-caller-v1/skill_discovery_v1.mjs": "RUNTIME_TESTING",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "RUNTIME_TESTING",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/discovery_batch_helper.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/test_discovery_batch_helper.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/transport_candidate_receipt.json": "RUNTIME_TESTING"
+  }
+}

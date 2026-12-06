@@ -1,0 +1,12 @@
+{
+  "codigo": "LF-SKILL-CREATOR-CAPABILITY-DISCOVERY-20261206-001",
+  "titulo": "Investigación de reutilización incompleta aceptada por Skill Creator",
+  "descripcion": "El piloto UI_VISIBLE_TEXT_CHECK identificó OCR puntual pero omitió lector P0 existente.",
+  "causa_raiz": "Contrato exige existencia de evidence keys pero no reconciliación demostrable de capacidades, resultados de búsqueda y decisiones por candidato.",
+  "prevencion": "Exigir descubrimiento funcional verificable, revisión semántica y gate prewrite con evidencia vinculada al candidato.",
+  "validacion": "Pendiente de replay gobernado sin revelar rutas P0/fábrica, PG17, Train y recalificación.",
+  "estado_propuesto": "PENDIENTE_DE_CORRECCION",
+  "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5126",
+  "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5124#issuecomment-7460735248",
+  "execution_id": "EXEC-SKILL-6A2E32AE7AB4DCED"
+}
