@@ -1826,6 +1826,7 @@ jobs:
           python3 -m unittest discover -s sandbox/lf_contract_gate_test/skill_creator_reuse_v1 -p 'test_*.py' -v
           node sandbox/lf_contract_gate_test/skill_creator_reuse_v1/reuse_validator_test.mjs
           node sandbox/lf_contract_gate_test/skill_creator_reuse_v1/discovery_snapshot_test.mjs
+          python3 sandbox/lf_contract_gate_test/skill_creator_reuse_v1/verify_real_discovery.py
       - uses: denoland/setup-deno@v2
         if: always()
         with:

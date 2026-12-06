@@ -44,6 +44,7 @@
     "supabase/migrations/20261206193500_lf_skill_creation_sc17_v27_discovery_v1.sql": "MIGRATION",
     "gobernanza/judges/judge_contrato_skill_lf.yaml": "GOVERNANCE",
     "skills/skill_creator/SKILL.md": "SERVICE_RUNTIME",
-    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/prepare_sc17_requalification_fixture.py": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/prepare_sc17_requalification_fixture.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/verify_real_discovery.py": "RUNTIME_TESTING"
   }
 }
