@@ -450,6 +450,15 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   const { _trusted: _discarded, ...cleanInput } = input as Payload;
   let skillInput: Payload = cleanInput;
   const governedCreate = skill === "SKILL_CREATE_APPLY";
+  const governedUpdate = skill === "SKILL_UPDATE_APPLY";
+  const governedWrite = governedCreate || governedUpdate;
+  // Updates use the same explicit governed invoker as creation, not Step40 selection.
+  // The live SQL invoker and opener retain profile, channel, authority and ownership checks.
+  if (governedUpdate) {
+    if (typeof cleanInput.target_path !== "string") return blocked("PROFILE_SKILL_TARGET_PATH_INVALID",400);
+    if (body.skill_selection_decision != null || body.skill_semantic_decision != null)
+      return blocked("SKILL_UPDATE_NO_SEMANTIC_WRITE_SELECTION",400);
+  }
   if (governedCreate) {
     if (typeof cleanInput.target_path !== "string") return blocked("SKILL_CREATE_TARGET_INVALID",400);
     const handoff=e.manifest?.router_profile_handoff as Payload|undefined;
@@ -476,10 +485,10 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
     return blocked("PROFILE_SKILL_ROUTER_CHANNEL_UNRESOLVED", 409);
   let response: Response;
   try {
-    response = await fetchFn(`${config.supabaseUrl}/rest/v1/rpc/${governedCreate ? "lf_skill_invoke_v1" : "lf_profile_skill_invoke_selected_v1"}`, {
+    response = await fetchFn(`${config.supabaseUrl}/rest/v1/rpc/${governedWrite ? "lf_skill_invoke_v1" : "lf_profile_skill_invoke_selected_v1"}`, {
       method: "POST",
       headers: { apikey: config.serviceRoleKey, authorization: `Bearer ${config.serviceRoleKey}`, "content-type": "application/json" },
-      body: JSON.stringify(governedCreate ? {p_skill:skill,p_execution_id:e.execution_id,p_input:skillInput} : { p_execution_id: e.execution_id, p_channel: channel,
+      body: JSON.stringify(governedWrite ? {p_skill:skill,p_execution_id:e.execution_id,p_input:skillInput} : { p_execution_id: e.execution_id, p_channel: channel,
         p_skill_code: skill, p_input: skillInput, p_semantic_decision: semantic }),
       signal: AbortSignal.timeout(30_000),
     });
@@ -501,6 +510,10 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
       !/^RUN-[A-Z0-9]{16,24}$/.test(data.skill_run_id) || data.child_execution_id!=="EXEC-SKILL-"+data.skill_run_id.slice(4,20) ||
       data.effect_verified!==false || data.next_action!=="VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"))
     return blocked("SKILL_CREATE_CHILD_READBACK_INVALID",409);
+  if(governedUpdate && (data.status!=="COMPLETED" || typeof data.skill_run_id!=="string" ||
+      !/^RUN-[A-Z0-9]{16,24}$/.test(data.skill_run_id) || data.child_execution_id!=="EXEC-SKILL-"+data.skill_run_id.slice(4,20) ||
+      data.effect_verified!==false || data.next_action!=="VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"))
+    return blocked("SKILL_UPDATE_CHILD_READBACK_INVALID",409);
   return respond({ outcome: "SKILL_INVOKED", skill_code: skill, execution_id: e.execution_id, profile_code: e.target_code, result: data });
 }
 
