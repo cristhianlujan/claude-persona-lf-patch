@@ -100,3 +100,31 @@ def evaluate_packet(reply,raw,identity):
     policy,source=load_sources(p)
     evaluated=evaluate_native(scope,policy,source,prepared['material'],raw)
     return {'schema_version':'LF_SKILL_V27_OIDC_RECEIPT_CANDIDATE_V1','source':'EXISTING_NATIVE_OIDC_RUNNER_AND_EDGE','execution_id':scope['execution_id'],'parent_execution_id':p['parent_execution_id'],'step_id':scope['step_id'],'repository':identity['repository'],'workflow_ref':identity['workflow_ref'],'workflow_sha':identity['workflow_sha'],'run_id':identity['run_id'],'packet_sha256':reply['packet_sha256'],'rubric_sha256':p['rubric_sha256'],'receipt':evaluated['receipt'],'raw':raw}
+
+def run_gate_batch(request,env,call_json,edge_url,headers,output_path):
+    import copy
+    steps=copy.deepcopy(request['steps'])
+    require(len(steps)==1 and steps[0]['step_id'] in (PRE,POST),'SKILL_V27_ISSUE_SCOPE_INVALID')
+    p=steps[0]['evidence_payload'];mode=p.pop('skill_v27_mode',None);raw=p.pop('skill_v27_native_judgment',None)
+    require(mode in ('PREPARE','SUBMIT') and (raw is None if mode=='PREPARE' else isinstance(raw,dict)),'SKILL_V27_ISSUE_SCOPE_INVALID')
+    require(env.get('GITHUB_SHA')==env.get('GITHUB_WORKFLOW_SHA'),'SKILL_V27_RUNNER_IDENTITY_INVALID')
+    identity={'repository':env.get('GITHUB_REPOSITORY'),'workflow_ref':env.get('GITHUB_WORKFLOW_REF'),'workflow_sha':env.get('GITHUB_WORKFLOW_SHA'),'run_id':env.get('GITHUB_RUN_ID')}
+    base={'action':'profile_native_skill_step_batch_v1','execution_id':request['execution_id'],'child_execution_id':request['child_execution_id'],'steps':steps}
+    code,reply=call_json(edge_url,{**base,'skill_v27_gate_prepare':True},headers)
+    require(code==200 and isinstance(reply,dict) and reply.get('outcome')=='SKILL_V27_PACKET_READY' and reply.get('execution_id')==request['execution_id'] and reply.get('child_execution_id')==request['child_execution_id'],'SKILL_V27_PACKET_READ_FAILED')
+    packet=reply['gate_packet'];prepared=prepare_packet(packet)
+    require(packet['packet']['scope']['execution_id']==request['child_execution_id'] and packet['packet']['scope']['step_id']==steps[0]['step_id'] and packet['packet']['parent_execution_id']==request['execution_id'],'SKILL_V27_DB_PACKET_INVALID')
+    if mode=='PREPARE':
+        # Existing private workflow artifact; never log raw material.
+        result={'schema_version':'LF_SKILL_V27_NATIVE_PREPARE_V1','outcome':'NATIVE_JUDGMENT_REQUIRED','execution_id':request['execution_id'],'child_execution_id':request['child_execution_id'],'step_id':steps[0]['step_id'],'request':prepared['request'],'material':prepared['material'],'packet_sha256':prepared['packet_sha256'],'steps_recorded':0,'effect_authority':False}
+        output_path.write_text(json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2)+'\n',encoding='utf-8')
+        print(json.dumps({k:result[k] for k in ('outcome','execution_id','child_execution_id','step_id','packet_sha256','steps_recorded')}))
+        return 0
+    envelope=evaluate_packet(packet,raw,identity)
+    require(len(json.dumps(envelope,ensure_ascii=False,separators=(',',':')).encode('utf-8'))<=44000,'SKILL_V27_RECEIPT_LIMIT')
+    code,reply=call_json(edge_url,{**base,'skill_v27_gate_result':envelope},headers)
+    ok=code==200 and isinstance(reply,dict) and reply.get('outcome')=='SKILL_CHILD_STEP_BATCH_RECORDED' and reply.get('execution_id')==request['execution_id'] and reply.get('child_execution_id')==request['child_execution_id'] and reply.get('steps_recorded')==1 and reply.get('skill_v27_receipt_hash')==envelope['receipt']['receipt_hash']
+    result={'schema_version':'LF_SKILL_V27_NATIVE_SUBMIT_V1','outcome':'RECORDED' if ok else 'BLOCKED','execution_id':request['execution_id'],'child_execution_id':request['child_execution_id'],'step_id':steps[0]['step_id'],'receipt':envelope['receipt'],'server_outcome':reply.get('outcome') if isinstance(reply,dict) else None,'server_code':reply.get('code') if isinstance(reply,dict) else None,'steps_recorded':1 if ok else 0,'effect_authority':False}
+    output_path.write_text(json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2)+'\n',encoding='utf-8')
+    print(json.dumps({k:result[k] for k in ('outcome','execution_id','child_execution_id','step_id','server_code','steps_recorded')}))
+    return 0 if ok else 1

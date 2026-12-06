@@ -354,10 +354,20 @@ def governed_request():
                     or any(key in payload for key in (
                         "server_assertions", "server_hard_fails", "trust_validation",
                         "derived_result", "derived_by_judge", "step_result", "mini_judge_result",
-                        "discovery_snapshot", "discovery_runner_binding", "discovery_git_receipt"))):
+                        "discovery_snapshot", "discovery_runner_binding", "discovery_git_receipt",
+                        "discovery_assessment_receipt", "skill_v27_receipt", "skill_v27_gate_prepare", "skill_v27_gate_result"))):
                 raise ValueError("SKILL_STEP_BATCH_ITEM_UNSAFE")
             positions.append(allowed.index(name) if name in allowed else -1)
         names = [step["step_id"] for step in steps]
+        judge_items = [s for s in steps if {"skill_v27_mode","skill_v27_native_judgment"}.intersection(s["evidence_payload"])]
+        if judge_items:
+            p = judge_items[0]["evidence_payload"]
+            mode = p.get("skill_v27_mode")
+            if (len(steps)!=1 or len(judge_items)!=1 or names[0] not in ("pre_write_execution_binding_gate","contract_judge")
+                    or mode not in ("PREPARE","SUBMIT")
+                    or (mode=="PREPARE" and "skill_v27_native_judgment" in p)
+                    or (mode=="SUBMIT" and not isinstance(p.get("skill_v27_native_judgment"),dict))):
+                raise ValueError("SKILL_V27_ISSUE_SCOPE_INVALID")
         # Preserve known update preflight; the Edge resolves the actual child's
         # operation and validates creation steps against active SQL contracts.
         if len(set(names)) != len(names) or (-1 not in positions and (
@@ -1287,6 +1297,14 @@ def main():
         # A successful skill plan is not profile terminality, hence nonzero.
         return 1
     if isinstance(request, dict) and request.get("kind") == "SKILL_STEP_BATCH":
+        if any("skill_v27_mode" in s["evidence_payload"] for s in request["steps"]):
+            try:
+                from lf_skill_v27_gate_v1 import run_gate_batch
+                return run_gate_batch(request, os.environ, call_json, EDGE_URL, headers, Path.cwd()/"profile-native-continuation.json")
+            except (ImportError, ValueError, OSError, KeyError, TypeError) as exc:
+                code = str(exc) if isinstance(exc,ValueError) and re.fullmatch(r"[A-Z0-9_]{3,150}",str(exc)) else "SKILL_V27_NATIVE_RUNNER_FAILED"
+                print(json.dumps({"phase":"SKILL_V27_NATIVE_GATE","outcome":"BLOCKED","code":code}))
+                return 1
         discovery = None
         if any("discovery_request" in step["evidence_payload"] for step in request["steps"]):
             try:

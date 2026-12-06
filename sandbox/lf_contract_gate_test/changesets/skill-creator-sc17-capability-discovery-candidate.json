@@ -38,6 +38,7 @@
     "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/skill_v27_gate_live_preimage.sql": "RUNTIME_TESTING",
     "scripts/lf_skill_v27_gate_v1.py": "SERVICE_RUNTIME",
     "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/skill_v27_gate_pg17_fixture.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/test_skill_v27_sql_gate.py": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/test_skill_v27_sql_gate.py": "RUNTIME_TESTING",
+    "supabase/functions/lf-profiles-governance-caller-v1/skill_reuse_validator_v1.mjs": "SUPABASE_FUNCTION"
   }
 }
