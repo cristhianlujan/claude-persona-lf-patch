@@ -131,3 +131,21 @@ integral_delivery:
     self_attested_flags_not_evidence: true
     qualification_and_formalization_authority: PENDING_SHARED_GOVERNED_CONTRACT
     do_not_claim_integral_complete_until_enforcement_verified: true
+
+  positive_acceptance:
+    lot: "08"
+    A05:
+      pass_only_if: actual_enabled_authorized_consumer_association
+      missing: BLOCKED
+    A08:
+      pass_only_if: actual_completed_invocation_bound_to_published_revision_and_consumer
+      missing: BLOCKED
+    A10:
+      pass_only_if: operational_delivery_with_catalog_descriptor_enabled_association_and_real_invocation
+      documentary_only: BLOCKED
+    evidence: server_readback_not_worker_flags
+    documentary_gate_is_intermediate: true
+    close_requires_all_three: true
+    write_governed_selection_evidence: canonical_invocation_and_bound_verified_child_effect
+    read_only_selection_evidence: canonical_selection_and_invocation_receipts
+    enforcement: public.lf_skill_creation_integral_acceptance_v1

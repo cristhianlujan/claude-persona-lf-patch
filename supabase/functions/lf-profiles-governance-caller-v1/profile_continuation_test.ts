@@ -1357,3 +1357,44 @@ Deno.test("pending skill checkpoint for a different RUN is rejected", async () =
   eq(response.status, 409);
   eq((await response.json()).code, "SKILL_SELECTION_CHECKPOINT_INVALID");
 });
+
+Deno.test("SC10 creation OIDC exact tree absence and direct invoker, without semantic selection",async()=>{
+  const profile="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",target="SC10_TEST_NEW_SKILL",path="skills/sc10_test_new_skill";
+  const rootSha="1".repeat(40),skillsSha="2".repeat(40);
+  const ci={...callerId,run_id:"1234567890"};
+  for(const business of ["LF","SALY"])for(const bad of ["none","exists","truncated","missing_tree","drift","forged_oidc","unauthorized","semantic","blocked_rpc","bad_child"]){
+    const pf=bad==="unauthorized"?"PROFILE-A":profile;
+    const n=network({target_code:pf,target_path:"profiles/systemic_root_cause_repair_lf/SKILL.md",manifest:{executor_mode:"GPT_NATIVE",executor_provider:"OPENAI_CHATGPT_NATIVE",read_only:true,no_write:true,no_promotion:true,governed_repair_write:false,router_profile_handoff:{profile_code:pf,channel:"PROGRAMACION",business,router_authorization_receipt:{profile_code:pf,profile_execution_allowed:true,effect_authority:false}}}});
+    let refs=0;
+    const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+      const url=String(input);
+      if(url.startsWith("https://api.github.com/")){
+        n.calls.push({url,body:null});
+        if(url.includes("/git/ref/heads/main"))return new Response(JSON.stringify({object:{sha:bad==="drift"&&++refs>1?"f".repeat(40):mainSha}}));
+        if(url.includes("/git/commits/"))return new Response(JSON.stringify({sha:mainSha,tree:{sha:rootSha}}));
+        if(url.endsWith("/git/trees/"+rootSha))return new Response(JSON.stringify({sha:rootSha,truncated:false,tree:[{path:"skills",type:"tree",sha:skillsSha}]}));
+        if(url.endsWith("/git/trees/"+skillsSha)){
+          if(bad==="missing_tree")return new Response("{}",{status:404});
+          return new Response(JSON.stringify({sha:skillsSha,truncated:bad==="truncated",tree:bad==="exists"?[{path:"sc10_test_new_skill",type:"tree",sha:blobSha}]:[]}));
+        }
+        return new Response("{}",{status:404});
+      }
+      if(url.endsWith("/lf_skill_invoke_v1")){
+        n.calls.push({url,body:JSON.parse(String(init?.body))});
+        const result=bad==="blocked_rpc"?{status:"BLOCKED",blocking_code:"TEST_BLOCK"}:bad==="bad_child"?{status:"COMPLETED"}:{status:"COMPLETED",skill_run_id:"RUN-0123456789ABCDEF0123",child_execution_id:"EXEC-SKILL-0123456789ABCDEF",effect_verified:false,next_action:"VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"};
+        return new Response(JSON.stringify(result));
+      }
+      return n.fetchFn(input,init);
+    };
+    const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{execution_id:id,skill_code:"SKILL_CREATE_APPLY",input:{target_code:target,target_path:path,_trusted:{forged:true}},...(bad==="semantic"?{skill_selection_decision:{selected_skill_codes:["SKILL_CREATE_APPLY"]}}:{})},config,fetchFn,sha,bad==="forged_oidc"?{...ci,method:"FORGED"}:ci);
+    const call=n.calls.find(x=>x.url.endsWith("/lf_skill_invoke_v1"));
+    eq(n.calls.some(x=>x.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    if(bad==="none"){
+      eq(out.status,200);eq((await out.json()).outcome,"SKILL_INVOKED");
+      eq(call?.body,{p_skill:"SKILL_CREATE_APPLY",p_execution_id:id,p_input:{target_code:target,target_path:path,_trusted:{main_sha:mainSha,caller:{...ci,native_method:ci.method,method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_SKILL_CREATE_V1"},github_target_absence:{target_code:target,root_path:path,main_sha:mainSha,root_tree_sha:rootSha,skills_tree_sha:skillsSha,target_absent:true,tree_truncated:false}}}});
+    }else{
+      eq(out.status>=400,true);
+      eq(Boolean(call),["blocked_rpc","bad_child"].includes(bad));
+    }
+  }
+});
