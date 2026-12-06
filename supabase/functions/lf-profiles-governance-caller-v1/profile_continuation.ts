@@ -450,6 +450,14 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   const { _trusted: _discarded, ...cleanInput } = input as Payload;
   let skillInput: Payload = cleanInput;
   const governedCreate = skill === "SKILL_CREATE_APPLY";
+  const governedUpdate = skill === "SKILL_UPDATE_APPLY";
+  const governedSkill = governedCreate || governedUpdate;
+  if (governedUpdate && (body.skill_selection_decision != null || body.skill_semantic_decision != null)) {
+    return blocked("SKILL_UPDATE_NO_SEMANTIC_WRITE_SELECTION", 400);
+  }
+  if (governedUpdate && typeof cleanInput.target_path !== "string") {
+    return blocked("PROFILE_SKILL_TARGET_PATH_INVALID", 400);
+  }
   if (governedCreate) {
     if (typeof cleanInput.target_path !== "string") return blocked("SKILL_CREATE_TARGET_INVALID",400);
     const handoff=e.manifest?.router_profile_handoff as Payload|undefined;
@@ -465,21 +473,25 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
     if (resolved.error) return resolved.error;
     skillInput = { ...cleanInput, _trusted: resolved.context };
   }
-  // The authenticated RUN owns channel+profile. Resolve and attest the skill
-  // against DB policy+CURRENT descriptor before calling the EXISTING SQL invoker.
+  // The authenticated RUN owns channel and profile. The governed skill invoker
+  // checks operation authority and lets the registered opener authorize the child.
+  // The selection wrapper is the path for skills selected in the profile plan.
   const handoff = e.manifest?.router_profile_handoff as Payload | undefined;
   const channel = typeof handoff?.channel === "string" ? handoff.channel : "";
-  const chosen = selectedSkillDecision(e,body);
-  if (chosen.error) return chosen.error;
-  const semantic = chosen.value;
   if (!["PRODUCTO", "PROGRAMACION", "OPERACIONES"].includes(channel))
     return blocked("PROFILE_SKILL_ROUTER_CHANNEL_UNRESOLVED", 409);
+  let semantic: Payload | null = null;
+  if (!governedSkill) {
+    const chosen = selectedSkillDecision(e, body);
+    if (chosen.error) return chosen.error;
+    semantic = chosen.value;
+  }
   let response: Response;
   try {
-    response = await fetchFn(`${config.supabaseUrl}/rest/v1/rpc/${governedCreate ? "lf_skill_invoke_v1" : "lf_profile_skill_invoke_selected_v1"}`, {
+    response = await fetchFn(`${config.supabaseUrl}/rest/v1/rpc/${governedSkill ? "lf_skill_invoke_v1" : "lf_profile_skill_invoke_selected_v1"}`, {
       method: "POST",
       headers: { apikey: config.serviceRoleKey, authorization: `Bearer ${config.serviceRoleKey}`, "content-type": "application/json" },
-      body: JSON.stringify(governedCreate ? {p_skill:skill,p_execution_id:e.execution_id,p_input:skillInput} : { p_execution_id: e.execution_id, p_channel: channel,
+      body: JSON.stringify(governedSkill ? {p_skill:skill,p_execution_id:e.execution_id,p_input:skillInput} : { p_execution_id: e.execution_id, p_channel: channel,
         p_skill_code: skill, p_input: skillInput, p_semantic_decision: semantic }),
       signal: AbortSignal.timeout(30_000),
     });
@@ -497,10 +509,10 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
       code:typeof data?.blocking_code==="string" ? data.blocking_code : "PROFILE_SKILL_INVOKER_NOT_COMPLETED",
       skill_code:skill,execution_id:e.execution_id},409);
   }
-  if(governedCreate && (data.status!=="COMPLETED" || typeof data.skill_run_id!=="string" ||
+  if(governedSkill && (data.status!=="COMPLETED" || typeof data.skill_run_id!=="string" ||
       !/^RUN-[A-Z0-9]{16,24}$/.test(data.skill_run_id) || data.child_execution_id!=="EXEC-SKILL-"+data.skill_run_id.slice(4,20) ||
       data.effect_verified!==false || data.next_action!=="VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"))
-    return blocked("SKILL_CREATE_CHILD_READBACK_INVALID",409);
+    return blocked(governedCreate ? "SKILL_CREATE_CHILD_READBACK_INVALID" : "SKILL_UPDATE_CHILD_READBACK_INVALID", 409);
   return respond({ outcome: "SKILL_INVOKED", skill_code: skill, execution_id: e.execution_id, profile_code: e.target_code, result: data });
 }
 
