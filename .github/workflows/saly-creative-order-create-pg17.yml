@@ -4,6 +4,8 @@ on:
     paths:
       - 'supabase/migrations/*_lf_skill_create_sc13_parent_promotion_guard_v1.sql'
       - 'supabase/tests/skill_creator_sc13_opener_pg17_rollback.sql'
+      - 'supabase/migrations/20261206212000_lf_skill_update_recorder_promotion_guard_v1.sql'
+      - 'supabase/tests/lf_5082_skill_update_recorder_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_create_governed_transport_and_integral_close_v1.sql'
       - 'supabase/tests/skill_creator_sc10_transport_integral_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_create_owned_child_opener_v1.sql'
@@ -1783,4 +1785,69 @@ jobs:
           name: skill-creator-sc15-pg17-${{ github.run_id }}-${{ github.run_attempt }}
           path: .lf_ci/skill_creator_sc15_pg17/
           if-no-files-found: warn
+          retention-days: 30
+
+  lf-5082-update-recorder-pg17:
+    name: LF 5082 update recorder PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-skill-update-recorder-promotion-guard' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_recorder_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_recorder_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_recorder_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Replay exact migration over pinned adapter fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .lf_ci/lf_5082_recorder
+          test "$(git hash-object sandbox/lf_contract_gate_test/profile_execution_runtime/fixtures/skill_update_continuation_pg17_fixture.sql)" = bcac6f86ba2c0a9c0082add56bd123cac4f3e94a
+          test "$(git hash-object sandbox/lf_contract_gate_test/profile_execution_runtime/fixtures/skill_update_continuation_pg17_assert.sql)" = b2e490bffd980f43dfa28e3125d335ff8e53228e
+          test "$(git hash-object supabase/migrations/20261109211053_lf_skill_update_child_step_existing_core_v1.sql)" = ccb999128b3ee2f8aa77afa5a58ceef31a4fe802
+          test "$(git hash-object supabase/tests/skill_creator_sc07_pg17_rollback.sql)" = 6985848d3fa5dabefdf541fc4082f331759a1db1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('supabase/tests/skill_creator_sc07_pg17_rollback.sql').read_text()
+          a=s.index('CREATE OR REPLACE FUNCTION public.fn_lf_operation_provenance_guard_v1()')
+          b=s.index('\n$function$;',a)+len('\n$function$;')
+          Path('.lf_ci/lf_5082_recorder/provenance.sql').write_text(s[a:b]+'\n')
+          PY
+          git rev-parse HEAD | tee .lf_ci/lf_5082_recorder/head.txt
+          sha256sum supabase/migrations/20261206212000_lf_skill_update_recorder_promotion_guard_v1.sql supabase/tests/lf_5082_skill_update_recorder_pg17_rollback.sql | tee .lf_ci/lf_5082_recorder/sources.sha256
+          psql -X -f supabase/tests/lf_5082_skill_update_recorder_pg17_rollback.sql 2>&1 | tee .lf_ci/lf_5082_recorder/replay.log
+          grep -F 'SKILL_UPDATE_RECORDER_TRAIN_RECEIPT_REQUIRED' .lf_ci/lf_5082_recorder/replay.log
+          grep -F 'PASS LF5082_OLD_GUARD_REPRODUCED' .lf_ci/lf_5082_recorder/replay.log
+          grep -F 'PASS LF5082_CANONICAL_SIX_STEPS' .lf_ci/lf_5082_recorder/replay.log
+          test "$(grep -c 'NOTICE:  PASS LF5082_RECORDER_NEGATIVE ' .lf_ci/lf_5082_recorder/replay.log)" = 8
+          test "$(grep -c 'NOTICE:  PASS_FRESH_REBIND_GATE_60_SEVEN_CLEAN_STEPS' .lf_ci/lf_5082_recorder/replay.log)" = 3
+          grep -F 'LF5082_RECORDER_PG17_ROLLBACK_PASS' .lf_ci/lf_5082_recorder/replay.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lf-5082-update-recorder-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .lf_ci/lf_5082_recorder/
           retention-days: 30
