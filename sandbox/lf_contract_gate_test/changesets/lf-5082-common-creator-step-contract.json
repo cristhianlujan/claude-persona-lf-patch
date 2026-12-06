@@ -4,6 +4,8 @@
     "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
     "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
     "sandbox/lf_contract_gate_test/changesets/lf-5082-common-creator-step-contract.json": "CHANGESET_MANIFEST",
-    "scripts/lf_profile_native_resume.py": "SCRIPT"
+    "scripts/lf_profile_native_resume.py": "SCRIPT",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING"
   }
 }
