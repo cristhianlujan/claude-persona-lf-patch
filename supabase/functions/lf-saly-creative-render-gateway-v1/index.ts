@@ -165,6 +165,12 @@ Deno.serve(async (req: Request) => {
       const spec = await rpc("lf_saly_creative_dispatch_spec_v4", {p_order_id: order.order_id}) as Record<string, unknown>;
       return json({outcome: "OK", result: {...order, source_spec_sha256: spec.spec_sha256, copy: spec.copy, state: spec.state_code}});
     }
+    // Draft intake only, same authenticated owner/workflow, no render or seal.
+    if (body.action === "CREATE_WEB_DRAFTS" && Object.keys(body).length === 2 &&
+        body.manifest && typeof body.manifest === "object" && !Array.isArray(body.manifest)) {
+      const result = await rpc("lf_saly_creative_web_draft_create_v1", {p_manifest: body.manifest});
+      return json({outcome: "OK", result});
+    }
     const allowed = new Set(["action", "order_id", "spec_sha256", "png_base64", "render_receipt"]);
     if (Object.keys(body).some((k) => !allowed.has(k))) throw new GatewayError("REQUEST_FIELD_NOT_ALLOWED", 400);
 

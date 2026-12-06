@@ -422,6 +422,9 @@ jobs:
             test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM saly.$t")" = 0
           done
           echo PASS_SALY_CREATIVE_ORDER_PG17_DISPOSABLE
+      - name: WEB draft intake exact migration, negatives and idempotency
+        shell: bash
+        run: bash supabase/tests/saly_creative_web_draft_intake_v1_pg17.sh
       - name: Test exact new order migration body with rollback
         shell: bash
         run: |

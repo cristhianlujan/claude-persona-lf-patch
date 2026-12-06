@@ -220,3 +220,37 @@ jobs:
           fi
           echo "$msg"
           gh api "repos/${GITHUB_REPOSITORY}/issues/4886/comments" -f body="$msg" --jq .html_url
+
+  web-draft-intake:
+    if: >-
+      ${{ github.event_name == 'issue_comment'
+          && github.event.issue.number == 4886
+          && github.event.issue.pull_request == null
+          && github.event.comment.user.login == 'cristhianlujan'
+          && github.event.comment.author_association == 'OWNER'
+          && github.event.comment.body == '/crear-web-drafts SALY_WEB_20261205' }}
+    name: Register approved SALY web drafts (no render)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    env:
+      EDGE_URL: https://mhwmirqcgxxukpctffuv.supabase.co/functions/v1/lf-saly-creative-render-gateway-v1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Owner OIDC and atomic draft batch
+        run: |
+          set -euo pipefail
+          jq -e '.schema=="SALY_WEB_DRAFT_MANIFEST_V1" and (.orders|length)==13' services/saly_creative_web/approved_batch_20261205.json
+          jq -c '{action:"CREATE_WEB_DRAFTS",manifest:.}' services/saly_creative_web/approved_batch_20261205.json > /tmp/web-intake.json
+          tok="$(curl --max-time 15 -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=lf-saly-creative-render-gateway-v1" | jq -er '.value')"
+          echo "::add-mask::$tok"
+          curl --max-time 25 --fail-with-body -sS -H "Authorization: Bearer $tok" -H 'content-type: application/json' --data-binary @/tmp/web-intake.json "$EDGE_URL" > /tmp/web-receipt.json
+          jq -e '.outcome=="OK" and .result.count==13 and .result.render_authorized==false and ([.result.orders[].status]|all(.=="BORRADOR")) and ([.result.orders[].order_id]|unique|length)==13' /tmp/web-receipt.json
+          gh api "repos/${GITHUB_REPOSITORY}/issues/4886/comments" -f body="SALY WEB · BORRADORES, no render · run $GITHUB_RUN_ID · $(jq -c .result /tmp/web-receipt.json)"
