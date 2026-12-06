@@ -1125,6 +1125,12 @@ SELECT e,'ACTUALIZACION_DB_LF','IN_PROGRESS','MIGRATION',c,'cristhianlujan/claud
 jsonb_build_object('producer','lf-migration-merge-train','pr',0,'train_run_id','0','router_authority_receipt',jsonb_build_object('schema_version','LF_ROUTER_DOWNSTREAM_AUTHORITY_RECEIPT_V1','producer_ref','public.lf_router_operation_catalog_match_v1','router','ACT-0001','operation_code','ACTUALIZACION_DB_LF','action_code','UPDATE','execution_id',e,'target_repo','cristhianlujan/claude-persona-lf-patch','target_code',c,'target_type','MIGRATION','target_path','supabase/migrations/'||c||'.sql','route_eligibility_only',true,'fingerprint_sha256',repeat('a',64)))
 FROM (SELECT :'migration_code' c,concat('EXEC-DB-TRAIN-PR0-',left(:'migration_code',14),'-R0') e) f;
 
+-- Existing SC08 Train fixture remains. SC10 needs its own exact synthetic receipt.
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,target_type,target_code,target_repo,target_path,manifest)
+SELECT e,'ACTUALIZACION_DB_LF','IN_PROGRESS','MIGRATION',c,'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||c||'.sql',
+jsonb_build_object('producer','lf-migration-merge-train','pr',0,'train_run_id','10','router_authority_receipt',jsonb_build_object('schema_version','LF_ROUTER_DOWNSTREAM_AUTHORITY_RECEIPT_V1','producer_ref','public.lf_router_operation_catalog_match_v1','router','ACT-0001','operation_code','ACTUALIZACION_DB_LF','action_code','UPDATE','execution_id',e,'target_repo','cristhianlujan/claude-persona-lf-patch','target_code',c,'target_type','MIGRATION','target_path','supabase/migrations/'||c||'.sql','route_eligibility_only',true,'fingerprint_sha256',repeat('a',64)))
+FROM (SELECT :'sc10_migration_code' c,concat('EXEC-DB-TRAIN-PR0-',left(:'sc10_migration_code',14),'-R10') e) f;
+
 CREATE TRIGGER trg_00_lf_operation_policy_snapshot_v1 BEFORE INSERT ON public.lf_operation_execution FOR EACH ROW EXECUTE FUNCTION public.lf_attach_operation_policy_snapshot_v1();
 CREATE TRIGGER trg_01_lf_operation_policy_snapshot_guard_v1 BEFORE UPDATE OF status, manifest ON public.lf_operation_execution FOR EACH ROW EXECUTE FUNCTION public.lf_operation_policy_snapshot_guard_v1();
 CREATE TRIGGER trg_02_lf_profile_handoff_required_v1 BEFORE INSERT ON public.lf_operation_execution FOR EACH ROW EXECUTE FUNCTION public.lf_profile_handoff_required_guard_v1();
@@ -1579,11 +1585,6 @@ $function$;
 DO $$BEGIN
  IF md5(pg_get_functiondef('public.lf_router_governed_caller_route_v1(jsonb,text,text)'::regprocedure)) IS DISTINCT FROM '31cfa1fa74a69aa73dd4bb25d5e00190' THEN RAISE EXCEPTION 'SC10_ROUTER_FIXTURE_DRIFT';END IF;
 END$$;
--- Existing SC08 Train fixture remains. SC10 needs its own exact synthetic receipt.
-INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,target_type,target_code,target_repo,target_path,manifest)
-SELECT e,'ACTUALIZACION_DB_LF','IN_PROGRESS','MIGRATION',c,'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||c||'.sql',
-jsonb_build_object('producer','lf-migration-merge-train','pr',0,'train_run_id','10','router_authority_receipt',jsonb_build_object('schema_version','LF_ROUTER_DOWNSTREAM_AUTHORITY_RECEIPT_V1','producer_ref','public.lf_router_operation_catalog_match_v1','router','ACT-0001','operation_code','ACTUALIZACION_DB_LF','action_code','UPDATE','execution_id',e,'target_repo','cristhianlujan/claude-persona-lf-patch','target_code',c,'target_type','MIGRATION','target_path','supabase/migrations/'||c||'.sql','route_eligibility_only',true,'fingerprint_sha256',repeat('a',64)))
-FROM (SELECT :'sc10_migration_code' c,concat('EXEC-DB-TRAIN-PR0-',left(:'sc10_migration_code',14),'-R10') e) f;
 \i :sc10_migration_path
 DO $$BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.lf_skill_catalog_v1 WHERE skill_code='SKILL_CREATE_APPLY' AND status='DRAFT' AND opener_fn IS NULL AND child_caller IS NULL) OR EXISTS(SELECT 1 FROM public.lf_skill_selector_policy_v1 WHERE skill_code='SKILL_CREATE_APPLY' AND enabled) OR has_function_privilege('service_role','public.lf_skill_o_skill_create_v1(text,jsonb,text,text,text)','EXECUTE') THEN RAISE EXCEPTION 'SC10_ACTIVATION_LEAK';END IF;
