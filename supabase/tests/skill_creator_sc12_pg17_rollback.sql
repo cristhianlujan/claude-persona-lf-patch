@@ -131,10 +131,10 @@ CREATE TEMP TABLE sc12_foreign_expected(binding_code text PRIMARY KEY,suite_revi
 INSERT INTO sc12_foreign_expected SELECT * FROM jsonb_to_recordset($sc12_expected$[{"binding_code":"BIND-OP-CARD-UPDATE-I8-PREPROMOTION-V1","suite_revision":"346846eb2435b3b42e23f32937acc9439aa8110c9a1069e82ac4cdfbdff9fd36"},{"binding_code":"BIND-OP-PROFILE-CREATE-V1","suite_revision":"2f1614516d43de58a683216a9272f7a163bce73b5f55b883dee3a0b0babe5a6c"},{"binding_code":"BIND-OP-PROFILE-RUNTIME-SOURCE-REFRESH-V1","suite_revision":"382450280319e94cd5fa411f9badce69b71a80e64f258618258e42fb817ac519"},{"binding_code":"BIND-OP-RUNTIME-UPDATE-V1","suite_revision":"edef893a81050dbf951cfbc14a28204b605df99103b23264a8a51a941f80137f"},{"binding_code":"BIND-OP-STRATEGY-CLOSE-V1","suite_revision":"6716df01359e7391bce6de13607ddafbaada4db4da1268462e0744380f2623bc"},{"binding_code":"BIND-OP-STRATEGY-CREATE-V1","suite_revision":"a6c2f07cfe6a7d0dd964dfe8889c786fa09a8448ca0bef6d0c6582de4d71ab57"},{"binding_code":"BIND-OP-STRATEGY-EXECUTE-V1","suite_revision":"35113255153a45d50470f1fda9c021607236aeb7ea6a2b3d709016a9d3fe3830"},{"binding_code":"BIND-OP-STRATEGY-INDEPENDENT-REVIEW-V1","suite_revision":"77fe54a3ad363f08abe3685f3d02d1da069ed0354c0ef977749fbeacfa841943"},{"binding_code":"BIND-OP-STRATEGY-UPDATE-V1","suite_revision":"a6828365efca546187b46af60bec1fe08ac8728062589c33085d0db4c2231d74"},{"binding_code":"BIND-S36-WP3-ASSET-RETIRE-V1","suite_revision":"c0ce8a3aebc4a0f74ef217bd10cd880e720069230d24ce522cc28d6d2778ee1f"},{"binding_code":"BIND-S36-WP3-PROFILE-TRANSITION-V1","suite_revision":"59ee2aa96258581aa39e994b63caa16cc44778dd94611845298ba5bf0049eee7"},{"binding_code":"BIND-STRATEGY-BASE-V1","suite_revision":"5d0787617fbb9168ab8405fd5a5bed1b5d74c2e94c08a99a6b34731ee4de3f4a"},{"binding_code":"BIND-STRATEGY-BUSINESS-EFFECTS-V1","suite_revision":"2804c828956650fde5e44c879cbc0ec898973c0408cbe398b526ddd6df7e1e3f"},{"binding_code":"BIND-STRATEGY-EXTERNAL-INTEGRATION-V1","suite_revision":"7daa763f19dfd27fb23eddac82c8d7282c2a9b4b769321e1cb4e408807e83b27"},{"binding_code":"BIND-STRATEGY-FINANCIAL-V1","suite_revision":"f1f489adf79c1cd4e053f186dfe0ddc93b322cd98339e30f27aba6c9f7e68930"},{"binding_code":"BIND-STRATEGY-HIGH-RISK-V1","suite_revision":"9172ef23a6cb02e40590d7566e4a9f0df636c5f94b6ea079f6934e62f81c2139"},{"binding_code":"BIND-STRATEGY-MODEL-V1","suite_revision":"acc78bc77585f236f2cc848e9720c0ae0612356311950922c9b4b34fa08767b4"},{"binding_code":"BIND-STRATEGY-RUNTIME-V1","suite_revision":"35d679b86f875d729ffb4c93bab94ec627e6c92c23ddc086b23f24549d556c0b"},{"binding_code":"BIND-STRATEGY-SCHEDULER-V1","suite_revision":"07d2748ebf64a8a91460ef5bc6771414cc0c906ff555804a3e730b284c943e71"},{"binding_code":"BIND-STRATEGY-WRITES-DATA-V1","suite_revision":"c50a66b4fe67e315656f246249c6fc21d85f720aaee94d2b9efa0e1e7612a588"}]$sc12_expected$::jsonb) AS x(binding_code text,suite_revision text);
 CREATE TEMP VIEW sc12_foreign_current AS SELECT b.binding_code,to_jsonb(b) binding,public.lf_test_suite_revision_sha256_v1(b.suite_code) suite_revision FROM public.lf_test_requirement_bindings b WHERE b.status='ACTIVE' AND b.required AND b.binding_code<>'BIND-OP-SKILL-CREATE-V1';
 CREATE TEMP TABLE sc12_foreign_before AS SELECT * FROM sc12_foreign_current;
-DO $BEGIN
+DO $sc12_antidrift$BEGIN
  IF (SELECT count(*) FROM sc12_foreign_before)<>20 OR EXISTS(SELECT 1 FROM sc12_foreign_expected e FULL JOIN sc12_foreign_before b USING(binding_code) WHERE e.suite_revision IS DISTINCT FROM b.suite_revision) THEN RAISE EXCEPTION 'SC12_FOREIGN_SUITE_PREIMAGE_DRIFT'; END IF;
  RAISE NOTICE 'PASS SC12_20_FOREIGN_SUITE_PREIMAGES';
-END$;
+END $sc12_antidrift$;
 \i :guard_path
 UPDATE public.lf_operation_contracts SET contract_sha='4969d85792ac42fab66672d7b99c8de809297408' WHERE operation_code='CREACION_SKILL_LF' AND contract_code='CONTRATO_SKILL_LF';
 DO $qualification_cases$ DECLARE c record; n int:=0; BEGIN
@@ -147,10 +147,10 @@ DO $qualification_cases$ DECLARE c record; n int:=0; BEGIN
  IF (SELECT engine_sha FROM sc12_engine_before) IS DISTINCT FROM public.lf_strategy_matrix_engine_sha256_v1() THEN RAISE EXCEPTION 'SC12_SHARED_ENGINE_DRIFT'; END IF;
  RAISE NOTICE 'PASS SC12_SHARED_ENGINE_UNCHANGED';
 END $qualification_cases$;
-DO $BEGIN
+DO $sc12_antidrift$BEGIN
  IF (SELECT count(*) FROM sc12_foreign_current)<>20 OR EXISTS(SELECT 1 FROM ((SELECT * FROM sc12_foreign_before EXCEPT SELECT * FROM sc12_foreign_current) UNION ALL (SELECT * FROM sc12_foreign_current EXCEPT SELECT * FROM sc12_foreign_before)) drift) THEN RAISE EXCEPTION 'SC12_FOREIGN_SUITE_OR_BINDING_DRIFT'; END IF;
  RAISE NOTICE 'PASS SC12_20_FOREIGN_SUITE_FINGERPRINTS_UNCHANGED';
-END$;
+END $sc12_antidrift$;
 \else
 \set ON_ERROR_STOP on
 SELECT current_database()='lf_sc12_sandbox' AND current_setting('server_version_num')::integer BETWEEN 170000 AND 179999 AND inet_server_addr()=:'expected_server_addr'::inet AND to_regclass('public.lf_operation_execution') IS NULL AS safe_target \gset
