@@ -1,0 +1,25 @@
+{
+  "solution_ref": "ui-visible-text-check-v01",
+  "paths": {
+    "skills/ui_visible_text_check/README.md": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/SKILL.md": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/adapters/source_resolution.md": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/checklists/preflight.md": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/contracts/input_output.json": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/contracts/source_trace.json": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/evals/fixture_results.json": "RUNTIME_TESTING",
+    "skills/ui_visible_text_check/evals/mutate.mjs": "RUNTIME_TESTING",
+    "skills/ui_visible_text_check/evals/mutations.json": "RUNTIME_TESTING",
+    "skills/ui_visible_text_check/evals/run.mjs": "RUNTIME_TESTING",
+    "skills/ui_visible_text_check/examples/results.json": "RUNTIME_TESTING",
+    "skills/ui_visible_text_check/fixtures/cases.mjs": "RUNTIME_TESTING",
+    "skills/ui_visible_text_check/handoffs/ui_architect.md": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/judges/mini_judge.md": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/judges/rubric.json": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/manifest.json": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/schemas/input.schema.json": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/schemas/output.schema.json": "SERVICE_RUNTIME",
+    "skills/ui_visible_text_check/validators/check.mjs": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/changesets/ui-visible-text-check-v01.json": "CHANGESET_MANIFEST"
+  }
+}
