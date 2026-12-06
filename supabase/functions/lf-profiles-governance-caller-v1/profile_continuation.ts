@@ -448,7 +448,14 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   }
   // Official SQL invoker can fail closed with HTTP 200 + status BLOCKED/FAILED.
   // Never convert that response into a successful profile skill invocation.
-  if (!data || data.status === "BLOCKED" || data.status === "FAILED") {
+  const creationSkill = skill === "PROFILE_CREATE_APPLY" || skill === "SKILL_CREATE_APPLY";
+  // A creation invocation is complete only when the existing invoker returns
+  // a real child ID. A child opening is not child completion or publication.
+  const creationWithoutChild = creationSkill && (
+    data?.status !== "COMPLETED" || typeof data?.child_execution_id !== "string" ||
+    !/^EXEC-[A-Z0-9_-]+$/.test(data.child_execution_id)
+  );
+  if (!data || data.status === "BLOCKED" || data.status === "FAILED" || creationWithoutChild) {
     return respond({outcome:"BLOCKED",
       code:typeof data?.blocking_code==="string" ? data.blocking_code : "PROFILE_SKILL_INVOKER_NOT_COMPLETED",
       skill_code:skill,execution_id:e.execution_id},409);
