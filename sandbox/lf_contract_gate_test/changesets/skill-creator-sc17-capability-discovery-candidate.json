@@ -40,6 +40,10 @@
     "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/skill_v27_gate_pg17_fixture.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/test_skill_v27_sql_gate.py": "RUNTIME_TESTING",
     "supabase/functions/lf-profiles-governance-caller-v1/skill_reuse_validator_v1.mjs": "SUPABASE_FUNCTION",
-    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
+    "supabase/migrations/20261206193500_lf_skill_creation_sc17_v27_discovery_v1.sql": "MIGRATION",
+    "gobernanza/judges/judge_contrato_skill_lf.yaml": "GOVERNANCE",
+    "skills/skill_creator/SKILL.md": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/prepare_sc17_requalification_fixture.py": "RUNTIME_TESTING"
   }
 }

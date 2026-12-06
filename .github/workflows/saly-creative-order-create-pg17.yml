@@ -1848,3 +1848,16 @@ jobs:
           test -n "$expected_server_addr"
           psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f sandbox/lf_contract_gate_test/skill_creator_reuse_v1/skill_v27_gate_pg17_fixture.sql
           python3 sandbox/lf_contract_gate_test/skill_creator_reuse_v1/test_skill_v27_sql_gate.py
+      - name: Replay six scoped bindings and all 20 qualification probes
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 sandbox/lf_contract_gate_test/skill_creator_reuse_v1/prepare_sc17_requalification_fixture.py
+          service_id="${{ job.services.postgres.id }}"
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          createdb --template=template0 --locale-provider=icu --icu-locale=en-US lf_sc15_requal_sandbox
+          PGDATABASE=lf_sc15_requal_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f .lf_ci/skill_creator_sc17_requal.sql 2>&1 | tee .lf_ci/sc17-requal.log
+          test "$(grep -c 'NOTICE:  PASS SC17_REQUAL_CASE ' .lf_ci/sc17-requal.log)" = 20
+          grep -F 'PASS SC17_EXACT_BINDINGS_AND_REVISION' .lf_ci/sc17-requal.log
+          grep -F 'SC17_REQUAL_PG17_ROLLBACK_PASS' .lf_ci/sc17-requal.log

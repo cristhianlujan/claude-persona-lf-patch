@@ -50,3 +50,13 @@ A08 **PASS** only when a real invocation of this exact skill revision by an auth
 A10 **PASS** only when the published package, exact readback, governed registration, association and actual invocation demonstrate a usable skill. A documentary candidate alone is not PASS.
 
 Missing, stale, or merely planned evidence means BLOCKED / RETURN_TO_WORKER, never Cumplido. Documentary pack completion is an intermediate milestone, not operation closure. Keep the operation open until the server-derived acceptance gate passes; never fabricate receipts. The separate governed registration, qualification, formalization and association routes remain mandatory. The creator itself cannot grant runtime/production authority. For the Reparador's WRITE_GOVERNED creator invocation, use the official native OIDC invoker and actual child execution receipt, not Step40 semantic selection. Opening the child does not establish its completion.
+
+## SC-17 — discover, evaluate and repair capabilities before writing
+
+Operational authority remains Supabase. Use the current six SC-17 step contracts and judge binding, never activate from this document alone. Preserve the 39-step route and A05/A08/A10.
+
+- At repo_inventory_full, derive capabilities from intake and functional requirements, search synonyms and implementations across all seven domains through the existing native workflow, and read the authenticated snapshot. A file list is not a capability search. Bound result limits are BLOCKED, not absence.
+- At generic_vs_specific, read each hit, classify FIT/PARTIAL/INCOMPATIBLE with material evidence and decide REUSE/ADAPT/NEW per capability. CANDIDATE is not operational. NEW is not a default. Compare capability, interface, limitations, business and real readiness.
+- Build research-to-rule and decision matrices, coherent pack and executable tests. At rubric/sandbox capture initial evaluation, actual functional cases, test matrix, mutation receipts and correction or clean evidence. Repair the generating cause and repeat original cases without changing criteria.
+- At the existing pre-write gate, use PREPARE then SUBMIT of the native V2.7 judge through the same Issue/OIDC path. The same LLM evaluates in a differentiated role against the material packet; the runner derives the receipt, the database binds it to the exact candidate. No self-asserted PASS, no write without server clean readback.
+- At contract_judge use the same method and the exact previous receipt plus Git content readback. Do not infer lifecycle acceptance, enablement or promotion. Reparador handles authorized promotion separately. The Creator has no promotion authority.
