@@ -1,4 +1,3 @@
-import {attestCreationDestination} from "./creation_destination_guard.ts";
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
@@ -342,14 +341,6 @@ async function trustedSkillContext(
   config: Config, fetchFn: Fetcher, skillCode: string, targetCode: unknown, targetPath: string, callerIdentity: CallerIdentity | undefined,
 ): Promise<{ context?: Payload; error?: Response }> {
   if (!callerIdentity) return { error: blocked("PROFILE_SKILL_CALLER_IDENTITY_MISSING", 500) };
-  // Creation candidates use absence evidence, not an existing-file blob.
-  // This only binds the destination; the existing SQL selection and opener
-  // remain the authorities. The creation catalogue stays DRAFT/disabled.
-  if (skillCode === "PROFILE_CREATE_APPLY" || skillCode === "SKILL_CREATE_APPLY") {
-    const result = await attestCreationDestination(skillCode, config.repository,
-      (path) => githubGet(fetchFn, path), targetCode, targetPath, callerIdentity);
-    return result.ok ? { context: result.context } : { error: blocked(result.code) };
-  }
   const validTargetPath = skillCode === "SKILL_UPDATE_APPLY"
     ? SKILL_UPDATE_TARGET_PATH_RE.test(targetPath)
     : SKILL_TARGET_PATH_RE.test(targetPath);
@@ -448,14 +439,7 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   }
   // Official SQL invoker can fail closed with HTTP 200 + status BLOCKED/FAILED.
   // Never convert that response into a successful profile skill invocation.
-  const creationSkill = skill === "PROFILE_CREATE_APPLY" || skill === "SKILL_CREATE_APPLY";
-  // A creation invocation is complete only when the existing invoker returns
-  // a real child ID. A child opening is not child completion or publication.
-  const creationWithoutChild = creationSkill && (
-    data?.status !== "COMPLETED" || typeof data?.child_execution_id !== "string" ||
-    !/^EXEC-[A-Z0-9_-]+$/.test(data.child_execution_id)
-  );
-  if (!data || data.status === "BLOCKED" || data.status === "FAILED" || creationWithoutChild) {
+  if (!data || data.status === "BLOCKED" || data.status === "FAILED") {
     return respond({outcome:"BLOCKED",
       code:typeof data?.blocking_code==="string" ? data.blocking_code : "PROFILE_SKILL_INVOKER_NOT_COMPLETED",
       skill_code:skill,execution_id:e.execution_id},409);
