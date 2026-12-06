@@ -11,7 +11,9 @@ def extract(src,tag):
 (base/'judge_only.sql').write_text(sc15.split('-- SC15_REQUALIFICATION_BEGIN')[0])
 (base/'requal_rebind.sql').write_text("DO $test$ DECLARE tr record; n int; BEGIN SELECT 'FIXTURE-SC15-TRAIN'::text execution_id INTO tr;\n"+extract(sc15,'SC15_REBIND')+"\nGET DIAGNOSTICS n=ROW_COUNT; IF n<>7 THEN RAISE EXCEPTION 'SC15_TEST_REBIND_COUNT'; END IF; END $test$;\n")
 (base/'requal_probes.sql').write_text("DO $test$ DECLARE n int; c record; BEGIN\n"+extract(sc15,'SC15_PROBE_CHECK')+"\nEND $test$;\n")
-src=Path('supabase/migrations/20261206193500_lf_skill_creation_sc17_v27_discovery_v1.sql').read_text()
+paths=list(Path('supabase/migrations').glob('*_lf_skill_creation_sc17_v27_discovery_v1.sql'))
+assert len(paths)==1,'SC17_MIGRATION_CARDINALITY'
+src=paths[0].read_text()
 fix=Path('supabase/tests/skill_creator_sc15_requalification_pg17_rollback.sql').read_text()
 assert fix.count("ROLLBACK;\nSELECT 'SC15_REQUAL_PG17_ROLLBACK_PASS';")==1
 tail=r"""
