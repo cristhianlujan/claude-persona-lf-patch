@@ -1,14 +1,14 @@
 -- Issue #5082 (Q2, suite fingerprint changed after Q1): requalify only CREACION_PERFIL_LF via its existing bootstrap.
--- Source baseline: 2ed8786a3bb738d6ceb2cddcac39e0616c878032.
+-- Source baseline: 00704f37203407bdeed91821249900378a593f50.
 -- No definition, binding, lifecycle policy or guard is changed.
 DO $requal$
 DECLARE
   op constant text := 'CREACION_PERFIL_LF';
   eid constant text := 'EXEC-LF-5082-REQUAL-PROFILE-CREATE-20261206-002';
-  base_head constant text := '2ed8786a3bb738d6ceb2cddcac39e0616c878032';
+  base_head constant text := '00704f37203407bdeed91821249900378a593f50';
   rev constant text := 'a7d0c2060933df7e5f13467ae846923e04d87842ce2f85a2a55620a06f6e0300';
-  fp constant text := 'a5c4a18f38a86a7bf36eafef4b7022a23a7b03a7c5d471ef3d1509c56b3401a3';
-  suite_rev constant text := '2f1614516d43de58a683216a9272f7a163bce73b5f55b883dee3a0b0babe5a6c';
+  fp constant text := 'ea6de23129000bcb2df9172dffb6cac51f1c6fd2c7d06326edabf0392a3008e9';
+  suite_rev constant text := '6afe78d11d4467917f463076620adf96ebefbb7e9d42ba8953de4203d82881cc';
   suite constant text := 'TS-PROFILE-OP-CREATE-V1';
   result jsonb;
   qid uuid;
