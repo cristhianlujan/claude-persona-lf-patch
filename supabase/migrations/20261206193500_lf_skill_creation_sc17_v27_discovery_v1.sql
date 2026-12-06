@@ -312,7 +312,7 @@ BEGIN
  'CAPABILITY_DISCOVERY_OMISSION_AND_PRESENCE_ONLY_PASS',
  'Buscar por capacidad en repositorio y catálogo, evaluar cada hit, decidir REUSE/ADAPT/NEW y exigir juicio material V2.7 del mismo LLM con gate antes de escribir y verificación posterior; reparar causa y repetir los criterios originales.',
  'PR #5127: 225/225 pruebas de motor; 17/17 gate SQL, 47/47 parser, 69/69 Deno; 20/20 probes y 12 búsquedas reales con 9 hits. Evaluación histórica BLOQUEO_ACCION. Pendiente replay gobernado y recibos LF/SALY; no implica cierre A05/A08/A10.',
- 'HIGH',1,'2026-12-06 12:00:00+00',clock_timestamp(),'SKILL_CREATOR_SC17','#5127','CANDIDATE_REPAIRED_TESTED',
+ 'HIGH',1,'2026-12-06 16:26:57+00',clock_timestamp(),'SKILL_CREATOR_SC17','#5127','CANDIDATE_REPAIRED_TESTED',
  'EXEC-SKILL-6A2E32AE7AB4DCED; diagnóstico bc8421c83cd0fa53504f8910c43fcc4dc76ce8dc84b811bcb3c2c0270c6f31c3; CI 47692403351/146217638839 HEAD 9c195dd0b6217a06ebf9c1c4013fb55d244d5685; P0 blob 66afdae222e9a071efe0c52ac5d7997e5ebd9a61.',
  'VALIDATION',ARRAY['PROGRAMADOR','REPARADOR']::text[],'R5_EROSION_PROCESO','PROCESS_DEPENDENT','ACT-0043 / CREACION_SKILL_LF / SC-17','https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5126',clock_timestamp(),clock_timestamp());
  IF (SELECT count(*) FROM public.lf_error_knowledge WHERE codigo='LF-SKILL-CREATOR-CAPABILITY-DISCOVERY-20261206-001' AND estado='CANDIDATE_REPAIRED_TESTED')<>1 THEN RAISE EXCEPTION 'SC17_EKB_READBACK'; END IF;
