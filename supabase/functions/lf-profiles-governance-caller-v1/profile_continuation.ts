@@ -869,7 +869,8 @@ async function recordSkillChildSteps(
          parentId:parent.execution_id,childId,identity,repository:config.repository,
          receipt:body.discovery_git_receipt,request:evidence.discovery_request,config,
        },fetchFn,mergeDiscovery,sha256Text);
-       if(!resolved.ok||!resolved.snapshot||!resolved.runner_binding)return blocked(resolved.code??"SKILL_DISCOVERY_SNAPSHOT_INVALID",409);
+       if("code" in resolved)return blocked(resolved.code??"SKILL_DISCOVERY_SNAPSHOT_INVALID",409);
+       if(!resolved.ok||!resolved.snapshot||!resolved.runner_binding)return blocked("SKILL_DISCOVERY_SNAPSHOT_INVALID",409);
        evidence.discovery_snapshot=resolved.snapshot;
        evidence.discovery_runner_binding=resolved.runner_binding;
        if(new TextEncoder().encode(JSON.stringify(evidence)).length>44000)return blocked("SKILL_DISCOVERY_SNAPSHOT_LIMIT",409);
