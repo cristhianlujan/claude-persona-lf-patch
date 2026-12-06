@@ -1082,6 +1082,8 @@ jobs:
           test "$(grep -c 'ERROR:.*V08_TRAIN_RECEIPT_REQUIRED' .lf_ci/skill_creator_pg17/replay.log)" = 2
           grep -F 'ERROR:  V08_ACTIVE_CREATION_RUN' .lf_ci/skill_creator_pg17/replay.log
           grep -F 'ERROR:  V08_STEP_PREIMAGE_DRIFT close' .lf_ci/skill_creator_pg17/replay.log
+          grep -F 'PASS V08_PROVENANCE_NEGATIVE' .lf_ci/skill_creator_pg17/replay.log
+          grep -F 'PASS V08_PROVENANCE_POSITIVE' .lf_ci/skill_creator_pg17/replay.log
           grep -F 'V08_PG17_METADATA_FIXTURE_PASS' .lf_ci/skill_creator_pg17/replay.log
       - uses: actions/upload-artifact@v4
         if: always()
