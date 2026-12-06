@@ -1,0 +1,7 @@
+{
+  "solution_ref": "reparador-creation-bindings-pg17",
+  "paths": {
+    "supabase/tests/reparador_creation_bindings_pg17_rollback.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/reparador-creation-bindings-pg17.json": "CHANGESET_MANIFEST"
+  }
+}
