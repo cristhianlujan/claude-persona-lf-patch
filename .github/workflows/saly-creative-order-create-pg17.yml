@@ -14,6 +14,8 @@ on:
       - 'supabase/tests/skill_creator_sc08_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_business_scope_guard_v1.sql'
       - 'supabase/tests/skill_creator_sc07_pg17_rollback.sql'
+      - 'supabase/migrations/*_lf_skill_update_parent_promotion_guard_v1.sql'
+      - 'supabase/tests/lf_5082_skill_update_parent_guard_pg17.sql'
       - 'supabase/tests/skill_creator_sc12_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_creation_sc12_naming_v1.sql'
       - 'supabase/migrations/*_lf_creation_skill_contract_v08.sql'
@@ -1782,5 +1784,90 @@ jobs:
         with:
           name: skill-creator-sc15-pg17-${{ github.run_id }}-${{ github.run_attempt }}
           path: .lf_ci/skill_creator_sc15_pg17/
+          if-no-files-found: warn
+          retention-days: 30
+
+  lf-5082-skill-update-parent-pg17:
+    name: LF #5082 skill update parent PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-skill-update-parent-promotion-guard' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_sc07_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_sc07_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_sc07_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Replay exact migration with rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_skill_business_scope_guard_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          code="$(basename "$migration" .sql)"
+          mkdir -p .lf_ci/lf_5082_skill_update_parent_pg17
+          git rev-parse HEAD | tee .lf_ci/lf_5082_skill_update_parent_pg17/head.txt
+          sha256sum "$migration" supabase/tests/skill_creator_sc07_pg17_rollback.sql | tee .lf_ci/lf_5082_skill_update_parent_pg17/sources.sha256
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_sc07_sandbox
+          service_id="${{ job.services.postgres.id }}"
+          test -n "$service_id"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          test "$(git hash-object supabase/tests/skill_creator_sc07_pg17_rollback.sql)" = 6985848d3fa5dabefdf541fc4082f331759a1db1
+          update_migration="$(find supabase/migrations -maxdepth 1 -name '*_lf_skill_update_parent_promotion_guard_v1.sql')"
+          test -f "$update_migration"
+          sha256sum "$update_migration" supabase/tests/lf_5082_skill_update_parent_guard_pg17.sql | tee -a .lf_ci/lf_5082_skill_update_parent_pg17/sources.sha256
+          python3 - <<'PY'
+          from pathlib import Path
+          source=Path('supabase/tests/skill_creator_sc07_pg17_rollback.sql').read_text()
+          anchor='ROLLBACK TO SAVEPOINT real_association_regressions;'
+          assert source.count(anchor)==1
+          Path('.lf_ci/lf_5082_skill_update_parent_pg17/replay.sql').write_text(source.replace(anchor,r'\i supabase/tests/lf_5082_skill_update_parent_guard_pg17.sql'+'\n'+anchor))
+          PY
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$code" -v update_migration_path="$update_migration" -v update_migration_code="$(basename "$update_migration" .sql)" -f .lf_ci/lf_5082_skill_update_parent_pg17/replay.sql 2>&1 | tee .lf_ci/lf_5082_skill_update_parent_pg17/replay.log
+          grep -F 'PASS LF5082_OLD_PARENT_BLOCK_REPRODUCED' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log
+          test "$(grep -c 'NOTICE:  PASS LF5082_UPDATE_PARENT_CASE ' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log)" = 10
+          grep -F 'ERROR:  SC07_TRAIN_RECEIPT_REQUIRED' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log
+          grep -F 'PASS SC07_PROVENANCE_NEGATIVE' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log
+          test "$(grep -c 'NOTICE:  PASS fixture case ' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log)" = 20
+          grep -F 'PASS deleted_scope' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log
+          grep -F 'PASS no-policy exact-code regression RULE_CREATE_APPLY_FAKE' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log
+          grep -F 'PASS no-policy exact-code regression SALY_CREATIVE_FACTORY' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log
+          grep -F 'PASS replay_disabled' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log
+          grep -F 'PASS legacy_existing_policy_and_deleted_policy' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log
+          test "$(grep -c 'NOTICE:  PASS live association ' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log)" = 66
+          grep -F 'PASS REPARADOR_TRUSTED_FIXTURE_CHILD_INIT_ONLY' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log
+          grep -F 'SC07_PG17_FIXTURE_PASS' .lf_ci/lf_5082_skill_update_parent_pg17/replay.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lf-5082-skill-update-parent-pg17-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .lf_ci/lf_5082_skill_update_parent_pg17/
           if-no-files-found: warn
           retention-days: 30
