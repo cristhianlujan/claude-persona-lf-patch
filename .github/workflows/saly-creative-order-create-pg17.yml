@@ -1784,3 +1784,39 @@ jobs:
           path: .lf_ci/skill_creator_sc15_pg17/
           if-no-files-found: warn
           retention-days: 30
+
+
+  skill-creator-sc17-shared-judge:
+    name: Skill Creator SC-17 shared judge and transport regression
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'skill-creator/sc17-capability-discovery-candidate' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Shared V2.7 regression and Skill Creator consumer cases
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 -m unittest discover -s sandbox/lf_contract_gate_test/specialist_judges_v1 -v
+      - name: Discovery producer and snapshot tests
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s sandbox/lf_contract_gate_test/skill_creator_reuse_v1 -p 'test_*.py' -v
+          node sandbox/lf_contract_gate_test/skill_creator_reuse_v1/reuse_validator_test.mjs
+          node sandbox/lf_contract_gate_test/skill_creator_reuse_v1/discovery_snapshot_test.mjs
+      - uses: denoland/setup-deno@v2
+        if: always()
+        with:
+          deno-version: v2.x
+      - name: Existing native bridge regression and discovery transport
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py
+          deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
