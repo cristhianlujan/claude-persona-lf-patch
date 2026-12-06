@@ -2,6 +2,8 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*_lf_skill_create_owned_child_opener_v1.sql'
+      - 'supabase/tests/skill_creator_sc10_opener_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_creation_operation_qualification_v1.sql'
       - 'supabase/tests/skill_creator_sc09_qualification_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_creation_reconcile_v1.sql'
@@ -1321,3 +1323,80 @@ jobs:
           path: .lf_ci/skill_creator_sc09_pg17/
           if-no-files-found: warn
           retention-days: 30
+
+  skill-creator-sc10-pg17:
+    name: Skill Creator SC-10 opener PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/skill-creator-sc10-governed-opener' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_sc10_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_sc10_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_sc10_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Replay exact migration with rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_skill_creation_reconcile_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          code="$(basename "$migration" .sql)"
+          mkdir -p .lf_ci/skill_creator_sc10_pg17
+          git rev-parse HEAD | tee .lf_ci/skill_creator_sc10_pg17/head.txt
+          sha256sum "$migration" supabase/tests/skill_creator_sc10_opener_pg17_rollback.sql | tee .lf_ci/skill_creator_sc10_pg17/sources.sha256
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_sc10_sandbox
+          service_id="${{ job.services.postgres.id }}"
+          test -n "$service_id"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          sc10_migration="$(find supabase/migrations -maxdepth 1 -name '*_lf_skill_create_owned_child_opener_v1.sql')"
+          test -f "$sc10_migration"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$code" -v sc10_migration_path="$sc10_migration" -v sc10_migration_code="$(basename "$sc10_migration" .sql)" -f supabase/tests/skill_creator_sc10_opener_pg17_rollback.sql 2>&1 | tee .lf_ci/skill_creator_sc10_pg17/replay.log
+          grep -F 'PASS SC08_RESERVE_RECONCILE_V08_39_9_NO_MUTATION' .lf_ci/skill_creator_sc10_pg17/replay.log
+          grep -F 'PASS SC10_OPENER_INSTALLED_INACTIVE' .lf_ci/skill_creator_sc10_pg17/replay.log
+          grep -F 'PASS SC10_REAL_ROUTER_FAIL_CLOSED_AND_UNAUTHORIZED' .lf_ci/skill_creator_sc10_pg17/replay.log
+          grep -F 'PASS SC10_FACTORY_CHILD_FIXTURE LF' .lf_ci/skill_creator_sc10_pg17/replay.log
+          grep -F 'PASS SC10_FACTORY_CHILD_FIXTURE SALY' .lf_ci/skill_creator_sc10_pg17/replay.log
+          grep -F 'PASS SC10_QUALIFICATION_DUPLICATE_FACTORY_GUARDS' .lf_ci/skill_creator_sc10_pg17/replay.log
+          grep -F 'SC10_OPENER_FIXTURE_ROLLBACK_PASS' .lf_ci/skill_creator_sc10_pg17/replay.log
+          createdb lf_sc07_sandbox
+          scope_migration="$(find supabase/migrations -maxdepth 1 -name '*_lf_skill_business_scope_guard_v1.sql')"
+          test "$(git hash-object supabase/tests/skill_creator_sc07_pg17_rollback.sql)" = 6985848d3fa5dabefdf541fc4082f331759a1db1
+          PGDATABASE=lf_sc07_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$scope_migration" -v migration_code="$(basename "$scope_migration" .sql)" -f supabase/tests/skill_creator_sc07_pg17_rollback.sql 2>&1 | tee .lf_ci/skill_creator_sc10_pg17/sc07-replay.log
+          grep -F 'PASS REPARADOR_TRUSTED_FIXTURE_CHILD_INIT_ONLY' .lf_ci/skill_creator_sc10_pg17/sc07-replay.log
+          grep -F 'SC07_PG17_FIXTURE_PASS' .lf_ci/skill_creator_sc10_pg17/sc07-replay.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skill-creator-sc10-pg17-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .lf_ci/skill_creator_sc10_pg17/
+          if-no-files-found: warn
+          retention-days: 30
+
