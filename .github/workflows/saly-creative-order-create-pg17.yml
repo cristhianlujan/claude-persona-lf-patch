@@ -2,6 +2,13 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*_lf_skill_business_scope_guard_v1.sql'
+      - 'supabase/tests/skill_creator_sc07_pg17_rollback.sql'
+      - 'supabase/migrations/*_lf_creation_skill_contract_v08.sql'
+      - 'supabase/tests/creacion_skill_lf_v08_pg17_rollback.sql'
+      - 'gobernanza/contratos/contrato_skill_lf.yaml'
+      - 'gobernanza/procedimientos/creacion_skill_lf_steps_core.yaml'
+      - 'gobernanza/procedimientos/creacion_skill_lf_steps_validation.yaml'
       - 'supabase/migrations/*_lf_saly_visual_evidence_v44_v1.sql'
       - 'supabase/tests/saly_visual_evidence_v44_pg17.sql'
       - 'supabase/migrations/*_lf_visual_knowledge_topic_index_v1.sql'
@@ -1020,3 +1027,142 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno test supabase/functions/lf-saly-visual-evidence-candidate-v1/core_test.ts
+
+  skill-creator-pg17:
+    name: Skill Creator v0.8 PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/skill-creator-v08' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_v08_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_v08_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_v08_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Replay exact migration with rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_creation_skill_contract_v08.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          code="$(basename "$migration" .sql)"
+          mkdir -p .lf_ci/skill_creator_pg17
+          git rev-parse HEAD | tee .lf_ci/skill_creator_pg17/head.txt
+          sha256sum "$migration" supabase/tests/creacion_skill_lf_v08_pg17_rollback.sql | tee .lf_ci/skill_creator_pg17/sources.sha256
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_v08_sandbox
+          service_id="${{ job.services.postgres.id }}"
+          test -n "$service_id"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$code" -f supabase/tests/creacion_skill_lf_v08_pg17_rollback.sql 2>&1 | tee .lf_ci/skill_creator_pg17/replay.log
+          test "$(grep -c 'ERROR:.*V08_TRAIN_RECEIPT_REQUIRED' .lf_ci/skill_creator_pg17/replay.log)" = 2
+          grep -F 'ERROR:  V08_ACTIVE_CREATION_RUN' .lf_ci/skill_creator_pg17/replay.log
+          grep -F 'ERROR:  V08_STEP_PREIMAGE_DRIFT close' .lf_ci/skill_creator_pg17/replay.log
+          grep -F 'PASS V08_PROVENANCE_NEGATIVE' .lf_ci/skill_creator_pg17/replay.log
+          grep -F 'PASS V08_PROVENANCE_POSITIVE' .lf_ci/skill_creator_pg17/replay.log
+          grep -F 'V08_PG17_METADATA_FIXTURE_PASS' .lf_ci/skill_creator_pg17/replay.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skill-creator-v08-pg17-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .lf_ci/skill_creator_pg17/
+          if-no-files-found: warn
+          retention-days: 30
+
+  skill-creator-sc07-pg17:
+    name: Skill Creator SC-07 PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/skill-creator-sc07-r02-r03' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_sc07_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_sc07_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_sc07_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Replay exact migration with rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_skill_business_scope_guard_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          code="$(basename "$migration" .sql)"
+          mkdir -p .lf_ci/skill_creator_sc07_pg17
+          git rev-parse HEAD | tee .lf_ci/skill_creator_sc07_pg17/head.txt
+          sha256sum "$migration" supabase/tests/skill_creator_sc07_pg17_rollback.sql | tee .lf_ci/skill_creator_sc07_pg17/sources.sha256
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_sc07_sandbox
+          service_id="${{ job.services.postgres.id }}"
+          test -n "$service_id"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$code" -f supabase/tests/skill_creator_sc07_pg17_rollback.sql 2>&1 | tee .lf_ci/skill_creator_sc07_pg17/replay.log
+          grep -F 'ERROR:  SC07_TRAIN_RECEIPT_REQUIRED' .lf_ci/skill_creator_sc07_pg17/replay.log
+          grep -F 'PASS SC07_PROVENANCE_NEGATIVE' .lf_ci/skill_creator_sc07_pg17/replay.log
+          test "$(grep -c 'NOTICE:  PASS fixture case ' .lf_ci/skill_creator_sc07_pg17/replay.log)" = 20
+          grep -F 'PASS deleted_scope' .lf_ci/skill_creator_sc07_pg17/replay.log
+          grep -F 'PASS no-policy exact-code regression RULE_CREATE_APPLY_FAKE' .lf_ci/skill_creator_sc07_pg17/replay.log
+          grep -F 'PASS no-policy exact-code regression SALY_CREATIVE_FACTORY' .lf_ci/skill_creator_sc07_pg17/replay.log
+          grep -F 'PASS replay_disabled' .lf_ci/skill_creator_sc07_pg17/replay.log
+          grep -F 'PASS legacy_existing_policy_and_deleted_policy' .lf_ci/skill_creator_sc07_pg17/replay.log
+          test "$(grep -c 'NOTICE:  PASS live association ' .lf_ci/skill_creator_sc07_pg17/replay.log)" = 66
+          grep -F 'PASS REPARADOR_TRUSTED_FIXTURE_CHILD_INIT_ONLY' .lf_ci/skill_creator_sc07_pg17/replay.log
+          grep -F 'SC07_PG17_FIXTURE_PASS' .lf_ci/skill_creator_sc07_pg17/replay.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skill-creator-sc07-pg17-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .lf_ci/skill_creator_sc07_pg17/
+          if-no-files-found: warn
+          retention-days: 30

@@ -1,4 +1,4 @@
-version: v0.3
+version: v0.8
 operation: CREACION_SKILL_LF
 status: CANDIDATO_READ_ONLY
 source_model: GIT_FIRST_YAML
@@ -25,6 +25,8 @@ steps:
   - order: 7
     id: creator_asset
     evidence: skill_creator_checked
+    integral_delivery_evidence: [act0043_checked, identity_source_ref]
+    integral_execution_order: 30
   - order: 8
     id: intake
     evidence: intake_minimo
@@ -34,9 +36,13 @@ steps:
   - order: 10
     id: classification
     evidence: skill_lf_classified
+    integral_delivery_evidence: [business_scope, authorized_businesses, scope_authority_ref]
+    integral_execution_order: 100
   - order: 11
     id: generic_vs_specific
     evidence: naming_validated
+    integral_delivery_evidence: [reuse_assessment, scope_justification]
+    integral_execution_order: 110
   - order: 12
     id: research_pack
     evidence: internal_public_trusted_sources
