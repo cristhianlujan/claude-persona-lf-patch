@@ -7,16 +7,24 @@ from selector_v2 import paquetes_jueces, require
 
 DIM={'M':'Modelado','I':'Integridad','S':'Seguridad','V':'Versionado','C':'Concurrencia','P':'Rendimiento','A':'Portabilidad','D':'Impacto y migración'}
 
-def indexar(texto):
+SKILL_DIM={'I':'Investigación','R':'Reutilización','D':'Diseño','C':'Contratos','F':'Funcionalidad','P':'Pruebas','A':'Autocorrección','T':'Trazabilidad'}
+RUBRIC_READERS={'JUEZ_DATOS':(r'^\| DAT-[MISVCPAD]01\.\d{2} \|',DIM),
+                'JUDGE_CONTRATO_SKILL_LF':(r'^\| SKL-[IRDCFPAT]01\.\d{2} \|',SKILL_DIM)}
+
+def indexar(texto,codigo='JUEZ_DATOS'):
     require(isinstance(texto,bytes),'RUBRICA_BYTES')
+    require(codigo in RUBRIC_READERS,'RUBRICA_ESPECIALIDAD_NO_IMPLEMENTADA')
+    regex,dimensions=RUBRIC_READERS[codigo]
     result={}
     for line in texto.decode('utf-8').splitlines():
-        if re.match(r'^\| DAT-[MISVCPAD]01\.\d{2} \|',line):
+        if codigo=='JUDGE_CONTRATO_SKILL_LF' and line.startswith('| SKL-'):
+            require(bool(re.match(regex,line)),'RUBRICA_FILA')
+        if re.match(regex,line):
             cells=[c.strip() for c in line.strip('|').split('|')]
             require(len(cells)==5 and all(nonempty(c) for c in cells),'RUBRICA_FILA')
             code,name,pattern,evidence,examples=cells
             require(code not in result,'RUBRICA_DUPLICADA')
-            result[code]={'id':code,'dimension':DIM[code[4]],'criterio':name,'patron':pattern,'comprobacion':evidence,'ejemplos':examples,'fila_sha256':hashlib.sha256(line.encode()).hexdigest()}
+            result[code]={'id':code,'dimension':dimensions[code[4]],'criterio':name,'patron':pattern,'comprobacion':evidence,'ejemplos':examples,'fila_sha256':hashlib.sha256(line.encode()).hexdigest()}
     require(bool(result),'RUBRICA_VACIA')
     return result
 
@@ -32,7 +40,7 @@ def proyectar(req,raw,ctx,raw_etapas,catalogo,fuentes,bindings):
     for p in pk:
         code=p['codigo']; src=fuentes.get(code)
         require(isinstance(src,bytes) and hashlib.sha256(src).hexdigest()==p['fuente_hash'],'RUBRICA_FUENTE_HASH')
-        rows=indexar(src); projected=[]
+        rows=indexar(src,code); projected=[]
         for o in p['obligaciones']:
             a=o['asignacion']; c=o['criterio']; b=bindings[c['id']]
             require(isinstance(b,dict) and set(b)=={'juez','criterio_id','faceta','fuente_ref'} and all(nonempty(v) for v in b.values()),'BINDING_CONTRATO')

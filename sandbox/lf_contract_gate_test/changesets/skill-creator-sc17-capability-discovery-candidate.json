@@ -21,6 +21,13 @@
     "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/discovery_batch_helper.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/test_discovery_batch_helper.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/transport_candidate_receipt.json": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/transport_candidate_receipt.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/proyeccion.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/seleccion_completa.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/puerta_v2_6.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/fuentes/rubrica_skill_creator_v1.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/skill_creator_consumer_candidate.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/test_skill_creator_consumer.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/judge_v27_reuse.md": "RUNTIME_TESTING"
   }
 }

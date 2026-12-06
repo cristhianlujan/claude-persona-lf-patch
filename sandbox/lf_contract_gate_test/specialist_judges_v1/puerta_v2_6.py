@@ -12,7 +12,7 @@ def preparar(ctx, etapas, catalogo, req_jueces, raw_jueces, fuente, anclas):
     """La especialidad se deriva del recibo, nunca de una elección del llamador."""
     s=validar_jueces(req_jueces,raw_jueces,ctx,etapas,catalogo)
     require(not s['sin_cobertura'],'PUERTA_COBERTURA_JUECES_PENDIENTE')
-    require(len(s['selecciones'])==1 and s['selecciones'][0]['codigo']=='JUEZ_DATOS','PUERTA_ESPECIALIDAD_NO_IMPLEMENTADA')
+    require(len(s['selecciones'])==1 and s['selecciones'][0]['codigo'] in ('JUEZ_DATOS','JUDGE_CONTRATO_SKILL_LF'),'PUERTA_ESPECIALIDAD_NO_IMPLEMENTADA')
     code=s['selecciones'][0]['codigo']
     req=preparar_criterios(ctx,etapas,catalogo,code,fuente,anclas)
     p={'schema_version':'LF_JUDGE_GATE_REQUEST_CANDIDATE_V2_6','selection_receipt':s,'criterion_request':req,'autoridad_ejecucion':False}
@@ -48,7 +48,9 @@ def registrar(run_id, ctx, etapas, catalogo, req_jueces, raw_jueces, fuente, anc
     """Registro candidato: reconstruye todos los pasos antes de consumir un juicio."""
     ready=habilitar(ctx,etapas,catalogo,req_jueces,raw_jueces,fuente,anclas,gate,raw_criterios)
     require(recibo==ready['receipt'],'PUERTA_RECIBO_OBLIGATORIO')
-    raw_asignacion=ready['raw_asignacion_derivada']; p=ready['package']; inner=legacy.preparar_registro(run_id,p['contexto'],p['raw_etapas'],catalogo,p['selection_request'],raw_asignacion,{'JUEZ_DATOS':fuente},p['bindings'],ejecuciones,evidencias,claims)
+    raw_asignacion=ready['raw_asignacion_derivada']; p=ready['package']
+    code=p['selection']['selecciones'][0]['codigo']
+    inner=legacy.preparar_registro(run_id,p['contexto'],p['raw_etapas'],catalogo,p['selection_request'],raw_asignacion,{code:fuente},p['bindings'],ejecuciones,evidencias,claims)
     envelope={'schema_version':'LF_JUDGE_GATED_RECORD_CANDIDATE_V2_6','run_id':run_id,'base':{'contexto':ctx,'raw_etapas':etapas,'catalogo':catalogo,'req_jueces':req_jueces,'raw_jueces':raw_jueces,'anclas':anclas,'gate':gate,'raw_criterios':raw_criterios,'raw_asignacion':raw_asignacion,'recibo':recibo},'registro':inner,'autoridad_ejecucion':False}
     envelope=copy.deepcopy(envelope);return dict(envelope,record_hash=digest(envelope))
 
@@ -56,7 +58,12 @@ def registrar(run_id, ctx, etapas, catalogo, req_jueces, raw_jueces, fuente, anc
 def verificar(record):
     require(isinstance(record,dict) and record.get('schema_version')=='LF_JUDGE_GATED_RECORD_CANDIDATE_V2_6','PUERTA_REGISTRO_OBLIGATORIO')
     require(record.get('record_hash')==digest({k:v for k,v in record.items() if k!='record_hash'}),'PUERTA_REGISTRO_HASH')
-    b=record['base']; r=record['registro']; fuente=base64.b64decode(r['fuentes_b64']['JUEZ_DATOS'],validate=True)
+    b=record['base']; r=record['registro']
+    selected=b['gate']['selection_receipt']['selecciones']
+    require(len(selected)==1 and selected[0]['codigo'] in ('JUEZ_DATOS','JUDGE_CONTRATO_SKILL_LF'),'PUERTA_ESPECIALIDAD_NO_IMPLEMENTADA')
+    code=selected[0]['codigo']
+    require(set(r['fuentes_b64'])=={code},'PUERTA_FUENTE_ESPECIALIDAD')
+    fuente=base64.b64decode(r['fuentes_b64'][code],validate=True)
     fresh=registrar(record['run_id'],b['contexto'],b['raw_etapas'],b['catalogo'],b['req_jueces'],b['raw_jueces'],fuente,b['anclas'],b['gate'],b['raw_criterios'],b['recibo'],r['ejecuciones'],r['evidencias'],r['claims'])
     require(fresh==record,'PUERTA_REPLAY_DIFERENTE');return fresh
 

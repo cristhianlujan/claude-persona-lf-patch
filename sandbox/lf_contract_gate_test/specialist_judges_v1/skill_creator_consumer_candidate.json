@@ -1,0 +1,145 @@
+{
+  "schema_version": "LF_SKILL_JUDGE_CONSUMER_CANDIDATE_V1",
+  "judge_code": "JUDGE_CONTRATO_SKILL_LF",
+  "operation_code": "CREACION_SKILL_LF",
+  "engine": "V2.7",
+  "status": "CANDIDATE_NOT_AUTHORITY",
+  "runtime_enabled": false,
+  "source": "fuentes/rubrica_skill_creator_v1.md",
+  "criteria": [
+    {
+      "id": "SKL-I01.01",
+      "dimension": "Investigación",
+      "consumer_step": "pre_write_execution_binding_gate",
+      "required_evidence": [
+        "DISCOVERY_SNAPSHOT",
+        "SCOPE"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    },
+    {
+      "id": "SKL-I01.02",
+      "dimension": "Investigación",
+      "consumer_step": "pre_write_execution_binding_gate",
+      "required_evidence": [
+        "RESEARCH_PACK",
+        "RESEARCH_RULE_MATRIX"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    },
+    {
+      "id": "SKL-R01.01",
+      "dimension": "Reutilización",
+      "consumer_step": "pre_write_execution_binding_gate",
+      "required_evidence": [
+        "DISCOVERY_SNAPSHOT",
+        "REUSE_ASSESSMENT",
+        "DESIGN"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    },
+    {
+      "id": "SKL-D01.01",
+      "dimension": "Diseño",
+      "consumer_step": "pre_write_execution_binding_gate",
+      "required_evidence": [
+        "DESIGN",
+        "CONSUMER_CONTRACT"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    },
+    {
+      "id": "SKL-D01.02",
+      "dimension": "Diseño",
+      "consumer_step": "pre_write_execution_binding_gate",
+      "required_evidence": [
+        "DESIGN",
+        "PACK_MANIFEST",
+        "DECISION_MATRIX"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    },
+    {
+      "id": "SKL-C01.01",
+      "dimension": "Contratos",
+      "consumer_step": "pre_write_execution_binding_gate",
+      "required_evidence": [
+        "CONTRACT",
+        "SCHEMA",
+        "TEST_RECEIPT"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    },
+    {
+      "id": "SKL-F01.01",
+      "dimension": "Funcionalidad",
+      "consumer_step": "pre_write_execution_binding_gate",
+      "required_evidence": [
+        "TEST_RECEIPT",
+        "EXPECTED_ACTUAL",
+        "PACK_MANIFEST"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    },
+    {
+      "id": "SKL-P01.01",
+      "dimension": "Pruebas",
+      "consumer_step": "pre_write_execution_binding_gate",
+      "required_evidence": [
+        "TEST_MATRIX",
+        "TEST_RECEIPT",
+        "MUTATION_RECEIPT"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    },
+    {
+      "id": "SKL-A01.01",
+      "dimension": "Autocorrección",
+      "consumer_step": "pre_write_execution_binding_gate",
+      "required_evidence": [
+        "INITIAL_EVALUATION",
+        "CORRECTION_OR_CLEAN_EVIDENCE"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    },
+    {
+      "id": "SKL-T01.01",
+      "dimension": "Trazabilidad",
+      "consumer_step": "pre_write_execution_binding_gate",
+      "required_evidence": [
+        "EXECUTION_BINDING",
+        "PACK_MANIFEST",
+        "POLICY_SNAPSHOT"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    },
+    {
+      "id": "SKL-T01.02",
+      "dimension": "Trazabilidad",
+      "consumer_step": "contract_judge",
+      "required_evidence": [
+        "WRITE_PLAN",
+        "GITHUB_READBACK",
+        "TEST_RECEIPT"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    },
+    {
+      "id": "SKL-T01.03",
+      "dimension": "Trazabilidad",
+      "consumer_step": "contract_judge",
+      "required_evidence": [
+        "CONTRACT",
+        "LIFECYCLE_EVIDENCE",
+        "EXECUTION_BINDING"
+      ],
+      "mode": "ACTIVE_ENFORCEMENT_CANDIDATE"
+    }
+  ],
+  "notes": [
+    "Resolve bindings from active operation policy, never model RAW.",
+    "At contract_judge verify prior prewrite receipt against exact written revision plus current postwrite criteria.",
+    "No new operation steps. Existing lifecycle A05/A08/A10 remain independent gates.",
+    "Evidence types are proposed mappings; live resolver must bind to canonical persisted sources."
+  ]
+}
