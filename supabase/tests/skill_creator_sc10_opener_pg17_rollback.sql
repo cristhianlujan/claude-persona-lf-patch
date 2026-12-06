@@ -1184,7 +1184,7 @@ UPDATE public.lf_operation_contracts SET contract_sha=repeat('a',40) WHERE contr
 DO $$DECLARE v jsonb;BEGIN v:=public.lf_creation_factory_reconcile_v1('SC08-FIXTURE-RUN'); IF v->>'valid' IS DISTINCT FROM 'false' OR v->>'code' IS DISTINCT FROM 'SKILL_FACTORY_CONTRACT_PROVENANCE_DRIFT' THEN RAISE EXCEPTION 'SC08_NEGATIVE_CONTRACT %',v;END IF; RAISE NOTICE 'PASS SC08_CONTRACT_DRIFT_BLOCK'; END$$;
 ROLLBACK TO SAVEPOINT contract_drift;
 DO $$DECLARE observed text;BEGIN
- BEGIN UPDATE public.lf_operation_step_contracts SET updated_by_execution_id=(SELECT execution_id FROM public.lf_operation_execution WHERE operation_code='ACTUALIZACION_DB_LF') WHERE step_id='creator_asset'; RAISE EXCEPTION 'SC08_PROVENANCE_UNEXPECTED_PASS';
+ BEGIN UPDATE public.lf_operation_step_contracts SET updated_by_execution_id=(SELECT execution_id FROM public.lf_operation_execution WHERE operation_code='ACTUALIZACION_DB_LF' AND target_code ~ '^[0-9]{14}_lf_skill_creation_reconcile_v1$') WHERE step_id='creator_asset'; RAISE EXCEPTION 'SC08_PROVENANCE_UNEXPECTED_PASS';
  EXCEPTION WHEN check_violation THEN GET STACKED DIAGNOSTICS observed=MESSAGE_TEXT; IF observed NOT LIKE 'LF_OPERATION_PROVENANCE_UPDATED_SCOPE_MISMATCH:%:ACTUALIZACION_DB_LF:CREACION_SKILL_LF' THEN RAISE;END IF; RAISE NOTICE 'PASS SC08_PROVENANCE_NEGATIVE';END;
  IF EXISTS(SELECT 1 FROM before_functions b JOIN pg_proc p ON p.proname=b.proname AND p.pronamespace='public'::regnamespace WHERE p.proacl::text IS DISTINCT FROM b.acl OR (b.proname<>'lf_creation_factory_reconcile_v1' AND md5(pg_get_functiondef(p.oid)) IS DISTINCT FROM b.md5)) THEN RAISE EXCEPTION 'SC08_FUNCTION_OR_ACL_DRIFT';END IF;
 END$$;
