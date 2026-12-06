@@ -1,0 +1,9 @@
+{
+  "solution_ref": "skill-creator-sc12",
+  "paths": {
+    "gobernanza/contratos/contrato_skill_lf.yaml": "TRANSVERSAL_ASSETS",
+    "gobernanza/procedimientos/creacion_skill_lf_steps_core.yaml": "TRANSVERSAL_ASSETS",
+    "supabase/tests/skill_creator_sc12_pg17_rollback.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/skill-creator-sc12.json": "CHANGESET_MANIFEST"
+  }
+}
