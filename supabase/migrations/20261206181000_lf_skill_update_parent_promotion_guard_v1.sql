@@ -3,7 +3,7 @@
 DO $lf_5082_update$
 DECLARE d text; patched text; acl aclitem[];
  old_guard constant text:=$old$OR v_par.manifest->>'no_promotion' IS DISTINCT FROM 'true'$old$;
- new_guard constant text:=$new$OR NOT ((v_par.manifest->>'promotion_allowed')::boolean IS DISTINCT FROM true)$new$;
+ new_guard constant text:=$new$OR NOT (((v_par.manifest ? 'promotion_allowed') AND (v_par.manifest->'promotion_allowed' = 'false'::jsonb) IS TRUE) OR (NOT (v_par.manifest ? 'promotion_allowed') AND (v_par.manifest->'no_promotion' = 'true'::jsonb) IS TRUE))$new$;
  fn constant regprocedure:='public.lf_skill_o_skill_update_v1(text,jsonb,text,text,text)'::regprocedure;
 BEGIN
  IF (SELECT count(*) FROM public.lf_operation_execution e WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION'
