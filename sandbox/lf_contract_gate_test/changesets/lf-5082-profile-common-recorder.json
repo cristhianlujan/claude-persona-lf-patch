@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-5082-profile-common-recorder",
+  "paths": {
+    "supabase/tests/lf_5082_profile_common_recorder_pg17_rollback.sql": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-5082-profile-common-recorder.json": "CHANGESET_MANIFEST"
+  }
+}
