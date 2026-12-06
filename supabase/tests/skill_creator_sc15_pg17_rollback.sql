@@ -314,8 +314,7 @@ begin
 
   return jsonb_build_object('outcome',case when v_derived_result=v_binding.clean_result_value then 'STEP_RECORDED' when v_derived_result=v_binding.return_result_value then 'RETURN_TO_ROUTER' else 'BLOCKED' end,'replay',false,'execution_id',p_execution_id,'operation_code',v_execution.operation_code,'step_id',p_step_id,'step_order',v_step.step_order,'execution_order',v_step.execution_order,'status',v_derived_result,'mini_judge_code',v_binding.judge_code,'mini_judge_result',v_derived_result,'next_gate',v_contract.next_if_pass,'resumed_from_blocked',v_existing_retryable,'prior_attempt_count',jsonb_array_length(v_attempt_history),'code',v_block_code);
 end;
-$function$
-
+$function$;
 DO $core_sha$ BEGIN IF md5(pg_get_functiondef('public.lf_record_operation_step_core_v1(text,text,text,jsonb,text,text,text,text,text,text,jsonb,boolean,text)'::regprocedure)) IS DISTINCT FROM 'fe08a25c8e3c023d7181194d2dfdee0d' THEN RAISE EXCEPTION 'SC15_CORE_PREIMAGE'; END IF; END $core_sha$;
 INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
 VALUES ('SC15-CLEAN','CREACION_SKILL_LF','SKILL','TEST_CANDIDATE','cristhianlujan/claude-persona-lf-patch','skills/test_candidate','IN_PROGRESS','{}'),
