@@ -397,6 +397,48 @@ async function trustedSkillContext(
     ...(githubOwner ? { github_owner: githubOwner } : {}) } };
 }
 
+// Creation uses the already authenticated native OIDC lane. A 404 is NOT absence:
+ // prove a missing entry in complete trees at one immutable main commit.
+async function trustedSkillCreationContext(config: Config, fetchFn: Fetcher, targetCode: unknown, targetPath: string, identity: CallerIdentity | undefined): Promise<{context?:Payload;error?:Response}> {
+  if (!identity || identity.method !== "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1" ||
+      identity.repository !== config.repository ||
+      identity.workflow_ref !== config.repository+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main" ||
+      !/^[1-9][0-9]{4,19}$/.test(identity.run_id) || !SHA40_RE.test(identity.workflow_sha))
+    return {error:blocked("SKILL_CREATE_OIDC_IDENTITY_INVALID",403)};
+  if (typeof targetCode !== "string" || !/^[A-Z][A-Z0-9_-]{3,159}$/.test(targetCode) ||
+      !/^skills\/[a-z0-9][a-z0-9_-]*$/.test(targetPath))
+    return {error:blocked("SKILL_CREATE_TARGET_INVALID",400)};
+  const ref=await githubGet(fetchFn,`/repos/${config.repository}/git/ref/heads/main`);
+  const mainSha=String(((ref.data as Payload|null)?.object as Payload|undefined)?.sha??"");
+  if (!ref.ok || !SHA40_RE.test(mainSha)) return {error:blocked("SKILL_CREATE_MAIN_UNRESOLVED",502)};
+  const commit=await githubGet(fetchFn,`/repos/${config.repository}/git/commits/${mainSha}`);
+  const doc=commit.data as Payload|null;
+  const rootSha=String((doc?.tree as Payload|undefined)?.sha??"");
+  if (!commit.ok || doc?.sha!==mainSha || !SHA40_RE.test(rootSha)) return {error:blocked("SKILL_CREATE_COMMIT_UNRESOLVED",502)};
+  const tree=async (sha:string):Promise<Payload[]|null>=>{
+    const response=await githubGet(fetchFn,`/repos/${config.repository}/git/trees/${sha}`);
+    const body=response.data as Payload|null;
+    if(!response.ok || body?.sha!==sha || body?.truncated!==false || !Array.isArray(body?.tree) ||
+       body.tree.some(x=>!x || typeof x!=="object" || typeof x.path!=="string" || typeof x.type!=="string" || typeof x.sha!=="string" || !SHA40_RE.test(x.sha)))return null;
+    const entries=body.tree as Payload[];
+    if(new Set(entries.map(x=>x.path)).size!==entries.length)return null;
+    return entries;
+  };
+  const root=await tree(rootSha);
+  const skillTree=root?.filter(x=>x.path==="skills");
+  if(!skillTree || skillTree.length!==1 || skillTree[0].type!=="tree")return {error:blocked("SKILL_CREATE_SKILLS_ROOT_UNRESOLVED",502)};
+  const skillsSha=String(skillTree[0].sha);
+  const skills=await tree(skillsSha);
+  if(!skills)return {error:blocked("SKILL_CREATE_COMPLETE_TREE_REQUIRED",502)};
+  const slug=targetPath.split("/")[1];
+  if(skills.some(x=>String(x.path).toLowerCase()===slug.toLowerCase()))return {error:blocked("SKILL_CREATE_TARGET_ALREADY_EXISTS",409)};
+  const refAgain=await githubGet(fetchFn,`/repos/${config.repository}/git/ref/heads/main`);
+  if(!refAgain.ok || ((refAgain.data as Payload|null)?.object as Payload|undefined)?.sha!==mainSha)
+    return {error:blocked("SKILL_CREATE_MAIN_DRIFT",409)};
+  return {context:{main_sha:mainSha,caller:{...identity,native_method:identity.method,method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_SKILL_CREATE_V1"},
+    github_target_absence:{target_code:targetCode,root_path:targetPath,main_sha:mainSha,root_tree_sha:rootSha,skills_tree_sha:skillsSha,target_absent:true,tree_truncated:false}}};
+}
+
 async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn: Fetcher, callerIdentity?: CallerIdentity): Promise<Response> {
   const skill = body.skill_code;
   const input = body.input;
@@ -407,7 +449,18 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   // "_trusted" is reserved for this transport: whatever the request put there is dropped.
   const { _trusted: _discarded, ...cleanInput } = input as Payload;
   let skillInput: Payload = cleanInput;
-  if (typeof cleanInput.target_path === "string") {
+  const governedCreate = skill === "SKILL_CREATE_APPLY";
+  if (governedCreate) {
+    if (typeof cleanInput.target_path !== "string") return blocked("SKILL_CREATE_TARGET_INVALID",400);
+    const handoff=e.manifest?.router_profile_handoff as Payload|undefined;
+    if (e.target_code!=="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF" || handoff?.channel!=="PROGRAMACION" ||
+        !["LF","SALY"].includes(String(handoff?.business??"")))return blocked("SKILL_CREATE_PROFILE_POLICY_NOT_AUTHORIZED",403);
+    if (body.skill_selection_decision != null || body.skill_semantic_decision != null)
+      return blocked("SKILL_CREATE_NO_SEMANTIC_WRITE_SELECTION",400);
+    const resolved=await trustedSkillCreationContext(config,fetchFn,cleanInput.target_code,cleanInput.target_path,callerIdentity);
+    if(resolved.error)return resolved.error;
+    skillInput={...cleanInput,_trusted:resolved.context};
+  } else if (typeof cleanInput.target_path === "string") {
     const resolved = await trustedSkillContext(config, fetchFn, skill, cleanInput.target_code, cleanInput.target_path, callerIdentity);
     if (resolved.error) return resolved.error;
     skillInput = { ...cleanInput, _trusted: resolved.context };
@@ -423,10 +476,10 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
     return blocked("PROFILE_SKILL_ROUTER_CHANNEL_UNRESOLVED", 409);
   let response: Response;
   try {
-    response = await fetchFn(`${config.supabaseUrl}/rest/v1/rpc/lf_profile_skill_invoke_selected_v1`, {
+    response = await fetchFn(`${config.supabaseUrl}/rest/v1/rpc/${governedCreate ? "lf_skill_invoke_v1" : "lf_profile_skill_invoke_selected_v1"}`, {
       method: "POST",
       headers: { apikey: config.serviceRoleKey, authorization: `Bearer ${config.serviceRoleKey}`, "content-type": "application/json" },
-      body: JSON.stringify({ p_execution_id: e.execution_id, p_channel: channel,
+      body: JSON.stringify(governedCreate ? {p_skill:skill,p_execution_id:e.execution_id,p_input:skillInput} : { p_execution_id: e.execution_id, p_channel: channel,
         p_skill_code: skill, p_input: skillInput, p_semantic_decision: semantic }),
       signal: AbortSignal.timeout(30_000),
     });
@@ -444,6 +497,10 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
       code:typeof data?.blocking_code==="string" ? data.blocking_code : "PROFILE_SKILL_INVOKER_NOT_COMPLETED",
       skill_code:skill,execution_id:e.execution_id},409);
   }
+  if(governedCreate && (data.status!=="COMPLETED" || typeof data.skill_run_id!=="string" ||
+      !/^RUN-[A-Z0-9]{16,24}$/.test(data.skill_run_id) || data.child_execution_id!=="EXEC-SKILL-"+data.skill_run_id.slice(4,20) ||
+      data.effect_verified!==false || data.next_action!=="VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"))
+    return blocked("SKILL_CREATE_CHILD_READBACK_INVALID",409);
   return respond({ outcome: "SKILL_INVOKED", skill_code: skill, execution_id: e.execution_id, profile_code: e.target_code, result: data });
 }
 
