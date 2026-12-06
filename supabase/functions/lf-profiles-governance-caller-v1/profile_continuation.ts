@@ -733,6 +733,23 @@ async function recordSkillPostWriteSteps(
    child_completed:last==="report_output",no_file_write:true});
 }
 
+// Shared creation-contract ordering. Authorization stays in the existing caller.
+export function resolveCreationStepContract(rows: unknown): {contracts:Payload[];ordered:string[];boundary:number}|null {
+ if(!Array.isArray(rows)||!rows.length)return null;
+ const contracts=rows.slice();
+ if(contracts.some(r=>!r||typeof r!=="object"||Array.isArray(r)||typeof r.step_id!=="string"||!Number.isInteger(r.step_order)||
+   !Number.isInteger(r.execution_order??r.step_order)||!Array.isArray(r.required_evidence_keys))||
+   new Set(contracts.map(r=>r.step_id)).size!==contracts.length||
+   new Set(contracts.map(r=>r.step_order)).size!==contracts.length)return null;
+ contracts.sort((a,b)=>Number(a.execution_order??a.step_order)-Number(b.execution_order??b.step_order));
+ if(contracts.some((r,i)=>i>0&&Number(r.execution_order??r.step_order)<=Number(contracts[i-1].execution_order??contracts[i-1].step_order)))return null;
+ const ordered=contracts.map(r=>String(r.step_id)).filter(n=>n!=="init_execution");
+ const boundary=ordered.indexOf("github_write");
+ if(contracts[0].step_id!=="init_execution"||boundary<1||ordered[boundary-1]!=="pre_write_execution_binding_gate"||
+   ordered.indexOf("github_readback")!==boundary+1||ordered.indexOf("close")<=boundary)return null;
+ return {contracts,ordered,boundary};
+}
+
 async function recordSkillChildSteps(
  parent:Execution,body:Payload,config:Config,fetchFn:Fetcher,identity?:CallerIdentity,
 ):Promise<Response>{
@@ -810,26 +827,16 @@ async function recordSkillChildSteps(
  if(creating){
    // The server resolves the current operation-owned step contract. No client
    // operation hint, step list or verdict is authoritative.
-   const url=config.supabaseUrl+"/rest/v1/lf_operation_step_contracts?operation_code=eq.CREACION_SKILL_LF&status=eq.ACTIVE&select=step_id,step_order,execution_order,required_evidence_keys&order=execution_order.asc,step_order.asc";
+   const url=config.supabaseUrl+"/rest/v1/lf_operation_step_contracts?operation_code=eq."+encodeURIComponent(child.operation_code)+"&status=eq.ACTIVE&select=step_id,step_order,execution_order,required_evidence_keys&order=execution_order.asc,step_order.asc";
+   let rows:unknown;
    try{
      const r=await fetchFn(url,{method:"GET",headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey},signal:AbortSignal.timeout(15000)});
-     const rows=await parseResponse(r);
+     rows=await parseResponse(r);
      if(!r.ok||!Array.isArray(rows)||!rows.length)return blocked("SKILL_CREATE_STEP_CONTRACT_UNRESOLVED",502);
-     contracts=rows as Payload[];
    }catch{return blocked("SKILL_CREATE_STEP_CONTRACT_UNRESOLVED",502);}
-   if(contracts.some(r=>!r||typeof r.step_id!=="string"||!Number.isInteger(r.step_order)||
-     !Number.isInteger(r.execution_order??r.step_order)||!Array.isArray(r.required_evidence_keys))||
-     new Set(contracts.map(r=>r.step_id)).size!==contracts.length||
-     new Set(contracts.map(r=>r.step_order)).size!==contracts.length)
-     return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
-   contracts.sort((a,b)=>Number(a.execution_order??a.step_order)-Number(b.execution_order??b.step_order));
-   if(contracts.some((r,i)=>i>0&&Number(r.execution_order??r.step_order)<=Number(contracts[i-1].execution_order??contracts[i-1].step_order)))
-     return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
-   ordered=contracts.map(r=>String(r.step_id)).filter(n=>n!=="init_execution");
-   boundary=ordered.indexOf("github_write");
-   if(contracts[0].step_id!=="init_execution"||boundary<1||ordered[boundary-1]!=="pre_write_execution_binding_gate"||
-     ordered.indexOf("github_readback")!==boundary+1||ordered.indexOf("close")<=boundary)
-     return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
+   const plan=resolveCreationStepContract(rows);
+   if(!plan)return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
+   ({contracts,ordered,boundary}=plan);
  }
  for(const item of steps){
    const pos=ordered.indexOf(String((item as Payload).step_id));
