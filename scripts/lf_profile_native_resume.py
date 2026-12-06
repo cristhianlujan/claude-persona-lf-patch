@@ -1287,14 +1287,16 @@ def main():
         # A successful skill plan is not profile terminality, hence nonzero.
         return 1
     if isinstance(request, dict) and request.get("kind") == "SKILL_STEP_BATCH":
-        from lf_skill_discovery_batch_v1 import prepare_discovery_batch
-        from lf_skill_discovery_v1 import discover_git
-        try:
-            discovery = prepare_discovery_batch(request, os.environ, Path(__file__).resolve().parent.parent, discover_git)
-        except (ValueError, OSError, subprocess.SubprocessError) as exc:
-            print(json.dumps({"phase":"PROFILE_SKILL_CHILD_STEP_BATCH","outcome":"BLOCKED",
-                              "code":str(exc) if isinstance(exc,ValueError) and str(exc).startswith(("SKILL_DISCOVERY_","DISCOVERY_")) else "SKILL_DISCOVERY_PRODUCER_FAILED"}))
-            return 1
+        discovery = None
+        if any("discovery_request" in step["evidence_payload"] for step in request["steps"]):
+            try:
+                from lf_skill_discovery_batch_v1 import prepare_discovery_batch
+                from lf_skill_discovery_v1 import discover_git
+                discovery = prepare_discovery_batch(request, os.environ, Path(__file__).resolve().parent.parent, discover_git)
+            except (ImportError, ValueError, OSError, subprocess.SubprocessError) as exc:
+                print(json.dumps({"phase":"PROFILE_SKILL_CHILD_STEP_BATCH","outcome":"BLOCKED",
+                                  "code":str(exc) if isinstance(exc,ValueError) and str(exc).startswith(("SKILL_DISCOVERY_","DISCOVERY_")) else "SKILL_DISCOVERY_PRODUCER_FAILED"}))
+                return 1
         batch_payload = {
             "action": "profile_native_skill_step_batch_v1",
             "execution_id": request["execution_id"],
