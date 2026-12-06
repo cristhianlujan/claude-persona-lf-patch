@@ -1509,7 +1509,7 @@ jobs:
 
   skill-creator-sc10b-pg17:
     name: Skill Creator SC-10 transport and integral acceptance PG17 rollback
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/skill-creator-sc10-transport-integral' }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/skill-creator-sc10-transport-integral' || github.head_ref == 'lf/skill-creator-sc14-child-steps') }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -1593,7 +1593,9 @@ jobs:
         with:
           deno-version: v2.x
       - name: Deno existing native continuation regression and creation tests
-        run: deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+        run: |
+          deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+          python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py
 
 
   skill-creator-sc13-pg17:
