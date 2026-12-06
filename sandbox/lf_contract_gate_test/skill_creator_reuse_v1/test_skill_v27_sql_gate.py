@@ -87,7 +87,12 @@ def main():
     q="BEGIN; update public.lf_operation_execution_steps set evidence_payload=evidence_payload||'{\"changed\":true}'::jsonb where execution_id="+literal(child)+" and step_id='research_pack'; select public.lf_creation_factory_trust_validation_v1("+literal(child)+","+literal(PRE)+","+j(positive)+"); ROLLBACK;"
     out=sql(q).splitlines();r=next(json.loads(x) for x in out if x.startswith('{'))
     check(r['valid'] is False and 'SKILL_V27_TRANSPORT_BINDING_INVALID' in r['details']['hard_fails'],r);print('PASS SC17_SQL STALE_LEDGER',flush=True)
+    write_probe={"repo":repo,"branch":"fixture","commit_sha":"f"*40,"write_plan_hash":ph,"written_files":[{"path":p["path"],"file_sha":hashlib.sha1(p["path"].encode()).hexdigest(),"content_sha256":p["sha256"]} for p in plan],"partial_write_detected":False,"blocking_codes":[]}
+    q="BEGIN; insert into public.lf_operation_execution_steps select "+literal(child)+",step_order,step_id,'STEP_CLEAN_PASS','fixture:old-prewrite',"+j(pre)+" from public.lf_operation_steps where operation_code='CREACION_SKILL_LF' and step_id="+literal(PRE)+"; select public.lf_creation_factory_trust_validation_v1("+literal(child)+",'github_write',"+j(write_probe)+"); ROLLBACK;"
+    r=next(json.loads(x) for x in sql(q).splitlines() if x.startswith('{'))
+    check(r['valid'] is False and 'SKILL_V27_PREWRITE_RECEIPT_REQUIRED' in r['details']['hard_fails'],r);print('PASS SC17_SQL HISTORICAL_PREWRITE_BYPASS_DENIED',flush=True)
     step(PRE,positive)
+    assert_gate('github_write',write_probe,True)
     write_files=[{**p,'content_sha256':p['sha256'],'file_sha':hashlib.sha1(p['path'].encode()).hexdigest()} for p in plan]
     write={'repo':repo,'commit_sha':'f'*40,'write_plan_hash':ph,'written_files':write_files}
     back={'repo':repo,'commit_sha':'f'*40,'write_plan_hash':ph,'readback_files':write_files,'sha_match_status':'PASS'}

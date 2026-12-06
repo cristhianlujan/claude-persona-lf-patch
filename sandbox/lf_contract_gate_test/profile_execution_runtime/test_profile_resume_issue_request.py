@@ -1048,6 +1048,26 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check()
 
+    def test_sc17_v27_issue_only_accepts_single_gate_and_no_receipt_injection(self):
+        body=self._child_step_body()
+        item={"step_id":"contract_judge","evidence_ref":"fixture:judge","evidence_payload":{"skill_v27_mode":"PREPARE","blocking_codes":[]}}
+        body["steps"]=[item]
+        self.event["issue"]["body"]=json.dumps(body)
+        self.assertEqual(self.check()["steps"],[item])
+        item["evidence_payload"]["skill_v27_mode"]="SUBMIT"
+        item["evidence_payload"]["skill_v27_native_judgment"]={"request_hash":"fixture","judgment":{}}
+        self.event["issue"]["body"]=json.dumps(body)
+        self.assertEqual(self.check()["steps"],[item])
+        for mutation in ("wrong_step","injected_receipt","missing_raw","mixed","raw_without_mode"):
+            x=json.loads(json.dumps(body));p=x["steps"][0]["evidence_payload"]
+            if mutation=="wrong_step":x["steps"][0]["step_id"]="github_write"
+            elif mutation=="injected_receipt":p["skill_v27_receipt"]={}
+            elif mutation=="missing_raw":p.pop("skill_v27_native_judgment")
+            elif mutation=="raw_without_mode":p.pop("skill_v27_mode")
+            else:x["steps"].append({"step_id":"close","evidence_ref":"fixture:close","evidence_payload":{}})
+            self.event["issue"]["body"]=json.dumps(x)
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):self.check()
+
     def test_child_step_batch_uses_existing_oidc_edge_action_only(self):
         body = self._child_step_body()
         self.event["issue"]["body"] = json.dumps(body)

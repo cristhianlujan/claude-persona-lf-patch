@@ -162,6 +162,35 @@ BEGIN
     end if;
   end if;
 
+  if e.operation_code='CREACION_SKILL_LF' and p_step_id in ('github_write','github_readback','close')
+     and exists(select 1 from public.lf_operation_step_judge_bindings sb where sb.operation_code=e.operation_code
+       and sb.step_id='pre_write_execution_binding_gate' and sb.status='ACTIVE_ENFORCEMENT' and sb.required_evidence_keys?'skill_v27_receipt') then
+    if not exists(select 1 from public.lf_operation_execution_steps se where se.execution_id=p_execution_id
+       and se.step_id='pre_write_execution_binding_gate' and se.status='STEP_CLEAN_PASS'
+       and se.evidence_payload#>>'{skill_v27_receipt,receipt,decision}'='SIN_BLOQUEO_EN_PUERTA_CANDIDATA'
+       and se.evidence_payload#>>'{skill_v27_receipt,receipt,execution_id}'=p_execution_id
+       and se.evidence_payload#>>'{skill_v27_receipt,receipt,receipt_hash}' ~ '^[a-f0-9]{64}
+ IF length(f)-length(replace(f,anchor,''))<>length(anchor) THEN RAISE EXCEPTION 'SC17_TRUST_ANCHOR_DRIFT'; END IF;
+ f:=replace(f,anchor,replacement);
+ EXECUTE f;
+END $patch$;
+) then
+      v_hard:=v_hard||jsonb_build_array('SKILL_V27_PREWRITE_RECEIPT_REQUIRED');
+    end if;
+    if p_step_id='close' and not exists(select 1 from public.lf_operation_execution_steps se where se.execution_id=p_execution_id
+       and se.step_id='contract_judge' and se.status='STEP_CLEAN_PASS'
+       and se.evidence_payload#>>'{skill_v27_receipt,receipt,decision}'='SIN_BLOQUEO_EN_PUERTA_CANDIDATA'
+       and se.evidence_payload#>>'{skill_v27_receipt,receipt,execution_id}'=p_execution_id
+       and se.evidence_payload#>>'{skill_v27_receipt,receipt,receipt_hash}' ~ '^[a-f0-9]{64}
+ IF length(f)-length(replace(f,anchor,''))<>length(anchor) THEN RAISE EXCEPTION 'SC17_TRUST_ANCHOR_DRIFT'; END IF;
+ f:=replace(f,anchor,replacement);
+ EXECUTE f;
+END $patch$;
+) then
+      v_hard:=v_hard||jsonb_build_array('SKILL_V27_FINAL_RECEIPT_REQUIRED');
+    end if;
+  end if;
+
   if jsonb_array_length(v_hard)>0 then$new$;
  IF length(f)-length(replace(f,anchor,''))<>length(anchor) THEN RAISE EXCEPTION 'SC17_TRUST_ANCHOR_DRIFT'; END IF;
  f:=replace(f,anchor,replacement);

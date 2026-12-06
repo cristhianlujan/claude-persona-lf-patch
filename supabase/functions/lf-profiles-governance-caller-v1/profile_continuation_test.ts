@@ -1464,3 +1464,47 @@ Deno.test("SC14 creation child uses same batch, canonical recorder and exact cle
 import {resolveDiscoveryTransport} from "./skill_discovery_v1.mjs";
 import {discoveryTransportTests} from "./skill_discovery_transport_cases.mjs";
 Deno.test("SC17 discovery transport exact identity, count, and bounds",async()=>{eq((await discoveryTransportTests(resolveDiscoveryTransport)).length,12);});
+
+Deno.test("SC17 V2.7 prepare is read-only and submit uses canonical receipt with exact readback",async()=>{
+ const profile="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",target="UI_VISIBLE_TEXT_CHECK",path="skills/ui_visible_text_check";
+ const ci={...callerId,run_id:"1234567890"};
+ const names=["init_execution","pre_write_execution_binding_gate","github_write","github_readback","contract_judge","close","report_output"];
+ const receiptHash="c".repeat(64),packetHash="d".repeat(64);
+ for(const mode of ["prepare","submit","missing","forged_run","stale_packet","forged_step","blocked_db","readback_mismatch","inactive"]){
+  const n=network({target_code:profile,target_path:"profiles/systemic_root_cause_repair_lf/SKILL.md",manifest:{executor_mode:"GPT_NATIVE",executor_provider:"OPENAI_CHATGPT_NATIVE",read_only:true,no_write:true,no_promotion:false,promotion_allowed:false,governed_repair_write:false,router_profile_handoff:{profile_code:profile,channel:"PROGRAMACION",business:"LF",router_authorization_receipt:{profile_code:profile,profile_execution_allowed:true,effect_authority:false}}}});
+  let recorded:Record<string,unknown>|null=null;let packetCalls=0,recordCalls=0;
+  const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+   const url=String(input),body=typeof init?.body==="string"?JSON.parse(init.body):null;
+   if(url.includes("/lf_operation_execution?")&&url.includes(skillChildId))
+    return Response.json([{execution_id:skillChildId,status:"IN_PROGRESS",operation_code:"CREACION_SKILL_LF",target_type:"SKILL",target_code:target,target_repo:repo,target_path:path,created_by_execution_id:id,manifest:{profile_handoff:{source_execution_id:id},router_governed_caller_code:"CALLER-GHA-NATIVE-SKILL-CREATE-V1",initial_main_revision:mainSha,github_target_absence:{target_code:target,root_path:path,main_sha:mainSha,root_tree_sha:"1".repeat(40),skills_tree_sha:"2".repeat(40),target_absent:true,tree_truncated:false}}}]);
+   if(url.includes("/lf_operation_step_contracts?"))
+    return Response.json(names.map((step_id,i)=>({step_id,step_order:i,execution_order:i*10,required_evidence_keys:["step_result","blocking_codes",...(mode!=="inactive"&&["pre_write_execution_binding_gate","contract_judge"].includes(step_id)?["skill_v27_receipt"]:[])]})));
+   if(url.endsWith("/lf_skill_v27_gate_packet_v1")){
+    packetCalls++;eq(body.p_execution_id,skillChildId);eq(body.p_step_id,"contract_judge");
+    eq(body.p_evidence.skill_v27_receipt,undefined);
+    return Response.json({valid:true,packet:{fixture:true},packet_sha256:packetHash});
+   }
+   if(url.endsWith("/lf_record_creacion_skill_step_v1")){
+    recordCalls++;eq(body.p_actor_execution_id,id);recorded=body.p_evidence_payload;
+    eq(body.p_evidence_payload.skill_v27_receipt.receipt.receipt_hash,receiptHash);
+    return Response.json(mode==="blocked_db"?{outcome:"BLOCKED",code:"CREATION_FACTORY_SERVER_VALIDATION_FAILED"}:{outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:"contract_judge"});
+   }
+   if(url.includes("/lf_operation_execution_steps?")){
+    if(url.includes("step_id=eq.contract_judge"))return Response.json([{step_id:"contract_judge",status:"STEP_CLEAN_PASS",evidence_payload:mode==="readback_mismatch"?{}:recorded}]);
+    return Response.json([{step_id:"contract_judge",status:"STEP_CLEAN_PASS"}]);
+   }
+   return n.fetchFn(input,init);
+  };
+  const step={step_id:"contract_judge",evidence_ref:"supabase://fixture",evidence_payload:{contract_judged:true,blocking_codes:[]}};
+  const envelope={schema_version:"LF_SKILL_V27_OIDC_RECEIPT_CANDIDATE_V1",source:"EXISTING_NATIVE_OIDC_RUNNER_AND_EDGE",execution_id:skillChildId,parent_execution_id:id,step_id:"contract_judge",repository:ci.repository,workflow_ref:ci.workflow_ref,workflow_sha:ci.workflow_sha,run_id:mode==="forged_run"?"99999":ci.run_id,packet_sha256:mode==="stale_packet"?"f".repeat(64):packetHash,receipt:{receipt_hash:receiptHash},raw:{judgment:"fixture; SQL tested separately"}};
+  const request:Record<string,unknown>={execution_id:id,child_execution_id:skillChildId,steps:[step]};
+  if(mode==="prepare")request.skill_v27_gate_prepare=true;
+  else if(mode!=="missing")request.skill_v27_gate_result=envelope;
+  if(mode==="forged_step")Object.assign(step.evidence_payload,{skill_v27_receipt:envelope});
+  const response=await handleProfileContinuation(PROFILE_SKILL_STEP_BATCH_ACTION,request,config,fetchFn,sha,ci);
+  const out=await response.json();
+  if(mode==="prepare"){eq(response.status,200);eq(out.outcome,"SKILL_V27_PACKET_READY");eq(out.steps_recorded,0);eq(recordCalls,0);eq(packetCalls,1);}
+  else if(mode==="submit"){eq(response.status,200);eq(out.skill_v27_receipt_hash,receiptHash);eq(recordCalls,1);eq(packetCalls,1);}
+  else{eq(response.status>=400,true);eq(recordCalls,["blocked_db","readback_mismatch"].includes(mode)?1:0);}
+ }
+});
