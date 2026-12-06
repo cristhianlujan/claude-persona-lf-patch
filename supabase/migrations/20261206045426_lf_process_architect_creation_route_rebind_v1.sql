@@ -28,11 +28,10 @@ DECLARE
  $b$OR v_target IS DISTINCT FROM 'PERFIL-PROCESS-ARCHITECT-LF'$b$,
  $b$OR p_caller->>'candidate_source_tree_sha' IS DISTINCT FROM '79982fbf829bd5bb92b08f0fa14cd095369f1eae'
        OR coalesce(p_caller->>'profile_source_phase','') NOT IN ('BASELINE_PREPARATION','PUBLISHED_READBACK')
-       OR p_caller->>'profile_source_tree_sha' IS DISTINCT FROM
-          CASE p_caller->>'profile_source_phase'
-            WHEN 'BASELINE_PREPARATION' THEN '4dc4f9014895a5a29c61a9d1f44ceb65bc156767'
-            WHEN 'PUBLISHED_READBACK' THEN '79982fbf829bd5bb92b08f0fa14cd095369f1eae'
-          END$b$,
+       OR ((p_caller->>'profile_source_phase'='BASELINE_PREPARATION'
+            AND p_caller->>'profile_source_tree_sha'='4dc4f9014895a5a29c61a9d1f44ceb65bc156767')
+        OR (p_caller->>'profile_source_phase'='PUBLISHED_READBACK'
+            AND p_caller->>'profile_source_tree_sha'='79982fbf829bd5bb92b08f0fa14cd095369f1eae')) IS NOT TRUE$b$,
  $b$'profile_source_tree_sha',p_caller->>'profile_source_tree_sha',
       'profile_source_phase',p_caller->>'profile_source_phase',
       'candidate_source_tree_sha',p_caller->>'candidate_source_tree_sha',$b$];
