@@ -1071,7 +1071,17 @@ jobs:
           mkdir -p .lf_ci/skill_creator_pg17
           git rev-parse HEAD | tee .lf_ci/skill_creator_pg17/head.txt
           sha256sum "$migration" supabase/tests/creacion_skill_lf_v08_pg17_rollback.sql | tee .lf_ci/skill_creator_pg17/sources.sha256
-          psql -X -v ON_ERROR_STOP=1 -v migration_path="$migration" -v migration_code="$code" -f supabase/tests/creacion_skill_lf_v08_pg17_rollback.sql 2>&1 | tee .lf_ci/skill_creator_pg17/replay.log
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_v08_sandbox
+          service_id="${{ job.services.postgres.id }}"
+          test -n "$service_id"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$code" -f supabase/tests/creacion_skill_lf_v08_pg17_rollback.sql 2>&1 | tee .lf_ci/skill_creator_pg17/replay.log
+          test "$(grep -c 'ERROR:.*V08_TRAIN_RECEIPT_REQUIRED' .lf_ci/skill_creator_pg17/replay.log)" = 2
+          grep -F 'ERROR:  V08_ACTIVE_CREATION_RUN' .lf_ci/skill_creator_pg17/replay.log
+          grep -F 'ERROR:  V08_STEP_PREIMAGE_DRIFT close' .lf_ci/skill_creator_pg17/replay.log
           grep -F 'V08_PG17_METADATA_FIXTURE_PASS' .lf_ci/skill_creator_pg17/replay.log
       - uses: actions/upload-artifact@v4
         if: always()

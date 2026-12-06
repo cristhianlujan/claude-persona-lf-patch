@@ -1,10 +1,11 @@
 \set ON_ERROR_STOP on
 -- PG17 disposable metadata projection. Readback from Supabase (39 steps/39 bindings/3 contracts).
 -- Actual migration file is supplied by CI; no remote DB or secrets. Not integral consumer E2E.
-SELECT current_database()='lf_v08_sandbox' AND current_setting('server_version_num')::integer BETWEEN 170000 AND 179999 AND inet_server_addr() IN ('127.0.0.1'::inet,'::1'::inet) AND to_regclass('public.lf_operation_registry') IS NULL AS safe_target \gset
+SELECT current_database() AS db_name, current_setting('server_version_num') AS pg_version, inet_server_addr() AS observed_server_addr, :'expected_server_addr' AS expected_server_addr;
+SELECT current_database()='lf_v08_sandbox' AND current_setting('server_version_num')::integer BETWEEN 170000 AND 179999 AND inet_server_addr()=:'expected_server_addr'::inet AND to_regclass('public.lf_operation_registry') IS NULL AS safe_target \gset
 \if :safe_target
 \else
-  \quit 3
+  SELECT 1/0; -- fail closed; psql ON_ERROR_STOP
 \endif
 BEGIN;
 CREATE SCHEMA v08_baseline;
@@ -32,7 +33,7 @@ SELECT :'observed_state'='P0001' AS expected_rejection \gset
 \if :expected_rejection
   \echo 'PASS missing_train_receipt'
 \else
-  \quit 4
+  SELECT 1/0; -- fail closed; psql ON_ERROR_STOP
 \endif
 
 INSERT INTO public.lf_operation_execution
@@ -50,7 +51,7 @@ SELECT :'observed_state'='P0001' AS expected_rejection \gset
 \if :expected_rejection
   \echo 'PASS wrong_train_receipt'
 \else
-  \quit 4
+  SELECT 1/0; -- fail closed; psql ON_ERROR_STOP
 \endif
 
 SAVEPOINT active_creation_run;
@@ -64,7 +65,7 @@ SELECT :'observed_state'='P0001' AS expected_rejection \gset
 \if :expected_rejection
   \echo 'PASS active_creation_run'
 \else
-  \quit 4
+  SELECT 1/0; -- fail closed; psql ON_ERROR_STOP
 \endif
 
 SAVEPOINT step_preimage_drift;
@@ -78,7 +79,7 @@ SELECT :'observed_state'='P0001' AS expected_rejection \gset
 \if :expected_rejection
   \echo 'PASS step_preimage_drift'
 \else
-  \quit 4
+  SELECT 1/0; -- fail closed; psql ON_ERROR_STOP
 \endif
 
 \i :migration_path
@@ -106,5 +107,5 @@ SELECT to_regclass('public.lf_operation_registry') IS NULL AND to_regnamespace('
 \if :rollback_verified
   \echo 'V08_PG17_METADATA_FIXTURE_PASS (not full consumer or integral gate)'
 \else
-  \quit 5
+  SELECT 1/0; -- fail closed; psql ON_ERROR_STOP
 \endif
