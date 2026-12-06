@@ -82,7 +82,7 @@ BEGIN
  WHERE operation_code=op AND step_id='generic_vs_specific' AND source_path='gobernanza/procedimientos/creacion_skill_lf_steps_core.yaml' AND source_sha='1218ca3c0f4c395bba336a794583574f2d5fae8a';
  GET DIAGNOSTICS n=ROW_COUNT; IF n<>1 THEN RAISE EXCEPTION 'SC12_SOURCE_DRIFT'; END IF;
  IF public.lf_creation_factory_parity_guard_v1(op)->>'verdict' IS DISTINCT FROM 'PASS' THEN RAISE EXCEPTION 'SC12_FACTORY_PARITY'; END IF;
- -- SC12_CASE_EVIDENCE_BEGIN
+-- SC12_CASE_EVIDENCE_BEGIN
 UPDATE public.lf_test_suite_cases
  SET metadata=metadata||jsonb_build_object('sc12_revision_binding',$sc12_proof${"revision_sha256":"894fabd351c85085427f769d4655f08400a424721cd86ea94dcf957391a4cc93","contract_sha":"4969d85792ac42fab66672d7b99c8de809297408","guard_md5":"f971dce47692f8b83279cffe8884023c","result":"PASS","kind":"PG17_EXECUTED_NAMING_GUARD_AND_SCOPE_REGRESSION","source_pr":5100,"ci_run_id":"47621245540","ci_job_id":"145992582781","head":"bebfe8c31125b7b22817d2dc588f9a8a81071ad5","source_test_blob":"1547a4bf2fe075c69b738e18bc71501a6ddab36f","naming_cases_passed":6,"scope_spoof_blocked":true,"sc07_regression_passed":true,"review_mode":"SAME_CONTEXT_NON_INDEPENDENT"}$sc12_proof$::jsonb),
      updated_by_execution_id=tr.execution_id,updated_at=clock_timestamp()
@@ -91,7 +91,7 @@ UPDATE public.lf_test_suite_cases
    AND NOT (metadata ? 'sc12_revision_binding');
 -- SC12_CASE_EVIDENCE_END
  GET DIAGNOSTICS n=ROW_COUNT; IF n<>7 THEN RAISE EXCEPTION 'SC12_CASE_EVIDENCE_COUNT'; END IF;
- -- SC12_PROBE_DATA_BINDING_BEGIN
+-- SC12_PROBE_DATA_BINDING_BEGIN
 DECLARE src text; old_literal text:=$old$and p_revision_sha256='93232df5fe0cbfd410d5e8eb40bc6df4ce9eb27385c920d8e26981596c80626a'$old$; replacement text:=$new$and p_revision_sha256=(SELECT c.metadata#>>'{sc12_revision_binding,revision_sha256}'
        FROM public.lf_test_suite_cases c
        WHERE c.suite_code='TS-SKILL-OP-CREATE-V1' AND c.test_code=p_probe->>'case_id'
