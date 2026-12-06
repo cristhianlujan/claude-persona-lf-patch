@@ -38,6 +38,10 @@ DO $scope$ BEGIN
  THEN RAISE EXCEPTION 'SC17_SCOPE_DRIFT'; END IF;
  RAISE NOTICE 'PASS SC17_EXACT_BINDINGS_AND_REVISION';
 END $scope$;
+CREATE TABLE public.lf_error_knowledge(id uuid,codigo text,categoria text,titulo text,descripcion text,causa_raiz text,patron text,prevencion text,validacion text,severidad text,frecuencia integer,primera_vez timestamptz,ultima_vez timestamptz,lote_origen text,pr text,estado text,evidencia text,lifecycle_phase text,consumer_role text[],root_cause_family text,detectability text,source_context text,source_ref text,created_at timestamptz,updated_at timestamptz);
+DO $ekb$ BEGIN
+"""+extract(src,'SC17_EKB')+"""
+END $ekb$;
 ROLLBACK;
 SELECT 'SC17_REQUAL_PG17_ROLLBACK_PASS';
 """

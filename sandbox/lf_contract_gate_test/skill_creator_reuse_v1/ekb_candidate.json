@@ -4,9 +4,23 @@
   "descripcion": "El piloto UI_VISIBLE_TEXT_CHECK identificó OCR puntual pero omitió lector P0 existente.",
   "causa_raiz": "Contrato exige existencia de evidence keys pero no reconciliación demostrable de capacidades, resultados de búsqueda y decisiones por candidato.",
   "prevencion": "Exigir descubrimiento funcional verificable, revisión semántica y gate prewrite con evidencia vinculada al candidato.",
-  "validacion": "Pendiente de replay gobernado sin revelar rutas P0/fábrica, PG17, Train y recalificación.",
-  "estado_propuesto": "PENDIENTE_DE_CORRECCION",
+  "validacion": "PG17 gate 17/17, revisión y recalificación 20/20, real repository discovery 12 consultas/9 hits, evaluación histórica BLOQUEO_ACCION. Pendiente Train, readback, replay gobernado y recibos LF/SALY.",
+  "estado_propuesto": "CANDIDATE_REPAIRED_TESTED",
   "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5126",
   "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5124#issuecomment-7460735248",
-  "execution_id": "EXEC-SKILL-6A2E32AE7AB4DCED"
+  "execution_id": "EXEC-SKILL-6A2E32AE7AB4DCED",
+  "evidence": {
+    "head": "9c195dd0b6217a06ebf9c1c4013fb55d244d5685",
+    "run": "47692403351",
+    "job": "146217638839",
+    "qualification_probes": 20,
+    "scoped_bindings": 6,
+    "discovery_searches": 12,
+    "discovery_hits": 9,
+    "discovery_bytes": 8099,
+    "ocr_p0_blob": "66afdae222e9a071efe0c52ac5d7997e5ebd9a61",
+    "factory_blob": "d07ef95735a9425ec9630602f67a327ae5379c8f",
+    "scope": "ISOLATED_PG17 + REAL_REPO_GIT_DISCOVERY; NOT_LIVE_QUALIFICATION_OR_INVOCATION"
+  },
+  "persistence": "Proposed EKB insert in governed SC17 migration; not live"
 }

@@ -260,7 +260,7 @@ BEGIN
  THEN RAISE EXCEPTION 'SC17_REQUAL_PREIMAGE_DRIFT'; END IF;
  SELECT coalesce(jsonb_agg(jsonb_build_object('receipt',to_jsonb(q),'current',public.lf_qualification_current_v1(q.subject_type,q.subject_code,q.revision_sha256)) ORDER BY q.qualification_id),'[]'::jsonb) INTO foreign_before FROM public.lf_qualification_receipts q WHERE q.lifecycle_state_code='QUAL_QUALIFIED' AND q.invalidated_at IS NULL AND NOT(q.subject_type='OPERATION' AND q.subject_code=op);
 -- SC17_REBIND_BEGIN
- UPDATE public.lf_test_suite_cases SET metadata=jsonb_set(metadata||jsonb_build_object('sc17_previous_revision_binding',metadata->'sc12_revision_binding'),'{sc12_revision_binding}',(metadata->'sc12_revision_binding')||jsonb_build_object('revision_sha256','a915e5a5216a87a23a3937e8d9364b4fd851b11cabc4a4215de267c5768dbf60','sc17_delta_evidence',$ev${"kind":"SC17_PG17_SHARED_ENGINE_GATE_DELTA","source_pr":5127,"head":"489518fdf207e05c3d36ee0af038920af9f6769f","ci_run_id":"47691091556","ci_job_id":"146213492993","old_revision":"87af16d44d7947f991379623e4fc5b4e6946ef526e74b41609d91a489efdbb72","new_revision":"a915e5a5216a87a23a3937e8d9364b4fd851b11cabc4a4215de267c5768dbf60","shared_judge_tests":225,"pg17_gate_cases":17,"parser_tests":47,"deno_tests":69,"policy_hash":"b8c9e5498652afc2e3c91321f0059bd7c9a4df7a1a0c33cc4f8fe12703c3bb97","historical_diagnostic_receipt":"bc8421c83cd0fa53504f8910c43fcc4dc76ce8dc84b811bcb3c2c0270c6f31c3","scope":"ISOLATED_PG17_AND_NATIVE_TRANSPORT_FIXTURES; no actual skill invocation, no lifecycle acceptance"}$ev$::jsonb)),
+ UPDATE public.lf_test_suite_cases SET metadata=jsonb_set(metadata||jsonb_build_object('sc17_previous_revision_binding',metadata->'sc12_revision_binding'),'{sc12_revision_binding}',(metadata->'sc12_revision_binding')||jsonb_build_object('revision_sha256','a915e5a5216a87a23a3937e8d9364b4fd851b11cabc4a4215de267c5768dbf60','sc17_delta_evidence',$ev${"kind":"SC17_PG17_SHARED_ENGINE_GATE_DELTA","source_pr":5127,"head":"489518fdf207e05c3d36ee0af038920af9f6769f","ci_run_id":"47691091556","ci_job_id":"146213492993","old_revision":"87af16d44d7947f991379623e4fc5b4e6946ef526e74b41609d91a489efdbb72","new_revision":"a915e5a5216a87a23a3937e8d9364b4fd851b11cabc4a4215de267c5768dbf60","shared_judge_tests":225,"pg17_gate_cases":17,"parser_tests":47,"deno_tests":69,"policy_hash":"b8c9e5498652afc2e3c91321f0059bd7c9a4df7a1a0c33cc4f8fe12703c3bb97","historical_diagnostic_receipt":"bc8421c83cd0fa53504f8910c43fcc4dc76ce8dc84b811bcb3c2c0270c6f31c3","scope":"ISOLATED_PG17_AND_NATIVE_TRANSPORT_FIXTURES; no actual skill invocation, no lifecycle acceptance","sc17_exact_binding_replay":{"head":"9c195dd0b6217a06ebf9c1c4013fb55d244d5685","run":"47692403351","job":"146217638839","qualification_probes":20,"scoped_bindings":6,"discovery_searches":12,"discovery_hits":9,"discovery_bytes":8099,"ocr_p0_blob":"66afdae222e9a071efe0c52ac5d7997e5ebd9a61","factory_blob":"d07ef95735a9425ec9630602f67a327ae5379c8f","scope":"ISOLATED_PG17 + REAL_REPO_GIT_DISCOVERY; NOT_LIVE_QUALIFICATION_OR_INVOCATION"}}$ev$::jsonb)),
  updated_by_execution_id=tr.execution_id,updated_at=clock_timestamp()
  WHERE suite_code='TS-SKILL-OP-CREATE-V1' AND test_code IN ('A01','A02','A03','A04','A06','A07','A09') AND status='CANDIDATO' AND input_payload->>'probe_code'='SKILL_FACTORY_ACCEPTANCE_CASE'
  AND metadata#>>'{sc12_revision_binding,revision_sha256}'='87af16d44d7947f991379623e4fc5b4e6946ef526e74b41609d91a489efdbb72' AND metadata#>>'{sc12_revision_binding,result}'='PASS'
@@ -294,3 +294,28 @@ BEGIN
  PERFORM public.lf_operation_execution_qualification_guard_v1(op,clock_timestamp());
  RAISE NOTICE 'PASS SC17_REQUAL_ONLY_CREACION_SKILL_LF %',qid;
 END $requal$;
+
+-- Learning record remains a candidate until the operational replay is verified.
+DO $ekb$
+BEGIN
+ IF public.lf_operation_revision_sha256_v1('CREACION_SKILL_LF') IS DISTINCT FROM 'a915e5a5216a87a23a3937e8d9364b4fd851b11cabc4a4215de267c5768dbf60'
+ OR public.lf_qualification_current_v1('OPERATION','CREACION_SKILL_LF','a915e5a5216a87a23a3937e8d9364b4fd851b11cabc4a4215de267c5768dbf60') IS DISTINCT FROM true THEN RAISE EXCEPTION 'SC17_EKB_QUALIFICATION_REQUIRED'; END IF;
+-- SC17_EKB_BEGIN
+
+ IF EXISTS(SELECT 1 FROM public.lf_error_knowledge WHERE codigo='LF-SKILL-CREATOR-CAPABILITY-DISCOVERY-20261206-001') THEN RAISE EXCEPTION 'SC17_EKB_DUPLICATE'; END IF;
+ INSERT INTO public.lf_error_knowledge
+ (id,codigo,categoria,titulo,descripcion,causa_raiz,patron,prevencion,validacion,severidad,frecuencia,primera_vez,ultima_vez,lote_origen,pr,estado,evidencia,lifecycle_phase,consumer_role,root_cause_family,detectability,source_context,source_ref,created_at,updated_at)
+ VALUES (gen_random_uuid(),'LF-SKILL-CREATOR-CAPABILITY-DISCOVERY-20261206-001','GOVERNANCE_JUDGE',
+ 'Investigación de capacidades incompleta aceptada por Skill Creator',
+ 'UI_VISIBLE_TEXT_CHECK: la investigación histórica omitió OCR P0 pese a 37 pasos limpios. El candidato original sigue abierto.',
+ 'Inventario por activos y checks de presencia no reconciliaban capacidades, fuentes, decisiones y criterios materiales de reutilización.',
+ 'CAPABILITY_DISCOVERY_OMISSION_AND_PRESENCE_ONLY_PASS',
+ 'Buscar por capacidad en repositorio y catálogo, evaluar cada hit, decidir REUSE/ADAPT/NEW y exigir juicio material V2.7 del mismo LLM con gate antes de escribir y verificación posterior; reparar causa y repetir los criterios originales.',
+ 'PR #5127: 225/225 pruebas de motor; 17/17 gate SQL, 47/47 parser, 69/69 Deno; 20/20 probes y 12 búsquedas reales con 9 hits. Evaluación histórica BLOQUEO_ACCION. Pendiente replay gobernado y recibos LF/SALY; no implica cierre A05/A08/A10.',
+ 'HIGH',1,'2026-12-06 12:00:00+00',clock_timestamp(),'SKILL_CREATOR_SC17','#5127','CANDIDATE_REPAIRED_TESTED',
+ 'EXEC-SKILL-6A2E32AE7AB4DCED; diagnóstico bc8421c83cd0fa53504f8910c43fcc4dc76ce8dc84b811bcb3c2c0270c6f31c3; CI 47692403351/146217638839 HEAD 9c195dd0b6217a06ebf9c1c4013fb55d244d5685; P0 blob 66afdae222e9a071efe0c52ac5d7997e5ebd9a61.',
+ 'VALIDATION',ARRAY['PROGRAMADOR','REPARADOR']::text[],'R5_EROSION_PROCESO','PROCESS_DEPENDENT','ACT-0043 / CREACION_SKILL_LF / SC-17','https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5126',clock_timestamp(),clock_timestamp());
+ IF (SELECT count(*) FROM public.lf_error_knowledge WHERE codigo='LF-SKILL-CREATOR-CAPABILITY-DISCOVERY-20261206-001' AND estado='CANDIDATE_REPAIRED_TESTED')<>1 THEN RAISE EXCEPTION 'SC17_EKB_READBACK'; END IF;
+ RAISE NOTICE 'PASS SC17_EKB_CANDIDATE_RECORDED';
+-- SC17_EKB_END
+END $ekb$;
