@@ -1,7 +1,8 @@
 export const DOCUMENTARY_CREATOR_METHOD = "GITHUB_ACTIONS_OIDC_EXACT_PROFILE_CREATOR_DOCUMENTARY_V1";
-const CODE = "PERFIL-PROCESS-ARCHITECT";
+const CODE = "PERFIL-PROCESS-ARCHITECT-LF";
 const PATH = "profiles/process_architect";
 const TREE = "4dc4f9014895a5a29c61a9d1f44ceb65bc156767";
+const CANDIDATE_TREE = "79982fbf829bd5bb92b08f0fa14cd095369f1eae";
 const CALLER_CODE = "CALLER-GHA-PROCESS-ARCHITECT-CREATE-V1";
 const SHA40 = /^[0-9a-f]{40}$/;
 const SHA64 = /^[0-9a-f]{64}$/;
@@ -45,11 +46,14 @@ export async function verifyProcessArchitectPreflight(
   }
   const profiles = await childTree(readGithub, rootSha, "profiles");
   const tree = profiles ? await childTree(readGithub, profiles, "process_architect") : null;
-  if (tree !== TREE) return blocked("PROFILE_CREATE_PUBLISHED_TREE_MISMATCH");
+  if (tree !== TREE && tree !== CANDIDATE_TREE) return blocked("PROFILE_CREATE_PUBLISHED_TREE_MISMATCH");
+  const phase = tree === TREE ? "BASELINE_PREPARATION" : "PUBLISHED_READBACK";
 
   const governed = await readRouter({
     ...caller,
     profile_source_tree_sha: tree,
+    profile_source_phase: phase,
+    candidate_source_tree_sha: CANDIDATE_TREE,
     production_authorized: false,
     runtime_enabled: false,
     promotion_authorized: false,
@@ -64,9 +68,11 @@ export async function verifyProcessArchitectPreflight(
   if (governed.schema_version !== "LF_ROUTER_GOVERNED_CALLER_ROUTE_V1" || governed.router !== "ACT-0001"
       || governed.caller_code !== CALLER_CODE
       || governed.downstream_execution_allowed !== false || governed.semantic_result_effect_authority !== false
+      || governed.semantic_result_route_authority !== false
       || !Array.isArray(targets) || targets.length !== 1 || targets[0] !== CODE
       || typeof governed.semantic_receipt_sha256 !== "string" || !SHA64.test(governed.semantic_receipt_sha256)
-      || result?.status !== "READY_TO_EXECUTE" || result?.action_code !== "PROFILE_CREATE"
+      || result?.status !== "READY_TO_EXECUTE" || result?.router !== "ACT-0001"
+      || result?.asset_type !== "PERFIL" || result?.action_code !== "PROFILE_CREATE"
       || result?.operation_code !== "CREACION_PERFIL_LF" || result?.next_step?.step_id !== "init_execution") {
     return blocked("PROFILE_CREATE_ROUTER_BINDING_INVALID");
   }
@@ -75,6 +81,8 @@ export async function verifyProcessArchitectPreflight(
     target_code: CODE,
     target_path: PATH,
     profile_source_tree_sha: tree,
+    profile_source_phase: phase,
+    candidate_source_tree_sha: CANDIDATE_TREE,
     main_revision: main,
     router_caller_code: CALLER_CODE,
     semantic_receipt_sha256: governed.semantic_receipt_sha256,

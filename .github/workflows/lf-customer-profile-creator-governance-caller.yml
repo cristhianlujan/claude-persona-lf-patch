@@ -185,6 +185,14 @@ jobs:
           echo 'NON_CANARY_PROFILE_CREATION_EXECUTED=false'
           echo 'RUNTIME_DEPLOYMENT_EXECUTED=false'
           echo 'PRODUCTION_AUTHORIZED=false'
+      - name: Set up Node for documentary transport regression
+        if: github.event_name == 'workflow_dispatch' && inputs.action == 'process_architect_documentary_preflight'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Test documentary transport before live readback
+        if: github.event_name == 'workflow_dispatch' && inputs.action == 'process_architect_documentary_preflight'
+        run: node --test supabase/functions/run-creacion-perfil-lf/process_architect_preflight.test.mjs
       - name: Verify the Process Architect documentary route with main OIDC
         if: github.event_name == 'workflow_dispatch' && inputs.action == 'process_architect_documentary_preflight'
         env:
@@ -206,15 +214,18 @@ jobs:
               error = error if isinstance(error, str) and re.fullmatch(r"[A-Z0-9_]+", error) else "DOCUMENTARY_PROFILE_PREFLIGHT_BLOCKED"
               raise SystemExit(error)
           assert result.get("outcome") == "DOCUMENTARY_PROFILE_ROUTE_VERIFIED"
-          assert result.get("target_code") == "PERFIL-PROCESS-ARCHITECT"
+          assert result.get("target_code") == "PERFIL-PROCESS-ARCHITECT-LF"
           assert result.get("target_path") == "profiles/process_architect"
+          assert result.get("router_caller_code") == "CALLER-GHA-PROCESS-ARCHITECT-CREATE-V1"
           for field in ("write_executed", "downstream_execution_allowed", "production_authorized", "runtime_enabled", "promotion_authorized"):
               assert result.get(field) is False, field
           assert re.fullmatch(r"[0-9a-f]{40}", result.get("main_revision", ""))
-          assert re.fullmatch(r"[0-9a-f]{40}", result.get("profile_source_tree_sha", ""))
+          assert result.get("candidate_source_tree_sha") == "79982fbf829bd5bb92b08f0fa14cd095369f1eae"
+          assert result.get("profile_source_phase") in ("BASELINE_PREPARATION", "PUBLISHED_READBACK")
+          assert result.get("profile_source_tree_sha") == {"BASELINE_PREPARATION": "4dc4f9014895a5a29c61a9d1f44ceb65bc156767", "PUBLISHED_READBACK": "79982fbf829bd5bb92b08f0fa14cd095369f1eae"}[result["profile_source_phase"]]
           assert re.fullmatch(r"[0-9a-f]{64}", result.get("semantic_receipt_sha256", ""))
-          print("DOCUMENTARY_PROFILE_ROUTE_VERIFIED", result["main_revision"], result["profile_source_tree_sha"],
-                result["semantic_receipt_sha256"])
+          print("DOCUMENTARY_PROFILE_ROUTE_VERIFIED", result["main_revision"], result["profile_source_phase"],
+                result["profile_source_tree_sha"], result["candidate_source_tree_sha"], result["semantic_receipt_sha256"])
           PY
 
       - name: Initialize SALY-only documentary profile by exact main OIDC
