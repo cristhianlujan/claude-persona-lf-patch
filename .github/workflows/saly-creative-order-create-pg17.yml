@@ -1255,6 +1255,8 @@ jobs:
           PGDATABASE=lf_sc09_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$qmigration" -v migration_code="$(basename "$qmigration" .sql)" -v sc12_test_path=supabase/tests/skill_creator_sc12_pg17_rollback.sql -v sc12_probe_mode=1 -v guard_path=.lf_ci/skill_creator_sc12_pg17/guard.sql -f .lf_ci/skill_creator_sc12_pg17/sc09-replay.sql 2>&1 | tee .lf_ci/skill_creator_sc12_pg17/qualification-replay.log
           test "$(grep -c 'NOTICE:  PASS SC12_CANONICAL_NEW_REVISION_BLOCKED ' .lf_ci/skill_creator_sc12_pg17/qualification-replay.log)" = 7
           grep -F 'PASS SC12_SHARED_ENGINE_UNCHANGED' .lf_ci/skill_creator_sc12_pg17/qualification-replay.log
+          grep -F 'PASS SC12_20_FOREIGN_SUITE_PREIMAGES' .lf_ci/skill_creator_sc12_pg17/qualification-replay.log
+          grep -F 'PASS SC12_20_FOREIGN_SUITE_FINGERPRINTS_UNCHANGED' .lf_ci/skill_creator_sc12_pg17/qualification-replay.log
           grep -F 'SC09_PG17_REGISTRATION_ROLLBACK_PASS' .lf_ci/skill_creator_sc12_pg17/qualification-replay.log
           # Unchanged selector/invoker regression from SC-07 in its own disposable DB.
           createdb lf_sc07_sandbox
