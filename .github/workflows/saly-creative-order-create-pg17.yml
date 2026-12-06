@@ -1507,6 +1507,50 @@ jobs:
           retention-days: 30
 
 
+  lf-5082-profile-common-recorder-pg17:
+    name: LF 5082 Profile common recorder PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-common-recorder' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_profile_recorder_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_profile_recorder_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_profile_recorder_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Isolated real core recorder replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          mkdir -p .lf_ci/lf_5082_profile_recorder
+          git rev-parse HEAD
+          sha256sum supabase/migrations/20261206203000_lf_profile_creation_common_recorder_v1.sql supabase/tests/lf_5082_profile_common_recorder_pg17_rollback.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/lf_5082_profile_common_recorder_pg17_rollback.sql 2>&1 | tee .lf_ci/lf_5082_profile_recorder/replay.log
+          grep -F 'PASS LF5082_PROFILE_CORE_RECORDER_16_TO_17_FIXTURE' .lf_ci/lf_5082_profile_recorder/replay.log
+          grep -F 'PASS LF5082_PROFILE_NATIVE_MISSING_ORDER_INJECTION' .lf_ci/lf_5082_profile_recorder/replay.log
+          grep -F 'LF5082_PROFILE_COMMON_RECORDER_PG17_ROLLBACK_PASS' .lf_ci/lf_5082_profile_recorder/replay.log
+
   skill-creator-sc10b-pg17:
     name: Skill Creator SC-10 transport and integral acceptance PG17 rollback
     if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/skill-creator-sc10-transport-integral' || github.head_ref == 'lf/skill-creator-sc14-child-steps') }}
