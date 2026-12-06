@@ -1,3 +1,4 @@
+import {mergeDiscovery,resolveDiscoveryTransport,sha256Text} from "./skill_discovery_v1.mjs";
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
@@ -744,7 +745,8 @@ async function recordSkillChildSteps(
      return blocked("SKILL_CHILD_STEP_ITEM_INVALID",400);
    const p=step.evidence_payload as Payload;
    if(["server_assertions","server_hard_fails","trust_validation","derived_result",
-        "derived_by_judge","step_result","mini_judge_result"].some(
+        "derived_by_judge","step_result","mini_judge_result","discovery_snapshot",
+        "discovery_runner_binding","discovery_git_receipt"].some(
          k=>Object.prototype.hasOwnProperty.call(p,k)))
      return blocked("SKILL_CHILD_STEP_ASSERTION_INJECTION",400);
  }
@@ -828,6 +830,16 @@ async function recordSkillChildSteps(
     (positions[0]<boundary&&positions[positions.length-1]>=boundary)||
     (creating&&steps.some((item,i)=>(item as Payload).step_id==="close"&&i!==steps.length-1)))
    return blocked("SKILL_CHILD_STEP_BATCH_ORDER_INVALID",400);
+ const discoveryItems=(steps as Payload[]).filter(x=>Object.hasOwn(x.evidence_payload as Payload,"discovery_request"));
+ const discoveryContract=creating&&contracts.some(x=>x.step_id==="repo_inventory_full"&&
+   (x.required_evidence_keys as unknown[]).includes("discovery_snapshot"));
+ const inventoryInBatch=(steps as Payload[]).some(x=>x.step_id==="repo_inventory_full");
+ const hasDiscoveryReceipt=Object.hasOwn(body,"discovery_git_receipt");
+ if(discoveryItems.length||hasDiscoveryReceipt||(discoveryContract&&inventoryInBatch)){
+   if(!creating||!discoveryContract)return blocked("SKILL_DISCOVERY_CONTRACT_NOT_ACTIVE",409);
+   if(steps.length!==1||discoveryItems.length!==1||discoveryItems[0].step_id!=="repo_inventory_full"||!hasDiscoveryReceipt)
+     return blocked("SKILL_DISCOVERY_STEP_SCOPE_INVALID",400);
+ }
  if(!creating&&positions[0]>=boundary)
    return recordSkillPostWriteSteps(parent,child,steps as Payload[],config,fetchFn);
  const proof=creating?null:await trustedSkillContext(config,fetchFn,"SKILL_UPDATE_APPLY",
@@ -841,6 +853,7 @@ async function recordSkillChildSteps(
  let creationClosed=false;
  let completed=0;
  const receipts:Payload[]=[];
+ let discoveryDigest:string|undefined;
  for(const item of steps){
    const step=item as Payload;
    let recorded:{result?:Payload;error?:Response};
@@ -851,6 +864,17 @@ async function recordSkillChildSteps(
      // judge derives and replaces this marker. Client verdicts stay forbidden.
      if((contract.required_evidence_keys as unknown[]).includes("step_result"))
        evidence.step_result="PENDING_SERVER_JUDGE";
+     if(step.step_id==="repo_inventory_full"&&discoveryContract){
+       const resolved=await resolveDiscoveryTransport({
+         parentId:parent.execution_id,childId,identity,repository:config.repository,
+         receipt:body.discovery_git_receipt,request:evidence.discovery_request,config,
+       },fetchFn,mergeDiscovery,sha256Text);
+       if(!resolved.ok||!resolved.snapshot||!resolved.runner_binding)return blocked(resolved.code??"SKILL_DISCOVERY_SNAPSHOT_INVALID",409);
+       evidence.discovery_snapshot=resolved.snapshot;
+       evidence.discovery_runner_binding=resolved.runner_binding;
+       if(new TextEncoder().encode(JSON.stringify(evidence)).length>44000)return blocked("SKILL_DISCOVERY_SNAPSHOT_LIMIT",409);
+       discoveryDigest=resolved.snapshot.snapshot_sha256;
+     }
      if(step.step_id==="pre_write_execution_binding_gate"){
        if(!Array.isArray(evidence.write_plan)||!evidence.write_plan.length||
          evidence.write_plan.some(x=>!x||typeof x!=="object"||!insideRoot((x as Payload).path)))
@@ -917,12 +941,25 @@ async function recordSkillChildSteps(
     const row=v as Payload;
     return row.step_id===(item as Payload).step_id&&row.status===cleanStatus;
  }).length!==1))return blocked("SKILL_CHILD_STEP_READBACK_NOT_CLEAN",409);
+ if(discoveryDigest){
+   const durl=config.supabaseUrl+"/rest/v1/lf_operation_execution_steps?execution_id=eq."+
+     encodeURIComponent(childId)+"&step_id=eq.repo_inventory_full&select=step_id,status,evidence_payload";
+   try{
+     const res=await fetchFn(durl,{method:"GET",headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey},signal:AbortSignal.timeout(15000)});
+     const rows=await parseResponse(res);
+     if(!res.ok||!Array.isArray(rows)||rows.length!==1||rows[0]?.status!==cleanStatus||
+       rows[0]?.evidence_payload?.discovery_snapshot?.snapshot_sha256!==discoveryDigest||
+       rows[0]?.evidence_payload?.discovery_runner_binding?.snapshot_sha256!==discoveryDigest)
+       return blocked("SKILL_DISCOVERY_READBACK_MISMATCH",409);
+   }catch{return blocked("SKILL_DISCOVERY_READBACK_FAILED",502);}
+ }
  const last=positions[positions.length-1];
  return respond({outcome:"SKILL_CHILD_STEP_BATCH_RECORDED",
    execution_id:parent.execution_id,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
    steps:receipts,next_step:creationClosed?"RETURN_TO_PARENT_PROFILE":
       last===boundary-1?"github_write_SEPARATE_GOVERNED_GATE":ordered[last+1],
+   ...(discoveryDigest?{discovery_snapshot_sha256:discoveryDigest}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }
 

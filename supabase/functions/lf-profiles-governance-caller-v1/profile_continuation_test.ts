@@ -1460,3 +1460,33 @@ Deno.test("SC14 creation child uses same batch, canonical recorder and exact cle
     bad==="none"||bad==="readback"?2:bad==="blocked"?1:0);
  }
 });
+
+import {resolveDiscoveryTransport} from "./skill_discovery_v1.mjs";
+const discoveryTransportTests=async function transportTests(resolve){
+ const rev="a".repeat(40),repository="test/lf",parentId="PARENT",childId="CHILD",identity={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository,workflow_ref:repository+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",workflow_sha:rev,run_id:"12345"};
+ const request={capabilities:[{id:"OCR",need:"Text",terms:["OCR"]}]};
+ const receipt={execution_id:parentId,child_execution_id:childId,workflow_sha:rev,run_id:identity.run_id,git_packet:{revision:rev,capabilities:request.capabilities}};
+ const args={parentId,childId,identity,repository,receipt,request,config:{supabaseUrl:"https://example.invalid",serviceRoleKey:"fixture"}};
+ const cat=[{skill_code:"FIXTURE",status:"READY",handler_fn:"fixture"}];
+ let calls=0;
+ const read=(range="0-0/1",rows=cat,ok=true)=>async(url,opts)=>{calls++;if(!url.endsWith("order=skill_code.asc")||opts.headers.Prefer!=="count=exact"||opts.headers.Range!=="0-999")throw Error("wrong catalog request");return {ok,headers:{get:()=>range},json:async()=>rows}};
+ const merge=async(g,c,ctx)=>{if(c.total!==1||ctx.execution_id!==childId||ctx.revision!==rev)throw Error("DISCOVERY_CONTEXT_UNBOUND");return {snapshot_sha256:"b".repeat(64)}};
+ const check=async(name,a,f,expected,merger=merge)=>{const result=await resolve(a,f,merger,()=>{});const got=result.ok?"OK":result.code;if(got!==expected)throw Error(name+":"+got);return name};
+ const results=[];
+ results.push(await check("bound runner and exact catalog",args,read(),"OK"));
+ const before=calls;
+ results.push(await check("wrong OIDC",{...args,identity:{...identity,method:"FORGED"}},read(),"SKILL_DISCOVERY_OIDC_INVALID"));
+ results.push(await check("wrong run",{...args,receipt:{...receipt,run_id:"99999"}},read(),"SKILL_DISCOVERY_RUN_BINDING_INVALID"));
+ results.push(await check("wrong child",{...args,receipt:{...receipt,child_execution_id:"OTHER"}},read(),"SKILL_DISCOVERY_RUN_BINDING_INVALID"));
+ results.push(await check("wrong revision",{...args,receipt:{...receipt,workflow_sha:"c".repeat(40)}},read(),"SKILL_DISCOVERY_RUN_BINDING_INVALID"));
+ results.push(await check("changed terms",{...args,request:{capabilities:[]}},read(),"SKILL_DISCOVERY_REQUEST_INVALID"));
+ if(calls!==before)throw Error("invalid envelope reached database");
+ results.push(await check("catalog truncated",args,read("0-0/2"),"SKILL_DISCOVERY_CATALOG_INCOMPLETE"));
+ results.push(await check("catalog count missing",args,read(null),"SKILL_DISCOVERY_CATALOG_INCOMPLETE"));
+ results.push(await check("catalog denied",args,read("0-0/1",cat,false),"SKILL_DISCOVERY_CATALOG_READ_FAILED"));
+ results.push(await check("merge fails closed",args,read(),"DISCOVERY_DIGEST_MISMATCH",async()=>{throw Error("DISCOVERY_DIGEST_MISMATCH")}));
+ results.push(await check("wire limit",{...args,receipt:{...receipt,git_packet:{...receipt.git_packet,hits:["x".repeat(45000)]}}},read(),"SKILL_DISCOVERY_WIRE_LIMIT"));
+ results.push(await check("snapshot limit",args,read(),"SKILL_DISCOVERY_SNAPSHOT_LIMIT",async()=>({snapshot_sha256:"b".repeat(64),data:"x".repeat(45000)})));
+ return results;
+};
+Deno.test("SC17 discovery transport exact identity, count, and bounds",async()=>{eq((await discoveryTransportTests(resolveDiscoveryTransport)).length,12);});

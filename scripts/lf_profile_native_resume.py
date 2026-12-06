@@ -353,7 +353,8 @@ def governed_request():
                     or not isinstance(payload, dict) or len(json.dumps(payload, ensure_ascii=False)) > 44000
                     or any(key in payload for key in (
                         "server_assertions", "server_hard_fails", "trust_validation",
-                        "derived_result", "derived_by_judge", "step_result", "mini_judge_result"))):
+                        "derived_result", "derived_by_judge", "step_result", "mini_judge_result",
+                        "discovery_snapshot", "discovery_runner_binding", "discovery_git_receipt"))):
                 raise ValueError("SKILL_STEP_BATCH_ITEM_UNSAFE")
             positions.append(allowed.index(name) if name in allowed else -1)
         names = [step["step_id"] for step in steps]
@@ -1286,12 +1287,23 @@ def main():
         # A successful skill plan is not profile terminality, hence nonzero.
         return 1
     if isinstance(request, dict) and request.get("kind") == "SKILL_STEP_BATCH":
-        code, reply = call_json(EDGE_URL, {
+        from lf_skill_discovery_batch_v1 import prepare_discovery_batch
+        from lf_skill_discovery_v1 import discover_git
+        try:
+            discovery = prepare_discovery_batch(request, os.environ, Path(__file__).resolve().parent.parent, discover_git)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            print(json.dumps({"phase":"PROFILE_SKILL_CHILD_STEP_BATCH","outcome":"BLOCKED",
+                              "code":str(exc) if isinstance(exc,ValueError) and str(exc).startswith(("SKILL_DISCOVERY_","DISCOVERY_")) else "SKILL_DISCOVERY_PRODUCER_FAILED"}))
+            return 1
+        batch_payload = {
             "action": "profile_native_skill_step_batch_v1",
             "execution_id": request["execution_id"],
             "child_execution_id": request["child_execution_id"],
             "steps": request["steps"],
-        }, headers)
+        }
+        if discovery is not None:
+            batch_payload["discovery_git_receipt"] = discovery
+        code, reply = call_json(EDGE_URL, batch_payload, headers)
         success = (code == 200 and isinstance(reply, dict)
                    and reply.get("outcome") == "SKILL_CHILD_STEP_BATCH_RECORDED"
                    and reply.get("child_execution_id") == request["child_execution_id"]

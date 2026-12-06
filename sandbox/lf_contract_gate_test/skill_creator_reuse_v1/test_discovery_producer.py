@@ -52,7 +52,7 @@ class DiscoveryTest(unittest.TestCase):
             discover_git(self.repo, 'a' * 40, self.caps)
 
     def test_limit_fail_closed(self):
-        with patch('discovery_producer.MAX_HITS', 1):
+        with patch('lf_skill_discovery_v1.MAX_HITS', 1):
             with self.assertRaisesRegex(ValueError, 'RESULT_LIMIT'):
                 discover_git(self.repo, self.rev, self.caps)
 
