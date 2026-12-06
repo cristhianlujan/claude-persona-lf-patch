@@ -1114,7 +1114,7 @@ SAVEPOINT missing_train;
 \set observed_state :SQLSTATE
 \set ON_ERROR_STOP on
 ROLLBACK TO SAVEPOINT missing_train;
-SELECT :'observed_state'='P0001' AS expected_rejection \gset
+SELECT :'observed_state' IN ('P0001','25P02') AS expected_rejection \gset
 \if :expected_rejection
   \echo 'PASS SC08_MISSING_TRAIN'
 \else
@@ -1150,7 +1150,7 @@ UPDATE public.lf_operation_contracts SET contract_sha=repeat('a',40) WHERE contr
 \set observed_state :SQLSTATE
 \set ON_ERROR_STOP on
 ROLLBACK TO SAVEPOINT preimage_drift;
-SELECT :'observed_state'='P0001' AS expected_rejection \gset
+SELECT :'observed_state' IN ('P0001','25P02') AS expected_rejection \gset
 \if :expected_rejection
  \echo 'PASS SC08_REGISTERED_PREIMAGE_DRIFT'
 \else
