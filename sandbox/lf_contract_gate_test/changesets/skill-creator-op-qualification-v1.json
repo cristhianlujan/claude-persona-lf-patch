@@ -1,0 +1,7 @@
+{
+  "solution_ref": "skill-creator-op-qualification-v1",
+  "paths": {
+    "supabase/tests/skill_creator_sc09_qualification_pg17_rollback.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/skill-creator-op-qualification-v1.json": "CHANGESET_MANIFEST"
+  }
+}
