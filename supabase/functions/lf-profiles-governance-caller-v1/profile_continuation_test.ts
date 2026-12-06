@@ -1414,3 +1414,46 @@ Deno.test("creation candidate: occupied root or incomplete inventory never reach
     }
   }
 });
+
+Deno.test("creation invocation: failed finding, pending runtime and completed without child never become success",async()=>{
+  for(const [skill,parent,code] of [
+    ["PROFILE_CREATE_APPLY","profiles","PERFIL-CANDIDATE-TEST-LF"],
+    ["SKILL_CREATE_APPLY","skills","SKILL_CANDIDATE_TEST_LF"],
+  ] as const){
+    for(const result of [
+      {status:"SKILL_FAILED_AS_FINDING",blocking_code:"CREATION_CHILD_NOT_OPENED"},
+      {status:"RUNTIME_REQUIRED"},
+      {status:"COMPLETED",skill_run_id:"RUN-FIXTURE123456789"},
+      {status:"COMPLETED",child_execution_id:"not-an-execution"},
+    ]){
+      const n=skillNetwork({}, {status:200,body:result});
+      const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+        const url=String(input);
+        if(url===`https://api.github.com/repos/${repo}/contents/${parent}?ref=${mainSha}`)
+          return new Response(JSON.stringify([{name:"existing",path:parent+"/existing",sha:blobSha,type:"dir"}]),{status:200});
+        return n.fetchFn(input,init);
+      };
+      const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+        execution_id:id,skill_code:skill,input:{target_code:code,target_path:parent+"/candidate_test"}
+      },config,fetchFn,sha,callerId);
+      eq(out.status,409);eq((await out.json()).outcome,"BLOCKED");
+      eq(n.calls.filter(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")).length,1);
+    }
+  }
+});
+Deno.test("creation invocation: exact child-open response passes transport without claiming child completion",async()=>{
+  const n=skillNetwork({}, {status:200,body:{status:"COMPLETED",child_execution_id:"EXEC-SKILL-0123456789ABCDEF",
+    effect_verified:false,next_action:"VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"}});
+  const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+    const url=String(input);
+    if(url===`https://api.github.com/repos/${repo}/contents/skills?ref=${mainSha}`)
+      return new Response(JSON.stringify([{name:"existing",path:"skills/existing",sha:blobSha,type:"dir"}]),{status:200});
+    return n.fetchFn(input,init);
+  };
+  const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+    execution_id:id,skill_code:"SKILL_CREATE_APPLY",
+    input:{target_code:"SKILL_CANDIDATE_TEST_LF",target_path:"skills/candidate_test"}
+  },config,fetchFn,sha,callerId);
+  const b=await out.json();eq(out.status,200);eq(b.outcome,"SKILL_INVOKED");
+  eq(b.result.effect_verified,false);eq(b.result.next_action,"VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE");
+});
