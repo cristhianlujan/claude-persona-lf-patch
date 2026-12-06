@@ -1,0 +1,8 @@
+{
+  "solution_ref": "skill-creator-sc14-child-steps",
+  "paths": {
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
+    "sandbox/lf_contract_gate_test/changesets/skill-creator-sc14-child-steps.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -1038,6 +1038,16 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             with self.subTest(steps=steps), self.assertRaises(ValueError):
                 self.check()
 
+    def test_creation_step_names_transport_to_existing_edge_for_db_validation(self):
+        body = self._child_step_body()
+        body["steps"][1]["step_id"] = "operational_source"
+        self.event["issue"]["body"] = json.dumps(body)
+        self.assertEqual(self.check()["steps"], body["steps"])
+        body["steps"][1]["step_id"] = "../unsafe"
+        self.event["issue"]["body"] = json.dumps(body)
+        with self.assertRaises(ValueError):
+            self.check()
+
     def test_child_step_batch_uses_existing_oidc_edge_action_only(self):
         body = self._child_step_body()
         self.event["issue"]["body"] = json.dumps(body)

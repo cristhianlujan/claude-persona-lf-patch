@@ -326,7 +326,7 @@ def governed_request():
         return {"kind": "SKILL_INVOKE", "execution_id": execution_id, "skill_code": skill,
                 "input": skill_input, "skill_semantic_decision": semantic}
     # Reuse the SAME profile Issue/OIDC/Edge lane for one bounded,
-    # sequential batch of the ALREADY OPENED governed skill-update child.
+    # sequential batch of the ALREADY OPENED governed skill child.
     # This never opens another RUN and cannot provide signer/role credentials.
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1":
         if set(data) != {"schema_version", "execution_id", "child_execution_id", "steps"}:
@@ -348,14 +348,19 @@ def governed_request():
             if not isinstance(step, dict) or set(step) != {"step_id", "evidence_ref", "evidence_payload"}:
                 raise ValueError("SKILL_STEP_BATCH_ITEM_INVALID")
             name, ref, payload = step["step_id"], step["evidence_ref"], step["evidence_payload"]
-            if (name not in allowed or not isinstance(ref, str) or not 1 <= len(ref) <= 1500
+            if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,95}", name)
+                    or name == "init_execution" or not isinstance(ref, str) or not 1 <= len(ref) <= 1500
                     or not isinstance(payload, dict) or len(json.dumps(payload, ensure_ascii=False)) > 44000
                     or any(key in payload for key in (
                         "server_assertions", "server_hard_fails", "trust_validation",
                         "derived_result", "derived_by_judge", "step_result", "mini_judge_result"))):
                 raise ValueError("SKILL_STEP_BATCH_ITEM_UNSAFE")
-            positions.append(allowed.index(name))
-        if positions != sorted(set(positions)) or (positions[0] < 6 <= positions[-1]):
+            positions.append(allowed.index(name) if name in allowed else -1)
+        names = [step["step_id"] for step in steps]
+        # Preserve known update preflight; the Edge resolves the actual child's
+        # operation and validates creation steps against active SQL contracts.
+        if len(set(names)) != len(names) or (-1 not in positions and (
+                positions != sorted(set(positions)) or (positions[0] < 6 <= positions[-1]))):
             raise ValueError("SKILL_STEP_BATCH_OUT_OF_ORDER")
         return {"kind": "SKILL_STEP_BATCH", "execution_id": parent,
                 "child_execution_id": child, "steps": steps}
