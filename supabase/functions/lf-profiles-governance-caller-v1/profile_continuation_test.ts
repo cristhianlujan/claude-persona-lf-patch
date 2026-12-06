@@ -1398,3 +1398,65 @@ Deno.test("SC10 creation OIDC exact tree absence and direct invoker, without sem
     }
   }
 });
+
+Deno.test("SC14 creation child uses same batch, canonical recorder and exact clean readback",async()=>{
+ const profile="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF", target="UI_VISIBLE_TEXT_CHECK",path="skills/ui_visible_text_check";
+ const ci={...callerId,run_id:"1234567890"};
+ for(const bad of ["none","operation","parent","handoff","caller","path","unknown_step","order","forged","blocked","readback"]){
+  const n=network({target_code:profile,target_path:"profiles/systemic_root_cause_repair_lf/SKILL.md",
+    manifest:{executor_mode:"GPT_NATIVE",executor_provider:"OPENAI_CHATGPT_NATIVE",
+      read_only:true,no_write:true,no_promotion:false,promotion_allowed:false,governed_repair_write:false,
+      router_profile_handoff:{profile_code:profile,channel:"PROGRAMACION",business:"LF",
+        router_authorization_receipt:{profile_code:profile,profile_execution_allowed:true,effect_authority:false}}}});
+  const recorded:string[]=[];
+  const names=["init_execution","router","operational_source","pre_write_execution_binding_gate","github_write","github_readback","contract_judge","close","report_output"];
+  const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+    const url=String(input),body=typeof init?.body==="string"?JSON.parse(init.body):null;
+    if(url.includes("/lf_operation_execution?")&&url.includes(skillChildId)){
+      n.calls.push({url,body});
+      return Response.json([{execution_id:skillChildId,status:"IN_PROGRESS",
+       operation_code:bad==="operation"?"CREACION_CARD_LF":"CREACION_SKILL_LF",target_type:"SKILL",
+       target_code:target,target_repo:repo,target_path:bad==="path"?"skills/../bad":path,
+       created_by_execution_id:bad==="parent"?"EXEC-WRONG":id,
+       manifest:{profile_handoff:{source_execution_id:bad==="handoff"?"EXEC-WRONG":id},
+        router_governed_caller_code:bad==="caller"?"CALLER-GHA-NATIVE-SKILL-UPDATE-V1":"CALLER-GHA-NATIVE-SKILL-CREATE-V1",
+        initial_main_revision:mainSha,github_target_absence:{target_code:target,root_path:path,main_sha:mainSha,
+        root_tree_sha:"1".repeat(40),skills_tree_sha:"2".repeat(40),target_absent:true,tree_truncated:false}}}]);
+    }
+    if(url.includes("/lf_operation_step_contracts?")){
+      n.calls.push({url,body});
+      eq(url.includes("operation_code=eq.CREACION_SKILL_LF&status=eq.ACTIVE"),true);
+      return Response.json(names.map((step_id,i)=>({step_id,step_order:i,execution_order:i*10,required_evidence_keys:["step_result","blocking_codes"]})));
+    }
+    if(url.endsWith("/lf_record_creacion_skill_step_v1")){
+      n.calls.push({url,body});
+      eq(body.p_execution_id,skillChildId);eq(body.p_actor_execution_id,id);
+      eq(body.p_evidence_payload.step_result,"PENDING_SERVER_JUDGE");
+      if(bad==="blocked")return Response.json({outcome:"BLOCKED",code:"FACTORY_JUDGE_BLOCKED"});
+      recorded.push(body.p_step_id);
+      return Response.json({outcome:"STEP_RECORDED",step_id:body.p_step_id,status:"STEP_CLEAN_PASS"});
+    }
+    if(url.includes("/lf_operation_execution_steps?")){
+      n.calls.push({url,body});
+      return Response.json(bad==="readback"?[]:recorded.map(step_id=>({step_id,status:"STEP_CLEAN_PASS"})));
+    }
+    return n.fetchFn(input,init);
+  };
+  const request=[{step_id:"router",evidence_ref:"supabase://router",evidence_payload:{router_read:"receipt",blocking_codes:[]}},
+    {step_id:bad==="unknown_step"?"not_in_contract":"operational_source",evidence_ref:"supabase://source",evidence_payload:{source_read:"source",blocking_codes:[]}}];
+  if(bad==="order")request.reverse();
+  if(bad==="forged")Object.assign(request[0].evidence_payload,{step_result:"STEP_CLEAN_PASS"});
+  const response=await handleProfileContinuation(PROFILE_SKILL_STEP_BATCH_ACTION,{execution_id:id,child_execution_id:skillChildId,steps:request},config,fetchFn,sha,ci);
+  const out=await response.json();
+  if(bad==="none"){
+   eq(response.status,200);eq(out.operation_code,"CREACION_SKILL_LF");eq(out.steps_recorded,2);
+   eq(out.next_step,"pre_write_execution_binding_gate");eq(out.child_completed,false);
+  }else{
+   eq(response.status>=400,true);
+   if(["operation","parent","handoff","caller","path"].includes(bad))eq(out.code,"SKILL_CHILD_STEP_PARENT_CHILD_AUTHORITY_MISMATCH");
+  }
+  eq(n.calls.some(c=>c.url.endsWith("/lf_skill_update_child_step_v1")),false);
+  eq(n.calls.filter(c=>c.url.endsWith("/lf_record_creacion_skill_step_v1")).length,
+    bad==="none"||bad==="readback"?2:bad==="blocked"?1:0);
+ }
+});
