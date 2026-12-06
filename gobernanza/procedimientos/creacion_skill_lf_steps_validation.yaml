@@ -1,4 +1,4 @@
-version: v0.7
+version: v0.8
 operation: CREACION_SKILL_LF
 status: CANDIDATO_READ_ONLY
 source_model: GIT_FIRST_YAML
@@ -7,6 +7,8 @@ steps:
   - order: 15
     id: canonical_design
     evidence: design_complete
+    integral_delivery_evidence: [selection_descriptor, consumer_justifications, input_output_contract_refs, execution_binding_plan]
+    integral_execution_order: 150
   - order: 16
     id: operational_evidence_pack_check
     evidence: examples_fixtures_evals_judges_self_repair_or_explicit_na
@@ -16,15 +18,21 @@ steps:
   - order: 18
     id: compatibility
     evidence: profile_card_adapter_compatibility
+    integral_delivery_evidence: [consumer_authority_readback, business_channel_effect_compatibility, policy_plan_validation]
+    integral_execution_order: 260
   - order: 19
     id: rubric
     evidence: rubric_result
   - order: 20
     id: sandbox
     evidence: sandbox_result
+    integral_delivery_evidence: [functional_case_receipts, negative_scope_cases, exact_candidate_revision]
+    integral_execution_order: 280
   - order: 21
     id: manifest
     evidence: manifest_present
+    integral_delivery_evidence: [association_plan, catalog_plan, descriptor_plan, revision_binding]
+    integral_execution_order: 290
   - order: 22
     id: rule_trace
     evidence: trace_present
@@ -70,9 +78,13 @@ steps:
   - order: 36
     id: contract_judge
     evidence: contract_judged
+    integral_delivery_evidence: [integral_design_judgment, material_evidence_refs]
+    integral_execution_order: 360
   - order: 37
     id: close
     evidence: close_verified
+    integral_delivery_evidence: [documentary_gate_receipt, integral_delivery_status, pending_receipts]
+    integral_execution_order: 370
   - order: 38
     id: report_output
     evidence: act0046_report_or_execution_summary_with_scope_status

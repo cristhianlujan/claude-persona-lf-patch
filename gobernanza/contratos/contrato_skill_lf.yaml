@@ -1,4 +1,4 @@
-version: v0.3
+version: v0.8
 status: CANDIDATO_READ_ONLY
 operation: CREACION_SKILL_LF
 regularization: CREATION_FACTORY_PARITY_REPAIR_V1
@@ -65,3 +65,69 @@ deep_contracts:
     estados, orden pre-write/write/readback y bloqueos). Para auditar
     pasos individuales consultar lf_operation_step_contracts filtrando
     por operation_code = CREACION_SKILL_LF.
+
+# Additive creation-factory contract; candidate until governed registration and enforcement.
+integral_delivery:
+  operation_version: v0.8
+  creator_asset: ACT-0043
+  router: ACT-0001
+  scope:
+    allowed: [LF, SALY, TRANSVERSAL]
+    business_sets:
+      LF: [LF]
+      SALY: [SALY]
+      TRANSVERSAL: [LF, SALY]
+    evidence: RUN_MANIFEST_ROUTER_PROFILE_HANDOFF
+    missing_or_inconsistent: BLOCKED
+    transversal_requires_explicit_authority_for_both: true
+  descriptor:
+    registry: public.lf_skill_selection_registry_v1
+    schema_version: LF_SKILL_SELECTION_DESCRIPTOR_V1
+    required: [skill_code, descriptor, source_ref, source_revision, descriptor_status]
+    required_evidence_kinds: [PURPOSE, ACTIVATION, BOUNDARY]
+    admission_descriptor_status: CURRENT
+    bind_to_exact_published_source: true
+  consumers:
+    minimum: 1
+    per_consumer_required: [profile_code, justification, evidence_refs, channels, required_operation, allowed_effects, selection_mode, business_scope]
+    validate_profile_authority_and_capability: true
+    no_implicit_permission: true
+  association_plan:
+    target_table: public.lf_skill_selector_policy_v1
+    unique_key: [profile_code, skill_code, required_operation]
+    required: [profile_code, skill_code, channels, required_operation, allowed_effects, selection_mode, applicability_contract, policy_evidence_ref, owner_decision_required, enabled]
+    enabled: false
+    write_route: ACTUALIZACION_DB_LF_VIA_TRAIN
+    catalog: public.lf_skill_catalog_v1
+    catalog_ready_only_after_authorized_admission: true
+    no_auto_promotion: true
+    business_policy:
+      single: selection_business
+      transversal_candidate: selection_businesses
+      transversal_gate: BLOCKED_UNTIL_SELECTOR_TRAIN_VERIFIED
+  existing_steps:
+    creator_asset: {execution_order: 30, additional_evidence: [act0043_checked, identity_source_ref]}
+    classification: {execution_order: 100, additional_evidence: [business_scope, authorized_businesses, scope_authority_ref]}
+    generic_vs_specific: {execution_order: 110, additional_evidence: [reuse_assessment, scope_justification]}
+    canonical_design: {execution_order: 150, additional_evidence: [selection_descriptor, consumer_justifications, input_output_contract_refs, execution_binding_plan]}
+    compatibility: {execution_order: 260, additional_evidence: [consumer_authority_readback, business_channel_effect_compatibility, policy_plan_validation]}
+    sandbox: {execution_order: 280, additional_evidence: [functional_case_receipts, negative_scope_cases, exact_candidate_revision]}
+    manifest: {execution_order: 290, additional_evidence: [association_plan, catalog_plan, descriptor_plan, revision_binding]}
+    contract_judge: {execution_order: 360, additional_evidence: [integral_design_judgment, material_evidence_refs]}
+    close: {execution_order: 370, additional_evidence: [documentary_gate_receipt, integral_delivery_status, pending_receipts]}
+  documentary_gate:
+    preserve_existing_guards: true
+    not_integral_delivery: true
+    no_runtime_enable_or_state_promotion: true
+  integral_close:
+    requires_server_verified_receipts: [documentary_clean_pass, exact_source_readback, qualification, formalization, catalog_readback, descriptor_readback, enabled_association_readback, real_selection_receipt, real_invocation_receipt, validated_output, negative_scope_and_authority_tests]
+    selection_receipt_table: public.lf_profile_skill_selection_receipt_v1
+    invocation_receipt_table: public.lf_skill_invocation_v1
+    invocation_status: COMPLETED
+    require_binding_to_same_skill_profile_business_revision_and_parent: true
+    require_each_authorized_business_proven: true
+    write_governed_requires_verified_child_effect: true
+    missing_or_stale_receipt: BLOCKED
+    self_attested_flags_not_evidence: true
+    qualification_and_formalization_authority: PENDING_SHARED_GOVERNED_CONTRACT
+    do_not_claim_integral_complete_until_enforcement_verified: true
