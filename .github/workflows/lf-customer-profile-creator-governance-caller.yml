@@ -192,7 +192,7 @@ jobs:
           node-version: '22.16.0'
       - name: Test documentary transport before live readback
         if: github.event_name == 'workflow_dispatch' && inputs.action == 'process_architect_documentary_preflight'
-        run: node --test supabase/functions/run-creacion-perfil-lf/process_architect_preflight.test.mjs
+        run: node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/process_architect_preflight.test.mjs
       - name: Verify the Process Architect documentary route with main OIDC
         if: github.event_name == 'workflow_dispatch' && inputs.action == 'process_architect_documentary_preflight'
         env:
