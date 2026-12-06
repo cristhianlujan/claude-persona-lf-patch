@@ -54,6 +54,23 @@ BEGIN
  RETURN NEW;
 END $function$;
 -- SC12_STEP_GUARD_END
+-- SC12_PROBE_REBIND_BEGIN
+-- Only the SC09 skill-creation evidence branch is rebound. No other probe or acceptance criterion changes.
+DO $rebind$
+DECLARE s text; a text:=$old$   ok:=coalesce(p_subject_type='OPERATION' and p_subject_code='CREACION_SKILL_LF'
+     and p_revision_sha256='93232df5fe0cbfd410d5e8eb40bc6df4ce9eb27385c920d8e26981596c80626a'$old$; b text:=$new$   actual:=actual||jsonb_build_object('sc12_naming_evidence',
+     '{"kind":"PG17_EXECUTED_NAMING_GUARD","source_pr":5100,"ci_run_id":"47618989213","ci_job_id":"145985548787","head":"720c7d92efa6aefe2424843bb8cb2ebc7226b3d6","guard_md5":"f971dce47692f8b83279cffe8884023c","contract_blob":"4969d85792ac42fab66672d7b99c8de809297408","core_blob":"1efae2c27c0e75efbdb61d2b60057c0ea23f31a5","naming_cases_passed":6,"scope_spoof_blocked":true,"sc07_regression_passed":true}'::jsonb);
+   ok:=coalesce(p_subject_type='OPERATION' and p_subject_code='CREACION_SKILL_LF'
+     and p_revision_sha256='894fabd351c85085427f769d4655f08400a424721cd86ea94dcf957391a4cc93'
+     and md5(pg_get_functiondef(to_regprocedure('public.lf_skill_creation_integral_close_step_guard_v1()')))='f971dce47692f8b83279cffe8884023c'
+     and exists(select 1 from public.lf_operation_contracts where operation_code=p_subject_code and contract_code='CONTRATO_SKILL_LF' and contract_sha='4969d85792ac42fab66672d7b99c8de809297408')$new$;
+BEGIN
+ SELECT pg_get_functiondef('public.lf_eval_strategy_matrix_probe_v1(jsonb,text,text,text)'::regprocedure) INTO s;
+ IF md5(s) IS DISTINCT FROM '826b8019cd52e6bea8a00c74026f095f' OR length(s)-length(replace(s,a,''))<>length(a) THEN RAISE EXCEPTION 'SC12_PROBE_PREIMAGE_DRIFT'; END IF;
+ EXECUTE replace(s,a,b);
+ IF position(b in pg_get_functiondef('public.lf_eval_strategy_matrix_probe_v1(jsonb,text,text,text)'::regprocedure))=0 THEN RAISE EXCEPTION 'SC12_PROBE_REBIND_READBACK'; END IF;
+END $rebind$;
+-- SC12_PROBE_REBIND_END
 DO $register$
 DECLARE op constant text:='CREACION_SKILL_LF'; tr public.lf_operation_execution%ROWTYPE; eid text; qid uuid; sid uuid; rev text; fp text; sr text; reid text; packet jsonb; out jsonb; n int;
 BEGIN
@@ -81,7 +98,7 @@ BEGIN
  UPDATE public.lf_operation_execution SET status='COMPLETED',completed_at=now(),updated_by_execution_id=eid,manifest=manifest||jsonb_build_object('registration_result','NAMING_METADATA_REGISTERED','no_asset_creation',true) WHERE execution_id=eid AND status='IN_PROGRESS';
  GET DIAGNOSTICS n=ROW_COUNT; IF n<>1 THEN RAISE EXCEPTION 'SC12_REGISTRATION_CLOSE'; END IF;
  rev:=public.lf_operation_revision_sha256_v1(op); fp:=public.lf_required_test_suite_fingerprint_v1('OPERATION',op); sr:=public.lf_test_suite_revision_sha256_v1('TS-SKILL-OP-CREATE-V1');
- IF rev='93232df5fe0cbfd410d5e8eb40bc6df4ce9eb27385c920d8e26981596c80626a' OR fp IS DISTINCT FROM '3f2d6af756f633b0922b33701a9e209c3b4f13ba96065efc772ba46c9e00b42a' OR sr IS DISTINCT FROM 'eabf691470dbe34435332e87708247e8aef017fb9962e9b9df37eb88265973b0' THEN RAISE EXCEPTION 'SC12_QUALIFICATION_SCOPE_DRIFT'; END IF;
+ IF rev IS DISTINCT FROM '894fabd351c85085427f769d4655f08400a424721cd86ea94dcf957391a4cc93' OR fp IS DISTINCT FROM '3f2d6af756f633b0922b33701a9e209c3b4f13ba96065efc772ba46c9e00b42a' OR sr IS DISTINCT FROM 'eabf691470dbe34435332e87708247e8aef017fb9962e9b9df37eb88265973b0' THEN RAISE EXCEPTION 'SC12_QUALIFICATION_SCOPE_DRIFT'; END IF;
  IF public.lf_qualification_current_v1('OPERATION',op,rev) IS NOT FALSE THEN RAISE EXCEPTION 'SC12_STALE_QUALIFICATION_NOT_DETECTED'; END IF;
  reid:='EXEC-SKILL-SC12-REQUAL-TRAIN-'||(tr.manifest->>'train_run_id');
  out:=public.lf_operation_requalification_bootstrap_v1(reid,op,'SKILL_CREATE',encode(extensions.digest(convert_to(packet::text||rev||fp,'UTF8'),'sha256'),'hex'),reid,reid,tr.manifest->>'head_sha');
@@ -89,6 +106,8 @@ BEGIN
  IF out->>'execution_id' IS DISTINCT FROM reid OR out->>'bootstrap_execution_status' IS DISTINCT FROM 'COMPLETED' OR out->>'revision_sha256' IS DISTINCT FROM rev OR out->>'suite_set_fingerprint' IS DISTINCT FROM fp OR out->'qualification_current' IS DISTINCT FROM 'true'::jsonb OR qid IS NULL THEN RAISE EXCEPTION 'SC12_REQUAL_FAILED:%',out; END IF;
  SELECT q.suite_run_ids[1] INTO sid FROM public.lf_qualification_receipts q WHERE q.qualification_id=qid AND q.subject_type='OPERATION' AND q.subject_code=op AND q.revision_sha256=rev AND q.suite_set_fingerprint=fp AND q.lifecycle_state_code='QUAL_QUALIFIED' AND q.created_by_execution_id=reid AND q.invalidated_at IS NULL AND cardinality(q.suite_run_ids)=1;
  IF sid IS NULL OR NOT EXISTS(SELECT 1 FROM public.lf_test_suite_runs s WHERE s.suite_run_id=sid AND s.execution_id=reid AND s.suite_code='TS-SKILL-OP-CREATE-V1' AND s.status='PASSED' AND s.tests_total=20 AND s.tests_passed=20 AND s.tests_failed=0 AND s.tests_blocked=0 AND s.tests_review_required=0 AND s.metadata->>'suite_revision_sha256'=sr)
- OR (SELECT count(*) FROM public.lf_test_runs WHERE suite_run_id=sid AND status='PASS')<>20 OR public.lf_qualification_current_v1('OPERATION',op,rev) IS NOT TRUE THEN RAISE EXCEPTION 'SC12_REQUAL_READBACK_FAILED'; END IF;
+ OR (SELECT count(*) FROM public.lf_test_runs WHERE suite_run_id=sid AND status='PASS')<>20
+ OR EXISTS(SELECT 1 FROM public.lf_test_suite_cases c WHERE c.suite_code='TS-SKILL-OP-CREATE-V1' AND c.status='CANDIDATO' AND NOT EXISTS(SELECT 1 FROM public.lf_test_runs t WHERE t.suite_run_id=sid AND t.execution_id=reid AND t.test_code=c.test_code AND t.status='PASS' AND t.actual_output->'passed'='true'::jsonb AND t.actual_output->>'status_override' IS NULL AND t.input_payload=c.input_payload AND t.expected_output=c.expected_output))
+ OR public.lf_qualification_current_v1('OPERATION',op,rev) IS NOT TRUE THEN RAISE EXCEPTION 'SC12_REQUAL_READBACK_FAILED'; END IF;
  PERFORM public.lf_operation_execution_qualification_guard_v1(op,clock_timestamp());
 END $register$;
