@@ -1507,9 +1507,14 @@ BEGIN
        OR v_c.asset_type IS DISTINCT FROM 'PERFIL'
        OR v_c.operation_code IS DISTINCT FROM 'CREACION_PERFIL_LF'
        OR v_c.literal_template IS DISTINCT FROM 'Crear perfil {target}'
-       OR v_target IS DISTINCT FROM 'PERFIL-PROCESS-ARCHITECT'
+       OR v_target IS DISTINCT FROM 'PERFIL-PROCESS-ARCHITECT-LF'
        OR v_path IS DISTINCT FROM 'profiles/process_architect'
-       OR p_caller->>'profile_source_tree_sha' IS DISTINCT FROM '4dc4f9014895a5a29c61a9d1f44ceb65bc156767'
+       OR p_caller->>'candidate_source_tree_sha' IS DISTINCT FROM '79982fbf829bd5bb92b08f0fa14cd095369f1eae'
+       OR coalesce(p_caller->>'profile_source_phase','') NOT IN ('BASELINE_PREPARATION','PUBLISHED_READBACK')
+       OR ((p_caller->>'profile_source_phase'='BASELINE_PREPARATION'
+            AND p_caller->>'profile_source_tree_sha'='4dc4f9014895a5a29c61a9d1f44ceb65bc156767')
+        OR (p_caller->>'profile_source_phase'='PUBLISHED_READBACK'
+            AND p_caller->>'profile_source_tree_sha'='79982fbf829bd5bb92b08f0fa14cd095369f1eae')) IS NOT TRUE
        OR p_caller->'production_authorized' IS DISTINCT FROM 'false'::jsonb
        OR p_caller->'runtime_enabled' IS DISTINCT FROM 'false'::jsonb
        OR p_caller->'promotion_authorized' IS DISTINCT FROM 'false'::jsonb
@@ -1552,6 +1557,8 @@ BEGIN
   IF v_c.action_code = 'PROFILE_CREATE' THEN
     v_receipt_src := (v_receipt_src::jsonb || jsonb_build_object(
       'profile_source_tree_sha',p_caller->>'profile_source_tree_sha',
+      'profile_source_phase',p_caller->>'profile_source_phase',
+      'candidate_source_tree_sha',p_caller->>'candidate_source_tree_sha',
       'production_authorized',false,'runtime_enabled',false,'promotion_authorized',false
     ))::text;
   END IF;
@@ -1584,8 +1591,9 @@ BEGIN
     'downstream_execution_allowed', false);
 END
 $function$;
+
 DO $$BEGIN
- IF md5(pg_get_functiondef('public.lf_router_governed_caller_route_v1(jsonb,text,text)'::regprocedure)) IS DISTINCT FROM '31cfa1fa74a69aa73dd4bb25d5e00190' THEN RAISE EXCEPTION 'SC10_ROUTER_FIXTURE_DRIFT';END IF;
+ IF md5(pg_get_functiondef('public.lf_router_governed_caller_route_v1(jsonb,text,text)'::regprocedure)) IS DISTINCT FROM '8b27efbb2ccdcf3aaa776bc55a4ab97d' THEN RAISE EXCEPTION 'SC10_ROUTER_FIXTURE_DRIFT';END IF;
 END$$;
 \i :sc10_migration_path
 DO $$BEGIN
