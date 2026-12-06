@@ -1751,6 +1751,25 @@ jobs:
           grep -F 'PASS SC15_RETURN RETURN_TO_WORKER_FOR_SELF_REPAIR' .lf_ci/skill_creator_sc15_pg17/replay.log
           grep -F 'PASS SC15_ONLY_RESULT_VOCABULARY_CHANGED' .lf_ci/skill_creator_sc15_pg17/replay.log
           grep -F 'SC15_PG17_ROLLBACK_PASS' .lf_ci/skill_creator_sc15_pg17/replay.log
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('supabase/migrations/20261206120500_lf_skill_creation_sc15_requalification_v1.sql').read_text()
+          out=Path('.lf_ci/skill_creator_sc15_pg17')
+          def extract(name):
+              a='-- SC15_'+name+'_BEGIN\n'
+              b='-- SC15_'+name+'_END'
+              assert src.count(a)==src.count(b)==1
+              return src.split(a)[1].split(b)[0]
+          (out/'requal_rebind.sql').write_text("DO $test$ DECLARE tr record; n int; BEGIN SELECT 'FIXTURE-SC15-TRAIN'::text execution_id INTO tr;\n"+extract('REBIND')+"\nGET DIAGNOSTICS n=ROW_COUNT; IF n<>7 THEN RAISE EXCEPTION 'SC15_TEST_REBIND_COUNT'; END IF; END $test$;\n")
+          (out/'requal_probes.sql').write_text("DO $test$ DECLARE n int; c record; BEGIN\n"+extract('PROBE_CHECK')+"\nEND $test$;\n")
+          PY
+          createdb lf_sc15_requal_sandbox
+          sha256sum supabase/migrations/20261206120500_lf_skill_creation_sc15_requalification_v1.sql supabase/tests/skill_creator_sc15_requalification_pg17_rollback.sql | tee -a .lf_ci/skill_creator_sc15_pg17/sources.sha256
+          PGDATABASE=lf_sc15_requal_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f supabase/tests/skill_creator_sc15_requalification_pg17_rollback.sql 2>&1 | tee .lf_ci/skill_creator_sc15_pg17/requal.log
+          grep -F 'PASS SC15_EXACT_REVISION_DELTA' .lf_ci/skill_creator_sc15_pg17/requal.log
+          test "$(grep -c 'NOTICE:  PASS SC15_REQUAL_CASE ' .lf_ci/skill_creator_sc15_pg17/requal.log)" = 20
+          grep -F 'PASS SC15_REQUAL_20_PROBES_7_REVISION_BOUND' .lf_ci/skill_creator_sc15_pg17/requal.log
+          grep -F 'SC15_REQUAL_PG17_ROLLBACK_PASS' .lf_ci/skill_creator_sc15_pg17/requal.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
