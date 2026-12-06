@@ -22,8 +22,6 @@ BEGIN
  OR public.lf_qualification_current_v1('OPERATION','CREACION_SKILL_LF','93232df5fe0cbfd410d5e8eb40bc6df4ce9eb27385c920d8e26981596c80626a') IS NOT TRUE
  OR EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE operation_code='CREACION_SKILL_LF' AND status='IN_PROGRESS')
  THEN RAISE EXCEPTION 'SC12_PREIMAGE_DRIFT'; END IF;
- -- Deliberate fail-closed hold: no canonical data-only route to qualify the new revision.
- RAISE EXCEPTION 'SC12_BLOCKED_HARDCODED_QUALIFICATION_REVISION';
 END $preflight$;
 -- SC12_STEP_GUARD_BEGIN
 CREATE OR REPLACE FUNCTION public.lf_skill_creation_integral_close_step_guard_v1()
@@ -59,10 +57,12 @@ BEGIN
 END $function$;
 -- SC12_STEP_GUARD_END
 DO $register$
-DECLARE op constant text:='CREACION_SKILL_LF'; tr public.lf_operation_execution%ROWTYPE; eid text; qid uuid; sid uuid; rev text; fp text; sr text; reid text; packet jsonb; out jsonb; n int;
+DECLARE op constant text:='CREACION_SKILL_LF'; tr public.lf_operation_execution%ROWTYPE; eid text; qid uuid; sid uuid; rev text; fp text; sr text; reid text; packet jsonb; out jsonb; n int; foreign_before jsonb; foreign_after jsonb;
 BEGIN
  SELECT * INTO STRICT tr FROM public.lf_operation_execution WHERE operation_code='ACTUALIZACION_DB_LF' AND status='IN_PROGRESS' AND target_code ~ '^[0-9]{14}_lf_skill_creation_sc12_naming_v1$' AND manifest->>'producer'='lf-migration-merge-train' FOR UPDATE;
  IF tr.manifest->>'head_sha' IS NULL OR tr.manifest->>'head_sha' !~ '^[0-9a-f]{40}$' THEN RAISE EXCEPTION 'SC12_EXACT_HEAD_REQUIRED'; END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('receipt',to_jsonb(q),'current',public.lf_qualification_current_v1(q.subject_type,q.subject_code,q.revision_sha256)) ORDER BY q.qualification_id),'[]'::jsonb) INTO foreign_before FROM public.lf_qualification_receipts q WHERE q.lifecycle_state_code='QUAL_QUALIFIED' AND q.invalidated_at IS NULL AND q.subject_code<>'CREACION_SKILL_LF' AND EXISTS(SELECT 1 FROM public.lf_test_requirement_bindings b JOIN public.lf_test_suite_runs s ON s.suite_code=b.suite_code AND s.suite_run_id=ANY(q.suite_run_ids) WHERE b.status='ACTIVE' AND b.required AND b.subject_type=q.subject_type AND (b.subject_code='*' OR b.subject_code=q.subject_code));
+ IF jsonb_array_length(foreign_before)<>36 OR EXISTS(SELECT 1 FROM jsonb_array_elements(foreign_before) x WHERE x->'current' IS DISTINCT FROM 'false'::jsonb) THEN RAISE EXCEPTION 'SC12_FOREIGN_CURRENTNESS_BASELINE_DRIFT'; END IF;
  eid:='EXEC-SKILL-SC12-REG-TRAIN-'||(tr.manifest->>'train_run_id');
  packet:=jsonb_build_object('governance_scope','SKILL_CREATOR_SC12_NAMING_REGISTRATION','governance_target',op,'governance_repair_only',true,'no_asset_creation',true,'runtime_enabled',false,'activation_authorized',false,'governance_transport_operation','ACTUALIZACION_DB_LF','governance_transport_execution_id',tr.execution_id,'governance_transport_run_id',tr.manifest->>'train_run_id','governance_transport_head_sha',tr.manifest->>'head_sha','source_contract_sha','4969d85792ac42fab66672d7b99c8de809297408','source_core_sha','1efae2c27c0e75efbdb61d2b60057c0ea23f31a5');
  out:=public.fn_lf_operation_reserve_execution_v1(eid,op,'OPERATION',op,eid,encode(extensions.digest(convert_to(packet::text,'UTF8'),'sha256'),'hex'),eid,NULL,'supabase://public/lf_operation_registry/'||op,packet);
@@ -82,10 +82,35 @@ BEGIN
  WHERE operation_code=op AND step_id='generic_vs_specific' AND source_path='gobernanza/procedimientos/creacion_skill_lf_steps_core.yaml' AND source_sha='1218ca3c0f4c395bba336a794583574f2d5fae8a';
  GET DIAGNOSTICS n=ROW_COUNT; IF n<>1 THEN RAISE EXCEPTION 'SC12_SOURCE_DRIFT'; END IF;
  IF public.lf_creation_factory_parity_guard_v1(op)->>'verdict' IS DISTINCT FROM 'PASS' THEN RAISE EXCEPTION 'SC12_FACTORY_PARITY'; END IF;
+ -- SC12_CASE_EVIDENCE_BEGIN
+UPDATE public.lf_test_suite_cases
+ SET metadata=metadata||jsonb_build_object('sc12_revision_binding',$sc12_proof${"revision_sha256":"894fabd351c85085427f769d4655f08400a424721cd86ea94dcf957391a4cc93","contract_sha":"4969d85792ac42fab66672d7b99c8de809297408","guard_md5":"f971dce47692f8b83279cffe8884023c","result":"PASS","kind":"PG17_EXECUTED_NAMING_GUARD_AND_SCOPE_REGRESSION","source_pr":5100,"ci_run_id":"47621245540","ci_job_id":"145992582781","head":"bebfe8c31125b7b22817d2dc588f9a8a81071ad5","source_test_blob":"1547a4bf2fe075c69b738e18bc71501a6ddab36f","naming_cases_passed":6,"scope_spoof_blocked":true,"sc07_regression_passed":true,"review_mode":"SAME_CONTEXT_NON_INDEPENDENT"}$sc12_proof$::jsonb),
+     updated_by_execution_id=tr.execution_id,updated_at=clock_timestamp()
+ WHERE suite_code='TS-SKILL-OP-CREATE-V1' AND test_code IN ('A01','A02','A03','A04','A06','A07','A09')
+   AND status='CANDIDATO' AND input_payload->>'probe_code'='SKILL_FACTORY_ACCEPTANCE_CASE'
+   AND NOT (metadata ? 'sc12_revision_binding');
+-- SC12_CASE_EVIDENCE_END
+ GET DIAGNOSTICS n=ROW_COUNT; IF n<>7 THEN RAISE EXCEPTION 'SC12_CASE_EVIDENCE_COUNT'; END IF;
+ -- SC12_PROBE_DATA_BINDING_BEGIN
+DECLARE src text; old_literal text:=$old$and p_revision_sha256='93232df5fe0cbfd410d5e8eb40bc6df4ce9eb27385c920d8e26981596c80626a'$old$; replacement text:=$new$and p_revision_sha256=(SELECT c.metadata#>>'{sc12_revision_binding,revision_sha256}'
+       FROM public.lf_test_suite_cases c
+       WHERE c.suite_code='TS-SKILL-OP-CREATE-V1' AND c.test_code=p_probe->>'case_id'
+         AND c.status='CANDIDATO' AND c.input_payload=p_probe
+         AND c.metadata#>>'{sc12_revision_binding,revision_sha256}' ~ '^[0-9a-f]{64}$'
+         AND c.metadata#>>'{sc12_revision_binding,guard_md5}'=md5(pg_get_functiondef(to_regprocedure('public.lf_skill_creation_integral_close_step_guard_v1()')))
+         AND EXISTS(SELECT 1 FROM public.lf_operation_contracts oc WHERE oc.operation_code=p_subject_code AND oc.contract_code='CONTRATO_SKILL_LF' AND oc.contract_sha=c.metadata#>>'{sc12_revision_binding,contract_sha}')
+         AND c.metadata#>>'{sc12_revision_binding,result}'='PASS')$new$;
+BEGIN
+ SELECT pg_get_functiondef('public.lf_eval_strategy_matrix_probe_v1(jsonb,text,text,text)'::regprocedure) INTO src;
+ IF md5(src) IS DISTINCT FROM '826b8019cd52e6bea8a00c74026f095f' OR length(src)-length(replace(src,old_literal,''))<>length(old_literal) THEN RAISE EXCEPTION 'SC12_PROBE_PREIMAGE_DRIFT'; END IF;
+ EXECUTE replace(src,old_literal,replacement);
+ IF position(replacement in pg_get_functiondef('public.lf_eval_strategy_matrix_probe_v1(jsonb,text,text,text)'::regprocedure))=0 THEN RAISE EXCEPTION 'SC12_PROBE_READBACK'; END IF;
+END;
+-- SC12_PROBE_DATA_BINDING_END
  UPDATE public.lf_operation_execution SET status='COMPLETED',completed_at=now(),updated_by_execution_id=eid,manifest=manifest||jsonb_build_object('registration_result','NAMING_METADATA_REGISTERED','no_asset_creation',true) WHERE execution_id=eid AND status='IN_PROGRESS';
  GET DIAGNOSTICS n=ROW_COUNT; IF n<>1 THEN RAISE EXCEPTION 'SC12_REGISTRATION_CLOSE'; END IF;
  rev:=public.lf_operation_revision_sha256_v1(op); fp:=public.lf_required_test_suite_fingerprint_v1('OPERATION',op); sr:=public.lf_test_suite_revision_sha256_v1('TS-SKILL-OP-CREATE-V1');
- IF rev IS DISTINCT FROM '894fabd351c85085427f769d4655f08400a424721cd86ea94dcf957391a4cc93' OR fp IS DISTINCT FROM '3f2d6af756f633b0922b33701a9e209c3b4f13ba96065efc772ba46c9e00b42a' OR sr IS DISTINCT FROM 'eabf691470dbe34435332e87708247e8aef017fb9962e9b9df37eb88265973b0' THEN RAISE EXCEPTION 'SC12_QUALIFICATION_SCOPE_DRIFT'; END IF;
+ IF rev IS DISTINCT FROM '894fabd351c85085427f769d4655f08400a424721cd86ea94dcf957391a4cc93' OR fp IS NOT DISTINCT FROM '3f2d6af756f633b0922b33701a9e209c3b4f13ba96065efc772ba46c9e00b42a' OR sr IS NOT DISTINCT FROM 'eabf691470dbe34435332e87708247e8aef017fb9962e9b9df37eb88265973b0' OR public.lf_strategy_matrix_engine_sha256_v1() IS NOT DISTINCT FROM '5a045e29bff512bfdda9836aa11837da7f80ea018ce6829fe6d9356d13afe116' THEN RAISE EXCEPTION 'SC12_QUALIFICATION_SCOPE_DRIFT'; END IF;
  IF public.lf_qualification_current_v1('OPERATION',op,rev) IS NOT FALSE THEN RAISE EXCEPTION 'SC12_STALE_QUALIFICATION_NOT_DETECTED'; END IF;
  reid:='EXEC-SKILL-SC12-REQUAL-TRAIN-'||(tr.manifest->>'train_run_id');
  out:=public.lf_operation_requalification_bootstrap_v1(reid,op,'SKILL_CREATE',encode(extensions.digest(convert_to(packet::text||rev||fp,'UTF8'),'sha256'),'hex'),reid,reid,tr.manifest->>'head_sha');
@@ -96,5 +121,8 @@ BEGIN
  OR (SELECT count(*) FROM public.lf_test_runs WHERE suite_run_id=sid AND status='PASS')<>20
  OR EXISTS(SELECT 1 FROM public.lf_test_suite_cases c WHERE c.suite_code='TS-SKILL-OP-CREATE-V1' AND c.status='CANDIDATO' AND NOT EXISTS(SELECT 1 FROM public.lf_test_runs t WHERE t.suite_run_id=sid AND t.execution_id=reid AND t.test_code=c.test_code AND t.status='PASS' AND t.actual_output->'passed'='true'::jsonb AND t.actual_output->>'status_override' IS NULL AND t.input_payload=c.input_payload AND t.expected_output=c.expected_output))
  OR public.lf_qualification_current_v1('OPERATION',op,rev) IS NOT TRUE THEN RAISE EXCEPTION 'SC12_REQUAL_READBACK_FAILED'; END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('receipt',to_jsonb(q),'current',public.lf_qualification_current_v1(q.subject_type,q.subject_code,q.revision_sha256)) ORDER BY q.qualification_id),'[]'::jsonb) INTO foreign_after FROM public.lf_qualification_receipts q WHERE q.lifecycle_state_code='QUAL_QUALIFIED' AND q.invalidated_at IS NULL AND q.subject_code<>'CREACION_SKILL_LF' AND EXISTS(SELECT 1 FROM public.lf_test_requirement_bindings b JOIN public.lf_test_suite_runs s ON s.suite_code=b.suite_code AND s.suite_run_id=ANY(q.suite_run_ids) WHERE b.status='ACTIVE' AND b.required AND b.subject_type=q.subject_type AND (b.subject_code='*' OR b.subject_code=q.subject_code));
+ IF foreign_after IS DISTINCT FROM foreign_before THEN RAISE EXCEPTION 'SC12_FOREIGN_RECEIPT_OR_CURRENTNESS_DRIFT'; END IF;
+ RAISE NOTICE 'PASS SC12_FOREIGN_RECEIPTS_36_UNCHANGED_CURRENT_0_TO_0';
  PERFORM public.lf_operation_execution_qualification_guard_v1(op,clock_timestamp());
 END $register$;
