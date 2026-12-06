@@ -1243,20 +1243,18 @@ jobs:
           test "$(grep -c 'NOTICE:  PASS SC12_NAMING_CASE ' .lf_ci/skill_creator_sc12_pg17/replay.log)" = 6
           grep -F 'PASS SC12_SCOPE_SPOOF_BLOCKED' .lf_ci/skill_creator_sc12_pg17/replay.log
           grep -F 'SC12_PG17_ROLLBACK_PASS' .lf_ci/skill_creator_sc12_pg17/replay.log
-          # Replay existing qualification fixture, then the exact scoped rebind before its rollback.
+          # Replay unchanged qualification fixture; prove new revision is rejected without changing the shared engine.
           createdb lf_sc09_sandbox
           qmigration="$(find supabase/migrations -maxdepth 1 -name '*_lf_skill_creation_operation_qualification_v1.sql')"
-          sed -n '/^-- SC12_PROBE_REBIND_BEGIN$/,/^-- SC12_PROBE_REBIND_END$/p' "$migration" > .lf_ci/skill_creator_sc12_pg17/probe-patch.sql
           python3 - <<'PY'
           import pathlib
           old=pathlib.Path('supabase/tests/skill_creator_sc09_qualification_pg17_rollback.sql').read_text()
           assert old.count('\nROLLBACK;\n')==1
           pathlib.Path('.lf_ci/skill_creator_sc12_pg17/sc09-replay.sql').write_text(old.replace('\nROLLBACK;\n','\n\\i :sc12_test_path\nROLLBACK;\n'))
           PY
-          PGDATABASE=lf_sc09_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$qmigration" -v migration_code="$(basename "$qmigration" .sql)" -v sc12_test_path=supabase/tests/skill_creator_sc12_pg17_rollback.sql -v sc12_probe_mode=1 -v guard_path=.lf_ci/skill_creator_sc12_pg17/guard.sql -v probe_patch_path=.lf_ci/skill_creator_sc12_pg17/probe-patch.sql -f .lf_ci/skill_creator_sc12_pg17/sc09-replay.sql 2>&1 | tee .lf_ci/skill_creator_sc12_pg17/qualification-replay.log
-          test "$(grep -c 'NOTICE:  PASS SC12_REBOUND_CASE ' .lf_ci/skill_creator_sc12_pg17/qualification-replay.log)" = 7
-          grep -F 'PASS SC12_REBOUND_GUARD_DRIFT_BLOCKED' .lf_ci/skill_creator_sc12_pg17/qualification-replay.log
-          grep -F 'PASS SC12_REBOUND_CONTRACT_DRIFT_BLOCKED' .lf_ci/skill_creator_sc12_pg17/qualification-replay.log
+          PGDATABASE=lf_sc09_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$qmigration" -v migration_code="$(basename "$qmigration" .sql)" -v sc12_test_path=supabase/tests/skill_creator_sc12_pg17_rollback.sql -v sc12_probe_mode=1 -v guard_path=.lf_ci/skill_creator_sc12_pg17/guard.sql -f .lf_ci/skill_creator_sc12_pg17/sc09-replay.sql 2>&1 | tee .lf_ci/skill_creator_sc12_pg17/qualification-replay.log
+          test "$(grep -c 'NOTICE:  PASS SC12_CANONICAL_NEW_REVISION_BLOCKED ' .lf_ci/skill_creator_sc12_pg17/qualification-replay.log)" = 7
+          grep -F 'PASS SC12_SHARED_ENGINE_UNCHANGED' .lf_ci/skill_creator_sc12_pg17/qualification-replay.log
           grep -F 'SC09_PG17_REGISTRATION_ROLLBACK_PASS' .lf_ci/skill_creator_sc12_pg17/qualification-replay.log
           # Unchanged selector/invoker regression from SC-07 in its own disposable DB.
           createdb lf_sc07_sandbox

@@ -11,6 +11,8 @@ BEGIN
  IF md5(pg_get_functiondef('public.fn_lf_operation_provenance_guard_v1()'::regprocedure)) IS DISTINCT FROM '1837873ff152a31db399327dec0f6c11'
  OR md5(pg_get_functiondef('public.fn_lf_operation_reserve_execution_v1(text,text,text,text,text,text,text,text,text,jsonb)'::regprocedure)) IS DISTINCT FROM '311a0377c43c0698ec12826c1a7f6a78'
  OR md5(pg_get_functiondef('public.lf_skill_creation_integral_close_step_guard_v1()'::regprocedure)) IS DISTINCT FROM 'c7b618404a5c67424db3e3bc2bc8fd5f'
+ OR md5(pg_get_functiondef('public.lf_eval_strategy_matrix_probe_v1(jsonb,text,text,text)'::regprocedure)) IS DISTINCT FROM '826b8019cd52e6bea8a00c74026f095f'
+ OR public.lf_strategy_matrix_engine_sha256_v1() IS DISTINCT FROM '5a045e29bff512bfdda9836aa11837da7f80ea018ce6829fe6d9356d13afe116'
  OR md5(pg_get_functiondef('public.lf_operation_requalification_bootstrap_v1(text,text,text,text,text,text,text)'::regprocedure)) IS DISTINCT FROM '19ed5446c3bf9ebc0ae9c8a068856635'
  OR md5(pg_get_functiondef('public.lf_run_operation_qualification_v1(text,text)'::regprocedure)) IS DISTINCT FROM 'ecd049a3950ff6226acae41e8e425731'
  OR (SELECT count(*) FROM pg_trigger WHERE tgname='trg_lf_skill_creation_integral_close_step_v1' AND tgenabled='O' AND NOT tgisinternal)<>1
@@ -20,6 +22,8 @@ BEGIN
  OR public.lf_qualification_current_v1('OPERATION','CREACION_SKILL_LF','93232df5fe0cbfd410d5e8eb40bc6df4ce9eb27385c920d8e26981596c80626a') IS NOT TRUE
  OR EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE operation_code='CREACION_SKILL_LF' AND status='IN_PROGRESS')
  THEN RAISE EXCEPTION 'SC12_PREIMAGE_DRIFT'; END IF;
+ -- Deliberate fail-closed hold: no canonical data-only route to qualify the new revision.
+ RAISE EXCEPTION 'SC12_BLOCKED_HARDCODED_QUALIFICATION_REVISION';
 END $preflight$;
 -- SC12_STEP_GUARD_BEGIN
 CREATE OR REPLACE FUNCTION public.lf_skill_creation_integral_close_step_guard_v1()
@@ -54,23 +58,6 @@ BEGIN
  RETURN NEW;
 END $function$;
 -- SC12_STEP_GUARD_END
--- SC12_PROBE_REBIND_BEGIN
--- Only the SC09 skill-creation evidence branch is rebound. No other probe or acceptance criterion changes.
-DO $rebind$
-DECLARE s text; a text:=$old$   ok:=coalesce(p_subject_type='OPERATION' and p_subject_code='CREACION_SKILL_LF'
-     and p_revision_sha256='93232df5fe0cbfd410d5e8eb40bc6df4ce9eb27385c920d8e26981596c80626a'$old$; b text:=$new$   actual:=actual||jsonb_build_object('sc12_naming_evidence',
-     '{"kind":"PG17_EXECUTED_NAMING_GUARD","source_pr":5100,"ci_run_id":"47618989213","ci_job_id":"145985548787","head":"720c7d92efa6aefe2424843bb8cb2ebc7226b3d6","guard_md5":"f971dce47692f8b83279cffe8884023c","contract_blob":"4969d85792ac42fab66672d7b99c8de809297408","core_blob":"1efae2c27c0e75efbdb61d2b60057c0ea23f31a5","naming_cases_passed":6,"scope_spoof_blocked":true,"sc07_regression_passed":true}'::jsonb);
-   ok:=coalesce(p_subject_type='OPERATION' and p_subject_code='CREACION_SKILL_LF'
-     and p_revision_sha256='894fabd351c85085427f769d4655f08400a424721cd86ea94dcf957391a4cc93'
-     and md5(pg_get_functiondef(to_regprocedure('public.lf_skill_creation_integral_close_step_guard_v1()')))='f971dce47692f8b83279cffe8884023c'
-     and exists(select 1 from public.lf_operation_contracts where operation_code=p_subject_code and contract_code='CONTRATO_SKILL_LF' and contract_sha='4969d85792ac42fab66672d7b99c8de809297408')$new$;
-BEGIN
- SELECT pg_get_functiondef('public.lf_eval_strategy_matrix_probe_v1(jsonb,text,text,text)'::regprocedure) INTO s;
- IF md5(s) IS DISTINCT FROM '826b8019cd52e6bea8a00c74026f095f' OR length(s)-length(replace(s,a,''))<>length(a) THEN RAISE EXCEPTION 'SC12_PROBE_PREIMAGE_DRIFT'; END IF;
- EXECUTE replace(s,a,b);
- IF position(b in pg_get_functiondef('public.lf_eval_strategy_matrix_probe_v1(jsonb,text,text,text)'::regprocedure))=0 THEN RAISE EXCEPTION 'SC12_PROBE_REBIND_READBACK'; END IF;
-END $rebind$;
--- SC12_PROBE_REBIND_END
 DO $register$
 DECLARE op constant text:='CREACION_SKILL_LF'; tr public.lf_operation_execution%ROWTYPE; eid text; qid uuid; sid uuid; rev text; fp text; sr text; reid text; packet jsonb; out jsonb; n int;
 BEGIN
