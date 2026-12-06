@@ -595,7 +595,7 @@ GRANT EXECUTE ON FUNCTION public.lf_skill_invoke_v1(text,text,jsonb),public.lf_p
 GRANT EXECUTE ON FUNCTION public.lf_profile_skill_selection_prepare_context_v1(text,text,jsonb,jsonb) TO anon,authenticated,service_role;
 CREATE TEMP TABLE fixture_acl AS SELECT proname,proacl::text AS acl FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('lf_skill_invoke_v1','lf_profile_skill_invoke_selected_v1','lf_profile_skill_selection_prepare_context_v1');
 DO $$BEGIN
- IF has_function_privilege('anon','public.lf_skill_invoke_v1(text,text,jsonb)','EXECUTE') OR has_function_privilege('authenticated','public.lf_skill_invoke_selected_v1(text,text,text,jsonb,jsonb)','EXECUTE') OR NOT has_function_privilege('service_role','public.lf_skill_invoke_v1(text,text,jsonb)','EXECUTE') OR NOT has_function_privilege('anon','public.lf_profile_skill_selection_prepare_context_v1(text,text,jsonb,jsonb)','EXECUTE') THEN RAISE EXCEPTION 'SC07_FIXTURE_ACL_MISMATCH'; END IF;
+ IF has_function_privilege('anon','public.lf_skill_invoke_v1(text,text,jsonb)','EXECUTE') OR has_function_privilege('authenticated','public.lf_profile_skill_invoke_selected_v1(text,text,text,jsonb,jsonb)','EXECUTE') OR NOT has_function_privilege('service_role','public.lf_skill_invoke_v1(text,text,jsonb)','EXECUTE') OR NOT has_function_privilege('anon','public.lf_profile_skill_selection_prepare_context_v1(text,text,jsonb,jsonb)','EXECUTE') THEN RAISE EXCEPTION 'SC07_FIXTURE_ACL_MISMATCH'; END IF;
 END$$;
 CREATE FUNCTION public.lf_profile_execution_plan_for_run_v1(p_id text,p_decision jsonb) RETURNS jsonb LANGUAGE sql AS $$
  SELECT public.lf_profile_skill_selection_prepare_context_v1(target_code,manifest#>>'{router_profile_handoff,channel}',p_decision,jsonb_build_object('profile_code',target_code,'channel',manifest#>>'{router_profile_handoff,channel}','step','40','request_text',manifest#>>'{router_profile_handoff,literal_request}','input',jsonb_build_object('execution_id',execution_id))) FROM public.lf_operation_execution WHERE execution_id=p_id
@@ -714,6 +714,458 @@ DO $$DECLARE v jsonb; n int;BEGIN
  DELETE FROM public.lf_skill_selector_policy_v1 WHERE skill_code='SCREEN_RULES_SNAPSHOT'; SELECT count(*) INTO n FROM public.fixture_calls;
  v:=public.lf_skill_invoke_v1('SCREEN_RULES_SNAPSHOT','saly_ok','{"execution_id":"saly_ok"}'); IF v->>'blocking_code' IS DISTINCT FROM 'SKILL_BUSINESS_POLICY_NOT_AUTHORIZED' OR (SELECT count(*) FROM public.fixture_calls)<>n THEN RAISE EXCEPTION 'R03_LEGACY_POLICY_DELETE_BYPASS %',v; END IF;
  RAISE NOTICE 'PASS legacy_existing_policy_and_deleted_policy'; END$$;
+
+-- Owner review 2026-12-05: all seven CURRENT skills and all 22 enabled associations
+-- from actual read-only Supabase rows. Preserve exact policy/catalog/descriptor names.
+-- Instrumented boundary for unrelated handlers; real Creative Factory and Skill Update
+-- handler/opener below. No OIDC/Router/IG external effect is asserted.
+SAVEPOINT real_association_regressions;
+TRUNCATE public.lf_skill_selector_policy_v1,public.lf_skill_catalog_v1,public.lf_skill_selection_registry_v1,public.lf_profile_selection_registry_v1,public.lf_profile_selector_policy_v1,public.lf_profile_write_authority_v1;
+INSERT INTO public.lf_skill_catalog_v1(skill_code,status,effect,required_operation,handler_fn,input_required,opener_fn) SELECT skill_code,status,effect,required_operation,handler_fn,input_required,opener_fn FROM jsonb_populate_recordset(NULL::public.lf_skill_catalog_v1,$live$[{"skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","status":"READY","effect":"READ_ONLY","required_operation":"EJECUCION_PERFIL_LF","handler_fn":"lf_skill_h_input_governance_context_pack_v1","input_required":["request_text","profile_code","scope","consumer"],"opener_fn":null},{"skill_code":"PROFILE_UPDATE_APPLY","status":"READY","effect":"WRITE_GOVERNED","required_operation":"ACTUALIZACION_PERFIL_LF","handler_fn":"lf_skill_h_profile_update_propose_v1","input_required":["target_code","target_path"],"opener_fn":"lf_skill_o_profile_update_v1"},{"skill_code":"SALY_APP_VISUAL_PROBE","status":"READY","effect":"READ_ONLY","required_operation":"EJECUCION_PERFIL_LF","handler_fn":"lf_skill_h_saly_app_visual_probe_v1","input_required":["execution_id"],"opener_fn":null},{"skill_code":"SALY_CREATIVE_FACTORY","status":"READY","effect":"READ_ONLY","required_operation":"EJECUCION_PERFIL_LF","handler_fn":"lf_skill_h_saly_creative_factory_v1","input_required":["execution_id"],"opener_fn":null},{"skill_code":"SALY_VISUAL_CONTEXT_INVENTORY","status":"READY","effect":"READ_ONLY","required_operation":"EJECUCION_PERFIL_LF","handler_fn":"lf_skill_h_saly_visual_context_inventory_v1","input_required":["execution_id"],"opener_fn":null},{"skill_code":"SCREEN_RULES_SNAPSHOT","status":"READY","effect":"READ_ONLY","required_operation":"EJECUCION_PERFIL_LF","handler_fn":"lf_skill_h_screen_rules_snapshot_v1","input_required":["pantalla_codigo"],"opener_fn":null},{"skill_code":"SKILL_UPDATE_APPLY","status":"READY","effect":"WRITE_GOVERNED","required_operation":"ACTUALIZACION_SKILL_LF","handler_fn":"lf_skill_h_skill_update_propose_v1","input_required":["target_code","target_path"],"opener_fn":"lf_skill_o_skill_update_v1"}]$live$::jsonb);
+
+INSERT INTO public.lf_skill_selection_registry_v1(skill_code,descriptor_status,descriptor,source_revision,source_ref) SELECT skill_code,descriptor_status,descriptor,source_revision,source_ref FROM jsonb_populate_recordset(NULL::public.lf_skill_selection_registry_v1,$live$[{"skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","descriptor_status":"CURRENT","descriptor":{"description":"Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"context readiness y autoridad de entrada del perfil","source_section":"INPUT_GOVERNANCE_EXECUTION_CONTRACT"},{"kind":"BOUNDARY","value":"no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback","source_section":"EKB/7"}]},"source_revision":"sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc","source_ref":"supabase://public.lf_skill_h_input_governance_context_pack_v1"},{"skill_code":"PROFILE_UPDATE_APPLY","descriptor_status":"CURRENT","descriptor":{"description":"Abre la operacion gobernada ACTUALIZACION_PERFIL_LF desde un perfil (reemplaza la entrada directa de actualizacion de perfiles)","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"ACTUALIZACION_PERFIL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; no Step40 write; official authorized writer only","source_section":"public.lf_profile_skill_selection_prepare_v1"}]},"source_revision":"sha256:a7e79d47faf8bdbbd358c3491401288b8613aebfff5790e2a9a0caacb6e17ae5","source_ref":"supabase://public.lf_skill_h_profile_update_propose_v1"},{"skill_code":"SALY_APP_VISUAL_PROBE","descriptor_status":"CURRENT","descriptor":{"description":"Probe READ_ONLY: Hola mundo y transporte auténtico de UI para SALY/PRODUCTO. Sin diseño ni generación visual.","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"Demostrar que UI recibió el handoff SALY y seleccionó el skill dentro del mismo RUN; devolver Hola mundo y el transporte real.","source_section":"Propósito"},{"kind":"ACTIVATION","value":"Solo para el piloto explícito de UI Architect en SALY PRODUCTO, con RUN gobernado y readback de selección.","source_section":"Activación"},{"kind":"BOUNDARY","value":"No disponible para LF ni otros canales; sin generación de imágenes, escritura, aprobación visual o segundo RUN.","source_section":"Control de seguridad"}]},"source_revision":"gitblob:1736f40ed9fc9668703d7581f561cb54fe1ee11e","source_ref":"github://cristhianlujan/claude-persona-lf-patch/skills/saly_app_visual_probe/SKILL.md"},{"skill_code":"SALY_CREATIVE_FACTORY","descriptor_status":"CURRENT","descriptor":{"description":"Genera la imagen (PNG) de un pedido gráfico SALY o LF autorizado, por el canal directo de render, en menos de 2 minutos y sin PR; cada negocio con su propia identidad.","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"Producir la imagen real de un pedido de la Fábrica Digital SALY contra su spec sellado.","source_section":"Entrada"},{"kind":"ACTIVATION","value":"Elegir con RUN UI Architect SALY PRODUCTO cuando el pedido pide generar o regenerar la imagen de un pedido autorizado.","source_section":"Pasos"},{"kind":"BOUNDARY","value":"Solo pedidos de saly.creative_render_authorizations_v1; prohibida evidencia declarada a mano, PR por imagen y generador del chat.","source_section":"Prohibido"}]},"source_revision":"gitblob:e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8","source_ref":"github://cristhianlujan/claude-persona-lf-patch/skills/creative_factory/SKILL.md"},{"skill_code":"SALY_VISUAL_CONTEXT_INVENTORY","descriptor_status":"CURRENT","descriptor":{"description":"Lee el inventario aprobado de tokens y logos SALY para un futuro estándar APP_SCREEN o APP_MOCKUP; devuelve fuentes/versiones y bloqueos sin generar imágenes.","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"Inventariar fuentes oficiales SALY de identidad visual para UI: tokens efectivos, logos aprobados y límites del estándar.","source_section":"Qué hace"},{"kind":"ACTIVATION","value":"Elegir solo con RUN UI Architect SALY PRODUCTO auténtico cuando el pedido requiere fuentes visuales o readiness de pantallas/mockups.","source_section":"Entrada requerida"},{"kind":"BOUNDARY","value":"No cambia tokens, no genera imágenes, no permite LF, no promueve candidatos, retorna SOURCE_INVENTORY_ONLY sin estándar vigente.","source_section":"Límites y aceptación"}]},"source_revision":"gitblob:3aa981f4b05c40abafb78917937429c6e5202a53","source_ref":"github://cristhianlujan/claude-persona-lf-patch/skills/saly_visual_context_inventory/SKILL.md"},{"skill_code":"SCREEN_RULES_SNAPSHOT","descriptor_status":"CURRENT","descriptor":{"description":"Lee reglas de una pantalla y devuelve huella del analisis","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"EJECUCION_PERFIL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; READ_ONLY skill with source-bound screen code","source_section":"public.lf_profile_skill_selection_prepare_v1"}]},"source_revision":"sha256:e1d9545da14de1f43ebab0a803624c79fdac46f2f33b42ff4ce95a9ca849ddb4","source_ref":"supabase://public.lf_skill_h_screen_rules_snapshot_v1"},{"skill_code":"SKILL_UPDATE_APPLY","descriptor_status":"CURRENT","descriptor":{"description":"Propone una actualización de skill mediante objetivo exacto y apertura gobernada de ACTUALIZACION_SKILL_LF.","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"ACTUALIZACION_SKILL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; no Step40 write; owner verification by governed opener","source_section":"public.lf_skill_h_skill_update_propose_v1"}]},"source_revision":"sha256:d0f5d0d74446040b3974b449a9ceeb418085acdcfcc8b05f119e450aed326b69","source_ref":"supabase://public.lf_skill_h_skill_update_propose_v1"}]$live$::jsonb);
+
+INSERT INTO public.lf_skill_selector_policy_v1(profile_code,skill_code,required_operation,channels,allowed_effects,selection_mode,enabled,applicability_contract,owner_decision_required) SELECT profile_code,skill_code,required_operation,channels,allowed_effects,selection_mode,enabled,applicability_contract,owner_decision_required FROM jsonb_populate_recordset(NULL::public.lf_skill_selector_policy_v1,$live$[{"profile_code":"ACT-0051","skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO","PROGRAMACION"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"source":"OWNER_POLICY_2026_11_14_1250_LIMA","evaluation":"PROFILE_OWNED_SEMANTIC_SKILL_SELECTION","only_if_applicable":false,"no_content_block_of_profile":true},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_input_governance_context_pack_v1","input_required":["request_text","profile_code","scope","consumer"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"context readiness y autoridad de entrada del perfil","source_section":"INPUT_GOVERNANCE_EXECUTION_CONTRACT"},{"kind":"BOUNDARY","value":"no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback","source_section":"EKB/7"}]},"source_revision":"sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc","source_ref":"supabase://public.lf_skill_h_input_governance_context_pack_v1"},{"profile_code":"PERFIL-CUSTOMER-FINANCIAL-UX-DECISIONING","skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"source":"OWNER_POLICY_2026_11_14_1250_LIMA","evaluation":"PROFILE_OWNED_SEMANTIC_SKILL_SELECTION","only_if_applicable":false,"no_content_block_of_profile":true},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_input_governance_context_pack_v1","input_required":["request_text","profile_code","scope","consumer"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"context readiness y autoridad de entrada del perfil","source_section":"INPUT_GOVERNANCE_EXECUTION_CONTRACT"},{"kind":"BOUNDARY","value":"no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback","source_section":"EKB/7"}]},"source_revision":"sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc","source_ref":"supabase://public.lf_skill_h_input_governance_context_pack_v1"},{"profile_code":"PERFIL-CX-TRUST-EXPERIENCE-ARCHITECT-LF-20260531","skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"source":"OWNER_POLICY_2026_11_14_1250_LIMA","evaluation":"PROFILE_OWNED_SEMANTIC_SKILL_SELECTION","only_if_applicable":false,"no_content_block_of_profile":true},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_input_governance_context_pack_v1","input_required":["request_text","profile_code","scope","consumer"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"context readiness y autoridad de entrada del perfil","source_section":"INPUT_GOVERNANCE_EXECUTION_CONTRACT"},{"kind":"BOUNDARY","value":"no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback","source_section":"EKB/7"}]},"source_revision":"sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc","source_ref":"supabase://public.lf_skill_h_input_governance_context_pack_v1"},{"profile_code":"PERFIL-EVIDENCE-LINEAGE-REVIEWER-LF","skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","required_operation":"EJECUCION_PERFIL_LF","channels":["OPERACIONES"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"source":"OWNER_POLICY_2026_11_14_1250_LIMA","evaluation":"PROFILE_OWNED_SEMANTIC_SKILL_SELECTION","only_if_applicable":false,"no_content_block_of_profile":true},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_input_governance_context_pack_v1","input_required":["request_text","profile_code","scope","consumer"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"context readiness y autoridad de entrada del perfil","source_section":"INPUT_GOVERNANCE_EXECUTION_CONTRACT"},{"kind":"BOUNDARY","value":"no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback","source_section":"EKB/7"}]},"source_revision":"sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc","source_ref":"supabase://public.lf_skill_h_input_governance_context_pack_v1"},{"profile_code":"PERFIL-GAMIFICATION-SYSTEM-ARCHITECT","skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"source":"OWNER_POLICY_2026_11_14_1250_LIMA","evaluation":"PROFILE_OWNED_SEMANTIC_SKILL_SELECTION","only_if_applicable":false,"no_content_block_of_profile":true},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_input_governance_context_pack_v1","input_required":["request_text","profile_code","scope","consumer"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"context readiness y autoridad de entrada del perfil","source_section":"INPUT_GOVERNANCE_EXECUTION_CONTRACT"},{"kind":"BOUNDARY","value":"no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback","source_section":"EKB/7"}]},"source_revision":"sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc","source_ref":"supabase://public.lf_skill_h_input_governance_context_pack_v1"},{"profile_code":"PERFIL-PRODUCT-DIRECTOR-LF","skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"source":"OWNER_POLICY_2026_11_14_1250_LIMA","evaluation":"PROFILE_OWNED_SEMANTIC_SKILL_SELECTION","only_if_applicable":false,"no_content_block_of_profile":true},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_input_governance_context_pack_v1","input_required":["request_text","profile_code","scope","consumer"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"context readiness y autoridad de entrada del perfil","source_section":"INPUT_GOVERNANCE_EXECUTION_CONTRACT"},{"kind":"BOUNDARY","value":"no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback","source_section":"EKB/7"}]},"source_revision":"sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc","source_ref":"supabase://public.lf_skill_h_input_governance_context_pack_v1"},{"profile_code":"PERFIL-QUALITY-PACK","skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO","PROGRAMACION","OPERACIONES"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"source":"OWNER_POLICY_2026_11_14_1250_LIMA","evaluation":"PROFILE_OWNED_SEMANTIC_SKILL_SELECTION","only_if_applicable":false,"no_content_block_of_profile":true},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_input_governance_context_pack_v1","input_required":["request_text","profile_code","scope","consumer"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"context readiness y autoridad de entrada del perfil","source_section":"INPUT_GOVERNANCE_EXECUTION_CONTRACT"},{"kind":"BOUNDARY","value":"no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback","source_section":"EKB/7"}]},"source_revision":"sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc","source_ref":"supabase://public.lf_skill_h_input_governance_context_pack_v1"},{"profile_code":"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF","skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO","PROGRAMACION","OPERACIONES"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"source":"OWNER_POLICY_2026_11_14_1250_LIMA","evaluation":"PROFILE_OWNED_SEMANTIC_SKILL_SELECTION","only_if_applicable":false,"no_content_block_of_profile":true},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_input_governance_context_pack_v1","input_required":["request_text","profile_code","scope","consumer"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"context readiness y autoridad de entrada del perfil","source_section":"INPUT_GOVERNANCE_EXECUTION_CONTRACT"},{"kind":"BOUNDARY","value":"no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback","source_section":"EKB/7"}]},"source_revision":"sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc","source_ref":"supabase://public.lf_skill_h_input_governance_context_pack_v1"},{"profile_code":"PERFIL-UI-ARCHITECT","skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO","PROGRAMACION"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"source":"OWNER_POLICY_2026_11_14_1250_LIMA","evaluation":"PROFILE_OWNED_SEMANTIC_SKILL_SELECTION","only_if_applicable":false,"no_content_block_of_profile":true},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_input_governance_context_pack_v1","input_required":["request_text","profile_code","scope","consumer"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"context readiness y autoridad de entrada del perfil","source_section":"INPUT_GOVERNANCE_EXECUTION_CONTRACT"},{"kind":"BOUNDARY","value":"no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback","source_section":"EKB/7"}]},"source_revision":"sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc","source_ref":"supabase://public.lf_skill_h_input_governance_context_pack_v1"},{"profile_code":"PERFIL-UX-PRODUCT-EXPERIENCE-ARCHITECT-LF-20260531","skill_code":"INPUT_GOVERNANCE_CONTEXT_PACK","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"source":"OWNER_POLICY_2026_11_14_1250_LIMA","evaluation":"PROFILE_OWNED_SEMANTIC_SKILL_SELECTION","only_if_applicable":false,"no_content_block_of_profile":true},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_input_governance_context_pack_v1","input_required":["request_text","profile_code","scope","consumer"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"context readiness y autoridad de entrada del perfil","source_section":"INPUT_GOVERNANCE_EXECUTION_CONTRACT"},{"kind":"BOUNDARY","value":"no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback","source_section":"EKB/7"}]},"source_revision":"sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc","source_ref":"supabase://public.lf_skill_h_input_governance_context_pack_v1"},{"profile_code":"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF","skill_code":"PROFILE_UPDATE_APPLY","required_operation":"ACTUALIZACION_PERFIL_LF","channels":["PRODUCTO","PROGRAMACION","OPERACIONES"],"allowed_effects":["WRITE_GOVERNED"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"INPUT_REQUIRED_CONTRACT","only_if_applicable":false},"owner_decision_required":false,"catalog_status":"READY","effect":"WRITE_GOVERNED","handler_fn":"lf_skill_h_profile_update_propose_v1","input_required":["target_code","target_path"],"opener_fn":"lf_skill_o_profile_update_v1","descriptor_status":"CURRENT","descriptor":{"description":"Abre la operacion gobernada ACTUALIZACION_PERFIL_LF desde un perfil (reemplaza la entrada directa de actualizacion de perfiles)","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"ACTUALIZACION_PERFIL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; no Step40 write; official authorized writer only","source_section":"public.lf_profile_skill_selection_prepare_v1"}]},"source_revision":"sha256:a7e79d47faf8bdbbd358c3491401288b8613aebfff5790e2a9a0caacb6e17ae5","source_ref":"supabase://public.lf_skill_h_profile_update_propose_v1"},{"profile_code":"PERFIL-UI-ARCHITECT","skill_code":"SALY_APP_VISUAL_PROBE","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"PARENT_RUN_BUSINESS_EXACT","scope_evidence":"RUN_MANIFEST_ROUTER_PROFILE_HANDOFF","effect_authority":false,"only_if_applicable":false,"selection_business":"SALY"},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_saly_app_visual_probe_v1","input_required":["execution_id"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Probe READ_ONLY: Hola mundo y transporte auténtico de UI para SALY/PRODUCTO. Sin diseño ni generación visual.","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"Demostrar que UI recibió el handoff SALY y seleccionó el skill dentro del mismo RUN; devolver Hola mundo y el transporte real.","source_section":"Propósito"},{"kind":"ACTIVATION","value":"Solo para el piloto explícito de UI Architect en SALY PRODUCTO, con RUN gobernado y readback de selección.","source_section":"Activación"},{"kind":"BOUNDARY","value":"No disponible para LF ni otros canales; sin generación de imágenes, escritura, aprobación visual o segundo RUN.","source_section":"Control de seguridad"}]},"source_revision":"gitblob:1736f40ed9fc9668703d7581f561cb54fe1ee11e","source_ref":"github://cristhianlujan/claude-persona-lf-patch/skills/saly_app_visual_probe/SKILL.md"},{"profile_code":"PERFIL-UI-ARCHITECT","skill_code":"SALY_CREATIVE_FACTORY","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"PARENT_RUN_BUSINESS_EXACT","scope_evidence":"RUN_MANIFEST_ROUTER_PROFILE_HANDOFF","effect_authority":false,"only_if_applicable":false,"selection_business":"SALY"},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_saly_creative_factory_v1","input_required":["execution_id"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Genera la imagen (PNG) de un pedido gráfico SALY o LF autorizado, por el canal directo de render, en menos de 2 minutos y sin PR; cada negocio con su propia identidad.","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"Producir la imagen real de un pedido de la Fábrica Digital SALY contra su spec sellado.","source_section":"Entrada"},{"kind":"ACTIVATION","value":"Elegir con RUN UI Architect SALY PRODUCTO cuando el pedido pide generar o regenerar la imagen de un pedido autorizado.","source_section":"Pasos"},{"kind":"BOUNDARY","value":"Solo pedidos de saly.creative_render_authorizations_v1; prohibida evidencia declarada a mano, PR por imagen y generador del chat.","source_section":"Prohibido"}]},"source_revision":"gitblob:e5fecbc3df0ad27d7afc20787f1f0a9cddbd06a8","source_ref":"github://cristhianlujan/claude-persona-lf-patch/skills/creative_factory/SKILL.md"},{"profile_code":"PERFIL-UI-ARCHITECT","skill_code":"SALY_VISUAL_CONTEXT_INVENTORY","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"PARENT_RUN_BUSINESS_EXACT","scope_evidence":"RUN_MANIFEST_ROUTER_PROFILE_HANDOFF","effect_authority":false,"only_if_applicable":false,"selection_business":"SALY"},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_saly_visual_context_inventory_v1","input_required":["execution_id"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Lee el inventario aprobado de tokens y logos SALY para un futuro estándar APP_SCREEN o APP_MOCKUP; devuelve fuentes/versiones y bloqueos sin generar imágenes.","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"PURPOSE","value":"Inventariar fuentes oficiales SALY de identidad visual para UI: tokens efectivos, logos aprobados y límites del estándar.","source_section":"Qué hace"},{"kind":"ACTIVATION","value":"Elegir solo con RUN UI Architect SALY PRODUCTO auténtico cuando el pedido requiere fuentes visuales o readiness de pantallas/mockups.","source_section":"Entrada requerida"},{"kind":"BOUNDARY","value":"No cambia tokens, no genera imágenes, no permite LF, no promueve candidatos, retorna SOURCE_INVENTORY_ONLY sin estándar vigente.","source_section":"Límites y aceptación"}]},"source_revision":"gitblob:3aa981f4b05c40abafb78917937429c6e5202a53","source_ref":"github://cristhianlujan/claude-persona-lf-patch/skills/saly_visual_context_inventory/SKILL.md"},{"profile_code":"PERFIL-CUSTOMER-FINANCIAL-UX-DECISIONING","skill_code":"SCREEN_RULES_SNAPSHOT","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"INPUT_REQUIRED_CONTRACT","only_if_applicable":false},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_screen_rules_snapshot_v1","input_required":["pantalla_codigo"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Lee reglas de una pantalla y devuelve huella del analisis","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"EJECUCION_PERFIL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; READ_ONLY skill with source-bound screen code","source_section":"public.lf_profile_skill_selection_prepare_v1"}]},"source_revision":"sha256:e1d9545da14de1f43ebab0a803624c79fdac46f2f33b42ff4ce95a9ca849ddb4","source_ref":"supabase://public.lf_skill_h_screen_rules_snapshot_v1"},{"profile_code":"PERFIL-CX-TRUST-EXPERIENCE-ARCHITECT-LF-20260531","skill_code":"SCREEN_RULES_SNAPSHOT","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"INPUT_REQUIRED_CONTRACT","only_if_applicable":false},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_screen_rules_snapshot_v1","input_required":["pantalla_codigo"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Lee reglas de una pantalla y devuelve huella del analisis","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"EJECUCION_PERFIL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; READ_ONLY skill with source-bound screen code","source_section":"public.lf_profile_skill_selection_prepare_v1"}]},"source_revision":"sha256:e1d9545da14de1f43ebab0a803624c79fdac46f2f33b42ff4ce95a9ca849ddb4","source_ref":"supabase://public.lf_skill_h_screen_rules_snapshot_v1"},{"profile_code":"PERFIL-GAMIFICATION-SYSTEM-ARCHITECT","skill_code":"SCREEN_RULES_SNAPSHOT","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"INPUT_REQUIRED_CONTRACT","only_if_applicable":false},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_screen_rules_snapshot_v1","input_required":["pantalla_codigo"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Lee reglas de una pantalla y devuelve huella del analisis","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"EJECUCION_PERFIL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; READ_ONLY skill with source-bound screen code","source_section":"public.lf_profile_skill_selection_prepare_v1"}]},"source_revision":"sha256:e1d9545da14de1f43ebab0a803624c79fdac46f2f33b42ff4ce95a9ca849ddb4","source_ref":"supabase://public.lf_skill_h_screen_rules_snapshot_v1"},{"profile_code":"PERFIL-PRODUCT-DIRECTOR-LF","skill_code":"SCREEN_RULES_SNAPSHOT","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"INPUT_REQUIRED_CONTRACT","only_if_applicable":false},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_screen_rules_snapshot_v1","input_required":["pantalla_codigo"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Lee reglas de una pantalla y devuelve huella del analisis","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"EJECUCION_PERFIL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; READ_ONLY skill with source-bound screen code","source_section":"public.lf_profile_skill_selection_prepare_v1"}]},"source_revision":"sha256:e1d9545da14de1f43ebab0a803624c79fdac46f2f33b42ff4ce95a9ca849ddb4","source_ref":"supabase://public.lf_skill_h_screen_rules_snapshot_v1"},{"profile_code":"PERFIL-QUALITY-PACK","skill_code":"SCREEN_RULES_SNAPSHOT","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO","PROGRAMACION","OPERACIONES"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"INPUT_REQUIRED_CONTRACT","only_if_applicable":false},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_screen_rules_snapshot_v1","input_required":["pantalla_codigo"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Lee reglas de una pantalla y devuelve huella del analisis","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"EJECUCION_PERFIL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; READ_ONLY skill with source-bound screen code","source_section":"public.lf_profile_skill_selection_prepare_v1"}]},"source_revision":"sha256:e1d9545da14de1f43ebab0a803624c79fdac46f2f33b42ff4ce95a9ca849ddb4","source_ref":"supabase://public.lf_skill_h_screen_rules_snapshot_v1"},{"profile_code":"PERFIL-UI-ARCHITECT","skill_code":"SCREEN_RULES_SNAPSHOT","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO","PROGRAMACION"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"INPUT_REQUIRED_CONTRACT","only_if_applicable":false},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_screen_rules_snapshot_v1","input_required":["pantalla_codigo"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Lee reglas de una pantalla y devuelve huella del analisis","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"EJECUCION_PERFIL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; READ_ONLY skill with source-bound screen code","source_section":"public.lf_profile_skill_selection_prepare_v1"}]},"source_revision":"sha256:e1d9545da14de1f43ebab0a803624c79fdac46f2f33b42ff4ce95a9ca849ddb4","source_ref":"supabase://public.lf_skill_h_screen_rules_snapshot_v1"},{"profile_code":"PERFIL-UX-PRODUCT-EXPERIENCE-ARCHITECT-LF-20260531","skill_code":"SCREEN_RULES_SNAPSHOT","required_operation":"EJECUCION_PERFIL_LF","channels":["PRODUCTO"],"allowed_effects":["READ_ONLY"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"INPUT_REQUIRED_CONTRACT","only_if_applicable":false},"owner_decision_required":false,"catalog_status":"READY","effect":"READ_ONLY","handler_fn":"lf_skill_h_screen_rules_snapshot_v1","input_required":["pantalla_codigo"],"opener_fn":null,"descriptor_status":"CURRENT","descriptor":{"description":"Lee reglas de una pantalla y devuelve huella del analisis","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"EJECUCION_PERFIL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; READ_ONLY skill with source-bound screen code","source_section":"public.lf_profile_skill_selection_prepare_v1"}]},"source_revision":"sha256:e1d9545da14de1f43ebab0a803624c79fdac46f2f33b42ff4ce95a9ca849ddb4","source_ref":"supabase://public.lf_skill_h_screen_rules_snapshot_v1"},{"profile_code":"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF","skill_code":"SKILL_UPDATE_APPLY","required_operation":"ACTUALIZACION_SKILL_LF","channels":["PROGRAMACION"],"allowed_effects":["WRITE_GOVERNED"],"selection_mode":"SEMANTIC_OPTIONAL","enabled":true,"applicability_contract":{"evaluation":"INPUT_REQUIRED_CONTRACT","only_if_applicable":false},"owner_decision_required":false,"catalog_status":"READY","effect":"WRITE_GOVERNED","handler_fn":"lf_skill_h_skill_update_propose_v1","input_required":["target_code","target_path"],"opener_fn":"lf_skill_o_skill_update_v1","descriptor_status":"CURRENT","descriptor":{"description":"Propone una actualización de skill mediante objetivo exacto y apertura gobernada de ACTUALIZACION_SKILL_LF.","schema_version":"LF_SKILL_SELECTION_DESCRIPTOR_V1","selection_evidence":[{"kind":"SOURCE_CONTRACT","value":"ACTUALIZACION_SKILL_LF","source_section":"public.lf_skill_catalog_v1"},{"kind":"BOUNDARY","value":"SEMANTIC_OPTIONAL; no Step40 write; owner verification by governed opener","source_section":"public.lf_skill_h_skill_update_propose_v1"}]},"source_revision":"sha256:d0f5d0d74446040b3974b449a9ceeb418085acdcfcc8b05f119e450aed326b69","source_ref":"supabase://public.lf_skill_h_skill_update_propose_v1"}]$live$::jsonb);
+
+INSERT INTO public.lf_profile_selection_registry_v1(profile_code,descriptor_status) SELECT profile_code,descriptor_status FROM jsonb_populate_recordset(NULL::public.lf_profile_selection_registry_v1,$live$[{"profile_code":"ACT-0051","descriptor_status":"CURRENT","channels":["PRODUCTO","PROGRAMACION"]},{"profile_code":"PERFIL-CUSTOMER-FINANCIAL-UX-DECISIONING","descriptor_status":"CURRENT","channels":["PRODUCTO"]},{"profile_code":"PERFIL-CX-TRUST-EXPERIENCE-ARCHITECT-LF-20260531","descriptor_status":"CURRENT","channels":["PRODUCTO"]},{"profile_code":"PERFIL-EVIDENCE-LINEAGE-REVIEWER-LF","descriptor_status":"CURRENT","channels":["OPERACIONES"]},{"profile_code":"PERFIL-GAMIFICATION-SYSTEM-ARCHITECT","descriptor_status":"CURRENT","channels":["PRODUCTO"]},{"profile_code":"PERFIL-PRODUCT-DIRECTOR-LF","descriptor_status":"CURRENT","channels":["PRODUCTO"]},{"profile_code":"PERFIL-QUALITY-PACK","descriptor_status":"CURRENT","channels":["PRODUCTO","PROGRAMACION","OPERACIONES"]},{"profile_code":"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF","descriptor_status":"CURRENT","channels":["PRODUCTO","PROGRAMACION","OPERACIONES"]},{"profile_code":"PERFIL-UI-ARCHITECT","descriptor_status":"CURRENT","channels":["PRODUCTO","PROGRAMACION"]},{"profile_code":"PERFIL-UX-PRODUCT-EXPERIENCE-ARCHITECT-LF-20260531","descriptor_status":"CURRENT","channels":["PRODUCTO"]}]$live$::jsonb);
+
+INSERT INTO public.lf_profile_selector_policy_v1(profile_code,channels) SELECT profile_code,channels FROM jsonb_populate_recordset(NULL::public.lf_profile_selector_policy_v1,$live$[{"profile_code":"ACT-0051","descriptor_status":"CURRENT","channels":["PRODUCTO","PROGRAMACION"]},{"profile_code":"PERFIL-CUSTOMER-FINANCIAL-UX-DECISIONING","descriptor_status":"CURRENT","channels":["PRODUCTO"]},{"profile_code":"PERFIL-CX-TRUST-EXPERIENCE-ARCHITECT-LF-20260531","descriptor_status":"CURRENT","channels":["PRODUCTO"]},{"profile_code":"PERFIL-EVIDENCE-LINEAGE-REVIEWER-LF","descriptor_status":"CURRENT","channels":["OPERACIONES"]},{"profile_code":"PERFIL-GAMIFICATION-SYSTEM-ARCHITECT","descriptor_status":"CURRENT","channels":["PRODUCTO"]},{"profile_code":"PERFIL-PRODUCT-DIRECTOR-LF","descriptor_status":"CURRENT","channels":["PRODUCTO"]},{"profile_code":"PERFIL-QUALITY-PACK","descriptor_status":"CURRENT","channels":["PRODUCTO","PROGRAMACION","OPERACIONES"]},{"profile_code":"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF","descriptor_status":"CURRENT","channels":["PRODUCTO","PROGRAMACION","OPERACIONES"]},{"profile_code":"PERFIL-UI-ARCHITECT","descriptor_status":"CURRENT","channels":["PRODUCTO","PROGRAMACION"]},{"profile_code":"PERFIL-UX-PRODUCT-EXPERIENCE-ARCHITECT-LF-20260531","descriptor_status":"CURRENT","channels":["PRODUCTO"]}]$live$::jsonb);
+
+INSERT INTO public.lf_profile_write_authority_v1(profile_code,operation_code,status) SELECT profile_code,operation_code,status FROM jsonb_populate_recordset(NULL::public.lf_profile_write_authority_v1,$live$[{"profile_code":"ACT-0051","operation_code":"EJECUCION_PERFIL_LF","status":"ACTIVE"},{"profile_code":"PERFIL-CUSTOMER-FINANCIAL-UX-DECISIONING","operation_code":"EJECUCION_PERFIL_LF","status":"ACTIVE"},{"profile_code":"PERFIL-CX-TRUST-EXPERIENCE-ARCHITECT-LF-20260531","operation_code":"EJECUCION_PERFIL_LF","status":"ACTIVE"},{"profile_code":"PERFIL-EVIDENCE-LINEAGE-REVIEWER-LF","operation_code":"EJECUCION_PERFIL_LF","status":"ACTIVE"},{"profile_code":"PERFIL-GAMIFICATION-SYSTEM-ARCHITECT","operation_code":"EJECUCION_PERFIL_LF","status":"ACTIVE"},{"profile_code":"PERFIL-PRODUCT-DIRECTOR-LF","operation_code":"EJECUCION_PERFIL_LF","status":"ACTIVE"},{"profile_code":"PERFIL-QUALITY-PACK","operation_code":"EJECUCION_PERFIL_LF","status":"ACTIVE"},{"profile_code":"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF","operation_code":"ACTUALIZACION_PERFIL_LF","status":"ACTIVE"},{"profile_code":"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF","operation_code":"ACTUALIZACION_SKILL_LF","status":"ACTIVE"},{"profile_code":"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF","operation_code":"EJECUCION_PERFIL_LF","status":"ACTIVE"},{"profile_code":"PERFIL-UI-ARCHITECT","operation_code":"EJECUCION_PERFIL_LF","status":"ACTIVE"},{"profile_code":"PERFIL-UX-PRODUCT-EXPERIENCE-ARCHITECT-LF-20260531","operation_code":"EJECUCION_PERFIL_LF","status":"ACTIVE"}]$live$::jsonb);
+
+CREATE SCHEMA saly;
+CREATE TABLE saly.creative_render_authorizations_v1(order_id bigint,item_id bigint,layout jsonb);
+CREATE TABLE saly.creative_renders_v1(id bigint,order_id bigint,png_sha256 text,width int,height int,created_at timestamptz);
+INSERT INTO saly.creative_render_authorizations_v1 VALUES(12,120,'{"fixture":true}');
+CREATE TABLE public.lf_activos(codigo_activo text,tipo_activo text,archived_at timestamptz);
+CREATE TABLE public.lf_operation_steps(operation_code text,step_id text,step_order int,active bool);
+CREATE TABLE public.lf_operation_contracts(operation_code text,status text,contract_code text,contract_sha text);
+ALTER TABLE public.lf_operation_execution_steps ADD COLUMN step_order int;
+ALTER TABLE public.lf_operation_execution_steps ADD COLUMN evidence_ref text;
+ALTER TABLE public.lf_operation_execution_steps ADD COLUMN notes text;
+ALTER TABLE public.lf_operation_execution_steps ADD COLUMN created_by_execution_id text;
+ALTER TABLE public.lf_operation_step_contracts ADD COLUMN status text;
+ALTER TABLE public.lf_operation_step_contracts ADD COLUMN step_order int;
+ALTER TABLE public.lf_operation_step_judge_bindings ADD COLUMN status text;
+ALTER TABLE public.lf_operation_step_judge_bindings ADD COLUMN step_order int;
+ALTER TABLE public.lf_operation_step_judge_bindings ADD COLUMN clean_result_value text;
+ALTER TABLE public.lf_operation_step_judge_bindings ADD COLUMN judge_code text;
+-- Actual live MD5 58dd7e7b23415478d4943dff5be2deeb
+CREATE OR REPLACE FUNCTION public.lf_skill_h_saly_creative_factory_v1(p_input jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'extensions', 'saly'
+AS $function$
+DECLARE
+  e public.lf_operation_execution%ROWTYPE;
+  h jsonb;
+  bound_skills jsonb;
+  v_order bigint;
+  a saly.creative_render_authorizations_v1%ROWTYPE;
+  v_last jsonb;
+  v_req_order text;
+BEGIN
+  IF jsonb_typeof(p_input)<>'object'
+     OR nullif(btrim(coalesce(p_input->>'execution_id','')),'') IS NULL
+  THEN RETURN jsonb_build_object('status','BLOCKED',
+       'blocking_code','SALY_CREATIVE_PARENT_EXECUTION_REQUIRED'); END IF;
+  IF (p_input ? 'business_code') OR (p_input ? 'project_code') OR (p_input ? 'source_override')
+     OR (p_input ? 'png_sha256') OR (p_input ? 'artifact_ref')
+  THEN RETURN jsonb_build_object('status','BLOCKED',
+       'blocking_code','SALY_CREATIVE_CALLER_AUTHORITY_FORBIDDEN'); END IF;
+  IF (p_input ? 'order_id') AND coalesce(p_input->>'order_id','') !~ '^[1-9][0-9]{0,8}$'
+  THEN RETURN jsonb_build_object('status','BLOCKED',
+       'blocking_code','SALY_CREATIVE_ORDER_ID_INVALID'); END IF;
+
+  SELECT * INTO e FROM public.lf_operation_execution
+  WHERE execution_id=p_input->>'execution_id'
+    AND operation_code='EJECUCION_PERFIL_LF'
+    AND target_type='PERFIL'
+    AND target_code='PERFIL-UI-ARCHITECT'
+    AND status='IN_PROGRESS';
+  IF NOT FOUND THEN RETURN jsonb_build_object('status','BLOCKED',
+    'blocking_code','SALY_CREATIVE_PARENT_RUN_NOT_ACTIVE_OR_WRONG_PROFILE'); END IF;
+
+  h:=e.manifest->'router_profile_handoff';
+  bound_skills:=e.manifest#>'{skill_selection_readback,selected_skill_codes}';
+  IF jsonb_typeof(h)<>'object'
+     OR h->>'business' IS DISTINCT FROM 'SALY'
+     OR h->>'channel' IS DISTINCT FROM 'PRODUCTO'
+     OR h->>'profile_code' IS DISTINCT FROM 'PERFIL-UI-ARCHITECT'
+     OR h->>'operation_code' IS DISTINCT FROM 'EJECUCION_PERFIL_LF'
+     OR nullif(h->>'literal_request','') IS NULL
+     OR e.request_sha256 IS DISTINCT FROM
+        encode(extensions.digest(convert_to(h->>'literal_request','UTF8'),'sha256'),'hex')
+  THEN RETURN jsonb_build_object('status','BLOCKED',
+    'blocking_code','SALY_CREATIVE_HANDOFF_SOURCE_INVALID'); END IF;
+
+  -- El pedido sale del texto literal del RUN padre (fuente del dueño), no del llamador.
+  -- Si el llamador también lo envía, debe coincidir.
+  v_req_order:=(regexp_match(h->>'literal_request',
+     'pedido(?:\s+gr[aá]fico)?\s+(?:n[°ºo.]*\s*)?([0-9]{1,9})','i'))[1];
+  IF v_req_order IS NULL OR v_req_order !~ '^[1-9][0-9]{0,8}$'
+  THEN RETURN jsonb_build_object('status','BLOCKED',
+       'blocking_code','SALY_CREATIVE_ORDER_ID_NOT_IN_REQUEST'); END IF;
+  IF (p_input ? 'order_id') AND p_input->>'order_id' IS DISTINCT FROM v_req_order
+  THEN RETURN jsonb_build_object('status','BLOCKED',
+       'blocking_code','SALY_CREATIVE_ORDER_ID_MISMATCH_REQUEST'); END IF;
+  v_order:=v_req_order::bigint;
+
+  IF jsonb_typeof(bound_skills)<>'array'
+     OR NOT (bound_skills @> '["SALY_CREATIVE_FACTORY"]'::jsonb)
+     OR e.manifest#>>'{skill_selection_readback,source}' IS DISTINCT FROM
+        'OFFICIAL_SKILL_POLICY_CURRENT_RUN'
+  THEN RETURN jsonb_build_object('status','BLOCKED',
+    'blocking_code','SALY_CREATIVE_SKILL_NOT_SELECTED_BY_PARENT'); END IF;
+
+  SELECT * INTO a FROM saly.creative_render_authorizations_v1 WHERE order_id=v_order;
+  IF NOT FOUND THEN RETURN jsonb_build_object('status','BLOCKED',
+    'blocking_code','SALY_RENDER_ORDER_NOT_AUTHORIZED','order_id',v_order); END IF;
+
+  SELECT jsonb_build_object('render_id',r.id,'png_sha256',r.png_sha256,
+           'width',r.width,'height',r.height,'created_at',r.created_at)
+  INTO v_last
+  FROM saly.creative_renders_v1 r WHERE r.order_id=v_order ORDER BY r.id DESC LIMIT 1;
+
+  RETURN jsonb_build_object(
+    'status','READY',
+    'schema_version','SALY_CREATIVE_FACTORY_SKILL_RESULT_V1',
+    'execution_id',e.execution_id,
+    'order_id',v_order,
+    'item_id',a.item_id,
+    'layout',a.layout,
+    'effect','READ_ONLY',
+    'next_action',jsonb_build_object(
+      'kind','GITHUB_ISSUE_COMMENT',
+      'repository','cristhianlujan/claude-persona-lf-patch',
+      'issue_number',4886,
+      'body',format('/generar %s',v_order)),
+    'evidence_rule','EDGE_COMPUTED_FROM_BYTES',
+    'last_render',v_last
+  );
+END
+$function$;
+
+-- Actual live MD5 90919f32f44984c713771d80e4825754
+CREATE OR REPLACE FUNCTION public.lf_skill_h_skill_update_propose_v1(p_input jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog', 'public'
+AS $function$
+DECLARE
+  v_code text := upper(btrim(coalesce(p_input->>'target_code','')));
+  v_path text := btrim(coalesce(p_input->>'target_path',''));
+BEGIN
+  IF p_input IS NULL OR jsonb_typeof(p_input)<>'object'
+    OR v_code !~ '^[A-Z][A-Z0-9_-]{3,159}$'
+    OR v_path !~ '^skills/[a-z0-9_-]+(/[A-Za-z0-9_.-]+)+$'
+    OR position('..' IN v_path)>0 OR position('//' IN v_path)>0
+  THEN
+    RAISE EXCEPTION 'SKILL_UPDATE_HANDLER_INVALID_TARGET';
+  END IF;
+  -- This handler is PROPOSE_ONLY and cannot declare the asset's owner.
+  -- Exact owner binding is resolved server-side by the opener.
+  RETURN jsonb_build_object(
+    'target_code',v_code, 'target_path',v_path,
+    'operacion_requerida','ACTUALIZACION_SKILL_LF',
+    'escribe',false, 'owner_verification','DEFER_TO_GOVERNED_OPENER');
+END
+$function$;
+
+-- Actual live MD5 b01b64f88593ee67e13bf855d51857c4
+CREATE OR REPLACE FUNCTION public.lf_skill_o_skill_update_v1(p_child text, p_input jsonb, p_parent text, p_run text, p_request_sha text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'extensions'
+AS $function$
+DECLARE
+  v_par public.lf_operation_execution%ROWTYPE;
+  v_inv public.lf_skill_invocation_v1%ROWTYPE;
+  v_asset public.lf_activos%ROWTYPE;
+  v_step public.lf_operation_steps%ROWTYPE;
+  v_binding public.lf_operation_step_judge_bindings%ROWTYPE;
+  v_contract public.lf_operation_contracts%ROWTYPE;
+  v_existing public.lf_operation_execution_steps%ROWTYPE;
+  v_t jsonb;
+  v_owner jsonb;
+  v_c jsonb;
+  v_g jsonb;
+  v_r jsonb;
+  v_res jsonb;
+  v_ep jsonb;
+  v_root text;
+  v_canonical_root text;
+  v_owner_execution text;
+  v_hist_count integer;
+  v_root_count integer;
+  v_required_count integer;
+  v_path text := btrim(coalesce(p_input->>'target_path',''));
+  v_target text := upper(btrim(coalesce(p_input->>'target_code','')));
+  v_repo constant text := 'cristhianlujan/claude-persona-lf-patch';
+  v_op constant text := 'ACTUALIZACION_SKILL_LF';
+BEGIN
+  IF p_input IS NULL OR jsonb_typeof(p_input)<>'object'
+     OR v_target !~ '^[A-Z][A-Z0-9_-]{3,159}$'
+     OR v_path !~ '^skills/[a-z0-9_-]+(/[A-Za-z0-9_.-]+)+$'
+     OR position('..' IN v_path)>0 OR position('//' IN v_path)>0
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_TARGET_INVALID'; END IF;
+  -- Refuse any call that did not originate at the existing governed profile
+  -- invoker. _trusted is replaced by Edge after OIDC and exact GitHub readback.
+  v_t := p_input->'_trusted';
+  IF jsonb_typeof(v_t) IS DISTINCT FROM 'object'
+     OR coalesce(v_t->>'main_sha','') !~ '^[0-9a-f]{40}$'
+     OR coalesce(v_t->>'target_blob_sha','') !~ '^[0-9a-f]{40}$'
+     OR jsonb_typeof(v_t->'caller') IS DISTINCT FROM 'object'
+     OR coalesce(v_t->'caller'->>'method','') <>
+          'GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+     OR coalesce(v_t->'caller'->>'repository','') <> v_repo
+     OR coalesce(v_t->'caller'->>'run_id','') !~ '^[1-9][0-9]{4,19}$'
+     OR coalesce(v_t->'caller'->>'workflow_sha','') !~ '^[0-9a-f]{40}$'
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_SERVER_TRUST_MISSING'; END IF;
+
+  SELECT * INTO v_par
+  FROM public.lf_operation_execution WHERE execution_id=p_parent
+    AND operation_code='EJECUCION_PERFIL_LF' AND status='IN_PROGRESS'
+    AND target_type='PERFIL' FOR UPDATE;
+  IF NOT FOUND OR v_par.manifest->>'read_only' IS DISTINCT FROM 'true'
+    OR v_par.manifest->>'no_write' IS DISTINCT FROM 'true'
+    OR v_par.manifest->>'no_promotion' IS DISTINCT FROM 'true'
+    OR v_par.manifest->'router_profile_handoff'
+       ->'router_authorization_receipt'->>'profile_execution_allowed'
+       IS DISTINCT FROM 'true'
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_PARENT_NOT_AUTHORIZED'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.lf_profile_write_authority_v1
+    WHERE profile_code=v_par.target_code AND operation_code=v_op
+      AND status='ACTIVE')
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_PROFILE_OPERATION_NOT_AUTHORIZED'; END IF;
+  IF p_request_sha IS DISTINCT FROM v_par.request_sha256
+    OR coalesce(p_run,'') !~ '^RUN-[A-Z0-9]{16,24}$'
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_REQUEST_OR_RUN_MISMATCH'; END IF;
+  SELECT * INTO v_inv FROM public.lf_skill_invocation_v1
+  WHERE skill_run_id=p_run AND skill_code='SKILL_UPDATE_APPLY'
+    AND parent_execution_id=p_parent AND child_execution_id=p_child
+    AND profile_code=v_par.target_code AND status='COMPLETED'
+    AND input_sha256=encode(extensions.digest(convert_to(p_input::text,'UTF8'),'sha256'),'hex')
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_INVOCATION_UNBOUND'; END IF;
+
+  SELECT * INTO v_asset FROM public.lf_activos
+  WHERE codigo_activo=v_target AND tipo_activo='SKILL'
+    AND archived_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_ASSET_NOT_CURRENT'; END IF;
+  -- G1 owner: combine a canonical COMPLETED skill update (all active
+  -- contract steps clean) with the README at the exact current GitHub main.
+  -- No new owner registry; neither Drive history nor sandbox receipts authorize.
+  v_owner := v_t->'github_owner';
+  v_root := v_owner->>'root_path';
+  IF jsonb_typeof(v_owner) IS DISTINCT FROM 'object'
+    OR v_owner->>'asset_code' IS DISTINCT FROM v_target
+    OR v_owner->>'main_sha' IS DISTINCT FROM v_t->>'main_sha'
+    OR coalesce(v_owner->>'readme_blob_sha','') !~ '^[0-9a-f]{40}$'
+    OR coalesce(v_root,'') !~ '^skills/[a-z0-9_-]+$'
+    OR v_owner->>'readme_path' IS DISTINCT FROM v_root||'/README.md'
+    OR v_path NOT LIKE v_root||'/%'
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_CURRENT_OWNER_PROOF_INVALID'; END IF;
+
+  SELECT count(*) INTO v_required_count
+    FROM public.lf_operation_step_contracts
+    WHERE operation_code=v_op AND status='ACTIVE_ENFORCEMENT';
+  IF v_required_count<>14
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_STEP_CONTRACT_DRIFT:%',v_required_count; END IF;
+
+  WITH verified_owner AS (
+    SELECT e.execution_id,e.target_path
+    FROM public.lf_operation_execution e
+    JOIN public.lf_operation_execution_steps sr
+      ON sr.execution_id=e.execution_id AND sr.step_id='skill_resolve'
+    WHERE e.operation_code=v_op AND e.target_type='SKILL'
+      AND e.target_code=v_target AND e.status='COMPLETED'
+      AND sr.status='STEP_PASS_WITH_EVIDENCE'
+      AND sr.evidence_payload->>'codigo_activo'=v_target
+      AND sr.evidence_payload->>'repo_path'=e.target_path
+      AND sr.evidence_payload->>'exact_skill_resolved'='true'
+      AND (SELECT count(*) FROM public.lf_operation_execution_steps x
+           WHERE x.execution_id=e.execution_id)=v_required_count
+      AND (SELECT count(*) FROM public.lf_operation_execution_steps x
+           WHERE x.execution_id=e.execution_id
+             AND x.status='STEP_PASS_WITH_EVIDENCE')=v_required_count
+      AND NOT EXISTS (
+        SELECT 1 FROM public.lf_operation_step_contracts c
+        LEFT JOIN public.lf_operation_execution_steps x
+          ON x.execution_id=e.execution_id AND x.step_id=c.step_id
+             AND x.step_order=c.step_order
+        WHERE c.operation_code=v_op AND c.status='ACTIVE_ENFORCEMENT'
+          AND x.status IS DISTINCT FROM 'STEP_PASS_WITH_EVIDENCE'
+      )
+  )
+  SELECT count(*),count(DISTINCT target_path),
+         min(target_path),min(execution_id)
+  INTO v_hist_count,v_root_count,v_canonical_root,v_owner_execution
+  FROM verified_owner;
+  IF v_hist_count<1 OR v_root_count<>1 OR v_canonical_root IS DISTINCT FROM v_root
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED'; END IF;
+  -- Explicitly re-derive ACT-0001 receipt for the REGISTERED OIDC caller;
+  -- no Router execution or direct profile dispatch is introduced.
+  v_c := public.lf_skill_child_caller_manifest_v1('SKILL_UPDATE_APPLY');
+  IF v_c->>'governed_caller_method' IS DISTINCT FROM v_t->'caller'->>'method'
+    OR v_c->>'caller_repository' IS DISTINCT FROM v_repo
+    OR v_c->>'caller_workflow_ref' IS DISTINCT FROM v_t->'caller'->>'workflow_ref'
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_CALLER_BINDING_MISMATCH'; END IF;
+  v_g:=public.lf_router_governed_caller_route_v1(
+    jsonb_build_object(
+      'method',v_c->>'governed_caller_method',
+      'repository',v_c->>'caller_repository',
+      'workflow_ref',v_c->>'caller_workflow_ref',
+      'run_id',v_t->'caller'->>'run_id',
+      'workflow_sha',v_t->'caller'->>'workflow_sha'),
+    v_target,v_path);
+  v_r:=v_g->'router_result';
+  IF v_g->>'status' IS DISTINCT FROM 'ROUTER_REDERIVED'
+    OR v_r->>'status' IS DISTINCT FROM 'READY_TO_EXECUTE'
+    OR v_r->>'operation_code' IS DISTINCT FROM v_op
+    OR v_r->>'action_code' IS DISTINCT FROM 'SKILL_UPDATE'
+    OR v_g->>'semantic_receipt_sha256' !~ '^[0-9a-f]{64}$'
+    OR v_g->>'downstream_execution_allowed' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_ROUTER_REDERIVATION_DENIED:%',
+    coalesce(v_g->>'blocking_code',v_r->>'status','UNKNOWN'); END IF;
+
+  SELECT * INTO v_contract FROM public.lf_operation_contracts
+  WHERE operation_code=v_op AND status='ACTIVE_ENFORCEMENT';
+  IF NOT FOUND OR (SELECT count(*) FROM public.lf_operation_contracts
+    WHERE operation_code=v_op AND status='ACTIVE_ENFORCEMENT')<>1
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_CONTRACT_NOT_EXACT'; END IF;
+  SELECT * INTO v_step FROM public.lf_operation_steps
+  WHERE operation_code=v_op AND step_id='init_execution' AND active=true;
+  SELECT * INTO v_binding FROM public.lf_operation_step_judge_bindings
+  WHERE operation_code=v_op AND step_id='init_execution'
+    AND step_order=v_step.step_order AND status='ACTIVE_ENFORCEMENT';
+  IF v_step.step_id IS DISTINCT FROM 'init_execution'
+     OR v_binding.clean_result_value IS DISTINCT FROM 'STEP_PASS_WITH_EVIDENCE'
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_INIT_GATE_INVALID'; END IF;
+
+  v_res:=public.fn_lf_operation_reserve_execution_v1(
+    p_child,v_op,'SKILL',v_target,
+    'skill-child-v1:'||p_run,p_request_sha,p_parent,v_repo,v_path,
+    jsonb_build_object(
+      'contract_code',v_contract.contract_code,
+      'contract_sha',v_contract.contract_sha,
+      'profile_handoff',jsonb_build_object(
+        'source_execution_id',p_parent,'skill_run_id',p_run,'via','SKILL_INVOKER'),
+      'router','ACT-0001',
+      'router_semantic_receipt_sha256',v_g->>'semantic_receipt_sha256',
+      'router_governed_caller_code',v_g->>'caller_code',
+      'initial_main_revision',v_t->>'main_sha',
+      'initial_target_blob_sha',v_t->>'target_blob_sha',
+      'owner_provenance',jsonb_build_object(
+        'canonical_execution_id',v_owner_execution,
+        'canonical_root_path',v_root,
+        'source','public.lf_operation_execution+GitHub_MAIN_README',
+        'readme_blob_sha',v_owner->>'readme_blob_sha'),
+      'github_write_executed',false,'runtime_write_executed',false,
+      'production_authorized',false,'automatic_runtime_promotion',false,
+      'target_root_path',v_root) || v_c
+  );
+  IF v_res->>'execution_id' IS DISTINCT FROM p_child
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_RESERVATION_MISMATCH'; END IF;
+  IF v_res->>'result'='REPLAY_EXISTING_EXECUTION' THEN
+    SELECT * INTO v_existing FROM public.lf_operation_execution_steps
+    WHERE execution_id=p_child AND step_id='init_execution'
+      AND status=v_binding.clean_result_value;
+    IF NOT FOUND THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_REPLAY_NOT_CLEAN'; END IF;
+    RETURN v_res||jsonb_build_object('init_step','ALREADY_RECORDED_IDEMPOTENT','next_step','router');
+  END IF;
+  IF v_res->>'result' IS DISTINCT FROM 'RESERVED_NEW_EXECUTION'
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_RESERVATION_NOT_NEW'; END IF;
+
+  v_ep:=jsonb_build_object(
+    'execution_id_created',p_child,
+    'execution_row_created',true,
+    'target_code',v_target,'target_path',v_path,
+    'operation_code',v_op,'target_type','SKILL',
+    'source_revision',v_t->>'main_sha',
+    'asset_owner_binding',v_asset.codigo_activo,
+    'verified_owner_execution_id',v_owner_execution,
+    'owner_readme_blob_sha',v_owner->>'readme_blob_sha',
+    'router_semantic_receipt_sha256',v_g->>'semantic_receipt_sha256',
+    'assertions_checked',jsonb_build_array('execution_row_created',
+      'asset_current_owner_verified','router_rederived','parent_operation_active'),
+    'hard_fails_checked','[]'::jsonb,
+    'blocking_codes','[]'::jsonb,
+    'step_result',v_binding.clean_result_value,
+    'mini_judge_code',v_binding.judge_code,
+    'mini_judge_result',v_binding.clean_result_value,
+    'recorded_by_rpc','lf_skill_o_skill_update_v1');
+  INSERT INTO public.lf_operation_execution_steps(
+      execution_id,step_order,step_id,status,evidence_ref,
+      evidence_payload,notes,created_by_execution_id)
+  VALUES(p_child,v_step.step_order,'init_execution',v_binding.clean_result_value,
+      'supabase://public/lf_operation_execution/'||p_child,
+      v_ep,'Governed skill update init: no GitHub or product write',p_parent);
+  SELECT * INTO v_existing FROM public.lf_operation_execution_steps
+  WHERE execution_id=p_child AND step_id='init_execution'
+    AND status=v_binding.clean_result_value;
+  IF NOT FOUND THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_INIT_READBACK_FAILED'; END IF;
+  RETURN v_res||jsonb_build_object('init_step','RECORDED','next_step','router',
+    'no_write_performed',true,'source_revision',v_t->>'main_sha');
+END
+$function$;
+
+DO $$BEGIN
+ IF md5(pg_get_functiondef('public.lf_skill_h_saly_creative_factory_v1(jsonb)'::regprocedure)) IS DISTINCT FROM '58dd7e7b23415478d4943dff5be2deeb' THEN RAISE EXCEPTION 'HANDLER_SOURCE_DRIFT lf_skill_h_saly_creative_factory_v1';END IF;
+ IF md5(pg_get_functiondef('public.lf_skill_h_skill_update_propose_v1(jsonb)'::regprocedure)) IS DISTINCT FROM '90919f32f44984c713771d80e4825754' THEN RAISE EXCEPTION 'HANDLER_SOURCE_DRIFT lf_skill_h_skill_update_propose_v1';END IF;
+ IF md5(pg_get_functiondef('public.lf_skill_o_skill_update_v1(text,jsonb,text,text,text)'::regprocedure)) IS DISTINCT FROM 'b01b64f88593ee67e13bf855d51857c4' THEN RAISE EXCEPTION 'HANDLER_SOURCE_DRIFT lf_skill_o_skill_update_v1';END IF;
+END$$;
+CREATE FUNCTION public.lf_skill_h_input_governance_context_pack_v1(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$BEGIN INSERT INTO public.fixture_calls VALUES(p||jsonb_build_object('fixture_handler','INPUT_GOVERNANCE_CONTEXT_PACK')); RETURN jsonb_build_object('status','COMPLETED','fixture',true); END$$;
+CREATE FUNCTION public.lf_skill_h_profile_update_propose_v1(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$BEGIN INSERT INTO public.fixture_calls VALUES(p||jsonb_build_object('fixture_handler','PROFILE_UPDATE_APPLY')); RETURN jsonb_build_object('status','COMPLETED','fixture',true); END$$;
+CREATE FUNCTION public.lf_skill_h_saly_app_visual_probe_v1(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$BEGIN INSERT INTO public.fixture_calls VALUES(p||jsonb_build_object('fixture_handler','SALY_APP_VISUAL_PROBE')); RETURN jsonb_build_object('status','COMPLETED','fixture',true); END$$;
+CREATE FUNCTION public.lf_skill_h_saly_visual_context_inventory_v1(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$BEGIN INSERT INTO public.fixture_calls VALUES(p||jsonb_build_object('fixture_handler','SALY_VISUAL_CONTEXT_INVENTORY')); RETURN jsonb_build_object('status','COMPLETED','fixture',true); END$$;
+CREATE FUNCTION public.lf_skill_h_screen_rules_snapshot_v1(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$BEGIN INSERT INTO public.fixture_calls VALUES(p||jsonb_build_object('fixture_handler','SCREEN_RULES_SNAPSHOT')); RETURN jsonb_build_object('status','COMPLETED','fixture',true); END$$;
+-- Other write skill opener boundary (not a full profile update).
+CREATE FUNCTION public.lf_skill_o_profile_update_v1(p_child text,p_input jsonb,p_parent text,p_run text,p_request_sha text) RETURNS jsonb LANGUAGE plpgsql AS $$BEGIN INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,target_code,target_type,created_by_execution_id) VALUES(p_child,'ACTUALIZACION_PERFIL_LF','IN_PROGRESS',p_input->>'target_code','PERFIL',p_parent); RETURN jsonb_build_object('fixture',true);END$$;
+DO $regress$
+DECLARE r record; b text; ch text; eid text; inp jsonb; ctx jsonb; dec jsonb; v jsonb; d jsonb; n int; req text:='ejecutar pedido 12'; selected boolean; expected boolean; reached boolean;
+BEGIN
+ IF (SELECT count(*) FROM public.lf_skill_selector_policy_v1)<>22 OR (SELECT count(*) FROM public.lf_skill_selection_registry_v1 WHERE descriptor_status='CURRENT')<>7 THEN RAISE EXCEPTION 'REAL_POLICY_CARDINALITY';END IF;
+ FOR r IN SELECT p.*,c.effect,c.input_required,d.source_revision FROM public.lf_skill_selector_policy_v1 p JOIN public.lf_skill_catalog_v1 c USING(skill_code) JOIN public.lf_skill_selection_registry_v1 d USING(skill_code) ORDER BY p.skill_code,p.profile_code LOOP
+ FOREACH b IN ARRAY ARRAY['LF','SALY'] LOOP
+  FOREACH ch IN ARRAY r.channels LOOP
+   eid:='LIVE-'||md5(r.profile_code||':'||r.skill_code||':'||b||':'||ch);
+   inp:=jsonb_build_object('execution_id',eid,'request_text',req,'profile_code',r.profile_code,'scope',jsonb_build_object('fixture',true),'consumer','CONTEXT_PACK','pantalla_codigo','FIXTURE','target_code','ACT-0043','target_path','skills/skill_creator/SKILL.md');
+   INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,target_code,target_type,request_sha256,manifest) VALUES(eid,'EJECUCION_PERFIL_LF','IN_PROGRESS',r.profile_code,'PERFIL',encode(extensions.digest(convert_to(req,'UTF8'),'sha256'),'hex'),jsonb_build_object('router_profile_handoff',jsonb_build_object('channel',ch,'business',b,'literal_request',req,'profile_code',r.profile_code,'operation_code','EJECUCION_PERFIL_LF'),'skill_selection_readback',jsonb_build_object('selected_skill_codes',jsonb_build_array(r.skill_code),'source','OFFICIAL_SKILL_POLICY_CURRENT_RUN')));
+   ctx:=jsonb_build_object('profile_code',r.profile_code,'channel',ch,'step','40','request_text',req,'input',inp);
+   expected:= NOT (r.applicability_contract ? 'selection_business') OR r.applicability_contract->>'selection_business'=b;
+   IF r.effect='READ_ONLY' THEN
+    dec:=jsonb_build_object('selected_skill_codes',jsonb_build_array(r.skill_code),'reason','fixture exact policy regression','evidence_refs',jsonb_build_array('fixture://readback'),'review_mode','CURRENT_CONTEXT_REVIEW','descriptor_revisions',jsonb_build_object(r.skill_code,r.source_revision));
+    v:=public.lf_profile_skill_selection_prepare_context_v1(r.profile_code,ch,dec,ctx);
+    selected:=coalesce(v->>'status'='READY' AND EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(v->'skills','[]'::jsonb)) x WHERE x->>'skill_code'=r.skill_code),false);
+    IF selected IS DISTINCT FROM expected THEN RAISE EXCEPTION 'REAL_SELECTION_REGRESSION % % % % %',r.skill_code,r.profile_code,ch,b,v;END IF;
+   ELSE
+    -- WRITE_GOVERNED belongs to its own operation, never Step40 selection.
+    v:=public.lf_profile_skill_selection_prepare_context_v1(r.profile_code,ch,NULL,ctx);
+    IF EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(v->'skills','[]'::jsonb)) x WHERE x->>'skill_code'=r.skill_code) THEN RAISE EXCEPTION 'WRITE_IN_STEP40 %',r.skill_code;END IF;
+   END IF;
+   SELECT count(*) INTO n FROM public.fixture_calls;
+   d:=public.lf_skill_invoke_v1(r.skill_code,eid,inp);
+   IF NOT expected THEN
+    IF d->>'blocking_code' IS DISTINCT FROM 'SKILL_BUSINESS_POLICY_NOT_AUTHORIZED' OR (SELECT count(*) FROM public.fixture_calls)<>n THEN RAISE EXCEPTION 'REAL_SCOPE_BYPASS % %',r.skill_code,d;END IF;
+   ELSIF r.skill_code='SALY_CREATIVE_FACTORY' THEN
+    IF d->>'status' IS DISTINCT FROM 'COMPLETED' OR d#>>'{output,status}' IS DISTINCT FROM 'READY' OR d#>>'{output,order_id}' IS DISTINCT FROM '12' THEN RAISE EXCEPTION 'REAL_CREATIVE_HANDLER_REGRESSION %',d;END IF;
+   ELSIF r.skill_code='SKILL_UPDATE_APPLY' THEN
+    -- The genuine opener MUST reject missing OIDC trust. Proves new guard admits
+    -- Reparador to real handler/opener but does not fabricate a trusted caller.
+    IF d->>'blocking_code' IS DISTINCT FROM 'SKILL_UPDATE_CHILD_SERVER_TRUST_MISSING' THEN RAISE EXCEPTION 'REAL_REPAIR_ROUTE_REGRESSION %',d;END IF;
+   ELSE
+    IF d->>'status' IS DISTINCT FROM 'COMPLETED' OR (SELECT count(*) FROM public.fixture_calls)<>n+1 THEN RAISE EXCEPTION 'REAL_POLICY_INVOKER_REGRESSION % %',r.skill_code,d;END IF;
+   END IF;
+   RAISE NOTICE 'PASS live association % % % %',r.skill_code,r.profile_code,ch,b;
+  END LOOP;
+ END LOOP;
+ END LOOP;
+END $regress$;
+ROLLBACK TO SAVEPOINT real_association_regressions;
+
 -- A05/A08/A10 oracle for missing final gate evidence. No counterfeit production closure.
 DO $$DECLARE row record; eligible bool;BEGIN FOR row IN SELECT * FROM (VALUES ('no_consumer',false,true,true),('missing_invocation',true,false,true),('document_only',false,false,true)) x(name,association_ok,invocation_ok,document_ok) LOOP eligible:=row.association_ok AND row.invocation_ok AND row.document_ok; IF eligible THEN RAISE EXCEPTION 'ORACLE_FAILURE %',row.name;END IF; RAISE NOTICE 'ORACLE_ONLY % must block; actual v0.8 integral consumer not tested',row.name; END LOOP; END$$;
 DO $$BEGIN IF EXISTS(SELECT 1 FROM fixture_findings) THEN RAISE EXCEPTION 'SC07_NO_GO: %',(SELECT string_agg(code,',') FROM fixture_findings); END IF;END$$;
