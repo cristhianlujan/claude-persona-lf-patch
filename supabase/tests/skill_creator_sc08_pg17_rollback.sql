@@ -1137,7 +1137,11 @@ CREATE TRIGGER trg_lf_router_downstream_authority_update_guard_v1 BEFORE UPDATE 
 CREATE TRIGGER trg_lf_operation_steps_provenance_guard_v1 BEFORE INSERT OR UPDATE OF operation_code,created_by_execution_id,updated_by_execution_id ON public.lf_operation_steps FOR EACH ROW EXECUTE FUNCTION public.fn_lf_operation_provenance_guard_v1();
 CREATE TRIGGER trg_lf_operation_steps_timestamp BEFORE UPDATE ON public.lf_operation_steps FOR EACH ROW EXECUTE FUNCTION public.fn_update_lf_operation_steps_timestamp();
 CREATE TRIGGER trg_lf_prod_enforcement_step_v01 BEFORE INSERT OR UPDATE ON public.lf_operation_execution_steps FOR EACH ROW EXECUTE FUNCTION public.lf_prod_enforcement_step_gate_v01();
+CREATE ROLE anon NOLOGIN;
+CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE service_role NOLOGIN;
 GRANT EXECUTE ON FUNCTION public.lf_creation_factory_reconcile_v1(text) TO PUBLIC;
+GRANT EXECUTE ON FUNCTION public.lf_creation_factory_reconcile_v1(text) TO anon,authenticated,service_role;
 CREATE TEMP TABLE before_functions AS SELECT proname,proacl::text acl,md5(pg_get_functiondef(oid)) md5 FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('lf_creation_factory_reconcile_v1','lf_reserve_creation_factory_execution_v1','fn_lf_operation_provenance_guard_v1','lf_creation_factory_parity_guard_v1');
 SAVEPOINT preimage_drift;
 UPDATE public.lf_operation_contracts SET contract_sha=repeat('a',40) WHERE contract_code='CONTRATO_SKILL_LF';

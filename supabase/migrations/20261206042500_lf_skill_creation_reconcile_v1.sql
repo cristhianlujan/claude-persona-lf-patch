@@ -1,6 +1,6 @@
 -- SC-08: prevent runtime rollback of the registered Skill factory. No metadata writes.
 DO $sc08$
-DECLARE before_acl text; after_acl text;
+DECLARE before_acl text;
 BEGIN
  IF (SELECT count(*) FROM public.lf_operation_execution e WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION'
  AND e.status='IN_PROGRESS' AND e.target_repo='cristhianlujan/claude-persona-lf-patch'
@@ -30,7 +30,10 @@ BEGIN
  THEN RAISE EXCEPTION 'SC08_REGISTERED_PREIMAGE_DRIFT'; END IF;
  IF EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE operation_code='CREACION_SKILL_LF' AND status='IN_PROGRESS') THEN RAISE EXCEPTION 'SC08_ACTIVE_CREATION_RUN'; END IF;
  SELECT proacl::text INTO before_acl FROM pg_proc WHERE oid='public.lf_creation_factory_reconcile_v1(text)'::regprocedure;
- EXECUTE $definition$CREATE OR REPLACE FUNCTION public.lf_creation_factory_reconcile_v1(p_execution_id text)
+ IF before_acl IS DISTINCT FROM '{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}' THEN RAISE EXCEPTION 'SC08_ACL_PREIMAGE_DRIFT'; END IF;
+END $sc08$;
+
+CREATE OR REPLACE FUNCTION public.lf_creation_factory_reconcile_v1(p_execution_id text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public'
@@ -171,7 +174,9 @@ begin
   v_parity:=public.lf_creation_factory_parity_guard_v1(e.operation_code);
   return v_parity||jsonb_build_object('reconciled_by_execution_id',p_execution_id);
 end
-$function$$definition$;
- SELECT proacl::text INTO after_acl FROM pg_proc WHERE oid='public.lf_creation_factory_reconcile_v1(text)'::regprocedure;
- IF before_acl IS DISTINCT FROM after_acl THEN RAISE EXCEPTION 'SC08_ACL_DRIFT'; END IF;
-END $sc08$;
+$function$;
+
+DO $sc08_verify$
+BEGIN
+ IF (SELECT proacl::text FROM pg_proc WHERE oid='public.lf_creation_factory_reconcile_v1(text)'::regprocedure) IS DISTINCT FROM '{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}' THEN RAISE EXCEPTION 'SC08_ACL_DRIFT'; END IF;
+END $sc08_verify$;
