@@ -8,10 +8,10 @@ DECLARE
   acl aclitem[];
   fn constant regprocedure := 'public.lf_skill_o_skill_update_v1(text,jsonb,text,text,text)'::regprocedure;
   old_guard constant text := $old$OR v_par.manifest->>'no_promotion' IS DISTINCT FROM 'true'$old$;
-  new_guard constant text := $new$OR CASE WHEN v_par.manifest ? 'promotion_allowed'
+  new_guard constant text := $new$OR (CASE WHEN v_par.manifest ? 'promotion_allowed'
          THEN v_par.manifest->'promotion_allowed' IS DISTINCT FROM 'false'::jsonb
          ELSE v_par.manifest->>'no_promotion' IS DISTINCT FROM 'true'
-       END$new$;
+       END)$new$;
 BEGIN
   IF (
     SELECT count(*) FROM public.lf_operation_execution e
