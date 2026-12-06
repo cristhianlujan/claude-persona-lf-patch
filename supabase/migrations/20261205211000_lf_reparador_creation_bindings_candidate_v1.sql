@@ -478,4 +478,217 @@ $ireadbackb$);
   END LOOP;
 END
 $creation_invoker_patch$;
+
+-- Lote 28: bridge the two DRAFT bindings to the original creation receivers.
+-- This adapter does not grant authority, record router PASS, write source,
+-- create lf_activos rows or enable a creator. The current caller limitation
+-- is preserved and remains a NO-GO for activation.
+DO $creation_receivers_preimage$
+BEGIN
+  IF md5(pg_get_functiondef('public.lf_profile_creation_begin_v1(text,text,text,text,text,text,text,jsonb)'::regprocedure))
+       IS DISTINCT FROM 'b9da477274b4d9e3062af8cd901686f3'
+     OR md5(pg_get_functiondef('public.lf_reserve_creation_factory_execution_v1(text,text,text,text,text,text,text,text,jsonb)'::regprocedure))
+       IS DISTINCT FROM '52b5b34babb632fd551cc313c04b3f62'
+     OR md5(pg_get_functiondef('public.lf_router_governed_caller_route_v1(jsonb,text,text)'::regprocedure))
+       IS DISTINCT FROM '31cfa1fa74a69aa73dd4bb25d5e00190'
+  THEN RAISE EXCEPTION 'CREATION_RECEIVER_PREIMAGE_DRIFT'; END IF;
+END
+$creation_receivers_preimage$;
+
+CREATE FUNCTION public.lf_skill_o_creation_factory_v1(
+  p_child text,p_input jsonb,p_parent text,p_run text,p_request_sha text
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY INVOKER
+SET search_path TO pg_catalog, public, extensions
+AS $creation_opener$
+DECLARE
+  v_parent public.lf_operation_execution%ROWTYPE;
+  v_inv public.lf_skill_invocation_v1%ROWTYPE;
+  v_catalog public.lf_skill_catalog_v1%ROWTYPE;
+  v_caller public.lf_router_governed_callers%ROWTYPE;
+  v_child public.lf_operation_execution%ROWTYPE;
+  v_trust jsonb; v_dest jsonb; v_identity jsonb; v_route jsonb;
+  v_router jsonb; v_manifest jsonb; v_res jsonb; v_proposal jsonb;
+  v_target text; v_path text; v_type text; v_action text; v_operation text;
+  v_key text; v_lock bigint;
+  v_repo constant text:='cristhianlujan/claude-persona-lf-patch';
+BEGIN
+  IF jsonb_typeof(p_input) IS DISTINCT FROM 'object'
+     OR coalesce(p_run,'') !~ '^RUN-[A-Z0-9]{16,24}$'
+     OR p_child IS DISTINCT FROM 'EXEC-SKILL-'||substr(p_run,5,16)
+     OR coalesce(p_request_sha,'') !~ '^[0-9a-f]{64}$'
+     OR nullif(btrim(coalesce(p_parent,'')),'') IS NULL
+  THEN RAISE EXCEPTION 'CREATION_OPENER_INPUT_INVALID'; END IF;
+  SELECT * INTO v_parent FROM public.lf_operation_execution
+    WHERE execution_id=p_parent AND operation_code='EJECUCION_PERFIL_LF'
+      AND target_type='PERFIL' AND status='IN_PROGRESS' FOR UPDATE;
+  IF NOT FOUND OR v_parent.request_sha256 IS DISTINCT FROM p_request_sha
+     OR v_parent.manifest->>'read_only' IS DISTINCT FROM 'true'
+     OR v_parent.manifest->>'no_write' IS DISTINCT FROM 'true'
+     OR v_parent.manifest->>'governed_repair_write' IS DISTINCT FROM 'false'
+     OR v_parent.manifest#>>'{router_profile_handoff,profile_code}' IS DISTINCT FROM v_parent.target_code
+     OR v_parent.manifest#>>'{router_profile_handoff,router_authorization_receipt,profile_execution_allowed}' IS DISTINCT FROM 'true'
+     OR v_parent.manifest#>>'{router_profile_handoff,router_authorization_receipt,effect_authority}' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'CREATION_OPENER_PARENT_NOT_AUTHORIZED'; END IF;
+
+  SELECT * INTO v_inv FROM public.lf_skill_invocation_v1
+    WHERE skill_run_id=p_run AND parent_execution_id=p_parent
+      AND child_execution_id=p_child AND profile_code=v_parent.target_code
+      AND status='COMPLETED'
+      AND input_sha256=encode(extensions.digest(convert_to(p_input::text,'UTF8'),'sha256'),'hex');
+  IF NOT FOUND THEN RAISE EXCEPTION 'CREATION_OPENER_INVOCATION_UNBOUND'; END IF;
+  SELECT * INTO v_catalog FROM public.lf_skill_catalog_v1 WHERE skill_code=v_inv.skill_code;
+  IF NOT FOUND OR v_catalog.status IS DISTINCT FROM 'READY'
+     OR v_catalog.effect IS DISTINCT FROM 'WRITE_GOVERNED'
+     OR v_catalog.opener_fn IS DISTINCT FROM 'lf_skill_o_creation_factory_v1'
+  THEN RAISE EXCEPTION 'CREATION_OPENER_CATALOG_INACTIVE'; END IF;
+  v_operation:=v_catalog.required_operation;
+  IF v_operation='CREACION_PERFIL_LF' AND v_inv.skill_code='PROFILE_CREATE_APPLY' THEN
+    v_type:='PERFIL'; v_action:='PROFILE_CREATE';
+    v_proposal:=public.lf_skill_h_profile_create_propose_v1(p_input);
+  ELSIF v_operation='CREACION_SKILL_LF' AND v_inv.skill_code='SKILL_CREATE_APPLY' THEN
+    v_type:='SKILL'; v_action:='SKILL_CREATE';
+    v_proposal:=public.lf_skill_h_skill_create_propose_v1(p_input);
+  ELSE RAISE EXCEPTION 'CREATION_OPENER_OPERATION_MISMATCH'; END IF;
+  IF v_proposal->>'operacion_requerida' IS DISTINCT FROM v_operation
+     OR v_proposal->>'escribe' IS DISTINCT FROM 'false'
+     OR NOT EXISTS (SELECT 1 FROM public.lf_profile_write_authority_v1 a
+       WHERE a.profile_code=v_parent.target_code AND a.operation_code=v_operation AND a.status='ACTIVE')
+     OR NOT EXISTS (SELECT 1 FROM public.lf_skill_selector_policy_v1 p
+       WHERE p.profile_code=v_parent.target_code AND p.skill_code=v_inv.skill_code
+       AND p.required_operation=v_operation AND p.enabled AND NOT p.owner_decision_required
+       AND v_parent.manifest#>>'{router_profile_handoff,channel}'=ANY(p.channels)
+       AND 'WRITE_GOVERNED'=ANY(p.allowed_effects))
+  THEN RAISE EXCEPTION 'CREATION_OPENER_OPERATION_NOT_AUTHORIZED'; END IF;
+
+  v_target:=v_proposal->>'target_code'; v_path:=v_proposal->>'target_path';
+  v_trust:=p_input->'_trusted'; v_dest:=v_trust->'github_destination'; v_identity:=v_trust->'caller';
+  IF jsonb_typeof(v_trust) IS DISTINCT FROM 'object'
+     OR jsonb_typeof(v_dest) IS DISTINCT FROM 'object'
+     OR jsonb_typeof(v_identity) IS DISTINCT FROM 'object'
+     OR coalesce(v_trust->>'main_sha','') !~ '^[0-9a-f]{40}$'
+     OR v_trust ? 'target_blob_sha'
+     OR v_dest->'absence_verified' IS DISTINCT FROM 'true'::jsonb
+     OR v_dest->>'method' IS DISTINCT FROM 'EXACT_REVISION_PARENT_DIRECTORY_INVENTORY'
+     OR v_dest->>'main_sha' IS DISTINCT FROM v_trust->>'main_sha'
+     OR v_dest->>'target_code' IS DISTINCT FROM v_target
+     OR v_dest->>'root_path' IS DISTINCT FROM v_path
+     OR v_identity->>'repository' IS DISTINCT FROM v_repo
+     OR coalesce(v_identity->>'run_id','') !~ '^[1-9][0-9]*$'
+     OR coalesce(v_identity->>'workflow_sha','') !~ '^[0-9a-f]{40}$'
+     OR v_catalog.child_caller->>'method' IS DISTINCT FROM v_identity->>'method'
+     OR v_catalog.child_caller->>'repository' IS DISTINCT FROM v_identity->>'repository'
+     OR v_catalog.child_caller->>'workflow_ref' IS DISTINCT FROM v_identity->>'workflow_ref'
+  THEN RAISE EXCEPTION 'CREATION_OPENER_DESTINATION_OR_CALLER_UNBOUND'; END IF;
+  SELECT * INTO v_caller FROM public.lf_router_governed_callers g
+    WHERE g.status='ACTIVE' AND g.caller_method=v_identity->>'method'
+      AND g.repository=v_identity->>'repository' AND g.workflow_ref=v_identity->>'workflow_ref'
+      AND g.asset_type=v_type AND g.action_code=v_action AND g.operation_code=v_operation;
+  IF NOT FOUND THEN RAISE EXCEPTION 'CREATION_OPENER_CALLER_NOT_ADMITTED'; END IF;
+
+  -- Ask the existing ACT-0001 entry point. Do not inject a subject or fabricate a receipt.
+  v_route:=public.lf_router_governed_caller_route_v1(v_identity,v_target,v_path);
+  v_router:=v_route->'router_result';
+  IF v_route->>'status' IS DISTINCT FROM 'ROUTER_REDERIVED'
+     OR v_router->>'status' IS DISTINCT FROM 'READY_TO_EXECUTE'
+     OR v_router->>'operation_code' IS DISTINCT FROM v_operation
+     OR v_router->>'action_code' IS DISTINCT FROM v_action
+     OR v_route->>'caller_code' IS DISTINCT FROM v_caller.caller_code
+     OR coalesce(v_route->>'semantic_receipt_sha256','') !~ '^[0-9a-f]{64}$'
+     OR v_route->>'downstream_execution_allowed' IS DISTINCT FROM 'false'
+     OR v_route#>>'{semantic_request,positive_target_refs,0}' IS DISTINCT FROM v_target
+  THEN RAISE EXCEPTION 'CREATION_OPENER_ROUTE_NOT_ADMITTED:%',
+       coalesce(v_route->>'blocking_code',v_router->>'status','UNKNOWN'); END IF;
+
+  -- Serialize this bridge's same-code and same-root reservations in fixed order.
+  -- All other creation producers still need cross-writer regression validation.
+  FOR v_lock IN SELECT DISTINCT k FROM unnest(ARRAY[
+      hashtextextended('LF_CREATION_CODE:'||upper(v_target),0),
+      hashtextextended('LF_CREATION_PATH:'||v_repo||':'||lower(v_path),0)
+    ]) AS keys(k) ORDER BY k
+  LOOP PERFORM pg_advisory_xact_lock(v_lock); END LOOP;
+  IF EXISTS (SELECT 1 FROM public.lf_activos a WHERE upper(a.codigo_activo)=upper(v_target)
+             OR (a.archived_at IS NULL AND lower(rtrim(coalesce(a.ruta_esperada,''),'/'))=lower(v_path)))
+    OR EXISTS (SELECT 1 FROM public.lf_operation_execution e
+      WHERE e.operation_code IN ('CREACION_PERFIL_LF','CREACION_SKILL_LF')
+        AND e.target_type IN ('PERFIL','SKILL') AND e.execution_id<>p_child
+        AND (upper(e.target_code)=upper(v_target)
+          OR (e.target_repo=v_repo AND lower(rtrim(coalesce(e.target_path,''),'/'))=lower(v_path)))
+        AND e.status NOT IN ('ABANDONED','CANCELLED','BLOCKED_BY_ENFORCEMENT'))
+  THEN RAISE EXCEPTION 'CREATION_OPENER_DESTINATION_ALREADY_RESERVED'; END IF;
+  -- Target-scoped key prevents a second child when OIDC run metadata changes.
+  -- A different parent/child is a conflict, not an excuse to reuse someone else's RUN.
+  v_key:='creation-target-v1:'||encode(extensions.digest(convert_to(v_type||':'||v_target,'UTF8'),'sha256'),'hex');
+  v_manifest:=jsonb_build_object(
+      'profile_handoff',jsonb_build_object('source_execution_id',p_parent,'skill_run_id',p_run,'via','SKILL_INVOKER'),
+      'parent_execution_id',p_parent,'initial_main_revision',v_trust->>'main_sha',
+      'github_destination',v_dest,'router','ACT-0001',
+      'router_governed_caller_code',v_route->>'caller_code',
+      'router_semantic_receipt_sha256',v_route->>'semantic_receipt_sha256',
+      'router_semantic_request',v_route->'semantic_request',
+      'caller_run_id',v_identity->>'run_id','caller_workflow_sha',v_identity->>'workflow_sha',
+      'target_root_path',v_path,'runtime_enabled',false,'production_impact',false,
+      'production_authorized',false,'promotion_authorized',false,'automatic_impact','BLOQUEADO',
+      'github_write_executed',false,'runtime_write_executed',false)
+      || public.lf_skill_child_caller_manifest_v1(v_inv.skill_code);
+  IF v_operation='CREACION_PERFIL_LF' THEN
+    v_res:=public.lf_profile_creation_begin_v1(p_child,v_target,v_repo,v_path,p_request_sha,v_key,p_parent,v_manifest);
+  ELSE
+    v_res:=public.lf_reserve_creation_factory_execution_v1(p_child,v_operation,v_target,v_key,p_request_sha,p_parent,v_repo,v_path,v_manifest);
+    IF v_res#>>'{factory_parity,valid}' IS DISTINCT FROM 'true'
+    THEN RAISE EXCEPTION 'CREATION_OPENER_FACTORY_PARITY_FAILED'; END IF;
+  END IF;
+  IF v_res->>'execution_id' IS DISTINCT FROM p_child
+     OR v_res->>'status' IS DISTINCT FROM 'IN_PROGRESS'
+     OR v_res->>'result' IS DISTINCT FROM 'RESERVED_NEW_EXECUTION'
+     OR v_res->>'dispatch_permitted' IS DISTINCT FROM 'true'
+  THEN RAISE EXCEPTION 'CREATION_OPENER_RESERVATION_NOT_NEW_OR_EXACT'; END IF;
+  SELECT * INTO v_child FROM public.lf_operation_execution WHERE execution_id=p_child;
+  IF NOT FOUND OR v_child.operation_code IS DISTINCT FROM v_operation
+     OR v_child.target_type IS DISTINCT FROM v_type OR v_child.target_code IS DISTINCT FROM v_target
+     OR v_child.target_repo IS DISTINCT FROM v_repo OR v_child.target_path IS DISTINCT FROM v_path
+     OR v_child.created_by_execution_id IS DISTINCT FROM p_parent
+     OR v_child.request_sha256 IS DISTINCT FROM p_request_sha
+     OR v_child.status IS DISTINCT FROM 'IN_PROGRESS'
+     OR v_child.manifest->'runtime_enabled' IS DISTINCT FROM 'false'::jsonb
+     OR v_child.manifest->'production_authorized' IS DISTINCT FROM 'false'::jsonb
+     OR v_child.manifest->'promotion_authorized' IS DISTINCT FROM 'false'::jsonb
+     OR v_child.manifest->>'automatic_impact' IS DISTINCT FROM 'BLOQUEADO'
+     OR NOT EXISTS (SELECT 1 FROM public.lf_operation_execution_steps s
+        JOIN public.lf_operation_step_judge_bindings b
+          ON b.operation_code=v_operation AND b.step_id=s.step_id
+          AND b.step_order=s.step_order AND b.status='ACTIVE_ENFORCEMENT'
+          AND b.clean_result_value=s.status
+        WHERE s.execution_id=p_child AND s.step_id='init_execution')
+  THEN RAISE EXCEPTION 'CREATION_OPENER_CHILD_INIT_READBACK_FAILED'; END IF;
+  RETURN v_res||jsonb_build_object('init_step','RECORDED','next_step','router',
+    'child_effect_verified',false,'no_source_write_performed',true);
+END
+$creation_opener$;
+REVOKE ALL ON FUNCTION public.lf_skill_o_creation_factory_v1(text,jsonb,text,text,text) FROM PUBLIC, anon, authenticated;
+
+DO $creation_opener_stage$
+DECLARE n integer; v_case record;
+BEGIN
+  -- Invalid input cannot reach either receiver. No real RUN is created by this test.
+  BEGIN
+    PERFORM public.lf_skill_o_creation_factory_v1(NULL,'{}'::jsonb,NULL,NULL,NULL);
+    RAISE EXCEPTION 'CREATION_OPENER_NEGATIVE_FAILED';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM IS DISTINCT FROM 'CREATION_OPENER_INPUT_INVALID' THEN RAISE; END IF;
+  END;
+  UPDATE public.lf_skill_catalog_v1 SET opener_fn='lf_skill_o_creation_factory_v1'
+    WHERE skill_code IN ('PROFILE_CREATE_APPLY','SKILL_CREATE_APPLY')
+      AND status='DRAFT' AND opener_fn IS NULL AND child_caller IS NULL;
+  GET DIAGNOSTICS n=ROW_COUNT;
+  IF n<>2 THEN RAISE EXCEPTION 'CREATION_OPENER_DRAFT_BINDING_COUNT'; END IF;
+  IF (SELECT count(*) FROM public.lf_skill_catalog_v1 c
+      JOIN public.lf_skill_selector_policy_v1 p USING(skill_code)
+      WHERE c.skill_code IN ('PROFILE_CREATE_APPLY','SKILL_CREATE_APPLY')
+        AND c.status='DRAFT' AND c.opener_fn='lf_skill_o_creation_factory_v1'
+        AND c.child_caller IS NULL AND p.profile_code='PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF' AND NOT p.enabled)<>2
+  THEN RAISE EXCEPTION 'CREATION_OPENER_DRAFT_READBACK_FAILED'; END IF;
+  RAISE NOTICE 'CREATION_OPENER_STAGED_INACTIVE';
+END
+$creation_opener_stage$;
 COMMIT;
