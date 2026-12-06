@@ -1659,7 +1659,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           src=Path('supabase/tests/skill_creator_sc10_transport_integral_pg17_rollback.sql').read_text()
-          anchor='CREATE TRIGGER trg_lf_operation_step_judge_bindings_provenance_guard_v1 '
+          anchor='CREATE TRIGGER trg_lf_operation_contracts_timestamp '
           assert src.count(anchor)==1 and src.count('\nROLLBACK;')==1
           inc=r'\i supabase/tests/skill_creator_sc13_opener_pg17_rollback.sql'
           src=src.replace(anchor,r'\set sc13_preimage true'+'\n'+inc+'\n'+anchor)
