@@ -6,9 +6,10 @@ const repo = "cristhianlujan/claude-persona-lf-patch";
 const workflow = "LF Customer Profile Creator Governance Caller";
 const workflowRef = `${repo}/.github/workflows/lf-customer-profile-creator-governance-caller.yml@refs/heads/main`;
 const action = "process_architect_documentary_preflight_v1";
-const code = "PERFIL-PROCESS-ARCHITECT";
+const code = "PERFIL-PROCESS-ARCHITECT-LF";
 const path = "profiles/process_architect";
 const tree = "4dc4f9014895a5a29c61a9d1f44ceb65bc156767";
+const candidateTree = "79982fbf829bd5bb92b08f0fa14cd095369f1eae";
 const documentaryMethod = "GITHUB_ACTIONS_OIDC_EXACT_PROFILE_CREATOR_DOCUMENTARY_V1";
 const main = "a".repeat(40), rootTree = "b".repeat(40), profiles = "c".repeat(40);
 const receipt = "d".repeat(64);
@@ -48,10 +49,10 @@ const createReceipt = {
   schema_version: "LF_ROUTER_GOVERNED_CALLER_ROUTE_V1",
   router: "ACT-0001", status: "ROUTER_REDERIVED",
   caller_code: "CALLER-GHA-PROCESS-ARCHITECT-CREATE-V1",
-  downstream_execution_allowed: false, semantic_result_effect_authority: false,
+  downstream_execution_allowed: false, semantic_result_effect_authority: false, semantic_result_route_authority: false,
   semantic_request: { positive_target_refs: [code] },
   semantic_receipt_sha256: receipt,
-  router_result: { status: "READY_TO_EXECUTE", action_code: "PROFILE_CREATE",
+  router_result: { status: "READY_TO_EXECUTE", router: "ACT-0001", asset_type: "PERFIL", action_code: "PROFILE_CREATE",
     operation_code: "CREACION_PERFIL_LF", next_step: { step_id: "init_execution" } },
 };
 const listing = (sha, name, child) => ({ sha, truncated: false, tree: [{ path: name, sha: child, type: "tree", mode: "040000" }] });
@@ -97,7 +98,8 @@ test("verified OIDC and GitHub source bind the exact read-only route", async () 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     outcome: "DOCUMENTARY_PROFILE_ROUTE_VERIFIED", target_code: code, target_path: path,
-    main_revision: main, profile_source_tree_sha: tree, router_caller_code: createReceipt.caller_code,
+    main_revision: main, profile_source_tree_sha: tree, profile_source_phase: "BASELINE_PREPARATION",
+    candidate_source_tree_sha: candidateTree, router_caller_code: createReceipt.caller_code,
     semantic_receipt_sha256: receipt, downstream_execution_allowed: false,
     production_authorized: false, runtime_enabled: false, promotion_authorized: false, write_executed: false,
   });
@@ -105,6 +107,7 @@ test("verified OIDC and GitHub source bind the exact read-only route", async () 
   assert.deepEqual(calls.router, [{
     p_caller: { method: documentaryMethod, repository: repo, workflow_ref: workflowRef,
       run_id: claims.run_id, workflow_sha: claims.workflow_sha, profile_source_tree_sha: tree,
+      profile_source_phase: "BASELINE_PREPARATION", candidate_source_tree_sha: candidateTree,
       production_authorized: false, runtime_enabled: false, promotion_authorized: false },
     p_target_code: code, p_target_path: path,
   }]);
@@ -144,7 +147,11 @@ test("only the exact main OIDC caller and the fixed action can reach the runtime
 
 test("a changed target or effect claim cannot become a verified route", async () => {
   for (const patch of [{ semantic_request: { positive_target_refs: ["PERFIL-OTHER"] } },
-    { semantic_result_effect_authority: true }, { downstream_execution_allowed: true }]) {
+    { semantic_result_effect_authority: true }, { semantic_result_route_authority: true },
+    { downstream_execution_allowed: true }, { semantic_request: { positive_target_refs: ["PERFIL-PROCESS-ARCHITECT"] } },
+    { router_result: { ...createReceipt.router_result, status: "BLOCKED", blocking_code: "BLOCK_OPERATION_QUALIFICATION_REQUIRED" } },
+    { router_result: { ...createReceipt.router_result, router: "OTHER" } },
+    { router_result: { ...createReceipt.router_result, asset_type: "SKILL" } }]) {
     setup({ router: { ...createReceipt, ...patch } });
     const response = await call(edge);
     assert.equal(response.status, 409);
@@ -161,4 +168,32 @@ test("the documentary method cannot invoke a mutation action on the runtime", as
   assert.equal((await response.json()).code, "GOVERNED_CALLER_WORKFLOW_INVALID");
   assert.deepEqual(calls.github, []);
   assert.deepEqual(calls.router, []);
+});
+
+test("published candidate has a distinct phase and never grants a write", async () => {
+  const calls = setup({ githubOverrides: { [`/git/trees/${profiles}`]: listing(profiles, "process_architect", candidateTree) } });
+  const response = await call(edge);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.profile_source_phase, "PUBLISHED_READBACK");
+  assert.equal(result.profile_source_tree_sha, candidateTree);
+  assert.equal(result.candidate_source_tree_sha, candidateTree);
+  assert.equal(result.write_executed, false);
+  assert.equal(result.downstream_execution_allowed, false);
+  assert.equal(calls.router[0].p_caller.profile_source_phase, "PUBLISHED_READBACK");
+});
+
+test("the published readback sends the exact candidate binding and still denies effects", async () => {
+  const calls = setup({ githubOverrides: { [`/git/trees/${profiles}`]: listing(profiles, "process_architect", candidateTree) } });
+  const response = await call(edge);
+  assert.equal(response.status, 200);
+  const observed = calls.router[0];
+  assert.equal(observed.p_target_code, code);
+  assert.equal(observed.p_target_path, path);
+  assert.equal(observed.p_caller.profile_source_phase, "PUBLISHED_READBACK");
+  assert.equal(observed.p_caller.profile_source_tree_sha, candidateTree);
+  assert.equal(observed.p_caller.candidate_source_tree_sha, candidateTree);
+  for (const key of ["production_authorized", "runtime_enabled", "promotion_authorized"]) {
+    assert.equal(observed.p_caller[key], false);
+  }
 });

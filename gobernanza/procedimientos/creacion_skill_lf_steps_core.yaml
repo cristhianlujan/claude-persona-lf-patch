@@ -41,7 +41,12 @@ steps:
   - order: 11
     id: generic_vs_specific
     evidence: naming_validated
-    integral_delivery_evidence: [reuse_assessment, scope_justification]
+    naming_policy_ref: gobernanza/contratos/contrato_skill_lf.yaml#integral_delivery.scope.naming_policy
+    naming_validated_fields: [skill_code, business_scope, result]
+    naming_validated_pass_value: PASS
+    naming_scope_source: classification.business_scope_and_authorized_businesses
+    naming_cases: [["SC12_FIXTURE","TRANSVERSAL",true],["LF_SC12_FIXTURE","LF",true],["SALY_SC12_FIXTURE","SALY",true],["SC12_FIXTURE","SALY",false],["SALY_SC12_FIXTURE","TRANSVERSAL",false],["SALY_SC12_FIXTURE","LF",false]]
+    integral_delivery_evidence: [reuse_assessment, scope_justification, naming_validated]
     integral_execution_order: 110
   - order: 12
     id: research_pack

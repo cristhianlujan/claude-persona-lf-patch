@@ -80,6 +80,15 @@ integral_delivery:
     evidence: RUN_MANIFEST_ROUTER_PROFILE_HANDOFF
     missing_or_inconsistent: BLOCKED
     transversal_requires_explicit_authority_for_both: true
+    naming_policy:
+      applies_to: NEW_SKILL_CREATION_ONLY
+      scope_source: classification
+      TRANSVERSAL: {forbidden_prefixes: [LF_, SALY_]}
+      LF: {required_prefix: LF_}
+      SALY: {required_prefix: SALY_}
+      invalid_or_missing_scope_or_name: BLOCKED
+      evidence: naming_validated
+      enforcement: public.lf_skill_creation_integral_close_step_guard_v1
   descriptor:
     registry: public.lf_skill_selection_registry_v1
     schema_version: LF_SKILL_SELECTION_DESCRIPTOR_V1
@@ -104,11 +113,12 @@ integral_delivery:
     business_policy:
       single: selection_business
       transversal_candidate: selection_businesses
-      transversal_gate: BLOCKED_UNTIL_SELECTOR_TRAIN_VERIFIED
+      transversal_gate: SELECTOR_TRAIN_VERIFIED
+      transversal_verification: {pr: 5086, merge_sha: d5191bc907d1d7f87df25a9d8b5dd3964906fb66, train_run: '47607139001'}
   existing_steps:
     creator_asset: {execution_order: 30, additional_evidence: [act0043_checked, identity_source_ref]}
     classification: {execution_order: 100, additional_evidence: [business_scope, authorized_businesses, scope_authority_ref]}
-    generic_vs_specific: {execution_order: 110, additional_evidence: [reuse_assessment, scope_justification]}
+    generic_vs_specific: {execution_order: 110, additional_evidence: [reuse_assessment, scope_justification, naming_validated]}
     canonical_design: {execution_order: 150, additional_evidence: [selection_descriptor, consumer_justifications, input_output_contract_refs, execution_binding_plan]}
     compatibility: {execution_order: 260, additional_evidence: [consumer_authority_readback, business_channel_effect_compatibility, policy_plan_validation]}
     sandbox: {execution_order: 280, additional_evidence: [functional_case_receipts, negative_scope_cases, exact_candidate_revision]}
@@ -131,3 +141,21 @@ integral_delivery:
     self_attested_flags_not_evidence: true
     qualification_and_formalization_authority: PENDING_SHARED_GOVERNED_CONTRACT
     do_not_claim_integral_complete_until_enforcement_verified: true
+
+  positive_acceptance:
+    lot: "08"
+    A05:
+      pass_only_if: actual_enabled_authorized_consumer_association
+      missing: BLOCKED
+    A08:
+      pass_only_if: actual_completed_invocation_bound_to_published_revision_and_consumer
+      missing: BLOCKED
+    A10:
+      pass_only_if: operational_delivery_with_catalog_descriptor_enabled_association_and_real_invocation
+      documentary_only: BLOCKED
+    evidence: server_readback_not_worker_flags
+    documentary_gate_is_intermediate: true
+    close_requires_all_three: true
+    write_governed_selection_evidence: canonical_invocation_and_bound_verified_child_effect
+    read_only_selection_evidence: canonical_selection_and_invocation_receipts
+    enforcement: public.lf_skill_creation_integral_acceptance_v1

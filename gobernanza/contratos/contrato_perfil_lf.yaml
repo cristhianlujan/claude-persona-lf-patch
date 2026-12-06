@@ -46,3 +46,37 @@ required_after_write:
   - judge_sha_present
   - contract_judge
   - evidence_log_if_available
+
+# Proposed integral delivery; the existing blocked actions above remain enforced
+# throughout the creation/documentary phase. No grant of promotion or runtime.
+integral_delivery_candidate:
+  status: CANDIDATE_REQUIRES_GOVERNED_ACTIVATION
+  operation: CREACION_PERFIL_LF
+  pilot_target: PERFIL-PROCESS-ARCHITECT-LF
+  pilot_path: profiles/process_architect
+  baseline_tree: "4dc4f9014895a5a29c61a9d1f44ceb65bc156767"
+  candidate_tree: "79982fbf829bd5bb92b08f0fa14cd095369f1eae"
+  documentary_preflight:
+    caller_code: CALLER-GHA-PROCESS-ARCHITECT-CREATE-V1
+    method: GITHUB_ACTIONS_OIDC_EXACT_PROFILE_CREATOR_DOCUMENTARY_V1
+    source_phases:
+      BASELINE_PREPARATION: "4dc4f9014895a5a29c61a9d1f44ceb65bc156767"
+      PUBLISHED_READBACK: "79982fbf829bd5bb92b08f0fa14cd095369f1eae"
+    candidate_source_tree_sha: "79982fbf829bd5bb92b08f0fa14cd095369f1eae"
+    target_must_be_absent: true
+    downstream_execution_allowed: false
+    production_authorized: false
+    runtime_enabled: false
+    promotion_authorized: false
+  preflight_grants_write: false
+  required_before_publication:
+    - current_operation_qualification
+    - actual_governed_creation_execution
+    - clean_pre_write_execution_binding_gate
+    - exact_candidate_write_plan
+  documentary_close_status: CONTROLLED_READ_ONLY_PASS
+  integral_completion_requires:
+    - current_profile_qualification_with_persisted_suite_and_judge
+    - governed_formalization_and_admission
+    - router_semantic_selection_and_real_handoff_execution
+    - verified_integral_readback

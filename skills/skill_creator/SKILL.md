@@ -42,3 +42,11 @@ If the result is prose-only or a single reusable prompt, return `RETURN_TO_WORKE
 
 ## Runtime rule
 This pack creates candidates. It does not approve, verify, merge, enable runtime, enable production general or modify official documents by itself.
+
+## Integral acceptance — mandatory, positive outcomes (v0.8)
+
+A05 **PASS** only when at least one intended, authorized consumer profile is actually associated through an enabled, governed policy and the skill is present in the catalog with a CURRENT descriptor.
+A08 **PASS** only when a real invocation of this exact skill revision by an authorized associated profile is persisted in the canonical invocation ledger, with a validated output; governed write skills additionally require the child operation's verified effect. A planned or simulated invocation is not PASS.
+A10 **PASS** only when the published package, exact readback, governed registration, association and actual invocation demonstrate a usable skill. A documentary candidate alone is not PASS.
+
+Missing, stale, or merely planned evidence means BLOCKED / RETURN_TO_WORKER, never Cumplido. Documentary pack completion is an intermediate milestone, not operation closure. Keep the operation open until the server-derived acceptance gate passes; never fabricate receipts. The separate governed registration, qualification, formalization and association routes remain mandatory. The creator itself cannot grant runtime/production authority. For the Reparador's WRITE_GOVERNED creator invocation, use the official native OIDC invoker and actual child execution receipt, not Step40 semantic selection. Opening the child does not establish its completion.
