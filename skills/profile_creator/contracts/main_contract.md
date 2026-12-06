@@ -75,3 +75,9 @@ Reject when the output is only a prompt, prose description, checklist, filename 
 Reject `PROFILE_PACK_CREATED` when the candidate cannot be resolved, fails `validate_candidate_depth.py`, or the depth receipt is not bound to the exact candidate.
 Reject any attempt to reinterpret `DEPTH_READY_FOR_SEMANTIC_REVIEW` as semantic approval, behavioral PASS, runtime approval or production authorization.
 If live authorities conflict, return/block rather than selecting a value by plausibility or observed-state coincidence.
+
+## Producer construction and bounded repair contract
+
+Apply the constructive method in SKILL.md before claiming applicable creation steps clean. At 150 derive obligation-to-case coverage from governing sources, risks and each known defect; materialize runnable inputs, fixtures, frozen expected outcomes and assertions. Construct domain-based judge criteria with pattern/antipattern, source, evidence, explicit acceptance threshold, fail-if, repair action and noncompensable overrides before observing outputs. No universal score. At 200/210 deliver structured revision-bound evidence under the existing keys; at 270/280 apply the rubric and distinguish actual execution from planning. Generic true, copied expectations, unresolved run references and plans cannot certify execution.
+
+For an observed defect preserve failing evidence, correct the generating capability/artifact, bind the repaired revision and repeat affected positive and negative cases against the unchanged oracle. Stop if the bounded repair or governed rebind cannot be verified. Existing write, lifecycle, qualification and applicable independence obligations remain unchanged.
