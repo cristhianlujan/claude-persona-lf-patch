@@ -1535,6 +1535,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Isolated real core recorder replay
         shell: bash
         run: |
@@ -1550,6 +1551,31 @@ jobs:
           grep -F 'PASS LF5082_PROFILE_CORE_RECORDER_16_TO_17_FIXTURE' .lf_ci/lf_5082_profile_recorder/replay.log
           grep -F 'PASS LF5082_PROFILE_NATIVE_MISSING_ORDER_INJECTION' .lf_ci/lf_5082_profile_recorder/replay.log
           grep -F 'LF5082_PROFILE_COMMON_RECORDER_PG17_ROLLBACK_PASS' .lf_ci/lf_5082_profile_recorder/replay.log
+
+      - name: Frozen Process Architect candidate materialization and pack validator (no publication)
+        shell: bash
+        run: |
+          set -euo pipefail
+          patch="$PWD/sandbox/lf_contract_gate_test/profile_execution_runtime/fixtures/process_architect_candidate_5082.diff"
+          echo "b8e96fce977a5226c5672c932df7d6dc2b16ea83b877212db9b5fcc602a7c449  $patch" | sha256sum -c -
+          base=3fa09b85008e80f5d5581033fe99ed45542fa2f1
+          test "$(git rev-parse "$base:profiles/process_architect")" = 4dc4f9014895a5a29c61a9d1f44ceb65bc156767
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/worktree" >/dev/null 2>&1 || true; rmdir "$tmp" 2>/dev/null || true' EXIT
+          git worktree add --detach "$tmp/worktree" "$base"
+          (
+            cd "$tmp/worktree"
+            git apply --check "$patch"
+            git apply "$patch"
+            git add profiles/process_architect sandbox/lf_contract_gate_test/changesets/LF-PROCESS-ARCHITECT-CONTINUITY-V2.json
+            tree="$(git write-tree)"
+            candidate="$(git rev-parse "$tree:profiles/process_architect")"
+            test "$candidate" = 79982fbf829bd5bb92b08f0fa14cd095369f1eae
+            test "$(git ls-tree -r --name-only "$candidate" | wc -l)" = 22
+            git ls-tree -r "$candidate"
+            python3 profiles/process_architect/validators/validate_pack.py
+            echo "LF5082_FROZEN_PACK_VALIDATOR_PASS $candidate"
+          )
 
   skill-creator-sc10b-pg17:
     name: Skill Creator SC-10 transport and integral acceptance PG17 rollback
