@@ -343,7 +343,7 @@ DO $old$ DECLARE r jsonb; m text; eid text; BEGIN
 END $old$;
 CREATE TEMP TABLE sc15_before_judges AS SELECT * FROM public.lf_operation_judges;
 CREATE TEMP TABLE sc15_before_bindings AS SELECT * FROM public.lf_operation_step_judge_bindings;
-\i supabase/migrations/20261206120000_lf_skill_creation_sc15_contract_judge_results_v1.sql
+\i .lf_ci/skill_creator_sc15_pg17/judge_only.sql
 DO $new$ DECLARE r jsonb; m text; want text; eid text; BEGIN
  FOREACH m IN ARRAY ARRAY['CLEAN','BLOCK','RETURN'] LOOP
  eid:='SC15-'||m;
