@@ -1157,6 +1157,7 @@ jobs:
           grep -F 'PASS replay_disabled' .lf_ci/skill_creator_sc07_pg17/replay.log
           grep -F 'PASS legacy_existing_policy_and_deleted_policy' .lf_ci/skill_creator_sc07_pg17/replay.log
           test "$(grep -c 'NOTICE:  PASS live association ' .lf_ci/skill_creator_sc07_pg17/replay.log)" = 66
+          grep -F 'PASS REPARADOR_TRUSTED_FIXTURE_CHILD_INIT_ONLY' .lf_ci/skill_creator_sc07_pg17/replay.log
           grep -F 'SC07_PG17_FIXTURE_PASS' .lf_ci/skill_creator_sc07_pg17/replay.log
       - uses: actions/upload-artifact@v4
         if: always()

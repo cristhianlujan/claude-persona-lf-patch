@@ -680,7 +680,7 @@ BEGIN FOR c IN SELECT * FROM cases LOOP
  v:=public.lf_profile_skill_invoke_selected_v1(c.name,c.channel,'FIXTURE',inp,NULL);
  IF coalesce(v->>'status'='COMPLETED',false) IS DISTINCT FROM (c.expected_selection AND c.expected_direct) THEN RAISE EXCEPTION 'SELECTED_FAIL % %',c.name,v; END IF;
  IF v->>'status'='COMPLETED' AND NOT EXISTS(SELECT 1 FROM public.lf_profile_skill_selection_receipt_v1 WHERE skill_run_id=v->>'skill_run_id' AND parent_execution_id=c.name) THEN RAISE EXCEPTION 'MISSING_SELECTION_RECEIPT %',c.name;END IF;
- IF (SELECT count(*) FROM public.fixture_calls)<>calls+CASE WHEN c.expected_direct THEN 1 ELSE 0 END THEN RAISE EXCEPTION 'HANDLER_CALL_COUNT_MISMATCH %',c.name;END IF;
+ IF (SELECT count(*) FROM public.fixture_calls)<>calls+(CASE WHEN c.expected_direct THEN 1 ELSE 0 END) THEN RAISE EXCEPTION 'HANDLER_CALL_COUNT_MISMATCH %',c.name;END IF;
  RAISE NOTICE 'PASS fixture case %',c.name;
 END LOOP; END$$;
 -- No-context selector; missing association (A05 selection half).
@@ -1164,6 +1164,83 @@ BEGIN
  END LOOP;
  END LOOP;
 END $regress$;
+
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,target_type,target_code,manifest) VALUES ('FIXTURE-UPDATE-AUTHORITY','ACTUALIZACION_SKILL_LF','IN_PROGRESS','SKILL','FIXTURE','{}');
+-- Positive governed child opening: reuse official PG17 fixture boundaries (synthetic trust).
+CREATE TABLE public.lf_router_governed_callers(caller_code text,operation_code text,status text);
+CREATE OR REPLACE FUNCTION public.lf_skill_child_caller_manifest_v1(p_skill text)
+RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT jsonb_build_object(
+   'governed_caller_method','GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1',
+   'caller_repository','cristhianlujan/claude-persona-lf-patch',
+   'caller_workflow_ref','cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main');
+$$;
+CREATE FUNCTION public.lf_router_governed_caller_route_v1(p_caller jsonb,p_target text,p_path text)
+RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT CASE WHEN EXISTS(SELECT 1 FROM public.lf_router_governed_callers
+     WHERE caller_code='CALLER-GHA-NATIVE-SKILL-UPDATE-V1' AND status='ACTIVE')
+ THEN jsonb_build_object('status','ROUTER_REDERIVED',
+   'router_result',jsonb_build_object('status','READY_TO_EXECUTE',
+     'operation_code','ACTUALIZACION_SKILL_LF','action_code','SKILL_UPDATE'),
+   'semantic_receipt_sha256',repeat('c',64),
+   'downstream_execution_allowed',false,
+   'caller_code','CALLER-GHA-NATIVE-SKILL-UPDATE-V1')
+ ELSE jsonb_build_object('status','BLOCKED',
+   'blocking_code','BLOCK_GOVERNED_CALLER_NOT_REGISTERED') END;
+$$;
+CREATE FUNCTION public.fn_lf_operation_reserve_execution_v1(
+ p_execution_id text,p_operation_code text,p_target_type text,p_target_code text,
+ p_idempotency_key text,p_request_sha256 text,p_actor_execution_id text,
+ p_target_repo text DEFAULT NULL,p_target_path text DEFAULT NULL,p_manifest jsonb DEFAULT '{}'::jsonb)
+RETURNS jsonb LANGUAGE plpgsql AS $$
+BEGIN
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,
+   target_code,status,manifest,request_sha256,target_repo,target_path,
+   idempotency_key,created_by_execution_id)
+ VALUES(p_execution_id,p_operation_code,p_target_type,p_target_code,
+  'IN_PROGRESS',p_manifest,p_request_sha256,p_target_repo,p_target_path,
+   p_idempotency_key,p_actor_execution_id);
+ RETURN jsonb_build_object('result','RESERVED_NEW_EXECUTION',
+   'execution_id',p_execution_id);
+END $$;
+
+
+INSERT INTO public.lf_router_governed_callers VALUES ('CALLER-GHA-NATIVE-SKILL-UPDATE-V1','ACTUALIZACION_SKILL_LF','ACTIVE');
+INSERT INTO public.lf_activos VALUES('ACT-0045','SKILL',NULL);
+INSERT INTO public.lf_operation_contracts VALUES ('ACTUALIZACION_SKILL_LF','ACTIVE_ENFORCEMENT','CONTRACT-ACTUALIZACION-SKILL-LF-v0.1',repeat('a',40));
+INSERT INTO public.lf_operation_steps VALUES(
+ 'ACTUALIZACION_SKILL_LF','init_execution',0,true);
+INSERT INTO public.lf_operation_step_contracts(operation_code,step_order,step_id,status,created_by_execution_id,updated_by_execution_id) VALUES
+ ('ACTUALIZACION_SKILL_LF',0,'init_execution','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',10,'router','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',20,'skill_resolve','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',30,'baseline_read','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',40,'change_scope','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',50,'regression_plan','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',60,'pre_write_execution_binding_gate','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',70,'github_write','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',80,'github_readback','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',90,'deterministic_validation','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',100,'semantic_judge','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',110,'regression_after','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',120,'close','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY'),
+ ('ACTUALIZACION_SKILL_LF',130,'report_output','ACTIVE_ENFORCEMENT','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY');
+INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_id,step_order,status,clean_result_value,judge_code,created_by_execution_id,updated_by_execution_id) VALUES(
+ 'ACTUALIZACION_SKILL_LF','init_execution',0,'ACTIVE_ENFORCEMENT',
+ 'STEP_PASS_WITH_EVIDENCE','JUDGE-ACTUALIZACION-SKILL-LF-v0.1','FIXTURE-UPDATE-AUTHORITY','FIXTURE-UPDATE-AUTHORITY');
+
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,manifest,request_sha256,created_by_execution_id,target_path) VALUES ('FIXTURE-CANONICAL-OWNER','ACTUALIZACION_SKILL_LF','SKILL','ACT-0045','COMPLETED','{}',repeat('a',64),'FIXTURE-UPDATE-AUTHORITY','skills/profile_creator');
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload) SELECT 'FIXTURE-CANONICAL-OWNER',step_order,step_id,'STEP_PASS_WITH_EVIDENCE',CASE WHEN step_id='skill_resolve' THEN jsonb_build_object('codigo_activo','ACT-0045','repo_path','skills/profile_creator','exact_skill_resolved',true) ELSE '{}'::jsonb END FROM public.lf_operation_step_contracts WHERE operation_code='ACTUALIZACION_SKILL_LF';
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,manifest,request_sha256) VALUES ('FIXTURE-REPARADOR-TRUSTED','EJECUCION_PERFIL_LF','PERFIL','PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF','IN_PROGRESS','{"read_only":true,"no_write":true,"no_promotion":true,"router_profile_handoff":{"channel":"PROGRAMACION","business":"LF","router_authorization_receipt":{"profile_execution_allowed":true}}}',repeat('a',64));
+DO $repair$ DECLARE inp jsonb; out jsonb; replay jsonb; child text; BEGIN
+ inp:=jsonb_build_object('target_code','ACT-0045','target_path','skills/profile_creator/SKILL.md','_trusted',jsonb_build_object('main_sha',repeat('a',40),'target_blob_sha',repeat('b',40),'caller',jsonb_build_object('method','GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1','repository','cristhianlujan/claude-persona-lf-patch','run_id','1234567890','workflow_sha',repeat('d',40),'workflow_ref','cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main'),'github_owner',jsonb_build_object('asset_code','ACT-0045','root_path','skills/profile_creator','readme_path','skills/profile_creator/README.md','readme_blob_sha',repeat('e',40),'main_sha',repeat('a',40))));
+ out:=public.lf_skill_invoke_v1('SKILL_UPDATE_APPLY','FIXTURE-REPARADOR-TRUSTED',inp);child:=out->>'child_execution_id';
+ IF out->>'status' IS DISTINCT FROM 'COMPLETED' OR child IS NULL OR NOT EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE execution_id=child AND operation_code='ACTUALIZACION_SKILL_LF' AND created_by_execution_id='FIXTURE-REPARADOR-TRUSTED' AND manifest->>'github_write_executed'='false' AND manifest->>'runtime_write_executed'='false') OR (SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id=child AND step_id='init_execution' AND status='STEP_PASS_WITH_EVIDENCE')<>1 OR (SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id=child)<>1 THEN RAISE EXCEPTION 'REPARADOR_CHILD_REGRESSION %',out;END IF;
+ replay:=public.lf_skill_invoke_v1('SKILL_UPDATE_APPLY','FIXTURE-REPARADOR-TRUSTED',inp);
+ IF replay->>'child_execution_id' IS DISTINCT FROM child OR replay->>'replay' IS DISTINCT FROM 'true' OR (SELECT count(*) FROM public.lf_operation_execution WHERE created_by_execution_id='FIXTURE-REPARADOR-TRUSTED')<>1 THEN RAISE EXCEPTION 'REPARADOR_REPLAY_REGRESSION %',replay;END IF;
+ RAISE NOTICE 'PASS REPARADOR_TRUSTED_FIXTURE_CHILD_INIT_ONLY';
+END $repair$;
+
 ROLLBACK TO SAVEPOINT real_association_regressions;
 
 -- A05/A08/A10 oracle for missing final gate evidence. No counterfeit production closure.
