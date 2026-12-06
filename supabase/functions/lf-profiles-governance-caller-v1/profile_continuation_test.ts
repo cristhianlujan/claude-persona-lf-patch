@@ -655,7 +655,7 @@ Deno.test("skill invoke: SKILL_UPDATE_APPLY resolves exact skills file with trus
   const b=await out.json();eq(out.status,200);eq(b.outcome,"SKILL_INVOKED");
   const call=n.calls.find(c=>c.url.endsWith("/lf_skill_invoke_v1"));
   eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
-  eq(call?.body,{p_execution_id:id,p_skill:"SKILL_UPDATE_APPLY",
+  eq(call?.body,{p_skill:"SKILL_UPDATE_APPLY",p_execution_id:id,
     p_input:{...input,_trusted:{main_sha:mainSha,target_blob_sha:blobSha,caller:callerId,github_owner:ownerProof}}});
   eq(n.calls.some(c=>c.url.includes("/contents/skills/profile_creator/validators/compare_s26_profile_evolution_v1.py?ref=")),true);
   eq(n.calls.some(c=>c.url.includes("/contents/skills/profile_creator/README.md?ref=")),true);
