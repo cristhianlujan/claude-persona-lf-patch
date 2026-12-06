@@ -591,4 +591,527 @@ $creation_plan_definition$;
   RAISE NOTICE 'CREATION_SELECTION_LEGACY_EQUIVALENCE_OK selector_cases=% run_cases=%',jsonb_array_length(v_before),jsonb_array_length(v_plans_before);
 END
 $creation_selection_patch$;
+
+-- Existing selected invoker: explicit creation scope only. DRAFT bindings
+-- must fail in the selector before any skill invocation. No new RPC/dispatcher.
+DO $creation_invoker_patch$
+DECLARE v_e public.lf_operation_execution%ROWTYPE; v_result jsonb; v_before_count bigint; v_after_count bigint;
+BEGIN
+  IF md5(pg_get_functiondef('public.lf_profile_skill_invoke_selected_v1(text,text,text,jsonb,jsonb)'::regprocedure))
+       IS DISTINCT FROM '5518b63ac3a1707ffeda5989a9f1d5c4'
+  THEN RAISE EXCEPTION 'CREATION_INVOKER_PREIMAGE_DRIFT'; END IF;
+  EXECUTE $creation_invoker_definition$CREATE OR REPLACE FUNCTION public.lf_profile_skill_invoke_selected_v1(p_execution_id text, p_channel text, p_skill_code text, p_input jsonb, p_semantic_decision jsonb DEFAULT NULL::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'extensions'
+AS $function$
+DECLARE e record; v_plan jsonb; v_skill jsonb; v_out jsonb; v_receipt jsonb;
+ v_app_contract jsonb; v_app_evidence jsonb; v_app_path text[];
+ v_app_value text;
+ v_creation_mode boolean:=false; v_creation_selection jsonb; v_creation_candidate jsonb; v_creation_trust jsonb; v_creation_dest jsonb;
+BEGIN
+ SELECT target_code,status,operation_code,manifest,request_sha256 INTO e FROM public.lf_operation_execution
+ WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.status<>'IN_PROGRESS' OR e.operation_code<>'EJECUCION_PERFIL_LF' THEN
+  RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_PARENT_RUN_NOT_ACTIVE'); END IF;
+ IF e.manifest#>>'{router_profile_handoff,channel}' IS DISTINCT FROM p_channel THEN
+  RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_CHANNEL_NOT_BOUND_TO_PARENT_RUN'); END IF;
+
+ IF p_semantic_decision->>'selection_scope'='GOVERNED_CREATION_CHILD_V1' THEN
+   v_creation_mode:=true;
+   -- Resolve from the authenticated parent and the exact requested destination.
+   -- The Step40 sticky decision is NOT read or replaced.
+   v_creation_selection:=public.lf_profile_skill_selection_prepare_context_v1(e.target_code,p_channel,
+     p_semantic_decision,jsonb_build_object('selection_scope','GOVERNED_CREATION_CHILD_V1',
+       'execution_id',p_execution_id,'profile_code',e.target_code,'channel',p_channel,
+       'request_sha256',e.request_sha256,'request_text',e.manifest#>>'{router_profile_handoff,literal_request}',
+       'input',p_input));
+   IF v_creation_selection->>'status' IS DISTINCT FROM 'READY'
+      OR v_creation_selection->>'selection_status' IS DISTINCT FROM 'SEMANTIC_SELECTION_ONLY'
+   THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code',coalesce(v_creation_selection->>'blocking_code','CREATION_SELECTION_NOT_READY'),
+     'effect_authorized',false); END IF;
+   v_creation_candidate:=v_creation_selection->'selected_candidate';
+   IF v_creation_candidate->>'skill_code' IS DISTINCT FROM p_skill_code
+      OR v_creation_candidate->>'operation_code' NOT IN ('CREACION_PERFIL_LF','CREACION_SKILL_LF')
+   THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','CREATION_INVOCATION_SELECTION_MISMATCH','effect_authorized',false); END IF;
+   v_creation_trust:=p_input->'_trusted';
+   v_creation_dest:=v_creation_trust->'github_destination';
+   IF jsonb_typeof(v_creation_trust) IS DISTINCT FROM 'object'
+      OR jsonb_typeof(v_creation_dest) IS DISTINCT FROM 'object'
+      OR coalesce(v_creation_trust->>'main_sha','') !~ '^[0-9a-f]{40}
+ -- Required deterministic skills are not vetoed by a pending OPTIONAL choice.
+ -- The optional candidate is NOT automatically selected.
+ IF v_plan->>'status'='SKILL_SELECTION_PENDING_FINDING'
+    AND p_semantic_decision IS NULL
+    AND jsonb_typeof(v_plan#>'{selection_receipt,required_skills}')='array'
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(
+       v_plan#>'{selection_receipt,required_skills}') x
+       WHERE x->>'skill_code'=p_skill_code
+         AND x->>'selection_mode'='DETERMINISTIC_POLICY') THEN
+   v_plan:=v_plan||jsonb_build_object(
+     'status','READY',
+     'skills',v_plan#>'{selection_receipt,required_skills}',
+     'selection_mode','SKILL_REQUIRED_POLICY_WITH_OPTIONAL_DEFERRED');
+ END IF;
+ IF v_plan->>'status'<>'READY' THEN
+  RETURN jsonb_build_object('status','BLOCKED',
+    'blocking_code',coalesce(v_plan->>'blocking_code', 'SKILL_SEMANTIC_DECISION_PENDING')); END IF;
+ SELECT x INTO v_skill FROM jsonb_array_elements(v_plan->'skills') x
+ WHERE x->>'skill_code'=p_skill_code;
+ IF v_skill IS NULL THEN
+  RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_NOT_SELECTED_BY_DB_POLICY'); END IF;
+ -- Generic, policy-bound applicability; no skill/IG/profile name is encoded
+ -- in the invoker or in the Step40/50 operation contract. A legacy NOT_REQUIRED
+ -- receipt MUST NOT trigger a skill invocation.
+ SELECT applicability_contract INTO v_app_contract
+ FROM public.lf_skill_selector_policy_v1
+ WHERE profile_code=e.target_code AND skill_code=p_skill_code
+   AND required_operation=v_skill->>'required_operation'
+   AND enabled AND p_channel=ANY(channels);
+ IF v_app_contract IS NULL THEN
+   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_POLICY_NOT_FOUND');
+ END IF;
+ IF coalesce((v_app_contract->>'only_if_applicable')::boolean,false) THEN
+   IF v_app_contract->>'evaluation'<>'EVIDENCE_PAYLOAD' OR
+      coalesce(v_app_contract->>'evidence_step_id','')='' OR
+      jsonb_typeof(v_app_contract->'evidence_json_path')<>'array' THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_POLICY_INVALID');
+   END IF;
+   SELECT array_agg(path_element ORDER BY ord) INTO v_app_path
+   FROM jsonb_array_elements_text(v_app_contract->'evidence_json_path')
+       WITH ORDINALITY AS path(path_element,ord);
+   IF v_app_path IS NULL OR cardinality(v_app_path)<1 THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_PATH_INVALID');
+   END IF;
+   SELECT evidence_payload INTO v_app_evidence
+   FROM public.lf_operation_execution_steps
+   WHERE execution_id=p_execution_id
+     AND step_id=v_app_contract->>'evidence_step_id'
+     AND status='STEP_PASS_WITH_EVIDENCE';
+   IF v_app_evidence IS NULL THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_EVIDENCE_NOT_READY');
+   END IF;
+   v_app_value:=jsonb_extract_path_text(v_app_evidence,VARIADIC v_app_path);
+   IF v_app_value IS DISTINCT FROM v_app_contract->>'positive_literal' THEN
+     RETURN jsonb_build_object('status','BLOCKED',
+       'blocking_code',case when v_app_value='false'
+             then 'SKILL_NOT_REQUIRED_BY_INPUT_VALIDATE'
+             else 'SKILL_APPLICABILITY_NOT_ATTESTED' end);
+   END IF;
+ END IF;
+ v_receipt:=jsonb_build_object('execution_id',p_execution_id,'skill_code',p_skill_code,
+     'selection_mode',v_skill->>'selection_mode',
+     'selection_evidence',v_skill->'selection_evidence','channel',p_channel);
+ -- Source authority, input validation, dedupe, handler and child opener belong to official invoker.
+ BEGIN
+   v_out:=public.lf_skill_invoke_v1(p_skill_code,p_execution_id,p_input);
+   -- The generic invoker treats an opener returning normally as success.
+   -- For a creation child require real canonical init/readback before returning
+   -- success. This is in the same subtransaction as the call: rollback on drift.
+   IF v_creation_mode AND v_out->>'status'='COMPLETED' THEN
+     IF nullif(v_out->>'child_execution_id','') IS NULL
+        OR nullif(v_out->>'skill_run_id','') IS NULL
+        OR NOT EXISTS (SELECT 1 FROM public.lf_operation_execution child
+          JOIN public.lf_operation_execution_steps init ON init.execution_id=child.execution_id
+            AND init.step_id='init_execution'
+          JOIN public.lf_operation_step_judge_bindings binding ON binding.operation_code=child.operation_code
+            AND binding.step_id='init_execution' AND binding.step_order=init.step_order
+            AND binding.status='ACTIVE_ENFORCEMENT' AND binding.clean_result_value=init.status
+          WHERE child.execution_id=v_out->>'child_execution_id'
+            AND child.operation_code=v_creation_candidate->>'operation_code'
+            AND child.target_code=p_input->>'target_code' AND child.target_path=p_input->>'target_path'
+            AND child.created_by_execution_id=p_execution_id
+            AND child.manifest#>>'{profile_handoff,source_execution_id}'=p_execution_id
+            AND child.manifest#>>'{profile_handoff,skill_run_id}'=v_out->>'skill_run_id'
+            AND child.status IN ('IN_PROGRESS','COMPLETED','CONTROLLED_READ_ONLY_PASS'))
+     THEN RAISE EXCEPTION 'CREATION_INVOCATION_CHILD_READBACK_MISSING'; END IF;
+   END IF;
+
+ EXCEPTION WHEN OTHERS THEN
+   RETURN jsonb_build_object('status','SKILL_FAILED_AS_FINDING',
+     'parent_execution_id',p_execution_id,'skill_code',p_skill_code,
+     'blocking_code',SQLSTATE,'error_message',left(SQLERRM,500),
+     'selection_receipt',v_receipt,'effect_authorized',false,
+     'next_action','CONTINUE_PROFILE_READ_ONLY_WITH_SKILL_FINDINGS');
+ END;
+ IF v_out->>'status' IN ('BLOCKED','FAILED','SKILL_FAILED_AS_FINDING') THEN
+   RETURN v_out||jsonb_build_object('status','SKILL_FAILED_AS_FINDING',
+     'parent_execution_id',p_execution_id,'selection_receipt',v_receipt,
+     'effect_authorized',false,
+     'next_action','CONTINUE_PROFILE_READ_ONLY_WITH_SKILL_FINDINGS');
+ END IF;
+ IF v_out->>'status'='COMPLETED' AND nullif(v_out->>'skill_run_id','') IS NOT NULL THEN
+   INSERT INTO public.lf_profile_skill_selection_receipt_v1(
+     skill_run_id,parent_execution_id,skill_code,profile_code,channel,
+     selection_mode,selection_evidence,selection_sha256)
+   VALUES (v_out->>'skill_run_id',p_execution_id,p_skill_code,e.target_code,p_channel,
+       v_skill->>'selection_mode',v_receipt,
+       encode(extensions.digest(convert_to(v_receipt::text,'UTF8'),'sha256'),'hex'))
+   ON CONFLICT(skill_run_id) DO NOTHING;
+   IF NOT EXISTS(SELECT 1 FROM public.lf_profile_skill_selection_receipt_v1 s
+                 WHERE s.skill_run_id=v_out->>'skill_run_id'
+                   AND s.parent_execution_id=p_execution_id AND s.skill_code=p_skill_code
+                   AND s.selection_evidence=v_receipt) THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SELECTION_REPLAY_RECEIPT_MISMATCH');
+   END IF;
+ END IF;
+ RETURN v_out||jsonb_build_object('parent_execution_id',p_execution_id,
+     'selection_mode',v_skill->>'selection_mode','selection_receipt',v_receipt);
+END;
+$function$
+
+      OR v_creation_trust ? 'target_blob_sha'
+      OR v_creation_dest->'absence_verified' IS DISTINCT FROM 'true'::jsonb
+      OR v_creation_dest->>'method' IS DISTINCT FROM 'EXACT_REVISION_PARENT_DIRECTORY_INVENTORY'
+      OR v_creation_dest->>'main_sha' IS DISTINCT FROM v_creation_trust->>'main_sha'
+      OR v_creation_dest->>'target_code' IS DISTINCT FROM p_input->>'target_code'
+      OR v_creation_dest->>'root_path' IS DISTINCT FROM p_input->>'target_path'
+      OR v_creation_dest->>'parent_path' IS DISTINCT FROM CASE v_creation_candidate->>'operation_code'
+           WHEN 'CREACION_PERFIL_LF' THEN 'profiles' ELSE 'skills' END
+      OR jsonb_typeof(v_creation_trust->'caller') IS DISTINCT FROM 'object'
+      OR coalesce(v_creation_trust#>>'{caller,run_id}','') !~ '^[1-9][0-9]*
+ -- Required deterministic skills are not vetoed by a pending OPTIONAL choice.
+ -- The optional candidate is NOT automatically selected.
+ IF v_plan->>'status'='SKILL_SELECTION_PENDING_FINDING'
+    AND p_semantic_decision IS NULL
+    AND jsonb_typeof(v_plan#>'{selection_receipt,required_skills}')='array'
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(
+       v_plan#>'{selection_receipt,required_skills}') x
+       WHERE x->>'skill_code'=p_skill_code
+         AND x->>'selection_mode'='DETERMINISTIC_POLICY') THEN
+   v_plan:=v_plan||jsonb_build_object(
+     'status','READY',
+     'skills',v_plan#>'{selection_receipt,required_skills}',
+     'selection_mode','SKILL_REQUIRED_POLICY_WITH_OPTIONAL_DEFERRED');
+ END IF;
+ IF v_plan->>'status'<>'READY' THEN
+  RETURN jsonb_build_object('status','BLOCKED',
+    'blocking_code',coalesce(v_plan->>'blocking_code', 'SKILL_SEMANTIC_DECISION_PENDING')); END IF;
+ SELECT x INTO v_skill FROM jsonb_array_elements(v_plan->'skills') x
+ WHERE x->>'skill_code'=p_skill_code;
+ IF v_skill IS NULL THEN
+  RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_NOT_SELECTED_BY_DB_POLICY'); END IF;
+ -- Generic, policy-bound applicability; no skill/IG/profile name is encoded
+ -- in the invoker or in the Step40/50 operation contract. A legacy NOT_REQUIRED
+ -- receipt MUST NOT trigger a skill invocation.
+ SELECT applicability_contract INTO v_app_contract
+ FROM public.lf_skill_selector_policy_v1
+ WHERE profile_code=e.target_code AND skill_code=p_skill_code
+   AND required_operation=v_skill->>'required_operation'
+   AND enabled AND p_channel=ANY(channels);
+ IF v_app_contract IS NULL THEN
+   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_POLICY_NOT_FOUND');
+ END IF;
+ IF coalesce((v_app_contract->>'only_if_applicable')::boolean,false) THEN
+   IF v_app_contract->>'evaluation'<>'EVIDENCE_PAYLOAD' OR
+      coalesce(v_app_contract->>'evidence_step_id','')='' OR
+      jsonb_typeof(v_app_contract->'evidence_json_path')<>'array' THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_POLICY_INVALID');
+   END IF;
+   SELECT array_agg(path_element ORDER BY ord) INTO v_app_path
+   FROM jsonb_array_elements_text(v_app_contract->'evidence_json_path')
+       WITH ORDINALITY AS path(path_element,ord);
+   IF v_app_path IS NULL OR cardinality(v_app_path)<1 THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_PATH_INVALID');
+   END IF;
+   SELECT evidence_payload INTO v_app_evidence
+   FROM public.lf_operation_execution_steps
+   WHERE execution_id=p_execution_id
+     AND step_id=v_app_contract->>'evidence_step_id'
+     AND status='STEP_PASS_WITH_EVIDENCE';
+   IF v_app_evidence IS NULL THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_EVIDENCE_NOT_READY');
+   END IF;
+   v_app_value:=jsonb_extract_path_text(v_app_evidence,VARIADIC v_app_path);
+   IF v_app_value IS DISTINCT FROM v_app_contract->>'positive_literal' THEN
+     RETURN jsonb_build_object('status','BLOCKED',
+       'blocking_code',case when v_app_value='false'
+             then 'SKILL_NOT_REQUIRED_BY_INPUT_VALIDATE'
+             else 'SKILL_APPLICABILITY_NOT_ATTESTED' end);
+   END IF;
+ END IF;
+ v_receipt:=jsonb_build_object('execution_id',p_execution_id,'skill_code',p_skill_code,
+     'selection_mode',v_skill->>'selection_mode',
+     'selection_evidence',v_skill->'selection_evidence','channel',p_channel);
+ -- Source authority, input validation, dedupe, handler and child opener belong to official invoker.
+ BEGIN
+   v_out:=public.lf_skill_invoke_v1(p_skill_code,p_execution_id,p_input);
+ EXCEPTION WHEN OTHERS THEN
+   RETURN jsonb_build_object('status','SKILL_FAILED_AS_FINDING',
+     'parent_execution_id',p_execution_id,'skill_code',p_skill_code,
+     'blocking_code',SQLSTATE,'error_message',left(SQLERRM,500),
+     'selection_receipt',v_receipt,'effect_authorized',false,
+     'next_action','CONTINUE_PROFILE_READ_ONLY_WITH_SKILL_FINDINGS');
+ END;
+ IF v_out->>'status' IN ('BLOCKED','FAILED','SKILL_FAILED_AS_FINDING') THEN
+   RETURN v_out||jsonb_build_object('status','SKILL_FAILED_AS_FINDING',
+     'parent_execution_id',p_execution_id,'selection_receipt',v_receipt,
+     'effect_authorized',false,
+     'next_action','CONTINUE_PROFILE_READ_ONLY_WITH_SKILL_FINDINGS');
+ END IF;
+ IF v_out->>'status'='COMPLETED' AND nullif(v_out->>'skill_run_id','') IS NOT NULL THEN
+   INSERT INTO public.lf_profile_skill_selection_receipt_v1(
+     skill_run_id,parent_execution_id,skill_code,profile_code,channel,
+     selection_mode,selection_evidence,selection_sha256)
+   VALUES (v_out->>'skill_run_id',p_execution_id,p_skill_code,e.target_code,p_channel,
+       v_skill->>'selection_mode',v_receipt,
+       encode(extensions.digest(convert_to(v_receipt::text,'UTF8'),'sha256'),'hex'))
+   ON CONFLICT(skill_run_id) DO NOTHING;
+   IF NOT EXISTS(SELECT 1 FROM public.lf_profile_skill_selection_receipt_v1 s
+                 WHERE s.skill_run_id=v_out->>'skill_run_id'
+                   AND s.parent_execution_id=p_execution_id AND s.skill_code=p_skill_code
+                   AND s.selection_evidence=v_receipt) THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SELECTION_REPLAY_RECEIPT_MISMATCH');
+   END IF;
+ END IF;
+ RETURN v_out||jsonb_build_object('parent_execution_id',p_execution_id,
+     'selection_mode',v_skill->>'selection_mode','selection_receipt',v_receipt);
+END;
+$function$
+
+      OR coalesce(v_creation_trust#>>'{caller,workflow_sha}','') !~ '^[0-9a-f]{40}
+ -- Required deterministic skills are not vetoed by a pending OPTIONAL choice.
+ -- The optional candidate is NOT automatically selected.
+ IF v_plan->>'status'='SKILL_SELECTION_PENDING_FINDING'
+    AND p_semantic_decision IS NULL
+    AND jsonb_typeof(v_plan#>'{selection_receipt,required_skills}')='array'
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(
+       v_plan#>'{selection_receipt,required_skills}') x
+       WHERE x->>'skill_code'=p_skill_code
+         AND x->>'selection_mode'='DETERMINISTIC_POLICY') THEN
+   v_plan:=v_plan||jsonb_build_object(
+     'status','READY',
+     'skills',v_plan#>'{selection_receipt,required_skills}',
+     'selection_mode','SKILL_REQUIRED_POLICY_WITH_OPTIONAL_DEFERRED');
+ END IF;
+ IF v_plan->>'status'<>'READY' THEN
+  RETURN jsonb_build_object('status','BLOCKED',
+    'blocking_code',coalesce(v_plan->>'blocking_code', 'SKILL_SEMANTIC_DECISION_PENDING')); END IF;
+ SELECT x INTO v_skill FROM jsonb_array_elements(v_plan->'skills') x
+ WHERE x->>'skill_code'=p_skill_code;
+ IF v_skill IS NULL THEN
+  RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_NOT_SELECTED_BY_DB_POLICY'); END IF;
+ -- Generic, policy-bound applicability; no skill/IG/profile name is encoded
+ -- in the invoker or in the Step40/50 operation contract. A legacy NOT_REQUIRED
+ -- receipt MUST NOT trigger a skill invocation.
+ SELECT applicability_contract INTO v_app_contract
+ FROM public.lf_skill_selector_policy_v1
+ WHERE profile_code=e.target_code AND skill_code=p_skill_code
+   AND required_operation=v_skill->>'required_operation'
+   AND enabled AND p_channel=ANY(channels);
+ IF v_app_contract IS NULL THEN
+   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_POLICY_NOT_FOUND');
+ END IF;
+ IF coalesce((v_app_contract->>'only_if_applicable')::boolean,false) THEN
+   IF v_app_contract->>'evaluation'<>'EVIDENCE_PAYLOAD' OR
+      coalesce(v_app_contract->>'evidence_step_id','')='' OR
+      jsonb_typeof(v_app_contract->'evidence_json_path')<>'array' THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_POLICY_INVALID');
+   END IF;
+   SELECT array_agg(path_element ORDER BY ord) INTO v_app_path
+   FROM jsonb_array_elements_text(v_app_contract->'evidence_json_path')
+       WITH ORDINALITY AS path(path_element,ord);
+   IF v_app_path IS NULL OR cardinality(v_app_path)<1 THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_PATH_INVALID');
+   END IF;
+   SELECT evidence_payload INTO v_app_evidence
+   FROM public.lf_operation_execution_steps
+   WHERE execution_id=p_execution_id
+     AND step_id=v_app_contract->>'evidence_step_id'
+     AND status='STEP_PASS_WITH_EVIDENCE';
+   IF v_app_evidence IS NULL THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_EVIDENCE_NOT_READY');
+   END IF;
+   v_app_value:=jsonb_extract_path_text(v_app_evidence,VARIADIC v_app_path);
+   IF v_app_value IS DISTINCT FROM v_app_contract->>'positive_literal' THEN
+     RETURN jsonb_build_object('status','BLOCKED',
+       'blocking_code',case when v_app_value='false'
+             then 'SKILL_NOT_REQUIRED_BY_INPUT_VALIDATE'
+             else 'SKILL_APPLICABILITY_NOT_ATTESTED' end);
+   END IF;
+ END IF;
+ v_receipt:=jsonb_build_object('execution_id',p_execution_id,'skill_code',p_skill_code,
+     'selection_mode',v_skill->>'selection_mode',
+     'selection_evidence',v_skill->'selection_evidence','channel',p_channel);
+ -- Source authority, input validation, dedupe, handler and child opener belong to official invoker.
+ BEGIN
+   v_out:=public.lf_skill_invoke_v1(p_skill_code,p_execution_id,p_input);
+ EXCEPTION WHEN OTHERS THEN
+   RETURN jsonb_build_object('status','SKILL_FAILED_AS_FINDING',
+     'parent_execution_id',p_execution_id,'skill_code',p_skill_code,
+     'blocking_code',SQLSTATE,'error_message',left(SQLERRM,500),
+     'selection_receipt',v_receipt,'effect_authorized',false,
+     'next_action','CONTINUE_PROFILE_READ_ONLY_WITH_SKILL_FINDINGS');
+ END;
+ IF v_out->>'status' IN ('BLOCKED','FAILED','SKILL_FAILED_AS_FINDING') THEN
+   RETURN v_out||jsonb_build_object('status','SKILL_FAILED_AS_FINDING',
+     'parent_execution_id',p_execution_id,'selection_receipt',v_receipt,
+     'effect_authorized',false,
+     'next_action','CONTINUE_PROFILE_READ_ONLY_WITH_SKILL_FINDINGS');
+ END IF;
+ IF v_out->>'status'='COMPLETED' AND nullif(v_out->>'skill_run_id','') IS NOT NULL THEN
+   INSERT INTO public.lf_profile_skill_selection_receipt_v1(
+     skill_run_id,parent_execution_id,skill_code,profile_code,channel,
+     selection_mode,selection_evidence,selection_sha256)
+   VALUES (v_out->>'skill_run_id',p_execution_id,p_skill_code,e.target_code,p_channel,
+       v_skill->>'selection_mode',v_receipt,
+       encode(extensions.digest(convert_to(v_receipt::text,'UTF8'),'sha256'),'hex'))
+   ON CONFLICT(skill_run_id) DO NOTHING;
+   IF NOT EXISTS(SELECT 1 FROM public.lf_profile_skill_selection_receipt_v1 s
+                 WHERE s.skill_run_id=v_out->>'skill_run_id'
+                   AND s.parent_execution_id=p_execution_id AND s.skill_code=p_skill_code
+                   AND s.selection_evidence=v_receipt) THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SELECTION_REPLAY_RECEIPT_MISMATCH');
+   END IF;
+ END IF;
+ RETURN v_out||jsonb_build_object('parent_execution_id',p_execution_id,
+     'selection_mode',v_skill->>'selection_mode','selection_receipt',v_receipt);
+END;
+$function$
+
+   THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','CREATION_INVOCATION_DESTINATION_PROOF_INVALID','effect_authorized',false); END IF;
+   IF NOT EXISTS (SELECT 1 FROM public.lf_skill_catalog_v1 c
+      WHERE c.skill_code=p_skill_code AND c.required_operation=v_creation_candidate->>'operation_code'
+      AND c.status='READY' AND c.effect='WRITE_GOVERNED' AND c.opener_fn IS NOT NULL
+      AND c.child_caller->>'method'=v_creation_trust#>>'{caller,method}'
+      AND c.child_caller->>'repository'=v_creation_trust#>>'{caller,repository}'
+      AND c.child_caller->>'workflow_ref'=v_creation_trust#>>'{caller,workflow_ref}')
+   THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','CREATION_INVOCATION_CALLER_UNBOUND','effect_authorized',false); END IF;
+   -- No promotion or GitHub write authority is issued here. The registered
+   -- existing creator opener still owns target exclusion, Router receipt,
+   -- concurrency/idempotency and canonical init. Fail closed until that opener exists.
+   v_plan:=jsonb_build_object('status','READY','skills',jsonb_build_array(
+     v_creation_candidate||jsonb_build_object('required_operation',v_creation_candidate->>'operation_code',
+       'effect','WRITE_GOVERNED','selection_mode','SEMANTIC_DESCRIPTOR',
+       'selection_evidence',jsonb_build_object('selection_scope','GOVERNED_CREATION_CHILD_V1',
+         'parent_request_sha256',e.request_sha256,'target_code',p_input->>'target_code','target_path',p_input->>'target_path',
+         'descriptor_revision',v_creation_candidate->>'source_revision',
+         'reason',p_semantic_decision->>'reason','evidence_refs',p_semantic_decision->'evidence_refs',
+         'review_mode','CURRENT_CONTEXT_REVIEW','source_ref',v_creation_candidate->>'source_ref'))));
+ ELSE
+ v_plan:=public.lf_profile_execution_plan_for_run_v1(p_execution_id,p_semantic_decision);
+ END IF;
+
+ -- Required deterministic skills are not vetoed by a pending OPTIONAL choice.
+ -- The optional candidate is NOT automatically selected.
+ IF v_plan->>'status'='SKILL_SELECTION_PENDING_FINDING'
+    AND p_semantic_decision IS NULL
+    AND jsonb_typeof(v_plan#>'{selection_receipt,required_skills}')='array'
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(
+       v_plan#>'{selection_receipt,required_skills}') x
+       WHERE x->>'skill_code'=p_skill_code
+         AND x->>'selection_mode'='DETERMINISTIC_POLICY') THEN
+   v_plan:=v_plan||jsonb_build_object(
+     'status','READY',
+     'skills',v_plan#>'{selection_receipt,required_skills}',
+     'selection_mode','SKILL_REQUIRED_POLICY_WITH_OPTIONAL_DEFERRED');
+ END IF;
+ IF v_plan->>'status'<>'READY' THEN
+  RETURN jsonb_build_object('status','BLOCKED',
+    'blocking_code',coalesce(v_plan->>'blocking_code', 'SKILL_SEMANTIC_DECISION_PENDING')); END IF;
+ SELECT x INTO v_skill FROM jsonb_array_elements(v_plan->'skills') x
+ WHERE x->>'skill_code'=p_skill_code;
+ IF v_skill IS NULL THEN
+  RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_NOT_SELECTED_BY_DB_POLICY'); END IF;
+ -- Generic, policy-bound applicability; no skill/IG/profile name is encoded
+ -- in the invoker or in the Step40/50 operation contract. A legacy NOT_REQUIRED
+ -- receipt MUST NOT trigger a skill invocation.
+ SELECT applicability_contract INTO v_app_contract
+ FROM public.lf_skill_selector_policy_v1
+ WHERE profile_code=e.target_code AND skill_code=p_skill_code
+   AND required_operation=v_skill->>'required_operation'
+   AND enabled AND p_channel=ANY(channels);
+ IF v_app_contract IS NULL THEN
+   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_POLICY_NOT_FOUND');
+ END IF;
+ IF coalesce((v_app_contract->>'only_if_applicable')::boolean,false) THEN
+   IF v_app_contract->>'evaluation'<>'EVIDENCE_PAYLOAD' OR
+      coalesce(v_app_contract->>'evidence_step_id','')='' OR
+      jsonb_typeof(v_app_contract->'evidence_json_path')<>'array' THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_POLICY_INVALID');
+   END IF;
+   SELECT array_agg(path_element ORDER BY ord) INTO v_app_path
+   FROM jsonb_array_elements_text(v_app_contract->'evidence_json_path')
+       WITH ORDINALITY AS path(path_element,ord);
+   IF v_app_path IS NULL OR cardinality(v_app_path)<1 THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_PATH_INVALID');
+   END IF;
+   SELECT evidence_payload INTO v_app_evidence
+   FROM public.lf_operation_execution_steps
+   WHERE execution_id=p_execution_id
+     AND step_id=v_app_contract->>'evidence_step_id'
+     AND status='STEP_PASS_WITH_EVIDENCE';
+   IF v_app_evidence IS NULL THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_EVIDENCE_NOT_READY');
+   END IF;
+   v_app_value:=jsonb_extract_path_text(v_app_evidence,VARIADIC v_app_path);
+   IF v_app_value IS DISTINCT FROM v_app_contract->>'positive_literal' THEN
+     RETURN jsonb_build_object('status','BLOCKED',
+       'blocking_code',case when v_app_value='false'
+             then 'SKILL_NOT_REQUIRED_BY_INPUT_VALIDATE'
+             else 'SKILL_APPLICABILITY_NOT_ATTESTED' end);
+   END IF;
+ END IF;
+ v_receipt:=jsonb_build_object('execution_id',p_execution_id,'skill_code',p_skill_code,
+     'selection_mode',v_skill->>'selection_mode',
+     'selection_evidence',v_skill->'selection_evidence','channel',p_channel);
+ -- Source authority, input validation, dedupe, handler and child opener belong to official invoker.
+ BEGIN
+   v_out:=public.lf_skill_invoke_v1(p_skill_code,p_execution_id,p_input);
+ EXCEPTION WHEN OTHERS THEN
+   RETURN jsonb_build_object('status','SKILL_FAILED_AS_FINDING',
+     'parent_execution_id',p_execution_id,'skill_code',p_skill_code,
+     'blocking_code',SQLSTATE,'error_message',left(SQLERRM,500),
+     'selection_receipt',v_receipt,'effect_authorized',false,
+     'next_action','CONTINUE_PROFILE_READ_ONLY_WITH_SKILL_FINDINGS');
+ END;
+ IF v_out->>'status' IN ('BLOCKED','FAILED','SKILL_FAILED_AS_FINDING') THEN
+   RETURN v_out||jsonb_build_object('status','SKILL_FAILED_AS_FINDING',
+     'parent_execution_id',p_execution_id,'selection_receipt',v_receipt,
+     'effect_authorized',false,
+     'next_action','CONTINUE_PROFILE_READ_ONLY_WITH_SKILL_FINDINGS');
+ END IF;
+ IF v_out->>'status'='COMPLETED' AND nullif(v_out->>'skill_run_id','') IS NOT NULL THEN
+   INSERT INTO public.lf_profile_skill_selection_receipt_v1(
+     skill_run_id,parent_execution_id,skill_code,profile_code,channel,
+     selection_mode,selection_evidence,selection_sha256)
+   VALUES (v_out->>'skill_run_id',p_execution_id,p_skill_code,e.target_code,p_channel,
+       v_skill->>'selection_mode',v_receipt,
+       encode(extensions.digest(convert_to(v_receipt::text,'UTF8'),'sha256'),'hex'))
+   ON CONFLICT(skill_run_id) DO NOTHING;
+   IF NOT EXISTS(SELECT 1 FROM public.lf_profile_skill_selection_receipt_v1 s
+                 WHERE s.skill_run_id=v_out->>'skill_run_id'
+                   AND s.parent_execution_id=p_execution_id AND s.skill_code=p_skill_code
+                   AND s.selection_evidence=v_receipt) THEN
+     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SELECTION_REPLAY_RECEIPT_MISMATCH');
+   END IF;
+ END IF;
+ RETURN v_out||jsonb_build_object('parent_execution_id',p_execution_id,
+     'selection_mode',v_skill->>'selection_mode','selection_receipt',v_receipt);
+END;
+$function$
+$creation_invoker_definition$;
+  FOR v_e IN SELECT e.* FROM public.lf_operation_execution e
+    WHERE e.status='IN_PROGRESS' AND e.operation_code='EJECUCION_PERFIL_LF'
+    AND e.target_code='PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF'
+    AND e.manifest#>>'{router_profile_handoff,channel}'='PROGRAMACION'
+    AND e.manifest->>'read_only'='true' AND e.manifest->>'no_write'='true'
+    AND e.manifest#>>'{router_profile_handoff,router_authorization_receipt,profile_execution_allowed}'='true'
+  LOOP
+    SELECT count(*) INTO v_before_count FROM public.lf_skill_invocation_v1 WHERE parent_execution_id=v_e.execution_id;
+    v_result:=public.lf_profile_skill_invoke_selected_v1(v_e.execution_id,'PROGRAMACION','PROFILE_CREATE_APPLY',
+      jsonb_build_object('target_code','PERFIL-CANDIDATE-TEST-LF','target_path','profiles/candidate_test'),
+      jsonb_build_object('selection_scope','GOVERNED_CREATION_CHILD_V1','parent_execution_id',v_e.execution_id,
+        'parent_request_sha256',v_e.request_sha256,'review_mode','CURRENT_CONTEXT_REVIEW',
+        'selected_skill_codes',jsonb_build_array('PROFILE_CREATE_APPLY'),'reason','negative fixture DRAFT',
+        'evidence_refs',jsonb_build_array('migration:test'),'descriptor_revisions','{}'::jsonb,
+        'target_code','PERFIL-CANDIDATE-TEST-LF','target_path','profiles/candidate_test'));
+    SELECT count(*) INTO v_after_count FROM public.lf_skill_invocation_v1 WHERE parent_execution_id=v_e.execution_id;
+    IF v_result->>'blocking_code' IS DISTINCT FROM 'CREATION_BINDING_INACTIVE'
+       OR v_before_count IS DISTINCT FROM v_after_count
+    THEN RAISE EXCEPTION 'CREATION_INVOKER_DRAFT_MUST_NOT_INVOKE'; END IF;
+  END LOOP;
+END
+$creation_invoker_patch$;
 COMMIT;
