@@ -30,6 +30,9 @@
     "sandbox/lf_contract_gate_test/specialist_judges_v1/test_skill_creator_consumer.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/skill_creator_reuse_v1/judge_v27_reuse.md": "RUNTIME_TESTING",
     ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
-    "supabase/functions/lf-profiles-governance-caller-v1/skill_discovery_transport_cases.mjs": "SUPABASE_FUNCTION"
+    "supabase/functions/lf-profiles-governance-caller-v1/skill_discovery_transport_cases.mjs": "SUPABASE_FUNCTION",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/skill_creator_consumer.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/historical_ocr_omission_sc17.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/test_skill_creator_native_replay.py": "RUNTIME_TESTING"
   }
 }

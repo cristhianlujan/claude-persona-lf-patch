@@ -1,0 +1,658 @@
+{
+  "schema_version": "SC17_HISTORICAL_NATIVE_JUDGMENT_DIAGNOSTIC_V1",
+  "mode": "HISTORICAL_READBACK_DIAGNOSTIC_NOT_GOVERNED_RUN",
+  "provider": "GPT_NATIVE",
+  "review_mode": "CURRENT_CONTEXT_REVIEW",
+  "independent_review_attested": false,
+  "scope": {
+    "execution_id": "EXEC-SKILL-6A2E32AE7AB4DCED",
+    "operation_code": "CREACION_SKILL_LF",
+    "step_id": "pre_write_execution_binding_gate",
+    "business": "LF",
+    "candidate": {
+      "target_code": "UI_VISIBLE_TEXT_CHECK",
+      "write_plan_hash": "6551bcf42e471e8f509dbe90ba733b0760e99d63864386923cb81ffe943920a6",
+      "source_revision": "3fa09b85008e80f5d5581033fe99ed45542fa2f1"
+    },
+    "scope_ref": "supabase://public/lf_operation_execution_steps/EXEC-SKILL-6A2E32AE7AB4DCED/pre_write_execution_binding_gate",
+    "policy_revision": "bdf4ee1891176869bbbaff2f71cc9ad4b55988a0",
+    "prior_prewrite_receipt": null
+  },
+  "material": [
+    {
+      "ref": "HIST_INVENTORY",
+      "tipo": "HISTORICAL_INVENTORY",
+      "source_ref": "supabase://public/lf_operation_execution_steps/EXEC-SKILL-6A2E32AE7AB4DCED/repo_inventory_full",
+      "content": {
+        "gap": "No exact target root; functional overlap and reuse assessment remain for duplicate_check and generic_vs_specific.",
+        "revision": "3fa09b85008e80f5d5581033fe99ed45542fa2f1",
+        "truncated": false,
+        "skill_roots": [
+          "_template",
+          "ai_sales_discovery",
+          "analisis_riesgo_contenido_lf",
+          "creating-integral-user-stories",
+          "creative_factory",
+          "escritura_base_conocimiento_lf",
+          "extraccion_documentos_regulatorios_lf",
+          "extraccion_fuentes_digitales_lf",
+          "extraccion_noticias_financieras_lf",
+          "generacion_pdf_profesional_lf",
+          "learning_engine",
+          "orquestador_pipeline_lf",
+          "profile_creator",
+          "programming_analysis",
+          "saly_app_visual_probe",
+          "saly_visual_context_inventory",
+          "skill_creator"
+        ],
+        "tree_entries": 9243,
+        "skills_tree_sha": "0ddc6321c54abcda04e9f5231878d95694566281",
+        "comparable_assets": [
+          {
+            "path": "skills/saly_app_visual_probe/SKILL.md",
+            "purpose": "transport smoke test, not visible text verification",
+            "blob_sha": "1736f40ed9fc9668703d7581f561cb54fe1ee11e"
+          },
+          {
+            "path": "skills/saly_visual_context_inventory/SKILL.md",
+            "purpose": "source inventory only, not rendered text validation",
+            "blob_sha": "3aa981f4b05c40abafb78917937429c6e5202a53"
+          },
+          {
+            "path": "skills/skill_creator/SKILL.md",
+            "purpose": "creation pack pattern",
+            "blob_sha": "00dff7f236dfec8fb51c3a81256286dd051a1f50"
+          }
+        ],
+        "recent_skill_commits": [
+          "368c3a9a865a13faf14887026f342f024f929236",
+          "4517cd72c61b60c76e1f22cfe21c9857fe6b1d6b",
+          "759939e47794d97bbc1c6f817a2493c5959c99fe",
+          "7814717a2cbd40798a1fa348706be1dc901c44b3",
+          "04f99ea0e675bfd5fd41c539f30eff7bf528dd27"
+        ],
+        "canonical_target_absent": true
+      },
+      "criteria": [
+        "SKL-I01.01",
+        "SKL-R01.01"
+      ]
+    },
+    {
+      "ref": "HIST_REUSE",
+      "tipo": "HISTORICAL_REUSE",
+      "source_ref": "supabase://public/lf_operation_execution_steps/EXEC-SKILL-6A2E32AE7AB4DCED/generic_vs_specific",
+      "content": {
+        "reuse": [
+          "OCR evidence",
+          "SCREEN_RULES_SNAPSHOT where authorized",
+          "SALY visual context and creative evidence where applicable"
+        ],
+        "new_capability": "text conformance result with per-item evidence and fail-closed uncertainty",
+        "no_new_ocr_engine": true
+      },
+      "criteria": [
+        "SKL-R01.01",
+        "SKL-I01.01"
+      ]
+    },
+    {
+      "ref": "HIST_RESEARCH",
+      "tipo": "RESEARCH_PACK",
+      "source_ref": "supabase://public/lf_operation_execution_steps/EXEC-SKILL-6A2E32AE7AB4DCED/research_pack",
+      "content": {
+        "limits": [
+          "Exact prior approved ZIP not recovered; no claim that it was reproduced.",
+          "Existing SALY literal OCR does not prove extras/full-screen coverage; require coverage evidence before PASS.",
+          "Canonical literal source adapters for LF/SALY must be bound and verified before design/runtime admission."
+        ],
+        "method": "Direct source readback at main 3fa09b85 and read-only SQL function inspection. No external OCR engine or independent model.",
+        "status": "PASS",
+        "sources": [
+          {
+            "id": "S1",
+            "ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5102",
+            "finding": "Persisted owner authority: transversal LF/SALY, read-only, separate specifications, existing OCR, UI Architect consumer.",
+            "authority": "OWNER_REQUEST"
+          },
+          {
+            "id": "S2",
+            "ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/3fa09b85008e80f5d5581033fe99ed45542fa2f1/profiles/ui_architect/SKILL.md",
+            "blob": "eddf372e2bb8c1f7dd8cc7dd7b1b0cb007024da8",
+            "finding": "UI profile owns executable UI specification and evidence-bound comparison; does not invent domain truth; V6 separates composer from governance."
+          },
+          {
+            "id": "S3",
+            "ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/3fa09b85008e80f5d5581033fe99ed45542fa2f1/scripts/saly_creative_production_v42.py#L279-L309",
+            "blob": "d07ef95735a9425ec9630602f67a327ae5379c8f",
+            "finding": "Existing read_literal uses crop-level Tesseract with language/PSM alternatives, exact normalized expected text and independent lines for deliberate groups. Expected-driven OCR is not an independent full-screen omission detector."
+          },
+          {
+            "id": "S4",
+            "ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/3fa09b85008e80f5d5581033fe99ed45542fa2f1/scripts/test_saly_creative_png_v4.py#L58-L64",
+            "blob": "6440cd6a9a4a5764c0a08d7a93807205053eb8de",
+            "finding": "Existing test checks that ocr_proof keys equal spec.copy keys; coverage only of specified literals, not arbitrary extras."
+          },
+          {
+            "id": "S5",
+            "ref": "supabase://public/lf_skill_h_screen_rules_snapshot_v1",
+            "finding": "Readback SQL returns screen code, number of rules, state counts and analysis snapshot hash; it does not return expected literals. Do not treat its result as text specification."
+          },
+          {
+            "id": "S6",
+            "ref": "supabase://public/lf_skill_h_input_governance_context_pack_v1",
+            "finding": "Readback handler requires authenticated active parent and resolved scope; context dependency can block, never authorizes promotion."
+          },
+          {
+            "id": "S7",
+            "ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/3fa09b85008e80f5d5581033fe99ed45542fa2f1/skills/saly_visual_context_inventory/SKILL.md",
+            "blob": "3aa981f4b05c40abafb78917937429c6e5202a53",
+            "finding": "SALY-only inventory of tokens/logos/standards, no authoritative visible-text list. No LF fallback."
+          },
+          {
+            "id": "S8",
+            "ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/3fa09b85008e80f5d5581033fe99ed45542fa2f1/sandbox/lf_contract_gate_test/specialist_judges_v1/README_v2_7.md",
+            "blob": "fade056e7462b9ec1d97f1ed8a86aa3c80f047b6",
+            "finding": "Same LLM differentiated judge, exact candidate/source and consumer binding, no aggregation masking, distinguish diagnostic judgment from governing action."
+          },
+          {
+            "id": "S9",
+            "ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/3fa09b85008e80f5d5581033fe99ed45542fa2f1/sandbox/lf_contract_gate_test/specialist_judges_v1/fuentes/rubrica_y_piloto_v1_5.md",
+            "blob": "d1b5fee6aa543f0ac1dc9036a8cc113e40b3b193",
+            "finding": "Applicability from scope, evidence minimum per criterion, PASS/FAIL/REVIEW/BLOCKED, no N/A as substitute for test; candidate pattern, not active UI judge."
+          }
+        ]
+      },
+      "criteria": [
+        "SKL-I01.02",
+        "SKL-R01.01"
+      ]
+    },
+    {
+      "ref": "P0_SOURCE",
+      "tipo": "GIT_SOURCE",
+      "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/3fa09b85008e80f5d5581033fe99ed45542fa2f1/sandbox/story_creator_p0_visual/v1.1/scripts/p0_visual_primitives.py#L73-L139",
+      "content": {
+        "revision": "3fa09b85008e80f5d5581033fe99ed45542fa2f1",
+        "blob_sha": "66afdae222e9a071efe0c52ac5d7997e5ebd9a61",
+        "source_lines": "def run_tesseract_tsv(image_path:Path,*,languages:str=\"spa+eng\",psm:int=11,scale:float=1.0)->list[dict[str,Any]]:\n    cv2,np,Image=_imports()\n    src=cv2.imread(str(image_path),cv2.IMREAD_COLOR)\n    if src is None: raise ValueError(\"source_decode_failed\")\n    work=src\n    if scale!=1.0:\n        work=cv2.resize(src,None,fx=scale,fy=scale,interpolation=cv2.INTER_CUBIC)\n    with tempfile.NamedTemporaryFile(suffix=\".png\",delete=False) as tmp:\n        tmp_path=Path(tmp.name)\n    try:\n        cv2.imwrite(str(tmp_path),work)\n        proc=subprocess.run([\"tesseract\",str(tmp_path),\"stdout\",\"-l\",languages,\"--psm\",str(psm),\"tsv\"],text=True,capture_output=True,check=False)\n        if proc.returncode!=0: raise RuntimeError(\"tesseract_failed:\"+proc.stderr[-300:])\n        rows=[]\n        reader=csv.DictReader(io.StringIO(proc.stdout),delimiter=\"\\t\")\n        for row in reader:\n            if row.get(\"level\")!=\"5\" or not (row.get(\"text\") or \"\").strip(): continue\n            try: conf=float(row.get(\"conf\",\"-1\"))\n            except ValueError: conf=-1\n            x=int(round(int(row[\"left\"])/scale)); y=int(round(int(row[\"top\"])/scale)); w=max(1,int(round(int(row[\"width\"])/scale))); h=max(1,int(round(int(row[\"height\"])/scale)))\n            rows.append({\"text\":row[\"text\"].strip(),\"confidence\":max(0.0,min(1.0,conf/100.0)),\"box\":Box(x,y,w,h),\n                         \"block\":row.get(\"block_num\"),\"par\":row.get(\"par_num\"),\"line\":row.get(\"line_num\")})\n        return rows\n    finally:\n        tmp_path.unlink(missing_ok=True)\n\ndef group_lines(words:list[dict[str,Any]])->list[dict[str,Any]]:\n    groups:dict[tuple[str,str,str],list[dict[str,Any]]]={}\n    for w in words: groups.setdefault((w[\"block\"],w[\"par\"],w[\"line\"]),[]).append(w)\n    out=[]\n    for key,items in groups.items():\n        items=sorted(items,key=lambda z:z[\"box\"].x)\n        x=min(z[\"box\"].x for z in items); y=min(z[\"box\"].y for z in items); r=max(z[\"box\"].right for z in items); b=max(z[\"box\"].bottom for z in items)\n        out.append({\"text\":\" \".join(z[\"text\"] for z in items),\"confidence\":sum(z[\"confidence\"] for z in items)/len(items),\"box\":Box(x,y,r-x,b-y),\"words\":items})\n    return sorted(out,key=lambda z:(z[\"box\"].y,z[\"box\"].x))\n\ndef _ocr_norm(text:str)->str:\n    return \"\".join(ch.casefold() for ch in text if ch.isalnum())\n\ndef merge_multiscale_words(scans:list[tuple[float,list[dict[str,Any]]]])->tuple[list[dict[str,Any]],dict[str,int]]:\n    \"\"\"Use scale-1 layout as the spine; higher scales refine/recover source words.\n\n    This avoids duplicate full-screen text while preserving genuinely recovered\n    high-resolution-only observations. All coordinates are already mapped back\n    to source pixels by ``run_tesseract_tsv``.\n    \"\"\"\n    merged:list[dict[str,Any]]=[];counts={}\n    for scan_idx,(scale,words) in enumerate(scans):\n        counts[str(scale)]=len(words)\n        for raw_idx,raw in enumerate(words,1):\n            w=dict(raw);obs=f\"P0B-OCR-S{scan_idx+1}-{raw_idx:05d}\";w[\"scan_scale\"]=scale;w[\"observation_id\"]=obs\n            if scan_idx==0:\n                w[\"block\"]=f\"S1:{w.get('block')}\";w[\"par\"]=f\"S1:{w.get('par')}\";w[\"line\"]=f\"S1:{w.get('line')}\";merged.append(w);continue\n            spatial=[]\n            for i,existing in enumerate(merged):\n                score=iou(existing[\"box\"],w[\"box\"]);center=abs(existing[\"box\"].cx-w[\"box\"].cx)<10 and abs(existing[\"box\"].cy-w[\"box\"].cy)<10\n                if score>=.28 or center:spatial.append((max(score,.30 if center else 0.0),i))\n            if spatial:\n                _,i=max(spatial);existing=merged[i];same=_ocr_norm(existing[\"text\"])==_ocr_norm(w[\"text\"]) and bool(_ocr_norm(w[\"text\"]))\n                text_sim=1.0 if same else __import__('difflib').SequenceMatcher(None,_ocr_norm(existing[\"text\"]),_ocr_norm(w[\"text\"])).ratio()\n                existing.setdefault(\"source_scan_refs\",[]).append(obs)\n                if w[\"confidence\"]>existing[\"confidence\"]+.08 and (same or text_sim>=.62 or existing[\"confidence\"]<.60):\n                    existing[\"text\"]=w[\"text\"];existing[\"confidence\"]=w[\"confidence\"];existing[\"refined_by_scale\"]=scale\n                continue\n            if w[\"confidence\"]>=.78 and len(_ocr_norm(w[\"text\"]))>=2:\n                w[\"block\"]=f\"S{scan_idx+1}:{w.get('block')}\";w[\"par\"]=f\"S{scan_idx+1}:{w.get('par')}\";w[\"line\"]=f\"S{scan_idx+1}:{w.get('line')}\";merged.append(w)\n    return merged,counts"
+      },
+      "criteria": [
+        "SKL-I01.01",
+        "SKL-I01.02",
+        "SKL-R01.01"
+      ]
+    },
+    {
+      "ref": "HIST_ADAPTER",
+      "tipo": "HISTORICAL_DESIGN",
+      "source_ref": "supabase://public/lf_operation_execution_steps/EXEC-SKILL-6A2E32AE7AB4DCED/canonical_design",
+      "content": {
+        "adapter": "# Contrato de integración candidato (no implementado)\nDerivar contexto de RUN activo y selección oficial, no JSON de cliente. LF y SALY resuelven especificaciones vigentes separadas; verificar alcance, estado, versión, textos exactos. SCREEN_RULES_SNAPSHOT devuelve conteos/hash; SALY_VISUAL_CONTEXT_INVENTORY tokens/estándares: ninguno sustituye lista de textos. Reutilizar productor de OCR existente y evidencia de cobertura integral, validar bytes y regiones. read_literal de SALY prueba crops esperados, no cobertura global. Si falta resolver autorizado o evidencia: BLOCKED. No exponer comparador puro como handler autenticado. Implementación/alta/recibos quedan en admisión gobernada.\n",
+        "write_plan_hash": "6551bcf42e471e8f509dbe90ba733b0760e99d63864386923cb81ffe943920a6"
+      },
+      "criteria": [
+        "SKL-R01.01",
+        "SKL-D01.02"
+      ]
+    },
+    {
+      "ref": "HIST_TEST",
+      "tipo": "TEST_RECEIPT",
+      "source_ref": "supabase://public/lf_operation_execution_steps/EXEC-SKILL-6A2E32AE7AB4DCED/sandbox",
+      "content": {
+        "sandbox_run": {
+          "scope": "pure comparison function synthetic fixtures only, not authenticated runtime",
+          "total": 27,
+          "failed": 0,
+          "method": "GPT_NATIVE code isolate, exact comparator on synthetic fixtures",
+          "passed": 27,
+          "source": "evals/fixture_results.json",
+          "live_invocations": 0,
+          "mutation_execution": "NOT_EXECUTED"
+        },
+        "exact_candidate_revision": "6551bcf42e471e8f509dbe90ba733b0760e99d63864386923cb81ffe943920a6",
+        "functional_case_receipts": [
+          {
+            "id": "P01",
+            "code": "VISIBLE_TEXT_CONFORMANT",
+            "kind": "positive",
+            "pass": true,
+            "actual": "PASS",
+            "expected": "PASS"
+          },
+          {
+            "id": "P02",
+            "code": "VISIBLE_TEXT_CONFORMANT",
+            "kind": "positive",
+            "pass": true,
+            "actual": "PASS",
+            "expected": "PASS"
+          },
+          {
+            "id": "P03",
+            "code": "VISIBLE_TEXT_CONFORMANT",
+            "kind": "positive",
+            "pass": true,
+            "actual": "PASS",
+            "expected": "PASS"
+          },
+          {
+            "id": "P04",
+            "code": "VISIBLE_TEXT_CONFORMANT",
+            "kind": "positive",
+            "pass": true,
+            "actual": "PASS",
+            "expected": "PASS"
+          },
+          {
+            "id": "N01",
+            "code": "VISIBLE_TEXT_DIFFERENCES",
+            "kind": "negative",
+            "pass": true,
+            "actual": "FAIL",
+            "expected": "FAIL"
+          },
+          {
+            "id": "N02",
+            "code": "VISIBLE_TEXT_DIFFERENCES",
+            "kind": "negative",
+            "pass": true,
+            "actual": "FAIL",
+            "expected": "FAIL"
+          },
+          {
+            "id": "N03",
+            "code": "VISIBLE_TEXT_DIFFERENCES",
+            "kind": "negative",
+            "pass": true,
+            "actual": "FAIL",
+            "expected": "FAIL"
+          },
+          {
+            "id": "N04",
+            "code": "VISIBLE_TEXT_DIFFERENCES",
+            "kind": "negative",
+            "pass": true,
+            "actual": "FAIL",
+            "expected": "FAIL"
+          },
+          {
+            "id": "N05",
+            "code": "VISIBLE_TEXT_DIFFERENCES",
+            "kind": "negative",
+            "pass": true,
+            "actual": "FAIL",
+            "expected": "FAIL"
+          },
+          {
+            "id": "N06",
+            "code": "VISIBLE_TEXT_DIFFERENCES",
+            "kind": "negative",
+            "pass": true,
+            "actual": "FAIL",
+            "expected": "FAIL"
+          },
+          {
+            "id": "N07",
+            "code": "BLOCKED_EXPECTED_SOURCE",
+            "kind": "negative",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "N08",
+            "code": "BLOCKED_EXPECTED_SOURCE",
+            "kind": "negative",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "N09",
+            "code": "BLOCKED_OCR_EVIDENCE",
+            "kind": "negative",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "N10",
+            "code": "AMBIGUOUS_OCR",
+            "kind": "negative",
+            "pass": true,
+            "actual": "REVIEW",
+            "expected": "REVIEW"
+          },
+          {
+            "id": "B01",
+            "code": "VISIBLE_TEXT_CONFORMANT",
+            "kind": "boundary",
+            "pass": true,
+            "actual": "PASS",
+            "expected": "PASS"
+          },
+          {
+            "id": "B02",
+            "code": "BLOCKED_OCR_EVIDENCE",
+            "kind": "boundary",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "B03",
+            "code": "BLOCKED_OCR_EVIDENCE",
+            "kind": "boundary",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "B04",
+            "code": "VISIBLE_TEXT_DIFFERENCES",
+            "kind": "boundary",
+            "pass": true,
+            "actual": "FAIL",
+            "expected": "FAIL"
+          },
+          {
+            "id": "B05",
+            "code": "VISIBLE_TEXT_DIFFERENCES",
+            "kind": "boundary",
+            "pass": true,
+            "actual": "FAIL",
+            "expected": "FAIL"
+          },
+          {
+            "id": "A01",
+            "code": "BLOCKED_SCOPE_OR_AUTHORITY",
+            "kind": "adversarial",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "A02",
+            "code": "BLOCKED_SCOPE_OR_AUTHORITY",
+            "kind": "adversarial",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "A03",
+            "code": "BLOCKED_SCOPE_OR_AUTHORITY",
+            "kind": "adversarial",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "A04",
+            "code": "BLOCKED_OCR_EVIDENCE",
+            "kind": "adversarial",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "A05",
+            "code": "BLOCKED_OCR_EVIDENCE",
+            "kind": "adversarial",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "A06",
+            "code": "BLOCKED_SCOPE_OR_AUTHORITY",
+            "kind": "adversarial",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "A07",
+            "code": "BLOCKED_SCOPE_OR_AUTHORITY",
+            "kind": "adversarial",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          },
+          {
+            "id": "A08",
+            "code": "BLOCKED_SCOPE_OR_AUTHORITY",
+            "kind": "adversarial",
+            "pass": true,
+            "actual": "BLOCKED",
+            "expected": "BLOCKED"
+          }
+        ]
+      },
+      "criteria": [
+        "SKL-F01.01",
+        "SKL-P01.01"
+      ]
+    },
+    {
+      "ref": "HIST_JUDGE",
+      "tipo": "HISTORICAL_JUDGE",
+      "source_ref": "supabase://public/lf_operation_execution_steps/EXEC-SKILL-6A2E32AE7AB4DCED/contract_judge",
+      "content": {
+        "status": "STEP_CLEAN_PASS",
+        "trust_validation": {
+          "code": "CREATION_FACTORY_SERVER_VALIDATED",
+          "valid": true,
+          "details": {
+            "step_id": "contract_judge",
+            "execution_id": "EXEC-SKILL-6A2E32AE7AB4DCED",
+            "expertise_validation": null
+          },
+          "server_assertions": [
+            "repo_matrix_read",
+            "contract_read",
+            "destination_validated",
+            "runtime_no_habilitado",
+            "automatic_impact_bloqueado",
+            "all_required_steps_pass",
+            "research_pack_pass",
+            "research_pack_evidence_strong",
+            "research_to_rules_matrix_present",
+            "decision_matrix_present",
+            "source_sha_present",
+            "contract_sha_present",
+            "judge_sha_present",
+            "github_write_done",
+            "github_readback_done",
+            "no_blocking_observations"
+          ],
+          "server_hard_fails": []
+        },
+        "integral_design_judgment": {
+          "scope": "FROZEN_CANDIDATE_DESIGN_ONLY",
+          "pending": [
+            "authenticated runtime resolver",
+            "READY catalog",
+            "exact CURRENT descriptor",
+            "enabled association",
+            "LF and SALY real receipts"
+          ],
+          "verdict": "PASS_DOCUMENTARY_SCOPE",
+          "criteria": [
+            {
+              "rule": "R01",
+              "cases": "A01,A02,A06,A07,A08; M01",
+              "finding": "PASS comparator; active authenticated parent binding remains admission prerequisite",
+              "verdict": "PASS_DOCUMENTARY_SCOPE",
+              "criterion": "UVT-01",
+              "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5118",
+              "applicability": "REQUIRED"
+            },
+            {
+              "rule": "R02",
+              "cases": "N07,N08; M02",
+              "finding": "PASS comparator; actual business-specific source resolution remains admission prerequisite",
+              "verdict": "PASS_DOCUMENTARY_SCOPE",
+              "criterion": "UVT-02",
+              "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5118",
+              "applicability": "REQUIRED"
+            },
+            {
+              "rule": "R03",
+              "cases": "A04,A05,B02,B03,N09; M03,M05",
+              "finding": "PASS comparator; real image and OCR coverage producer required at admission",
+              "verdict": "PASS_DOCUMENTARY_SCOPE",
+              "criterion": "UVT-03",
+              "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5118",
+              "applicability": "REQUIRED"
+            },
+            {
+              "rule": "R04",
+              "cases": "N01,N02,N06,B04,P04; M04",
+              "finding": "PASS exact literals and authorized NFC",
+              "verdict": "PASS_DOCUMENTARY_SCOPE",
+              "criterion": "UVT-04",
+              "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5118",
+              "applicability": "REQUIRED"
+            },
+            {
+              "rule": "R05",
+              "cases": "N03,N04,N05,B05,P03; M06",
+              "finding": "PASS cardinality and coverage",
+              "verdict": "PASS_DOCUMENTARY_SCOPE",
+              "criterion": "UVT-05",
+              "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5118",
+              "applicability": "REQUIRED"
+            },
+            {
+              "rule": "R06",
+              "cases": "N09,N10; M07",
+              "finding": "PASS uncertainty never accepted",
+              "verdict": "PASS_DOCUMENTARY_SCOPE",
+              "criterion": "UVT-06",
+              "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5118",
+              "applicability": "REQUIRED"
+            },
+            {
+              "rule": "R07",
+              "cases": "A03; M08",
+              "finding": "PASS read-only boundary; remediation stays with profile",
+              "verdict": "PASS_DOCUMENTARY_SCOPE",
+              "criterion": "UVT-07",
+              "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5118",
+              "applicability": "REQUIRED"
+            },
+            {
+              "rule": "R08",
+              "cases": "27/27 functional and 8/8 mutations; exact 19-file readback",
+              "finding": "PASS documentary evaluation; same GPT_NATIVE differentiated role, not independent",
+              "verdict": "PASS_DOCUMENTARY_SCOPE",
+              "criterion": "UVT-08",
+              "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5118",
+              "applicability": "REQUIRED"
+            }
+          ],
+          "provider": "GPT_NATIVE",
+          "commit_sha": "7a9226ab17824e37f3371959a98315c3f8409f4f",
+          "review_mode": "CURRENT_CONTEXT_REVIEW",
+          "runtime_enabled": false,
+          "automatic_impact": false,
+          "admission_verdict": "PENDING",
+          "candidate_plan_hash": "6551bcf42e471e8f509dbe90ba733b0760e99d63864386923cb81ffe943920a6",
+          "independent_review_attested": false
+        }
+      },
+      "criteria": [
+        "SKL-T01.01"
+      ]
+    }
+  ],
+  "judgment": [
+    {
+      "criterion_id": "SKL-I01.01",
+      "verdict": "FAIL",
+      "motivo": "El inventario leyó el árbol y enumeró skills, pero no hizo visible la capacidad OCR de P0 en sandbox. Las funciones existentes de lectura TSV, agrupación y fusión multiescala responden directamente a la necesidad de observar texto en píxeles. No se certifica cobertura integral por su sola existencia.",
+      "refs": [
+        "HIST_INVENTORY",
+        "P0_SOURCE"
+      ]
+    },
+    {
+      "criterion_id": "SKL-I01.02",
+      "verdict": "FAIL",
+      "motivo": "La investigación reconoce el límite del OCR dirigido a textos esperados, pero sus nueve fuentes omiten el productor P0 que ofrece observación no condicionada al texto. La omisión es material para R03/R05; el número de fuentes no resuelve esa brecha.",
+      "refs": [
+        "HIST_RESEARCH",
+        "P0_SOURCE"
+      ]
+    },
+    {
+      "criterion_id": "SKL-R01.01",
+      "verdict": "FAIL",
+      "motivo": "La evaluación de reutilización nombra OCR genérico sin identificar, comparar ni descartar el componente P0. El contrato de integración deja la reutilización de un productor sin resolver. Debe evaluar el candidato P0 como parcial, no asumirlo operativo ni suficiente.",
+      "refs": [
+        "HIST_REUSE",
+        "P0_SOURCE",
+        "HIST_ADAPTER"
+      ]
+    },
+    {
+      "criterion_id": "SKL-D01.01",
+      "verdict": "BLOCKED",
+      "motivo": "Este diagnóstico no reevalúa íntegramente la distribución de responsabilidades del pack.",
+      "refs": []
+    },
+    {
+      "criterion_id": "SKL-D01.02",
+      "verdict": "BLOCKED",
+      "motivo": "La revisión histórica se concentra en la omisión de reutilización, no acredita todos los componentes del diseño.",
+      "refs": [
+        "HIST_ADAPTER"
+      ]
+    },
+    {
+      "criterion_id": "SKL-C01.01",
+      "verdict": "BLOCKED",
+      "motivo": "No se ejecutó una nueva revisión completa de contratos y esquemas en este diagnóstico.",
+      "refs": []
+    },
+    {
+      "criterion_id": "SKL-F01.01",
+      "verdict": "BLOCKED",
+      "motivo": "El recibo prewrite demuestra 27 comparaciones sintéticas, no invocación ni cobertura material del productor. No se reclama una nueva evaluación funcional integral.",
+      "refs": [
+        "HIST_TEST"
+      ]
+    },
+    {
+      "criterion_id": "SKL-P01.01",
+      "verdict": "BLOCKED",
+      "motivo": "El recibo de sandbox prewrite declara mutation_execution NOT_EXECUTED. La evidencia posterior no se imputa retrospectivamente al punto previo a escritura.",
+      "refs": [
+        "HIST_TEST"
+      ]
+    },
+    {
+      "criterion_id": "SKL-A01.01",
+      "verdict": "BLOCKED",
+      "motivo": "No consta en el punto histórico una repetición tras reparar esta omisión; no se atribuye una autocorrección que no ocurrió.",
+      "refs": []
+    },
+    {
+      "criterion_id": "SKL-T01.01",
+      "verdict": "FAIL",
+      "motivo": "La validación anterior devolvió las 16 afirmaciones de pass_if y un PASS documental, pero no aporta una evaluación material de la capacidad P0 omitida. El juicio necesita cubrir este criterio del Creator, no solamente la rúbrica del comparador que creó.",
+      "refs": [
+        "HIST_JUDGE"
+      ]
+    }
+  ],
+  "limitations": [
+    "Historical readback selected fields from seven clean steps; P0 exact historical blob and lines.",
+    "Current same native model evaluated omission; not an independent reviewer or new official execution.",
+    "No historical status edited, no effect authority, no claim corrected real OCR integration."
+  ]
+}
