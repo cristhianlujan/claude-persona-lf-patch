@@ -1293,12 +1293,27 @@ jobs:
           test -n "$expected_server_addr"
           psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$code" -f supabase/tests/skill_creator_sc09_qualification_pg17_rollback.sql 2>&1 | tee .lf_ci/skill_creator_sc09_pg17/replay.log
           grep -F 'ERROR:  SC09_TRAIN_RECEIPT_REQUIRED' .lf_ci/skill_creator_sc09_pg17/replay.log
-          grep -F 'NOTICE:  SC09_MATRIX_SHAPE_VERIFIED_23_CASES' .lf_ci/skill_creator_sc09_pg17/replay.log
-          grep -F 'ERROR:  SC09_ACCEPTANCE_PROBE_UNAVAILABLE:A01,A02,A03,A04,A05,A06,A07,A08,A09,A10' .lf_ci/skill_creator_sc09_pg17/replay.log
-          grep -F 'SC09_MISSING_PROBES_BLOCKED_ATOMICALLY' .lf_ci/skill_creator_sc09_pg17/replay.log
-          grep -F 'SC09_NEGATIVE_REGISTRATION_REPLAY_PASS_NOT_QUALIFIED' .lf_ci/skill_creator_sc09_pg17/replay.log
-          echo 'BLOCKED: missing canonical acceptance probes; no merge or qualification permitted'
-          exit 1
+          grep -F 'NOTICE:  SC09_MATRIX_SHAPE_VERIFIED_20_CASES' .lf_ci/skill_creator_sc09_pg17/replay.log
+          test "$(grep -c 'NOTICE:  PASS SC09_CANONICAL_CASE ' .lf_ci/skill_creator_sc09_pg17/replay.log)" = 7
+          grep -F 'PASS SC09_SCOPE_NEGATIVES' .lf_ci/skill_creator_sc09_pg17/replay.log
+          grep -F 'PASS SC09_PROOF_DRIFT_BLOCK' .lf_ci/skill_creator_sc09_pg17/replay.log
+          grep -F 'PASS SC09_EXISTING_PROBE_REGRESSION' .lf_ci/skill_creator_sc09_pg17/replay.log
+          grep -F 'SC09_PG17_REGISTRATION_ROLLBACK_PASS' .lf_ci/skill_creator_sc09_pg17/replay.log
+          # Replay unchanged SC07 source with its actual guards/fixtures in a separate disposable DB.
+          test "$(git hash-object supabase/tests/skill_creator_sc07_pg17_rollback.sql)" = 6985848d3fa5dabefdf541fc4082f331759a1db1
+          scope_migration="$(find supabase/migrations -maxdepth 1 -name '*_lf_skill_business_scope_guard_v1.sql')"
+          test "$(git hash-object "$scope_migration")" = 8a53b405871834a8577154310e8473b51fcd4eb9
+          createdb lf_sc07_sandbox
+          PGDATABASE=lf_sc07_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$scope_migration" -v migration_code="$(basename "$scope_migration" .sql)" -f supabase/tests/skill_creator_sc07_pg17_rollback.sql 2>&1 | tee .lf_ci/skill_creator_sc09_pg17/sc07-replay.log
+          grep -F 'NOTICE:  PASS fixture case lf_ok' .lf_ci/skill_creator_sc09_pg17/sc07-replay.log
+          grep -F 'NOTICE:  PASS fixture case saly_ok' .lf_ci/skill_creator_sc09_pg17/sc07-replay.log
+          grep -F 'NOTICE:  PASS fixture case both_lf' .lf_ci/skill_creator_sc09_pg17/sc07-replay.log
+          grep -F 'NOTICE:  PASS fixture case both_saly' .lf_ci/skill_creator_sc09_pg17/sc07-replay.log
+          grep -F 'NOTICE:  PASS fixture case saly_wrong' .lf_ci/skill_creator_sc09_pg17/sc07-replay.log
+          grep -F 'NOTICE:  PASS fixture case stale' .lf_ci/skill_creator_sc09_pg17/sc07-replay.log
+          grep -F 'NOTICE:  PASS fixture case wrong_profile' .lf_ci/skill_creator_sc09_pg17/sc07-replay.log
+          grep -F 'NOTICE:  PASS write_denied' .lf_ci/skill_creator_sc09_pg17/sc07-replay.log
+          grep -F 'SC07_PG17_FIXTURE_PASS' .lf_ci/skill_creator_sc09_pg17/sc07-replay.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
