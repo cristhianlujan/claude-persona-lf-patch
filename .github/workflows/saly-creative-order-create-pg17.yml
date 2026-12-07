@@ -2,6 +2,7 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'skills/profile_creator/SKILL.md'
       - 'supabase/migrations/*_lf_skill_create_sc13_parent_promotion_guard_v1.sql'
       - 'supabase/tests/skill_creator_sc13_opener_pg17_rollback.sql'
       - 'supabase/migrations/20261206212000_lf_skill_update_recorder_promotion_guard_v1.sql'
@@ -1859,6 +1860,75 @@ jobs:
       - name: Actual native targeted repair replay (no publication or rebind)
         if: github.head_ref == 'lf/5082-profile-pack-repair-proof'
         run: python3 skills/profile_creator/evals/test_pack_internal_depth_repair.py
+
+  lf-profile-creator-skill-source-qa:
+    name: LF Profile Creator SKILL source-bound QA
+    if: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'lf/5082-act0045-consolidated-skill-update-') || github.head_ref == 'lf/5082-act0045-postwrite-qa') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref == 'lf/5082-act0045-postwrite-qa' && 'fbc459ca4f72dcb4935d092ce12007a90b503947' || github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact candidate source and preserve prior capabilities
+        env:
+          EXPECTED_HEAD: ${{ github.head_ref == 'lf/5082-act0045-postwrite-qa' && 'fbc459ca4f72dcb4935d092ce12007a90b503947' || github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$(git diff --name-only HEAD^ HEAD)" = skills/profile_creator/SKILL.md
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess, hashlib
+          path='skills/profile_creator/SKILL.md'
+          before=subprocess.check_output(['git','show','HEAD^:'+path]).decode('utf-8')
+          candidate=Path(path).read_bytes().decode('utf-8')
+          start='## Creation capability — build, exercise and repair evaluations and judges\n'
+          end='## Transversal generated-output parity — creation and update\n'
+          disc='## CI profile-validator discovery contract\n'
+          tail='## Blocking rules\n'
+          required=[start,'### Construct observable deliverables, continuity and dependency contracts','### Construct coherent contracts and interoperable handoffs','### Construct verifiable evidence and independently executable pack checks','## Step 170','## Step 180','### Demonstrate targeted self-repair (Step 180)']
+          def section(s,a,b):
+              assert s.count(a)==s.count(b)==1 and s.index(a)<s.index(b)
+              return s[s.index(a):s.index(b)]
+          def check(s):
+              try:
+                  method=section(s,start,end); new_disc=section(s,disc,tail); old_disc=section(before,disc,tail)
+                  return (all(s.count(x)==1 for x in required) and
+                          'PACK_VALIDATION_HARNESS' in new_disc and
+                          'Profile Creator discovers every such entrypoint' not in new_disc and
+                          s.replace(method,'',1).replace(new_disc,old_disc,1)==before)
+              except (AssertionError,ValueError):
+                  return False
+          assert check(candidate),'candidate lost required capabilities or modified unrelated baseline'
+          mutations=[candidate.replace(x,'REMOVED',1) for x in required]
+          mutations += [candidate.replace('## Role','## Role modified',1),candidate.replace(section(candidate,disc,tail),section(before,disc,tail),1)]
+          assert all(not check(x) for x in mutations),'source consistency mutation escaped'
+          print('LF_ACT0045_SOURCE_CONSISTENCY_PASS',len(mutations),'mutations rejected',hashlib.sha256(candidate.encode('utf-8')).hexdigest())
+          PY
+      - name: Run existing Creator pack validator
+        run: python3 skills/profile_creator/validators/validate_pack.py skills/profile_creator
+      - name: Run source-bound pack repair regressions
+        run: |
+          set -euo pipefail
+          python3 skills/profile_creator/evals/test_pack_internal_depth_v2.py
+          python3 skills/profile_creator/evals/test_pack_internal_depth_repair.py
+          echo LF_ACT0045_STRUCTURAL_QA_PASS_NOT_NATIVE_BEHAVIORAL_PROOF
+      - uses: denoland/setup-deno@v2
+        if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
+        with:
+          deno-version: v2.x
+      - name: Test the existing postwrite verifier
+        if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
+        run: |
+          set -euo pipefail
+          git checkout --detach '${{ github.event.pull_request.head.sha }}'
+          deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
 
   skill-creator-sc10b-pg17:
     name: Skill Creator SC-10 transport and integral acceptance PG17 rollback
