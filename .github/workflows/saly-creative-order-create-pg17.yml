@@ -1932,7 +1932,11 @@ jobs:
                   assert digest(candidate+'\n')!=frozen
           else:
               mutations += [candidate.replace(section(candidate,disc,tail),section(before,disc,tail),1)]
-          assert all(not check(x) for x in mutations),'source consistency mutation escaped'
+          def admissible(s):
+              return check(s) and (not frozen or digest(s)==frozen)
+          assert all(not admissible(x) for x in mutations),'source consistency mutation escaped'
+          if additive:
+              assert not admissible(candidate+'\n'),'unapproved additive mutation escaped exact source binding'
           print('LF_ACT0045_SOURCE_CONSISTENCY_PASS',len(mutations),'mutations rejected',digest(candidate),'additive',additive)
           PY
       - name: Compare exact baseline pack validator without suppressing candidate failures
