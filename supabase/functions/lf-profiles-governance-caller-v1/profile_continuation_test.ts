@@ -910,8 +910,9 @@ Deno.test("skill post60: caller cannot assert the core judge result",async()=>{
 });
 
 
-async function post60Mock(tamper=false){
- const n=stepNetwork({childOverride:{manifest:{
+async function post60Mock(tamper=false,qaMode="legacy",qaFault=""){
+ const targetPath=qaMode==="creator"?"skills/profile_creator/SKILL.md":childPath;
+ const n=stepNetwork({childOverride:{target_path:targetPath,manifest:{
    profile_handoff:{source_execution_id:id},
    router_governed_caller_code:"CALLER-GHA-NATIVE-SKILL-UPDATE-V1",
    pre_write_bound_write_plan_sha256:"f".repeat(64),
@@ -922,7 +923,7 @@ async function post60Mock(tamper=false){
  const candidate="def test_exact_binding():\n  return True\n";
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
    new TextEncoder().encode(candidate)))).map(x=>x.toString(16).padStart(2,"0")).join("");
- const gate={write_plan:[{path:childPath,content_sha256:tamper?"0".repeat(64):hash}],
+ const gate={write_plan:[{path:targetPath,content_sha256:tamper?"0".repeat(64):hash}],
    write_plan_hash:"f".repeat(64),bound_revision:mainSha,source_blob_sha:blobSha};
  const pre=["init_execution","router","skill_resolve","baseline_read",
    "change_scope","regression_plan","pre_write_execution_binding_gate"];
@@ -946,7 +947,7 @@ async function post60Mock(tamper=false){
        step_id:body?.p_step_id,status:"STEP_PASS_WITH_EVIDENCE"}),{status:200});
    }
    if(url.includes("/pulls/3746/files?"))
-     return new Response(JSON.stringify([{filename:childPath},
+     return new Response(JSON.stringify(qaMode==="creator"?[{filename:targetPath}]:[{filename:targetPath},
        {filename:"skills/profile_creator/validators/test_compare_s26_profile_evolution_v1.py"}]),{status:200});
    if(url.endsWith("/pulls/3746"))
      return new Response(JSON.stringify({number:3746,merged:false,
@@ -954,13 +955,32 @@ async function post60Mock(tamper=false){
        base:{ref:"main",sha:mainSha}}),{status:200});
    if(url.includes("/git/ref/heads/main"))
      return new Response(JSON.stringify({object:{sha:mainSha}}),{status:200});
-   if(url.includes("/contents/"+childPath+"?ref="+mainSha))
+   if(url.includes("/contents/"+targetPath+"?ref="+mainSha))
      return new Response(JSON.stringify({sha:blobSha}),{status:200});
    if(url.includes("/contents/skills/profile_creator/README.md?ref="+mainSha))
      return new Response(JSON.stringify({sha:readmeSha}),{status:200});
-   if(url.includes("/contents/"+childPath+"?ref="+headSha))
+   if(url.endsWith("/actions/runs/1001"))
+     return new Response(JSON.stringify({name:"PASE",status:"completed",conclusion:"success",head_sha:headSha}),{status:200});
+   if(url.endsWith("/actions/runs/1002"))
+     return new Response(JSON.stringify({
+       name:qaMode==="creator"&&qaFault!=="s26"?"SALY Creative Order PG17 (isolated)":"LF S26 Native Validator Binding Regression",
+       path:".github/workflows/saly-creative-order-create-pg17.yml",
+       event:"pull_request",status:"completed",conclusion:"success",head_sha:qaFault==="stale"?"c".repeat(40):headSha,
+       head_repository:{full_name:repo},pull_requests:[{number:qaFault==="wrong_pr"?999:3746}],run_attempt:1
+     }),{status:200});
+   if(url.includes("/actions/runs/1002/attempts/1/jobs?"))
+     return new Response(JSON.stringify({jobs:[{
+       name:"LF Profile Creator SKILL source-bound QA",head_sha:headSha,run_id:1002,
+       status:"completed",conclusion:qaFault==="skipped"?"skipped":"success",
+       steps:["Verify exact candidate source and preserve prior capabilities","Run existing Creator pack validator","Run source-bound pack repair regressions"].map(name=>({
+         name,status:"completed",conclusion:qaFault==="step"&&name==="Run existing Creator pack validator"?"skipped":"success"
+       }))
+     }]}),{status:200});
+   if(url.includes("/contents/"+targetPath+"?ref="+headSha))
      return new Response(JSON.stringify({type:"file",encoding:"base64",
        sha:"d".repeat(40),content:btoa(candidate)}),{status:200});
+   if(qaMode==="legacy"&&url.includes("/contents/skills/profile_creator/validators/test_compare_s26_profile_evolution_v1.py?ref="+headSha))
+     return new Response(JSON.stringify({sha:"e".repeat(40)}),{status:200});
    return n.fetchFn(input,init);
  };
  return {fetchFn,calls,ledger};
@@ -1581,5 +1601,30 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
   const out=await response.json();
   if(mode==="accepted"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(out.steps_recorded,1);eq(recorded,true);}
   else{eq(response.status,mode==="qualification-read-error"?502:403);eq(recorded,false);eq(out.code,mode==="missing-binding"?"CREATOR_CONTINUITY_BINDING_REQUIRED":mode==="qualification-stale"?"CREATOR_CONTINUITY_QUALIFICATION_STALE":mode==="qualification-read-error"?"CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED":"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED");}
+ }
+});
+
+Deno.test("skill post60: Creator QA requires actual job and exact PR/head, preserves legacy S26",async()=>{
+ for(const [mode,fault,expected] of [
+   ["creator","","OK"],
+   ["creator","s26","SKILL_POST60_PROFILE_CREATOR_QA_BINDING_REQUIRED"],
+   ["creator","stale","SKILL_POST60_PROFILE_CREATOR_QA_BINDING_REQUIRED"],
+   ["creator","wrong_pr","SKILL_POST60_PROFILE_CREATOR_QA_BINDING_REQUIRED"],
+   ["creator","skipped","SKILL_POST60_PROFILE_CREATOR_QA_JOB_REQUIRED"],
+   ["creator","step","SKILL_POST60_PROFILE_CREATOR_QA_JOB_REQUIRED"],
+   ["legacy","","OK"],
+ ]){
+   const n=await post60Mock(false,mode,fault);
+   n.ledger.push({step_id:"github_write",status:"STEP_PASS_WITH_EVIDENCE"},{step_id:"github_readback",status:"STEP_PASS_WITH_EVIDENCE"});
+   const r=await handleProfileContinuation(PROFILE_SKILL_STEP_BATCH_ACTION,{
+     execution_id:id,child_execution_id:skillChildId,
+     steps:[{step_id:"deterministic_validation",evidence_ref:"qa:fixture",evidence_payload:{
+       pr_number:3746,pase_run_id:1001,test_run_id:1002,validator_result:"fixture",malformed_input_result:"fixture",negative_regressions:["fixture"],blocking_codes:[]
+     }}]
+   },config,n.fetchFn,sha,callerId);
+   const b=await r.json();
+   if(expected==="OK"){eq(r.status,200);eq(b.steps_recorded,1);}
+   else{eq(r.status,409);eq(b.code,expected);}
+   eq(n.calls.filter(c=>c.url.endsWith("/lf_record_operation_step_core_v1")).length,expected==="OK"?1:0);
  }
 });
