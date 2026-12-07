@@ -31,6 +31,12 @@ ALTER TABLE public.lf_operation_execution_steps ADD PRIMARY KEY(execution_id,ste
 CREATE FUNCTION public.lf_router_downstream_authority_validate_v1(p text) RETURNS jsonb LANGUAGE sql AS $stub$ SELECT '{"valid":true}'::jsonb $stub$;
 CREATE FUNCTION public.lf_router_profile_execution_handoff_validate_v1(h jsonb,l text,p text) RETURNS jsonb LANGUAGE sql AS $stub$ SELECT jsonb_build_object('valid',coalesce(h->>'fixture_receipt'='VALID',false)) $stub$;
 CREATE FUNCTION public.fixture_handler(p jsonb) RETURNS jsonb LANGUAGE sql AS $stub$ SELECT '{}'::jsonb $stub$;
+-- Current acceptance also references the unrelated J18 branch in its query plan.
+-- These disposable signatures satisfy relation/regprocedure resolution only.
+-- No J18 evidence or result is manufactured; SC16 never enters that branch.
+CREATE TABLE public.lf_operation_effect_guard(execution_id text,state text,effect_request_sha256 text,receipt jsonb);
+CREATE FUNCTION public.lf_record_creacion_perfil_step_v1(text,text,text,jsonb,text) RETURNS jsonb LANGUAGE plpgsql AS $ BEGIN RAISE EXCEPTION 'SC16_UNEXPECTED_J18_RECORDER'; END $;
+CREATE FUNCTION public.lf_operation_revision_sha256_v1(text) RETURNS text LANGUAGE plpgsql AS $ BEGIN RAISE EXCEPTION 'SC16_UNEXPECTED_J18_REVISION'; END $;
 CREATE OR REPLACE FUNCTION public.lf_skill_creation_integral_acceptance_v1(p_execution_id text)
  RETURNS jsonb
  LANGUAGE plpgsql
