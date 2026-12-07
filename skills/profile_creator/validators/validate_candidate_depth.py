@@ -114,7 +114,7 @@ def pack_item_role(path):
 
 def git_blob_sha(content):
     raw = content.encode("utf-8")
-    return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\\0" + raw).hexdigest()
+    return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
 
 def explicit_acceptance(files, blocking):
     path = "judges/score_rubric.md" if "judges/score_rubric.md" in files else "judges/mini_judge.md"
@@ -127,7 +127,7 @@ def explicit_acceptance(files, blocking):
         blocking.append("PACK180_ACCEPTANCE_THRESHOLD_MISSING_OR_AMBIGUOUS:" + path)
         return None
     line = lines[0]
-    numeric = re.fullmatch(r"PASS_MIN_SCORE: ([0-9]+(?:\\.[0-9]+)?)/([0-9]+(?:\\.[0-9]+)?)", line)
+    numeric = re.fullmatch(r"PASS_MIN_SCORE: ([0-9]+(?:\.[0-9]+)?)/([0-9]+(?:\.[0-9]+)?)", line)
     valid = False
     if numeric:
         from decimal import Decimal
@@ -282,7 +282,7 @@ def step180_review(pack, design, review=None):
             if (type(start) is not int or type(end) is not int or not 1 <= start <= end <= len(source_lines)):
                 blocking.append("PACK180_SOURCE_LOCATOR_INVALID:" + tag)
                 continue
-            observed = "\\n".join(source_lines[start - 1:end])
+            observed = "\n".join(source_lines[start - 1:end])
             if observed != check.get("observed") or not meaningful(observed, 12):
                 blocking.append("PACK180_OBSERVATION_NOT_IN_SOURCE:" + tag)
                 continue
@@ -311,7 +311,7 @@ def step180_review(pack, design, review=None):
         for missing in sorted(set(criteria) - seen):
             blocking.append("PACK180_MISSING_CRITERION:" + path + ":" + missing)
         items.append({"path": path, "blob_sha": sha, "criterion": "; ".join(criteria.values()),
-                      "locator": "; ".join(locators), "observed": "\\n".join(excerpts),
+                      "locator": "; ".join(locators), "observed": "\n".join(excerpts),
                       "finding": "; ".join(findings),
                       "review_status": "DEPTH_READY" if len(blocking) == before else "WEAK",
                       "limitations": limits})

@@ -50,12 +50,12 @@ class PackInternalDepthTests(unittest.TestCase):
         p=copy.deepcopy(self.pack); p["files"]["judges/score_rubric.md"]=raw
         self.assertTrue(any(c.startswith("PACK180_ACCEPTANCE_THRESHOLD_MISSING") for c in validate_candidate(p)[0]))
     def test_threshold_rejects_negative_ambiguous_and_zero(self):
-        for raw in ('PASS_VERDICTS: ["PASS_WITH_RESTRICTIONS"]','PASS_MIN_SCORE: 0/100','PASS_MIN_SCORE: 101/100','PASS_VERDICTS: ["PASS"]\\nPASS_MIN_SCORE: 80/100'):
+        for raw in ('PASS_VERDICTS: ["PASS_WITH_RESTRICTIONS"]','PASS_MIN_SCORE: 0/100','PASS_MIN_SCORE: 101/100','PASS_VERDICTS: ["PASS"]\nPASS_MIN_SCORE: 80/100'):
             errors=[]; self.assertIsNone(explicit_acceptance({"judges/score_rubric.md":raw},errors));self.assertTrue(errors)
         for raw in ('PASS_VERDICTS: ["PASS"]','PASS_MIN_SCORE: 80/100'):
             errors=[]; self.assertIsNotNone(explicit_acceptance({"judges/score_rubric.md":raw},errors)); self.assertEqual(errors,[])
     def test_unbound_source_mutation(self):
-        p=copy.deepcopy(self.pack);p["files"]["README.md"]+="\\nchanged"
+        p=copy.deepcopy(self.pack);p["files"]["README.md"]+="\nchanged"
         self.assert_block(self.review,"PACK180_BLOB_MISMATCH",pack=p)
     def test_invented_excerpt(self):
         review=copy.deepcopy(self.review);review["items"][0]["checks"][0]["observed"]="Invented source that is not in the file"
