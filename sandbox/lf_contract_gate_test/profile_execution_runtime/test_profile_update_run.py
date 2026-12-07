@@ -135,6 +135,39 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(second["remaining_actions"], 3)
         self.assertEqual(second["execution_id"], EX)
 
+    def test_frozen_resume_requests_real_case_on_same_execution_and_exact_arm(self):
+        from unittest.mock import patch
+        cases = {"C1": {"input_literal": "actual case input"}, "C2": {"input_literal": "second case"}}
+        before, after = "d" * 64, "e" * 64
+        runs = [self.run_for("C1", before)]
+        with patch.dict(M["resume_frozen_native_case"].__globals__,
+                        {"gather_frozen_operational": lambda *args: (cases, runs, before, after, [])}):
+            c = M["resume_frozen_native_case"]("p_x", EX, A, B, "f" * 40)
+            self.assertEqual(c["execution_id"], EX)
+            self.assertEqual(c["next_step"], "deterministic_validation")
+            self.assertEqual(c["required_input"]["source_commit"], B)
+            self.assertEqual(c["required_input"]["input_literal"], "actual case input")
+            self.assertEqual(c["remaining_actions"], 3)
+            self.assertFalse(c["profile_completed"])
+            runs.extend(self.run_for(case, tree) for case, tree in
+                        [("C1", after), ("C2", before), ("C2", after)])
+            c = M["resume_frozen_native_case"]("p_x", EX, A, B, "f" * 40)
+            self.assertEqual(c["status"], "READY_FOR_EXISTING_GOVERNED_COMPARE")
+            self.assertFalse(c["profile_completed"])
+
+    def test_frozen_resume_fails_closed_on_bad_trusted_source_or_missing_input(self):
+        from unittest.mock import patch
+        before, after = "d" * 64, "e" * 64
+        with patch.dict(M["resume_frozen_native_case"].__globals__,
+                        {"gather_frozen_operational": lambda *args: ({"C1": {}}, [], before, after, [])}):
+            c = M["resume_frozen_native_case"]("p_x", EX, A, B, "f" * 40)
+            self.assertEqual(c["next_action"], "RESOLVE_FROZEN_CASE_INPUT_BEFORE_NATIVE_EXECUTION")
+            self.assertEqual(c["required_input"]["input_literal_status"], "UNRESOLVED")
+        with patch.dict(M["resume_frozen_native_case"].__globals__,
+                        {"gather_frozen_operational": lambda *args: ({}, [], before, after, ["RUN_REJECTED:x"])}):
+            with self.assertRaisesRegex(M["Stop"], "NATIVE_CASE_TRUSTED_SOURCE_INVALID"):
+                M["resume_frozen_native_case"]("p_x", EX, A, B, "f" * 40)
+
     def test_blocked_carries_code_why_missing_and_how(self):
         b = M["Blocked"]("X", "why", [{"what": "w"}], "how")
         self.assertEqual(set(b.detail), {"status", "code", "why", "missing", "how"})
