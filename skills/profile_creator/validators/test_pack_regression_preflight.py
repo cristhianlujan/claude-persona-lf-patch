@@ -7,6 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate_candidate_depth import pack_regression_preflight  # noqa: E402
+from validate_candidate_depth import step180_review_batches  # noqa: E402
+from unittest.mock import patch
 
 
 def fixture():
@@ -97,6 +99,58 @@ class Regression(unittest.TestCase):
     def test_legacy(self):
         self.mutate("evals/eval_matrix.json", lambda x: x.pop("local_regression_contract"))
         self.assertEqual(self.result(), [])
+
+
+class Step180Batches(unittest.TestCase):
+    def test_batch_sizes_and_consolidation(self):
+        for n in (1, 5, 6, 22, 50, 100):
+            paths = [f"file_{i:03d}" for i in range(n)]
+            batches = [[{"path": p, "blob_sha": "a" * 40} for p in paths[i:i+5]]
+                       for i in range(0, n, 5)]
+            revision = "b" * 40
+            events = []
+            final = {"status": "STEP180_EVIDENCE_PREPARED", "blocking_codes": []}
+            def reviewer(pack, design, review=None, *, batch_paths=None):
+                if review is None:
+                    return {"status": "NATIVE_REVIEW_REQUIRED", "review_batches": batches}
+                if batch_paths is not None:
+                    self.assertLessEqual(len(batch_paths), 5)
+                    self.assertEqual([r["path"] for r in review["items"]], batch_paths)
+                    return {"status": "STEP180_BATCH_VERIFIED"}
+                self.assertEqual([r["path"] for r in review["items"]], paths)
+                return final
+            with patch("validate_candidate_depth.step180_review", side_effect=reviewer):
+                result = step180_review_batches({}, {"candidate_tree": revision}, "EXEC-TEST",
+                    lambda i: {"execution_id": "EXEC-TEST", "items": batches[i-1]}, events.append)
+            self.assertEqual(result, final)
+            self.assertEqual([e["event"] for e in events], ["STARTED"])
+
+    def test_failure_records_exact_batch_and_stops(self):
+        events, loaded = [], []
+        def load(index):
+            loaded.append(index)
+            raise ValueError("invalid JSON")
+        plan = {"status": "NATIVE_REVIEW_REQUIRED",
+                "review_batches": [[{"path": "one"}], [{"path": "two"}]]}
+        with patch("validate_candidate_depth.step180_review", return_value=plan):
+            result = step180_review_batches({}, {}, "EXEC-TEST", load, events.append)
+        self.assertEqual(loaded, [1])
+        self.assertEqual(result["status"], "RETURN_TO_WORKER_FOR_SELF_REPAIR")
+        self.assertIsNone(result["pack_items_have_depth_matrix"])
+        self.assertEqual(events[-1]["event"], "ERROR")
+        self.assertEqual(events[-1]["batch"], 1)
+        self.assertEqual(events[-1]["paths"], ["one"])
+        self.assertEqual(events[-1]["error"], "invalid JSON")
+
+    def test_reject_wrong_execution(self):
+        events = []
+        plan = {"status": "NATIVE_REVIEW_REQUIRED",
+                "review_batches": [[{"path": "one"}]]}
+        with patch("validate_candidate_depth.step180_review", return_value=plan):
+            result = step180_review_batches({}, {}, "EXEC-TEST",
+                lambda i: {"execution_id": "EXEC-OTHER"}, events.append)
+        self.assertIn("PACK180_BATCH_EXECUTION_MISMATCH", result["blocking_codes"])
+        self.assertEqual(events[-1]["stage"], "batch_identity")
 
 
 if __name__ == "__main__":
