@@ -1911,20 +1911,26 @@ jobs:
           assert all(not check(x) for x in mutations),'source consistency mutation escaped'
           print('LF_ACT0045_SOURCE_CONSISTENCY_PASS',len(mutations),'mutations rejected',hashlib.sha256(candidate.encode('utf-8')).hexdigest())
           PY
-      - name: Check isolated S26 dependency before provisioning
+      - name: Diagnose isolated S26 fixture before any criterion changes
+        if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
         shell: bash
         run: |
           set -euo pipefail
-          python3 -I -c 'import importlib.util; print("LF_S26_JSONSCHEMA_PRESENT_BEFORE", importlib.util.find_spec("jsonschema") is not None)'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Provision declared S26 schema dependency
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m pip install jsonschema==4.23.0
-          python3 -I -c 'import importlib.metadata; assert importlib.metadata.version("jsonschema")=="4.23.0"; print("LF_S26_JSONSCHEMA_ISOLATED_IMPORT_READY")'
+          python3 - <<'PY'
+          import importlib.util, json
+          from pathlib import Path
+          p=Path("skills/profile_creator/evals/s26_profile_baseline_matrix.py")
+          spec=importlib.util.spec_from_file_location("s26_matrix_diagnostic",p)
+          m=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(m)
+          t,r=m.make_repo()
+          try:
+              m.materialize(r)
+              v=m.mod.evaluate(r,"demo")
+              print("LF_S26_FIXTURE_OBSERVED",json.dumps({"decision":v["decision"],"score":v["score"],"suite":v.get("adversarial_suite"),"B14":v["dimensions"]["B14_DYNAMIC_ADVERSARIAL_SUITE"],"B15":v["dimensions"]["B15_TEXT_INTEGRITY_BATTERY"]},ensure_ascii=False,sort_keys=True))
+          finally:
+              t.cleanup()
+          PY
       - name: Compare exact baseline pack validator without suppressing candidate failures
         if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
         shell: bash
