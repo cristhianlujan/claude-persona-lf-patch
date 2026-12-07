@@ -208,7 +208,7 @@ jobs:
           HTTP_CODE="$code" python3 - <<'PY'
           import json, os, re
           from pathlib import Path
-          expected_tree = "4c10360078797b9a546b8345ab063d540f6d418a"
+          expected_tree = "3cc3011d49ef8891c087b818d33f765865568fd0"
           baseline_tree = "4dc4f9014895a5a29c61a9d1f44ceb65bc156767"
           def reject(code, **details):
               print(json.dumps({"outcome": "BLOCKED", "code": code,
