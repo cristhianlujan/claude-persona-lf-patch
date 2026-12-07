@@ -1064,7 +1064,7 @@ async function recordSkillChildSteps(
    if(result?.outcome!=="STEP_RECORDED"||result.status!==cleanStatus||
      result.step_id!==step.step_id||
      (creating&&step.step_id==="close"&&result.execution_status!=="CONTROLLED_READ_ONLY_PASS")){
-     if(child.operation_code==="CREACION_SKILL_LF"){
+     if(child.operation_code==="CREACION_SKILL_LF"||directCreator){
        const repairable=result?.outcome==="RETURN_TO_ROUTER"&&
          result?.status==="RETURN_TO_WORKER_FOR_SELF_REPAIR"&&
          result?.execution_id===childId&&result?.step_id===step.step_id;
@@ -1073,6 +1073,7 @@ async function recordSkillChildSteps(
          failed_step:step.step_id,steps_recorded:completed,
          continuation_disposition:repairable?"RETURN_TO_WORKER_FOR_SELF_REPAIR":"BLOCKED",
          next_step:repairable?step.step_id:null,ledger_readback_required:true,
+         ...(directCreator?{repair_reason:result?.repair_reason??null,retry_allowed:result?.retry_allowed===true}:{}),
          child_completed:false,no_file_write:true},409);
      }
      return respond({outcome:"BLOCKED",code:result?.code??"SKILL_CHILD_STEP_NOT_CLEAN",
@@ -1102,15 +1103,17 @@ async function recordSkillChildSteps(
  }).length!==1))return blocked("SKILL_CHILD_STEP_READBACK_NOT_CLEAN",409);
  const last=positions[positions.length-1];
  const skillCreation=child.operation_code==="CREACION_SKILL_LF";
- const nextStep=creationClosed?"RETURN_TO_PARENT_PROFILE":skillCreation?
-   resolveSkillCreationCursor(ordered,entries):
+ const creationCursor=skillCreation||directCreator;
+ // For the direct historical grant the prewrite binding gate is itself outside scope.
+ const cursor=creationCursor?resolveSkillCreationCursor(ordered,entries):null;
+ const nextStep=creationClosed?"RETURN_TO_PARENT_PROFILE":creationCursor?cursor:
    last===boundary-1?"github_write_SEPARATE_GOVERNED_GATE":ordered[last+1];
- if(skillCreation&&!nextStep)return blocked("SKILL_CREATION_CURSOR_UNRESOLVED",409);
+ if(creationCursor&&!nextStep)return blocked(directCreator?"CREATOR_CONTINUITY_CURSOR_UNRESOLVED":"SKILL_CREATION_CURSOR_UNRESOLVED",409);
  return respond({outcome:directCreator?"CREATOR_STEP_BATCH_RECORDED":"SKILL_CHILD_STEP_BATCH_RECORDED",
    execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
    steps:receipts,next_step:nextStep,
-   ...(skillCreation?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
+   ...(creationCursor?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
       cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }
