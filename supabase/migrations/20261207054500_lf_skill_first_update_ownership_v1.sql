@@ -93,11 +93,11 @@ BEGIN
       AND r.target_code~'^[0-9]{14}_lf_skill_first_update_ownership_v1$'
       AND r.manifest->>'producer'='lf-migration-merge-train')
   THEN
-    v_hist_count:=1; v_root_count:=1; v_canonical_root:=v_root;
+    -- This is first-update provenance, not fabricated historical counts.
     v_owner_execution:=v_asset.metadata#>>'{governed_skill_owner_v1,owner_execution_id}';
-  END IF;
-  IF v_hist_count<1 OR v_root_count<>1 OR v_canonical_root IS DISTINCT FROM v_root OR v_owner_execution IS NULL
-  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED'; END IF;$new$);
+  ELSIF v_hist_count<1 OR v_root_count<>1 OR v_canonical_root IS DISTINCT FROM v_root
+  THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED'; END IF;
+  IF v_owner_execution IS NULL THEN RAISE EXCEPTION 'SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED'; END IF;$new$);
  IF patched=source THEN RAISE EXCEPTION 'SKILL_FIRST_UPDATE_OPENER_ANCHOR'; END IF;
  EXECUTE patched;
  IF pg_get_functiondef(opener) IS DISTINCT FROM patched OR (SELECT proacl FROM pg_proc WHERE oid=opener) IS DISTINCT FROM acl
