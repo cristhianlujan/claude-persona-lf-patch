@@ -660,7 +660,7 @@ DO $$BEGIN
 END$$;
 -- Probe actual opener through its ownership decision. Stop at the next
 -- canonical caller lookup; no new execution or fake effect is credited.
-CREATE FUNCTION public.lf_skill_child_caller_manifest_v1(p_skill text) RETURNS jsonb LANGUAGE plpgsql AS $BEGIN RAISE EXCEPTION 'FIXTURE_REACHED_CALLER_LOOKUP'; END$;
+CREATE FUNCTION public.lf_skill_child_caller_manifest_v1(p_skill text) RETURNS jsonb LANGUAGE plpgsql AS $fixture$ BEGIN RAISE EXCEPTION 'FIXTURE_REACHED_CALLER_LOOKUP'; END $fixture$;
 UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE target_code=:'migration_code' AND operation_code='ACTUALIZACION_DB_LF';
 UPDATE public.lf_operation_execution SET request_sha256=repeat('a',64),manifest=manifest||'{"read_only":true,"no_write":true,"promotion_allowed":false,"router_profile_handoff":{"router_authorization_receipt":{"profile_execution_allowed":true}}}'::jsonb WHERE execution_id='EXEC-FIXTURE-OWNER-PARENT';
 INSERT INTO public.lf_profile_write_authority_v1(profile_code,operation_code,status) VALUES('FIXTURE_REPAIR','ACTUALIZACION_SKILL_LF','ACTIVE');
