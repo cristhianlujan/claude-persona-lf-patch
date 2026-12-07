@@ -2,6 +2,8 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*_lf_skill_creator_close_report_atomic_v1.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_close_report_pg17.sql'
       - 'skills/profile_creator/SKILL.md'
       - 'skills/skill_creator/SKILL.md'
       - 'scripts/lf_profile_native_resume.py'
@@ -2556,3 +2558,58 @@ jobs:
         run: |
           deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
           python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py
+
+  skill-creator-close-report-pg17:
+    name: Skill Creator close/report atomic PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/skill-creator-close-report-atomic-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_scclose_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_scclose_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_scclose_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Test actual recorder, guards and atomic close in disposable DB
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_skill_creator_close_report_atomic_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_scclose_sandbox
+          test "$(git rev-parse HEAD)" = '${{ github.event.pull_request.head.sha }}'
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          mkdir -p .lf_ci/skill_creator_close_report
+          sha256sum "$migration" sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_close_report_pg17.sql | tee .lf_ci/skill_creator_close_report/sources.sha256
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_close_report_pg17.sql 2>&1 | tee .lf_ci/skill_creator_close_report/replay.log
+          for marker in SC_CLOSE_METADATA_SCOPE SC_CLOSE_A10_BLOCK SC_CLOSE_A05_BLOCK SC_CLOSE_A08_BLOCK SC_CLOSE_REVOCATION_HASH SC_CLOSE_REPORT_FAILURE_ROLLBACK SC_CLOSE_ATOMIC_39_AND_REPLAY SC_CLOSE_PG17_ROLLBACK_PASS; do
+            grep -F "$marker" .lf_ci/skill_creator_close_report/replay.log
+          done
