@@ -150,6 +150,35 @@ class DeployTest(unittest.TestCase):
             request({"schema_version": "LF_PROFILE_UPDATE_REQUEST_V1", "action": "deploy-caller"})
 
 
+class DocumentaryPreflightTest(unittest.TestCase):
+    REQUEST = {"schema_version": "LF_PROFILE_UPDATE_REQUEST_V1",
+               "action": "process_architect_documentary_preflight"}
+
+    def test_exact_existing_read_only_dispatch(self):
+        self.assertEqual(request(self.REQUEST), {"action": self.REQUEST["action"]})
+        self.assertEqual(MOD["dispatch_command"](request(self.REQUEST)),
+                         ["gh", "workflow", "run", "lf-customer-profile-creator-governance-caller.yml",
+                          "--ref", "main", "-f", "action=process_architect_documentary_preflight"])
+
+    def test_no_target_ref_revision_or_effect_override(self):
+        for extra in ({"target_code": "PERFIL-X"}, {"target_path": "profiles/x"},
+                      {"ref": "other"}, {"candidate_tree": A40},
+                      {"production_authorized": True}, {"write_allowed": True},
+                      {"execution_id": "EXEC-12345678"}, {"steps": [STEP]}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                request({**self.REQUEST, **extra})
+
+    def test_existing_issue_scope_and_schema_stay_required(self):
+        for kw in ({"label": "lf-profile-create-saly-governed"}, {"label": "other"},
+                   {"state": "closed"}, {"pr": {}}, {"repo_url": "https://api.github.com/repos/x/y"}):
+            with self.subTest(kw=kw), self.assertRaises(ValueError):
+                request(self.REQUEST, **kw)
+        with self.assertRaises(ValueError):
+            request({"action": self.REQUEST["action"]})
+        with self.assertRaises(ValueError):
+            request({**self.REQUEST, "action": "process_architect_documentary_preflight_v1"})
+
+
 class DispatchTest(unittest.TestCase):
     def test_command_targets_registered_workflow_on_main_only(self):
         cmd = MOD["dispatch_command"](request(INIT))
