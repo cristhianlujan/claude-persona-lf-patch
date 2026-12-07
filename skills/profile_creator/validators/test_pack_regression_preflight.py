@@ -19,6 +19,10 @@ def fixture():
             "runner": "validators/run.py",
             "scope": "STRUCTURAL_AND_LOCAL_REFERENCE_MODEL_ONLY",
             "checks": {"positive": ["route"], "missing": ["no_authority"]},
+            "check_properties": {
+                "route": {"assertion": "The fallback is RETURN.", "runner_anchor": "good['fallback'] == 'RETURN'"},
+                "no_authority": {"assertion": "The owner is UNRESOLVED.", "runner_anchor": "missing['expected_response']['owner'] == 'UNRESOLVED'"},
+            },
             "artifact_assertions": [
                 {"path": "examples/good.json", "pointer": "/fallback", "equals": "RETURN"},
                 {"path": "fixtures/missing.json", "pointer": "/expected_response/owner", "equals": "UNRESOLVED"},
@@ -29,7 +33,7 @@ def fixture():
         "evals/eval_matrix.json": json.dumps(matrix),
         "examples/good.json": json.dumps({"fallback": "RETURN"}),
         "fixtures/missing.json": json.dumps({"expected_response": {"status": "RETURN_TO_ORCHESTRATOR", "owner": "UNRESOLVED"}}),
-        "validators/run.py": "# declared runner only; not executed by Creator preflight\n",
+        "validators/run.py": "def local_checks(good, missing):\n    return {'route': good['fallback'] == 'RETURN', 'no_authority': missing['expected_response']['owner'] == 'UNRESOLVED'}\n",
     }
 
 
@@ -77,6 +81,18 @@ class Regression(unittest.TestCase):
     def test_missing_pointer(self):
         self.mutate("examples/good.json", lambda x: x.pop("fallback"))
         self.assertIn("PACK180_ARTIFACT_ORACLE_UNRESOLVED:examples/good.json#/fallback", self.result())
+
+    def test_local_property_renamed_without_declaration(self):
+        self.mutate("evals/eval_matrix.json", lambda x: x["local_regression_contract"]["checks"].update(positive=["concurrent_retry"]))
+        self.assertIn("PACK180_LOCAL_PROPERTY_COVERAGE_MISMATCH", self.result())
+
+    def test_local_property_empty_assertion(self):
+        self.mutate("evals/eval_matrix.json", lambda x: x["local_regression_contract"]["check_properties"]["route"].update(assertion=" "))
+        self.assertIn("PACK180_LOCAL_PROPERTY_INVALID:route", self.result())
+
+    def test_local_property_anchor_missing(self):
+        self.mutate("evals/eval_matrix.json", lambda x: x["local_regression_contract"]["check_properties"]["route"].update(runner_anchor="concurrent_retry(good)"))
+        self.assertIn("PACK180_LOCAL_PROPERTY_ANCHOR_UNRESOLVED:route", self.result())
 
     def test_legacy(self):
         self.mutate("evals/eval_matrix.json", lambda x: x.pop("local_regression_contract"))
