@@ -201,10 +201,7 @@ BEGIN
     'step_id',step_id,'step_order',step_order,'status',status,'evidence_ref',evidence_ref,
     'evidence_payload',evidence_payload,'created_by_execution_id',created_by_execution_id) ORDER BY step_order)::text,'UTF8'),'sha256'),'hex')
     INTO n,init_digest FROM public.lf_operation_execution_steps WHERE execution_id=eid;
-  IF n<>1 OR coalesce(init_digest,'') !~ '^[0-9a-f]{64}
-END
-$open$;
- THEN
+  IF n<>1 OR coalesce(init_digest,'') !~ '^[0-9a-f]{64}$' THEN
     RAISE EXCEPTION 'LF_5082_SUCCESSOR_INIT_NOT_EXACT';
   END IF;
   grant_payload:=jsonb_build_object(
