@@ -1,5 +1,5 @@
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
-import {creatorContinuityBlockCode,resolveCreationStepContract,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
+import {creatorContinuityBlockCode,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
 
 function eq(a:unknown,b:unknown){if(JSON.stringify(a)!==JSON.stringify(b))throw Error("EXPECTED "+JSON.stringify(b)+" GOT "+JSON.stringify(a))}
 const repo="test/lf";
@@ -1742,4 +1742,14 @@ Deno.test("profile update: reject semantic write ticket and invalid child receip
     },config,n.fetchFn,sha,updateCaller);
     eq(out.status,409);eq((await out.json()).code,"PROFILE_UPDATE_CHILD_READBACK_INVALID");
   }
+});
+
+Deno.test("Skill Creator cursor resumes first unclean ledger step, not last submitted",()=>{
+ const plan=["router","operational_source","canonical_design","pre_write_execution_binding_gate","github_write","github_readback","contract_judge","close"];
+ const clean=(step_id:string)=>({step_id,status:"STEP_CLEAN_PASS"});
+ eq(resolveSkillCreationCursor(plan,[clean("router"),clean("canonical_design")]),"operational_source");
+ eq(resolveSkillCreationCursor(plan,[clean("router"),{step_id:"operational_source",status:"RETURN_TO_WORKER_FOR_SELF_REPAIR"}]),"operational_source");
+ eq(resolveSkillCreationCursor(plan,plan.slice(0,4).map(clean)),"github_write_SEPARATE_GOVERNED_GATE");
+ eq(resolveSkillCreationCursor(plan,[clean("router"),clean("router")]),null);
+ eq(resolveSkillCreationCursor(plan,plan.map(clean)),null);
 });

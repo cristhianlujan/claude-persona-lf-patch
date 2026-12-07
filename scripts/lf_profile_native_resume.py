@@ -498,6 +498,56 @@ def governed_request():
     return execution_id, json.dumps(selection) if selection is not None else "", profile_output, semantic_review
 
 
+def record_skill_creation_checkpoint(request, reply, http_status, success):
+    """Persist a bounded, identity-bound handoff; a batch PASS is not child completion."""
+    if not isinstance(reply, dict) or reply.get("operation_code") != "CREACION_SKILL_LF":
+        return True  # Preserve the existing update/profile transport.
+    if (reply.get("execution_id") != request["execution_id"]
+            or reply.get("child_execution_id") != request["child_execution_id"]):
+        return False
+    next_step = reply.get("next_step")
+    if next_step is not None and (not isinstance(next_step, str) or not re.fullmatch(
+            r"[a-z][a-z0-9_]{0,95}|github_write_SEPARATE_GOVERNED_GATE|RETURN_TO_PARENT_PROFILE", next_step)):
+        return False
+    disposition = reply.get("continuation_disposition")
+    complete = success and reply.get("child_completed") is True
+    if success:
+        if (reply.get("cursor_source") != "CANONICAL_STEP_LEDGER_READBACK"
+                or not next_step or disposition != ("RETURN_TO_PARENT_PROFILE" if complete else "CONTINUE")
+                or ((next_step == "RETURN_TO_PARENT_PROFILE") != complete)):
+            return False
+    elif disposition == "RETURN_TO_WORKER_FOR_SELF_REPAIR":
+        if next_step != reply.get("failed_step") or not any(
+                item["step_id"] == next_step for item in request["steps"]):
+            return False
+    else:
+        disposition, next_step = "BLOCKED", None
+    checkpoint = {
+        "schema_version": "LF_SKILL_CREATION_CONTINUATION_CHECKPOINT_V1",
+        "operation_code": "CREACION_SKILL_LF",
+        "execution_id": request["execution_id"],
+        "child_execution_id": request["child_execution_id"],
+        "http_status": http_status,
+        "status": ("CHILD_COMPLETED_RETURN_TO_PARENT" if complete else
+                   "CONTINUATION_REQUIRED_NOT_COMPLETE" if success else disposition),
+        "next_step": next_step,
+        "continuation_disposition": disposition,
+        "child_completed": complete,
+        "profile_completed": False,
+        "ledger_readback_required": not success,
+        "reuse_execution_id": True,
+        "request_schema_version": "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1",
+        "issue_label": "lf-profile-resume-governed",
+        "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE",
+    }
+    (Path.cwd() / "profile-native-continuation.json").write_text(
+        json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print(json.dumps(checkpoint, ensure_ascii=False, sort_keys=True))
+    return True
+
+
 def record_incomplete_continuation(execution_id, profile_code, phase, next_step, required_input):
     """Persist a bounded cursor, never report an incomplete governed execution as success.
 
@@ -1346,6 +1396,10 @@ def main():
             "steps_recorded": reply.get("steps_recorded", 0) if isinstance(reply, dict) else 0,
             "no_file_write": True,
         }, ensure_ascii=False))
+        if not record_skill_creation_checkpoint(request, reply, code, success):
+            print(json.dumps({"phase": "SKILL_CREATION_CHECKPOINT", "outcome": "BLOCKED",
+                              "code": "SKILL_CREATION_CHECKPOINT_INVALID"}))
+            return 1
         return 0 if success else 1
     if isinstance(request, dict) and request.get("kind") == "SKILL_INVOKE":
         code, invoked = call_json(EDGE_URL, {

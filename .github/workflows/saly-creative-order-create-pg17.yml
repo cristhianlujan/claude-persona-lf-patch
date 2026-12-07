@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'skills/profile_creator/SKILL.md'
+      - 'skills/skill_creator/SKILL.md'
+      - 'scripts/lf_profile_native_resume.py'
+      - 'supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts'
+      - 'supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py'
       - 'supabase/migrations/*_lf_skill_create_sc13_parent_promotion_guard_v1.sql'
       - 'supabase/tests/skill_creator_sc13_opener_pg17_rollback.sql'
       - 'supabase/migrations/20261206212000_lf_skill_update_recorder_promotion_guard_v1.sql'
@@ -2129,6 +2134,25 @@ jobs:
           deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
           python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py
 
+
+  skill-creator-sc-process-continuation:
+    name: Skill Creator process continuation regression
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Native continuity and canonical transport regressions
+        run: |
+          deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+          python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py
 
   skill-creator-sc13-pg17:
     name: Skill Creator SC-13 real parent and SC10-B regression PG17 rollback
