@@ -1090,6 +1090,29 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.assertEqual(len(requests), 1)
 
 
+    def test_skill_creation_checkpoint_is_bound_and_not_terminal_on_batch_pass(self):
+        body = self._child_step_body()
+        self.event["issue"]["body"] = json.dumps(body)
+        self.event_path.write_text(json.dumps(self.event), encoding="utf-8")
+        with patch.dict(os.environ, self.env, clear=True):
+            m = runpy.run_path(str(SCRIPT), run_name="skill_creation_checkpoint_test")
+            def edge(url, b, headers):
+                return 200, {"outcome": "SKILL_CHILD_STEP_BATCH_RECORDED",
+                    "operation_code": "CREACION_SKILL_LF", "execution_id": b["execution_id"],
+                    "child_execution_id": b["child_execution_id"], "steps_recorded": 2,
+                    "next_step": "canonical_design", "child_completed": False,
+                    "continuation_disposition": "CONTINUE", "cursor_source": "CANONICAL_STEP_LEDGER_READBACK"}
+            with patch.dict(m["main"].__globals__, {"oidc": lambda: "test-oidc", "call_json": edge}), \
+                    patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                self.assertEqual(m["main"](), 0)
+            p = Path(self.tmp.name) / "profile-native-continuation.json"
+            receipt = json.loads(p.read_text(encoding="utf-8"))
+            self.assertEqual(receipt["child_execution_id"], body["child_execution_id"])
+            self.assertEqual(receipt["next_step"], "canonical_design")
+            self.assertEqual(receipt["status"], "CONTINUATION_REQUIRED_NOT_COMPLETE")
+            self.assertFalse(receipt["child_completed"])
+            self.assertFalse(receipt["profile_completed"])
+
     def test_phrase_inline_semantic_screen_is_source_bound_and_needs_no_owner_selection(self):
         """One phrase Issue carries native semantic screen; DB validates against live catalog."""
         import hashlib
