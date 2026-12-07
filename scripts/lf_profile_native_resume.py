@@ -558,7 +558,7 @@ def recover_skill_creation(request, call, edge_url, headers):
         "recovery_request_schema_version": "LF_PROFILE_NATIVE_SKILL_RECOVERY_REQUEST_V1",
         "issue_label": "lf-profile-resume-governed", "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE"})
     (Path.cwd() / "profile-native-continuation.json").write_text(
-        json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+        json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(checkpoint, ensure_ascii=False, sort_keys=True))
     # An automatic conflict recovery did not apply the original requested evidence.
     # Report a nonzero batch result even if recovery succeeded; checkpoint drives next action.
