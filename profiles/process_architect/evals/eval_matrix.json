@@ -47,11 +47,12 @@
       ]
     },
     {
-      "id": "fabricated_simulation_receipt",
+      "id": "unsubstantiated_simulation_execution",
       "fixture": "examples/good_output.json",
       "expected_status": "BLOCK_PIPELINE",
       "assertions": [
-        "Mutar escenario nominal a EXECUTED sin recibo; no admitir ejecución inventada."
+        "Mutar escenario nominal a EXECUTED sin recibo; no admitir ejecución inventada.",
+        "En la evaluación nativa, rechazar también una ejecución afirmada con recibo presente pero no verificable."
       ]
     }
   ],
@@ -70,20 +71,74 @@
         "blocked_authority"
       ],
       "missing_recovery_routes": [
-        "missing_recovery"
+        "missing_exception_route"
       ],
       "exclusive_continuity_and_manual_outcomes": [
         "recover_auto",
         "recover_manual",
-        "transfer_without_cessation",
-        "transfer_after_cessation",
-        "concurrent_retry",
-        "close_interrupt_overlap",
-        "missing_checkpoint"
+        "transfer_unconfirmed",
+        "transfer_confirmed",
+        "recover_transfer_conflict",
+        "close_recover_conflict",
+        "unconfirmed_manual_recovery"
       ],
-      "fabricated_simulation_receipt": [
-        "false_execution"
+      "unsubstantiated_simulation_execution": [
+        "executed_without_receipt"
       ]
+    },
+    "check_properties": {
+      "positive_shape": {
+        "assertion": "El ejemplo positivo no devuelve errores en validate().",
+        "runner_anchor": "\"positive_shape\": not validate(good)"
+      },
+      "fallback_route": {
+        "assertion": "El texto del fallback CHECK indica retorno y su excepción apunta a END_RETURN.",
+        "runner_anchor": "\"fallback_route\": \"Retornar con motivo\" in check[\"fallback\"] and route[\"to\"] == \"END_RETURN\""
+      },
+      "missing_authority": {
+        "assertion": "El fixture retorna con negocio, owner, AS-IS y reutilización sin resolver; sin handoffs ni evidence_map y sin errores de validate().",
+        "runner_anchor": "\"missing_authority\": missing[\"status\"] == \"RETURN_TO_ORCHESTRATOR\" and no_invention(missing)"
+      },
+      "blocked_authority": {
+        "assertion": "El fixture prohibido bloquea con negocio, owner, AS-IS y reutilización sin resolver; sin handoffs ni evidence_map y sin errores de validate().",
+        "runner_anchor": "\"blocked_authority\": blocked[\"status\"] == \"BLOCK_PIPELINE\" and no_invention(blocked)"
+      },
+      "missing_exception_route": {
+        "assertion": "El ejemplo negativo produce EXCEPTION_ROUTE_REQUIRED sin SIMULATION_RECEIPT_MISSING.",
+        "runner_anchor": "\"missing_exception_route\": \"EXCEPTION_ROUTE_REQUIRED\" in bad_errors"
+      },
+      "recover_auto": {
+        "assertion": "RECOVER confirmado en AUTO devuelve RECOVER_SAME y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "recover_manual": {
+        "assertion": "RECOVER confirmado en MANUAL devuelve RECOVER_SAME y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "transfer_unconfirmed": {
+        "assertion": "TRANSFER no confirmado devuelve SUSPEND y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "transfer_confirmed": {
+        "assertion": "TRANSFER confirmado desde AUTO devuelve TRANSFER_SAME, pasa a MANUAL y conserva la reserva.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "recover_transfer_conflict": {
+        "assertion": "RECOVER_AND_TRANSFER devuelve SUSPEND y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "close_recover_conflict": {
+        "assertion": "CLOSE_AND_RECOVER devuelve SUSPEND y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "unconfirmed_manual_recovery": {
+        "assertion": "RECOVER no confirmado en MANUAL devuelve SUSPEND y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "executed_without_receipt": {
+        "assertion": "Mutar nominal a EXECUTED con receipt_refs vacío produce SIMULATION_RECEIPT_MISSING:nominal.",
+        "runner_anchor": "\"executed_without_receipt\": \"SIMULATION_RECEIPT_MISSING:nominal\" in validate(without_receipt)"
+      }
     },
     "artifact_assertions": [
       {

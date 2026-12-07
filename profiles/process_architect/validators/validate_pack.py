@@ -124,8 +124,8 @@ def local_checks():
     bad = read_json(ROOT / "examples/bad_output.json")
     missing = read_json(ROOT / "fixtures/missing_inputs/input.json")["expected_response"]
     blocked = read_json(ROOT / "fixtures/unsafe_or_blocked/input.json")["expected_response"]
-    false_execution = deepcopy(good)
-    false_execution["scenarios"][0]["status"] = "EXECUTED"
+    without_receipt = deepcopy(good)
+    without_receipt["scenarios"][0]["status"] = "EXECUTED"
     check = next(n for n in good["process"]["nodes"] if n["id"] == "CHECK")
     route = next(t for t in good["process"]["transitions"] if t["from"] == "CHECK" and t["route"] == "EXCEPTION")
 
@@ -141,9 +141,9 @@ def local_checks():
         "fallback_route": "Retornar con motivo" in check["fallback"] and route["to"] == "END_RETURN",
         "missing_authority": missing["status"] == "RETURN_TO_ORCHESTRATOR" and no_invention(missing),
         "blocked_authority": blocked["status"] == "BLOCK_PIPELINE" and no_invention(blocked),
-        "missing_recovery": "EXCEPTION_ROUTE_REQUIRED" in bad_errors
+        "missing_exception_route": "EXCEPTION_ROUTE_REQUIRED" in bad_errors
         and not any(e.startswith("SIMULATION_RECEIPT_MISSING") for e in bad_errors),
-        "false_execution": "SIMULATION_RECEIPT_MISSING:nominal" in validate(false_execution),
+        "executed_without_receipt": "SIMULATION_RECEIPT_MISSING:nominal" in validate(without_receipt),
     }
     vectors = read_json(ROOT / "fixtures/continuity/input.json")["local_reference_vectors"]
     for vector in vectors:

@@ -33,7 +33,7 @@
       "expected": "RECOVER_SAME"
     },
     {
-      "id": "transfer_without_cessation",
+      "id": "transfer_unconfirmed",
       "state": {
         "lane": "AUTO",
         "reservation": "R1"
@@ -43,7 +43,7 @@
       "expected": "SUSPEND"
     },
     {
-      "id": "transfer_after_cessation",
+      "id": "transfer_confirmed",
       "state": {
         "lane": "AUTO",
         "reservation": "R1"
@@ -53,7 +53,7 @@
       "expected": "TRANSFER_SAME"
     },
     {
-      "id": "concurrent_retry",
+      "id": "recover_transfer_conflict",
       "state": {
         "lane": "AUTO",
         "reservation": "R1"
@@ -63,7 +63,7 @@
       "expected": "SUSPEND"
     },
     {
-      "id": "close_interrupt_overlap",
+      "id": "close_recover_conflict",
       "state": {
         "lane": "MANUAL",
         "reservation": "R1"
@@ -73,7 +73,7 @@
       "expected": "SUSPEND"
     },
     {
-      "id": "missing_checkpoint",
+      "id": "unconfirmed_manual_recovery",
       "state": {
         "lane": "MANUAL",
         "reservation": "R1"
