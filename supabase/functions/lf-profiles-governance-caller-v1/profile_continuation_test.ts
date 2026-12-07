@@ -996,12 +996,12 @@ async function post60Mock(tamper=false,qaMode="legacy",qaFault=""){
    if(url.endsWith("/actions/runs/1002"))
      return new Response(JSON.stringify({
        id:1002,
-       name:qaMode==="example"&&qaFault!=="s26"?"LF Profile Evolution Proof":qaMode==="creator"&&qaFault!=="s26"?"SALY Creative Order PG17 (isolated)":"LF S26 Native Validator Binding Regression",
-       path:qaMode==="example"&&qaFault!=="path"?".github/workflows/lf-profile-evolution-proof.yml":".github/workflows/saly-creative-order-create-pg17.yml",
+       name:(qaMode==="example"||qaMode==="creator")&&qaFault!=="s26"?"SALY Creative Order PG17 (isolated)":"LF S26 Native Validator Binding Regression",
+       path:qaMode==="example"&&qaFault==="path"?".github/workflows/lf-profile-evolution-proof.yml":".github/workflows/saly-creative-order-create-pg17.yml",
        event:"pull_request",status:"completed",conclusion:"success",head_sha:qaFault==="stale"?"c".repeat(40):headSha,
        head_repository:{full_name:qaFault==="repo"?"other/repo":repo},pull_requests:[{number:qaFault==="wrong_pr"?999:3746}],run_attempt:1
      }),{status:200});
-   if(qaMode==="example"&&url.includes("/contents/.github/workflows/lf-profile-evolution-proof.yml?ref="))
+   if(qaMode==="example"&&url.includes("/contents/.github/workflows/saly-creative-order-create-pg17.yml?ref="))
      return new Response(JSON.stringify({sha:qaFault==="workflow_drift"&&url.endsWith(headSha)?"2".repeat(40):"1".repeat(40)}),{status:200});
    if(url.includes("/actions/runs/1002/attempts/1/jobs?"))
      return new Response(JSON.stringify({jobs:[{

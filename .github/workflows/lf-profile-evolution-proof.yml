@@ -7,14 +7,9 @@ name: LF Profile Evolution Proof
 # The evaluator and its contract come from main. Only the profile directory is read from the given SHAs
 # as Git data; no profile code is executed. The result is published as a job annotation that the
 # governed runtime reads back through the GitHub API and binds to the run title below.
-run-name: "${{ github.event_name == 'pull_request' && 'LF Profile Evolution Proof' || format('profile-evolution-proof {0} {1} {2} {3}', inputs.mode, inputs.profile_slug, inputs.base_sha, inputs.candidate_sha) }}"
+run-name: "profile-evolution-proof ${{ inputs.mode }} ${{ inputs.profile_slug }} ${{ inputs.base_sha }} ${{ inputs.candidate_sha }}"
 
 on:
-  pull_request:
-    paths:
-      - "skills/profile_creator/validators/validate_candidate_depth.py"
-      - "skills/profile_creator/validators/test_pack_regression_preflight.py"
-      - ".github/workflows/lf-profile-evolution-proof.yml"
   workflow_dispatch:
     inputs:
       mode:
@@ -42,7 +37,7 @@ permissions:
 jobs:
   proof:
     name: proof
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -138,55 +133,3 @@ jobs:
           ok = proof.get("decision") != "BLOCKED" if mode == "measure" else proof.get("technical_validation") == "PASS"
           raise SystemExit(0 if ok and not proof.get("blocking_codes") else 1)
           PY
-
-  creator-example-quality:
-    name: LF Profile Creator example quality source-bound QA
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Verify exact validator PR scope
-        id: scope
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          python3 - <<'PY'
-          import os, subprocess
-          target = "skills/profile_creator/validators/validate_candidate_depth.py"
-          companion = "skills/profile_creator/validators/test_pack_regression_preflight.py"
-          base = os.environ["BASE_SHA"]
-          head = os.environ["HEAD_SHA"]
-          paths = set(subprocess.check_output(["git","diff","--name-only",base+"..."+head],text=True).splitlines())
-          applicable = target in paths
-          if applicable:
-              assert paths <= {target, companion}, "Unexpected validator PR scope"
-          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
-              out.write("applicable="+str(applicable).lower()+"\n")
-          PY
-      - name: Run exact example regression suite
-        if: steps.scope.outputs.applicable == 'true'
-        run: python3 -m unittest discover -s skills/profile_creator/validators -p test_pack_regression_preflight.py -v
-      - name: Run existing candidate depth self-test
-        if: steps.scope.outputs.applicable == 'true'
-        run: python3 skills/profile_creator/validators/validate_candidate_depth.py --self-test skills/profile_creator
-      - uses: denoland/setup-deno@v2
-        if: steps.scope.outputs.applicable != 'true'
-        with:
-          deno-version: v2.x
-      - name: Run QA binding positive and negative regressions
-        if: steps.scope.outputs.applicable != 'true'
-        run: deno test supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts

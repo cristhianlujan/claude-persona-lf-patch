@@ -768,10 +768,10 @@ async function recordSkillPostWriteSteps(
        // The job checks exact candidate bytes, baseline and effect-contract regressions.
      }else if(child.target_code==="ACT-0045"&&child.target_path==="skills/profile_creator/validators/validate_candidate_depth.py"){
        // Example-quality preflight is not the historical S26 evolution comparator.
-       const qaPath=".github/workflows/lf-profile-evolution-proof.yml";
+       const qaPath=".github/workflows/saly-creative-order-create-pg17.yml";
        const qaPrs=run.pull_requests;
        const qaRepo=run.head_repository as Payload|undefined;
-       if(run.name!=="LF Profile Evolution Proof"||run.path!==qaPath||
+       if(run.name!=="SALY Creative Order PG17 (isolated)"||run.path!==qaPath||
           run.event!=="pull_request"||run.id!==input.test_run_id||run.head_sha!==headSha||
           qaRepo?.full_name!==config.repository||
           !Array.isArray(qaPrs)||!qaPrs.some(p=>(p as Payload)?.number===prNumber)||
