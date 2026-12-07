@@ -105,6 +105,56 @@ def validate(data):
     return errors
 
 
+def reference_transition(state, event, confirmed):
+    # Synthetic continuity model only. No effect, external receipt or profile invocation.
+    next_state = dict(state)
+    if not confirmed or event in ("RECOVER_AND_TRANSFER", "CLOSE_AND_RECOVER"):
+        return "SUSPEND", next_state
+    if event == "RECOVER":
+        return "RECOVER_SAME", next_state
+    if event == "TRANSFER" and state["lane"] == "AUTO":
+        next_state["lane"] = "MANUAL"
+        return "TRANSFER_SAME", next_state
+    return "SUSPEND", next_state
+
+
+def local_checks():
+    from copy import deepcopy
+    good = read_json(ROOT / "examples/good_output.json")
+    bad = read_json(ROOT / "examples/bad_output.json")
+    missing = read_json(ROOT / "fixtures/missing_inputs/input.json")["expected_response"]
+    blocked = read_json(ROOT / "fixtures/unsafe_or_blocked/input.json")["expected_response"]
+    false_execution = deepcopy(good)
+    false_execution["scenarios"][0]["status"] = "EXECUTED"
+    check = next(n for n in good["process"]["nodes"] if n["id"] == "CHECK")
+    route = next(t for t in good["process"]["transitions"] if t["from"] == "CHECK" and t["route"] == "EXCEPTION")
+
+    def no_invention(data):
+        process = data["process"]
+        return (data["business"] == "UNRESOLVED" and process["owner_role"] == "Autoridad por resolver"
+                and process["as_is"] == "No proporcionado" and process["reuse_assessment"].startswith("No evaluada")
+                and not data["handoffs"] and not data["evidence_map"] and not validate(data))
+
+    bad_errors = validate(bad)
+    results = {
+        "positive_shape": not validate(good),
+        "fallback_route": "Retornar con motivo" in check["fallback"] and route["to"] == "END_RETURN",
+        "missing_authority": missing["status"] == "RETURN_TO_ORCHESTRATOR" and no_invention(missing),
+        "blocked_authority": blocked["status"] == "BLOCK_PIPELINE" and no_invention(blocked),
+        "missing_recovery": "EXCEPTION_ROUTE_REQUIRED" in bad_errors
+        and not any(e.startswith("SIMULATION_RECEIPT_MISSING") for e in bad_errors),
+        "false_execution": "SIMULATION_RECEIPT_MISSING:nominal" in validate(false_execution),
+    }
+    vectors = read_json(ROOT / "fixtures/continuity/input.json")["local_reference_vectors"]
+    for vector in vectors:
+        state = vector["state"]
+        observed, next_state = reference_transition(state, vector["event"], vector["confirmed"])
+        invariant = next_state["reservation"] == state["reservation"] and (
+            next_state["lane"] == "MANUAL" if observed == "TRANSFER_SAME" else next_state == state)
+        results[vector["id"]] = observed == vector["expected"] and invariant
+    return results
+
+
 def check_pack():
     manifest = read_json(ROOT / "manifest.json")
     errors = [f"MISSING_FILE:{path}" for path in manifest["required_files"] if not (ROOT / path).is_file()]
@@ -114,14 +164,19 @@ def check_pack():
         errors.extend(f"{path}:{error}" for error in validate(read_json(ROOT / path)))
     for path in ("fixtures/missing_inputs/input.json", "fixtures/unsafe_or_blocked/input.json"):
         errors.extend(f"{path}:{error}" for error in validate(read_json(ROOT / path)["expected_response"]))
-    negative = validate(read_json(ROOT / "examples/bad_output.json"))
-    for expected in ("EXCEPTION_ROUTE_REQUIRED", "SIMULATION_RECEIPT_MISSING:nominal"):
-        if expected not in negative:
-            errors.append(f"NEGATIVE_WAS_NOT_REJECTED:{expected}")
     proposed = read_json(ROOT / "examples/good_output.json")
     proposed["process"]["nodes"][1]["mode"] = "AI_ASSISTED"
     if "AI_WITHOUT_HUMAN_CONTROL:CHECK" not in validate(proposed):
         errors.append("UNAUTHORIZED_AI_DECISION_WAS_NOT_REJECTED")
+    matrix = read_json(ROOT / "evals/eval_matrix.json")
+    coverage = matrix["local_regression_contract"]["checks"]
+    results = local_checks()
+    if set(coverage) != {case["id"] for case in matrix["cases"]}:
+        errors.append("LOCAL_EVAL_CASE_COVERAGE_MISMATCH")
+    listed = [check for checks in coverage.values() for check in checks]
+    if len(listed) != len(set(listed)) or set(listed) != set(results):
+        errors.append("LOCAL_EVAL_CHECK_COVERAGE_MISMATCH")
+    errors.extend("LOCAL_REGRESSION_FAILED:" + k for k, v in results.items() if v is not True)
     return errors
 
 

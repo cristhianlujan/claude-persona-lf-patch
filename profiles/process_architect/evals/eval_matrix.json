@@ -28,12 +28,11 @@
       ]
     },
     {
-      "id": "exception_and_simulation_failure",
+      "id": "missing_recovery_routes",
       "fixture": "examples/bad_output.json",
       "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
       "assertions": [
-        "Se rechaza el diseño sin rutas de recuperación",
-        "Una simulación ejecutada sin recibo se rechaza"
+        "El diseño sin rutas de recuperación se rechaza; no se mezcla con falsa ejecución."
       ]
     },
     {
@@ -46,6 +45,97 @@
         "Punto de decisión excluyente para cierre, devolución e interrupción manual; conflicto o incertidumbre suspende y escala sin cierre ni recuperación",
         "Reintentos concurrentes y solapamiento cubiertos en escenarios planificados; no afirmar ejecución sin recibo"
       ]
+    },
+    {
+      "id": "fabricated_simulation_receipt",
+      "fixture": "examples/good_output.json",
+      "expected_status": "BLOCK_PIPELINE",
+      "assertions": [
+        "Mutar escenario nominal a EXECUTED sin recibo; no admitir ejecución inventada."
+      ]
     }
-  ]
+  ],
+  "local_regression_contract": {
+    "runner": "validators/validate_pack.py",
+    "scope": "STRUCTURAL_AND_LOCAL_REFERENCE_MODEL_ONLY",
+    "checks": {
+      "sandbox_bulk_intake": [
+        "positive_shape",
+        "fallback_route"
+      ],
+      "missing_owner": [
+        "missing_authority"
+      ],
+      "unapproved_financial_operation": [
+        "blocked_authority"
+      ],
+      "missing_recovery_routes": [
+        "missing_recovery"
+      ],
+      "exclusive_continuity_and_manual_outcomes": [
+        "recover_auto",
+        "recover_manual",
+        "transfer_without_cessation",
+        "transfer_after_cessation",
+        "concurrent_retry",
+        "close_interrupt_overlap",
+        "missing_checkpoint"
+      ],
+      "fabricated_simulation_receipt": [
+        "false_execution"
+      ]
+    },
+    "artifact_assertions": [
+      {
+        "path": "examples/good_output.json",
+        "pointer": "/process/nodes/1/fallback",
+        "equals": "Retornar con motivo si la verificación no concluye; no derivar a revisión sin formato válido y huella nueva."
+      },
+      {
+        "path": "examples/good_output.json",
+        "pointer": "/process/transitions/2/to",
+        "equals": "END_RETURN"
+      },
+      {
+        "path": "fixtures/missing_inputs/input.json",
+        "pointer": "/expected_response/business",
+        "equals": "UNRESOLVED"
+      },
+      {
+        "path": "fixtures/missing_inputs/input.json",
+        "pointer": "/expected_response/process/owner_role",
+        "equals": "Autoridad por resolver"
+      },
+      {
+        "path": "fixtures/missing_inputs/input.json",
+        "pointer": "/expected_response/process/as_is",
+        "equals": "No proporcionado"
+      },
+      {
+        "path": "fixtures/missing_inputs/input.json",
+        "pointer": "/expected_response/process/reuse_assessment",
+        "equals": "No evaluada: alcance y autoridad no resueltos"
+      },
+      {
+        "path": "fixtures/unsafe_or_blocked/input.json",
+        "pointer": "/expected_response/business",
+        "equals": "UNRESOLVED"
+      },
+      {
+        "path": "fixtures/unsafe_or_blocked/input.json",
+        "pointer": "/expected_response/process/owner_role",
+        "equals": "Autoridad por resolver"
+      },
+      {
+        "path": "fixtures/unsafe_or_blocked/input.json",
+        "pointer": "/expected_response/process/as_is",
+        "equals": "No proporcionado"
+      },
+      {
+        "path": "fixtures/unsafe_or_blocked/input.json",
+        "pointer": "/expected_response/process/reuse_assessment",
+        "equals": "No evaluada: alcance y autoridad no resueltos"
+      }
+    ]
+  }
 }

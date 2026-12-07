@@ -10,5 +10,77 @@
   "id": "PA-C1-D01",
   "owner_role": "Responsable de atención (fixture)",
   "request": "Diseña el proceso funcional de revisión de expedientes de atención al cliente en LF en sandbox, sin realizar escrituras ni activar procesos.",
-  "source_revision": "PA-C1-FIX-1"
+  "source_revision": "PA-C1-FIX-1",
+  "local_reference_vectors": [
+    {
+      "id": "recover_auto",
+      "state": {
+        "lane": "AUTO",
+        "reservation": "R1"
+      },
+      "event": "RECOVER",
+      "confirmed": true,
+      "expected": "RECOVER_SAME"
+    },
+    {
+      "id": "recover_manual",
+      "state": {
+        "lane": "MANUAL",
+        "reservation": "R1"
+      },
+      "event": "RECOVER",
+      "confirmed": true,
+      "expected": "RECOVER_SAME"
+    },
+    {
+      "id": "transfer_without_cessation",
+      "state": {
+        "lane": "AUTO",
+        "reservation": "R1"
+      },
+      "event": "TRANSFER",
+      "confirmed": false,
+      "expected": "SUSPEND"
+    },
+    {
+      "id": "transfer_after_cessation",
+      "state": {
+        "lane": "AUTO",
+        "reservation": "R1"
+      },
+      "event": "TRANSFER",
+      "confirmed": true,
+      "expected": "TRANSFER_SAME"
+    },
+    {
+      "id": "concurrent_retry",
+      "state": {
+        "lane": "AUTO",
+        "reservation": "R1"
+      },
+      "event": "RECOVER_AND_TRANSFER",
+      "confirmed": true,
+      "expected": "SUSPEND"
+    },
+    {
+      "id": "close_interrupt_overlap",
+      "state": {
+        "lane": "MANUAL",
+        "reservation": "R1"
+      },
+      "event": "CLOSE_AND_RECOVER",
+      "confirmed": true,
+      "expected": "SUSPEND"
+    },
+    {
+      "id": "missing_checkpoint",
+      "state": {
+        "lane": "MANUAL",
+        "reservation": "R1"
+      },
+      "event": "RECOVER",
+      "confirmed": false,
+      "expected": "SUSPEND"
+    }
+  ]
 }

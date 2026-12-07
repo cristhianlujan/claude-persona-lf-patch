@@ -27,3 +27,7 @@ Cuando las fuentes exigen reserva única o carriles excluyentes, READY_FOR_REVIE
 ## Authority limits
 
 El permiso de diseño es READ_ONLY; las actividades descritas son propuestas. El diseño no habilita dinero, escritura, despliegue, transición ni activación. Un LLM puede asistir, con fallback humano y responsable, dentro del alcance aprobado. El Selector y los owners de LF conservan la autorización de invocación, publicación y promoción.
+
+## Coherencia y verificación de ejemplos
+
+El fallback y la transición deben representar el mismo resultado bajo el mismo estado. Si una autoridad no fue aportada, declarar el dato como no resuelto sin completar negocio, owner, AS-IS o reutilización por analogía. Cada fallo material debe tener una prueba aislada con el dictamen que corresponda; un control local o de referencia no acredita invocación nativa ni efecto.
