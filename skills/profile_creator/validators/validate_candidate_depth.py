@@ -290,7 +290,7 @@ def meaningful(value, minimum):
             and value.strip().lower() not in GENERIC_ASSERTIONS
             and any(c.isalnum() for c in value))
 
-def step180_review(pack, design, review=None):
+def step180_review(pack, design, review=None, *, batch_paths=None):
     """Build plan or validate a native assessment against canonical files.
     The full review remains local; the compact output uses the existing
     step 180 matrix. A successful result is NOT an independent semantic PASS.
@@ -325,8 +325,12 @@ def step180_review(pack, design, review=None):
         role = pack_item_role(path)
         plan.append({"path": path, "blob_sha": sha, "role": role,
                      "criteria": ROLE_CRITERIA[role], "source_line_count": len(raw.splitlines())})
+    # Bound the native review workload without creating additional official steps.
+    review_batches = [[{"path": item["path"], "blob_sha": item["blob_sha"]}
+                       for item in plan[i:i + 5]] for i in range(0, len(plan), 5)]
     base = {"candidate_revision": revision, "source_inventory_count": len(expected),
-            "plan": plan, "semantic_quality_review": "NOT_EXECUTED",
+            "plan": plan, "review_batches": review_batches,
+            "semantic_quality_review": "NOT_EXECUTED",
             "native_semantic_review_independently_verified": False}
     if review is None:
         return {**base, "status": "RETURN_TO_WORKER_FOR_SELF_REPAIR" if blocking else "NATIVE_REVIEW_REQUIRED",
@@ -348,12 +352,17 @@ def step180_review(pack, design, review=None):
             if path in supplied:
                 blocking.append("PACK180_DUPLICATE_REVIEW:" + path)
             supplied[path] = row
-    for path in sorted(set(expected) ^ set(supplied)):
+    review_paths = set(expected) if batch_paths is None else set(batch_paths)
+    if batch_paths is not None and (not review_paths or len(review_paths) > 5 or not review_paths <= set(expected)):
+        blocking.append("PACK180_BATCH_SELECTION_INVALID")
+    for path in sorted(review_paths ^ set(supplied)):
         blocking.append("PACK180_REVIEW_COVERAGE:" + path)
     items, repairs = [], []
     all_findings = set()
     for target in plan:
         path, sha = target["path"], target["blob_sha"]
+        if path not in review_paths:
+            continue
         row = supplied.get(path)
         if row is None:
             continue
@@ -419,6 +428,11 @@ def step180_review(pack, design, review=None):
                       "finding": "; ".join(findings),
                       "review_status": "DEPTH_READY" if len(blocking) == before else "WEAK",
                       "limitations": limits})
+    if batch_paths is not None:
+        return {"status": "RETURN_TO_WORKER_FOR_SELF_REPAIR" if blocking else "STEP180_BATCH_VERIFIED",
+                "blocking_codes": blocking, "repair_actions": repairs,
+                "candidate_revision": revision, "execution_id": execution,
+                "reviewed_paths": sorted(review_paths)}
     acceptance = explicit_acceptance(files, [])
     payload = {"execution_id": execution, "candidate_revision": revision,
                "review_mode": "NATIVE_SAME_CONTEXT", "items": items, "acceptance_source": acceptance}
@@ -431,6 +445,43 @@ def step180_review(pack, design, review=None):
             "pack_items_have_depth_matrix": payload if not blocking else None}
 
 
+
+
+def step180_review_batches(pack, design, execution_id, load_batch, trace):
+    """Verify bounded native reviews and consolidate through the existing gate."""
+    revision = design.get("candidate_tree") if isinstance(design, dict) else None
+    def log(event, **details):
+        trace({"event": event, "step_id": "pack_internal_depth_validation",
+               "execution_id": execution_id, "candidate_revision": revision, **details})
+    # This is the actual local reviewer invocation, not proof of an upstream dispatch.
+    log("STARTED", stage="local_batch_validation")
+    def failed(stage, codes, **details):
+        log("ERROR", stage=stage, blocking_codes=codes, **details)
+        return {"status": "RETURN_TO_WORKER_FOR_SELF_REPAIR", "blocking_codes": codes,
+                "pack_items_have_depth_matrix": None}
+    plan = step180_review(pack, design)
+    if plan.get("status") != "NATIVE_REVIEW_REQUIRED":
+        return failed("plan", plan.get("blocking_codes", ["PACK180_PLAN_INVALID"]))
+    combined = []
+    for index, batch in enumerate(plan["review_batches"], 1):
+        paths = [item["path"] for item in batch]
+        try:
+            review = load_batch(index)
+        except (OSError, ValueError, TypeError) as exc:
+            return failed("batch_input", ["PACK180_BATCH_INPUT_ERROR:" + type(exc).__name__],
+                          batch=index, paths=paths, error=str(exc))
+        if not isinstance(review, dict) or review.get("execution_id") != execution_id:
+            return failed("batch_identity", ["PACK180_BATCH_EXECUTION_MISMATCH"], batch=index, paths=paths)
+        checked = step180_review(pack, design, review, batch_paths=paths)
+        if checked["status"] != "STEP180_BATCH_VERIFIED":
+            return failed("batch_review", checked.get("blocking_codes", ["PACK180_BATCH_INVALID"]),
+                          batch=index, paths=paths)
+        combined.extend(review["items"])
+    result = step180_review(pack, design, {"execution_id": execution_id,
+                            "candidate_revision": revision, "items": combined})
+    if result["status"] != "STEP180_EVIDENCE_PREPARED":
+        log("ERROR", stage="final_consolidation", blocking_codes=result.get("blocking_codes", []))
+    return result
 
 
 def step180_repair_compare(before_pack, before_design, after_pack, after_design, repair):
@@ -1010,6 +1061,30 @@ def self_test(root):
 
 
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--step180-batches":
+        if len(sys.argv) != 6:
+            print("usage: validate_candidate_depth.py --step180-batches <candidate.json> <canonical_design.json> <review_directory> <execution_id>", file=sys.stderr)
+            return 2
+        directory = Path(sys.argv[4])
+        execution_id = sys.argv[5]
+        def trace(event):
+            with (directory / "step180-debug.jsonl").open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(event, ensure_ascii=False) + "\n")
+        try:
+            pack, design = [json.loads(Path(name).read_text(encoding="utf-8")) for name in sys.argv[2:4]]
+            result = step180_review_batches(pack, design, execution_id,
+                lambda index: json.loads((directory / f"batch_{index:03d}.json").read_text(encoding="utf-8")), trace)
+        except (OSError, ValueError, TypeError) as exc:
+            event = {"event": "ERROR", "step_id": "pack_internal_depth_validation",
+                     "execution_id": execution_id, "stage": "local_input_or_trace", "error": str(exc)}
+            print(json.dumps(event, ensure_ascii=False), file=sys.stderr)
+            try:
+                trace(event)
+            except OSError:
+                pass
+            result = {"status": "BLOCKED", "blocking_codes": ["PACK180_BATCH_INPUT_ERROR:" + type(exc).__name__]}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result["status"] == "STEP180_EVIDENCE_PREPARED" else 1
     if len(sys.argv) >= 2 and sys.argv[1] == "--step180-repair":
         if len(sys.argv) != 7:
             print("usage: validate_candidate_depth.py --step180-repair <before_pack.json> <before_design.json> <after_pack.json> <after_design.json> <repair.json>", file=sys.stderr)
