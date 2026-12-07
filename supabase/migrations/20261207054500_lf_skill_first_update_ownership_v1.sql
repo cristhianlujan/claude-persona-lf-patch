@@ -111,8 +111,8 @@ BEGIN
        OR (v_child.target_code='ACT-0043' AND v_child.target_path='skills/skill_creator/SKILL.md')
        OR (v_child.target_code='LF_JUDGE_UPDATER' AND v_child.target_path='skills/lf_judge_updater/SKILL.md'))$new$);
  patched:=replace(patched,$old$OR p_evidence->>'skill_identity' IS DISTINCT FROM 'PROFILE_CREATOR'$old$,$new$OR p_evidence->>'skill_identity' IS DISTINCT FROM
-         CASE v_child.target_code WHEN 'ACT-0045' THEN 'PROFILE_CREATOR'
-         WHEN 'ACT-0043' THEN 'SKILL_CREATOR' WHEN 'LF_JUDGE_UPDATER' THEN 'LF_JUDGE_UPDATER' END$new$);
+         (CASE v_child.target_code WHEN 'ACT-0045' THEN 'PROFILE_CREATOR'
+         WHEN 'ACT-0043' THEN 'SKILL_CREATOR' WHEN 'LF_JUDGE_UPDATER' THEN 'LF_JUDGE_UPDATER' END)$new$);
  IF patched=source OR position('SKILL_CREATOR' in patched)=0 OR position('skills/lf_judge_updater/SKILL.md' in patched)=0
  THEN RAISE EXCEPTION 'SKILL_FIRST_UPDATE_STEP_ANCHOR'; END IF;
  EXECUTE patched;
