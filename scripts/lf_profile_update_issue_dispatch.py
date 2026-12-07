@@ -156,6 +156,11 @@ def governed_request(event, env):
         if mode == "measure" and cand != ZERO_SHA:
             raise ValueError("UPDATE_ISSUE_PROOF_INVALID")
         return {"action": action, "mode": mode, "profile_slug": slug, "base_sha": base, "candidate_sha": cand}
+    if action == "process_architect_documentary_preflight":
+        # Existing fixed read-only action; no caller-supplied target, ref or authority.
+        if set(data) != {"schema_version", "action"}:
+            raise ValueError("UPDATE_ISSUE_SCHEMA_INVALID")
+        return {"action": action}
     if action in ("profile_runtime_deploy", "profile_creator_caller_deploy"):
         if set(data) != DEPLOY_KEYS:
             raise ValueError("UPDATE_ISSUE_SCHEMA_INVALID")
