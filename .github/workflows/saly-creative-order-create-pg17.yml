@@ -3216,3 +3216,51 @@ jobs:
           grep -F 'PASS SC17_EXACT_BINDINGS_AND_REVISION' .lf_ci/sc17-requal.log
           grep -F 'SC17_REQUAL_PG17_ROLLBACK_PASS' .lf_ci/sc17-requal.log
 
+      - uses: actions/checkout@v4
+        if: always()
+        with:
+          ref: c7aceb65b9bc7db06f2133adfb9063154ab4d270
+          path: sc17-main-source
+          persist-credentials: false
+      - name: SC17 SC07 regression on main J18 exact invoker
+        if: always()
+        working-directory: sc17-main-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = c7aceb65b9bc7db06f2133adfb9063154ab4d270
+          git rev-parse HEAD
+          test "$(git hash-object supabase/tests/skill_creator_sc07_pg17_rollback.sql)" = 6985848d3fa5dabefdf541fc4082f331759a1db1
+          mkdir -p .lf_ci
+          python3 - <<'PY'
+          from pathlib import Path
+          f=Path('supabase/tests/skill_creator_sc07_pg17_rollback.sql').read_text()
+          baseline=Path('supabase/tests/skill_creator_sc15_requalification_pg17_rollback.sql').read_text()
+          j18=Path('supabase/migrations/20261207084500_lf_j18_effect_continuation_a08_v1.sql').read_text()
+          start='CREATE OR REPLACE FUNCTION public.lf_skill_invoke_v1('
+          assert baseline.count(start)==1
+          a=baseline.index(start)
+          b=baseline.index('end $function$;',a)+len('end $function$;')
+          source=baseline[a:b]
+          a=j18.index(" fn:='public.lf_skill_invoke_v1(text,text,jsonb)'::regprocedure;")
+          b=j18.index(" fn:='public.lf_profile_execution_trust_validation_v2",a)
+          patch=j18[a:b]
+          assert patch.count('patched:=replace(')==2 and '27305b47b6d5d67226e21731f2a036bb' in patch
+          verify="IF md5(pg_get_functiondef(fn)) IS DISTINCT FROM '8ae5d15be6442d07a30d970aa8ad05a2' THEN RAISE EXCEPTION 'SC17_J18_INVOKER_DRIFT'; END IF; RAISE NOTICE 'PASS SC17_J18_INVOKER_MD5 8ae5d15be6442d07a30d970aa8ad05a2';"
+          sql=source+"\nDO $j18$ DECLARE source text; patched text; acl aclitem[]; fn regprocedure; BEGIN\n"+patch+verify+"\nEND $j18$;\n"
+          anchor='\\i :migration_path\nDO $$BEGIN IF EXISTS(SELECT 1 FROM fixture_acl'
+          assert f.count(anchor)==1
+          Path('.lf_ci/sc07_j18.sql').write_text(f.replace(anchor,'\\i :migration_path\n'+sql+'DO $$BEGIN IF EXISTS(SELECT 1 FROM fixture_acl'))
+          PY
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          candidates=(supabase/migrations/*_lf_skill_business_scope_guard_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          createdb --template=template0 --locale-provider=icu --icu-locale=en-US lf_sc07_sandbox
+          PGDATABASE=lf_sc07_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f .lf_ci/sc07_j18.sql 2>&1 | tee .lf_ci/sc07_j18.log
+          grep -F 'PASS SC17_J18_INVOKER_MD5 8ae5d15be6442d07a30d970aa8ad05a2' .lf_ci/sc07_j18.log
+          for case in lf_ok saly_ok both_lf both_saly saly_wrong stale wrong_profile; do grep -F "PASS fixture case $case" .lf_ci/sc07_j18.log; done
+          grep -F 'PASS write_denied' .lf_ci/sc07_j18.log
+          grep -F 'SC07_PG17_FIXTURE_PASS' .lf_ci/sc07_j18.log
