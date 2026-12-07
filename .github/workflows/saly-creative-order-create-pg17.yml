@@ -2955,12 +2955,18 @@ jobs:
           DIGEST: ${{ matrix.digest }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse "$CANDIDATE_HEAD:$TARGET_PATH")" = "$CANDIDATE_BLOB"
-          test "$(git rev-parse "54fb1a482af9e3907af4d80bbe31cbe30a6d3900:$TARGET_PATH")" = "$BASELINE_BLOB"
+          actual_candidate="$(git rev-parse "$CANDIDATE_HEAD:$TARGET_PATH")"
+          actual_baseline="$(git rev-parse "54fb1a482af9e3907af4d80bbe31cbe30a6d3900:$TARGET_PATH")"
+          echo "candidate=$actual_candidate expected=$CANDIDATE_BLOB baseline=$actual_baseline expected=$BASELINE_BLOB"
+          test "$actual_candidate" = "$CANDIDATE_BLOB"
+          test "$actual_baseline" = "$BASELINE_BLOB"
           git show "$CANDIDATE_HEAD:$TARGET_PATH" > /tmp/effect_skill_candidate.md
           git show "54fb1a482af9e3907af4d80bbe31cbe30a6d3900:$TARGET_PATH" > /tmp/effect_skill_baseline.md
-          test "$(sha256sum /tmp/effect_skill_candidate.md | cut -d' ' -f1)" = "$DIGEST"
-          test "$(git diff --name-only "54fb1a482af9e3907af4d80bbe31cbe30a6d3900" "$CANDIDATE_HEAD")" = "$TARGET_PATH"
+          actual_digest="$(sha256sum /tmp/effect_skill_candidate.md | cut -d' ' -f1)"
+          actual_paths="$(git diff --name-only "54fb1a482af9e3907af4d80bbe31cbe30a6d3900" "$CANDIDATE_HEAD")"
+          printf "digest=%s expected=%s\npaths=%s\n" "$actual_digest" "$DIGEST" "$actual_paths"
+          test "$actual_digest" = "$DIGEST"
+          test "$actual_paths" = "$TARGET_PATH"
       - name: Exercise source-bound effect regressions
         shell: bash
         env:
