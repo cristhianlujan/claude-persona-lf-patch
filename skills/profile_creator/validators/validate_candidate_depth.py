@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import hashlib
 import re
 import sys
 
@@ -29,6 +30,302 @@ TEXT_MINIMUMS = {
 
 PLACEHOLDER_TOKENS = ("TODO", "TBD", "PLACEHOLDER", "LOREM IPSUM")
 GENERIC_ASSERTIONS = {"ok", "pass", "valid", "true", "yes", "expected", "works", "success"}
+
+
+
+# Step 180 producer preflight. Native reviews the substance; this code only
+# resolves obligations, binds observations to exact source bytes and detects
+# deterministic inconsistencies. It does not execute any candidate code.
+ROLE_CRITERIA = {
+    "instructions": {
+        "PURPOSE": "Purpose, inputs, owner and scope are explicit",
+        "REASONING": "Reasoning trajectory resolves domain decisions rather than generic tasks",
+        "FAILURE": "Output, failure routes and authority boundaries are explicit",
+    },
+    "contract": {
+        "OBLIGATIONS": "Inputs, outputs and material obligations are defined",
+        "OWNERSHIP": "Authority, permitted actions and consumer responsibility are bounded",
+        "FAILURE": "Failure, ambiguity and missing evidence have actionable routes",
+    },
+    "schema": {
+        "TYPING": "Required fields and closed domains are represented",
+        "INVALID_OUTPUT": "Material invalid output is rejected by the schema or bound validator",
+    },
+    "evaluation": {
+        "COVERAGE": "Cases trace to obligations and risks, including negative and boundary cases",
+        "EXECUTABILITY": "Inputs, expected results and observable assertions are linked",
+    },
+    "judge": {
+        "CRITERIA": "Applicable criteria identify evidence and expected patterns",
+        "ADMISSION": "Acceptance, failure and overrides have explicit decision conditions",
+    },
+    "example": {
+        "CONTRACT": "Example exercises the intended output mode and source-bound contract",
+        "OBSERVABLE": "Behavior and expected acceptance or rejection are testable",
+    },
+    "fixture": {
+        "INPUT": "Scenario supplies or deliberately withholds the inputs and authority it tests",
+        "EXPECTED": "Expected behavior is linked to a concrete case and assertions",
+    },
+    "handoff": {
+        "CONSUMER": "Consumer, input artifact and required context are explicit",
+        "FAILURE": "Next action, failure routing and authority limits are actionable",
+    },
+    "validator": {
+        "INVARIANTS": "Executable validation checks the material structural invariants",
+        "NEGATIVES": "Negative and boundary behavior is testable without claiming semantic execution",
+    },
+    "manifest": {
+        "IDENTITY": "Identity, lifecycle and authority boundaries agree with the candidate",
+        "INVENTORY": "Required artifacts resolve to actual files",
+    },
+    "reference": {
+        "SOURCE": "Sources or decisions identify their origin and applicability",
+        "TRACE": "Learnings map to material obligations, not just a bibliography",
+    },
+    "checklist": {
+        "COVERAGE": "Checks derive from required obligations and risks",
+        "ACTION": "A failed check identifies the required corrective action or controlling contract",
+    },
+    "overview": {
+        "PURPOSE": "Purpose and scope agree with the canonical candidate",
+        "NAVIGATION": "The reader can resolve the operative instructions and deliverable",
+    },
+    "extension": {
+        "PURPOSE": "Domain extension has a necessary role in the selected pack",
+        "INTEGRATION": "Its consumers, source, constraints or expected effect are traceable",
+    },
+}
+
+def pack_item_role(path):
+    if path == "SKILL.md":
+        return "instructions"
+    if path == "README.md":
+        return "overview"
+    if path == "manifest.json":
+        return "manifest"
+    root = path.split("/", 1)[0]
+    return {
+        "contracts": "contract", "schemas": "schema", "evals": "evaluation",
+        "judges": "judge", "examples": "example", "fixtures": "fixture",
+        "handoffs": "handoff", "adapters": "handoff", "validators": "validator",
+        "references": "reference", "checklists": "checklist",
+    }.get(root, "extension")
+
+def git_blob_sha(content):
+    raw = content.encode("utf-8")
+    return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\\0" + raw).hexdigest()
+
+def explicit_acceptance(files, blocking):
+    path = "judges/score_rubric.md" if "judges/score_rubric.md" in files else "judges/mini_judge.md"
+    content = files.get(path)
+    if not isinstance(content, str):
+        blocking.append("PACK180_ACCEPTANCE_SOURCE_MISSING:" + path)
+        return None
+    lines = [line for line in content.splitlines() if line.startswith(("PASS_MIN_SCORE:", "PASS_VERDICTS:"))]
+    if len(lines) != 1:
+        blocking.append("PACK180_ACCEPTANCE_THRESHOLD_MISSING_OR_AMBIGUOUS:" + path)
+        return None
+    line = lines[0]
+    numeric = re.fullmatch(r"PASS_MIN_SCORE: ([0-9]+(?:\\.[0-9]+)?)/([0-9]+(?:\\.[0-9]+)?)", line)
+    valid = False
+    if numeric:
+        from decimal import Decimal
+        score, scale = (Decimal(v) for v in numeric.groups())
+        valid = 0 < score <= scale
+    elif line.startswith("PASS_VERDICTS: "):
+        try:
+            verdicts = json.loads(line[len("PASS_VERDICTS: "):])
+            valid = (
+                isinstance(verdicts, list) and bool(verdicts)
+                and all(isinstance(v, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*", v)
+                        and not re.search(r"FAIL|BLOCK|RETURN|REJECT|RESTRICTION|PENDING|UNQUALIFIED|^NOT_", v)
+                        for v in verdicts)
+                and len(set(verdicts)) == len(verdicts)
+            )
+        except (ValueError, TypeError):
+            valid = False
+    if not valid:
+        blocking.append("PACK180_ACCEPTANCE_THRESHOLD_INVALID:" + path)
+        return None
+    return {"path": path, "content": content, "threshold_line": line}
+
+def pack_content_preflight(files, blocking):
+    """Run before candidate freeze; no source publication or semantic verdict."""
+    if not isinstance(files, dict):
+        return
+    for path, content in files.items():
+        if (not isinstance(path, str) or not path or "\\" in path
+                or any(part in ("", ".", "..") for part in path.split("/"))):
+            blocking.append("PACK180_UNSAFE_PATH:" + str(path))
+            continue
+        if not isinstance(content, str) or not any(c.isalnum() for c in content):
+            blocking.append("PACK180_EMPTY_COMPONENT:" + path)
+            continue
+        if path.endswith(".json"):
+            try:
+                parsed = json.loads(content)
+                if parsed in ({}, [], None):
+                    blocking.append("PACK180_EMPTY_JSON_COMPONENT:" + path)
+            except ValueError:
+                blocking.append("PACK180_INVALID_JSON_COMPONENT:" + path)
+    manifest = files.get("manifest.json")
+    if isinstance(manifest, str):
+        try:
+            required = json.loads(manifest).get("required_files")
+            if isinstance(required, list):
+                for path in required:
+                    if not isinstance(path, str) or path not in files:
+                        blocking.append("PACK180_MANIFEST_FILE_NOT_DELIVERED:" + str(path))
+        except (ValueError, AttributeError):
+            pass  # Existing manifest validator reports malformed manifest.
+    explicit_acceptance(files, blocking)
+
+def meaningful(value, minimum):
+    return (isinstance(value, str) and len(value.strip()) >= minimum
+            and value.strip().lower() not in GENERIC_ASSERTIONS
+            and any(c.isalnum() for c in value))
+
+def step180_review(pack, design, review=None):
+    """Build plan or validate a native assessment against canonical files.
+    The full review remains local; the compact output uses the existing
+    step 180 matrix. A successful result is NOT an independent semantic PASS.
+    """
+    blocking = []
+    if not isinstance(pack, dict) or not isinstance(pack.get("files"), dict):
+        return {"status": "BLOCKED", "blocking_codes": ["PACK180_FILES_REQUIRED"]}
+    files = pack["files"]
+    pack_content_preflight(files, blocking)
+    if not isinstance(design, dict) or not isinstance(design.get("files"), list):
+        return {"status": "BLOCKED", "blocking_codes": blocking + ["PACK180_CANONICAL_DESIGN_REQUIRED"]}
+    revision = design.get("candidate_tree")
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        blocking.append("PACK180_CANDIDATE_REVISION_INVALID")
+    expected = {}
+    for entry in design["files"]:
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+            blocking.append("PACK180_CANONICAL_FILE_INVALID")
+            continue
+        path = entry["path"]
+        if path in expected:
+            blocking.append("PACK180_DUPLICATE_CANONICAL_FILE:" + path)
+        expected[path] = entry.get("blob_sha")
+    for path in sorted(set(files) ^ set(expected)):
+        blocking.append("PACK180_INVENTORY_DRIFT:" + path)
+    plan = []
+    for path, sha in sorted(expected.items()):
+        raw = files.get(path)
+        if not isinstance(raw, str) or git_blob_sha(raw) != sha:
+            blocking.append("PACK180_BLOB_MISMATCH:" + path)
+            continue
+        role = pack_item_role(path)
+        plan.append({"path": path, "blob_sha": sha, "role": role,
+                     "criteria": ROLE_CRITERIA[role], "source_line_count": len(raw.splitlines())})
+    base = {"candidate_revision": revision, "source_inventory_count": len(expected),
+            "plan": plan, "semantic_quality_review": "NOT_EXECUTED",
+            "native_semantic_review_independently_verified": False}
+    if review is None:
+        return {**base, "status": "RETURN_TO_WORKER_FOR_SELF_REPAIR" if blocking else "NATIVE_REVIEW_REQUIRED",
+                "blocking_codes": blocking}
+    if not isinstance(review, dict) or review.get("candidate_revision") != revision:
+        return {**base, "status": "BLOCKED", "blocking_codes": blocking + ["PACK180_REVIEW_REVISION_MISMATCH"]}
+    execution = review.get("execution_id")
+    if not isinstance(execution, str) or not execution.startswith("EXEC-"):
+        blocking.append("PACK180_EXECUTION_REQUIRED")
+    supplied = {}
+    if not isinstance(review.get("items"), list):
+        blocking.append("PACK180_REVIEW_ITEMS_REQUIRED")
+    else:
+        for row in review["items"]:
+            if not isinstance(row, dict) or not isinstance(row.get("path"), str):
+                blocking.append("PACK180_REVIEW_ITEM_INVALID")
+                continue
+            path = row["path"]
+            if path in supplied:
+                blocking.append("PACK180_DUPLICATE_REVIEW:" + path)
+            supplied[path] = row
+    for path in sorted(set(expected) ^ set(supplied)):
+        blocking.append("PACK180_REVIEW_COVERAGE:" + path)
+    items, repairs = [], []
+    all_findings = set()
+    for target in plan:
+        path, sha = target["path"], target["blob_sha"]
+        row = supplied.get(path)
+        if row is None:
+            continue
+        before = len(blocking)
+        if row.get("blob_sha") != sha:
+            blocking.append("PACK180_REVIEW_BLOB_MISMATCH:" + path)
+        criteria = target["criteria"]
+        checks = row.get("checks")
+        seen = set()
+        excerpts, findings, locators = [], [], []
+        limits = row.get("limitations", [])
+        if not isinstance(limits, list) or any(not isinstance(v, str) for v in limits):
+            blocking.append("PACK180_LIMITATIONS_INVALID:" + path)
+            limits = []
+        if not isinstance(checks, list):
+            blocking.append("PACK180_CHECKS_REQUIRED:" + path)
+            checks = []
+        source_lines = files[path].splitlines()
+        for check in checks:
+            if not isinstance(check, dict):
+                blocking.append("PACK180_CHECK_INVALID:" + path)
+                continue
+            cid = check.get("criterion_id")
+            tag = path + ":" + str(cid)
+            if not isinstance(cid, str) or cid not in criteria or cid in seen:
+                blocking.append("PACK180_CHECK_ID_INVALID:" + tag)
+                continue
+            seen.add(cid)
+            start, end = check.get("line_start"), check.get("line_end")
+            if (type(start) is not int or type(end) is not int or not 1 <= start <= end <= len(source_lines)):
+                blocking.append("PACK180_SOURCE_LOCATOR_INVALID:" + tag)
+                continue
+            observed = "\\n".join(source_lines[start - 1:end])
+            if observed != check.get("observed") or not meaningful(observed, 12):
+                blocking.append("PACK180_OBSERVATION_NOT_IN_SOURCE:" + tag)
+                continue
+            finding = check.get("finding")
+            if (not meaningful(finding, 20) or not meaningful(check.get("obligation_ref"), 8)
+                    or not meaningful(check.get("expected_pattern"), 12)
+                    or not meaningful(check.get("antipattern"), 12)):
+                blocking.append("PACK180_NATIVE_REASONING_INCOMPLETE:" + tag)
+                continue
+            if finding.strip().casefold() in all_findings:
+                blocking.append("PACK180_REUSED_FINDING:" + tag)
+                continue
+            all_findings.add(finding.strip().casefold())
+            result = check.get("result")
+            if result != "DEPTH_READY":
+                blocking.append("PACK180_WEAK_CRITERION:" + tag)
+                action = check.get("repair_action")
+                if not meaningful(action, 20):
+                    blocking.append("PACK180_REPAIR_ACTION_MISSING:" + tag)
+                repairs.append({"path": path, "criterion_id": cid, "finding": finding,
+                                "repair_action": action, "source_locator": f"L{start}-L{end}",
+                                "previous_blob_sha": sha})
+            excerpts.append(observed)
+            findings.append(cid + ": " + finding)
+            locators.append(f"{cid}:L{start}-L{end}")
+        for missing in sorted(set(criteria) - seen):
+            blocking.append("PACK180_MISSING_CRITERION:" + path + ":" + missing)
+        items.append({"path": path, "blob_sha": sha, "criterion": "; ".join(criteria.values()),
+                      "locator": "; ".join(locators), "observed": "\\n".join(excerpts),
+                      "finding": "; ".join(findings),
+                      "review_status": "DEPTH_READY" if len(blocking) == before else "WEAK",
+                      "limitations": limits})
+    acceptance = explicit_acceptance(files, [])
+    payload = {"execution_id": execution, "candidate_revision": revision,
+               "review_mode": "NATIVE_SAME_CONTEXT", "items": items, "acceptance_source": acceptance}
+    # The canonical transport has a 44,000 JSON-character evidence cap.
+    # Do not truncate or invent a smaller receipt if the review cannot fit.
+    if len(json.dumps({"pack_items_have_depth_matrix": payload}, ensure_ascii=False, separators=(",", ":"))) > 42000:
+        blocking.append("PACK180_EXISTING_TRANSPORT_CAPACITY_EXCEEDED")
+    return {**base, "status": "RETURN_TO_WORKER_FOR_SELF_REPAIR" if blocking else "STEP180_EVIDENCE_PREPARED",
+            "blocking_codes": blocking, "repair_actions": repairs,
+            "pack_items_have_depth_matrix": payload if not blocking else None}
+
 
 
 def parse_json_text(files, path, blocking):
@@ -173,6 +470,8 @@ def validate_candidate(pack):
     if not isinstance(files, dict):
         blocking.append("CANDIDATE_FILES_MISSING")
         return blocking, warnings
+
+    pack_content_preflight(files, blocking)
 
     for path in sorted(CORE_FILES):
         if path not in files or not isinstance(files.get(path), str) or not files.get(path, "").strip():
@@ -515,6 +814,17 @@ def self_test(root):
 
 
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--step180":
+        if len(sys.argv) not in (4, 5):
+            print("usage: validate_candidate_depth.py --step180 <candidate.json> <canonical_design.json> [native_review.json]", file=sys.stderr)
+            return 2
+        try:
+            inputs = [json.loads(Path(name).read_text(encoding="utf-8")) for name in sys.argv[2:]]
+            result = step180_review(*inputs)
+        except (OSError, ValueError, TypeError) as exc:
+            result = {"status": "BLOCKED", "blocking_codes": ["PACK180_INPUT_ERROR:" + type(exc).__name__]}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result["status"] in ("NATIVE_REVIEW_REQUIRED", "STEP180_EVIDENCE_PREPARED") else 1
     if len(sys.argv) >= 2 and sys.argv[1] == "--self-test":
         root = Path(sys.argv[2]) if len(sys.argv) >= 3 else Path.cwd()
         result = self_test(root)
