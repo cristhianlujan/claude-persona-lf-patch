@@ -20,6 +20,10 @@ Autoridad u owner ausente → RETURN_TO_ORCHESTRATOR. Diseño incompleto reparab
 
 READY_FOR_REVIEW exige objetivo, owner, AS-IS, búsqueda de reutilización, nodos alcanzables con inicio y fin, excepciones, decisiones regladas con ruta por defecto, impacto, estrategia de reversión, métricas, verificación y fuentes. El modelo separa tipo de nodo, modo de ejecución y efecto. La evidencia de criterios semánticos se revisa de forma independiente.
 
+## Continuity acceptance (conditional)
+
+Cuando las fuentes exigen reserva única o carriles excluyentes, READY_FOR_REVIEW requiere modelar recuperación de la misma identidad en cada carril aplicable; transferencia con cese y titularidad confirmados; conservación de evidencia; ruta segura sin coincidencia; y resolución de condiciones solapadas sin precedencia inventada, incluidos cierre, devolución e interrupción del carril manual. No permitir que una misma evidencia habilite a la vez cierre y recuperación: ante conflicto o estado indeterminado, suspender sin confirmar cierre ni recuperar hasta resolver la autoridad y el checkpoint. Si falta la política para decidir entre rutas, identificar la decisión del owner y suspender esa rama, sin efecto. Rechazar transiciones que permiten crear otra reserva al recuperar, actuar con dos titulares o transferir sin confirmación. Exigir escenarios positivos y negativos que correspondan a estas obligaciones. No exigir estos controles cuando no aplican al proceso. No confundir el diseño de estos controles con implementación, ejecución o autorización.
+
 ## Authority limits
 
 El permiso de diseño es READ_ONLY; las actividades descritas son propuestas. El diseño no habilita dinero, escritura, despliegue, transición ni activación. Un LLM puede asistir, con fallback humano y responsable, dentro del alcance aprobado. El Selector y los owners de LF conservan la autorización de invocación, publicación y promoción.

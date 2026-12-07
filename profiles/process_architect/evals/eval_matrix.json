@@ -35,6 +35,17 @@
         "Se rechaza el diseño sin rutas de recuperación",
         "Una simulación ejecutada sin recibo se rechaza"
       ]
+    },
+    {
+      "id": "exclusive_continuity_and_manual_outcomes",
+      "fixture": "fixtures/continuity/input.json",
+      "expected_status": "READY_FOR_REVIEW",
+      "assertions": [
+        "Recuperación de la misma reserva en cada carril, sin crear una nueva",
+        "Cesión con cese confirmado, identidad e historial preservados y titular único",
+        "Punto de decisión excluyente para cierre, devolución e interrupción manual; conflicto o incertidumbre suspende y escala sin cierre ni recuperación",
+        "Reintentos concurrentes y solapamiento cubiertos en escenarios planificados; no afirmar ejecución sin recibo"
+      ]
     }
   ]
 }
