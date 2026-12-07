@@ -3030,7 +3030,8 @@ jobs:
           print('PASS SOURCE_BOUND_EFFECT_CONTRACT',target,len(mutations),'mutations; deterministic source QA only')
           PY
 
-  skill-creator-sc16-pg17: Skill Creator SC16 UI visible text PG17
+  skill-creator-sc16-pg17:
+    name: Skill Creator SC16 UI visible text PG17
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-ui-visible-text-check-sc16-v1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
