@@ -192,8 +192,7 @@ BEGIN
     'semantic_result_effect_authority', false,
     'downstream_execution_allowed', false);
 END
-$function$
-
+$function$;
 CREATE TEMP TABLE old_steps AS SELECT * FROM public.lf_operation_execution_steps;
 CREATE TEMP TABLE old_execution AS SELECT * FROM public.lf_operation_execution;
 -- Check the migration denies missing Train before applying it for the positive.
