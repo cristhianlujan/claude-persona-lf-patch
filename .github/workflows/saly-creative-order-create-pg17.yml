@@ -2931,7 +2931,7 @@ jobs:
             path: skills/skill_creator/SKILL.md
             head: 85c9df5f9ab0793eb3341cdeff409cb9d70b2df0
             blob: f51c7c7ced94d0f77527dd71db566b38eb35b1ae
-            baseline_blob: 8d95368e07608d6173feb1d1eafb66c5fa5a24ee
+            baseline_blob: 8d95368e07608d6173feb1d1eafb66c6fa5a24ee
             digest: dd18d296cf23f84e85ec0f089c6955cc6cdccb94a3199811df72f6ace9ca1abb
           - target: LF_JUDGE_UPDATER
             path: skills/lf_judge_updater/SKILL.md
@@ -2994,7 +2994,7 @@ jobs:
                             'may not silently downgrade', 'Never change ACL', 'require actual verified effect',
                             'The creator cannot certify this gate by documentation alone.',
                             'candidate-only output', 'unbound/forged or stale effect receipt',
-                            'actual governed operation\'s verified effect', 'is not PASS.']
+                            'actual governed operation\'s verified effect', 'A planned or simulated invocation, or a candidate-only output for an update request, is not PASS.']
               else:
                   for i in range(1,7):
                       prefix = f'W{i} — R0{i} —'
@@ -3018,7 +3018,7 @@ jobs:
           assert not valid(before), 'baseline must reproduce documentary defect'
           assert valid(candidate), 'candidate lost preserved capabilities or effect obligations'
           mutations = (['may not silently downgrade','Never change ACL','require actual verified effect',
-                        'The creator cannot certify this gate by documentation alone.','is not PASS.']
+                        'The creator cannot certify this gate by documentation alone.','A planned or simulated invocation, or a candidate-only output for an update request, is not PASS.']
                        if target=='ACT-0043' else
                        ['No escritura directa, promoción, autoautorización ni masificación','hash del plan',
                         'recibo auténtico del efecto gobernado','solo cuando la operación de efecto esté cerrada',
