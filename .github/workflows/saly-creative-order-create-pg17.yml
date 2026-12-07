@@ -1911,26 +1911,6 @@ jobs:
           assert all(not check(x) for x in mutations),'source consistency mutation escaped'
           print('LF_ACT0045_SOURCE_CONSISTENCY_PASS',len(mutations),'mutations rejected',hashlib.sha256(candidate.encode('utf-8')).hexdigest())
           PY
-      - name: Diagnose isolated S26 fixture before any criterion changes
-        if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import importlib.util, json
-          from pathlib import Path
-          p=Path("skills/profile_creator/evals/s26_profile_baseline_matrix.py")
-          spec=importlib.util.spec_from_file_location("s26_matrix_diagnostic",p)
-          m=importlib.util.module_from_spec(spec)
-          spec.loader.exec_module(m)
-          t,r=m.make_repo()
-          try:
-              m.materialize(r)
-              v=m.mod.evaluate(r,"demo")
-              print("LF_S26_FIXTURE_OBSERVED",json.dumps({"decision":v["decision"],"score":v["score"],"suite":v.get("adversarial_suite"),"B14":v["dimensions"]["B14_DYNAMIC_ADVERSARIAL_SUITE"],"B15":v["dimensions"]["B15_TEXT_INTEGRITY_BATTERY"]},ensure_ascii=False,sort_keys=True))
-          finally:
-              t.cleanup()
-          PY
       - name: Compare exact baseline pack validator without suppressing candidate failures
         if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
         shell: bash
@@ -1947,6 +1927,23 @@ jobs:
             rc=$?
             echo "LF_ACT0045_BASELINE_VALIDATOR_EXIT=$rc"
           )
+      - name: Compose exact candidate on governed base
+        if: github.head_ref != 'lf/5082-act0045-postwrite-qa'
+        shell: bash
+        env:
+          CANDIDATE_HEAD: ${{ github.event.pull_request.head.sha }}
+          GOVERNED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          path=skills/profile_creator/SKILL.md
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_HEAD"
+          test "$(git rev-parse "HEAD^:$path")" = "$(git rev-parse "$GOVERNED_BASE:$path")"
+          test "$(git rev-parse HEAD^:skills/profile_creator/README.md)" = "$(git rev-parse "$GOVERNED_BASE:skills/profile_creator/README.md")"
+          git checkout --detach "$GOVERNED_BASE"
+          git show "$CANDIDATE_HEAD:$path" > "$path"
+          test "$(git hash-object "$path")" = "$(git rev-parse "$CANDIDATE_HEAD:$path")"
+          test "$(git diff --name-only)" = "$path"
+          echo "LF_ACT0045_QA_COMPOSED candidate=$CANDIDATE_HEAD base=$GOVERNED_BASE"
       - name: Exercise proposed cursor test against candidate runtime
         if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
         shell: bash
@@ -1955,6 +1952,8 @@ jobs:
           git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/evals/batch_resume_contract.py" > skills/profile_creator/evals/batch_resume_contract.py
           git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/validators/s26_adversarial_suite.py" > skills/profile_creator/validators/s26_adversarial_suite.py
           git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/evals/s26_profile_baseline_matrix.py" > skills/profile_creator/evals/s26_profile_baseline_matrix.py
+          git show "${{ github.event.pull_request.head.sha }}:sandbox/lf_contract_gate_test/engineering_checkpoints/pe10_c6_transactional_dry_run_v1.py" > sandbox/lf_contract_gate_test/engineering_checkpoints/pe10_c6_transactional_dry_run_v1.py
+          git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/evals/results/pe10_c6_same_chat_gpt_material_authoring_20261206.json" > skills/profile_creator/evals/results/pe10_c6_same_chat_gpt_material_authoring_20261206.json
           python3 skills/profile_creator/evals/batch_resume_contract.py
           python3 - <<'PY'
           import subprocess
@@ -1973,6 +1972,45 @@ jobs:
                   print("LF_CURSOR_REGRESSION_MUTATION_REJECTED",test.stderr.strip())
               finally:
                   p.write_bytes(raw)
+          PY
+      - name: Validate PE10 current capture and historical tamper rejection
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import copy, hashlib, importlib.util, json, subprocess
+          from pathlib import Path
+          p=Path("sandbox/lf_contract_gate_test/engineering_checkpoints/pe10_c6_transactional_dry_run_v1.py")
+          spec=importlib.util.spec_from_file_location("pe10_source_regression",p)
+          m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+          pkg=json.loads(m.CAPTURE.read_text())
+          observed=m.check_material_capture(pkg)
+          assert observed["source_bound"] is True and observed["runtime_provider_attested"] is False
+          old=Path("skills/profile_creator/evals/results/pe10_c6_same_chat_claude_material_authoring_20261027.json")
+          assert subprocess.check_output(["git","hash-object",str(old)]).decode().strip()=="c9f069793c0f81262cfa82d3416255ec12849ab9"
+          old_pkg=json.loads(old.read_text())
+          src=old_pkg["handoff"]["source_manifest"][0]
+          historical=subprocess.check_output(["git","show","3f4c9f3b8e41308c7d4c47914af3dd587ac9edd1:"+src["ref"]])
+          assert hashlib.sha256(historical).hexdigest()==src["sha256"]
+          def reject(candidate,expected):
+              try:
+                  m.check_material_capture(candidate)
+              except ValueError as exc:
+                  assert str(exc)==expected,(str(exc),expected)
+                  print("LF_PE10_NEGATIVE_REJECTED",expected)
+              else:
+                  raise AssertionError("accepted "+expected)
+          reject(old_pkg,"SOURCE_HEAD_DRIFT")
+          bad=copy.deepcopy(pkg)
+          bad["handoff"]["source_manifest"][0]["sha256"]="0"*64
+          bad["handoff"]["source_manifest_sha256"]=m._json_sha(bad["handoff"]["source_manifest"])
+          bad["handoff"]["handoff_sha256"]=m._json_sha({k:v for k,v in bad["handoff"].items() if k!="handoff_sha256"})
+          bad["capture"]["handoff_sha256"]=bad["handoff"]["handoff_sha256"]
+          bad["capture"]["capture_sha256"]=m._json_sha({k:v for k,v in bad["capture"].items() if k!="capture_sha256"})
+          reject(bad,"SOURCE_HEAD_DRIFT")
+          bad=copy.deepcopy(pkg); bad["capture"]["raw_output"]["deliverable"]["symptom"]["claim"]="tampered"
+          reject(bad,"CAPTURE_SHA_MISMATCH")
+          print("LF_PE10_CURRENT_NATIVE_CONTENT_FIXTURE_REPLAY_PASS",observed["capture_sha256"])
           PY
       - name: Run existing Creator pack validator
         id: creator_pack
