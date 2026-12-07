@@ -101,7 +101,7 @@ DECLARE
     v_receipt_src := (v_receipt_src::jsonb || jsonb_build_object($new$;
 BEGIN
   SELECT pg_get_functiondef(fn),proacl INTO STRICT baseline,acl FROM pg_proc WHERE oid=fn;
-  IF md5(baseline) IS DISTINCT FROM '7bb0431fa045d82f9afa05622a642012'
+  IF md5(baseline) IS DISTINCT FROM '3076ff7ddace81b06194c8196c98d510'
      OR length(baseline)-length(replace(baseline,documentary_route,''))<>length(documentary_route)
      OR length(baseline)-length(replace(baseline,documentary_receipt,''))<>length(documentary_receipt)
   THEN RAISE EXCEPTION 'PROFILE_CREATE_TRANSPORT_CALLER_ROUTE_DRIFT'; END IF;
