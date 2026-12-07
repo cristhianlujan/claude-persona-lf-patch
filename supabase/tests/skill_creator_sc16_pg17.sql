@@ -35,8 +35,8 @@ CREATE FUNCTION public.fixture_handler(p jsonb) RETURNS jsonb LANGUAGE sql AS $s
 -- These disposable signatures satisfy relation/regprocedure resolution only.
 -- No J18 evidence or result is manufactured; SC16 never enters that branch.
 CREATE TABLE public.lf_operation_effect_guard(execution_id text,state text,effect_request_sha256 text,receipt jsonb);
-CREATE FUNCTION public.lf_record_creacion_perfil_step_v1(text,text,text,jsonb,text) RETURNS jsonb LANGUAGE plpgsql AS $ BEGIN RAISE EXCEPTION 'SC16_UNEXPECTED_J18_RECORDER'; END $;
-CREATE FUNCTION public.lf_operation_revision_sha256_v1(text) RETURNS text LANGUAGE plpgsql AS $ BEGIN RAISE EXCEPTION 'SC16_UNEXPECTED_J18_REVISION'; END $;
+CREATE FUNCTION public.lf_record_creacion_perfil_step_v1(text,text,text,jsonb,text) RETURNS jsonb LANGUAGE plpgsql AS $fixture$ BEGIN RAISE EXCEPTION 'SC16_UNEXPECTED_J18_RECORDER'; END $fixture$;
+CREATE FUNCTION public.lf_operation_revision_sha256_v1(text) RETURNS text LANGUAGE plpgsql AS $fixture$ BEGIN RAISE EXCEPTION 'SC16_UNEXPECTED_J18_REVISION'; END $fixture$;
 CREATE OR REPLACE FUNCTION public.lf_skill_creation_integral_acceptance_v1(p_execution_id text)
  RETURNS jsonb
  LANGUAGE plpgsql
