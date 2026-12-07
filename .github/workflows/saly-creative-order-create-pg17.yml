@@ -1911,6 +1911,20 @@ jobs:
           assert all(not check(x) for x in mutations),'source consistency mutation escaped'
           print('LF_ACT0045_SOURCE_CONSISTENCY_PASS',len(mutations),'mutations rejected',hashlib.sha256(candidate.encode('utf-8')).hexdigest())
           PY
+      - name: Check isolated S26 dependency before provisioning
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I -c 'import importlib.util; print("LF_S26_JSONSCHEMA_PRESENT_BEFORE", importlib.util.find_spec("jsonschema") is not None)'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision declared S26 schema dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install jsonschema==4.23.0
+          python3 -I -c 'import importlib.metadata; assert importlib.metadata.version("jsonschema")=="4.23.0"; print("LF_S26_JSONSCHEMA_ISOLATED_IMPORT_READY")'
       - name: Compare exact baseline pack validator without suppressing candidate failures
         if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
         shell: bash
@@ -1927,6 +1941,31 @@ jobs:
             rc=$?
             echo "LF_ACT0045_BASELINE_VALIDATOR_EXIT=$rc"
           )
+      - name: Exercise proposed cursor test against candidate runtime
+        if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/evals/batch_resume_contract.py" > skills/profile_creator/evals/batch_resume_contract.py
+          python3 skills/profile_creator/evals/batch_resume_contract.py
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          p=Path('supabase/functions/run-creacion-perfil-lf/index.ts')
+          raw=p.read_bytes()
+          for old,new in [
+              (b'if (recordedStepIsClean(s.step_id)) continue;',b'if (rec.has(s.step_id)) continue;'),
+              (b'effectiveRequiredSteps.filter((s: any) => !recordedStepIsClean(s.step_id)).length',b'effectiveRequiredSteps.filter((s: any) => !rec.has(s.step_id)).length'),
+          ]:
+              assert raw.count(old)==1
+              try:
+                  p.write_bytes(raw.replace(old,new))
+                  test=subprocess.run(['python3','skills/profile_creator/evals/batch_resume_contract.py'],capture_output=True,text=True)
+                  assert test.returncode!=0,test.stdout
+                  print("LF_CURSOR_REGRESSION_MUTATION_REJECTED",test.stderr.strip())
+              finally:
+                  p.write_bytes(raw)
+          PY
       - name: Run existing Creator pack validator
         id: creator_pack
         run: python3 skills/profile_creator/validators/validate_pack.py skills/profile_creator
