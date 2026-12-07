@@ -167,6 +167,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${ART_STAGE:-}" == "judge" ]] && ! jq -e '.state=="READY_TO_RECORD"' /tmp/art_status.json >/dev/null; then exit 0; fi
+          if jq -e '.dispatch_version == 4' /tmp/spec.json >/dev/null; then
+            sudo apt-get install -y -qq tesseract-ocr-spa >/dev/null
+            python scripts/saly_visible_text_receipt_v1.py /tmp/spec.json /tmp/render.png /tmp/receipt.json
+          fi
           base64 -w0 /tmp/render.png > /tmp/png.b64
           jq -n --argjson o "$ORDER_ID" --arg s "$(jq -r .spec_sha256 /tmp/spec.json)" \
             --rawfile b /tmp/png.b64 --slurpfile r /tmp/receipt.json \
@@ -185,6 +189,8 @@ jobs:
           path: |
             /tmp/render.png
             /tmp/receipt.json
+            /tmp/receipt.json.psm11.tsv
+            /tmp/receipt.json.psm3.tsv
             /tmp/render.log
             /tmp/rec_resp.json
           if-no-files-found: warn
