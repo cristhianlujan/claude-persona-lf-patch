@@ -352,6 +352,15 @@ def governed_request():
         if len(set(names)) != len(names):
             raise ValueError("CREATOR_STEP_BATCH_OUT_OF_ORDER")
         return {"kind": "CREATOR_STEP_BATCH", "execution_id": execution_id, "steps": steps}
+    if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_SKILL_RECOVERY_REQUEST_V1":
+        if (set(data) != {"schema_version", "execution_id", "child_execution_id"}
+                or not isinstance(data["execution_id"], str)
+                or not re.fullmatch(r"EXEC-PROFILE-GATE2-[A-Za-z0-9]{8,64}", data["execution_id"])
+                or not isinstance(data["child_execution_id"], str)
+                or not re.fullmatch(r"EXEC-SKILL-[A-Za-z0-9]{12,40}", data["child_execution_id"])):
+            raise ValueError("SKILL_CREATION_RECOVERY_INPUT_INVALID")
+        return {"kind": "SKILL_CREATION_RECOVERY", "execution_id": data["execution_id"],
+                "child_execution_id": data["child_execution_id"], "steps": []}
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1":
         if set(data) != {"schema_version", "execution_id", "child_execution_id", "steps"}:
             raise ValueError("SKILL_STEP_BATCH_SCHEMA_INVALID")
@@ -496,6 +505,64 @@ def governed_request():
     if semantic_review is not None and not isinstance(semantic_review, dict):
         raise ValueError("PROFILE_GOVERNED_ISSUE_SEMANTIC_INVALID")
     return execution_id, json.dumps(selection) if selection is not None else "", profile_output, semantic_review
+
+
+def recover_skill_creation(request, call, edge_url, headers):
+    """Read the canonical cursor using the existing authenticated Edge bridge."""
+    code, reply = call(edge_url, {
+        "action": "profile_native_skill_step_batch_v1",
+        "execution_id": request["execution_id"],
+        "child_execution_id": request["child_execution_id"],
+        "recover_only": True, "steps": [],
+    }, headers)
+    valid = (code == 200 and isinstance(reply, dict)
+             and reply.get("outcome") == "SKILL_CREATION_CURSOR_RECOVERED"
+             and reply.get("operation_code") == "CREACION_SKILL_LF"
+             and reply.get("execution_id") == request["execution_id"]
+             and reply.get("child_execution_id") == request["child_execution_id"]
+             and reply.get("steps_recorded") == 0
+             and reply.get("recovery_only") is True and reply.get("no_file_write") is True
+             and reply.get("profile_completed") is False
+             and reply.get("cursor_source") == "CANONICAL_STEP_LEDGER_READBACK"
+             and type(reply.get("child_completed")) is bool)
+    if not valid:
+        print(json.dumps({"phase": "SKILL_CREATION_RECOVERY", "outcome": "BLOCKED",
+                          "code": "SKILL_CREATION_RECOVERY_RECEIPT_INVALID",
+                          "server_code": reply.get("code") if isinstance(reply, dict) else None}))
+        return 1
+    disposition = reply.get("continuation_disposition")
+    next_step = reply.get("next_step")
+    complete = reply["child_completed"]
+    if (not isinstance(next_step, str) or not re.fullmatch(
+            r"[a-z][a-z0-9_]{0,95}|github_write_SEPARATE_GOVERNED_GATE|RETURN_TO_PARENT_PROFILE", next_step)
+            or disposition not in ("CONTINUE", "RETURN_TO_PARENT_PROFILE", "RETURN_TO_WORKER_FOR_SELF_REPAIR", "BLOCKED")
+            or complete != (disposition == "RETURN_TO_PARENT_PROFILE")
+            or complete != (next_step == "RETURN_TO_PARENT_PROFILE")
+            or any(type(reply.get(k)) is not int or reply[k] < 0 for k in
+                   ("required_steps", "required_clean_steps", "clean_steps"))
+            or not 0 <= reply["required_clean_steps"] <= reply["required_steps"] <= 100
+            or not reply["required_clean_steps"] <= reply["clean_steps"] <= 100
+            or complete != (reply["required_clean_steps"] == reply["required_steps"])):
+        print(json.dumps({"phase": "SKILL_CREATION_RECOVERY", "outcome": "BLOCKED",
+                          "code": "SKILL_CREATION_RECOVERY_CURSOR_INVALID"}))
+        return 1
+    checkpoint = {k: reply.get(k) for k in ("execution_id", "child_execution_id", "operation_code",
+        "next_step", "continuation_disposition", "child_completed", "profile_completed",
+        "cursor_source", "required_steps", "required_clean_steps", "clean_steps",
+        "ledger_status", "failed_step")}
+    checkpoint.update({"schema_version": "LF_SKILL_CREATION_CONTINUATION_CHECKPOINT_V1",
+        "status": "CHILD_COMPLETED_RETURN_TO_PARENT" if complete else disposition,
+        "recovery_only": True, "requested_evidence_applied": False, "steps_recorded": 0,
+        "reuse_execution_id": True, "ledger_readback_required": False,
+        "request_schema_version": "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1",
+        "recovery_request_schema_version": "LF_PROFILE_NATIVE_SKILL_RECOVERY_REQUEST_V1",
+        "issue_label": "lf-profile-resume-governed", "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE"})
+    (Path.cwd() / "profile-native-continuation.json").write_text(
+        json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(checkpoint, ensure_ascii=False, sort_keys=True))
+    # An automatic conflict recovery did not apply the original requested evidence.
+    # Report a nonzero batch result even if recovery succeeded; checkpoint drives next action.
+    return 0 if request.get("kind") == "SKILL_CREATION_RECOVERY" and disposition in ("CONTINUE", "RETURN_TO_PARENT_PROFILE") else 1
 
 
 def record_skill_creation_checkpoint(request, reply, http_status, success):
@@ -1373,6 +1440,8 @@ def main():
             "code": reply.get("code"), "steps_recorded": reply.get("steps_recorded", 0),
             "no_file_write": True}, ensure_ascii=False))
         return 0 if success else 1
+    if isinstance(request, dict) and request.get("kind") == "SKILL_CREATION_RECOVERY":
+        return recover_skill_creation(request, call_json, EDGE_URL, headers)
     if isinstance(request, dict) and request.get("kind") == "SKILL_STEP_BATCH":
         code, reply = call_json(EDGE_URL, {
             "action": "profile_native_skill_step_batch_v1",
@@ -1396,6 +1465,14 @@ def main():
             "steps_recorded": reply.get("steps_recorded", 0) if isinstance(reply, dict) else 0,
             "no_file_write": True,
         }, ensure_ascii=False))
+        if (code == 409 and isinstance(reply, dict)
+                and reply.get("operation_code") == "CREACION_SKILL_LF"
+                and reply.get("execution_id") == request["execution_id"]
+                and reply.get("child_execution_id") == request["child_execution_id"]
+                and reply.get("code") in ("SKILL_CREATION_RECOVERY_REQUIRED", "STEP_ALREADY_RECORDED_DIFFERENT_EVIDENCE")):
+            # A prior clean step is not accepted as the requested write.
+            # Recover the current cursor automatically without sending evidence again.
+            return recover_skill_creation(request, call_json, EDGE_URL, headers)
         if not record_skill_creation_checkpoint(request, reply, code, success):
             print(json.dumps({"phase": "SKILL_CREATION_CHECKPOINT", "outcome": "BLOCKED",
                               "code": "SKILL_CREATION_CHECKPOINT_INVALID"}))

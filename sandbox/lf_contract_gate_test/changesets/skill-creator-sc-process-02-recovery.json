@@ -1,0 +1,12 @@
+{
+  "solution_ref": "skill-creator-sc-process-02-recovery",
+  "paths": {
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
+    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
+    "skills/skill_creator/SKILL.md": "SERVICE_RUNTIME",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/skill-creator-sc-process-02-recovery.json": "CHANGESET_MANIFEST"
+  }
+}

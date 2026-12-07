@@ -2178,7 +2178,7 @@ jobs:
 
   skill-creator-sc-process-continuation:
     name: Skill Creator process continuation regression
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' || github.head_ref == 'skill-creator/sc-process-02-recovery') }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:

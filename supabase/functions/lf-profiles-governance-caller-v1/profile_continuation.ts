@@ -814,6 +814,38 @@ export function resolveSkillCreationCursor(ordered: readonly string[], entries: 
  return next==="github_write"?"github_write_SEPARATE_GOVERNED_GATE":next??null;
 }
 
+// Derive the recovery cursor from the exact active contract and ledger, not a replay.
+export function resolveSkillCreationRecovery(contracts:Payload[],defs:unknown,entries:unknown,status:unknown):Payload|null {
+ if(!Array.isArray(defs)||!Array.isArray(entries)||defs.length!==contracts.length)return null;
+ const required=new Set<string>();
+ for(let i=0;i<contracts.length;i++){
+   const d=defs[i],c=contracts[i];
+   if(!d||d.step_id!==c.step_id||d.execution_order!==c.execution_order||typeof d.required!=="boolean")return null;
+   if(d.required)required.add(d.step_id);
+ }
+ const allowed=new Set(contracts.map(c=>c.step_id));
+ const rows=new Map<string,Payload>();
+ for(const row of entries){
+   if(!row||typeof row.step_id!=="string"||!allowed.has(row.step_id)||rows.has(row.step_id)||typeof row.status!=="string")return null;
+   rows.set(row.step_id,row);
+ }
+ if(rows.get("init_execution")?.status!=="STEP_CLEAN_PASS")return null;
+ const complete=status==="CONTROLLED_READ_ONLY_PASS";
+ const next=contracts.find(c=>required.has(String(c.step_id))&&rows.get(String(c.step_id))?.status!=="STEP_CLEAN_PASS");
+ if(complete===Boolean(next)||(!complete&&status!=="IN_PROGRESS"))return null;
+ const row=next?rows.get(String(next.step_id)):undefined;
+ const step=next?String(next.step_id):"RETURN_TO_PARENT_PROFILE";
+ const repair=row?.status==="RETURN_TO_WORKER_FOR_SELF_REPAIR";
+ const hardBlock=Boolean(row&&!repair&&row.status!=="STEP_CLEAN_PASS");
+ return {next_step:step==="github_write"?"github_write_SEPARATE_GOVERNED_GATE":step,
+   continuation_disposition:complete?"RETURN_TO_PARENT_PROFILE":repair?"RETURN_TO_WORKER_FOR_SELF_REPAIR":hardBlock?"BLOCKED":"CONTINUE",
+   child_completed:complete,failed_step:repair||hardBlock?step:null,
+   ledger_status:row?.status??null,required_steps:required.size,
+   required_clean_steps:[...required].filter(id=>rows.get(id)?.status==="STEP_CLEAN_PASS").length,
+   clean_steps:[...rows.values()].filter(r=>r.status==="STEP_CLEAN_PASS").length,
+   evidence_ref:typeof row?.evidence_ref==="string"?row.evidence_ref:null};
+}
+
 // A legacy Creator execution has historical provenance, not a fictitious live parent.
 // A continuation grant must be attached by a completed governed migration;
 // it cannot be supplied by the issue body or inferred from documentary preflight.
@@ -877,9 +909,14 @@ async function recordSkillChildSteps(
  if(!identity)return blocked("SKILL_CHILD_STEP_OIDC_IDENTITY_REQUIRED",403);
  const directCreator=parent===null;
  const childId=directCreator?body.execution_id:body.child_execution_id, steps=body.steps;
+ const recoverOnly=body.recover_only===true;
+ if(Object.hasOwn(body,"recover_only")&&(!recoverOnly||directCreator||
+    Object.keys(body).sort().join(",")!=="action,child_execution_id,execution_id,recover_only,steps"||
+    !Array.isArray(steps)||steps.length!==0))
+   return blocked("SKILL_CREATION_RECOVERY_INPUT_INVALID",400);
  if(directCreator&&Object.keys(body).some(k=>!["action","execution_id","steps"].includes(k)))return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
  if(typeof childId!=="string" || !(directCreator?/^EXEC-[A-Za-z0-9_-]{10,123}$/:/^EXEC-SKILL-[A-Za-z0-9]{12,40}$/).test(childId) ||
-    !Array.isArray(steps)||steps.length===0||steps.length>7||JSON.stringify(steps).length>52000){
+    !Array.isArray(steps)||(!recoverOnly&&steps.length===0)||steps.length>7||JSON.stringify(steps).length>52000){
    return blocked("SKILL_CHILD_STEP_BATCH_INPUT_INVALID",400);
  }
  const positions:number[]=[];
@@ -951,12 +988,14 @@ async function recordSkillChildSteps(
    const failure=creatorContinuityBlockCode(child,grant,actor,identity,config.repository,revision,qualified);
    if(failure)return blocked(failure,403);
  }else if(child.execution_id!==childId||child.target_type!=="SKILL"||
-   child.status!=="IN_PROGRESS"||child.target_repo!==config.repository||
+   (child.status!=="IN_PROGRESS"&&!(recoverOnly&&child.operation_code==="CREACION_SKILL_LF"&&child.status==="CONTROLLED_READ_ONLY_PASS"))||child.target_repo!==config.repository||
    child.target_path.includes("..")||child.target_path.includes("//")||
    child.created_by_execution_id!==parent!.execution_id||
    handoff?.source_execution_id!==parent!.execution_id||!(updateAuthority||createAuthority))
    return blocked("SKILL_CHILD_STEP_PARENT_CHILD_AUTHORITY_MISMATCH",403);
  const actorExecutionId=directCreator?child.execution_id:parent!.execution_id;
+ if(recoverOnly&&child.operation_code!=="CREACION_SKILL_LF")
+   return blocked("SKILL_CREATION_RECOVERY_OPERATION_INVALID",403);
  let ordered:readonly string[]=[...SKILL_UPDATE_PREWRITE_STEPS,...SKILL_UPDATE_POSTWRITE_STEPS];
  let contracts:Payload[]=[];
  let boundary:number=SKILL_UPDATE_PREWRITE_STEPS.length;
@@ -974,6 +1013,25 @@ async function recordSkillChildSteps(
    if(!plan)return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
    ({contracts,ordered,boundary}=plan);
  }
+ // Recovery is an authenticated read-only operation: never replay approved evidence.
+ // Same parent/child authority and live contract as the recorder, no new RPC.
+ if(recoverOnly){
+   const headers={apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey};
+   try{
+     const [ledger,definitions]=await Promise.all([
+       fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution_steps?execution_id=eq."+encodeURIComponent(childId)+"&select=step_id,status,evidence_ref",{method:"GET",headers,signal:AbortSignal.timeout(15000)}),
+       fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_steps?operation_code=eq.CREACION_SKILL_LF&active=eq.true&select=step_id,required,execution_order&order=execution_order.asc",{method:"GET",headers,signal:AbortSignal.timeout(15000)})
+     ]);
+     const entries=await parseResponse(ledger), defs=await parseResponse(definitions);
+     if(!ledger.ok||!definitions.ok)return blocked("SKILL_CREATION_RECOVERY_READ_FAILED",502);
+     const result=resolveSkillCreationRecovery(contracts,defs,entries,child.status);
+     if(!result)return blocked("SKILL_CREATION_RECOVERY_LEDGER_INVALID",409);
+     return respond({outcome:"SKILL_CREATION_CURSOR_RECOVERED",operation_code:child.operation_code,
+       execution_id:actorExecutionId,child_execution_id:childId,steps_recorded:0,
+       ...result,cursor_source:"CANONICAL_STEP_LEDGER_READBACK",no_file_write:true,
+       profile_completed:false,recovery_only:true});
+   }catch{return blocked("SKILL_CREATION_RECOVERY_READ_FAILED",502);}
+ }
  for(const item of steps){
    const pos=ordered.indexOf(String((item as Payload).step_id));
    if(pos<0)return blocked("SKILL_CHILD_STEP_ITEM_INVALID",400);
@@ -988,6 +1046,17 @@ async function recordSkillChildSteps(
    return blocked("CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED",403);
  if(!creating&&positions[0]>=boundary)
    return recordSkillPostWriteSteps(parent!,child,steps as Payload[],config,fetchFn);
+ if(child.operation_code==="CREACION_SKILL_LF"){
+   try{
+     const prior=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution_steps?execution_id=eq."+encodeURIComponent(childId)+"&select=step_id,status",{method:"GET",headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey},signal:AbortSignal.timeout(15000)});
+     const rows=await parseResponse(prior);
+     if(!prior.ok||!Array.isArray(rows))return blocked("SKILL_CREATION_RECOVERY_READ_FAILED",502);
+     if(rows.some(r=>r?.status==="STEP_CLEAN_PASS"&&steps.some(item=>(item as Payload).step_id===r.step_id)))
+       return respond({outcome:"BLOCKED",code:"SKILL_CREATION_RECOVERY_REQUIRED",
+         execution_id:actorExecutionId,child_execution_id:childId,operation_code:child.operation_code,
+         steps_recorded:0,child_completed:false,no_file_write:true,ledger_readback_required:true},409);
+   }catch{return blocked("SKILL_CREATION_RECOVERY_READ_FAILED",502);}
+ }
  const proof=creating?null:await trustedSkillContext(config,fetchFn,"SKILL_UPDATE_APPLY",
    child.target_code,child.target_path,identity);
  if(!creating&&(proof?.error||!proof?.context))

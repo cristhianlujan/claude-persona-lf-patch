@@ -1136,6 +1136,42 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertTrue(receipt["ledger_readback_required"])
                 self.assertFalse(receipt["child_completed"])
 
+    def test_skill_recovery_request_and_automatic_conflict_use_read_only_cursor(self):
+        body = self._child_step_body()
+        recovery = {"schema_version": "LF_PROFILE_NATIVE_SKILL_RECOVERY_REQUEST_V1",
+                    "execution_id": body["execution_id"], "child_execution_id": body["child_execution_id"]}
+        self.event["issue"]["body"] = json.dumps(recovery)
+        self.assertEqual(self.check()["kind"], "SKILL_CREATION_RECOVERY")
+        self.event["issue"]["body"] = json.dumps(dict(recovery, steps=body["steps"]))
+        with self.assertRaises(ValueError):
+            self.check()
+        for explicit in (True, False):
+            with self.subTest(explicit=explicit):
+                self.event["issue"]["body"] = json.dumps(recovery if explicit else body)
+                self.event_path.write_text(json.dumps(self.event), encoding="utf-8")
+                with patch.dict(os.environ, self.env, clear=True):
+                    m = runpy.run_path(str(SCRIPT), run_name="skill_recovery_test")
+                    calls = []
+                    def edge(url, b, headers):
+                        calls.append(b)
+                        binding = {"operation_code": "CREACION_SKILL_LF", "execution_id": b["execution_id"],
+                                   "child_execution_id": b["child_execution_id"], "steps_recorded": 0}
+                        if not b.get("recover_only"):
+                            return 409, dict(binding, outcome="BLOCKED", code="SKILL_CREATION_RECOVERY_REQUIRED")
+                        self.assertEqual(b["steps"], [])
+                        return 200, dict(binding, outcome="SKILL_CREATION_CURSOR_RECOVERED",
+                            recovery_only=True, no_file_write=True, child_completed=False, profile_completed=False,
+                            cursor_source="CANONICAL_STEP_LEDGER_READBACK", continuation_disposition="CONTINUE",
+                            next_step="close", required_steps=37, required_clean_steps=36, clean_steps=37)
+                    with patch.dict(m["main"].__globals__, {"oidc": lambda: "test-oidc", "call_json": edge}), \
+                            patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                        self.assertEqual(m["main"](), 0 if explicit else 1)
+                    self.assertEqual(len(calls), 1 if explicit else 2)
+                    receipt = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
+                    self.assertEqual(receipt["next_step"], "close")
+                    self.assertFalse(receipt["requested_evidence_applied"])
+                    self.assertEqual(receipt["steps_recorded"], 0)
+
     def test_phrase_inline_semantic_screen_is_source_bound_and_needs_no_owner_selection(self):
         """One phrase Issue carries native semantic screen; DB validates against live catalog."""
         import hashlib
