@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'supabase/migrations/*_lf_skill_creator_close_report_atomic_v1.sql'
+      - 'supabase/migrations/*_lf_skill_first_update_ownership_v1.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_first_update_owner_pg17.sql'
       - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_close_report_pg17.sql'
       - 'skills/profile_creator/SKILL.md'
       - 'skills/skill_creator/SKILL.md'
@@ -2628,4 +2630,59 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_close_report_pg17.sql 2>&1 | tee .lf_ci/skill_creator_close_report/replay.log
           for marker in SC_CLOSE_METADATA_SCOPE SC_CLOSE_A10_BLOCK SC_CLOSE_A05_BLOCK SC_CLOSE_A08_BLOCK SC_CLOSE_REVOCATION_HASH SC_CLOSE_REPORT_FAILURE_ROLLBACK SC_CLOSE_ATOMIC_39_AND_REPLAY SC_CLOSE_PG17_ROLLBACK_PASS; do
             grep -F "$marker" .lf_ci/skill_creator_close_report/replay.log
+          done
+
+  skill-first-update-owner-pg17:
+    name: Skill first update ownership PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-skill-first-update-ownership-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_skillowner_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_skillowner_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_skillowner_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Test actual migration ownership and rollback in disposable DB
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_skill_first_update_ownership_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_skillowner_sandbox
+          test "$(git rev-parse HEAD)" = '${{ github.event.pull_request.head.sha }}'
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          mkdir -p .lf_ci/skill_first_update_owner
+          sha256sum "$migration" sandbox/lf_contract_gate_test/profile_execution_runtime/skill_first_update_owner_pg17.sql | tee .lf_ci/skill_first_update_owner/sources.sha256
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f sandbox/lf_contract_gate_test/profile_execution_runtime/skill_first_update_owner_pg17.sql 2>&1 | tee .lf_ci/skill_first_update_owner/replay.log
+          for marker in OWNER_NO_TRAIN_ROLLBACK OWNER_INCOMPLETE_CREATION_ROLLBACK OWNER_REGISTRATION_WITHOUT_FAKE_HISTORY OWNER_PG17_PROJECTION_PASS; do
+            grep -F "$marker" .lf_ci/skill_first_update_owner/replay.log
           done

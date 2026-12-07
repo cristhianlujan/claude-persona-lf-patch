@@ -388,7 +388,18 @@ async function trustedSkillContext(
     // line declaring the governing asset, rather than a mere code occurrence.
     const ownerMatch = content.match(/(?:^|\n)\s*(?:[-*]\s*)?(ACT-[0-9]{4,})\s+is\s+the\s+governing\s+asset\b/i)
       ?? content.match(/(?:^|\n)\s*(?:[-*]\s*)?(?:source|governing)\s+authority\s*:\s*(ACT-[0-9]{4,})\b/i);
-    if (ownerMatch?.[1]?.toUpperCase() !== targetCode) {
+    // Exact bootstrap READMEs for the two owner-authorized repair targets.
+    // Not an authority grant: SQL must independently match the Train-backed
+    // owner receipt, current target blob, and canonical creation/legacy proof.
+    const bootstrapOwner =
+      (targetCode === "ACT-0043" && root === "skills/skill_creator" &&
+       readmeSha === "f1e27d68ad593ce48a4ff9fc0b5146cdbf830fa2" &&
+       content.includes("Operational identity: ACT-0043 — SKILL_CREATOR_LF_20260517_v0.2_CANDIDATO") &&
+       content.includes("Historical provenance only: ACT-0045")) ||
+      (targetCode === "LF_JUDGE_UPDATER" && root === "skills/lf_judge_updater" &&
+       readmeSha === "31bbc41b863dc9ffdf07aeae788cdd367f2b3319" &&
+       content.includes("ACT-0043 child EXEC-SKILL-4F7370443A29DBD6."));
+    if (ownerMatch?.[1]?.toUpperCase() !== targetCode && !bootstrapOwner) {
       return { error: blocked("SKILL_UPDATE_OWNER_DECLARATION_MISMATCH", 409) };
     }
     githubOwner = { asset_code: targetCode, root_path: root,
@@ -922,7 +933,9 @@ async function recordSkillChildSteps(
  const ph=parent?.manifest?.router_profile_handoff as Payload|undefined;
  const absence=child.manifest?.github_target_absence as Payload|undefined;
  const updateAuthority=child.operation_code==="ACTUALIZACION_SKILL_LF"&&
-   child.target_code==="ACT-0045"&&SKILL_UPDATE_TARGET_PATH_RE.test(child.target_path)&&
+   ((child.target_code==="ACT-0045"&&SKILL_UPDATE_TARGET_PATH_RE.test(child.target_path)) ||
+    (child.target_code==="ACT-0043"&&child.target_path==="skills/skill_creator/SKILL.md") ||
+    (child.target_code==="LF_JUDGE_UPDATER"&&child.target_path==="skills/lf_judge_updater/SKILL.md"))&&
    child.manifest?.router_governed_caller_code==="CALLER-GHA-NATIVE-SKILL-UPDATE-V1";
  const createAuthority=creating&&/^[A-Z][A-Z0-9_-]{3,159}$/.test(child.target_code)&&
    /^skills\/[a-z0-9][a-z0-9_-]*$/.test(child.target_path)&&

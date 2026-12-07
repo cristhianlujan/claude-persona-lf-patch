@@ -783,6 +783,36 @@ Deno.test("skill invoke: current README owner mismatch or absence stops before S
 });
 
 
+
+Deno.test("skill invoke: first-update exact owner bootstrap reaches SQL but does not grant authority", async()=>{
+  const fixtures = [
+    {target_code:"ACT-0043",root:"skills/skill_creator",readme_sha:"f1e27d68ad593ce48a4ff9fc0b5146cdbf830fa2",content:"Operational identity: ACT-0043 — SKILL_CREATOR_LF_20260517_v0.2_CANDIDATO\nHistorical provenance only: ACT-0045"},
+    {target_code:"LF_JUDGE_UPDATER",root:"skills/lf_judge_updater",readme_sha:"31bbc41b863dc9ffdf07aeae788cdd367f2b3319",content:"# Candidate\nACT-0043 child EXEC-SKILL-4F7370443A29DBD6."},
+  ];
+  for(const item of fixtures){
+    for(const mode of ["exact","wrong-blob","wrong-content","wrong-root"]){
+      const root=mode==="wrong-root"?"skills/other":item.root;
+      const n=skillNetwork(updateParent,{status:200,body:{status:"BLOCKED",blocking_code:"SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED"}});
+      const wrapped=async(input:string|URL|Request,init?:RequestInit)=>{
+        const url=String(input);
+        if(url.includes("/contents/skills/")&&url.includes("/README.md?ref=")){
+          const content=mode==="wrong-content"?"Historical citation only":item.content;
+          return new Response(JSON.stringify({type:"file",encoding:"base64",sha:mode==="wrong-blob"?"a".repeat(40):item.readme_sha,content:btoa(String.fromCharCode(...new TextEncoder().encode(content)))}),{status:200});
+        }
+        return n.fetchFn(input,init);
+      };
+      const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+        execution_id:id,skill_code:"SKILL_UPDATE_APPLY",
+        input:{target_code:item.target_code,target_path:root+"/SKILL.md"}
+      },config,wrapped,sha,updateCaller);
+      eq(out.status,409);
+      const b=await out.json();
+      eq(b.code,mode==="exact"?"SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED":"SKILL_UPDATE_OWNER_DECLARATION_MISMATCH");
+      eq(usedSkillInvoker(n),mode==="exact");
+    }
+  }
+});
+
 // Existing native profile OIDC route: child step records only in the canonical
 // ACTUALIZACION_SKILL_LF ledger; no new router or backend.
 const skillChildId="EXEC-SKILL-49797550002EE84C";
