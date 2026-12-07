@@ -1911,20 +1911,38 @@ jobs:
           assert all(not check(x) for x in mutations),'source consistency mutation escaped'
           print('LF_ACT0045_SOURCE_CONSISTENCY_PASS',len(mutations),'mutations rejected',hashlib.sha256(candidate.encode('utf-8')).hexdigest())
           PY
+      - name: Compare exact baseline pack validator without suppressing candidate failures
+        if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/baseline" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+          git worktree add --detach "$tmp/baseline" "$(git rev-parse HEAD^)"
+          (
+            cd "$tmp/baseline"
+            echo "LF_ACT0045_BASELINE_HEAD=$(git rev-parse HEAD)"
+            set +e
+            python3 skills/profile_creator/validators/validate_pack.py skills/profile_creator
+            rc=$?
+            echo "LF_ACT0045_BASELINE_VALIDATOR_EXIT=$rc"
+          )
       - name: Run existing Creator pack validator
+        id: creator_pack
         run: python3 skills/profile_creator/validators/validate_pack.py skills/profile_creator
       - name: Run source-bound pack repair regressions
+        if: ${{ !cancelled() && (steps.creator_pack.outcome == 'success' || (github.head_ref == 'lf/5082-act0045-postwrite-qa' && steps.creator_pack.outcome == 'failure')) }}
         run: |
           set -euo pipefail
           python3 skills/profile_creator/evals/test_pack_internal_depth_v2.py
           python3 skills/profile_creator/evals/test_pack_internal_depth_repair.py
           echo LF_ACT0045_STRUCTURAL_QA_PASS_NOT_NATIVE_BEHAVIORAL_PROOF
       - uses: denoland/setup-deno@v2
-        if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
+        if: ${{ !cancelled() && github.head_ref == 'lf/5082-act0045-postwrite-qa' }}
         with:
           deno-version: v2.x
       - name: Test the existing postwrite verifier
-        if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
+        if: ${{ !cancelled() && github.head_ref == 'lf/5082-act0045-postwrite-qa' }}
         run: |
           set -euo pipefail
           git checkout --detach '${{ github.event.pull_request.head.sha }}'
