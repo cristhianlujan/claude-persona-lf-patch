@@ -1,6 +1,8 @@
 -- LF #5082 / DEC-LF-5082-CREATOR-OPERABILITY-001. Register the native
 -- PROGRAMACION/LF opener for the existing CREACION_PERFIL_LF operation.
 -- The opener only reserves a candidate execution. Promotion remains separate.
+BEGIN;
+
 DO $preflight$
 DECLARE
   train_id text;
@@ -60,13 +62,6 @@ DECLARE
        OR v_target !~ '^PERFIL-[A-Z0-9-]{1,140}-LF$' OR v_path !~ '^profiles/[a-z0-9][a-z0-9_-]*$'
        OR p_caller->>'native_method' IS DISTINCT FROM 'GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
        OR p_caller->>'run_id' !~ '^[1-9][0-9]{4,19}$'
-       OR p_caller#>>'{new_profile_target,target_code}' IS DISTINCT FROM v_target
-       OR p_caller#>>'{new_profile_target,root_path}' IS DISTINCT FROM v_path
-       OR coalesce(p_caller#>>'{new_profile_target,main_sha}','') !~ '^[0-9a-f]{40}$'
-       OR coalesce(p_caller#>>'{new_profile_target,root_tree_sha}','') !~ '^[0-9a-f]{40}$'
-       OR coalesce(p_caller#>>'{new_profile_target,profiles_tree_sha}','') !~ '^[0-9a-f]{40}$'
-       OR p_caller#>'{new_profile_target,target_absent}' IS DISTINCT FROM 'true'::jsonb
-       OR p_caller#>'{new_profile_target,tree_truncated}' IS DISTINCT FROM 'false'::jsonb
        OR p_caller->'production_authorized' IS DISTINCT FROM 'false'::jsonb
        OR p_caller->'runtime_enabled' IS DISTINCT FROM 'false'::jsonb
        OR p_caller->'promotion_authorized' IS DISTINCT FROM 'false'::jsonb
@@ -95,13 +90,13 @@ DECLARE
   native_receipt constant text := $new$
   IF v_c.action_code='PROFILE_CREATE' AND v_c.caller_code='CALLER-GHA-NATIVE-PROFILE-CREATE-V1' THEN
     v_receipt_src := (v_receipt_src::jsonb || jsonb_build_object(
-      'new_profile_target',p_caller->'new_profile_target','native_method',p_caller->>'native_method',
+      'native_method',p_caller->>'native_method',
       'production_authorized',false,'runtime_enabled',false,'promotion_authorized',false))::text;
   ELSIF v_c.action_code = 'PROFILE_CREATE' THEN
     v_receipt_src := (v_receipt_src::jsonb || jsonb_build_object($new$;
 BEGIN
   SELECT pg_get_functiondef(fn),proacl INTO STRICT baseline,acl FROM pg_proc WHERE oid=fn;
-  IF md5(baseline) IS DISTINCT FROM '3076ff7ddace81b06194c8196c98d510'
+  IF md5(baseline) IS DISTINCT FROM '1395cb0abe6b76e75e5fa50b71c3485c'
      OR length(baseline)-length(replace(baseline,documentary_route,''))<>length(documentary_route)
      OR length(baseline)-length(replace(baseline,documentary_receipt,''))<>length(documentary_receipt)
   THEN RAISE EXCEPTION 'PROFILE_CREATE_TRANSPORT_CALLER_ROUTE_DRIFT'; END IF;
@@ -217,7 +212,7 @@ BEGIN
   THEN RAISE EXCEPTION 'PROFILE_CREATE_CHILD_TARGET_RESERVED'; END IF;
 
   route:=public.lf_router_governed_caller_route_v1(caller||jsonb_build_object(
-    'new_profile_target',proof,'production_authorized',false,'runtime_enabled',false,'promotion_authorized',false
+    'production_authorized',false,'runtime_enabled',false,'promotion_authorized',false
   ),target,root_path);
   IF route->>'status' IS DISTINCT FROM 'ROUTER_REDERIVED'
      OR route->>'caller_code' IS DISTINCT FROM caller_code
@@ -316,3 +311,4 @@ BEGIN
   IF changed<>1 THEN RAISE EXCEPTION 'PROFILE_CREATE_TRANSPORT_DESCRIPTOR_PREIMAGE_DRIFT'; END IF;
 END
 $register$;
+COMMIT;
