@@ -15,7 +15,7 @@ BEGIN
  OR md5(pg_get_functiondef('public.lf_skill_creation_integral_close_step_guard_v1()'::regprocedure)) IS DISTINCT FROM 'f971dce47692f8b83279cffe8884023c'
  OR md5(pg_get_functiondef('public.lf_skill_creation_integral_close_execution_guard_v1()'::regprocedure)) IS DISTINCT FROM 'f08a751cc6c06239695b7dd182fa5a16'
  OR md5(pg_get_functiondef('public.fn_lf_operation_provenance_guard_v1()'::regprocedure)) IS DISTINCT FROM '1837873ff152a31db399327dec0f6c11'
- OR md5(pg_get_functiondef('public.fn_lf_operation_reserve_execution_v1(text,text,text,text,text,text,text,text,jsonb)'::regprocedure)) IS DISTINCT FROM '311a0377c43c0698ec12826c1a7f6a78' THEN RAISE EXCEPTION 'SC_CLOSE_PREIMAGE_DRIFT'; END IF;
+ OR md5(pg_get_functiondef('public.fn_lf_operation_reserve_execution_v1(text,text,text,text,text,text,text,text,text,jsonb)'::regprocedure)) IS DISTINCT FROM '311a0377c43c0698ec12826c1a7f6a78' THEN RAISE EXCEPTION 'SC_CLOSE_PREIMAGE_DRIFT'; END IF;
  IF (SELECT count(*) FROM public.lf_operation_step_contracts WHERE operation_code='CREACION_SKILL_LF' AND status='ACTIVE' AND ((step_id='close' AND execution_order=370) OR (step_id='report_output' AND execution_order=380)) AND notes='GPT_COGNITIVE_STEP_NO_SQL_REQUIRED: este paso es ejecutado por GPT con razonamiento propio. No requiere SQL de Supabase.')<>2 THEN RAISE EXCEPTION 'SC_CLOSE_CONTRACT_PREIMAGE'; END IF;
  IF (SELECT count(*) FROM public.lf_operation_step_judge_bindings b JOIN public.lf_operation_judges j USING(operation_code,judge_code)
  WHERE b.operation_code='CREACION_SKILL_LF' AND b.step_id='close' AND b.status='ACTIVE_ENFORCEMENT' AND j.status='ACTIVE_ENFORCEMENT'
