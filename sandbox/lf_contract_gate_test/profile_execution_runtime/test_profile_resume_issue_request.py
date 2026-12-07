@@ -1136,6 +1136,35 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertTrue(receipt["ledger_readback_required"])
                 self.assertFalse(receipt["child_completed"])
 
+    def test_direct_creator_checkpoint_reuses_existing_execution_and_cannot_close(self):
+        with patch.dict(os.environ, self.env, clear=True):
+            m = runpy.run_path(str(SCRIPT), run_name="creator_checkpoint")
+            fn = m["record_skill_creation_checkpoint"]
+            eid = "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001"
+            request = {"kind": "CREATOR_STEP_BATCH", "execution_id": eid,
+                       "steps": [{"step_id": "pack_internal_depth_validation"}]}
+            reply = {"operation_code": "CREACION_PERFIL_LF", "execution_id": eid,
+                     "child_execution_id": eid, "next_step": "examples_depth_validation",
+                     "child_completed": False, "continuation_disposition": "CONTINUE",
+                     "cursor_source": "CANONICAL_STEP_LEDGER_READBACK"}
+            with patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                self.assertFalse(fn(request, dict(reply, child_execution_id="WRONG"), 200, True))
+                self.assertFalse(fn(request, dict(reply, child_completed=True), 200, True))
+                self.assertFalse(fn(request, dict(reply, operation_code="CREACION_SKILL_LF"), 200, True))
+                self.assertTrue(fn(request, reply, 200, True))
+                p = Path(self.tmp.name) / "profile-native-continuation.json"
+                receipt = json.loads(p.read_text(encoding="utf-8"))
+                self.assertEqual(receipt["operation_code"], "CREACION_PERFIL_LF")
+                self.assertEqual(receipt["child_execution_id"], eid)
+                self.assertEqual(receipt["status"], "CONTINUATION_REQUIRED_NOT_COMPLETE")
+                self.assertEqual(receipt["next_step"], "examples_depth_validation")
+                self.assertFalse(receipt["child_completed"])
+                rejected = dict(reply, failed_step="pack_internal_depth_validation",
+                                next_step="pack_internal_depth_validation",
+                                continuation_disposition="RETURN_TO_WORKER_FOR_SELF_REPAIR")
+                self.assertTrue(fn(request, rejected, 409, False))
+                self.assertTrue(json.loads(p.read_text())["ledger_readback_required"])
+
     def test_phrase_inline_semantic_screen_is_source_bound_and_needs_no_owner_selection(self):
         """One phrase Issue carries native semantic screen; DB validates against live catalog."""
         import hashlib
