@@ -940,7 +940,14 @@ export function creatorContinuityBlockCode(child: any, grant: any, actor: any, i
    return "CREATOR_CONTINUITY_BINDING_REQUIRED";
  if(!actor||actor.execution_id!==grant.bound_by_execution_id||actor.status!=="COMPLETED"||
     actor.operation_code!=="ACTUALIZACION_DB_LF"||actor.target_type!=="MIGRATION"||
-    actor.target_repo!==repository||!/^[0-9]{14}_lf_profile_creation_continuity_binding_v1$/.test(String(actor.target_code??""))||
+    actor.target_repo!==repository||!(/^[0-9]{14}_lf_profile_creation_continuity_binding_v1$/.test(String(actor.target_code??""))||
+       (actor.target_code==="20261207185300_lf_profile_creation_continuity_binding_003_v1"&&
+        actor.execution_id===child.created_by_execution_id&&
+        grant.predecessor_execution_id===child.manifest?.supersedes_execution&&
+        typeof grant.predecessor_execution_id==="string"&&
+        grant.historical_step_approvals_transfer===false&&
+        /^[0-9a-f]{64}$/.test(String(grant.predecessor_ledger_sha256??""))&&
+        grant.predecessor_ledger_sha256===child.manifest?.predecessor_ledger_sha256))||
     actor.target_path!=="supabase/migrations/"+actor.target_code+".sql"||
     actor.manifest?.producer!=="lf-migration-merge-train"||
     actor.execution_id!=="EXEC-DB-TRAIN-PR"+actor.manifest?.pr+"-"+actor.target_code.slice(0,14)+"-R"+actor.manifest?.train_run_id||
