@@ -1459,6 +1459,80 @@ Deno.test("SC10 creation OIDC exact tree absence and direct invoker, without sem
   }
 });
 
+Deno.test("profile creation uses the governed opener for a new LF profile", async () => {
+  const profile = "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF";
+  const newTarget = {target_code:"PERFIL-LOCAL-TEST-LF",target_path:"profiles/local_test"};
+  const processArchitect = {target_code:"PERFIL-PROCESS-ARCHITECT-LF",target_path:"profiles/process_architect"};
+  const rootSha = "1".repeat(40), profilesSha = "2".repeat(40);
+  const identity = {...callerId, run_id:"1234567890"};
+  for (const bad of [
+    "none","parent","channel","business","promotion","requested_promotion","bad_identity",
+    "semantic","bad_destination","existing_destination","truncated","drift","blocked_rpc","bad_child",
+  ]) {
+    const owner = bad==="parent" ? "PROFILE-A" : profile;
+    const n = network({
+      target_code: owner,
+      target_path:"profiles/systemic_root_cause_repair_lf/SKILL.md",
+      manifest:{
+        executor_mode:"GPT_NATIVE",executor_provider:"OPENAI_CHATGPT_NATIVE",
+        read_only:true,no_write:true,governed_repair_write:false,promotion_allowed:bad==="promotion",
+        router_profile_handoff:{
+          profile_code:owner,channel:bad==="channel" ? "PRODUCTO" : "PROGRAMACION",
+          business:bad==="business" ? "SALY" : "LF",
+          router_authorization_receipt:{profile_code:owner,profile_execution_allowed:true,effect_authority:false},
+        },
+      },
+    });
+    const target = bad==="existing_destination" ? processArchitect
+      : bad==="bad_destination" ? {...newTarget,target_path:"profiles/group/local_test"} : newTarget;
+    const input = {...target, _trusted:{forged:true},
+      ...(bad==="requested_promotion" ? {promotion_authorized:true} : {})};
+    let refs = 0;
+    const fetchFn:typeof n.fetchFn = async (request, init) => {
+      const url = String(request);
+      if (url.startsWith("https://api.github.com/")) {
+        n.calls.push({url,body:null});
+        if (url.includes("/git/ref/heads/main")) {
+          refs++;
+          return Response.json({object:{sha:bad==="drift" && refs>1 ? "f".repeat(40) : mainSha}});
+        }
+        if (url.endsWith("/git/commits/"+mainSha)) return Response.json({sha:mainSha,tree:{sha:rootSha}});
+        if (url.endsWith("/git/trees/"+rootSha))
+          return Response.json({sha:rootSha,truncated:false,tree:[{path:"profiles",type:"tree",sha:profilesSha}]});
+        if (url.endsWith("/git/trees/"+profilesSha))
+          return Response.json({sha:profilesSha,truncated:bad==="truncated",
+            tree:[{path:"process_architect",type:"tree",sha:blobSha}]});
+        throw Error("Unexpected GitHub path "+url);
+      }
+      if (url.endsWith("/lf_skill_invoke_v1")) {
+        n.calls.push({url,body:JSON.parse(String(init?.body))});
+        return Response.json(bad==="blocked_rpc" ? {status:"BLOCKED",blocking_code:"PROFILE_CREATE_CHILD_TARGET_RESERVED"}
+          : bad==="bad_child" ? {status:"COMPLETED"} : updateChild);
+      }
+      return n.fetchFn(request,init);
+    };
+    const result = await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:"PROFILE_CREATE_APPLY",input,
+      ...(bad==="semantic" ? {skill_selection_decision:{selected_skill_codes:["PROFILE_CREATE_APPLY"]}} : {}),
+    },config,fetchFn,sha,bad==="bad_identity" ? {...identity,run_id:"invalid"} : identity);
+    const call = n.calls.find(c=>c.url.endsWith("/lf_skill_invoke_v1"));
+    eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    if (bad==="none") {
+      eq(result.status,200);
+      eq((await result.json()).result,updateChild);
+      eq(call?.body,{p_skill:"PROFILE_CREATE_APPLY",p_execution_id:id,p_input:{...newTarget,
+        _trusted:{main_sha:mainSha,caller:{...identity,native_method:identity.method,
+          method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1"},github_target_absence:{
+          target_code:newTarget.target_code,root_path:newTarget.target_path,main_sha:mainSha,
+          root_tree_sha:rootSha,profiles_tree_sha:profilesSha,target_absent:true,tree_truncated:false}}}});
+    } else {
+      eq(result.ok,false);
+      eq(Boolean(call),["blocked_rpc","bad_child"].includes(bad));
+      if (bad==="existing_destination") eq((await result.json()).code,"PROFILE_CREATE_TARGET_ALREADY_EXISTS");
+    }
+  }
+});
+
 Deno.test("SC14 creation child uses same batch, canonical recorder and exact clean readback",async()=>{
  const profile="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF", target="UI_VISIBLE_TEXT_CHECK",path="skills/ui_visible_text_check";
  const ci={...callerId,run_id:"1234567890"};
