@@ -29,36 +29,24 @@ type Input = {
   now?: () => string;
 };
 
-/** Group 1: at least one structural S26 dimension improved. */
-function structuralImprovement(proof: any): boolean {
-  return Array.isArray(proof.improved_dimensions) && proof.improved_dimensions.length >= 1;
-}
-
-/** Group 2: operational coverage rose and no operational check regressed (trusted cases, runs bound to the exact trees). */
-function operationalImprovement(proof: any): boolean {
+/** Step 90: technical floor and observed non-regression only. No gain is required. */
+function technicalValidation(proof: any): boolean {
   const op = proof.operational;
-  return Array.isArray(proof.evolution_basis) && proof.evolution_basis.includes("OPERATIONAL_COVERAGE")
-    && !!op && typeof op === "object" && op.status === "MEASURED"
-    && Array.isArray(op.improved_checks) && op.improved_checks.length >= 1
-    && Array.isArray(op.regressed_checks) && op.regressed_checks.length === 0;
-}
-
-/** Group 3: exact static runtime-validator transport defect was fixed, without claiming model execution. */
-function runtimeBindingImprovement(proof: any): boolean {
-  const binding = proof.runtime_validator_binding;
-  const base = binding?.base, candidate = binding?.candidate;
-  return Array.isArray(proof.evolution_basis)
-    && proof.evolution_basis.includes("RUNTIME_VALIDATOR_BINDING")
-    && base?.check_source === "TRUSTED_RUNTIME_BINDING_STATIC_INSPECTION"
-    && candidate?.check_source === "TRUSTED_RUNTIME_BINDING_STATIC_INSPECTION"
-    && base?.status === "FAIL" && base?.valid === false
-    && candidate?.status === "PASS" && candidate?.valid === true
-    && Array.isArray(base?.issues) && base.issues.includes("VALIDATOR_TRANSPORT_MISSING_OR_INVALID")
-    && Array.isArray(candidate?.issues) && candidate.issues.length === 0
-    && base?.model_run_executed === false && candidate?.model_run_executed === false
-    && SHA64.test(String(base?.binding_sha256 ?? ""))
-    && SHA64.test(String(candidate?.binding_sha256 ?? ""))
-    && base.binding_sha256 !== candidate.binding_sha256;
+  const binding = proof.runtime_validator_binding?.candidate;
+  return proof.technical_validation === "PASS"
+    && ["EVOLUTION_DEMONSTRATED", "NO_DEMONSTRATED_IMPROVEMENT"].includes(proof.verdict)
+    && Number.isInteger(proof.required) && proof.required > 0
+    && proof.candidate_score === proof.required
+    && Array.isArray(proof.technical_failed_dimensions) && proof.technical_failed_dimensions.length === 0
+    && Array.isArray(proof.regressed_dimensions) && proof.regressed_dimensions.length === 0
+    && !!op && ["MEASURED", "UNMEASURED", "NOT_APPLICABLE"].includes(op.status)
+    && Array.isArray(op.regressed_checks) && op.regressed_checks.length === 0
+    && (op.status === "NOT_APPLICABLE" && op.candidate_validator_schema_contradictions === undefined
+        || Array.isArray(op.candidate_validator_schema_contradictions) && op.candidate_validator_schema_contradictions.length === 0)
+    && binding?.check_source === "TRUSTED_RUNTIME_BINDING_STATIC_INSPECTION"
+    && binding.status === "PASS" && binding.valid === true
+    && Array.isArray(binding.issues) && binding.issues.length === 0
+    && binding.model_run_executed === false && SHA64.test(String(binding.binding_sha256 ?? ""));
 }
 
 export async function verifyEvolutionProofRun(input: Input): Promise<ProofVerified> {
@@ -102,10 +90,8 @@ export async function verifyEvolutionProofRun(input: Input): Promise<ProofVerifi
     if (proof.schema !== "S26_PROFILE_MEASUREMENT_V1" || proof.decision === "BLOCKED" || !Number.isInteger(proof.score) || !Number.isInteger(proof.required)) {
       return { ok: false, code: "PROOF_MEASUREMENT_INVALID" };
     }
-  } else if (proof.schema !== "S26_PROFILE_EVOLUTION_PROOF_V1" || proof.verdict !== "EVOLUTION_DEMONSTRATED"
-      || !Array.isArray(proof.regressed_dimensions) || proof.regressed_dimensions.length !== 0
-      || !(structuralImprovement(proof) || operationalImprovement(proof) || runtimeBindingImprovement(proof))) {
-    return { ok: false, code: "PROOF_COMPARISON_NOT_DEMONSTRATED" };
+  } else if (proof.schema !== "S26_PROFILE_EVOLUTION_PROOF_V1" || !technicalValidation(proof)) {
+    return { ok: false, code: "PROOF_TECHNICAL_VALIDATION_FAILED" };
   }
 
   return {

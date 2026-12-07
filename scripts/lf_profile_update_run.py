@@ -546,8 +546,8 @@ def main(argv=None):
             rid = submit(gh, f"Evolution proof compare {slug} {base[:8]}..{commit[:8]}", c, log)
             if rid:
                 cp = json.loads(gh.annotation(rid, "LF_PROFILE_EVOLUTION_PROOF"))["proof"]
-                if cp.get("verdict") != "EVOLUTION_DEMONSTRATED":
-                    raise Stop(f"EVOLUTION_NOT_DEMONSTRATED:{cp.get('verdict')}:regressed={cp.get('regressed_dimensions')}")
+                if cp.get("technical_validation") != "PASS":
+                    raise Stop(f"TECHNICAL_VALIDATION_FAILED:{cp.get('technical_failed_dimensions')}:regressed={cp.get('regressed_dimensions')}")
                 st.update(compare_run=str(rid), compare=cp)
                 save()
         cp = st.get("compare") or {"operational": {}}
