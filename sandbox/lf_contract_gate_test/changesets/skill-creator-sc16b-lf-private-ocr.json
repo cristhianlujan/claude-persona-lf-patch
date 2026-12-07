@@ -11,6 +11,7 @@
     "supabase/functions/lf-saly-creative-render-gateway-v1/index.ts": "SUPABASE_FUNCTION",
     ".github/workflows/saly-creative-render.yml": "WORKFLOW",
     ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
-    "sandbox/lf_contract_gate_test/changesets/skill-creator-sc16b-lf-private-ocr.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/skill-creator-sc16b-lf-private-ocr.json": "CHANGESET_MANIFEST",
+    "scripts/test_saly_creative_art_direction_v43.py": "RUNTIME_TESTING"
   }
 }
