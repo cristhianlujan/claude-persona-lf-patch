@@ -3189,33 +3189,6 @@ jobs:
           python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py
           deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
 
-      - name: Shared engine to actual SQL trust gate on isolated PG17
-        if: always()
-        run: |
-          set -euo pipefail
-          service_id="${{ job.services.postgres.id }}"
-          test -n "$service_id"
-          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
-          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
-          test -n "$expected_server_addr"
-          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f sandbox/lf_contract_gate_test/skill_creator_reuse_v1/skill_v27_gate_pg17_fixture.sql
-          python3 sandbox/lf_contract_gate_test/skill_creator_reuse_v1/test_skill_v27_sql_gate.py
-      - name: Replay six scoped bindings and all 20 qualification probes
-        if: always()
-        run: |
-          set -euo pipefail
-          python3 sandbox/lf_contract_gate_test/skill_creator_reuse_v1/prepare_sc17_requalification_fixture.py
-          service_id="${{ job.services.postgres.id }}"
-          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
-          test -n "$expected_server_addr"
-          createdb --template=template0 --locale-provider=icu --icu-locale=en-US lf_sc15_requal_sandbox
-          PGDATABASE=lf_sc15_requal_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f .lf_ci/skill_creator_sc17_requal.sql 2>&1 | tee .lf_ci/sc17-requal.log
-          test "$(grep -c 'NOTICE:  PASS SC17_REQUAL_CASE ' .lf_ci/sc17-requal.log)" = 20
-          grep -F 'PASS SC17_REAL_GUARD_REJECTS_DB_TRAIN_ACTOR' .lf_ci/sc17-requal.log
-          grep -F 'PASS SC17_SAME_OPERATION_PROVENANCE' .lf_ci/sc17-requal.log
-          grep -F 'PASS SC17_EXACT_BINDINGS_AND_REVISION' .lf_ci/sc17-requal.log
-          grep -F 'SC17_REQUAL_PG17_ROLLBACK_PASS' .lf_ci/sc17-requal.log
-
       - uses: actions/checkout@v4
         if: always()
         with:
@@ -3264,3 +3237,31 @@ jobs:
           for case in lf_ok saly_ok both_lf both_saly saly_wrong stale wrong_profile; do grep -F "PASS fixture case $case" .lf_ci/sc07_j18.log; done
           grep -F 'PASS write_denied' .lf_ci/sc07_j18.log
           grep -F 'SC07_PG17_FIXTURE_PASS' .lf_ci/sc07_j18.log
+
+      - name: Shared engine to actual SQL trust gate on isolated PG17
+        if: always()
+        run: |
+          set -euo pipefail
+          service_id="${{ job.services.postgres.id }}"
+          test -n "$service_id"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f sandbox/lf_contract_gate_test/skill_creator_reuse_v1/skill_v27_gate_pg17_fixture.sql
+          python3 sandbox/lf_contract_gate_test/skill_creator_reuse_v1/test_skill_v27_sql_gate.py
+      - name: Replay six scoped bindings and all 20 qualification probes
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 sandbox/lf_contract_gate_test/skill_creator_reuse_v1/prepare_sc17_requalification_fixture.py
+          service_id="${{ job.services.postgres.id }}"
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          createdb --template=template0 --locale-provider=icu --icu-locale=en-US lf_sc15_requal_sandbox
+          PGDATABASE=lf_sc15_requal_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f .lf_ci/skill_creator_sc17_requal.sql 2>&1 | tee .lf_ci/sc17-requal.log
+          test "$(grep -c 'NOTICE:  PASS SC17_REQUAL_CASE ' .lf_ci/sc17-requal.log)" = 20
+          grep -F 'PASS SC17_REAL_GUARD_REJECTS_DB_TRAIN_ACTOR' .lf_ci/sc17-requal.log
+          grep -F 'PASS SC17_SAME_OPERATION_PROVENANCE' .lf_ci/sc17-requal.log
+          grep -F 'PASS SC17_EXACT_BINDINGS_AND_REVISION' .lf_ci/sc17-requal.log
+          grep -F 'SC17_REQUAL_PG17_ROLLBACK_PASS' .lf_ci/sc17-requal.log
+
