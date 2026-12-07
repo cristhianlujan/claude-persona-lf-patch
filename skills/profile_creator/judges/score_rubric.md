@@ -27,3 +27,7 @@
 - Producer depth is presented as independent semantic approval.
 
 `DEPTH_READY_FOR_SEMANTIC_REVIEW` is only a deterministic producer gate. Independent semantic Quality Pack review remains required before any semantic PASS or promotion.
+
+## Construction quality and self-repair
+
+Require applicable obligations and each known defect to map to runnable cases with frozen expectations. Require generated judges to include source-based criteria, explicit acceptance threshold, fail-if and hard overrides. Compare actual evidence to the oracle; declared PASS or file presence is insufficient. For an observed defect require before/after evidence of correction to the generating capability, exact new revision binding and affected positive/negative reruns. Merely adding a negative test without correcting the failure returns to the worker. No score compensates for missing required execution, invented authority or hard failure. Preserve producer depth versus applicable semantic review.
