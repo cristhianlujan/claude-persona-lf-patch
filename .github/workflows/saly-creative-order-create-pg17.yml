@@ -1737,6 +1737,61 @@ jobs:
           grep -F LF5082_STEP170_POSITIVE_STRUCTURAL_FIXTURE_PASS /tmp/lf5082_step170.log
           grep -F LF5082_STEP170_PG17_ROLLBACK_PASS /tmp/lf5082_step170.log
 
+  lf-5082-profile-pack-internal-depth-pg17:
+    name: LF 5082 step 180 internal pack depth PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-pack-internal-depth' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_profile_recorder_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_profile_recorder_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_profile_recorder_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Replay exact step 170 then step 180 controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          shopt -s nullglob
+          previous=(supabase/migrations/*_lf_profile_step_depth_evidence_v1.sql)
+          migrations=(supabase/migrations/*_lf_profile_pack_internal_depth_v1.sql)
+          test "${#previous[@]}" = 1
+          test "${#migrations[@]}" = 1
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('supabase/tests/lf_5082_profile_step_depth_pg17.sql').read_text()
+          anchor='\nROLLBACK;\nSELECT to_regclass'
+          assert p.count(anchor)==1
+          Path('/tmp/lf5082_step180.sql').write_text(p.split(anchor)[0]+'\n'+Path('supabase/tests/lf_5082_profile_pack_internal_depth_pg17.sql').read_text())
+          PY
+          sha256sum "${previous[0]}" "${migrations[0]}" supabase/tests/lf_5082_profile_pack_internal_depth_pg17.sql
+          psql -X -v ON_ERROR_STOP=1 -v migration="${previous[0]}" -v migration_code="$(basename "${previous[0]}" .sql)" -v pack_migration="${migrations[0]}" -v pack_migration_code="$(basename "${migrations[0]}" .sql)" -f /tmp/lf5082_step180.sql 2>&1 | tee /tmp/lf5082_step180.log
+          test "$(grep -c LF5082_STEP180_NEGATIVE_PASS /tmp/lf5082_step180.log)" = 8
+          grep -F LF5082_STEP180_FROZEN_RUBRIC_REJECTED /tmp/lf5082_step180.log
+          grep -F LF5082_STEP180_POSITIVE_STRUCTURAL_FIXTURE_PASS /tmp/lf5082_step180.log
+          grep -F LF5082_STEP180_PG17_ROLLBACK_PASS /tmp/lf5082_step180.log
+
   skill-creator-sc10b-pg17:
     name: Skill Creator SC-10 transport and integral acceptance PG17 rollback
     if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/skill-creator-sc10-transport-integral' || github.head_ref == 'lf/skill-creator-sc14-child-steps' || github.head_ref == 'lf/5082-common-creator-step-contract' || github.head_ref == 'lf/5082-profile-continuity-qualification-read') }}
