@@ -1,0 +1,1 @@
+{"type":"object","required":["status","reason","effect_authority","semantic_certified"],"properties":{"status":{"enum":["BLOCKED","RETURN_TO_WORKER_FOR_SELF_REPAIR","CANDIDATE_READY_FOR_VERIFICATION"]},"reason":{"type":"string","minLength":1},"effect_authority":{"const":false},"semantic_certified":{"const":false}}}
