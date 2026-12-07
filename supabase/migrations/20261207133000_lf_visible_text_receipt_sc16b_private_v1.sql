@@ -57,7 +57,7 @@ BEGIN
  ), all_items AS (
  SELECT * FROM elements UNION ALL SELECT * FROM fields
  UNION ALL SELECT 'step',substring(r.descripcion from 'etiqueta ([^,]+) y cuatro segmentos'),true,'supabase://lf_ops/reglas/579'
- FROM lf_ops.reglas r WHERE r.id=579 AND r.codigo='REG_ONB004_STEPPER_4_001' AND r.estado='VIGENTE'
+ FROM lf_ops.v_reglas_compat_v1 r WHERE r.id=579 AND r.codigo='REG_ONB004_STEPPER_4_001' AND r.estado='VIGENTE'
  UNION ALL SELECT 'brand',regexp_replace(txt,'^©[[:space:]]+[0-9]{4}[[:space:]]+',''),true,source_ref FROM elements WHERE region='copyright'
  )
  SELECT jsonb_agg(jsonb_build_object('id',region,'region',region,'text',txt,'required',required,'source_ref',source_ref) ORDER BY region)

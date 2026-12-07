@@ -13,6 +13,7 @@ CREATE TABLE public.lf_decisiones_gov(decision_number bigint PRIMARY KEY,estado_
 CREATE TABLE lf_ops.pantalla_elementos(element_id bigint PRIMARY KEY,pantalla_id integer,source_refs jsonb,status text);
 CREATE TABLE lf_ops.campos_pantallas(id bigint PRIMARY KEY,pantalla_id integer,label_visible text,placeholder text,visibility_mode text);
 CREATE TABLE lf_ops.reglas(id bigint PRIMARY KEY,codigo text,descripcion text,estado text);
+CREATE VIEW lf_ops.v_reglas_compat_v1 AS SELECT * FROM lf_ops.reglas;
 CREATE TABLE storage.buckets(id text PRIMARY KEY,public boolean);
 CREATE TABLE storage.objects(bucket_id text,name text);
 \i :migration_path
