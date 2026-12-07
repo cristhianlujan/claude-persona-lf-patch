@@ -799,6 +799,18 @@ export function resolveCreationStepContract(rows: unknown): {contracts:Payload[]
  return {contracts,ordered,boundary};
 }
 
+// Cursor is informational only: authority and every step verdict stay in the server recorder.
+export function resolveSkillCreationCursor(ordered: readonly string[], entries: unknown): string|null {
+ if(!Array.isArray(entries))return null;
+ const statuses=new Map<string,string>();
+ for(const row of entries){
+   if(!row||typeof row!=="object"||typeof row.step_id!=="string"||typeof row.status!=="string"||statuses.has(row.step_id))return null;
+   statuses.set(row.step_id,row.status);
+ }
+ const next=ordered.find(step=>statuses.get(step)!=="STEP_CLEAN_PASS");
+ return next==="github_write"?"github_write_SEPARATE_GOVERNED_GATE":next??null;
+}
+
 // A legacy Creator execution has historical provenance, not a fictitious live parent.
 // A continuation grant must be attached by a completed governed migration;
 // it cannot be supplied by the issue body or inferred from documentary preflight.
@@ -1035,10 +1047,22 @@ async function recordSkillChildSteps(
    const result=recorded.result;
    if(result?.outcome!=="STEP_RECORDED"||result.status!==cleanStatus||
      result.step_id!==step.step_id||
-     (creating&&step.step_id==="close"&&result.execution_status!=="CONTROLLED_READ_ONLY_PASS"))
+     (creating&&step.step_id==="close"&&result.execution_status!=="CONTROLLED_READ_ONLY_PASS")){
+     if(child.operation_code==="CREACION_SKILL_LF"){
+       const repairable=result?.outcome==="RETURN_TO_ROUTER"&&
+         result?.status==="RETURN_TO_WORKER_FOR_SELF_REPAIR"&&
+         result?.execution_id===childId&&result?.step_id===step.step_id;
+       return respond({outcome:"BLOCKED",code:result?.code??"SKILL_CHILD_STEP_NOT_CLEAN",
+         execution_id:actorExecutionId,child_execution_id:childId,operation_code:child.operation_code,
+         failed_step:step.step_id,steps_recorded:completed,
+         continuation_disposition:repairable?"RETURN_TO_WORKER_FOR_SELF_REPAIR":"BLOCKED",
+         next_step:repairable?step.step_id:null,ledger_readback_required:true,
+         child_completed:false,no_file_write:true},409);
+     }
      return respond({outcome:"BLOCKED",code:result?.code??"SKILL_CHILD_STEP_NOT_CLEAN",
        execution_id:actorExecutionId,child_execution_id:childId,
        failed_step:step.step_id,steps_recorded:completed},409);
+   }
    completed++;
    creationClosed=creating&&step.step_id==="close"&&result.execution_status==="CONTROLLED_READ_ONLY_PASS";
    receipts.push({step_id:step.step_id,status:result.status,replay:result.replay===true});
@@ -1061,11 +1085,17 @@ async function recordSkillChildSteps(
     return row.step_id===(item as Payload).step_id&&row.status===cleanStatus;
  }).length!==1))return blocked("SKILL_CHILD_STEP_READBACK_NOT_CLEAN",409);
  const last=positions[positions.length-1];
+ const skillCreation=child.operation_code==="CREACION_SKILL_LF";
+ const nextStep=creationClosed?"RETURN_TO_PARENT_PROFILE":skillCreation?
+   resolveSkillCreationCursor(ordered,entries):
+   last===boundary-1?"github_write_SEPARATE_GOVERNED_GATE":ordered[last+1];
+ if(skillCreation&&!nextStep)return blocked("SKILL_CREATION_CURSOR_UNRESOLVED",409);
  return respond({outcome:directCreator?"CREATOR_STEP_BATCH_RECORDED":"SKILL_CHILD_STEP_BATCH_RECORDED",
    execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
-   steps:receipts,next_step:creationClosed?"RETURN_TO_PARENT_PROFILE":
-      last===boundary-1?"github_write_SEPARATE_GOVERNED_GATE":ordered[last+1],
+   steps:receipts,next_step:nextStep,
+   ...(skillCreation?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
+      cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }
 
