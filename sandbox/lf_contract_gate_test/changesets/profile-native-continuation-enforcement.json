@@ -1,0 +1,12 @@
+{
+  "solution_ref": "profile-native-continuation-enforcement",
+  "paths": {
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "scripts/lf_profile_update_run.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_update_run.py": "RUNTIME_TESTING",
+    "skills/profile_creator/SKILL.md": "RUNTIME_TESTING",
+    "docs/profile_updater/README.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/profile-native-continuation-enforcement.json": "CHANGESET_MANIFEST"
+  }
+}

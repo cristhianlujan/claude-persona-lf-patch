@@ -1179,7 +1179,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     return 200, reply
                 with patch.dict(m["main"].__globals__, {"oidc": token, "call_json": edge}), \
                         patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
-                    self.assertEqual(m["main"](), 0 if mode == "clean" else 1)
+                    self.assertEqual(m["main"](), 1)
                 self.assertEqual(len(calls), 2 if mode == "clean" else 1)
                 self.assertEqual(len(tokens), len(calls))
                 if mode == "clean":
@@ -1187,6 +1187,10 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     self.assertNotEqual(calls[0][1], calls[1][1])
                     receipt = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
                     self.assertEqual(receipt["next_step"], "evals_depth_validation")
+                    self.assertEqual(receipt["next_action"], "EXECUTE_FROZEN_NATIVE_CASES_AND_RECORD_NEXT_STEP")
+                    self.assertTrue(receipt["batch_recorded"])
+                    self.assertTrue(receipt["continuation_required"])
+                    self.assertEqual(receipt["required_input"]["execution_id"], eid)
                     self.assertFalse(receipt["child_completed"])
         payload["continuation_batches"] = [[first]]
         self.event["issue"]["body"] = json.dumps(payload)

@@ -532,7 +532,31 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             return False
     else:
         disposition, next_step = "BLOCKED", None
+    # Same canonical cursor and same owner. A next action is an obligation,
+    # not evidence and not a grant of write authority.
+    boundary = next_step in {"pre_write_execution_binding_gate", "github_write",
+                             "github_write_SEPARATE_GOVERNED_GATE"}
+    if complete:
+        next_action = "RETURN_TO_PARENT_PROFILE"
+    elif disposition == "RETURN_TO_WORKER_FOR_SELF_REPAIR":
+        next_action = "READ_FINDINGS_REPAIR_AND_RESUBMIT_SAME_STEP"
+    elif success and boundary:
+        next_action = "DISPATCH_EXISTING_SEPARATELY_AUTHORIZED_GATE"
+    elif success and next_step == "evals_depth_validation":
+        next_action = "EXECUTE_FROZEN_NATIVE_CASES_AND_RECORD_NEXT_STEP"
+    elif success:
+        next_action = "EXECUTE_NEXT_REQUIRED_STEP_AND_RESUME_GOVERNED"
+    else:
+        next_action = "RECONCILE_LEDGER_BEFORE_RETRY"
     checkpoint = {
+        "next_action": next_action,
+        "continuation_required": not complete,
+        "dispatch_owner": "OWNING_NATIVE_AGENT",
+        "authority_boundary": boundary,
+        "batch_recorded": success,
+        "required_input": {"execution_id": child_id, "step_id": next_step,
+                           "resolve_exact_candidate_and_active_contract": True,
+                           "actual_observation_required": True},
         "schema_version": ("LF_PROFILE_CREATION_CONTINUATION_CHECKPOINT_V1" if direct_creator
                            else "LF_SKILL_CREATION_CONTINUATION_CHECKPOINT_V1"),
         "operation_code": operation,
@@ -1289,7 +1313,10 @@ def run_creator_continuation(request, headers):
                     "outcome": "BLOCKED", "code": "CREATOR_NEXT_BATCH_CURSOR_MISMATCH_OR_AUTHORITY_BOUNDARY",
                     "next_step": cursor, "planned_step": expected}))
                 return 1
-    return 0  # All supplied evidence recorded, NOT creation completion.
+    # Prepared deterministic batches have been dispatched above. There is
+    # still a native action (or a separate authority boundary) to execute.
+    # The workflow transports evidence; it cannot call the owning LLM.
+    return 1  # CONTINUATION_REQUIRED_NOT_COMPLETE, not a failed recorded batch.
 
 
 def main():

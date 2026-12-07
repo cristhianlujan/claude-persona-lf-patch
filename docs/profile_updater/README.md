@@ -155,7 +155,7 @@ python3 scripts/lf_profile_update_run.py \
 
 | Señal | Causa habitual | Recuperación segura |
 | --- | --- | --- |
-| `BLOCKED_MISSING_OPERATIONAL_RUNS` / `UNMEASURED` | No hay dos outputs reales comparables y vinculados al árbol exacto | Ejecutar mismo caso con perfil base y candidato; validar, registrar y repetir comparación |
+| `BLOCKED_MISSING_OPERATIONAL_RUNS` / `UNMEASURED` | No hay dos outputs reales comparables y vinculados al árbol exacto | Consumir el checkpoint de continuación y ejecutar el caso exacto pendiente en el contexto nativo autorizado; validar, registrar, releer y continuar hasta comparar. El checkpoint no es un recibo de ejecución. |
 | `NO_DEMONSTRATED_IMPROVEMENT` | Sin mejora demostrada, o falta cobertura | Revisar `improved_checks`, `cases_unmeasured`; no alterar juez/criterio para forzar PASS |
 | Solo S26 = 15/15 | Estructura completa, comportamiento no demostrado | Medir casos y negativos de Grupo 2 |
 | `MAIN_ADVANCED_SINCE_EXECUTION_ANCHOR` | Anclaje congelado ya obsoleto | Releer snapshot/HEAD, recertificar bajo ruta gobernada; no reusar prueba vieja |

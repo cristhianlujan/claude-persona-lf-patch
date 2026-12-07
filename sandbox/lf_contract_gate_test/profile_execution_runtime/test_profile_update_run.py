@@ -117,6 +117,24 @@ class PreflightTest(unittest.TestCase):
         runs = [self.run_for("C1", "D" * 64), self.run_for("C2", "D" * 64)]
         self.assertEqual(len(M["plan_missing"]("p_x", self.CASES, runs, "B" * 64, "C" * 64)), 4)
 
+    def test_native_case_continuation_binds_one_action_and_never_claims_completion(self):
+        miss = M["plan_missing"]("p_x", self.CASES, [], "b" * 64, "c" * 64)
+        result = M["native_case_continuation"]("p_x", miss, EX, A, B)
+        self.assertEqual(result["execution_id"], EX)
+        self.assertEqual(result["next_step"], "deterministic_validation")
+        self.assertEqual(result["next_action"], "EXECUTE_EXACT_NATIVE_CASE_THEN_RESUME_GOVERNED")
+        self.assertEqual(result["remaining_actions"], 4)
+        self.assertEqual(result["required_input"]["case_id"], "C1")
+        self.assertEqual(result["required_input"]["arm"], "BASE")
+        self.assertEqual(result["required_input"]["base_sha"], A)
+        self.assertFalse(result["profile_completed"])
+        self.assertFalse(result["attestation_claim_allowed"])
+        next_missing = M["plan_missing"]("p_x", self.CASES, [self.run_for("C1", "b" * 64)], "b" * 64, "c" * 64)
+        second = M["native_case_continuation"]("p_x", next_missing, EX, A, B)
+        self.assertEqual(second["required_input"]["arm"], "CANDIDATE")
+        self.assertEqual(second["remaining_actions"], 3)
+        self.assertEqual(second["execution_id"], EX)
+
     def test_blocked_carries_code_why_missing_and_how(self):
         b = M["Blocked"]("X", "why", [{"what": "w"}], "how")
         self.assertEqual(set(b.detail), {"status", "code", "why", "missing", "how"})
