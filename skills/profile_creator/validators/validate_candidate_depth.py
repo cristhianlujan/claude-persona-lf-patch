@@ -150,6 +150,93 @@ def explicit_acceptance(files, blocking):
         return None
     return {"path": path, "content": content, "threshold_line": line}
 
+def pack_regression_preflight(files, blocking):
+    """Check explicit fixture oracles and local coverage, not native semantics.
+
+    Existing packs without the new declaration retain their prior contract.
+    The producer must introduce it for newly generated/updated packs where
+    applicable. Never execute untrusted candidate code in this preflight.
+    """
+    def parsed(path):
+        raw = files.get(path)
+        try:
+            return json.loads(raw) if isinstance(raw, str) else None
+        except ValueError:
+            return None
+
+    matrix = parsed("evals/eval_matrix.json")
+    if not isinstance(matrix, dict) or not isinstance(matrix.get("cases"), list):
+        return
+    cases = [c for c in matrix["cases"] if isinstance(c, dict)]
+    for case in cases:
+        fixture = parsed(case.get("fixture")) if isinstance(case.get("fixture"), str) else None
+        if isinstance(fixture, dict) and isinstance(fixture.get("expected_response"), dict):
+            expected = fixture["expected_response"].get("status")
+            if isinstance(expected, str) and expected != case.get("expected_status"):
+                blocking.append("PACK180_FIXTURE_VERDICT_DRIFT:" + str(case.get("id")))
+    contract = matrix.get("local_regression_contract")
+    if contract is None:
+        return  # Legacy only; native producer evaluates applicability.
+    if not isinstance(contract, dict):
+        blocking.append("PACK180_LOCAL_REGRESSION_CONTRACT_INVALID")
+        return
+    runner = contract.get("runner")
+    if not isinstance(runner, str) or runner not in files or not runner.startswith("validators/"):
+        blocking.append("PACK180_LOCAL_RUNNER_NOT_DELIVERED")
+    if contract.get("scope") != "STRUCTURAL_AND_LOCAL_REFERENCE_MODEL_ONLY":
+        blocking.append("PACK180_LOCAL_SCOPE_INVALID")
+    ids = [c.get("id") for c in cases]
+    checks = contract.get("checks")
+    if (not isinstance(checks, dict) or any(not isinstance(x, str) or not x for x in ids)
+            or len(ids) != len(set(ids)) or set(checks) != set(ids)):
+        blocking.append("PACK180_LOCAL_CASE_COVERAGE_MISMATCH")
+    else:
+        all_checks = []
+        for cid, names in checks.items():
+            if not isinstance(names, list) or not names or any(not isinstance(x, str) or not x for x in names):
+                blocking.append("PACK180_LOCAL_CHECK_IDS_REQUIRED:" + cid)
+            else:
+                all_checks.extend(names)
+        if len(all_checks) != len(set(all_checks)):
+            blocking.append("PACK180_LOCAL_CHECK_ID_DUPLICATE")
+    assertions = contract.get("artifact_assertions")
+    if not isinstance(assertions, list) or not assertions:
+        blocking.append("PACK180_ARTIFACT_ORACLES_REQUIRED")
+        return
+    seen = set()
+    for i, assertion in enumerate(assertions):
+        if (not isinstance(assertion, dict) or not isinstance(assertion.get("path"), str)
+                or not isinstance(assertion.get("pointer"), str) or "equals" not in assertion):
+            blocking.append("PACK180_ARTIFACT_ORACLE_INVALID:" + str(i))
+            continue
+        path, pointer = assertion["path"], assertion["pointer"]
+        tag = path + "#" + pointer
+        if tag in seen:
+            blocking.append("PACK180_ARTIFACT_ORACLE_DUPLICATE:" + tag)
+            continue
+        seen.add(tag)
+        try:
+            value = parsed(path)
+            if value is None or not pointer.startswith("/"):
+                raise ValueError(pointer)
+            for part in pointer[1:].split("/"):
+                if re.search(r"~(?![01])", part):
+                    raise ValueError(part)
+                key = part.replace("~1", "/").replace("~0", "~")
+                if isinstance(value, list):
+                    if not re.fullmatch(r"0|[1-9][0-9]*", key):
+                        raise ValueError(key)
+                    value = value[int(key)]
+                elif isinstance(value, dict):
+                    value = value[key]
+                else:
+                    raise TypeError(key)
+            if type(value) is not type(assertion["equals"]) or value != assertion["equals"]:
+                blocking.append("PACK180_ARTIFACT_ORACLE_DRIFT:" + tag)
+        except (ValueError, KeyError, IndexError, TypeError):
+            blocking.append("PACK180_ARTIFACT_ORACLE_UNRESOLVED:" + tag)
+
+
 def pack_content_preflight(files, blocking):
     """Run before candidate freeze; no source publication or semantic verdict."""
     if not isinstance(files, dict):
@@ -182,6 +269,7 @@ def pack_content_preflight(files, blocking):
         except (ValueError, AttributeError):
             pass  # Existing manifest validator reports malformed manifest.
     explicit_acceptance(files, blocking)
+    pack_regression_preflight(files, blocking)
 
 def meaningful(value, minimum):
     return (isinstance(value, str) and len(value.strip()) >= minimum
@@ -821,6 +909,14 @@ def self_test(root):
     negative = root / "fixtures/handoff_outcome/candidate_pack.json"
     positive = root / "fixtures/semantic_depth/positive_candidate_pack.json"
     failures = []
+    import io
+    import unittest
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_pack_regression_preflight import Regression
+    regression = unittest.TextTestRunner(stream=io.StringIO()).run(
+        unittest.defaultTestLoader.loadTestsFromTestCase(Regression))
+    if not regression.wasSuccessful():
+        failures.append("PACK180_CAUSAL_REGRESSION_SELF_TEST_FAILED")
     neg_result = validate_file(negative)
     pos_result = validate_file(positive)
     if neg_result["status"] != "RETURN_TO_WORKER_FOR_SELF_REPAIR":
