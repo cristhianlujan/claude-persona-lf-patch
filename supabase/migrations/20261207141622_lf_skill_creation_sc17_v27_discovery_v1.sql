@@ -322,7 +322,7 @@ BEGIN
  GET DIAGNOSTICS n=ROW_COUNT; IF n<>6 THEN RAISE EXCEPTION 'SC17_PROVENANCE_CONTRACT_COUNT:%',n; END IF;
  UPDATE public.lf_operation_step_judge_bindings b SET updated_by_execution_id=eid,updated_at=clock_timestamp()
  WHERE b.operation_code=op AND b.status='ACTIVE_ENFORCEMENT' AND b.step_id IN ('repo_inventory_full','generic_vs_specific','rubric','sandbox','pre_write_execution_binding_gate','contract_judge')
- AND EXISTS(SELECT 1 FROM public.lf_operation_step_contracts c WHERE c.operation_code=b.operation_code AND c.step_id=b.step_id AND c.required_evidence_keys=b.required_evidence_keys AND c.updated_by_execution_id=eid);
+ AND EXISTS(SELECT 1 FROM public.lf_operation_step_contracts sc WHERE sc.operation_code=b.operation_code AND sc.step_id=b.step_id AND sc.required_evidence_keys=b.required_evidence_keys AND sc.updated_by_execution_id=eid);
  GET DIAGNOSTICS n=ROW_COUNT; IF n<>6 THEN RAISE EXCEPTION 'SC17_PROVENANCE_BINDING_COUNT:%',n; END IF;
  UPDATE public.lf_operation_judges SET updated_by_execution_id=eid,updated_at=clock_timestamp()
  WHERE operation_code=op AND judge_code='JUDGE_CONTRATO_SKILL_LF' AND status='ACTIVE_ENFORCEMENT' AND judge_sha='478ebe922a1182de2d8823ebb07a1164073f2b71';
