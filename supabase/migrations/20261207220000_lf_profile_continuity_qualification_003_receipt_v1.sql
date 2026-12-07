@@ -52,34 +52,14 @@ BEGIN
  IF NOT FOUND OR a.status IS DISTINCT FROM 'COMPLETED' OR a.operation_code IS DISTINCT FROM 'ACTUALIZACION_DB_LF'
  OR a.target_type IS DISTINCT FROM 'MIGRATION' OR a.target_repo IS DISTINCT FROM e.target_repo
  OR NOT (
-   coalesce(a.target_code,'') ~ '^[0-9]{14}_lf_profile_creation_continuity_binding_v1
- OR a.target_path IS DISTINCT FROM 'supabase/migrations/'||a.target_code||'.sql'
- OR a.manifest->>'producer' IS DISTINCT FROM 'lf-migration-merge-train'
- OR a.execution_id IS DISTINCT FROM concat('EXEC-DB-TRAIN-PR',a.manifest->>'pr','-',left(a.target_code,14),'-R',a.manifest->>'train_run_id')
- OR a.manifest#>>'{router_authority_receipt,execution_id}' IS DISTINCT FROM a.execution_id
- OR a.manifest#>>'{router_authority_receipt,target_code}' IS DISTINCT FROM a.target_code
- OR coalesce(a.manifest#>>'{router_authority_receipt,fingerprint_sha256}','') !~ '^[0-9a-f]{64}$' THEN RETURN false; END IF;
- IF public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF') IS DISTINCT FROM p_revision_sha256 THEN RETURN false; END IF;
- RETURN public.lf_qualification_current_v1('OPERATION','CREACION_PERFIL_LF',p_revision_sha256) IS TRUE;
-END $function$
-
+   coalesce(a.target_code,'') ~ '^[0-9]{14}_lf_profile_creation_continuity_binding_v1$'
    OR (
      a.target_code IS NOT DISTINCT FROM '20261207185300_lf_profile_creation_continuity_binding_003_v1'
      AND a.execution_id IS NOT DISTINCT FROM e.created_by_execution_id
      AND jsonb_typeof(b->'predecessor_execution_id') IS NOT DISTINCT FROM 'string'
      AND b->>'predecessor_execution_id' IS NOT DISTINCT FROM e.manifest->>'supersedes_execution'
      AND b->'historical_step_approvals_transfer' IS NOT DISTINCT FROM 'false'::jsonb
-     AND coalesce(b->>'predecessor_ledger_sha256','') ~ '^[0-9a-f]{64}
- OR a.target_path IS DISTINCT FROM 'supabase/migrations/'||a.target_code||'.sql'
- OR a.manifest->>'producer' IS DISTINCT FROM 'lf-migration-merge-train'
- OR a.execution_id IS DISTINCT FROM concat('EXEC-DB-TRAIN-PR',a.manifest->>'pr','-',left(a.target_code,14),'-R',a.manifest->>'train_run_id')
- OR a.manifest#>>'{router_authority_receipt,execution_id}' IS DISTINCT FROM a.execution_id
- OR a.manifest#>>'{router_authority_receipt,target_code}' IS DISTINCT FROM a.target_code
- OR coalesce(a.manifest#>>'{router_authority_receipt,fingerprint_sha256}','') !~ '^[0-9a-f]{64}$' THEN RETURN false; END IF;
- IF public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF') IS DISTINCT FROM p_revision_sha256 THEN RETURN false; END IF;
- RETURN public.lf_qualification_current_v1('OPERATION','CREACION_PERFIL_LF',p_revision_sha256) IS TRUE;
-END $function$
-
+     AND coalesce(b->>'predecessor_ledger_sha256','') ~ '^[0-9a-f]{64}$'
      AND b->>'predecessor_ledger_sha256' IS NOT DISTINCT FROM e.manifest->>'predecessor_ledger_sha256'
    )
  )
