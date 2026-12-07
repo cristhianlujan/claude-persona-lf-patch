@@ -150,6 +150,166 @@ def explicit_acceptance(files, blocking):
         return None
     return {"path": path, "content": content, "threshold_line": line}
 
+# Candidate fragment: insert in the existing validate_candidate_depth.py.
+# Pure data checks; no candidate code, model call, or official verdict.
+def pack_example_quality_preflight(files, matrix, blocking):
+    """Check declared step-190 example pairs, not semantic/native behavior."""
+    import copy
+    import json
+    import re
+
+    if "example_quality" not in matrix:
+        return  # Historical packs: native review still required; never implicit PASS.
+    rows = matrix["example_quality"]
+    cases = matrix.get("cases")
+    if not isinstance(rows, list) or not rows or not isinstance(cases, list):
+        blocking.append("PACK190_EXAMPLE_CONTRACT_INVALID")
+        return
+    if any(not isinstance(c, dict) or not isinstance(c.get("id"), str) or not c["id"] for c in cases):
+        blocking.append("PACK190_CASE_ID_INVALID")
+        return
+    case_map = {c["id"]: c for c in cases}
+    if len(case_map) != len(cases):
+        blocking.append("PACK190_CASE_ID_DUPLICATE")
+        return
+
+    def document(path):
+        if not isinstance(path, str) or not isinstance(files.get(path), str):
+            raise ValueError("unresolved document")
+        return json.loads(files[path])
+
+    def parts(pointer):
+        if not isinstance(pointer, str) or not pointer.startswith("/") or re.search(r"~(?![01])", pointer):
+            raise ValueError("invalid JSON pointer")
+        return [p.replace("~1", "/").replace("~0", "~") for p in pointer[1:].split("/")]
+
+    def key_for(value, key):
+        if isinstance(value, list):
+            if not re.fullmatch(r"0|[1-9][0-9]*", key):
+                raise ValueError("invalid array index")
+            return int(key)
+        if not isinstance(value, dict):
+            raise TypeError("not a container")
+        return key
+
+    def resolve(value, keys):
+        for key in keys:
+            value = value[key_for(value, key)]
+        return value
+
+    def same(a, b):
+        # Canonical serialization distinguishes booleans from numbers recursively.
+        return json.dumps(a, sort_keys=True, ensure_ascii=False) == json.dumps(b, sort_keys=True, ensure_ascii=False)
+
+    def fail(code, cid):
+        blocking.append("PACK190_" + code + ":" + str(cid))
+
+    seen = set()
+    kinds = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            fail("ROW_INVALID", "unknown")
+            continue
+        cid = row.get("case_id")
+        if not isinstance(cid, str) or cid not in case_map or cid in seen:
+            fail("CASE_BINDING_INVALID", cid)
+            continue
+        seen.add(cid)
+        case = case_map[cid]
+        kind = row.get("kind")
+        expected = case.get("expected_status")
+        if kind not in ("POSITIVE", "NEGATIVE_INPUT", "NEGATIVE_OUTPUT") or not isinstance(expected, str) or not expected:
+            fail("KIND_OR_ORACLE_INVALID", cid)
+            continue
+        kinds.add(kind)
+        if not isinstance(row.get("reviewer_disposition"), str) or row["reviewer_disposition"] != expected:
+            fail("ORACLE_DRIFT", cid)
+        # Status vocabulary comes from the case, not a universal score or hardcoded domain.
+        # Native reviewer remains responsible for whether a disposition is truly negative.
+        try:
+            inp = row["input_ref"]
+            out = row["output_ref"]
+            if not isinstance(inp, str) or not inp.startswith("fixtures/") or not isinstance(out, str) or not out.startswith("examples/"):
+                raise ValueError("bad locations")
+            input_doc, output = document(inp), document(out)
+            if not isinstance(input_doc, dict) or not isinstance(output, dict) or case.get("fixture") not in (inp, out):
+                raise ValueError("case/input mismatch")
+            if inp == out:
+                raise ValueError("same artifact")
+        except (ValueError, KeyError, TypeError, IndexError):
+            fail("INPUT_OUTPUT_UNRESOLVED", cid)
+            continue
+        source = row.get("source")
+        if (not isinstance(source, dict) or not isinstance(source.get("path"), str)
+                or not isinstance(source.get("anchor"), str) or len(source["anchor"].strip()) < 12
+                or not isinstance(files.get(source["path"]), str)
+                or source["anchor"] not in files[source["path"]]):
+            fail("SOURCE_ANCHOR_UNRESOLVED", cid)
+        assertions = row.get("output_assertions")
+        if not isinstance(assertions, list) or not assertions:
+            fail("OBSERVABLE_ASSERTION_REQUIRED", cid)
+        else:
+            used = set()
+            for assertion in assertions:
+                try:
+                    pointer = assertion["pointer"]
+                    if pointer in used:
+                        raise ValueError("duplicate pointer")
+                    used.add(pointer)
+                    if not same(resolve(output, parts(pointer)), assertion["equals"]):
+                        raise ValueError("oracle mismatch")
+                except (ValueError, KeyError, TypeError, IndexError):
+                    fail("OUTPUT_ASSERTION_DRIFT", cid)
+        if kind != "NEGATIVE_OUTPUT":
+            try:
+                if not same(resolve(output, parts(row["status_pointer"])), expected):
+                    raise ValueError("status mismatch")
+                # When the input fixture embeds an oracle, the delivered output must match it.
+                if "expected_response" in input_doc and not same(input_doc["expected_response"], output):
+                    raise ValueError("fixture response drift")
+            except (ValueError, KeyError, TypeError, IndexError):
+                fail("RESPONSE_VERDICT_DRIFT", cid)
+            if "mutation" in row or "baseline_ref" in row:
+                fail("UNEXPECTED_OUTPUT_MUTATION", cid)
+        else:
+            try:
+                base_ref = row["baseline_ref"]
+                if not isinstance(base_ref, str) or not base_ref.startswith("examples/") or base_ref == out:
+                    raise ValueError("baseline missing")
+                base = document(base_ref)
+                mutation = row["mutation"]
+                keys = parts(mutation["pointer"])
+                target = copy.deepcopy(base)
+                parent = resolve(target, keys[:-1])
+                key = key_for(parent, keys[-1])
+                if len(keys) == 1 and isinstance(parent[key], (dict, list)):
+                    raise ValueError("top-level envelope mutation too broad")
+                if len(keys) == 1 and mutation.get("op") == "replace" and isinstance(mutation.get("value"), (dict, list)):
+                    raise ValueError("top-level envelope mutation too broad")
+                if mutation["op"] == "remove":
+                    del parent[key]
+                elif mutation["op"] == "replace":
+                    old = parent[key]
+                    if same(old, mutation["value"]):
+                        raise ValueError("no-op mutation")
+                    parent[key] = mutation["value"]
+                else:
+                    raise ValueError("unsupported op")
+                if not same(target, output) or same(base, output):
+                    raise ValueError("additional or absent changes")
+                # The control must be an accepted positive example for the same exact input.
+                controls = [x for x in rows if isinstance(x, dict) and x.get("kind") == "POSITIVE"
+                            and x.get("input_ref") == inp and x.get("output_ref") == base_ref]
+                if not controls:
+                    raise ValueError("unbound positive control")
+            except (ValueError, KeyError, TypeError, IndexError):
+                fail("NEGATIVE_NOT_ISOLATED", cid)
+    if set(case_map) != seen:
+        blocking.append("PACK190_EXAMPLE_CASE_COVERAGE_MISMATCH")
+    if "POSITIVE" not in kinds or not kinds.intersection({"NEGATIVE_INPUT", "NEGATIVE_OUTPUT"}):
+        blocking.append("PACK190_POSITIVE_NEGATIVE_REQUIRED")
+
+
 def pack_regression_preflight(files, blocking):
     """Check explicit fixture oracles and local coverage, not native semantics.
 
@@ -167,6 +327,7 @@ def pack_regression_preflight(files, blocking):
     matrix = parsed("evals/eval_matrix.json")
     if not isinstance(matrix, dict) or not isinstance(matrix.get("cases"), list):
         return
+    pack_example_quality_preflight(files, matrix, blocking)
     cases = [c for c in matrix["cases"] if isinstance(c, dict)]
     for case in cases:
         fixture = parsed(case.get("fixture")) if isinstance(case.get("fixture"), str) else None
