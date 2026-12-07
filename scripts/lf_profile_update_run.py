@@ -234,6 +234,79 @@ def native_case_continuation(slug, missing, execution_id, base_sha, candidate_sh
     }
 
 
+def gather_frozen_operational(slug, base_sha, candidate_sha, trusted_sha):
+    """Recover exact committed arms; trusted evidence may advance independently.
+    No candidate write, current-profile substitution or mutation of the owner run.
+    """
+    import re
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_]{0,79}", slug):
+        raise Stop("NATIVE_CASE_PROFILE_SLUG_INVALID")
+    if any(not re.fullmatch(r"[0-9a-f]{40}", sha or "")
+           for sha in (base_sha, candidate_sha, trusted_sha)):
+        raise Stop("NATIVE_CASE_FROZEN_REVISION_REQUIRED")
+    def archive(ref, path, directory):
+        data = subprocess.run(["git", "archive", ref, path], capture_output=True, cwd=ROOT)
+        if data.returncode:
+            raise Stop("NATIVE_CASE_SOURCE_UNAVAILABLE:" + ref + ":" + path)
+        with tarfile.open(fileobj=io.BytesIO(data.stdout)) as tar:
+            tar.extractall(directory, filter="data")
+    with tempfile.TemporaryDirectory(prefix="lf_frozen_op_") as tmp:
+        root = Path(tmp)
+        profile = "profiles/" + slug
+        archive(base_sha, profile, root / "base")
+        archive(candidate_sha, profile, root / "candidate")
+        base_tree = OPERATIONAL["tree_sha256"](root / "base" / profile)
+        candidate_tree = OPERATIONAL["tree_sha256"](root / "candidate" / profile)
+        if base_tree == candidate_tree:
+            raise Stop("NATIVE_CASE_FROZEN_ARMS_IDENTICAL")
+        evidence_root = root / "trusted"
+        if not run(["git", "ls-tree", "-r", "--name-only", trusted_sha, f"{OP_REL}/{slug}"]):
+            return {}, [], base_tree, candidate_tree, []
+        archive(trusted_sha, f"{OP_REL}/{slug}", evidence_root)
+        cases, problems = OPERATIONAL["load_cases"](evidence_root / OP_REL, slug)
+        runs, rejected = OPERATIONAL["load_runs"](evidence_root / OP_REL, slug, cases)
+        return cases, runs, base_tree, candidate_tree, problems + rejected
+
+
+def resume_frozen_native_case(slug, execution_id, base_sha, candidate_sha, trusted_sha):
+    """Derive the next action for step 90 from trusted main, never advance a ledger.
+    The owner must verify the existing execution and its source binding first.
+    """
+    if not execution_id:
+        raise Stop("NATIVE_CASE_EXECUTION_REQUIRED")
+    cases, runs, before, after, problems = gather_frozen_operational(
+        slug, base_sha, candidate_sha, trusted_sha)
+    if problems:
+        raise Stop("NATIVE_CASE_TRUSTED_SOURCE_INVALID:" + ",".join(problems))
+    missing = plan_missing(slug, cases, runs, before, after)
+    if not missing:
+        return {"status": "READY_FOR_EXISTING_GOVERNED_COMPARE",
+                "execution_id": execution_id, "profile_slug": slug,
+                "base_sha": base_sha, "candidate_sha": candidate_sha,
+                "trusted_evidence_sha": trusted_sha, "profile_completed": False}
+    checkpoint = native_case_continuation(slug, missing, execution_id, base_sha, candidate_sha)
+    first = checkpoint["required_input"]
+    first["source_commit"] = base_sha if first["arm"] == "BASE" else candidate_sha
+    first["trusted_evidence_sha"] = trusted_sha
+    # Existing older cases may only have the literal in a historical run.
+    # Do not invent it: a missing source requires recovery before invocation.
+    literal = cases[first["case_id"]].get("input_literal")
+    if not isinstance(literal, str) or not literal:
+        literals = {r.get("input_literal") for r in runs if r["case_id"] == first["case_id"]
+                    and isinstance(r.get("input_literal"), str) and r["input_literal"]}
+        if len(literals) == 1:
+            literal = literals.pop()
+    if not isinstance(literal, str) or not literal:
+        checkpoint["next_action"] = "RESOLVE_FROZEN_CASE_INPUT_BEFORE_NATIVE_EXECUTION"
+        checkpoint["required_input"]["input_literal_status"] = "UNRESOLVED"
+    else:
+        import hashlib
+        first["input_literal"] = literal
+        first["input_sha256"] = hashlib.sha256(literal.encode("utf-8")).hexdigest()
+        first["input_literal_status"] = "SOURCE_BOUND"
+    return checkpoint
+
+
 def gather_operational(slug, cand_dir):
     """Read the trusted cases/runs and profile tree from origin/main; compute the tree the update would produce."""
     tmp = Path(tempfile.mkdtemp(prefix="lf_op_"))
@@ -574,6 +647,19 @@ def main(argv=None):
             st["pr"] = pr["number"]
             save()
         if "compare_run" not in st:
+            if not dry:
+                checkpoint = resume_frozen_native_case(slug, execution_id, base, commit, main_sha)
+                if checkpoint["status"] == "CONTINUATION_REQUIRED_NOT_COMPLETE":
+                    st["native_case_checkpoint"] = checkpoint
+                    save()
+                    err = Blocked("BLOCKED_MISSING_OPERATIONAL_RUNS",
+                                  "Exact frozen arms still require native case execution.",
+                                  [checkpoint["required_input"]],
+                                  "Execute the bound action in the owning native context, register authentic evidence, then rerun with the same state.")
+                    err.detail["continuation"] = checkpoint
+                    raise err
+                st.pop("native_case_checkpoint", None)
+                save()
             c = {"schema_version": SCHEMA, "action": "profile_evolution_proof", "mode": "compare", "profile_slug": slug, "base_sha": base, "candidate_sha": commit}
             rid = submit(gh, f"Evolution proof compare {slug} {base[:8]}..{commit[:8]}", c, log)
             if rid:
