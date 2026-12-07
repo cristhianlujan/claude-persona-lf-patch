@@ -554,7 +554,7 @@ const gh:{fail:boolean;dir:boolean;ownerValid:boolean;ownerMissing:boolean}={
 const ownerProof={asset_code:"ACT-0045",root_path:"skills/profile_creator",
   readme_path:"skills/profile_creator/README.md",readme_blob_sha:readmeSha,main_sha:mainSha};
 const callerId={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:repo,workflow_ref:oidc.workflow_ref,run_id:"100",workflow_sha:sha};
-function skillNetwork(overrides:Record<string,unknown>={},invoke:{status:number;body:unknown}={status:200,body:{status:"CHILD_OPENED",child_execution_id:"EXEC-SKILL-0123456789ABCDEF"}}){
+function skillNetwork(overrides:Record<string,unknown>={},invoke:{status:number;body:unknown}={status:200,body:{status:"COMPLETED",skill_run_id:"RUN-0123456789ABCDEFABCD",child_execution_id:"EXEC-SKILL-0123456789ABCDEF",effect_verified:false,next_action:"VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"}}){
   const n=network(overrides);
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
     const url=String(input);
@@ -587,15 +587,16 @@ Deno.test("skill invoke: parent is the authenticated execution, never caller-sup
     execution_id:id,parent_execution_id:"EXEC-ATTACKER-0000000000",p_execution_id:"EXEC-ATTACKER-0000000000",
     skill_code:"PROFILE_UPDATE_APPLY",input:skillInput},config,n.fetchFn,sha,callerId);
   const b=await out.json();eq(out.status,200);eq(b.outcome,"SKILL_INVOKED");eq(b.result.child_execution_id,"EXEC-SKILL-0123456789ABCDEF");
-  const call=n.calls.find(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1"));
-  eq(call?.body,{p_execution_id:id,p_channel:"PRODUCTO",p_skill_code:"PROFILE_UPDATE_APPLY",p_input:{...skillInput,_trusted:{main_sha:mainSha,target_blob_sha:blobSha,caller:callerId}},p_semantic_decision:null});
+  const call=n.calls.find(c=>c.url.endsWith("/lf_skill_invoke_v1"));
+  eq(call?.body,{p_skill:"PROFILE_UPDATE_APPLY",p_execution_id:id,p_input:{...skillInput,_trusted:{main_sha:mainSha,target_blob_sha:blobSha,caller:callerId}}});
+  eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
 });
 Deno.test("skill invoke: invalid skill code or input never reaches the invoker",async()=>{
   for(const bad of [{skill_code:"profile_update_apply",input:skillInput},{skill_code:"X; DROP",input:skillInput},
     {skill_code:"PROFILE_UPDATE_APPLY",input:"text"},{skill_code:"PROFILE_UPDATE_APPLY",input:[1]},{skill_code:"PROFILE_UPDATE_APPLY"},{input:skillInput}]){
     const n=skillNetwork();
     const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{execution_id:id,...bad},config,n.fetchFn,sha,callerId);
-    eq(out.status,400);eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    eq(out.status,400);eq(usedSkillInvoker(n),false);
   }
 });
 Deno.test("skill invoke: execution that is not a governed read-only profile run is refused before the invoker",async()=>{
@@ -603,7 +604,7 @@ Deno.test("skill invoke: execution that is not a governed read-only profile run 
     {manifest:{executor_mode:"GPT_NATIVE",executor_provider:"OPENAI_CHATGPT_NATIVE",read_only:false,no_write:false,no_promotion:true,governed_repair_write:true}}]){
     const n=skillNetwork(o);
     const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:skillInput},config,n.fetchFn,sha,callerId);
-    eq(out.status,403);eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    eq(out.status,403);eq(usedSkillInvoker(n),false);
   }
 });
 Deno.test("skill invoke: SQL BLOCKED 200 never becomes SKILL_INVOKED",async()=>{
@@ -628,7 +629,7 @@ Deno.test("skill invoke: caller-supplied _trusted is discarded and replaced by r
   const n=skillNetwork();
   const forged={main_sha:"e".repeat(40),target_blob_sha:"f".repeat(40),caller:{method:"FORGED"}};
   await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:{...skillInput,_trusted:forged}},config,n.fetchFn,sha,callerId);
-  const call=n.calls.find(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1"));
+  const call=n.calls.find(c=>c.url.endsWith("/lf_skill_invoke_v1"));
   eq((call?.body?.p_input as Record<string,unknown>)._trusted,{main_sha:mainSha,target_blob_sha:blobSha,caller:callerId});
 });
 Deno.test("skill invoke: unresolved main, directory target, bad path or missing identity never reach the invoker",async()=>{
@@ -642,7 +643,7 @@ Deno.test("skill invoke: unresolved main, directory target, bad path or missing 
     const n=skillNetwork();
     const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input},config,n.fetchFn,sha,withId?callerId:undefined);
     if(out.status<400)throw Error("NOT_BLOCKED "+name);
-    eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    eq(usedSkillInvoker(n),false);
   }
   gh.fail=false;gh.dir=false;
 });
@@ -692,7 +693,7 @@ Deno.test("skill invoke: only SKILL_UPDATE_APPLY can resolve skills paths",async
     const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
       execution_id:id,skill_code:code,input},config,n.fetchFn,sha,callerId);
     eq(out.status,400);
-    eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    eq(usedSkillInvoker(n),false);
   }
 });
 
@@ -1097,7 +1098,7 @@ Deno.test("SRCR governed repair remains forbidden for profile skill side action"
   const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
     execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:skillInput},config,n.fetchFn,sha,callerId);
   eq(out.status,403);
-  eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+  eq(usedSkillInvoker(n),false);
 });
 Deno.test("SRCR native repair denies any missing/forged Router evidence before SQL",async()=>{
   const base=boundedRepairFixture();
@@ -1701,4 +1702,44 @@ Deno.test("skill post60: Creator QA requires actual job and exact PR/head, prese
    else{eq(r.status,409);eq(b.code,expected);}
    eq(n.calls.filter(c=>c.url.endsWith("/lf_record_operation_step_core_v1")).length,expected==="OK"?1:0);
  }
+});
+
+Deno.test("profile update: reproduces Step40 exclusion and uses existing governed opener", async () => {
+  const n=skillNetwork(updateParent,{status:200,body:updateChild});
+  const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+    execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",
+    input:{target_code:updateProfileCode,target_path:updateParent.target_path},
+  },config,n.fetchFn,sha,updateCaller);
+  eq(out.status,200);eq((await out.json()).result,updateChild);
+  eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+  eq(n.calls.filter(c=>c.url.endsWith("/lf_skill_invoke_v1")).length,1);
+});
+
+Deno.test("profile update: server authorization and self-update denials remain authoritative", async () => {
+  for(const code of ["SKILL_BUSINESS_POLICY_NOT_AUTHORIZED","SKILL_NOT_AUTHORIZED_FOR_PROFILE","SELF_UPDATE_REQUIRES_HUMAN_APPROVAL","SKILL_TARGET_NOT_OWNED_BY_PROFILE"]) {
+    const n=skillNetwork(updateParent,{status:200,body:{status:"BLOCKED",blocking_code:code}});
+    const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:{target_code:updateProfileCode,target_path:updateParent.target_path},
+    },config,n.fetchFn,sha,updateCaller);
+    eq(out.status,409);eq((await out.json()).code,code);
+    eq(n.calls.filter(c=>c.url.endsWith("/lf_skill_invoke_v1")).length,1);
+  }
+});
+
+Deno.test("profile update: reject semantic write ticket and invalid child receipts", async () => {
+  for(const field of ["skill_selection_decision","skill_semantic_decision"]) {
+    const n=skillNetwork(updateParent);
+    const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:skillInput,[field]:{},
+    },config,n.fetchFn,sha,updateCaller);
+    eq(out.status,400);eq((await out.json()).code,"PROFILE_UPDATE_NO_SEMANTIC_WRITE_SELECTION");
+    eq(usedSkillInvoker(n),false);
+  }
+  for(const body of [{...updateChild,child_execution_id:"EXEC-SKILL-FFFFFFFFFFFFFFFF"},{...updateChild,effect_verified:true},{status:"CHILD_OPENED",child_execution_id:updateChild.child_execution_id}]) {
+    const n=skillNetwork(updateParent,{status:200,body});
+    const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:skillInput,
+    },config,n.fetchFn,sha,updateCaller);
+    eq(out.status,409);eq((await out.json()).code,"PROFILE_UPDATE_CHILD_READBACK_INVALID");
+  }
 });
