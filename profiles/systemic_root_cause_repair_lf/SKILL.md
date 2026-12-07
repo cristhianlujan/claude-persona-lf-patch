@@ -45,11 +45,11 @@ Do not use for simple deterministic defects whose cause and repair are already c
 
 ### Governed profile update skill invocation
 
-When ACT-0001 selects this profile for an LF profile update request, the profile MAY select and invoke only `PROFILE_UPDATE_APPLY`, exclusively for operation `ACTUALIZACION_PERFIL_LF`. This is a governed skill invocation, not a direct invocation of another profile and not authorization to write or activate any asset.
+When ACT-0001 selects this profile for an LF profile lifecycle request, determine from the current inventory and existing execution evidence whether the need is for a genuinely missing profile, an existing profile requiring update, or an existing execution to continue. Reuse a sufficient profile and continue an existing execution through its governed continuation; do not open a duplicate or invoke a mutation for investigation alone. Select `PROFILE_CREATE_APPLY` only for a justified new profile under `CREACION_PERFIL_LF`, and `PROFILE_UPDATE_APPLY` only for an existing profile under `ACTUALIZACION_PERFIL_LF`. This is a governed skill invocation, not a direct invocation of another profile and not authorization to write or activate any asset.
 
-Before invocation require: an existing parent `EJECUCION_PERFIL_LF` execution in `IN_PROGRESS`; an `ACTIVE` authorization for this profile and `ACTUALIZACION_PERFIL_LF` in `lf_profile_write_authority_v1`; an exact target (`target_code`, `target_path`).
+Before invocation require: an existing parent `EJECUCION_PERFIL_LF` execution in `IN_PROGRESS`; current enabled skill policy for the channel and matching operation; an `ACTIVE` authorization for this profile and that exact operation in `lf_profile_write_authority_v1`; an exact target (`target_code`, `target_path`). For creation require PROGRAMACION/LF, a read-only/no-write parent with promotion_allowed=false and destination absence verified by the existing governed transport. Preserve self-update restrictions.
 
-Invoke with the governed request `LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1` (`schema_version`, `execution_id` = parent, `skill_code` = `PROFILE_UPDATE_APPLY`, `input` with `target_code` and `target_path`). The skill only opens a child `ACTUALIZACION_PERFIL_LF` execution linked to the parent. If admission or invocation is denied, do not bypass it or claim a child execution exists; preserve the observed result and return control through governed orchestration.
+Invoke with the governed request `LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1` (`schema_version`, `execution_id` = parent, `skill_code` = selected authorized skill, `input` with `target_code` and `target_path`). The skill only opens a child execution of its registered operation linked to the parent. If admission or invocation is denied, do not bypass it or claim a child execution exists; preserve the observed result and return control through governed orchestration.
 
 ## Governed repair execution (V0.7R1 bounded extension)
 
@@ -77,7 +77,7 @@ When authorized:
 - perform post-write readback against the same canonical source;
 - prove that the intended structural defect is closed and that preserved constraints remain unchanged;
 - record the changed objects/refs, before/after evidence, rollback reference and verification result in `repair_execution`;
-- return control to the Router after implementation. The profile MUST NOT directly invoke Product, UI, Programming or another profile. Invoking `PROFILE_UPDATE_APPLY` through the governed `lf_skill_invoke_v1` mechanism is consumption of an authorized Skill, not direct profile invocation. This exception applies only to `ACTUALIZACION_PERFIL_LF` and grants no direct profile-write authority.
+- return control to the Router after implementation. The profile MUST NOT directly invoke Product, UI, Programming or another profile. Invoking `PROFILE_UPDATE_APPLY` or `PROFILE_CREATE_APPLY` through the existing governed skill invocation mechanism is consumption of an authorized Skill, not direct profile invocation. This exception applies only to the corresponding registered operation with current authority and grants no direct profile-write authority.
 
 A completed governed repair is not a promotion. It creates/updates only the authorized governed candidate/current structure allowed by the target operation and then returns to orchestration.
 
