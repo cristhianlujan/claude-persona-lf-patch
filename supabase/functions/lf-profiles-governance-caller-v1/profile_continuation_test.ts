@@ -1553,7 +1553,7 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
   {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
   {step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}
  ];
- for(const mode of ["accepted","missing-binding","write-gate"]){
+ for(const mode of ["accepted","missing-binding","write-gate","qualification-stale","qualification-read-error"]){
   const calls:string[]=[];let recorded=false;
   const child={...f.child,manifest:{...f.child.manifest,...(mode==="missing-binding"?{}:{creator_continuity_binding:f.grant})}};
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
@@ -1561,7 +1561,11 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
    let out:unknown;
    if(url.includes("lf_operation_execution?"))out=url.includes(f.actor.execution_id)?[f.actor]:[child];
    else if(url.endsWith("/lf_operation_revision_sha256_v1"))out=f.revision;
-   else if(url.endsWith("/lf_qualification_current_v1"))out=true;
+   else if(url.endsWith("/lf_profile_continuity_qualification_read_v1")){
+    const q=JSON.parse(String(init?.body));eq(q.p_execution_id,f.child.execution_id);eq(q.p_revision_sha256,f.revision);
+    if(mode==="qualification-read-error")return new Response("{}",{status:403});
+    out=mode!=="qualification-stale";
+   }
    else if(url.includes("lf_operation_step_contracts?")){eq(url.includes("operation_code=eq.CREACION_PERFIL_LF"),true);out=contract;}
    else if(url.endsWith("/lf_record_creacion_perfil_step_v1")){
     const payload=JSON.parse(String(init?.body));eq(payload.p_execution_id,f.child.execution_id);eq(payload.p_actor_execution_id,f.child.execution_id);
@@ -1576,6 +1580,6 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
   },{...config,repository:f.child.target_repo},fetchFn,f.identity.workflow_sha,f.identity);
   const out=await response.json();
   if(mode==="accepted"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(out.steps_recorded,1);eq(recorded,true);}
-  else{eq(response.status,403);eq(recorded,false);eq(out.code,mode==="missing-binding"?"CREATOR_CONTINUITY_BINDING_REQUIRED":"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED");}
+  else{eq(response.status,mode==="qualification-read-error"?502:403);eq(recorded,false);eq(out.code,mode==="missing-binding"?"CREATOR_CONTINUITY_BINDING_REQUIRED":mode==="qualification-stale"?"CREATOR_CONTINUITY_QUALIFICATION_STALE":mode==="qualification-read-error"?"CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED":"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED");}
  }
 });

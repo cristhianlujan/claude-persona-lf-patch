@@ -881,8 +881,10 @@ async function recordSkillChildSteps(
    if(!grant)return blocked("CREATOR_CONTINUITY_BINDING_REQUIRED",403);
    const actor=await readCreatorBindingActor(config,fetchFn,grant.bound_by_execution_id);
    const revision=await creatorScalar(config,fetchFn,"lf_operation_revision_sha256_v1",{p_operation_code:"CREACION_PERFIL_LF"});
-   const qualified=typeof revision==="string"?await creatorScalar(config,fetchFn,"lf_qualification_current_v1",
-      {p_subject_type:"OPERATION",p_subject_code:"CREACION_PERFIL_LF",p_revision_sha256:revision}):false;
+   const qualified=typeof revision==="string"?await creatorScalar(config,fetchFn,"lf_profile_continuity_qualification_read_v1",
+      {p_execution_id:child.execution_id,p_revision_sha256:revision}):null;
+   if(typeof revision!=="string"||typeof qualified!=="boolean")
+     return blocked("CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED",502);
    const failure=creatorContinuityBlockCode(child,grant,actor,identity,config.repository,revision,qualified);
    if(failure)return blocked(failure,403);
  }else if(child.execution_id!==childId||child.target_type!=="SKILL"||
