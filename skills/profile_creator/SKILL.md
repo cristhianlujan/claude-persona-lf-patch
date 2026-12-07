@@ -87,6 +87,10 @@ Supply `native_review.json` with `execution_id`, `candidate_revision`, and one `
 
 **Repair method:** identify the exact failed obligation and responsible file, compare minimal repair alternatives, amend the generating instructions/contract or component rather than rewriting unrelated material, preserve original failing evidence, rerun the same criterion and negative boundary cases, then re-read the affected cross-component links. If the repair requires owner policy or a new candidate revision, return the exact dependency; do not infer authority. Step 180 can prepare evidence only; its canonical OIDC registration remains separate.
 
+### Demonstrate targeted self-repair (Step 180)
+
+For a frozen candidate with a reproducible structural defect, the native Creator prepares the correction in a **separate candidate** (not an edit of the original source), keeping the original finding and obligation. Use `validate_candidate_depth.py --step180-repair <before_pack.json> <before_design.json> <after_pack.json> <after_design.json> <repair.json>` to compare the actual before/after material. Both inventories and revisions must come from their exact Git trees. The repair plan declares the original tree, original blocking codes, and changed paths, old/new blob hashes and specific reasons. The verifier rejects stale source, changed scope, unchanged revision, uncorrected or new structural defects; it only returns `TARGETED_STRUCTURAL_REPAIR_VERIFIED` for the targeted structural correction. This is not Step 180 PASS, full native review, rebind, publication or approval. Review all role criteria of the revised candidate and replay affected governed steps using the existing authority. Never overwrite the old PASS records to force continuation.
+
 ## Deterministic depth gate
 
 Before returning `PROFILE_PACK_CREATED`, execute:
