@@ -2,6 +2,10 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
+      - 'supabase/tests/saly_visible_text_receipt_sc16b_pg17.sql'
+      - 'scripts/saly_visible_text_receipt_v1.py'
+      - 'scripts/test_saly_visible_text_receipt_v1.py'
       - 'supabase/migrations/*_lf_ui_visible_text_check_sc16_v1.sql'
       - 'supabase/tests/skill_creator_sc16_pg17.sql'
       - 'supabase/migrations/*_lf_skill_creator_close_report_atomic_v1.sql'
@@ -3085,3 +3089,50 @@ jobs:
           for marker in SC16_A10_ADVANCES_TO_A08 SC16_HANDLER_PASS SC16_HANDLER_FAIL SC16_HANDLER_REVIEW SC16_HANDLER_BLOCKED SC16_PG17_PASS; do
             grep -F "$marker" .lf_ci/sc16/replay.log
           done
+
+  skill-creator-sc16b-saly-pg17:
+    name: Skill Creator SC16B SALY producer PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-sc16b-saly-visible-text-producer-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_sc16b_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_sc16b_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_sc16b_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Actual Tesseract and disposable PostgreSQL17
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client tesseract-ocr-spa tesseract-ocr-eng fonts-dejavu-core
+          python -m pip install -q pillow==11.0.0
+          python -m unittest discover -s scripts -p test_saly_visible_text_receipt_v1.py
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_sc16b_sandbox
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="supabase/migrations/20261207125000_lf_saly_visible_text_receipt_sc16b_v1.sql" -f supabase/tests/saly_visible_text_receipt_sc16b_pg17.sql | tee /tmp/sc16b.log
+          grep -F SC16B_PG17_PASS /tmp/sc16b.log
