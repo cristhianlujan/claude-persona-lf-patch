@@ -1,5 +1,5 @@
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
-import {creatorContinuityBlockCode,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
+import {creatorContinuityBlockCode,resolveCreationStepContract,resolveSkillCreationCursor,resolveSkillCreationRecovery,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
 
 function eq(a:unknown,b:unknown){if(JSON.stringify(a)!==JSON.stringify(b))throw Error("EXPECTED "+JSON.stringify(b)+" GOT "+JSON.stringify(a))}
 const repo="test/lf";
@@ -1557,7 +1557,7 @@ Deno.test("profile creation uses the governed opener for a new LF profile", asyn
 Deno.test("SC14 creation child uses same batch, canonical recorder and exact clean readback",async()=>{
  const profile="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF", target="UI_VISIBLE_TEXT_CHECK",path="skills/ui_visible_text_check";
  const ci={...callerId,run_id:"1234567890"};
- for(const bad of ["none","operation","parent","handoff","caller","path","unknown_step","order","forged","blocked","readback"]){
+ for(const bad of ["none","operation","parent","handoff","caller","path","unknown_step","order","forged","blocked","readback","recover","recover_wrong_parent","recover_wrong_operation","recover_payload","already_clean"]){
   const n=network({target_code:profile,target_path:"profiles/systemic_root_cause_repair_lf/SKILL.md",
     manifest:{executor_mode:"GPT_NATIVE",executor_provider:"OPENAI_CHATGPT_NATIVE",
       read_only:true,no_write:true,no_promotion:false,promotion_allowed:false,governed_repair_write:false,
@@ -1570,9 +1570,9 @@ Deno.test("SC14 creation child uses same batch, canonical recorder and exact cle
     if(url.includes("/lf_operation_execution?")&&url.includes(skillChildId)){
       n.calls.push({url,body});
       return Response.json([{execution_id:skillChildId,status:"IN_PROGRESS",
-       operation_code:bad==="operation"?"CREACION_CARD_LF":"CREACION_SKILL_LF",target_type:"SKILL",
+       operation_code:["operation","recover_wrong_operation"].includes(bad)?"CREACION_CARD_LF":"CREACION_SKILL_LF",target_type:"SKILL",
        target_code:target,target_repo:repo,target_path:bad==="path"?"skills/../bad":path,
-       created_by_execution_id:bad==="parent"?"EXEC-WRONG":id,
+       created_by_execution_id:["parent","recover_wrong_parent"].includes(bad)?"EXEC-WRONG":id,
        manifest:{profile_handoff:{source_execution_id:bad==="handoff"?"EXEC-WRONG":id},
         router_governed_caller_code:bad==="caller"?"CALLER-GHA-NATIVE-SKILL-UPDATE-V1":"CALLER-GHA-NATIVE-SKILL-CREATE-V1",
         initial_main_revision:mainSha,github_target_absence:{target_code:target,root_path:path,main_sha:mainSha,
@@ -1591,9 +1591,14 @@ Deno.test("SC14 creation child uses same batch, canonical recorder and exact cle
       recorded.push(body.p_step_id);
       return Response.json({outcome:"STEP_RECORDED",step_id:body.p_step_id,status:"STEP_CLEAN_PASS"});
     }
+    if(url.includes("/lf_operation_steps?")){
+      n.calls.push({url,body});
+      return Response.json(names.map((step_id,i)=>({step_id,execution_order:i*10,required:step_id!=="report_output"})));
+    }
     if(url.includes("/lf_operation_execution_steps?")){
       n.calls.push({url,body});
-      return Response.json(bad==="readback"?[]:recorded.map(step_id=>({step_id,status:"STEP_CLEAN_PASS"})));
+      const prior=bad==="recover"?["init_execution","router"]:bad==="already_clean"?["router"]:[];
+      return Response.json(bad==="readback"?[]:[...prior,...recorded].map(step_id=>({step_id,status:"STEP_CLEAN_PASS"})));
     }
     return n.fetchFn(input,init);
   };
@@ -1601,9 +1606,16 @@ Deno.test("SC14 creation child uses same batch, canonical recorder and exact cle
     {step_id:bad==="unknown_step"?"not_in_contract":"operational_source",evidence_ref:"supabase://source",evidence_payload:{source_read:"source",blocking_codes:[]}}];
   if(bad==="order")request.reverse();
   if(bad==="forged")Object.assign(request[0].evidence_payload,{step_result:"STEP_CLEAN_PASS"});
-  const response=await handleProfileContinuation(PROFILE_SKILL_STEP_BATCH_ACTION,{execution_id:id,child_execution_id:skillChildId,steps:request},config,fetchFn,sha,ci);
+  const recovery=bad.startsWith("recover");
+  const response=await handleProfileContinuation(PROFILE_SKILL_STEP_BATCH_ACTION,{execution_id:id,child_execution_id:skillChildId,
+    ...(recovery?{action:PROFILE_SKILL_STEP_BATCH_ACTION,recover_only:true,steps:bad==="recover_payload"?request:[]}:{steps:request})},config,fetchFn,sha,ci);
   const out=await response.json();
-  if(bad==="none"){
+  if(bad==="recover"){
+   eq(response.status,200);eq(out.outcome,"SKILL_CREATION_CURSOR_RECOVERED");eq(out.steps_recorded,0);
+   eq(out.next_step,"operational_source");eq(out.required_clean_steps,2);eq(out.recovery_only,true);
+  }else if(bad==="already_clean"){
+   eq(response.status,409);eq(out.code,"SKILL_CREATION_RECOVERY_REQUIRED");
+  }else if(bad==="none"){
    eq(response.status,200);eq(out.operation_code,"CREACION_SKILL_LF");eq(out.steps_recorded,2);
    eq(out.next_step,"pre_write_execution_binding_gate");eq(out.child_completed,false);
   }else{
@@ -1752,4 +1764,19 @@ Deno.test("Skill Creator cursor resumes first unclean ledger step, not last subm
  eq(resolveSkillCreationCursor(plan,plan.slice(0,4).map(clean)),"github_write_SEPARATE_GOVERNED_GATE");
  eq(resolveSkillCreationCursor(plan,[clean("router"),clean("router")]),null);
  eq(resolveSkillCreationCursor(plan,plan.map(clean)),null);
+});
+
+Deno.test("Skill Creator recovery rejects inconsistent ledger and skips only contract-optional steps",()=>{
+ const names=["init_execution","router","evidence_log","contract_judge","close","report_output"];
+ const contracts=names.map((step_id,i)=>({step_id,execution_order:i*10}));
+ const defs=contracts.map(c=>({...c,required:!["evidence_log","report_output"].includes(c.step_id)}));
+ const rows=(ids:string[])=>ids.map(step_id=>({step_id,status:"STEP_CLEAN_PASS"}));
+ const prior=rows(["init_execution","router","contract_judge"]);
+ eq(resolveSkillCreationRecovery(contracts,defs,prior,"IN_PROGRESS")?.next_step,"close");
+ eq(resolveSkillCreationRecovery(contracts,defs,prior,"CONTROLLED_READ_ONLY_PASS"),null);
+ eq(resolveSkillCreationRecovery(contracts,defs,[...prior,prior[0]],"IN_PROGRESS"),null);
+ eq(resolveSkillCreationRecovery(contracts,defs,[...prior,{step_id:"close",status:"RETURN_TO_WORKER_FOR_SELF_REPAIR"}],"IN_PROGRESS")?.continuation_disposition,"RETURN_TO_WORKER_FOR_SELF_REPAIR");
+ eq(resolveSkillCreationRecovery(contracts,defs,[...prior,{step_id:"close",status:"BLOCKED_CLOSE_NOT_CLEAN"}],"IN_PROGRESS")?.continuation_disposition,"BLOCKED");
+ eq(resolveSkillCreationRecovery(contracts,defs,rows(["init_execution","router","contract_judge","close"]),"CONTROLLED_READ_ONLY_PASS")?.child_completed,true);
+ eq(resolveSkillCreationRecovery(contracts,defs.slice(1),prior,"IN_PROGRESS"),null);
 });
