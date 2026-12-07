@@ -1136,6 +1136,67 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertTrue(receipt["ledger_readback_required"])
                 self.assertFalse(receipt["child_completed"])
 
+    def test_creator_automation_chains_only_canonical_next_batch(self):
+        eid = "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001"
+        def item(name):
+            return {"step_id": name, "evidence_ref": "fixture://transport-only",
+                    "evidence_payload": {"fixture": name}}
+        first, second = item("pack_internal_depth_validation"), item("examples_depth_validation")
+        payload = {"schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+                   "execution_id": eid, "steps": [first], "continuation_batches": [[second]]}
+        self.event["issue"]["body"] = json.dumps(payload)
+        self.assertEqual(self.check()["continuation_batches"], [[second]])
+        for mode in ("clean", "wrong_cursor", "repairable", "boundary", "bad_identity"):
+            self.event_path.write_text(json.dumps(self.event), encoding="utf-8")
+            with self.subTest(mode=mode), patch.dict(os.environ, self.env, clear=True):
+                m = runpy.run_path(str(SCRIPT), run_name="creator_automation")
+                calls, tokens = [], []
+                def token():
+                    tokens.append("token-" + str(len(tokens) + 1))
+                    return tokens[-1]
+                def edge(url, body, headers):
+                    calls.append((body, headers))
+                    self.assertEqual(body["execution_id"], eid)
+                    self.assertEqual(body["action"], "profile_native_creator_step_batch_v1")
+                    next_step = second["step_id"] if len(calls) == 1 else "evals_depth_validation"
+                    reply = {"outcome": "CREATOR_STEP_BATCH_RECORDED",
+                             "execution_id": eid, "child_execution_id": eid,
+                             "operation_code": "CREACION_PERFIL_LF",
+                             "steps_recorded": 1, "next_step": next_step,
+                             "child_completed": False, "continuation_disposition": "CONTINUE",
+                             "cursor_source": "CANONICAL_STEP_LEDGER_READBACK"}
+                    if mode == "wrong_cursor":
+                        reply["next_step"] = "other_step"
+                    if mode == "boundary":
+                        reply["next_step"] = "pre_write_execution_binding_gate"
+                    if mode == "bad_identity":
+                        reply["child_execution_id"] = "WRONG"
+                    if mode == "repairable":
+                        reply.update(outcome="BLOCKED", failed_step=first["step_id"],
+                                     next_step=first["step_id"], steps_recorded=0,
+                                     continuation_disposition="RETURN_TO_WORKER_FOR_SELF_REPAIR")
+                        return 409, reply
+                    return 200, reply
+                with patch.dict(m["main"].__globals__, {"oidc": token, "call_json": edge}), \
+                        patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                    self.assertEqual(m["main"](), 0 if mode == "clean" else 1)
+                self.assertEqual(len(calls), 2 if mode == "clean" else 1)
+                self.assertEqual(len(tokens), len(calls))
+                if mode == "clean":
+                    self.assertEqual(calls[1][0]["steps"], [second])
+                    self.assertNotEqual(calls[0][1], calls[1][1])
+                    receipt = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
+                    self.assertEqual(receipt["next_step"], "evals_depth_validation")
+                    self.assertFalse(receipt["child_completed"])
+        payload["continuation_batches"] = [[first]]
+        self.event["issue"]["body"] = json.dumps(payload)
+        with self.assertRaisesRegex(ValueError, "CREATOR_STEP_BATCH_OUT_OF_ORDER"):
+            self.check()
+        payload["continuation_batches"] = [[second], [second], [second]]
+        self.event["issue"]["body"] = json.dumps(payload)
+        with self.assertRaisesRegex(ValueError, "CREATOR_STEP_BATCH_INVALID"):
+            self.check()
+
     def test_direct_creator_checkpoint_reuses_existing_execution_and_cannot_close(self):
         with patch.dict(os.environ, self.env, clear=True):
             m = runpy.run_path(str(SCRIPT), run_name="creator_checkpoint")
