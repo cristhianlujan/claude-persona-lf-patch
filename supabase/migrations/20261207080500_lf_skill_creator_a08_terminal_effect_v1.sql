@@ -82,7 +82,7 @@ BEGIN
  FOR b IN SELECT jsonb_array_elements_text(businesses) LOOP$new$,'__EFFECT_CUTOVER__',quote_literal(cutover::text)||'::timestamptz'));
  patched:=replace(patched,$old$AND ch.manifest#>>'{profile_handoff,source_execution_id}'=i.parent_execution_id$old$,$new$AND ch.manifest#>>'{profile_handoff,source_execution_id}'=i.parent_execution_id
            AND (NOT enforce_effect_contract OR (intended='GOVERNED_EFFECT_REQUIRED' AND ch.operation_code=expected_effect->>'operation_code' AND ch.target_type=expected_effect->>'target_type' AND ch.target_code=expected_effect->>'target_code' AND ch.target_path=expected_effect->>'target_path' AND ch.request_sha256=par.request_sha256))$new$);
- patched:=replace(patched,$old$'receipts',proof,'scope','THREE_POSITIVE_ACCEPTANCE_CRITERIA_ONLY'$old$,$new$'receipts',proof,'scope','THREE_POSITIVE_ACCEPTANCE_CRITERIA_ONLY' ,'terminal_effect_contract_sha256',effect_sha,'intended_outcome',intended$new$);
+ patched:=replace(patched,$old$'receipts',proof,'scope','THREE_POSITIVE_ACCEPTANCE_CRITERIA_ONLY');$old$,$new$'receipts',proof,'scope','THREE_POSITIVE_ACCEPTANCE_CRITERIA_ONLY') || CASE WHEN enforce_effect_contract THEN jsonb_build_object('terminal_effect_contract_sha256',effect_sha,'intended_outcome',intended) ELSE '{}'::jsonb END;$new$);
  IF patched=source OR position('A08_TERMINAL_EFFECT_CONTRACT_REQUIRED' in patched)=0 OR position('__EFFECT_CUTOVER__' in patched)>0 THEN RAISE EXCEPTION 'A08_EFFECT_CONTRACT_ANCHOR_FAILURE';END IF;
  EXECUTE patched;
  IF pg_get_functiondef(fn) IS DISTINCT FROM patched OR (SELECT proacl FROM pg_proc WHERE oid=fn) IS DISTINCT FROM acl THEN RAISE EXCEPTION 'A08_EFFECT_CONTRACT_READBACK';END IF;
