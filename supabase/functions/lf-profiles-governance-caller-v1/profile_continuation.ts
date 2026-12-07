@@ -459,11 +459,14 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   const profileCreate = skill === "PROFILE_CREATE_APPLY";
   const governedCreate = skill === "SKILL_CREATE_APPLY" || profileCreate;
   const governedUpdate = skill === "SKILL_UPDATE_APPLY";
-  const governedSkill = governedCreate || governedUpdate;
-  if (governedUpdate && (body.skill_selection_decision != null || body.skill_semantic_decision != null)) {
-    return blocked("SKILL_UPDATE_NO_SEMANTIC_WRITE_SELECTION", 400);
+  const governedProfileUpdate = skill === "PROFILE_UPDATE_APPLY";
+  const governedSkill = governedCreate || governedUpdate || governedProfileUpdate;
+  // Governed mutation openers are not Step40 READ_ONLY selections. The existing
+  // SQL invoker verifies policy, operation authority, target and self-update approval.
+  if ((governedUpdate || governedProfileUpdate) && (body.skill_selection_decision != null || body.skill_semantic_decision != null)) {
+    return blocked(governedProfileUpdate ? "PROFILE_UPDATE_NO_SEMANTIC_WRITE_SELECTION" : "SKILL_UPDATE_NO_SEMANTIC_WRITE_SELECTION", 400);
   }
-  if (governedUpdate && typeof cleanInput.target_path !== "string") {
+  if ((governedUpdate || governedProfileUpdate) && typeof cleanInput.target_path !== "string") {
     return blocked("PROFILE_SKILL_TARGET_PATH_INVALID", 400);
   }
   if (governedCreate) {
@@ -519,7 +522,7 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   }
   // Official SQL invoker can fail closed with HTTP 200 + status BLOCKED/FAILED.
   // Never convert that response into a successful profile skill invocation.
-  if (!data || data.status === "BLOCKED" || data.status === "FAILED") {
+  if (!data || data.status === "BLOCKED" || data.status === "FAILED" || data.status === "SKILL_FAILED_AS_FINDING") {
     return respond({outcome:"BLOCKED",
       code:typeof data?.blocking_code==="string" ? data.blocking_code : "PROFILE_SKILL_INVOKER_NOT_COMPLETED",
       skill_code:skill,execution_id:e.execution_id},409);
@@ -528,7 +531,7 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
       !/^RUN-[A-Z0-9]{16,24}$/.test(data.skill_run_id) || data.child_execution_id!=="EXEC-SKILL-"+data.skill_run_id.slice(4,20) ||
       data.effect_verified!==false || data.next_action!=="VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"))
     return blocked(profileCreate ? "PROFILE_CREATE_CHILD_READBACK_INVALID" :
-      governedCreate ? "SKILL_CREATE_CHILD_READBACK_INVALID" : "SKILL_UPDATE_CHILD_READBACK_INVALID", 409);
+      governedCreate ? "SKILL_CREATE_CHILD_READBACK_INVALID" : governedProfileUpdate ? "PROFILE_UPDATE_CHILD_READBACK_INVALID" : "SKILL_UPDATE_CHILD_READBACK_INVALID", 409);
   return respond({ outcome: "SKILL_INVOKED", skill_code: skill, execution_id: e.execution_id, profile_code: e.target_code, result: data });
 }
 
