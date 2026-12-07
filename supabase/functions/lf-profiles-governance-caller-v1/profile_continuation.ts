@@ -682,6 +682,8 @@ async function recordSkillPostWriteSteps(
        if(matching.length!==1||job?.head_sha!==headSha||job?.run_id!==input.test_run_id||
           job?.status!=="completed"||job?.conclusion!=="success"||!Array.isArray(jobSteps)||
           ["Verify exact candidate source and preserve prior capabilities",
+           "Compose exact candidate on governed base",
+           "Validate PE10 current capture and historical tamper rejection",
            "Run existing Creator pack validator",
            "Run source-bound pack repair regressions"].some(name=>
              jobSteps.filter(s=>(s as Payload)?.name===name&&
