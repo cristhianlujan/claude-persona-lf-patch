@@ -1,5 +1,5 @@
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
-import {creatorContinuityBlockCode,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
+import {verifyEffectSkillSourceQa,creatorContinuityBlockCode,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
 
 function eq(a:unknown,b:unknown){if(JSON.stringify(a)!==JSON.stringify(b))throw Error("EXPECTED "+JSON.stringify(b)+" GOT "+JSON.stringify(a))}
 const repo="test/lf";
@@ -1783,4 +1783,27 @@ Deno.test("Skill Creator cursor resumes first unclean ledger step, not last subm
  eq(resolveSkillCreationCursor(plan,plan.slice(0,4).map(clean)),"github_write_SEPARATE_GOVERNED_GATE");
  eq(resolveSkillCreationCursor(plan,[clean("router"),clean("router")]),null);
  eq(resolveSkillCreationCursor(plan,plan.map(clean)),null);
+});
+
+Deno.test("effect skill QA: trusted exact workflow, target/hash, job and completed steps",async()=>{
+ const expected="d".repeat(64),runHead="b".repeat(40),mainHead="a".repeat(40),workflowSha="c".repeat(40);
+ const baseRun={name:"SALY Creative Order PG17 (isolated)",path:".github/workflows/saly-creative-order-create-pg17.yml",
+  event:"pull_request",status:"completed",conclusion:"success",head_sha:runHead,head_repository:{full_name:repo},run_attempt:1};
+ for(const target of ["ACT-0043","LF_JUDGE_UPDATER"]){
+  for(const fault of ["none","untrusted_workflow","wrong_hash","wrong_target","skipped","step","wrong_head","duplicate","wrong_repo","wrong_event"]){
+   const run={...baseRun,head_repository:{full_name:fault==="wrong_repo"?"other/repo":repo},
+    event:fault==="wrong_event"?"push":"pull_request"};
+   const fetchFn=async(input:string|URL|Request)=>{
+    const url=String(input);
+    const job={name:"LF effect SKILL QA "+(fault==="wrong_target"?"OTHER":target)+" "+(fault==="wrong_hash"?"0".repeat(64):expected),
+      head_sha:fault==="wrong_head"?mainHead:runHead,run_id:1002,status:"completed",conclusion:fault==="skipped"?"skipped":"success",
+      steps:["Verify frozen skill source and baseline","Exercise source-bound effect regressions"].map((name,i)=>({name,status:"completed",conclusion:fault==="step"&&i===1?"skipped":"success"}))};
+    const data=url.includes("/git/ref/heads/main")?{object:{sha:mainHead}}:
+       url.includes("/contents/")?{sha:fault==="untrusted_workflow"&&url.endsWith(runHead)?"e".repeat(40):workflowSha}:
+       url.includes("/jobs?")?{jobs:fault==="duplicate"?[job,job]:[job]}:{};
+    return new Response(JSON.stringify(data),{status:200});
+   };
+   eq(await verifyEffectSkillSourceQa(fetchFn,repo,1002,run,target,expected),fault==="none");
+  }
+ }
 });
