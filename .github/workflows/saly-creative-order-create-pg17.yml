@@ -21,6 +21,8 @@ on:
       - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_first_update_owner_pg17.sql'
       - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_close_report_pg17.sql'
       - 'skills/profile_creator/SKILL.md'
+      - 'skills/profile_creator/validators/validate_candidate_depth.py'
+      - 'skills/profile_creator/validators/test_pack_regression_preflight.py'
       - 'skills/skill_creator/SKILL.md'
       - 'scripts/lf_profile_native_resume.py'
       - 'supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts'
@@ -3137,3 +3139,58 @@ jobs:
           expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
           psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="supabase/migrations/20261207125000_lf_saly_visible_text_receipt_sc16b_v1.sql" -f supabase/tests/saly_visible_text_receipt_sc16b_pg17.sql | tee /tmp/sc16b.log
           grep -F SC16B_PG17_PASS /tmp/sc16b.log
+
+  creator-example-quality:
+    name: LF Profile Creator example quality source-bound QA
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify exact validator PR scope
+        id: scope
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          python3 - <<'PY'
+          import os, subprocess
+          target = "skills/profile_creator/validators/validate_candidate_depth.py"
+          companion = "skills/profile_creator/validators/test_pack_regression_preflight.py"
+          base = os.environ["BASE_SHA"]
+          head = os.environ["HEAD_SHA"]
+          paths = set(subprocess.check_output(["git","diff","--name-only",base+"..."+head],text=True).splitlines())
+          applicable = target in paths
+          binding_files = {"supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts", "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts", ".github/workflows/saly-creative-order-create-pg17.yml"}
+          binding = binding_files <= paths
+          if applicable:
+              assert paths <= {target, companion}, "Unexpected validator PR scope"
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("applicable="+str(applicable).lower()+"\n")
+              out.write("binding="+str(binding).lower()+"\n")
+          PY
+      - name: Run exact example regression suite
+        if: steps.scope.outputs.applicable == 'true'
+        run: python3 -m unittest discover -s skills/profile_creator/validators -p test_pack_regression_preflight.py -v
+      - name: Run existing candidate depth self-test
+        if: steps.scope.outputs.applicable == 'true'
+        run: python3 skills/profile_creator/validators/validate_candidate_depth.py --self-test skills/profile_creator
+      - uses: denoland/setup-deno@v2
+        if: steps.scope.outputs.binding == 'true'
+        with:
+          deno-version: v2.x
+      - name: Run QA binding positive and negative regressions
+        if: steps.scope.outputs.binding == 'true'
+        run: deno test supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts

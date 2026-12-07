@@ -942,7 +942,8 @@ Deno.test("skill post60: caller cannot assert the core judge result",async()=>{
 
 
 async function post60Mock(tamper=false,qaMode="legacy",qaFault=""){
- const targetPath=qaMode==="creator"?"skills/profile_creator/SKILL.md":childPath;
+ const targetPath=qaMode==="creator"?"skills/profile_creator/SKILL.md":qaMode==="example"?"skills/profile_creator/validators/validate_candidate_depth.py":childPath;
+ const companionPath=qaMode==="example"?"skills/profile_creator/validators/test_pack_regression_preflight.py":"skills/profile_creator/validators/test_compare_s26_profile_evolution_v1.py";
  const n=stepNetwork({childOverride:{target_path:targetPath,manifest:{
    profile_handoff:{source_execution_id:id},
    router_governed_caller_code:"CALLER-GHA-NATIVE-SKILL-UPDATE-V1",
@@ -979,7 +980,7 @@ async function post60Mock(tamper=false,qaMode="legacy",qaFault=""){
    }
    if(url.includes("/pulls/3746/files?"))
      return new Response(JSON.stringify(qaMode==="creator"?[{filename:targetPath}]:[{filename:targetPath},
-       {filename:"skills/profile_creator/validators/test_compare_s26_profile_evolution_v1.py"}]),{status:200});
+       {filename:qaFault==="scope"?"skills/profile_creator/validators/test_unrelated.py":companionPath}]),{status:200});
    if(url.endsWith("/pulls/3746"))
      return new Response(JSON.stringify({number:3746,merged:false,
        head:{sha:headSha,ref:"fix/s26",repo:{full_name:repo}},
@@ -994,23 +995,26 @@ async function post60Mock(tamper=false,qaMode="legacy",qaFault=""){
      return new Response(JSON.stringify({name:"PASE",status:"completed",conclusion:"success",head_sha:headSha}),{status:200});
    if(url.endsWith("/actions/runs/1002"))
      return new Response(JSON.stringify({
-       name:qaMode==="creator"&&qaFault!=="s26"?"SALY Creative Order PG17 (isolated)":"LF S26 Native Validator Binding Regression",
-       path:".github/workflows/saly-creative-order-create-pg17.yml",
+       id:1002,
+       name:(qaMode==="example"||qaMode==="creator")&&qaFault!=="s26"?"SALY Creative Order PG17 (isolated)":"LF S26 Native Validator Binding Regression",
+       path:qaMode==="example"&&qaFault==="path"?".github/workflows/lf-profile-evolution-proof.yml":".github/workflows/saly-creative-order-create-pg17.yml",
        event:"pull_request",status:"completed",conclusion:"success",head_sha:qaFault==="stale"?"c".repeat(40):headSha,
-       head_repository:{full_name:repo},pull_requests:[{number:qaFault==="wrong_pr"?999:3746}],run_attempt:1
+       head_repository:{full_name:qaFault==="repo"?"other/repo":repo},pull_requests:[{number:qaFault==="wrong_pr"?999:3746}],run_attempt:1
      }),{status:200});
+   if(qaMode==="example"&&url.includes("/contents/.github/workflows/saly-creative-order-create-pg17.yml?ref="))
+     return new Response(JSON.stringify({sha:qaFault==="workflow_drift"&&url.endsWith(headSha)?"2".repeat(40):"1".repeat(40)}),{status:200});
    if(url.includes("/actions/runs/1002/attempts/1/jobs?"))
      return new Response(JSON.stringify({jobs:[{
-       name:"LF Profile Creator SKILL source-bound QA",head_sha:headSha,run_id:1002,
+       name:qaMode==="example"&&qaFault!=="job"?"LF Profile Creator example quality source-bound QA":"LF Profile Creator SKILL source-bound QA",head_sha:qaFault==="job_head"?"c".repeat(40):headSha,run_id:1002,
        status:"completed",conclusion:qaFault==="skipped"?"skipped":"success",
-       steps:["Verify exact candidate source and preserve prior capabilities","Compose exact candidate on governed base","Validate PE10 current capture and historical tamper rejection","Run existing Creator pack validator","Run source-bound pack repair regressions"].map(name=>({
-         name,status:"completed",conclusion:qaFault==="step"&&name==="Run existing Creator pack validator"?"skipped":"success"
+       steps:(qaMode==="example"?["Verify exact validator PR scope","Run exact example regression suite","Run existing candidate depth self-test"]:["Verify exact candidate source and preserve prior capabilities","Compose exact candidate on governed base","Validate PE10 current capture and historical tamper rejection","Run existing Creator pack validator","Run source-bound pack repair regressions"]).map(name=>({
+         name,status:"completed",conclusion:qaFault==="step"&&["Run existing Creator pack validator","Run exact example regression suite"].includes(name)?"skipped":"success"
        }))
      }]}),{status:200});
    if(url.includes("/contents/"+targetPath+"?ref="+headSha))
      return new Response(JSON.stringify({type:"file",encoding:"base64",
        sha:"d".repeat(40),content:btoa(candidate)}),{status:200});
-   if(qaMode==="legacy"&&url.includes("/contents/skills/profile_creator/validators/test_compare_s26_profile_evolution_v1.py?ref="+headSha))
+   if((qaMode==="legacy"||qaMode==="example")&&url.includes("/contents/"+companionPath+"?ref="+headSha))
      return new Response(JSON.stringify({sha:"e".repeat(40)}),{status:200});
    return n.fetchFn(input,init);
  };
@@ -1742,6 +1746,18 @@ Deno.test("skill post60: Creator QA requires actual job and exact PR/head, prese
    ["creator","skipped","SKILL_POST60_PROFILE_CREATOR_QA_JOB_REQUIRED"],
    ["creator","step","SKILL_POST60_PROFILE_CREATOR_QA_JOB_REQUIRED"],
    ["legacy","","OK"],
+   ["example","","OK"],
+   ["example","s26","SKILL_POST60_EXAMPLE_QA_BINDING_REQUIRED"],
+   ["example","stale","SKILL_POST60_EXAMPLE_QA_BINDING_REQUIRED"],
+   ["example","wrong_pr","SKILL_POST60_EXAMPLE_QA_BINDING_REQUIRED"],
+   ["example","path","SKILL_POST60_EXAMPLE_QA_BINDING_REQUIRED"],
+   ["example","repo","SKILL_POST60_EXAMPLE_QA_BINDING_REQUIRED"],
+   ["example","scope","SKILL_POST60_EXAMPLE_QA_BINDING_REQUIRED"],
+   ["example","workflow_drift","SKILL_POST60_EXAMPLE_QA_SOURCE_REQUIRED"],
+   ["example","skipped","SKILL_POST60_EXAMPLE_QA_JOB_REQUIRED"],
+   ["example","step","SKILL_POST60_EXAMPLE_QA_JOB_REQUIRED"],
+   ["example","job","SKILL_POST60_EXAMPLE_QA_JOB_REQUIRED"],
+   ["example","job_head","SKILL_POST60_EXAMPLE_QA_JOB_REQUIRED"],
  ]){
    const n=await post60Mock(false,mode,fault);
    n.ledger.push({step_id:"github_write",status:"STEP_PASS_WITH_EVIDENCE"},{step_id:"github_readback",status:"STEP_PASS_WITH_EVIDENCE"});

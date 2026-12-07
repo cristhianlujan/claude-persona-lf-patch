@@ -766,6 +766,46 @@ async function recordSkillPostWriteSteps(
          return blocked("SKILL_POST60_EFFECT_SKILL_SOURCE_QA_REQUIRED");
        // The immutable candidate hash is embedded in the trusted workflow job name.
        // The job checks exact candidate bytes, baseline and effect-contract regressions.
+     }else if(child.target_code==="ACT-0045"&&child.target_path==="skills/profile_creator/validators/validate_candidate_depth.py"){
+       // Example-quality preflight is not the historical S26 evolution comparator.
+       const qaPath=".github/workflows/saly-creative-order-create-pg17.yml";
+       const qaPrs=run.pull_requests;
+       const qaRepo=run.head_repository as Payload|undefined;
+       if(run.name!=="SALY Creative Order PG17 (isolated)"||run.path!==qaPath||
+          run.event!=="pull_request"||run.id!==input.test_run_id||run.head_sha!==headSha||
+          qaRepo?.full_name!==config.repository||
+          !Array.isArray(qaPrs)||!qaPrs.some(p=>(p as Payload)?.number===prNumber)||
+          !Number.isInteger(run.run_attempt)||Number(run.run_attempt)<1||
+          paths.some(p=>p!==child.target_path&&p!=="skills/profile_creator/validators/test_pack_regression_preflight.py"))
+         return blocked("SKILL_POST60_EXAMPLE_QA_BINDING_REQUIRED");
+       const current=await githubGet(fetchFn,api+"/git/ref/heads/main");
+       const mainSha=String(((current.data as Payload|null)?.object as Payload|undefined)?.sha??"");
+       if(!current.ok||!SHA40_RE.test(mainSha))
+         return blocked("SKILL_POST60_EXAMPLE_QA_SOURCE_REQUIRED");
+       const [trustedWorkflow,candidateWorkflow]=await Promise.all([
+         githubGet(fetchFn,api+"/contents/"+qaPath+"?ref="+mainSha),
+         githubGet(fetchFn,api+"/contents/"+qaPath+"?ref="+headSha),
+       ]);
+       const trustedBlob=(trustedWorkflow.data as Payload|null)?.sha;
+       if(!trustedWorkflow.ok||!candidateWorkflow.ok||
+          !SHA40_RE.test(String(trustedBlob??""))||
+          trustedBlob!==(candidateWorkflow.data as Payload|null)?.sha)
+         return blocked("SKILL_POST60_EXAMPLE_QA_SOURCE_REQUIRED");
+       const jobsRes=await githubGet(fetchFn,api+"/actions/runs/"+input.test_run_id+
+         "/attempts/"+run.run_attempt+"/jobs?per_page=100");
+       const jobs=(jobsRes.data as Payload|null)?.jobs;
+       if(!jobsRes.ok||!Array.isArray(jobs))
+         return blocked("SKILL_POST60_EXAMPLE_QA_JOB_REQUIRED");
+       const matching=jobs.filter(j=>(j as Payload)?.name==="LF Profile Creator example quality source-bound QA");
+       const job=matching[0] as Payload|undefined;
+       const jobSteps=job?.steps;
+       if(matching.length!==1||job?.head_sha!==headSha||job?.run_id!==input.test_run_id||
+          job?.status!=="completed"||job?.conclusion!=="success"||!Array.isArray(jobSteps)||
+          ["Verify exact validator PR scope","Run exact example regression suite",
+           "Run existing candidate depth self-test"].some(name=>
+             jobSteps.filter(s=>(s as Payload)?.name===name&&
+               (s as Payload)?.status==="completed"&&(s as Payload)?.conclusion==="success").length!==1))
+         return blocked("SKILL_POST60_EXAMPLE_QA_JOB_REQUIRED");
      }else if(run.name!=="LF S26 Native Validator Binding Regression"){
        return blocked("SKILL_POST60_TEST_RUN_NOT_VERIFIED");
      }
