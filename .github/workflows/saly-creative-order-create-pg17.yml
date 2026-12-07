@@ -2030,8 +2030,14 @@ jobs:
         if: ${{ !cancelled() && github.head_ref == 'lf/5082-act0045-postwrite-qa' }}
         run: |
           set -euo pipefail
-          git checkout --detach '${{ github.event.pull_request.head.sha }}'
-          deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/support" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+          git worktree add --detach "$tmp/support" '${{ github.event.pull_request.head.sha }}'
+          (
+            cd "$tmp/support"
+            test "$(git rev-parse HEAD)" = '${{ github.event.pull_request.head.sha }}'
+            deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+          )
 
   skill-creator-sc10b-pg17:
     name: Skill Creator SC-10 transport and integral acceptance PG17 rollback
