@@ -1113,6 +1113,29 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             self.assertFalse(receipt["child_completed"])
             self.assertFalse(receipt["profile_completed"])
 
+    def test_skill_creation_checkpoint_rejects_wrong_binding_and_fake_completion(self):
+        body = self._child_step_body()
+        with patch.dict(os.environ, self.env, clear=True):
+            m = runpy.run_path(str(SCRIPT), run_name="skill_creation_checkpoint_negative")
+            fn = m["record_skill_creation_checkpoint"]
+            reply = {"operation_code": "CREACION_SKILL_LF", "execution_id": body["execution_id"],
+                     "child_execution_id": body["child_execution_id"], "next_step": "router",
+                     "child_completed": False, "continuation_disposition": "CONTINUE",
+                     "cursor_source": "CANONICAL_STEP_LEDGER_READBACK"}
+            with patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                self.assertFalse(fn(body, dict(reply, child_execution_id="EXEC-OTHER"), 200, True))
+                self.assertFalse(fn(body, dict(reply, child_completed=True), 200, True))
+                self.assertFalse(fn(body, dict(reply, next_step=None), 200, True))
+                self.assertFalse((Path(self.tmp.name) / "profile-native-continuation.json").exists())
+                step = body["steps"][0]["step_id"]
+                rejected = dict(reply, next_step=step, failed_step=step,
+                                continuation_disposition="RETURN_TO_WORKER_FOR_SELF_REPAIR")
+                self.assertTrue(fn(body, rejected, 409, False))
+                receipt = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
+                self.assertEqual(receipt["status"], "RETURN_TO_WORKER_FOR_SELF_REPAIR")
+                self.assertTrue(receipt["ledger_readback_required"])
+                self.assertFalse(receipt["child_completed"])
+
     def test_phrase_inline_semantic_screen_is_source_bound_and_needs_no_owner_selection(self):
         """One phrase Issue carries native semantic screen; DB validates against live catalog."""
         import hashlib
