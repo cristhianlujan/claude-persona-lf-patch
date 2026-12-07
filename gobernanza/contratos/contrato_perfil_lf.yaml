@@ -55,12 +55,14 @@ integral_delivery_candidate:
   pilot_target: PERFIL-PROCESS-ARCHITECT-LF
   pilot_path: profiles/process_architect
   baseline_tree: "4dc4f9014895a5a29c61a9d1f44ceb65bc156767"
-  candidate_tree: "4c10360078797b9a546b8345ab063d540f6d418a"
+  candidate_tree: "3cc3011d49ef8891c087b818d33f765865568fd0"
   candidate_revision_lineage:
-    supersedes_tree: "79982fbf829bd5bb92b08f0fa14cd095369f1eae"
-    repair_receipt_ref: "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/47733335741/job/146347534872"
-    repair_scope: TARGETED_STRUCTURAL_REPAIR_ONLY
-    historical_execution: EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001
+    supersedes_tree: "4c10360078797b9a546b8345ab063d540f6d418a"
+    previous_supersedes_tree: "79982fbf829bd5bb92b08f0fa14cd095369f1eae"
+    repair_receipt_ref: "https://github.com/cristhianlujan/claude-persona-lf-patch/tree/lf/5082-process-architect-candidate-4c1036"
+    repair_scope: STEP180_CONTENT_COHERENCE_AND_LOCAL_REGRESSION
+    historical_execution: EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261207-002
+    previous_historical_execution: EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001
     historical_step_approvals_transfer: false
     fresh_documentary_preflight_required: true
     successor_execution_required: true
@@ -70,8 +72,8 @@ integral_delivery_candidate:
     method: GITHUB_ACTIONS_OIDC_EXACT_PROFILE_CREATOR_DOCUMENTARY_V1
     source_phases:
       BASELINE_PREPARATION: "4dc4f9014895a5a29c61a9d1f44ceb65bc156767"
-      PUBLISHED_READBACK: "4c10360078797b9a546b8345ab063d540f6d418a"
-    candidate_source_tree_sha: "4c10360078797b9a546b8345ab063d540f6d418a"
+      PUBLISHED_READBACK: "3cc3011d49ef8891c087b818d33f765865568fd0"
+    candidate_source_tree_sha: "3cc3011d49ef8891c087b818d33f765865568fd0"
     target_must_be_absent: true
     downstream_execution_allowed: false
     production_authorized: false
