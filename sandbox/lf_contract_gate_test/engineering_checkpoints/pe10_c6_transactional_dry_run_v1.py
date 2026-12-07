@@ -17,7 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 # La captura 2026-10-16 (GPT) quedo obsoleta: el perfil cambio (SOURCE_HEAD_DRIFT). Se conserva intacta como historia.
-CAPTURE = ROOT / "skills/profile_creator/evals/results/pe10_c6_same_chat_claude_material_authoring_20261027.json"
+# Prior captures remain immutable history; current material evidence has its own identity.
+CAPTURE = ROOT / "skills/profile_creator/evals/results/pe10_c6_same_chat_gpt_material_authoring_20261206.json"
 NATIVE_MODES = ("GPT_NATIVE", "CLAUDE_NATIVE")
 SAME_CHAT = ROOT / "skills/profile_creator/validators/profile_updater_same_chat_v02.py"
 DISPATCH = ROOT / "skills/profile_creator/validators/execute_profile_evolution_v02.py"
@@ -37,8 +38,9 @@ def _json_sha(value: object) -> str:
         separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def check_material_capture() -> dict:
-    capture_package = json.loads(CAPTURE.read_text(encoding="utf-8"))
+def check_material_capture(capture_package: dict | None = None) -> dict:
+    if capture_package is None:
+        capture_package = json.loads(CAPTURE.read_text(encoding="utf-8"))
     handoff, capture = capture_package["handoff"], capture_package["capture"]
     if handoff["handoff_sha256"] != _json_sha({
         k: v for k, v in handoff.items() if k != "handoff_sha256"
@@ -68,6 +70,28 @@ def check_material_capture() -> dict:
             raise ValueError("SOURCE_PATH_UNAVAILABLE")
         if hashlib.sha256(p.read_bytes()).hexdigest() != source["sha256"]:
             raise ValueError("SOURCE_HEAD_DRIFT")
+    fixture = capture_package.get("fixture")
+    if fixture is not None:
+        # Reproduce the actual existing authoring helper, not a fabricated
+        # canonical planner or runtime receipt. The input is frozen before RAW.
+        sys.path.insert(0, str(SAME_CHAT.parent))
+        from profile_updater_same_chat_v02 import freeze_same_chat_handoff, capture_current_chat_raw
+        if (fixture["contract"].get("official_runtime_execution") is not False
+                or fixture["plan"].get("fixture_selection") is not True
+                or fixture["plan"]["selection"].get("execution_authorized") is not False
+                or handoff.get("authority_pending") is not True):
+            raise ValueError("FIXTURE_AUTHORITY_OVERCLAIM")
+        sources = [{"ref": x["ref"], "content": (ROOT / x["ref"]).read_bytes().decode("utf-8"),
+                    "content_sha256": x["sha256"]} for x in handoff["source_manifest"]]
+        reproduced = freeze_same_chat_handoff(
+            contract=fixture["contract"], plan=fixture["plan"],
+            input_literal=handoff["input_literal"], profile_sources=sources,
+            current_surface=handoff["current_chat_surface"])
+        if reproduced != handoff:
+            raise ValueError("FROZEN_FIXTURE_HANDOFF_MISMATCH")
+        if capture_current_chat_raw(reproduced, capture["raw_output"],
+                current_surface=handoff["current_chat_surface"]) != capture:
+            raise ValueError("FROZEN_FIXTURE_CAPTURE_MISMATCH")
     return {"run_id": handoff["run_id"], "methods": handoff["selected_method_ids"],
             "capture_sha256": capture["capture_sha256"],
             "executor_mode": handoff["executor_mode"],

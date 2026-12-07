@@ -655,10 +655,43 @@ async function recordSkillPostWriteSteps(
        return blocked("SKILL_POST60_PASE_EXACT_HEAD_REQUIRED");
      const qa=await githubGet(fetchFn,api+"/actions/runs/"+input.test_run_id);
      const run=qa.data as Payload|null;
-     if(!qa.ok||!run||run.name!=="LF S26 Native Validator Binding Regression"||
-       run.status!=="completed"||run.conclusion!=="success"||
+     if(!qa.ok||!run||run.status!=="completed"||run.conclusion!=="success"||
        !SHA40_RE.test(String(run.head_sha??"")))
        return blocked("SKILL_POST60_TEST_RUN_NOT_VERIFIED");
+     // The original S26 suite verifies a Python validator, not the Creator
+     // instruction pack. Select the applicable existing workflow job server-side.
+     // A successful workflow containing only skipped jobs is not QA evidence.
+     if(child.target_code==="ACT-0045"&&child.target_path==="skills/profile_creator/SKILL.md"){
+       const qaPrs=run.pull_requests;
+       const qaRepo=run.head_repository as Payload|undefined;
+       if(run.name!=="SALY Creative Order PG17 (isolated)"||
+          run.path!==".github/workflows/saly-creative-order-create-pg17.yml"||
+          run.event!=="pull_request"||run.head_sha!==headSha||
+          qaRepo?.full_name!==config.repository||
+          !Array.isArray(qaPrs)||!qaPrs.some(p=>(p as Payload)?.number===prNumber)||
+          !Number.isInteger(run.run_attempt)||Number(run.run_attempt)<1)
+         return blocked("SKILL_POST60_PROFILE_CREATOR_QA_BINDING_REQUIRED");
+       const jobsRes=await githubGet(fetchFn,api+"/actions/runs/"+input.test_run_id+
+         "/attempts/"+run.run_attempt+"/jobs?per_page=100");
+       const jobs=(jobsRes.data as Payload|null)?.jobs;
+       if(!jobsRes.ok||!Array.isArray(jobs))
+         return blocked("SKILL_POST60_PROFILE_CREATOR_QA_JOB_REQUIRED");
+       const matching=jobs.filter(j=>(j as Payload)?.name==="LF Profile Creator SKILL source-bound QA");
+       const job=matching[0] as Payload|undefined;
+       const jobSteps=job?.steps;
+       if(matching.length!==1||job?.head_sha!==headSha||job?.run_id!==input.test_run_id||
+          job?.status!=="completed"||job?.conclusion!=="success"||!Array.isArray(jobSteps)||
+          ["Verify exact candidate source and preserve prior capabilities",
+           "Compose exact candidate on governed base",
+           "Validate PE10 current capture and historical tamper rejection",
+           "Run existing Creator pack validator",
+           "Run source-bound pack repair regressions"].some(name=>
+             jobSteps.filter(s=>(s as Payload)?.name===name&&
+               (s as Payload)?.status==="completed"&&(s as Payload)?.conclusion==="success").length!==1))
+         return blocked("SKILL_POST60_PROFILE_CREATOR_QA_JOB_REQUIRED");
+     }else if(run.name!=="LF S26 Native Validator Binding Regression"){
+       return blocked("SKILL_POST60_TEST_RUN_NOT_VERIFIED");
+     }
      for(const path of paths){
        const p=path.split("/").map(encodeURIComponent).join("/");
        const old=await githubGet(fetchFn,api+"/contents/"+p+"?ref="+run.head_sha);
