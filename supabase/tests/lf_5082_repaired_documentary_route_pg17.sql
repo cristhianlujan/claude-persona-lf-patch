@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 -- Isolated exact route body and historical ledger; external semantic resolution
 -- and Train authority are mocked here, not asserted as live OIDC or integration.
-SELECT current_database()='lf_5082_repair_route_sandbox' AND current_setting('server_version_num')::integer BETWEEN 170000 AND 179999 AND inet_server_addr()='127.0.0.1'::inet AND to_regclass('public.lf_operation_execution') IS NULL AS safe_target \gset
+SELECT current_database()='lf_5082_repair_route_sandbox' AND current_setting('server_version_num')::integer BETWEEN 170000 AND 179999 AND inet_server_addr()=:'expected_server_addr'::inet AND to_regclass('public.lf_operation_execution') IS NULL AS safe_target \gset
 \if :safe_target
 \else
 SELECT 1/0;

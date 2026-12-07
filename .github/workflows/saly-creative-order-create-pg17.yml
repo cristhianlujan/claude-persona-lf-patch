@@ -2251,6 +2251,8 @@ jobs:
           shopt -s nullglob
           migrations=(supabase/migrations/*_lf_process_architect_repaired_route_v1.sql)
           test "${#migrations[@]}" = 1
-          psql -X -v ON_ERROR_STOP=1 -v migration="${migrations[0]}" -f supabase/tests/lf_5082_repaired_documentary_route_pg17.sql 2>&1 | tee /tmp/lf5082_repaired_route.log
+          expected_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
+          test -n "$expected_addr"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_addr" -v migration="${migrations[0]}" -f supabase/tests/lf_5082_repaired_documentary_route_pg17.sql 2>&1 | tee /tmp/lf5082_repaired_route.log
           grep -F PROFILE_REPAIR_ROUTE_TRAIN_REQUIRED /tmp/lf5082_repaired_route.log
           grep -F PROFILE_REPAIR_ROUTE_TEST_PASS_18_HISTORY_PRESERVED /tmp/lf5082_repaired_route.log
