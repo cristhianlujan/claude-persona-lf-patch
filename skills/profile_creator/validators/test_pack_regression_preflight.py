@@ -153,5 +153,70 @@ class Step180Batches(unittest.TestCase):
         self.assertEqual(events[-1]["stage"], "batch_identity")
 
 
+class ExampleQualityRegression(unittest.TestCase):
+    def setUp(self):
+        self.good = {"status": "READY", "decision": {"route": "MANUAL", "authority": "OWNER"}}
+        self.bad = {"status": "READY", "decision": {"route": "AUTO", "authority": "OWNER"}}
+        self.files = {
+            "fixtures/decision.json": json.dumps({"facts": "The owner must approve the manual route."}),
+            "examples/good_output.json": json.dumps(self.good),
+            "examples/bad_output.json": json.dumps(self.bad),
+        }
+        self.matrix = {"cases": [
+            {"id": "ok", "fixture": "fixtures/decision.json", "expected_status": "READY"},
+            {"id": "bad", "fixture": "examples/bad_output.json", "expected_status": "RETURN"}],
+            "example_quality": [
+                {"case_id": "ok", "kind": "POSITIVE", "input_ref": "fixtures/decision.json", "output_ref": "examples/good_output.json",
+                 "source": {"path": "fixtures/decision.json", "anchor": "The owner must approve the manual route."}, "reviewer_disposition": "READY",
+                 "status_pointer": "/status", "output_assertions": [{"pointer": "/decision/route", "equals": "MANUAL"}]},
+                {"case_id": "bad", "kind": "NEGATIVE_OUTPUT", "input_ref": "fixtures/decision.json", "output_ref": "examples/bad_output.json",
+                 "source": {"path": "fixtures/decision.json", "anchor": "The owner must approve the manual route."}, "reviewer_disposition": "RETURN",
+                 "baseline_ref": "examples/good_output.json", "mutation": {"op": "replace", "pointer": "/decision/route", "value": "AUTO"},
+                 "output_assertions": [{"pointer": "/decision/route", "equals": "AUTO"}]}]}
+    def result(self):
+        self.files['evals/eval_matrix.json'] = json.dumps(self.matrix)
+        errors = []
+        pack_regression_preflight(self.files, errors)
+        return errors
+    def test_example_control(self):
+        self.assertEqual(self.result(), [])
+    def test_two_unrelated_changes(self):
+        self.bad['decision']['authority'] = 'INVENTED'
+        self.files['examples/bad_output.json'] = json.dumps(self.bad)
+        self.assertIn('PACK190_NEGATIVE_NOT_ISOLATED:bad', self.result())
+    def test_negative_claim_is_not_oracle(self):
+        self.matrix['example_quality'][1]['reviewer_disposition'] = 'READY'
+        self.assertIn('PACK190_ORACLE_DRIFT:bad', self.result())
+    def test_missing_case(self):
+        self.matrix['example_quality'].pop()
+        self.assertIn('PACK190_EXAMPLE_CASE_COVERAGE_MISMATCH', self.result())
+    def test_unresolved_input(self):
+        self.matrix['example_quality'][0]['input_ref'] = 'fixtures/missing.json'
+        self.assertIn('PACK190_INPUT_OUTPUT_UNRESOLVED:ok', self.result())
+    def test_unresolved_source(self):
+        self.matrix['example_quality'][0]['source']['anchor'] = 'A policy that was never supplied.'
+        self.assertIn('PACK190_SOURCE_ANCHOR_UNRESOLVED:ok', self.result())
+    def test_wrong_output(self):
+        self.matrix['example_quality'][0]['output_assertions'][0]['equals'] = 'AUTO'
+        self.assertIn('PACK190_OUTPUT_ASSERTION_DRIFT:ok', self.result())
+    def test_noop_negative(self):
+        self.matrix['example_quality'][1]['mutation']['value'] = 'MANUAL'
+        self.assertIn('PACK190_NEGATIVE_NOT_ISOLATED:bad', self.result())
+    def test_unbound_control(self):
+        self.files['examples/other.json'] = json.dumps(self.good)
+        self.matrix['example_quality'][1]['baseline_ref'] = 'examples/other.json'
+        self.assertIn('PACK190_NEGATIVE_NOT_ISOLATED:bad', self.result())
+    def test_wrong_positive_status(self):
+        self.good['status'] = 'RETURN'
+        self.files['examples/good_output.json'] = json.dumps(self.good)
+        self.assertIn('PACK190_RESPONSE_VERDICT_DRIFT:ok', self.result())
+    def test_duplicate_case(self):
+        self.matrix['example_quality'].append(self.matrix['example_quality'][0].copy())
+        self.assertIn('PACK190_CASE_BINDING_INVALID:ok', self.result())
+    def test_legacy_without_declaration(self):
+        self.matrix.pop('example_quality')
+        self.assertEqual(self.result(), [])
+
+
 if __name__ == "__main__":
     unittest.main()
