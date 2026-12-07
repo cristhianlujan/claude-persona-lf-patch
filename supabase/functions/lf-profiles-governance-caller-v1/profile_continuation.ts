@@ -560,6 +560,48 @@ const SKILL_UPDATE_POSTWRITE_STEPS = [
 ] as const;
 
 // Same OIDC Edge, same operation-neutral SQL core; no additional writer or Router path.
+// Exact source-bound QA for the two effect-contract repairs. This is documentary
+// and deterministic regression evidence, NOT a native J18 effect or runtime promotion.
+export async function verifyEffectSkillSourceQa(
+  fetchFn: Fetcher, repository: string, runId: unknown, run: Payload,
+  targetCode: string, candidateSha256: string,
+): Promise<boolean> {
+  const workflow=".github/workflows/saly-creative-order-create-pg17.yml";
+  if(!["ACT-0043","LF_JUDGE_UPDATER"].includes(targetCode) ||
+     !/^[0-9a-f]{64}$/.test(candidateSha256) ||
+     !Number.isInteger(runId)||Number(runId)<1||
+     run.name!=="SALY Creative Order PG17 (isolated)"||run.path!==workflow||
+     run.event!=="pull_request"||run.status!=="completed"||run.conclusion!=="success"||
+     !SHA40_RE.test(String(run.head_sha??""))||
+     (run.head_repository as Payload|undefined)?.full_name!==repository||
+     !Number.isInteger(run.run_attempt)||Number(run.run_attempt)<1)
+    return false;
+  const api="/repos/"+repository;
+  const ref=await githubGet(fetchFn,api+"/git/ref/heads/main");
+  const main=String(((ref.data as Payload|null)?.object as Payload|undefined)?.sha??"");
+  if(!ref.ok||!SHA40_RE.test(main))return false;
+  // The support QA can run on a separate head because both candidate revisions
+  // are frozen. Accept only the exact QA workflow already present on main.
+  const [trusted,executed,jobsRes]=await Promise.all([
+    githubGet(fetchFn,api+"/contents/"+workflow+"?ref="+main),
+    githubGet(fetchFn,api+"/contents/"+workflow+"?ref="+run.head_sha),
+    githubGet(fetchFn,api+"/actions/runs/"+runId+"/attempts/"+run.run_attempt+"/jobs?per_page=100"),
+  ]);
+  const trustedSha=(trusted.data as Payload|null)?.sha;
+  if(!trusted.ok||!executed.ok||!SHA40_RE.test(String(trustedSha??""))||
+     trustedSha!==(executed.data as Payload|null)?.sha)return false;
+  const jobs=(jobsRes.data as Payload|null)?.jobs;
+  if(!jobsRes.ok||!Array.isArray(jobs))return false;
+  const matching=jobs.filter(j=>(j as Payload)?.name==="LF effect SKILL QA "+targetCode+" "+candidateSha256);
+  const job=matching[0] as Payload|undefined;
+  const steps=job?.steps;
+  return matching.length===1&&job?.head_sha===run.head_sha&&job?.run_id===runId&&
+    job?.status==="completed"&&job?.conclusion==="success"&&Array.isArray(steps)&&
+    ["Verify frozen skill source and baseline","Exercise source-bound effect regressions"].every(name=>
+      steps.filter(s=>(s as Payload)?.name===name&&(s as Payload)?.status==="completed"&&
+        (s as Payload)?.conclusion==="success").length===1);
+}
+
 async function recordSkillPostWriteSteps(
  parent:Execution,child:Execution,steps:Payload[],config:Config,fetchFn:Fetcher,
 ):Promise<Response>{
@@ -718,10 +760,17 @@ async function recordSkillPostWriteSteps(
              jobSteps.filter(s=>(s as Payload)?.name===name&&
                (s as Payload)?.status==="completed"&&(s as Payload)?.conclusion==="success").length!==1))
          return blocked("SKILL_POST60_PROFILE_CREATOR_QA_JOB_REQUIRED");
+     }else if((child.target_code==="ACT-0043"&&child.target_path==="skills/skill_creator/SKILL.md")||
+              (child.target_code==="LF_JUDGE_UPDATER"&&child.target_path==="skills/lf_judge_updater/SKILL.md")){
+       if(paths.length!==1||!await verifyEffectSkillSourceQa(fetchFn,config.repository,input.test_run_id,run,child.target_code,sha256))
+         return blocked("SKILL_POST60_EFFECT_SKILL_SOURCE_QA_REQUIRED");
+       // The immutable candidate hash is embedded in the trusted workflow job name.
+       // The job checks exact candidate bytes, baseline and effect-contract regressions.
      }else if(run.name!=="LF S26 Native Validator Binding Regression"){
        return blocked("SKILL_POST60_TEST_RUN_NOT_VERIFIED");
      }
-     for(const path of paths){
+     for(const path of ((child.target_code==="ACT-0043"&&child.target_path==="skills/skill_creator/SKILL.md")||
+                         (child.target_code==="LF_JUDGE_UPDATER"&&child.target_path==="skills/lf_judge_updater/SKILL.md"))?[]:paths){
        const p=path.split("/").map(encodeURIComponent).join("/");
        const old=await githubGet(fetchFn,api+"/contents/"+p+"?ref="+run.head_sha);
        const now=await githubGet(fetchFn,api+"/contents/"+p+"?ref="+headSha);
@@ -1064,7 +1113,7 @@ async function recordSkillChildSteps(
    if(result?.outcome!=="STEP_RECORDED"||result.status!==cleanStatus||
      result.step_id!==step.step_id||
      (creating&&step.step_id==="close"&&result.execution_status!=="CONTROLLED_READ_ONLY_PASS")){
-     if(child.operation_code==="CREACION_SKILL_LF"){
+     if(child.operation_code==="CREACION_SKILL_LF"||directCreator){
        const repairable=result?.outcome==="RETURN_TO_ROUTER"&&
          result?.status==="RETURN_TO_WORKER_FOR_SELF_REPAIR"&&
          result?.execution_id===childId&&result?.step_id===step.step_id;
@@ -1073,6 +1122,7 @@ async function recordSkillChildSteps(
          failed_step:step.step_id,steps_recorded:completed,
          continuation_disposition:repairable?"RETURN_TO_WORKER_FOR_SELF_REPAIR":"BLOCKED",
          next_step:repairable?step.step_id:null,ledger_readback_required:true,
+         ...(directCreator?{repair_reason:result?.repair_reason??null,retry_allowed:result?.retry_allowed===true}:{}),
          child_completed:false,no_file_write:true},409);
      }
      return respond({outcome:"BLOCKED",code:result?.code??"SKILL_CHILD_STEP_NOT_CLEAN",
@@ -1102,15 +1152,17 @@ async function recordSkillChildSteps(
  }).length!==1))return blocked("SKILL_CHILD_STEP_READBACK_NOT_CLEAN",409);
  const last=positions[positions.length-1];
  const skillCreation=child.operation_code==="CREACION_SKILL_LF";
- const nextStep=creationClosed?"RETURN_TO_PARENT_PROFILE":skillCreation?
-   resolveSkillCreationCursor(ordered,entries):
+ const creationCursor=skillCreation||directCreator;
+ // For the direct historical grant the prewrite binding gate is itself outside scope.
+ const cursor=creationCursor?resolveSkillCreationCursor(ordered,entries):null;
+ const nextStep=creationClosed?"RETURN_TO_PARENT_PROFILE":creationCursor?cursor:
    last===boundary-1?"github_write_SEPARATE_GOVERNED_GATE":ordered[last+1];
- if(skillCreation&&!nextStep)return blocked("SKILL_CREATION_CURSOR_UNRESOLVED",409);
+ if(creationCursor&&!nextStep)return blocked(directCreator?"CREATOR_CONTINUITY_CURSOR_UNRESOLVED":"SKILL_CREATION_CURSOR_UNRESOLVED",409);
  return respond({outcome:directCreator?"CREATOR_STEP_BATCH_RECORDED":"SKILL_CHILD_STEP_BATCH_RECORDED",
    execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
    steps:receipts,next_step:nextStep,
-   ...(skillCreation?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
+   ...(creationCursor?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
       cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }

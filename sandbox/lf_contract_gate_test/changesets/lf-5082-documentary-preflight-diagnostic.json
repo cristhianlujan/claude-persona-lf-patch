@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-5082-documentary-preflight-diagnostic",
+  "paths": {
+    ".github/workflows/lf-customer-profile-creator-governance-caller.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_update_issue_request.py": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-5082-documentary-preflight-diagnostic.json": "CHANGESET_MANIFEST"
+  }
+}
