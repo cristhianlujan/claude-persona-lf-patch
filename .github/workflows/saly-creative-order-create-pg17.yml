@@ -1580,6 +1580,75 @@ jobs:
             echo "LF5082_FROZEN_PACK_VALIDATOR_PASS $candidate"
           )
 
+  lf-5082-profile-continuity-binding-pg17:
+    name: LF 5082 Profile continuity binding PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-creation-continuity-binding' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_profile_recorder_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_profile_recorder_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_profile_recorder_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Replay exact candidate recorder then original continuity binding
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          base=b072270bb70c2c2b8053a8e5c44515d307ca08c9
+          git fetch origin "$base"
+          mkdir -p .lf_ci/lf_5082_binding
+          git show "$base:supabase/tests/lf_5082_profile_common_recorder_pg17_rollback.sql" > .lf_ci/lf_5082_binding/base.sql
+          shopt -s nullglob
+          recorders=(supabase/migrations/*_lf_profile_creation_common_recorder_v1.sql)
+          bindings=(supabase/migrations/*_lf_profile_creation_continuity_binding_v1.sql)
+          test "${#recorders[@]}" = 1
+          test "${#bindings[@]}" = 1
+          echo "dc35db163fe47b85b870ce0829310229d9dddb8e1b9bcb5c1bdbc5a99280a3fa  ${recorders[0]}" | sha256sum -c -
+          echo "c85c382aa7441f723c1f7d23437f01dece86c5318bc4efa4a1a4af972bd076e2  ${bindings[0]}" | sha256sum -c -
+          # PG17 fixtures use stable synthetic migration identities only.
+          # Reproduce the exact bytes under those names in the ephemeral checkout.
+          if [[ "${recorders[0]}" != supabase/migrations/20261206203000_lf_profile_creation_common_recorder_v1.sql ]]; then
+            cp "${recorders[0]}" supabase/migrations/20261206203000_lf_profile_creation_common_recorder_v1.sql
+          fi
+          if [[ "${bindings[0]}" != supabase/migrations/20261206224500_lf_profile_creation_continuity_binding_v1.sql ]]; then
+            cp "${bindings[0]}" supabase/migrations/20261206224500_lf_profile_creation_continuity_binding_v1.sql
+          fi
+          echo "4a4225a933b8e2688cf516bef3f7d78c41681ffcb53dba6a46ce6cd93033291c  .lf_ci/lf_5082_binding/base.sql" | sha256sum -c -
+          echo "dc35db163fe47b85b870ce0829310229d9dddb8e1b9bcb5c1bdbc5a99280a3fa  supabase/migrations/20261206203000_lf_profile_creation_common_recorder_v1.sql" | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('.lf_ci/lf_5082_binding/base.sql').read_text()
+          anchor='CREATE TEMP TABLE preserved_steps AS SELECT * FROM public.lf_operation_execution_steps;'
+          assert src.count(anchor)==1
+          Path('.lf_ci/lf_5082_binding/replay.sql').write_text(src.split(anchor)[0]+Path('supabase/tests/lf_5082_profile_continuity_binding_pg17_rollback.sql').read_text())
+          PY
+          psql -X -v ON_ERROR_STOP=1 -f .lf_ci/lf_5082_binding/replay.sql 2>&1 | tee .lf_ci/lf_5082_binding/replay.log
+          grep -F LF5082_EXACT_BINDING_16_STEPS_PRESERVED_PASS .lf_ci/lf_5082_binding/replay.log
+          grep -F LF5082_CONTINUITY_BINDING_PG17_ROLLBACK_PASS .lf_ci/lf_5082_binding/replay.log
+
   skill-creator-sc10b-pg17:
     name: Skill Creator SC-10 transport and integral acceptance PG17 rollback
     if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/skill-creator-sc10-transport-integral' || github.head_ref == 'lf/skill-creator-sc14-child-steps' || github.head_ref == 'lf/5082-common-creator-step-contract') }}
