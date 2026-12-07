@@ -998,7 +998,7 @@ async function recordSkillChildSteps(
        if(!Array.isArray(evidence.write_plan)||!evidence.write_plan.length||
          evidence.write_plan.some(x=>!x||typeof x!=="object"||!insideRoot((x as Payload).path)))
          return blocked("SKILL_CREATE_STEP_WRITE_PLAN_SCOPE_INVALID",400);
-       const current=await trustedSkillCreationContext(config,fetchFn,child.target_code,child.target_path,identity);
+       const current=await trustedCreationContext(config,fetchFn,child.target_code,child.target_path,identity,"SKILL");
        if(current.error||!current.context)return current.error??blocked("SKILL_CHILD_STEP_CONTEXT_UNRESOLVED");
      }
      if(step.step_id==="github_write"||step.step_id==="github_readback"){
