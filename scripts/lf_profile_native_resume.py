@@ -43,6 +43,7 @@ _LF_REQUIRED_BY_ACTION = {
     "profile_native_source_bind_v1": ("execution_id",),
     "profile_native_skill_invoke_v1": ("execution_id", "skill_code", "input"),
     "profile_native_skill_step_batch_v1": ("execution_id", "child_execution_id", "steps"),
+    "profile_native_creator_step_batch_v1": ("execution_id", "steps"),
     "profile_native_continue_v1": ("execution_id", "source_revision", "source_digest"),
     "profile_skill_runtime_v1": ("execution_id", "skill_code"),
     "input_readiness_context_pack_runtime_v1": ("execution_id", "pantalla_id", "consumer"),
@@ -328,6 +329,29 @@ def governed_request():
     # Reuse the SAME profile Issue/OIDC/Edge lane for one bounded,
     # sequential batch of the ALREADY OPENED governed skill child.
     # This never opens another RUN and cannot provide signer/role credentials.
+    if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1":
+        if set(data) != {"schema_version", "execution_id", "steps"}:
+            raise ValueError("CREATOR_STEP_BATCH_SCHEMA_INVALID")
+        execution_id, steps = data["execution_id"], data["steps"]
+        if (not isinstance(execution_id, str) or not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{10,123}", execution_id)
+                or not isinstance(steps, list) or not 1 <= len(steps) <= 7
+                or len(json.dumps(steps, ensure_ascii=False)) > 52000):
+            raise ValueError("CREATOR_STEP_BATCH_INVALID")
+        names = []
+        for step in steps:
+            if not isinstance(step, dict) or set(step) != {"step_id", "evidence_ref", "evidence_payload"}:
+                raise ValueError("CREATOR_STEP_BATCH_ITEM_INVALID")
+            name, ref, payload = step["step_id"], step["evidence_ref"], step["evidence_payload"]
+            if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,95}", name)
+                    or name == "init_execution" or not isinstance(ref, str) or not 1 <= len(ref) <= 1500
+                    or not isinstance(payload, dict) or len(json.dumps(payload, ensure_ascii=False)) > 44000
+                    or any(key in payload for key in ("server_assertions", "server_hard_fails", "trust_validation",
+                        "derived_result", "derived_by_judge", "step_result", "mini_judge_result"))):
+                raise ValueError("CREATOR_STEP_BATCH_ITEM_UNSAFE")
+            names.append(name)
+        if len(set(names)) != len(names):
+            raise ValueError("CREATOR_STEP_BATCH_OUT_OF_ORDER")
+        return {"kind": "CREATOR_STEP_BATCH", "execution_id": execution_id, "steps": steps}
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1":
         if set(data) != {"schema_version", "execution_id", "child_execution_id", "steps"}:
             raise ValueError("SKILL_STEP_BATCH_SCHEMA_INVALID")
@@ -1285,6 +1309,20 @@ def main():
                           "next_step": receipt["next_step"]}, ensure_ascii=False))
         # A successful skill plan is not profile terminality, hence nonzero.
         return 1
+    if isinstance(request, dict) and request.get("kind") == "CREATOR_STEP_BATCH":
+        code, reply = call_json(EDGE_URL, {
+            "action": "profile_native_creator_step_batch_v1",
+            "execution_id": request["execution_id"], "steps": request["steps"],
+        }, headers)
+        success = (code == 200 and isinstance(reply, dict)
+                   and reply.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
+                   and reply.get("execution_id") == request["execution_id"]
+                   and reply.get("steps_recorded") == len(request["steps"]))
+        print(json.dumps({"phase": "PROFILE_CREATOR_STEP_BATCH", "http_status": code,
+            "execution_id": request["execution_id"], "outcome": reply.get("outcome"),
+            "code": reply.get("code"), "steps_recorded": reply.get("steps_recorded", 0),
+            "no_file_write": True}, ensure_ascii=False))
+        return 0 if success else 1
     if isinstance(request, dict) and request.get("kind") == "SKILL_STEP_BATCH":
         code, reply = call_json(EDGE_URL, {
             "action": "profile_native_skill_step_batch_v1",

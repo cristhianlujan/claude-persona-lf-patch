@@ -46,6 +46,25 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         with patch.dict(os.environ, self.env, clear=True):
             return self.get_request()
 
+    def test_creator_continuation_parser_preserves_existing_execution(self):
+        payload = {
+            "schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+            "execution_id": "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001",
+            "steps": [{"step_id": "operational_evidence_pack_check",
+                       "evidence_ref": "fixture://transport-only",
+                       "evidence_payload": {"required_files": ["fixture.md"]}}],
+        }
+        self.event["issue"]["body"] = json.dumps(payload)
+        request = self.check()
+        self.assertEqual(request["kind"], "CREATOR_STEP_BATCH")
+        self.assertEqual(request["execution_id"], payload["execution_id"])
+        self.assertEqual(request["steps"], payload["steps"])
+        self.assertNotIn("child_execution_id", request)
+        payload["steps"][0]["evidence_payload"]["server_assertions"] = ["forged"]
+        self.event["issue"]["body"] = json.dumps(payload)
+        with self.assertRaisesRegex(ValueError, "CREATOR_STEP_BATCH_ITEM_UNSAFE"):
+            self.check()
+
     def _mock_operation_plan(self, profile_code):
         # Transport-only fixture; DB resolution is independently tested in PG.
         return {

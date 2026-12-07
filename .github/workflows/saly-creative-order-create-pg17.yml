@@ -2,8 +2,11 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'skills/profile_creator/SKILL.md'
       - 'supabase/migrations/*_lf_skill_create_sc13_parent_promotion_guard_v1.sql'
       - 'supabase/tests/skill_creator_sc13_opener_pg17_rollback.sql'
+      - 'supabase/migrations/20261206212000_lf_skill_update_recorder_promotion_guard_v1.sql'
+      - 'supabase/tests/lf_5082_skill_update_recorder_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_create_governed_transport_and_integral_close_v1.sql'
       - 'supabase/tests/skill_creator_sc10_transport_integral_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_create_owned_child_opener_v1.sql'
@@ -1507,9 +1510,538 @@ jobs:
           retention-days: 30
 
 
+  lf-5082-profile-common-recorder-pg17:
+    name: LF 5082 Profile common recorder PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-common-recorder' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_profile_recorder_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_profile_recorder_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_profile_recorder_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Isolated real core recorder replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          mkdir -p .lf_ci/lf_5082_profile_recorder
+          git rev-parse HEAD
+          sha256sum supabase/migrations/20261206203000_lf_profile_creation_common_recorder_v1.sql supabase/tests/lf_5082_profile_common_recorder_pg17_rollback.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/lf_5082_profile_common_recorder_pg17_rollback.sql 2>&1 | tee .lf_ci/lf_5082_profile_recorder/replay.log
+          grep -F 'PASS LF5082_PROFILE_CORE_RECORDER_16_TO_17_FIXTURE' .lf_ci/lf_5082_profile_recorder/replay.log
+          grep -F 'PASS LF5082_PROFILE_NATIVE_MISSING_ORDER_INJECTION' .lf_ci/lf_5082_profile_recorder/replay.log
+          grep -F 'LF5082_ACTUAL_PACK_EVIDENCE_REPLAY_PASS' .lf_ci/lf_5082_profile_recorder/replay.log
+          grep -F 'LF5082_PROFILE_COMMON_RECORDER_PG17_ROLLBACK_PASS' .lf_ci/lf_5082_profile_recorder/replay.log
+
+      - name: Frozen Process Architect candidate materialization and pack validator (no publication)
+        shell: bash
+        run: |
+          set -euo pipefail
+          patch="$PWD/sandbox/lf_contract_gate_test/profile_execution_runtime/fixtures/process_architect_candidate_5082.diff"
+          echo "b8e96fce977a5226c5672c932df7d6dc2b16ea83b877212db9b5fcc602a7c449  $patch" | sha256sum -c -
+          base=3fa09b85008e80f5d5581033fe99ed45542fa2f1
+          test "$(git rev-parse "$base:profiles/process_architect")" = 4dc4f9014895a5a29c61a9d1f44ceb65bc156767
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/worktree" >/dev/null 2>&1 || true; rmdir "$tmp" 2>/dev/null || true' EXIT
+          git worktree add --detach "$tmp/worktree" "$base"
+          (
+            cd "$tmp/worktree"
+            git apply --check "$patch"
+            git apply "$patch"
+            git add profiles/process_architect sandbox/lf_contract_gate_test/changesets/LF-PROCESS-ARCHITECT-CONTINUITY-V2.json
+            tree="$(git write-tree)"
+            candidate="$(git rev-parse "$tree:profiles/process_architect")"
+            test "$candidate" = 79982fbf829bd5bb92b08f0fa14cd095369f1eae
+            test "$(git ls-tree -r --name-only "$candidate" | wc -l)" = 22
+            git ls-tree -r "$candidate"
+            python3 profiles/process_architect/validators/validate_pack.py
+            echo "LF5082_FROZEN_PACK_VALIDATOR_PASS $candidate"
+          )
+
+  lf-5082-profile-continuity-binding-pg17:
+    name: LF 5082 Profile continuity binding PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-creation-continuity-binding' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_profile_recorder_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_profile_recorder_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_profile_recorder_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Replay exact candidate recorder then original continuity binding
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          base=b072270bb70c2c2b8053a8e5c44515d307ca08c9
+          git fetch origin "$base"
+          mkdir -p .lf_ci/lf_5082_binding
+          git show "$base:supabase/tests/lf_5082_profile_common_recorder_pg17_rollback.sql" > .lf_ci/lf_5082_binding/base.sql
+          shopt -s nullglob
+          recorders=(supabase/migrations/*_lf_profile_creation_common_recorder_v1.sql)
+          bindings=(supabase/migrations/*_lf_profile_creation_continuity_binding_v1.sql)
+          test "${#recorders[@]}" = 1
+          test "${#bindings[@]}" = 1
+          echo "dc35db163fe47b85b870ce0829310229d9dddb8e1b9bcb5c1bdbc5a99280a3fa  ${recorders[0]}" | sha256sum -c -
+          echo "c85c382aa7441f723c1f7d23437f01dece86c5318bc4efa4a1a4af972bd076e2  ${bindings[0]}" | sha256sum -c -
+          # PG17 fixtures use stable synthetic migration identities only.
+          # Reproduce the exact bytes under those names in the ephemeral checkout.
+          if [[ "${recorders[0]}" != supabase/migrations/20261206203000_lf_profile_creation_common_recorder_v1.sql ]]; then
+            cp "${recorders[0]}" supabase/migrations/20261206203000_lf_profile_creation_common_recorder_v1.sql
+          fi
+          if [[ "${bindings[0]}" != supabase/migrations/20261206224500_lf_profile_creation_continuity_binding_v1.sql ]]; then
+            cp "${bindings[0]}" supabase/migrations/20261206224500_lf_profile_creation_continuity_binding_v1.sql
+          fi
+          echo "4a4225a933b8e2688cf516bef3f7d78c41681ffcb53dba6a46ce6cd93033291c  .lf_ci/lf_5082_binding/base.sql" | sha256sum -c -
+          echo "dc35db163fe47b85b870ce0829310229d9dddb8e1b9bcb5c1bdbc5a99280a3fa  supabase/migrations/20261206203000_lf_profile_creation_common_recorder_v1.sql" | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('.lf_ci/lf_5082_binding/base.sql').read_text()
+          anchor='CREATE TEMP TABLE preserved_steps AS SELECT * FROM public.lf_operation_execution_steps;'
+          assert src.count(anchor)==1
+          Path('.lf_ci/lf_5082_binding/replay.sql').write_text(src.split(anchor)[0]+Path('supabase/tests/lf_5082_profile_continuity_binding_pg17_rollback.sql').read_text())
+          PY
+          psql -X -v ON_ERROR_STOP=1 -f .lf_ci/lf_5082_binding/replay.sql 2>&1 | tee .lf_ci/lf_5082_binding/replay.log
+          grep -F LF5082_EXACT_BINDING_16_STEPS_PRESERVED_PASS .lf_ci/lf_5082_binding/replay.log
+          grep -F LF5082_CONTINUITY_BINDING_PG17_ROLLBACK_PASS .lf_ci/lf_5082_binding/replay.log
+
+  lf-5082-profile-qualification-read-pg17:
+    name: LF 5082 scoped qualification role PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-continuity-qualification-read' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_qualification_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_qualification_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_qualification_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exact role and qualification replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          shopt -s nullglob
+          migrations=(supabase/migrations/*_lf_profile_continuity_qualification_read_v1.sql)
+          test "${#migrations[@]}" = 1
+          sha256sum "${migrations[0]}" supabase/tests/lf_5082_profile_continuity_qualification_read_pg17.sql
+          psql -X -v ON_ERROR_STOP=1 -v migration="${migrations[0]}" -f supabase/tests/lf_5082_profile_continuity_qualification_read_pg17.sql | tee /tmp/lf5082_qualification.log
+          grep -F LF5082_QUALIFICATION_SCOPED_ROLE_REPLAY_PASS /tmp/lf5082_qualification.log
+
+  lf-5082-profile-step-depth-pg17:
+    name: LF 5082 step 170 depth PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-step-depth-evidence' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_profile_recorder_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_profile_recorder_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_profile_recorder_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exact step 170 negative and positive replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          shopt -s nullglob
+          migrations=(supabase/migrations/*_lf_profile_step_depth_evidence_v1.sql)
+          test "${#migrations[@]}" = 1
+          sha256sum "${migrations[0]}" supabase/tests/lf_5082_profile_step_depth_pg17.sql
+          psql -X -v ON_ERROR_STOP=1 -v migration="${migrations[0]}" -v migration_code="$(basename "${migrations[0]}" .sql)" -f supabase/tests/lf_5082_profile_step_depth_pg17.sql 2>&1 | tee /tmp/lf5082_step170.log
+          test "$(grep -c LF5082_STEP170_NEGATIVE_PASS /tmp/lf5082_step170.log)" = 7
+          grep -F LF5082_STEP170_POSITIVE_STRUCTURAL_FIXTURE_PASS /tmp/lf5082_step170.log
+          grep -F LF5082_STEP170_PG17_ROLLBACK_PASS /tmp/lf5082_step170.log
+
+  lf-5082-profile-pack-internal-depth-pg17:
+    name: LF 5082 step 180 internal pack depth PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-pack-internal-depth' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_profile_recorder_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_profile_recorder_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_profile_recorder_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Replay exact step 170 then step 180 controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          shopt -s nullglob
+          previous=(supabase/migrations/*_lf_profile_step_depth_evidence_v1.sql)
+          migrations=(supabase/migrations/*_lf_profile_pack_internal_depth_v1.sql)
+          test "${#previous[@]}" = 1
+          test "${#migrations[@]}" = 1
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('supabase/tests/lf_5082_profile_step_depth_pg17.sql').read_text()
+          anchor='\nROLLBACK;\nSELECT to_regclass'
+          assert p.count(anchor)==1
+          Path('/tmp/lf5082_step180.sql').write_text(p.split(anchor)[0]+'\n'+Path('supabase/tests/lf_5082_profile_pack_internal_depth_pg17.sql').read_text())
+          PY
+          sha256sum "${previous[0]}" "${migrations[0]}" supabase/tests/lf_5082_profile_pack_internal_depth_pg17.sql
+          psql -X -v ON_ERROR_STOP=1 -v migration="${previous[0]}" -v migration_code="$(basename "${previous[0]}" .sql)" -v pack_migration="${migrations[0]}" -v pack_migration_code="$(basename "${migrations[0]}" .sql)" -f /tmp/lf5082_step180.sql 2>&1 | tee /tmp/lf5082_step180.log
+          test "$(grep -c LF5082_STEP180_NEGATIVE_PASS /tmp/lf5082_step180.log)" = 8
+          grep -F LF5082_STEP180_FROZEN_RUBRIC_REJECTED /tmp/lf5082_step180.log
+          grep -F LF5082_STEP180_POSITIVE_STRUCTURAL_FIXTURE_PASS /tmp/lf5082_step180.log
+          grep -F LF5082_STEP180_PG17_ROLLBACK_PASS /tmp/lf5082_step180.log
+
+  lf-5082-profile-pack-depth-producer-v2:
+    name: LF 5082 step 180 producer source-bound regression
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/5082-profile-pack-depth-producer-v2' || github.head_ref == 'lf/5082-profile-pack-repair-proof') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact candidate depth producer regression
+        run: |
+          set -euo pipefail
+          python3 skills/profile_creator/evals/test_pack_internal_depth_v2.py
+          python3 skills/profile_creator/validators/validate_candidate_depth.py --self-test skills/profile_creator
+          python3 skills/profile_creator/evals/test_profile_output_shape_preflight_v1.py
+          echo LF5082_STEP180_PRODUCER_SOURCE_BOUND_REGRESSION_PASS
+      - name: Reconstruct the exact frozen 22-file pilot and review its real inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          patch="$PWD/sandbox/lf_contract_gate_test/profile_execution_runtime/fixtures/process_architect_candidate_5082.diff"
+          echo "b8e96fce977a5226c5672c932df7d6dc2b16ea83b877212db9b5fcc602a7c449  $patch" | sha256sum -c -
+          base=3fa09b85008e80f5d5581033fe99ed45542fa2f1
+          test "$(git rev-parse "$base:profiles/process_architect")" = 4dc4f9014895a5a29c61a9d1f44ceb65bc156767
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/worktree" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+          git worktree add --detach "$tmp/worktree" "$base"
+          (
+            cd "$tmp/worktree"
+            git apply --check "$patch"
+            git apply "$patch"
+            git add profiles/process_architect sandbox/lf_contract_gate_test/changesets/LF-PROCESS-ARCHITECT-CONTINUITY-V2.json
+            tree="$(git write-tree)"
+            candidate="$(git rev-parse "$tree:profiles/process_architect")"
+            test "$candidate" = 79982fbf829bd5bb92b08f0fa14cd095369f1eae
+            git ls-tree -r "$candidate" > "$tmp/tree.txt"
+          )
+          python3 - "$tmp" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "skills/profile_creator/validators")
+          from validate_candidate_depth import step180_review
+          tmp=Path(sys.argv[1])
+          root=tmp/"worktree/profiles/process_architect"
+          entries=[]
+          for line in (tmp/"tree.txt").read_text().splitlines():
+              meta,path=line.split("\t",1)
+              mode,kind,sha=meta.split()
+              assert kind=="blob"
+              entries.append({"path":path,"blob_sha":sha})
+          assert len(entries)==22
+          # Read bytes, not newline-normalized file contents, before binding.
+          files={x["path"]:(root/x["path"]).read_bytes().decode("utf-8") for x in entries}
+          report=step180_review({"files":files},{"candidate_tree":"79982fbf829bd5bb92b08f0fa14cd095369f1eae","files":entries})
+          assert report["source_inventory_count"]==22 and len(report["plan"])==22,report
+          assert report["status"]=="RETURN_TO_WORKER_FOR_SELF_REPAIR",report
+          assert report["blocking_codes"]==["PACK180_ACCEPTANCE_THRESHOLD_MISSING_OR_AMBIGUOUS:judges/score_rubric.md"],report
+          assert not report["native_semantic_review_independently_verified"]
+          print("LF5082_STEP180_REAL_FROZEN_INVENTORY_22_OF_22_BOUND")
+          print("LF5082_STEP180_REAL_FROZEN_RUBRIC_REJECTED_BEFORE_FREEZE")
+          PY
+      - name: Actual native targeted repair replay (no publication or rebind)
+        if: github.head_ref == 'lf/5082-profile-pack-repair-proof'
+        run: python3 skills/profile_creator/evals/test_pack_internal_depth_repair.py
+
+  lf-profile-creator-skill-source-qa:
+    name: LF Profile Creator SKILL source-bound QA
+    if: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'lf/5082-act0045-consolidated-skill-update-') || github.head_ref == 'lf/5082-act0045-postwrite-qa') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref == 'lf/5082-act0045-postwrite-qa' && 'fbc459ca4f72dcb4935d092ce12007a90b503947' || github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact candidate source and preserve prior capabilities
+        env:
+          EXPECTED_HEAD: ${{ github.head_ref == 'lf/5082-act0045-postwrite-qa' && 'fbc459ca4f72dcb4935d092ce12007a90b503947' || github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$(git diff --name-only HEAD^ HEAD)" = skills/profile_creator/SKILL.md
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess, hashlib
+          path='skills/profile_creator/SKILL.md'
+          before=subprocess.check_output(['git','show','HEAD^:'+path]).decode('utf-8')
+          candidate=Path(path).read_bytes().decode('utf-8')
+          start='## Creation capability — build, exercise and repair evaluations and judges\n'
+          end='## Transversal generated-output parity — creation and update\n'
+          disc='## CI profile-validator discovery contract\n'
+          tail='## Blocking rules\n'
+          required=[start,'### Construct observable deliverables, continuity and dependency contracts','### Construct coherent contracts and interoperable handoffs','### Construct verifiable evidence and independently executable pack checks','## Step 170','## Step 180','### Demonstrate targeted self-repair (Step 180)']
+          def section(s,a,b):
+              assert s.count(a)==s.count(b)==1 and s.index(a)<s.index(b)
+              return s[s.index(a):s.index(b)]
+          def check(s):
+              try:
+                  method=section(s,start,end); new_disc=section(s,disc,tail); old_disc=section(before,disc,tail)
+                  return (all(s.count(x)==1 for x in required) and
+                          'PACK_VALIDATION_HARNESS' in new_disc and
+                          'Profile Creator discovers every such entrypoint' not in new_disc and
+                          s.replace(method,'',1).replace(new_disc,old_disc,1)==before)
+              except (AssertionError,ValueError):
+                  return False
+          assert check(candidate),'candidate lost required capabilities or modified unrelated baseline'
+          mutations=[candidate.replace(x,'REMOVED',1) for x in required]
+          mutations += [candidate.replace('## Role','## Role modified',1),candidate.replace(section(candidate,disc,tail),section(before,disc,tail),1)]
+          assert all(not check(x) for x in mutations),'source consistency mutation escaped'
+          print('LF_ACT0045_SOURCE_CONSISTENCY_PASS',len(mutations),'mutations rejected',hashlib.sha256(candidate.encode('utf-8')).hexdigest())
+          PY
+      - name: Compare exact baseline pack validator without suppressing candidate failures
+        if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/baseline" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+          git worktree add --detach "$tmp/baseline" "$(git rev-parse HEAD^)"
+          (
+            cd "$tmp/baseline"
+            echo "LF_ACT0045_BASELINE_HEAD=$(git rev-parse HEAD)"
+            set +e
+            python3 skills/profile_creator/validators/validate_pack.py skills/profile_creator
+            rc=$?
+            echo "LF_ACT0045_BASELINE_VALIDATOR_EXIT=$rc"
+          )
+      - name: Compose exact candidate on governed base
+        if: github.head_ref != 'lf/5082-act0045-postwrite-qa'
+        shell: bash
+        env:
+          CANDIDATE_HEAD: ${{ github.event.pull_request.head.sha }}
+          GOVERNED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          path=skills/profile_creator/SKILL.md
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_HEAD"
+          test "$(git rev-parse "HEAD^:$path")" = "$(git rev-parse "$GOVERNED_BASE:$path")"
+          test "$(git rev-parse HEAD^:skills/profile_creator/README.md)" = "$(git rev-parse "$GOVERNED_BASE:skills/profile_creator/README.md")"
+          git checkout --detach "$GOVERNED_BASE"
+          git show "$CANDIDATE_HEAD:$path" > "$path"
+          test "$(git hash-object "$path")" = "$(git rev-parse "$CANDIDATE_HEAD:$path")"
+          test "$(git diff --name-only)" = "$path"
+          echo "LF_ACT0045_QA_COMPOSED candidate=$CANDIDATE_HEAD base=$GOVERNED_BASE"
+      - name: Exercise proposed cursor test against candidate runtime
+        if: github.head_ref == 'lf/5082-act0045-postwrite-qa'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/evals/batch_resume_contract.py" > skills/profile_creator/evals/batch_resume_contract.py
+          git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/validators/s26_adversarial_suite.py" > skills/profile_creator/validators/s26_adversarial_suite.py
+          git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/evals/s26_profile_baseline_matrix.py" > skills/profile_creator/evals/s26_profile_baseline_matrix.py
+          git show "${{ github.event.pull_request.head.sha }}:sandbox/lf_contract_gate_test/engineering_checkpoints/pe10_c6_transactional_dry_run_v1.py" > sandbox/lf_contract_gate_test/engineering_checkpoints/pe10_c6_transactional_dry_run_v1.py
+          git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/evals/results/pe10_c6_same_chat_gpt_material_authoring_20261206.json" > skills/profile_creator/evals/results/pe10_c6_same_chat_gpt_material_authoring_20261206.json
+          python3 skills/profile_creator/evals/batch_resume_contract.py
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          p=Path('supabase/functions/run-creacion-perfil-lf/index.ts')
+          raw=p.read_bytes()
+          for old,new in [
+              (b'if (recordedStepIsClean(s.step_id)) continue;',b'if (rec.has(s.step_id)) continue;'),
+              (b'effectiveRequiredSteps.filter((s: any) => !recordedStepIsClean(s.step_id)).length',b'effectiveRequiredSteps.filter((s: any) => !rec.has(s.step_id)).length'),
+          ]:
+              assert raw.count(old)==1
+              try:
+                  p.write_bytes(raw.replace(old,new))
+                  test=subprocess.run(['python3','skills/profile_creator/evals/batch_resume_contract.py'],capture_output=True,text=True)
+                  assert test.returncode!=0,test.stdout
+                  print("LF_CURSOR_REGRESSION_MUTATION_REJECTED",test.stderr.strip())
+              finally:
+                  p.write_bytes(raw)
+          PY
+      - name: Validate PE10 current capture and historical tamper rejection
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import copy, hashlib, importlib.util, json, subprocess
+          from pathlib import Path
+          p=Path("sandbox/lf_contract_gate_test/engineering_checkpoints/pe10_c6_transactional_dry_run_v1.py")
+          spec=importlib.util.spec_from_file_location("pe10_source_regression",p)
+          m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+          pkg=json.loads(m.CAPTURE.read_text())
+          observed=m.check_material_capture(pkg)
+          assert observed["source_bound"] is True and observed["runtime_provider_attested"] is False
+          old=Path("skills/profile_creator/evals/results/pe10_c6_same_chat_claude_material_authoring_20261027.json")
+          assert subprocess.check_output(["git","hash-object",str(old)]).decode().strip()=="c9f069793c0f81262cfa82d3416255ec12849ab9"
+          old_pkg=json.loads(old.read_text())
+          src=old_pkg["handoff"]["source_manifest"][0]
+          historical=subprocess.check_output(["git","show","3f4c9f3b8e41308c7d4c47914af3dd587ac9edd1:"+src["ref"]])
+          assert hashlib.sha256(historical).hexdigest()==src["sha256"]
+          def reject(candidate,expected):
+              try:
+                  m.check_material_capture(candidate)
+              except ValueError as exc:
+                  assert str(exc)==expected,(str(exc),expected)
+                  print("LF_PE10_NEGATIVE_REJECTED",expected)
+              else:
+                  raise AssertionError("accepted "+expected)
+          reject(old_pkg,"SOURCE_HEAD_DRIFT")
+          bad=copy.deepcopy(pkg)
+          bad["handoff"]["source_manifest"][0]["sha256"]="0"*64
+          bad["handoff"]["source_manifest_sha256"]=m._json_sha(bad["handoff"]["source_manifest"])
+          bad["handoff"]["handoff_sha256"]=m._json_sha({k:v for k,v in bad["handoff"].items() if k!="handoff_sha256"})
+          bad["capture"]["handoff_sha256"]=bad["handoff"]["handoff_sha256"]
+          bad["capture"]["capture_sha256"]=m._json_sha({k:v for k,v in bad["capture"].items() if k!="capture_sha256"})
+          reject(bad,"SOURCE_HEAD_DRIFT")
+          bad=copy.deepcopy(pkg); bad["capture"]["raw_output"]["deliverable"]["symptom"]["claim"]="tampered"
+          reject(bad,"CAPTURE_SHA_MISMATCH")
+          print("LF_PE10_CURRENT_NATIVE_CONTENT_FIXTURE_REPLAY_PASS",observed["capture_sha256"])
+          PY
+      - name: Run existing Creator pack validator
+        id: creator_pack
+        run: python3 skills/profile_creator/validators/validate_pack.py skills/profile_creator
+      - name: Run source-bound pack repair regressions
+        if: ${{ !cancelled() && (steps.creator_pack.outcome == 'success' || (github.head_ref == 'lf/5082-act0045-postwrite-qa' && steps.creator_pack.outcome == 'failure')) }}
+        run: |
+          set -euo pipefail
+          python3 skills/profile_creator/evals/test_pack_internal_depth_v2.py
+          python3 skills/profile_creator/evals/test_pack_internal_depth_repair.py
+          echo LF_ACT0045_STRUCTURAL_QA_PASS_NOT_NATIVE_BEHAVIORAL_PROOF
+      - uses: denoland/setup-deno@v2
+        if: ${{ !cancelled() && github.head_ref == 'lf/5082-act0045-postwrite-qa' }}
+        with:
+          deno-version: v2.x
+      - name: Test the existing postwrite verifier
+        if: ${{ !cancelled() && github.head_ref == 'lf/5082-act0045-postwrite-qa' }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/support" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+          git worktree add --detach "$tmp/support" '${{ github.event.pull_request.head.sha }}'
+          (
+            cd "$tmp/support"
+            test "$(git rev-parse HEAD)" = '${{ github.event.pull_request.head.sha }}'
+            deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+          )
+
   skill-creator-sc10b-pg17:
     name: Skill Creator SC-10 transport and integral acceptance PG17 rollback
-    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/skill-creator-sc10-transport-integral' || github.head_ref == 'lf/skill-creator-sc14-child-steps') }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/skill-creator-sc10-transport-integral' || github.head_ref == 'lf/skill-creator-sc14-child-steps' || github.head_ref == 'lf/5082-common-creator-step-contract' || github.head_ref == 'lf/5082-profile-continuity-qualification-read') }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -1784,3 +2316,122 @@ jobs:
           path: .lf_ci/skill_creator_sc15_pg17/
           if-no-files-found: warn
           retention-days: 30
+
+  lf-5082-update-recorder-pg17:
+    name: LF 5082 update recorder PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-skill-update-recorder-promotion-guard' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_recorder_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_recorder_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_recorder_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Replay exact migration over pinned adapter fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .lf_ci/lf_5082_recorder
+          test "$(git hash-object sandbox/lf_contract_gate_test/profile_execution_runtime/fixtures/skill_update_continuation_pg17_fixture.sql)" = bcac6f86ba2c0a9c0082add56bd123cac4f3e94a
+          test "$(git hash-object sandbox/lf_contract_gate_test/profile_execution_runtime/fixtures/skill_update_continuation_pg17_assert.sql)" = b2e490bffd980f43dfa28e3125d335ff8e53228e
+          test "$(git hash-object supabase/migrations/20261109211053_lf_skill_update_child_step_existing_core_v1.sql)" = ccb999128b3ee2f8aa77afa5a58ceef31a4fe802
+          test "$(git hash-object supabase/tests/skill_creator_sc07_pg17_rollback.sql)" = 6985848d3fa5dabefdf541fc4082f331759a1db1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('supabase/tests/skill_creator_sc07_pg17_rollback.sql').read_text()
+          a=s.index('CREATE OR REPLACE FUNCTION public.fn_lf_operation_provenance_guard_v1()')
+          b=s.index('\n$function$;',a)+len('\n$function$;')
+          Path('.lf_ci/lf_5082_recorder/provenance.sql').write_text(s[a:b]+'\n')
+          PY
+          git rev-parse HEAD | tee .lf_ci/lf_5082_recorder/head.txt
+          sha256sum supabase/migrations/20261206212000_lf_skill_update_recorder_promotion_guard_v1.sql supabase/tests/lf_5082_skill_update_recorder_pg17_rollback.sql | tee .lf_ci/lf_5082_recorder/sources.sha256
+          psql -X -f supabase/tests/lf_5082_skill_update_recorder_pg17_rollback.sql 2>&1 | tee .lf_ci/lf_5082_recorder/replay.log
+          grep -F 'SKILL_UPDATE_RECORDER_TRAIN_RECEIPT_REQUIRED' .lf_ci/lf_5082_recorder/replay.log
+          grep -F 'PASS LF5082_OLD_GUARD_REPRODUCED' .lf_ci/lf_5082_recorder/replay.log
+          grep -F 'PASS LF5082_CANONICAL_SIX_STEPS' .lf_ci/lf_5082_recorder/replay.log
+          test "$(grep -c 'NOTICE:  PASS LF5082_RECORDER_NEGATIVE ' .lf_ci/lf_5082_recorder/replay.log)" = 8
+          test "$(grep -c 'NOTICE:  PASS_FRESH_REBIND_GATE_60_SEVEN_CLEAN_STEPS' .lf_ci/lf_5082_recorder/replay.log)" = 3
+          grep -F 'LF5082_RECORDER_PG17_ROLLBACK_PASS' .lf_ci/lf_5082_recorder/replay.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lf-5082-update-recorder-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .lf_ci/lf_5082_recorder/
+          retention-days: 30
+
+  lf-5082-repaired-documentary-route:
+    name: LF 5082 repaired documentary route exact preimage PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-repaired-route' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_repair_route_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_repair_route_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_repair_route_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Run exact source preflight regression
+        run: |
+          python3 sandbox/lf_contract_gate_test/profile_creator_customer_caller_source_test.py
+          node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/process_architect_preflight.test.mjs
+          python3 skills/profile_creator/evals/test_pack_internal_depth_repair.py
+      - name: Rebind real SQL route in isolated database
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          shopt -s nullglob
+          migrations=(supabase/migrations/*_lf_process_architect_repaired_route_v1.sql)
+          test "${#migrations[@]}" = 1
+          expected_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
+          test -n "$expected_addr"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_addr" -v migration="${migrations[0]}" -f supabase/tests/lf_5082_repaired_documentary_route_pg17.sql 2>&1 | tee /tmp/lf5082_repaired_route.log
+          grep -F PROFILE_REPAIR_ROUTE_TRAIN_REQUIRED /tmp/lf5082_repaired_route.log
+          grep -F PROFILE_REPAIR_ROUTE_TEST_PASS_18_HISTORY_PRESERVED /tmp/lf5082_repaired_route.log

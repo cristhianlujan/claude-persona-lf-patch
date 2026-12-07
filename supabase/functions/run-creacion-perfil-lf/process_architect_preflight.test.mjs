@@ -9,7 +9,7 @@ const action = "process_architect_documentary_preflight_v1";
 const code = "PERFIL-PROCESS-ARCHITECT-LF";
 const path = "profiles/process_architect";
 const tree = "4dc4f9014895a5a29c61a9d1f44ceb65bc156767";
-const candidateTree = "79982fbf829bd5bb92b08f0fa14cd095369f1eae";
+const candidateTree = "4c10360078797b9a546b8345ab063d540f6d418a";
 const documentaryMethod = "GITHUB_ACTIONS_OIDC_EXACT_PROFILE_CREATOR_DOCUMENTARY_V1";
 const main = "a".repeat(40), rootTree = "b".repeat(40), profiles = "c".repeat(40);
 const receipt = "d".repeat(64);
@@ -196,4 +196,12 @@ test("the published readback sends the exact candidate binding and still denies 
   for (const key of ["production_authorized", "runtime_enabled", "promotion_authorized"]) {
     assert.equal(observed.p_caller[key], false);
   }
+});
+
+test("superseded candidate is not a valid published readback", async () => {
+  const calls = setup({ githubOverrides: { [`/git/trees/${profiles}`]: listing(profiles, "process_architect", "79982fbf829bd5bb92b08f0fa14cd095369f1eae") } });
+  const response = await call(edge);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, "PROFILE_CREATE_PUBLISHED_TREE_MISMATCH");
+  assert.deepEqual(calls.router, []);
 });

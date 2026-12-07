@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-5082-profile-pack-repair-proof",
+  "paths": {
+    "skills/profile_creator/validators/validate_candidate_depth.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/SKILL.md": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/evals/test_pack_internal_depth_repair.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/fixtures/semantic_depth/process_architect_step180_repair.json": "TRANSVERSAL_ASSETS",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-5082-profile-pack-repair-proof.json": "CHANGESET_MANIFEST"
+  }
+}
