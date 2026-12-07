@@ -2202,3 +2202,57 @@ jobs:
           name: lf-5082-update-recorder-${{ github.run_id }}-${{ github.run_attempt }}
           path: .lf_ci/lf_5082_recorder/
           retention-days: 30
+
+  lf-5082-repaired-documentary-route:
+    name: LF 5082 repaired documentary route exact preimage PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-repaired-route' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_repair_route_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_repair_route_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_repair_route_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Run exact source preflight regression
+        run: |
+          python3 sandbox/lf_contract_gate_test/profile_creator_customer_caller_source_test.py
+          node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/process_architect_preflight.test.mjs
+          python3 skills/profile_creator/evals/test_pack_internal_depth_repair.py
+      - name: Rebind real SQL route in isolated database
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          shopt -s nullglob
+          migrations=(supabase/migrations/*_lf_process_architect_repaired_route_v1.sql)
+          test "${#migrations[@]}" = 1
+          expected_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' '${{ job.services.postgres.id }}')"
+          test -n "$expected_addr"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_addr" -v migration="${migrations[0]}" -f supabase/tests/lf_5082_repaired_documentary_route_pg17.sql 2>&1 | tee /tmp/lf5082_repaired_route.log
+          grep -F PROFILE_REPAIR_ROUTE_TRAIN_REQUIRED /tmp/lf5082_repaired_route.log
+          grep -F PROFILE_REPAIR_ROUTE_TEST_PASS_18_HISTORY_PRESERVED /tmp/lf5082_repaired_route.log
