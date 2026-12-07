@@ -91,7 +91,7 @@ function pngInfo(bytes: Uint8Array): { width: number; height: number } {
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", bytes);
+  const d = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -153,6 +153,36 @@ async function record(body: Record<string, unknown>, runId: string): Promise<unk
   };
 }
 
+
+async function lfPrivateRaster(artifactId: unknown): Promise<{context: Record<string, unknown>; bytes: Uint8Array}> {
+  if (artifactId !== 52) throw new GatewayError("SC16B_LF_SCOPE_INVALID", 400);
+  const context = await rpc("lf_ui_visible_text_lf_context_v1", {p_artifact_id: 52}) as Record<string, unknown>;
+  const path = context.path;
+  if (context.bucket !== "lf-operational-assets" || typeof path !== "string" ||
+      !/^screens\/client\/onboarding\/ONB_004\/DESKTOP\/[A-Za-z0-9._-]+\.png$/.test(path)) {
+    throw new GatewayError("SC16B_LF_STORAGE_SOURCE_INVALID");
+  }
+  const response = await fetch(SUPABASE_URL + "/storage/v1/object/authenticated/lf-operational-assets/" +
+      path.split("/").map(encodeURIComponent).join("/"), {
+    headers: {authorization: "Bearer " + SERVICE_ROLE_KEY, apikey: SERVICE_ROLE_KEY},
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new GatewayError("SC16B_LF_PRIVATE_STORAGE_READ_FAILED");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > MAX_PNG_BYTES) throw new GatewayError("PNG_SIZE_INVALID");
+  const image = context.image as Record<string, unknown>;
+  const dims = pngInfo(bytes);
+  if (await sha256Hex(bytes) !== image.sha256 || dims.width !== image.width || dims.height !== image.height) {
+    throw new GatewayError("SC16B_LF_RASTER_BINDING_INVALID");
+  }
+  return {context,bytes};
+}
+function privateBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i=0; i<bytes.length; i+=16384) binary += String.fromCharCode(...bytes.subarray(i,i+16384));
+  return btoa(binary);
+}
+
 Deno.serve(async (req: Request) => {
   try {
     if (req.method !== "POST") return json({ outcome: "BLOCKED", code: "METHOD_NOT_ALLOWED" }, 405);
@@ -164,6 +194,20 @@ Deno.serve(async (req: Request) => {
       const order = result as {order_id: number};
       const spec = await rpc("lf_saly_creative_dispatch_spec_v4", {p_order_id: order.order_id}) as Record<string, unknown>;
       return json({outcome: "OK", result: {...order, source_spec_sha256: spec.spec_sha256, copy: spec.copy, state: spec.state_code}});
+    }
+    // Narrow private LF read/receipt actions. No upload or signed URL action.
+    if (body.action === "LF_READ_VISIBLE_TEXT" || body.action === "LF_RECORD_VISIBLE_TEXT") {
+      const keys = Object.keys(body).sort().join(",");
+      const reading = body.action === "LF_READ_VISIBLE_TEXT";
+      if (keys !== (reading ? "action,artifact_id" : "action,artifact_id,packet")) {
+        throw new GatewayError("REQUEST_FIELD_NOT_ALLOWED",400);
+      }
+      const {context,bytes} = await lfPrivateRaster(body.artifact_id);
+      if (reading) return json({outcome:"OK",context,png_base64:privateBase64(bytes)});
+      const result = await rpc("lf_ui_visible_text_lf_record_v1", {
+        p_artifact_id:52,p_packet:body.packet,p_computed_sha256:await sha256Hex(bytes),p_workflow_run_id:claim(oidc,"run_id"),
+      });
+      return json({outcome:"OK",result});
     }
     const allowed = new Set(["action", "order_id", "spec_sha256", "png_base64", "render_receipt"]);
     if (Object.keys(body).some((k) => !allowed.has(k))) throw new GatewayError("REQUEST_FIELD_NOT_ALLOWED", 400);

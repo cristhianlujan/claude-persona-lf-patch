@@ -46,7 +46,17 @@ def test_live_workflow_transport():
     path=Path(".github/workflows/saly-creative-render.yml")
     raw=path.read_text()
     workflow=yaml.load(raw,Loader=yaml.BaseLoader)
-    assert set(workflow["jobs"])=={"deploy-gateway","render"}
+    assert set(workflow["jobs"])=={"deploy-gateway","render","lf-visible-text-check"}
+    lf=workflow["jobs"]["lf-visible-text-check"]
+    assert lf["permissions"]=={"contents":"read","id-token":"write"}
+    assert "github.event.issue.number == 4886" in lf["if"]
+    assert "github.event.comment.author_association == 'OWNER'" in lf["if"]
+    assert "github.event.comment.body == '/lf-visible-text-check 52'" in lf["if"]
+    assert not any("upload-artifact" in s.get("uses","") for s in lf["steps"])
+    private_step=next(s["run"] for s in lf["steps"] if s.get("name")=="Private read, full raster OCR and scoped receipt")
+    assert "LF_READ_VISIBLE_TEXT" in private_step and "umask 077" in private_step
+    assert 'cat "$work/' not in private_step and "gh api" not in private_step
+    assert "scripts/lf_visible_text_receipt_v1.py" in private_step
     assert "issue_comment" in workflow["on"]
     for job in workflow["jobs"].values():
         for step in job["steps"]:

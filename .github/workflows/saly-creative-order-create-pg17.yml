@@ -2,6 +2,12 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/20261207133000_lf_visible_text_receipt_sc16b_private_v1.sql'
+      - 'supabase/tests/lf_visible_text_receipt_sc16b_pg17.sql'
+      - 'supabase/tests/lf_visible_text_receipt_sc16b_record_pg17.sql'
+      - 'scripts/visible_text_receipt_v1.py'
+      - 'scripts/lf_visible_text_receipt_v1.py'
+      - 'scripts/test_lf_visible_text_receipt_v1.py'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
       - 'supabase/tests/saly_visible_text_receipt_sc16b_pg17.sql'
       - 'scripts/saly_visible_text_receipt_v1.py'
@@ -3136,3 +3142,67 @@ jobs:
           expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
           psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="supabase/migrations/20261207125000_lf_saly_visible_text_receipt_sc16b_v1.sql" -f supabase/tests/saly_visible_text_receipt_sc16b_pg17.sql | tee /tmp/sc16b.log
           grep -F SC16B_PG17_PASS /tmp/sc16b.log
+
+  skill-creator-sc16b-lf-private-pg17:
+    name: Skill Creator SC16B LF private OCR PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-sc16b-shared-ocr-private-storage-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_sc16b_private_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_sc16b_private_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_sc16b_private_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check gateway and shared OCR with synthetic data only
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client tesseract-ocr-spa tesseract-ocr-eng fonts-dejavu-core
+          python -m pip install -q pillow==11.0.0
+          deno check supabase/functions/lf-saly-creative-render-gateway-v1/index.ts
+          python -m unittest discover -s scripts -p 'test_*visible_text_receipt_v1.py'
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_sc16b_private_sandbox
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          PYTHONPATH=scripts python -c 'from pathlib import Path; from test_lf_visible_text_receipt_v1 import fixture_png; import sys; fixture_png(Path(sys.argv[1]))' "$work/source.png"
+          sha="$(sha256sum "$work/source.png" | cut -d' ' -f1)"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="supabase/migrations/20261207133000_lf_visible_text_receipt_sc16b_private_v1.sql" -v image_sha="$sha" -f supabase/tests/lf_visible_text_receipt_sc16b_pg17.sql
+          psql -X -At -c 'select public.lf_ui_visible_text_lf_context_v1(52)' > "$work/context.json"
+          python - "$work" <<'PY'
+          import base64,json,sys
+          from pathlib import Path
+          d=Path(sys.argv[1])
+          (d/"source.json").write_text(json.dumps({"context":json.loads((d/"context.json").read_text()),"png_base64":base64.b64encode((d/"source.png").read_bytes()).decode()}))
+          PY
+          python scripts/lf_visible_text_receipt_v1.py "$work/source.json" "$work/source.png" "$work/record.json"
+          packet="$(jq -c .packet "$work/record.json")"
+          psql -X -v ON_ERROR_STOP=1 -v packet="$packet" -f supabase/tests/lf_visible_text_receipt_sc16b_record_pg17.sql
