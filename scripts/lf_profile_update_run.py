@@ -12,8 +12,10 @@ State is kept in --state so a stopped run resumes at the first unfinished phase.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
+import re
 import runpy
 import shutil
 import subprocess
@@ -29,6 +31,7 @@ DISPATCH = runpy.run_path(str(ROOT / "scripts" / "lf_profile_update_issue_dispat
 OPERATIONAL = runpy.run_path(str(ROOT / "skills" / "profile_creator" / "validators" / "operational_coverage_v1.py"), run_name="runner_operational")
 MATRIX = runpy.run_path(str(ROOT / "skills" / "profile_creator" / "validators" / "operational_control_matrix_v1.py"), run_name="runner_matrix")
 OP_REL = "skills/profile_creator/operational_cases"
+QUALITY_REVIEW = ROOT / "profiles/quality_pack/validators/validate_independent_semantic_review.py"
 SCHEMA = "LF_PROFILE_UPDATE_REQUEST_V1"
 LABEL = "lf-profile-update-governed"
 CALLER_WF = "lf-customer-profile-creator-governance-caller.yml"
@@ -143,28 +146,51 @@ def build_pre_steps(slug, code, main, measure_run, proof, files, unmet):
     ]
 
 
-def build_post_steps(execution_id, slug, base, commit, compare_run, op, matrix_receipt=None):
+def build_post_steps(execution_id, slug, base, commit, compare_run, op, matrix_receipt=None, review=None):
     ev = f"actions-run:{compare_run}"
-    pending = op.get("semantic_pending") or []
-    limits = ["self-review by the authoring chat: no independent semantic evaluation of the final candidate",
-              "operational evidence is one run per profile tree without attestation",
-              f"{len(pending)} semantic checks are pending and were not evaluated",
-              "the profile keeps its runtime state; enabling is a separate governed transition"]
+    limits = ["Structural assessment only.", "Independent semantic review was not executed."]
+    semantic = {
+        "independent": False,
+        "semantic_judge_result": "PASS_SELF_REVIEW_NOT_INDEPENDENT",
+        "review_scope": f"Structural-only diff under profiles/{slug}.",
+        "known_limits": limits,
+        "authority_checks": ["identity and runtime state preserved", "no router or card files in diff"],
+        "router_direct_consistency": "NOT_TESTED",
+        "mini_judge_code": JUDGE,
+        **OK,
+    }
+    if review:
+        semantic.update(
+            independent=True,
+            semantic_judge_result=review["verdict"],
+            review_scope="Independent Quality Pack review of the bound operational comparison.",
+            known_limits=["Receipt validation and trusted-source readback do not verify provider attestation."],
+            review_case_id=review["case_id"],
+            comparison_sha256=review["comparison_sha256"],
+            comparison_evidence_sha256=review["comparison_evidence_sha256"],
+            receipt_sha256=review["receipt_sha256"],
+        )
+    if not review and op.get("checks_total"):
+        raise Stop("BLOCKED_OPERATIONAL_REVIEW_REQUIRED")
     return [
         {"step_id": "deterministic_validation", "evidence_ref": ev, "evidence_payload": {"proof_mode": "compare", "proof_run_id": compare_run, "evolution_proof_run_id": compare_run, "validator_result": "PASS", "negative_regressions": [], "malformed_input_result": "PASS_S26_NO_DIMENSION_REGRESSED_ON_CANDIDATE", "mini_judge_code": JUDGE, **OK}},
-        {"step_id": "semantic_judge", "evidence_ref": f"review:self:{commit}", "evidence_payload": {"independent": False, "semantic_judge_result": "PASS_SELF_REVIEW_NOT_INDEPENDENT", "review_scope": f"Diff of the candidate commit under profiles/{slug}, reviewed by its author.", "known_limits": limits, "authority_checks": ["identity and runtime state preserved", "no router or card files in diff"], "router_direct_consistency": "PASS_NO_ROUTING_CHANGE_DIFF_LIMITED_TO_PROFILE_PACKAGE", "mini_judge_code": JUDGE, **OK}},
-        {"step_id": "regression_after", "evidence_ref": ev, "evidence_payload": {"holdout_result": f"PASS_OPERATIONAL_{op.get('base_passed')}_OF_{op.get('checks_total')}_TO_{op.get('candidate_passed')}_OF_{op.get('checks_total')}_NO_CHECK_REGRESSED", "adversarial_result": "PASS_S26_NO_DIMENSION_REGRESSED", "before_after_matrix": {"source": "S26_PROFILE_EVOLUTION_PROOF_V1", "base_sha": base, "candidate_sha": commit, "operational_checks_before": op.get("base_passed"), "operational_checks_after": op.get("candidate_passed"), "operational_checks_total": op.get("checks_total"),
+        {"step_id": "semantic_judge", "evidence_ref": review["source_ref"] if review else f"review:self:{commit}", "evidence_payload": semantic},
+        {"step_id": "regression_after", "evidence_ref": ev, "evidence_payload": {"holdout_result": "NOT_APPLICABLE_STRUCTURAL_ONLY" if not review else review["holdout_result"], "adversarial_result": "PASS_S26_NO_DIMENSION_REGRESSED", "before_after_matrix": {"source": "S26_PROFILE_EVOLUTION_PROOF_V1", "base_sha": base, "candidate_sha": commit, "operational_checks_before": op.get("base_passed"), "operational_checks_after": op.get("candidate_passed"), "operational_checks_total": op.get("checks_total"),
             **({"control_matrix": matrix_receipt} if matrix_receipt else {})}, "mini_judge_code": JUDGE, **OK}},
     ]
 
 
-def build_close_steps(slug, merge, commit, compare_run, manifest_sha, entry_sha, pack_id, runtime, matrix_receipt=None, pr_number=None):
+def build_close_steps(slug, merge, commit, compare_run, manifest_sha, entry_sha, pack_id, runtime,
+                      matrix_receipt=None, pr_number=None, review=None):
+    next_gate = ("governed runtime transition" if review else
+                 "independent semantic evaluation and governed runtime transition (not executed)")
     return [
-        {"step_id": "post_merge_reconcile", "evidence_ref": f"git:{merge}", "evidence_payload": {"merge_sha": merge, "pr_number": pr_number, "manifest_sha": manifest_sha, "entrypoint_sha": entry_sha, "profile_pack_id": pack_id, "runtime_state_before": runtime, "runtime_state_after": runtime, "automatic_impact_preserved": True, "operational_state_preserved": True, "reconciliation_disposition": f"MERGED_VIA_MERGE_TRAIN_PROFILE_DIR_IDENTICAL_TO_CANDIDATE_{commit[:8]}", "next_gate": "independent semantic evaluation and governed runtime transition (not executed)", "mini_judge_code": JUDGE, **OK}},
+        {"step_id": "post_merge_reconcile", "evidence_ref": f"git:{merge}", "evidence_payload": {"merge_sha": merge, "pr_number": pr_number, "manifest_sha": manifest_sha, "entrypoint_sha": entry_sha, "profile_pack_id": pack_id, "runtime_state_before": runtime, "runtime_state_after": runtime, "automatic_impact_preserved": True, "operational_state_preserved": True, "reconciliation_disposition": f"MERGED_VIA_MERGE_TRAIN_PROFILE_DIR_IDENTICAL_TO_CANDIDATE_{commit[:8]}", "next_gate": next_gate, "mini_judge_code": JUDGE, **OK}},
         {"step_id": "close", "evidence_ref": f"git:{merge}", "evidence_payload": {"open_blockers": [], "no_auto_promotion": True, "runtime_unchanged": True, "all_required_steps_clean": True, "mini_judge_code": JUDGE, **OK}},
         {"step_id": "report_output", "evidence_ref": f"actions:{compare_run}", "evidence_payload": {"result": f"UPDATED_{slug}", "exact_head": commit, "evidence_refs": [f"actions:{compare_run}"], "open_blockers": [],
             **({"control_matrix_report": matrix_receipt} if matrix_receipt else {}),
-            "next_gate": "independent semantic evaluation and governed runtime transition (not executed)", "mini_judge_code": JUDGE, **OK}},
+            **({"independent_comparison_review_ref": review["source_ref"]} if review else {}),
+            "next_gate": next_gate, "mini_judge_code": JUDGE, **OK}},
     ]
 
 
@@ -204,30 +230,38 @@ def plan_missing(slug, cases, runs, base_tree, cand_tree):
     return missing
 
 
-def gather_operational(slug, cand_dir):
+def gather_operational(slug, cand_dir, base_ref="origin/main", trusted_ref="origin/main"):
     """Read the trusted cases/runs and profile tree from origin/main; compute the tree the update would produce."""
-    tmp = Path(tempfile.mkdtemp(prefix="lf_op_"))
-    paths = [f"profiles/{slug}"]
-    if run(["git", "ls-tree", "-r", "--name-only", "origin/main", f"{OP_REL}/{slug}"]):
-        paths.append(f"{OP_REL}/{slug}")
-    data = subprocess.run(["git", "archive", "origin/main", *paths], capture_output=True, cwd=ROOT)
-    if data.returncode != 0:
-        raise Stop("COMMAND_FAILED:git archive:" + data.stderr.decode()[:200])
-    tarfile.open(fileobj=io.BytesIO(data.stdout)).extractall(tmp)
-    base = tmp / "profiles" / slug
-    base_tree = OPERATIONAL["tree_sha256"](base)
-    overlay = tmp / "overlay"
-    shutil.copytree(base, overlay)
-    for src in cand_dir.rglob("*"):
-        if src.is_file() and "__pycache__" not in src.parts:
-            t = overlay / src.relative_to(cand_dir)
-            t.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, t)
-    cand_tree = OPERATIONAL["tree_sha256"](overlay)
-    cases, problems = OPERATIONAL["load_cases"](tmp / OP_REL, slug)
-    runs, rejected = OPERATIONAL["load_runs"](tmp / OP_REL, slug, cases)
-    shutil.rmtree(tmp, ignore_errors=True)
-    return cases, runs, base_tree, cand_tree, problems + rejected
+    def extract(revision, path, target):
+        data = subprocess.run(["git", "archive", revision, path], capture_output=True, cwd=ROOT)
+        if data.returncode:
+            raise Stop("COMMAND_FAILED:git archive:" + data.stderr.decode(errors="replace")[:200])
+        with tarfile.open(fileobj=io.BytesIO(data.stdout)) as archive:
+            archive.extractall(target, filter="data")
+
+    profile_path = f"profiles/{slug}"
+    if not run(["git", "ls-tree", "-r", "--name-only", base_ref, f"{profile_path}/SKILL.md"]):
+        raise Stop("BLOCKED_PROFILE_BASE_NOT_REGISTERED")
+    with tempfile.TemporaryDirectory(prefix="lf_op_") as directory:
+        tmp = Path(directory)
+        extract(base_ref, profile_path, tmp)
+        if run(["git", "ls-tree", "-r", "--name-only", trusted_ref, f"{OP_REL}/{slug}"]):
+            extract(trusted_ref, f"{OP_REL}/{slug}", tmp)
+        base = tmp / profile_path
+        base_tree = OPERATIONAL["tree_sha256"](base)
+        cand_tree = None
+        if cand_dir is not None:
+            overlay = tmp / "overlay"
+            shutil.copytree(base, overlay)
+            for src in cand_dir.rglob("*"):
+                if src.is_file() and "__pycache__" not in src.parts:
+                    target = overlay / src.relative_to(cand_dir)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(src, target)
+            cand_tree = OPERATIONAL["tree_sha256"](overlay)
+        cases, problems = OPERATIONAL["load_cases"](tmp / OP_REL, slug)
+        runs, rejected = OPERATIONAL["load_runs"](tmp / OP_REL, slug, cases)
+        return cases, runs, base_tree, cand_tree, problems + rejected
 
 
 
@@ -423,36 +457,166 @@ def save_matrix_sidecar(state_path, report):
     return str(dest)
 
 
-def preflight_operational(slug, cand_dir):
-    cases, runs, base_tree, cand_tree, problems = gather_operational(slug, cand_dir)
+def prepare_comparison(slug, cases, runs, base_tree, cand_tree):
+    pairs = []
+    pending = []
+    for case_id, case in sorted(cases.items()):
+        case_runs = [row for row in runs if row["case_id"] == case_id]
+        bound = [row for row in case_runs if row["profile_tree_sha256"] in (base_tree, cand_tree)]
+        input_literal = case.get("input_literal")
+        if not isinstance(input_literal, str) or not input_literal.strip():
+            literals = {row["input_literal"] for row in case_runs
+                        if isinstance(row.get("input_literal"), str) and row["input_literal"].strip()}
+            input_literal = next(iter(literals)) if len(literals) == 1 else None
+        if not input_literal:
+            pending.append({"case_id": case_id, "action": "RESOLVE_CASE_LITERAL_FROM_AUTHORITY",
+                            "case": case, "trusted_case_dir": f"{OP_REL}/{slug}/",
+                            "historical_run_refs": sorted(row["_trusted_run_file"] for row in case_runs)})
+            continue
+        arms = {}
+        for arm, tree in (("original", base_tree), ("candidate", cand_tree)):
+            if tree is None:
+                pending.append({"case_id": case_id, "arm": arm, "action": "AUTHOR_CANDIDATE_AFTER_BASELINE"})
+                continue
+            arm_runs = [row for row in bound if row["profile_tree_sha256"] == tree]
+            if not arm_runs:
+                pending.append({"case_id": case_id, "arm": arm, "action": "CONTINUE_NATIVE_PROFILE_EXECUTION",
+                                "operation": "EJECUCION_PERFIL_LF", "profile_tree_sha256": tree,
+                                "input_literal": input_literal, "input_sha256": hashlib.sha256(input_literal.encode()).hexdigest(),
+                                "output_path": f"{OP_REL}/{slug}/runs/"})
+                continue
+            if any(row.get("input_literal") != input_literal for row in arm_runs):
+                pending.append({"case_id": case_id, "arm": arm, "action": "RECONCILE_MISMATCHED_RUN_INPUT"})
+                continue
+            arms[arm] = sorted(arm_runs, key=lambda row: row["_trusted_run_file"])
+        if len(arms) == 2:
+            pairs.append({"case": case, "input_literal": input_literal, "runs": arms})
+    return {"profile_slug": slug, "base_tree": base_tree, "candidate_tree": cand_tree, "paired_cases": pairs}, pending
+
+
+def read_review(slug, comparison, revision):
+    digest = OPERATIONAL["canonical_sha256"](comparison)
+    case_id = f"PROFILE-UPDATE-{digest[:24]}"
+    ref = f"{OP_REL}/{slug}/reviews/{case_id}.json"
+    if not run(["git", "ls-tree", "--name-only", revision, ref]):
+        return None, {"review_case_id": case_id, "artifact_ref": "bundle://comparison.json",
+                      "artifact_sha256": digest, "trusted_receipt_path": ref, "artifact": comparison}
+    raw = subprocess.run(["git", "cat-file", "blob", f"{revision}:{ref}"], capture_output=True, cwd=ROOT)
+    if raw.returncode:
+        raise Stop("BLOCKED_OPERATIONAL_REVIEW_READBACK:" + raw.stderr.decode(errors="replace").strip()[:200])
+    try:
+        packet = json.loads(raw.stdout)
+        if not isinstance(packet, dict):
+            raise ValueError("The review receipt must be an object.")
+        validator = runpy.run_path(str(QUALITY_REVIEW), run_name="profile_update_quality_pack")
+        errors = validator["validate_receipt"](packet)
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        raise Stop("BLOCKED_OPERATIONAL_REVIEW_INVALID") from exc
+    expected_artifact = "bundle://comparison.json"
+    if errors or packet["review_case_id"] != case_id or packet.get("review_completed") is not True:
+        raise Stop("BLOCKED_OPERATIONAL_REVIEW_INVALID")
+    source = packet["source_bundle"]
+    review = packet["quality_review"]
+    if (source.get("artifact_ref") != expected_artifact
+            or source.get("artifact_sha_or_digest") != digest
+            or review.get("reviewed_artifact") != f"{expected_artifact}#sha256={digest}"):
+        raise Stop("BLOCKED_OPERATIONAL_REVIEW_BINDING_MISMATCH")
+    if review.get("verdict") != "PASS_TO_COMPOSER" or review.get("blocking_codes"):
+        raise Stop("BLOCKED_OPERATIONAL_REVIEW_VERDICT")
+    return {"case_id": case_id, "verdict": review["verdict"], "comparison_sha256": digest,
+            "receipt_sha256": hashlib.sha256(raw.stdout).hexdigest(),
+            "source_ref": f"git:{revision}:{ref}"}, None
+
+
+def validate_operational_proof(proof, review):
+    if not review:
+        return
+    if (proof.get("base_tree_sha256") != review["base_tree"]
+            or proof.get("candidate_tree_sha256") != review["candidate_tree"]
+            or proof.get("comparison_evidence_sha256") != review["comparison_evidence_sha256"]
+            or proof.get("status") != "MEASURED" or proof.get("problems") or proof.get("cases_unmeasured")):
+        raise Stop("BLOCKED_OPERATIONAL_PROOF_REVIEW_MISMATCH")
+    if not proof.get("improved_checks") or proof.get("regressed_checks"):
+        raise Stop("BLOCKED_OPERATIONAL_GAIN_NOT_DEMONSTRATED")
+
+
+def preflight_operational(slug, cand_dir, mode="operational", base_ref="origin/main", trusted_ref="origin/main",
+                          proposed_case=None):
+    cases, runs, base_tree, cand_tree, problems = gather_operational(slug, cand_dir, base_ref, trusted_ref)
+    if problems:
+        raise Blocked("BLOCKED_OPERATIONAL_SOURCE_INVALID", "The trusted case registry has invalid files.",
+                      problems, "Resolve the invalid case or run in the existing trusted registry.")
     if cand_tree == base_tree:
         raise Blocked("BLOCKED_CANDIDATE_EQUALS_CURRENT_PROFILE", "The candidate does not change the profile on main, so there is nothing to update.",
                       [{"what": "a candidate that differs from profiles/" + slug, "where": "--candidate-dir"}],
                       "Edit the candidate directory so it contains the change, then rerun.")
+    if proposed_case is not None and cases.get(proposed_case["case_id"]) != proposed_case:
+        return {"status": "CONTINUATION_REQUIRED", "next_action": "REGISTER_OPERATIONAL_CASE",
+                "case": proposed_case, "trusted_case_dir": f"{OP_REL}/{slug}/"}
+    if mode == "structural" and not cases:
+        return {"status": "READY", "operational_cases": 0, "scope": "STRUCTURAL_ONLY"}
     if not cases:
-        return {"operational_cases": 0, "note": "no operational case defined: only a structural (S26) gap can justify an update"}
-    missing = plan_missing(slug, cases, runs, base_tree, cand_tree)
-    if missing:
-        raise Blocked("BLOCKED_MISSING_OPERATIONAL_RUNS",
-                      "The profile has operational cases, so every case needs a real run of the base profile and of the candidate bound to their exact tree hashes. Without them the improvement cannot be proven and nothing was opened or written.",
-                      missing + ([{"what": "invalid case/run files on main", "where": f"{OP_REL}/{slug}/", "detail": problems}] if problems else []),
-                      "Run the profile (base tree and candidate tree) on each case with a model, validate with the profile validator, record the result as a PROFILE_OPERATIONAL_RUN_V1 file at the given path, and merge it to main through the Merge Train (trusted root). Then rerun this command.")
-    return {"operational_cases": len(cases), "base_tree": base_tree, "candidate_tree": cand_tree}
+        return {"status": "CONTINUATION_REQUIRED", "next_action": "RESOLVE_OPERATIONAL_CASE",
+                "profile_slug": slug, "trusted_case_dir": f"{OP_REL}/{slug}/"}
+    comparison, pending = prepare_comparison(slug, cases, runs, base_tree, cand_tree)
+    if pending:
+        return {"status": "CONTINUATION_REQUIRED", "next_action": "CONTINUE_OPERATIONAL_COMPARISON",
+                "pending": pending, "operational_cases": len(cases)}
+    review, review_bundle = read_review(slug, comparison, trusted_ref)
+    if review is None:
+        return {"status": "CONTINUATION_REQUIRED", "next_action": "INDEPENDENT_QUALITY_PACK_REVIEW",
+                "review_bundle": review_bundle, "operational_cases": len(cases)}
+    review.update(base_tree=base_tree, candidate_tree=cand_tree,
+                  comparison_evidence_sha256=OPERATIONAL["comparison_evidence_sha256"](
+                      cases, runs, base_tree, cand_tree
+                  ),
+                  holdout_result="NOT_TESTED_BY_OPERATIONAL_COMPARISON")
+    return {"status": "READY", "operational_cases": len(cases), "base_tree": base_tree,
+            "candidate_tree": cand_tree, "review": review}
+
+
+def load_proposed_case(path, slug):
+    try:
+        with tempfile.TemporaryDirectory(prefix="lf_op_case_") as directory:
+            root = Path(directory)
+            (root / slug).mkdir()
+            shutil.copyfile(path, root / slug / "candidate.case.json")
+            cases, errors = OPERATIONAL["load_cases"](root, slug)
+    except (AttributeError, TypeError, ValueError, OSError) as exc:
+        raise Stop("BLOCKED_OPERATIONAL_CASE_INVALID") from exc
+    if errors or len(cases) != 1:
+        raise Stop("BLOCKED_OPERATIONAL_CASE_INVALID")
+    case = next(iter(cases.values()))
+    if not isinstance(case.get("input_literal"), str) or not case["input_literal"].strip():
+        raise Stop("BLOCKED_OPERATIONAL_CASE_LITERAL_REQUIRED")
+    return case
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--slug", required=True)
     ap.add_argument("--target-code", required=True)
-    ap.add_argument("--candidate-dir", required=True)
-    ap.add_argument("--state", required=True)
+    ap.add_argument("--candidate-dir")
+    ap.add_argument("--state")
     ap.add_argument("--repo", default="cristhianlujan/claude-persona-lf-patch")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--prepare-operational", action="store_true",
+                    help="Read-only case and evidence checkpoint. May run before the candidate exists.")
+    ap.add_argument("--case-file", type=Path, help="Proposed case to check against the trusted registry.")
+    ap.add_argument("--mode", choices=("operational", "structural"), default="operational")
     a = ap.parse_args(argv)
     slug, code, dry = a.slug, a.target_code, a.dry_run
-    cand = Path(a.candidate_dir).resolve()
-    sp = Path(a.state)
-    st = json.loads(sp.read_text()) if sp.exists() and not dry else {}
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_]{0,79}", slug):
+        ap.error("invalid profile slug")
+    if not re.fullmatch(r"(?:PERFIL-[A-Z0-9-]+|ACT-[0-9]+)", code):
+        ap.error("invalid target profile code")
+    if not a.prepare_operational and not (a.candidate_dir and a.state):
+        ap.error("--candidate-dir and --state are required for an update")
+    if a.case_file and not a.prepare_operational:
+        ap.error("--case-file requires --prepare-operational")
+    cand = Path(a.candidate_dir).resolve() if a.candidate_dir else None
+    sp = Path(a.state) if a.state else None
+    st = json.loads(sp.read_text()) if sp and sp.exists() and not dry else {}
     log: list[str] = []
     gh = Gh(a.repo, dry)
 
@@ -462,16 +626,32 @@ def main(argv=None):
 
     try:
         run(["git", "fetch", "-q", "origin", "main"])
+        main_sha = run(["git", "rev-parse", "origin/main"])
+        if cand is not None and not (cand / "SKILL.md").is_file():
+            raise Stop("CANDIDATE_DIR_INVALID")
+        if a.prepare_operational:
+            proposed = load_proposed_case(a.case_file, slug) if a.case_file else None
+            report = preflight_operational(slug, cand, a.mode, main_sha, main_sha, proposed)
+            print(json.dumps({**report, "target_code": code, "trusted_revision": main_sha}, indent=1))
+            return 0
         if run(["git", "status", "--porcelain", "--untracked-files=no"]):
             raise Stop("PREFLIGHT_WORKTREE_NOT_CLEAN")
-        main_sha = run(["git", "rev-parse", "origin/main"])
         if not st.get("branch") and run(["git", "rev-parse", "HEAD"]) != main_sha:
             raise Stop("PREFLIGHT_LOCAL_MAIN_NOT_ORIGIN_MAIN")
-        if not cand.is_dir() or not (cand / "SKILL.md").is_file():
-            raise Stop("CANDIDATE_DIR_INVALID")
         target_path = f"profiles/{slug}/SKILL.md"
-        if "execution_id" not in st:
-            log.append("PREFLIGHT_OPERATIONAL " + json.dumps(preflight_operational(slug, cand)))
+        if "merge_sha" not in st or not st.get("post_steps"):
+            report = preflight_operational(slug, cand, a.mode, st.get("anchor", main_sha), main_sha)
+            if report["status"] != "READY":
+                print(json.dumps({**report, "state_file": str(sp)}, indent=1, ensure_ascii=False))
+                return 2
+            review = report.get("review")
+            if st.get("post_steps"):
+                previous = st.get("operational_review") or {}
+                if previous.get("receipt_sha256") != (review or {}).get("receipt_sha256"):
+                    raise Stop("BLOCKED_OPERATIONAL_REVIEW_CHANGED_AFTER_RECORDING")
+            else:
+                st["operational_review"] = review
+            log.append("PREFLIGHT_OPERATIONAL " + json.dumps(report))
 
         # 1. open the governed execution, then measure after it exists (the proof must be newer than the execution)
         if "execution_id" not in st:
@@ -551,6 +731,8 @@ def main(argv=None):
                 st.update(compare_run=str(rid), compare=cp)
                 save()
         cp = st.get("compare") or {"operational": {}}
+        if not dry:
+            validate_operational_proof(cp.get("operational") or {}, st.get("operational_review"))
         # Advisory sidecar only: original Group 2 proof and governed gate remain unchanged.
         # This does not publish a canonical destination or attest the actual execution.
         if "matrix_report_path" not in st and not dry and st.get("compare_run"):
@@ -567,7 +749,7 @@ def main(argv=None):
                 "summary": report["summary"]}, sort_keys=True))
         if "post_steps" not in st:
             ps = build_post_steps(execution_id, slug, base, commit, st.get("compare_run", "0"), cp.get("operational") or {},
-                                  st.get("matrix_receipt"))
+                                   st.get("matrix_receipt"), st.get("operational_review"))
             if submit(gh, f"Record update steps {slug} (validation, judge, regression) {execution_id[-8:]}", steps_batch(execution_id, ps), log) or dry:
                 st["post_steps"] = True
                 save()
@@ -602,7 +784,7 @@ def main(argv=None):
                 raise Stop("POST_MERGE_PROFILE_DIR_DIFFERS_FROM_CANDIDATE")
             manifest = json.loads(run(["git", "show", f"{merge}:profiles/{slug}/manifest.json"]))
             tree = {f["path"]: f["blob_sha"] for f in tree_files(merge, slug)}
-            cs = build_close_steps(slug, merge, commit, st["compare_run"], tree.get(f"profiles/{slug}/manifest.json"), tree.get(f"profiles/{slug}/SKILL.md"), manifest.get("profile_pack_id"), manifest.get("runtime", "NO_HABILITADO"), st.get("matrix_receipt"), st.get("pr"))
+            cs = build_close_steps(slug, merge, commit, st["compare_run"], tree.get(f"profiles/{slug}/manifest.json"), tree.get(f"profiles/{slug}/SKILL.md"), manifest.get("profile_pack_id"), manifest.get("runtime", "NO_HABILITADO"), st.get("matrix_receipt"), st.get("pr"), st.get("operational_review"))
             submit(gh, f"Record update steps {slug} (post-merge, close, report) {execution_id[-8:]}", steps_batch(execution_id, cs), log)
             st["closed"] = True
             save()
