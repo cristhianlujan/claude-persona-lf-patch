@@ -1803,6 +1803,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Exact candidate depth producer regression
         run: |
           set -euo pipefail
@@ -1810,6 +1811,51 @@ jobs:
           python3 skills/profile_creator/validators/validate_candidate_depth.py --self-test skills/profile_creator
           python3 skills/profile_creator/evals/test_profile_output_shape_preflight_v1.py
           echo LF5082_STEP180_PRODUCER_SOURCE_BOUND_REGRESSION_PASS
+      - name: Reconstruct the exact frozen 22-file pilot and review its real inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          patch="$PWD/sandbox/lf_contract_gate_test/profile_execution_runtime/fixtures/process_architect_candidate_5082.diff"
+          echo "b8e96fce977a5226c5672c932df7d6dc2b16ea83b877212db9b5fcc602a7c449  $patch" | sha256sum -c -
+          base=3fa09b85008e80f5d5581033fe99ed45542fa2f1
+          test "$(git rev-parse "$base:profiles/process_architect")" = 4dc4f9014895a5a29c61a9d1f44ceb65bc156767
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/worktree" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+          git worktree add --detach "$tmp/worktree" "$base"
+          (
+            cd "$tmp/worktree"
+            git apply --check "$patch"
+            git apply "$patch"
+            git add profiles/process_architect sandbox/lf_contract_gate_test/changesets/LF-PROCESS-ARCHITECT-CONTINUITY-V2.json
+            tree="$(git write-tree)"
+            candidate="$(git rev-parse "$tree:profiles/process_architect")"
+            test "$candidate" = 79982fbf829bd5bb92b08f0fa14cd095369f1eae
+            git ls-tree -r "$candidate" > "$tmp/tree.txt"
+          )
+          python3 - "$tmp" <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "skills/profile_creator/validators")
+          from validate_candidate_depth import step180_review
+          tmp=Path(sys.argv[1])
+          root=tmp/"worktree/profiles/process_architect"
+          entries=[]
+          for line in (tmp/"tree.txt").read_text().splitlines():
+              meta,path=line.split("\t",1)
+              mode,kind,sha=meta.split()
+              assert kind=="blob"
+              entries.append({"path":path,"blob_sha":sha})
+          assert len(entries)==22
+          # Read bytes, not newline-normalized file contents, before binding.
+          files={x["path"]:(root/x["path"]).read_bytes().decode("utf-8") for x in entries}
+          report=step180_review({"files":files},{"candidate_tree":"79982fbf829bd5bb92b08f0fa14cd095369f1eae","files":entries})
+          assert report["source_inventory_count"]==22 and len(report["plan"])==22,report
+          assert report["status"]=="RETURN_TO_WORKER_FOR_SELF_REPAIR",report
+          assert report["blocking_codes"]==["PACK180_ACCEPTANCE_THRESHOLD_MISSING_OR_AMBIGUOUS:judges/score_rubric.md"],report
+          assert not report["native_semantic_review_independently_verified"]
+          print("LF5082_STEP180_REAL_FROZEN_INVENTORY_22_OF_22_BOUND")
+          print("LF5082_STEP180_REAL_FROZEN_RUBRIC_REJECTED_BEFORE_FREEZE")
+          PY
 
   skill-creator-sc10b-pg17:
     name: Skill Creator SC-10 transport and integral acceptance PG17 rollback

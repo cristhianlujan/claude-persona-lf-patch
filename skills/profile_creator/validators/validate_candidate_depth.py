@@ -159,16 +159,18 @@ def pack_content_preflight(files, blocking):
                 or any(part in ("", ".", "..") for part in path.split("/"))):
             blocking.append("PACK180_UNSAFE_PATH:" + str(path))
             continue
-        if not isinstance(content, str) or not any(c.isalnum() for c in content):
+        if not isinstance(content, str) or not content.strip():
             blocking.append("PACK180_EMPTY_COMPONENT:" + path)
             continue
         if path.endswith(".json"):
             try:
                 parsed = json.loads(content)
-                if parsed in ({}, [], None):
+                if parsed in ({}, [], None, ""):
                     blocking.append("PACK180_EMPTY_JSON_COMPONENT:" + path)
             except ValueError:
                 blocking.append("PACK180_INVALID_JSON_COMPONENT:" + path)
+        elif not any(c.isalnum() for c in content):
+            blocking.append("PACK180_EMPTY_COMPONENT:" + path)
     manifest = files.get("manifest.json")
     if isinstance(manifest, str):
         try:
