@@ -71,183 +71,15 @@ BEGIN
 END $fn$;
 
 -- Pre-close readback of a real native case execution, shared by Creator and Updater.
--- The parent need not be closed. This is NOT provider attestation or ledger authority.
+-- No parent closure, provider attestation or ledger authority implied.
 CREATE FUNCTION private.lf_profile_native_case_raw_readback_v1(
  p_case_execution text,p_profile text,p_source_revision text,p_input_sha256 text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
 SET search_path TO 'pg_catalog','public','private','extensions' AS $fn$
 DECLARE e public.lf_operation_execution%rowtype; src jsonb; out0 jsonb; val jsonb; raw jsonb; digest text;
 BEGIN
- IF coalesce(p_source_revision,'') !~ '^[0-9a-f]{40}
--- Caller must first execute real native cases, persist verified source envelopes
--- and obtain exact scoped dispatches through the existing orchestrator.
-CREATE FUNCTION private.lf_profile_native_case_batch_anchor_v1(
- p_creation text,p_suite text,p_run uuid,p_pairs jsonb,p_train text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER
-SET search_path TO 'pg_catalog','public','private','extensions' AS $fn$
-DECLARE plan jsonb; c jsonb; pair jsonb; p public.lf_operation_execution%rowtype;
- env jsonb; raw jsonb; b jsonb; expected jsonb; ident jsonb; ident0 jsonb;
- ids uuid[]:=ARRAY[]::uuid[]; tids uuid[]:=ARRAY[]::uuid[]; tid uuid; r jsonb;
-BEGIN
- IF private.lf_profile_support_train_v1(p_train,'EVIDENCE') IS NOT TRUE
- THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_TRAIN_REQUIRED'; END IF;
- LOCK TABLE public.lf_test_requirement_bindings,public.lf_test_suites,public.lf_test_suite_cases IN SHARE MODE;
- plan:=private.lf_profile_native_case_plan_v1(p_creation,p_suite,p_run);
- IF jsonb_typeof(p_pairs) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_SET_INVALID'; END IF;
- IF jsonb_array_length(p_pairs)<>jsonb_array_length(plan->'cases')
- OR (SELECT count(DISTINCT x->>'test_code') FROM jsonb_array_elements(p_pairs) x)<>jsonb_array_length(p_pairs)
- OR (SELECT count(DISTINCT x->>'producer_execution_id') FROM jsonb_array_elements(p_pairs) x)<>jsonb_array_length(p_pairs)
- OR (SELECT count(DISTINCT x->>'ledger_execution_id') FROM jsonb_array_elements(p_pairs) x)<>jsonb_array_length(p_pairs)
- THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_SET_INVALID'; END IF;
- FOR c IN SELECT value FROM jsonb_array_elements(plan->'cases') LOOP
-  SELECT value INTO STRICT pair FROM jsonb_array_elements(p_pairs) WHERE value->>'test_code'=c->>'test_code';
-  SELECT * INTO STRICT p FROM public.lf_operation_execution WHERE execution_id=pair->>'producer_execution_id' FOR SHARE;
-  IF p.status IS DISTINCT FROM 'COMPLETED' OR p.started_at IS NULL OR p.completed_at IS NULL
-  OR p.completed_at<p.started_at OR p.operation_code IS DISTINCT FROM 'ORQUESTACION_PIPELINE_LF'
-  OR p.target_type IS DISTINCT FROM 'PERFIL' OR p.target_code IS DISTINCT FROM plan->>'profile_code'
-  THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_PRODUCER_NOT_COMPLETED'; END IF;
-  env:=p.manifest->'profile_evidence'; b:=env#>'{receipt_payload,profile_case_binding}'; raw:=env#>'{receipt_payload,raw_output}';
-  ident:=b->'llm_identity';
-  IF ident0 IS NULL THEN ident0:=ident; ELSIF ident IS DISTINCT FROM ident0 THEN
-   RAISE EXCEPTION 'PROFILE_CASE_BATCH_CONTEXT_MISMATCH'; END IF;
-  IF coalesce(b->>'test_run_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-  THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_TEST_RUN_INVALID'; END IF;
-  tid:=(b->>'test_run_id')::uuid;
-  IF tid=ANY(tids) THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_DUPLICATE_TEST_RUN'; END IF;
-  tids:=array_append(tids,tid);
-  expected:=private.lf_profile_case_execution_binding_v2(plan->>'profile_code',p_creation,
-   plan->>'revision_sha256',plan->>'rubric_sha256',p_suite,plan->>'suite_revision_sha256',
-   p_run,c->>'test_code',tid,ident,c->'input_payload',raw);
-  IF b IS DISTINCT FROM expected OR env->>'receipt_kind' IS DISTINCT FROM 'PROFILE_CASE_EXECUTION'
-  OR env->>'creation_execution_id' IS DISTINCT FROM p_creation
-  OR env->>'source_head_sha' IS DISTINCT FROM plan->>'source_head_sha'
-  OR env->>'subject_ref' IS DISTINCT FROM (plan->>'profile_code')||'/'||tid::text
-  OR env->>'subject_sha256' IS DISTINCT FROM encode(extensions.digest(convert_to(expected::text,'UTF8'),'sha256'),'hex')
-  THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_BINDING_MISMATCH'; END IF;
-  -- Never mint verification flags. Existing transport validates scoped authority,
-  -- provider resolver and exact digest before writing the existing ledger.
-  r:=private.lf_profile_evidence_anchor_native_v1(p.execution_id,pair->>'ledger_execution_id',p_train);
-  IF coalesce(r->>'decision','') NOT IN ('ANCHORED','IDEMPOTENT_REPLAY')
-  OR r->>'verification_state' IS DISTINCT FROM 'VERIFIED'
-  OR nullif(r->>'receipt_id','') IS NULL THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_ANCHOR_FAILED'; END IF;
-  ids:=array_append(ids,(r->>'receipt_id')::uuid);
- END LOOP;
- RETURN jsonb_build_object('status','PROFILE_CASE_RECEIPTS_ANCHORED','suite_run_id',p_run,
- 'receipt_ids',to_jsonb(ids),'case_count',cardinality(ids),'effect_authority',false,
- 'next_gate','COMPLETE_LEDGER_EXECUTIONS_THEN_EXISTING_QUALIFICATION_TRAIN_IMPORT');
-END $fn$;
-
-REVOKE ALL ON FUNCTION private.lf_profile_case_execution_binding_v2(text,text,text,text,text,text,uuid,text,uuid,jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION private.lf_profile_native_case_plan_v1(text,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION private.lf_profile_native_case_batch_anchor_v1(text,text,uuid,jsonb,text) FROM PUBLIC,anon,authenticated,service_role;
-
--- Pure binding self-check, no synthetic ledger records and no model claims.
-DO $check$
-DECLARE i jsonb:='{"executor_mode":"GPT_NATIVE","provider":"TEST_FIXTURE","model":"TEST_FIXTURE","context_ref":"TEST_FIXTURE"}';
- a jsonb:='{"x":1}'; raw jsonb:='{"answer":true}'; b jsonb;
- u uuid:='00000000-0000-0000-0000-000000000001'; t uuid:='00000000-0000-0000-0000-000000000002';
-BEGIN
- b:=private.lf_profile_case_execution_binding_v2('FIXTURE','FIXTURE',repeat('a',64),repeat('b',64),'FIXTURE',repeat('c',64),u,'FIXTURE',t,i,a,raw);
- IF b IS DISTINCT FROM jsonb_build_object('schema_version','LF_PROFILE_CASE_EXECUTION_BINDING_V2','profile_code','FIXTURE','creation_execution_id','FIXTURE',
- 'revision_sha256',repeat('a',64),'rubric_sha256',repeat('b',64),'suite_code','FIXTURE','suite_revision_sha256',repeat('c',64),
- 'suite_run_id',u,'test_code','FIXTURE','test_run_id',t,'llm_identity',i,
- 'input_sha256',encode(extensions.digest(convert_to(a::text,'UTF8'),'sha256'),'hex'),
- 'raw_sha256',encode(extensions.digest(convert_to(raw::text,'UTF8'),'sha256'),'hex'))
- THEN RAISE EXCEPTION 'PROFILE_CASE_BINDING_SELFTEST_MISMATCH'; END IF;
- BEGIN
-  PERFORM private.lf_profile_case_execution_binding_v2('FIXTURE','FIXTURE',repeat('a',64),repeat('b',64),'FIXTURE',repeat('c',64),u,'FIXTURE',t,i,a,'{}'::jsonb);
-  RAISE EXCEPTION 'PROFILE_CASE_BINDING_EMPTY_RAW_ACCEPTED';
- EXCEPTION WHEN raise_exception THEN
-  IF SQLERRM<>'PROFILE_CASE_BINDING_INPUT_INVALID' THEN RAISE; END IF;
- END;
-END $check$;
-COMMIT;
-
- OR coalesce(p_input_sha256,'') !~ '^sha256:[0-9a-f]{64}
--- Caller must first execute real native cases, persist verified source envelopes
--- and obtain exact scoped dispatches through the existing orchestrator.
-CREATE FUNCTION private.lf_profile_native_case_batch_anchor_v1(
- p_creation text,p_suite text,p_run uuid,p_pairs jsonb,p_train text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER
-SET search_path TO 'pg_catalog','public','private','extensions' AS $fn$
-DECLARE plan jsonb; c jsonb; pair jsonb; p public.lf_operation_execution%rowtype;
- env jsonb; raw jsonb; b jsonb; expected jsonb; ident jsonb; ident0 jsonb;
- ids uuid[]:=ARRAY[]::uuid[]; tids uuid[]:=ARRAY[]::uuid[]; tid uuid; r jsonb;
-BEGIN
- IF private.lf_profile_support_train_v1(p_train,'EVIDENCE') IS NOT TRUE
- THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_TRAIN_REQUIRED'; END IF;
- LOCK TABLE public.lf_test_requirement_bindings,public.lf_test_suites,public.lf_test_suite_cases IN SHARE MODE;
- plan:=private.lf_profile_native_case_plan_v1(p_creation,p_suite,p_run);
- IF jsonb_typeof(p_pairs) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_SET_INVALID'; END IF;
- IF jsonb_array_length(p_pairs)<>jsonb_array_length(plan->'cases')
- OR (SELECT count(DISTINCT x->>'test_code') FROM jsonb_array_elements(p_pairs) x)<>jsonb_array_length(p_pairs)
- OR (SELECT count(DISTINCT x->>'producer_execution_id') FROM jsonb_array_elements(p_pairs) x)<>jsonb_array_length(p_pairs)
- OR (SELECT count(DISTINCT x->>'ledger_execution_id') FROM jsonb_array_elements(p_pairs) x)<>jsonb_array_length(p_pairs)
- THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_SET_INVALID'; END IF;
- FOR c IN SELECT value FROM jsonb_array_elements(plan->'cases') LOOP
-  SELECT value INTO STRICT pair FROM jsonb_array_elements(p_pairs) WHERE value->>'test_code'=c->>'test_code';
-  SELECT * INTO STRICT p FROM public.lf_operation_execution WHERE execution_id=pair->>'producer_execution_id' FOR SHARE;
-  IF p.status IS DISTINCT FROM 'COMPLETED' OR p.started_at IS NULL OR p.completed_at IS NULL
-  OR p.completed_at<p.started_at OR p.operation_code IS DISTINCT FROM 'ORQUESTACION_PIPELINE_LF'
-  OR p.target_type IS DISTINCT FROM 'PERFIL' OR p.target_code IS DISTINCT FROM plan->>'profile_code'
-  THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_PRODUCER_NOT_COMPLETED'; END IF;
-  env:=p.manifest->'profile_evidence'; b:=env#>'{receipt_payload,profile_case_binding}'; raw:=env#>'{receipt_payload,raw_output}';
-  ident:=b->'llm_identity';
-  IF ident0 IS NULL THEN ident0:=ident; ELSIF ident IS DISTINCT FROM ident0 THEN
-   RAISE EXCEPTION 'PROFILE_CASE_BATCH_CONTEXT_MISMATCH'; END IF;
-  IF coalesce(b->>'test_run_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-  THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_TEST_RUN_INVALID'; END IF;
-  tid:=(b->>'test_run_id')::uuid;
-  IF tid=ANY(tids) THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_DUPLICATE_TEST_RUN'; END IF;
-  tids:=array_append(tids,tid);
-  expected:=private.lf_profile_case_execution_binding_v2(plan->>'profile_code',p_creation,
-   plan->>'revision_sha256',plan->>'rubric_sha256',p_suite,plan->>'suite_revision_sha256',
-   p_run,c->>'test_code',tid,ident,c->'input_payload',raw);
-  IF b IS DISTINCT FROM expected OR env->>'receipt_kind' IS DISTINCT FROM 'PROFILE_CASE_EXECUTION'
-  OR env->>'creation_execution_id' IS DISTINCT FROM p_creation
-  OR env->>'source_head_sha' IS DISTINCT FROM plan->>'source_head_sha'
-  OR env->>'subject_ref' IS DISTINCT FROM (plan->>'profile_code')||'/'||tid::text
-  OR env->>'subject_sha256' IS DISTINCT FROM encode(extensions.digest(convert_to(expected::text,'UTF8'),'sha256'),'hex')
-  THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_BINDING_MISMATCH'; END IF;
-  -- Never mint verification flags. Existing transport validates scoped authority,
-  -- provider resolver and exact digest before writing the existing ledger.
-  r:=private.lf_profile_evidence_anchor_native_v1(p.execution_id,pair->>'ledger_execution_id',p_train);
-  IF r->>'decision' NOT IN ('ANCHORED','IDEMPOTENT_REPLAY')
-  OR r->>'verification_state' IS DISTINCT FROM 'VERIFIED'
-  OR nullif(r->>'receipt_id','') IS NULL THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_ANCHOR_FAILED'; END IF;
-  ids:=array_append(ids,(r->>'receipt_id')::uuid);
- END LOOP;
- RETURN jsonb_build_object('status','PROFILE_CASE_RECEIPTS_ANCHORED','suite_run_id',p_run,
- 'receipt_ids',to_jsonb(ids),'case_count',cardinality(ids),'effect_authority',false,
- 'next_gate','COMPLETE_LEDGER_EXECUTIONS_THEN_EXISTING_QUALIFICATION_TRAIN_IMPORT');
-END $fn$;
-
-REVOKE ALL ON FUNCTION private.lf_profile_case_execution_binding_v2(text,text,text,text,text,text,uuid,text,uuid,jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION private.lf_profile_native_case_plan_v1(text,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION private.lf_profile_native_case_batch_anchor_v1(text,text,uuid,jsonb,text) FROM PUBLIC,anon,authenticated,service_role;
-
--- Pure binding self-check, no synthetic ledger records and no model claims.
-DO $check$
-DECLARE i jsonb:='{"executor_mode":"GPT_NATIVE","provider":"TEST_FIXTURE","model":"TEST_FIXTURE","context_ref":"TEST_FIXTURE"}';
- a jsonb:='{"x":1}'; raw jsonb:='{"answer":true}'; b jsonb;
- u uuid:='00000000-0000-0000-0000-000000000001'; t uuid:='00000000-0000-0000-0000-000000000002';
-BEGIN
- b:=private.lf_profile_case_execution_binding_v2('FIXTURE','FIXTURE',repeat('a',64),repeat('b',64),'FIXTURE',repeat('c',64),u,'FIXTURE',t,i,a,raw);
- IF b IS DISTINCT FROM jsonb_build_object('schema_version','LF_PROFILE_CASE_EXECUTION_BINDING_V2','profile_code','FIXTURE','creation_execution_id','FIXTURE',
- 'revision_sha256',repeat('a',64),'rubric_sha256',repeat('b',64),'suite_code','FIXTURE','suite_revision_sha256',repeat('c',64),
- 'suite_run_id',u,'test_code','FIXTURE','test_run_id',t,'llm_identity',i,
- 'input_sha256',encode(extensions.digest(convert_to(a::text,'UTF8'),'sha256'),'hex'),
- 'raw_sha256',encode(extensions.digest(convert_to(raw::text,'UTF8'),'sha256'),'hex'))
- THEN RAISE EXCEPTION 'PROFILE_CASE_BINDING_SELFTEST_MISMATCH'; END IF;
- BEGIN
-  PERFORM private.lf_profile_case_execution_binding_v2('FIXTURE','FIXTURE',repeat('a',64),repeat('b',64),'FIXTURE',repeat('c',64),u,'FIXTURE',t,i,a,'{}'::jsonb);
-  RAISE EXCEPTION 'PROFILE_CASE_BINDING_EMPTY_RAW_ACCEPTED';
- EXCEPTION WHEN raise_exception THEN
-  IF SQLERRM<>'PROFILE_CASE_BINDING_INPUT_INVALID' THEN RAISE; END IF;
- END;
-END $check$;
-COMMIT;
-
+ IF coalesce(p_source_revision,'') !~ '^[0-9a-f]{40}$'
+ OR coalesce(p_input_sha256,'') !~ '^sha256:[0-9a-f]{64}$'
  OR nullif(btrim(p_profile),'') IS NULL
  THEN RAISE EXCEPTION 'PROFILE_CASE_RAW_EXPECTED_BINDING_INVALID'; END IF;
  SELECT * INTO STRICT e FROM public.lf_operation_execution WHERE execution_id=p_case_execution;
@@ -265,91 +97,7 @@ COMMIT;
  SELECT evidence_payload INTO STRICT val FROM public.lf_operation_execution_steps
  WHERE execution_id=p_case_execution AND step_id='output_validate' AND status='STEP_PASS_WITH_EVIDENCE';
  IF src->>'source_revision' IS DISTINCT FROM p_source_revision
- OR coalesce(src->>'profile_source_digest','') !~ '^sha256:[0-9a-f]{64}
--- Caller must first execute real native cases, persist verified source envelopes
--- and obtain exact scoped dispatches through the existing orchestrator.
-CREATE FUNCTION private.lf_profile_native_case_batch_anchor_v1(
- p_creation text,p_suite text,p_run uuid,p_pairs jsonb,p_train text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER
-SET search_path TO 'pg_catalog','public','private','extensions' AS $fn$
-DECLARE plan jsonb; c jsonb; pair jsonb; p public.lf_operation_execution%rowtype;
- env jsonb; raw jsonb; b jsonb; expected jsonb; ident jsonb; ident0 jsonb;
- ids uuid[]:=ARRAY[]::uuid[]; tids uuid[]:=ARRAY[]::uuid[]; tid uuid; r jsonb;
-BEGIN
- IF private.lf_profile_support_train_v1(p_train,'EVIDENCE') IS NOT TRUE
- THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_TRAIN_REQUIRED'; END IF;
- LOCK TABLE public.lf_test_requirement_bindings,public.lf_test_suites,public.lf_test_suite_cases IN SHARE MODE;
- plan:=private.lf_profile_native_case_plan_v1(p_creation,p_suite,p_run);
- IF jsonb_typeof(p_pairs) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_SET_INVALID'; END IF;
- IF jsonb_array_length(p_pairs)<>jsonb_array_length(plan->'cases')
- OR (SELECT count(DISTINCT x->>'test_code') FROM jsonb_array_elements(p_pairs) x)<>jsonb_array_length(p_pairs)
- OR (SELECT count(DISTINCT x->>'producer_execution_id') FROM jsonb_array_elements(p_pairs) x)<>jsonb_array_length(p_pairs)
- OR (SELECT count(DISTINCT x->>'ledger_execution_id') FROM jsonb_array_elements(p_pairs) x)<>jsonb_array_length(p_pairs)
- THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_SET_INVALID'; END IF;
- FOR c IN SELECT value FROM jsonb_array_elements(plan->'cases') LOOP
-  SELECT value INTO STRICT pair FROM jsonb_array_elements(p_pairs) WHERE value->>'test_code'=c->>'test_code';
-  SELECT * INTO STRICT p FROM public.lf_operation_execution WHERE execution_id=pair->>'producer_execution_id' FOR SHARE;
-  IF p.status IS DISTINCT FROM 'COMPLETED' OR p.started_at IS NULL OR p.completed_at IS NULL
-  OR p.completed_at<p.started_at OR p.operation_code IS DISTINCT FROM 'ORQUESTACION_PIPELINE_LF'
-  OR p.target_type IS DISTINCT FROM 'PERFIL' OR p.target_code IS DISTINCT FROM plan->>'profile_code'
-  THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_PRODUCER_NOT_COMPLETED'; END IF;
-  env:=p.manifest->'profile_evidence'; b:=env#>'{receipt_payload,profile_case_binding}'; raw:=env#>'{receipt_payload,raw_output}';
-  ident:=b->'llm_identity';
-  IF ident0 IS NULL THEN ident0:=ident; ELSIF ident IS DISTINCT FROM ident0 THEN
-   RAISE EXCEPTION 'PROFILE_CASE_BATCH_CONTEXT_MISMATCH'; END IF;
-  IF coalesce(b->>'test_run_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-  THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_TEST_RUN_INVALID'; END IF;
-  tid:=(b->>'test_run_id')::uuid;
-  IF tid=ANY(tids) THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_DUPLICATE_TEST_RUN'; END IF;
-  tids:=array_append(tids,tid);
-  expected:=private.lf_profile_case_execution_binding_v2(plan->>'profile_code',p_creation,
-   plan->>'revision_sha256',plan->>'rubric_sha256',p_suite,plan->>'suite_revision_sha256',
-   p_run,c->>'test_code',tid,ident,c->'input_payload',raw);
-  IF b IS DISTINCT FROM expected OR env->>'receipt_kind' IS DISTINCT FROM 'PROFILE_CASE_EXECUTION'
-  OR env->>'creation_execution_id' IS DISTINCT FROM p_creation
-  OR env->>'source_head_sha' IS DISTINCT FROM plan->>'source_head_sha'
-  OR env->>'subject_ref' IS DISTINCT FROM (plan->>'profile_code')||'/'||tid::text
-  OR env->>'subject_sha256' IS DISTINCT FROM encode(extensions.digest(convert_to(expected::text,'UTF8'),'sha256'),'hex')
-  THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_BINDING_MISMATCH'; END IF;
-  -- Never mint verification flags. Existing transport validates scoped authority,
-  -- provider resolver and exact digest before writing the existing ledger.
-  r:=private.lf_profile_evidence_anchor_native_v1(p.execution_id,pair->>'ledger_execution_id',p_train);
-  IF r->>'decision' NOT IN ('ANCHORED','IDEMPOTENT_REPLAY')
-  OR r->>'verification_state' IS DISTINCT FROM 'VERIFIED'
-  OR nullif(r->>'receipt_id','') IS NULL THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_ANCHOR_FAILED'; END IF;
-  ids:=array_append(ids,(r->>'receipt_id')::uuid);
- END LOOP;
- RETURN jsonb_build_object('status','PROFILE_CASE_RECEIPTS_ANCHORED','suite_run_id',p_run,
- 'receipt_ids',to_jsonb(ids),'case_count',cardinality(ids),'effect_authority',false,
- 'next_gate','COMPLETE_LEDGER_EXECUTIONS_THEN_EXISTING_QUALIFICATION_TRAIN_IMPORT');
-END $fn$;
-
-REVOKE ALL ON FUNCTION private.lf_profile_case_execution_binding_v2(text,text,text,text,text,text,uuid,text,uuid,jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION private.lf_profile_native_case_plan_v1(text,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION private.lf_profile_native_case_batch_anchor_v1(text,text,uuid,jsonb,text) FROM PUBLIC,anon,authenticated,service_role;
-
--- Pure binding self-check, no synthetic ledger records and no model claims.
-DO $check$
-DECLARE i jsonb:='{"executor_mode":"GPT_NATIVE","provider":"TEST_FIXTURE","model":"TEST_FIXTURE","context_ref":"TEST_FIXTURE"}';
- a jsonb:='{"x":1}'; raw jsonb:='{"answer":true}'; b jsonb;
- u uuid:='00000000-0000-0000-0000-000000000001'; t uuid:='00000000-0000-0000-0000-000000000002';
-BEGIN
- b:=private.lf_profile_case_execution_binding_v2('FIXTURE','FIXTURE',repeat('a',64),repeat('b',64),'FIXTURE',repeat('c',64),u,'FIXTURE',t,i,a,raw);
- IF b IS DISTINCT FROM jsonb_build_object('schema_version','LF_PROFILE_CASE_EXECUTION_BINDING_V2','profile_code','FIXTURE','creation_execution_id','FIXTURE',
- 'revision_sha256',repeat('a',64),'rubric_sha256',repeat('b',64),'suite_code','FIXTURE','suite_revision_sha256',repeat('c',64),
- 'suite_run_id',u,'test_code','FIXTURE','test_run_id',t,'llm_identity',i,
- 'input_sha256',encode(extensions.digest(convert_to(a::text,'UTF8'),'sha256'),'hex'),
- 'raw_sha256',encode(extensions.digest(convert_to(raw::text,'UTF8'),'sha256'),'hex'))
- THEN RAISE EXCEPTION 'PROFILE_CASE_BINDING_SELFTEST_MISMATCH'; END IF;
- BEGIN
-  PERFORM private.lf_profile_case_execution_binding_v2('FIXTURE','FIXTURE',repeat('a',64),repeat('b',64),'FIXTURE',repeat('c',64),u,'FIXTURE',t,i,a,'{}'::jsonb);
-  RAISE EXCEPTION 'PROFILE_CASE_BINDING_EMPTY_RAW_ACCEPTED';
- EXCEPTION WHEN raise_exception THEN
-  IF SQLERRM<>'PROFILE_CASE_BINDING_INPUT_INVALID' THEN RAISE; END IF;
- END;
-END $check$;
-COMMIT;
-
+ OR coalesce(src->>'profile_source_digest','') !~ '^sha256:[0-9a-f]{64}$'
  OR src#>'{trust_validation,valid}' IS DISTINCT FROM 'true'::jsonb
  OR out0#>'{trust_validation,valid}' IS DISTINCT FROM 'true'::jsonb
  OR val#>'{trust_validation,valid}' IS DISTINCT FROM 'true'::jsonb
@@ -422,7 +170,7 @@ BEGIN
   -- Never mint verification flags. Existing transport validates scoped authority,
   -- provider resolver and exact digest before writing the existing ledger.
   r:=private.lf_profile_evidence_anchor_native_v1(p.execution_id,pair->>'ledger_execution_id',p_train);
-  IF r->>'decision' NOT IN ('ANCHORED','IDEMPOTENT_REPLAY')
+  IF coalesce(r->>'decision','') NOT IN ('ANCHORED','IDEMPOTENT_REPLAY')
   OR r->>'verification_state' IS DISTINCT FROM 'VERIFIED'
   OR nullif(r->>'receipt_id','') IS NULL THEN RAISE EXCEPTION 'PROFILE_CASE_BATCH_ANCHOR_FAILED'; END IF;
   ids:=array_append(ids,(r->>'receipt_id')::uuid);
