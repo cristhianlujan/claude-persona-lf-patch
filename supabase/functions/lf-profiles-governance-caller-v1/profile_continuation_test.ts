@@ -588,7 +588,7 @@ Deno.test("skill invoke: parent is the authenticated execution, never caller-sup
     skill_code:"PROFILE_UPDATE_APPLY",input:skillInput},config,n.fetchFn,sha,callerId);
   const b=await out.json();eq(out.status,200);eq(b.outcome,"SKILL_INVOKED");eq(b.result.child_execution_id,"EXEC-SKILL-0123456789ABCDEF");
   const call=n.calls.find(c=>c.url.endsWith("/lf_skill_invoke_v1"));
-  eq(call?.body,{p_execution_id:id,p_skill:"PROFILE_UPDATE_APPLY",p_input:{...skillInput,_trusted:{main_sha:mainSha,target_blob_sha:blobSha,caller:callerId}}});
+  eq(call?.body,{p_skill:"PROFILE_UPDATE_APPLY",p_execution_id:id,p_input:{...skillInput,_trusted:{main_sha:mainSha,target_blob_sha:blobSha,caller:callerId}}});
   eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
 });
 Deno.test("skill invoke: invalid skill code or input never reaches the invoker",async()=>{
