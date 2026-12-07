@@ -3136,3 +3136,132 @@ jobs:
           expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
           psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="supabase/migrations/20261207125000_lf_saly_visible_text_receipt_sc16b_v1.sql" -f supabase/tests/saly_visible_text_receipt_sc16b_pg17.sql | tee /tmp/sc16b.log
           grep -F SC16B_PG17_PASS /tmp/sc16b.log
+
+  skill-creator-sc17-shared-judge:
+    name: Skill Creator SC-17 shared judge and transport regression
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'skill-creator/sc17-capability-discovery-candidate' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_sc17_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_sc17_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_sc17_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Shared V2.7 regression and Skill Creator consumer cases
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          python3 -m unittest discover -s sandbox/lf_contract_gate_test/specialist_judges_v1 -v
+      - name: Discovery producer and snapshot tests
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s sandbox/lf_contract_gate_test/skill_creator_reuse_v1 -p 'test_*.py' -v
+          node sandbox/lf_contract_gate_test/skill_creator_reuse_v1/reuse_validator_test.mjs
+          node sandbox/lf_contract_gate_test/skill_creator_reuse_v1/discovery_snapshot_test.mjs
+          python3 sandbox/lf_contract_gate_test/skill_creator_reuse_v1/verify_real_discovery.py
+      - uses: denoland/setup-deno@v2
+        if: always()
+        with:
+          deno-version: v2.x
+      - name: Existing native bridge regression and discovery transport
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py
+          deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+
+      - uses: actions/checkout@v4
+        if: always()
+        with:
+          ref: c7aceb65b9bc7db06f2133adfb9063154ab4d270
+          path: sc17-main-source
+          persist-credentials: false
+      - name: SC17 SC07 regression on main J18 exact invoker
+        if: always()
+        working-directory: sc17-main-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = c7aceb65b9bc7db06f2133adfb9063154ab4d270
+          git rev-parse HEAD
+          test "$(git hash-object supabase/tests/skill_creator_sc07_pg17_rollback.sql)" = 6985848d3fa5dabefdf541fc4082f331759a1db1
+          mkdir -p .lf_ci
+          python3 - <<'PY'
+          from pathlib import Path
+          f=Path('supabase/tests/skill_creator_sc07_pg17_rollback.sql').read_text()
+          baseline=Path('supabase/tests/skill_creator_sc15_requalification_pg17_rollback.sql').read_text()
+          j18=Path('supabase/migrations/20261207084500_lf_j18_effect_continuation_a08_v1.sql').read_text()
+          start='CREATE OR REPLACE FUNCTION public.lf_skill_invoke_v1('
+          assert baseline.count(start)==1
+          a=baseline.index(start)
+          b=baseline.index('end $function$;',a)+len('end $function$;')
+          source=baseline[a:b]
+          a=j18.index(" fn:='public.lf_skill_invoke_v1(text,text,jsonb)'::regprocedure;")
+          b=j18.index(" fn:='public.lf_profile_execution_trust_validation_v2",a)
+          patch=j18[a:b]
+          assert patch.count('patched:=replace(')==2 and '27305b47b6d5d67226e21731f2a036bb' in patch
+          verify="IF md5(pg_get_functiondef(fn)) IS DISTINCT FROM '8ae5d15be6442d07a30d970aa8ad05a2' THEN RAISE EXCEPTION 'SC17_J18_INVOKER_DRIFT'; END IF; RAISE NOTICE 'PASS SC17_J18_INVOKER_MD5 8ae5d15be6442d07a30d970aa8ad05a2';"
+          sql=source+"\nDO $j18$ DECLARE source text; patched text; acl aclitem[]; fn regprocedure; BEGIN\n"+patch+verify+"\nEND $j18$;\n"
+          anchor='\\i :migration_path\nDO $$BEGIN IF EXISTS(SELECT 1 FROM fixture_acl'
+          assert f.count(anchor)==1
+          Path('.lf_ci/sc07_j18.sql').write_text(f.replace(anchor,'\\i :migration_path\n'+sql+'DO $$BEGIN IF EXISTS(SELECT 1 FROM fixture_acl'))
+          PY
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          candidates=(supabase/migrations/*_lf_skill_business_scope_guard_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          createdb --template=template0 --locale-provider=icu --icu-locale=en-US lf_sc07_sandbox
+          PGDATABASE=lf_sc07_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f .lf_ci/sc07_j18.sql 2>&1 | tee .lf_ci/sc07_j18.log
+          grep -F 'PASS SC17_J18_INVOKER_MD5 8ae5d15be6442d07a30d970aa8ad05a2' .lf_ci/sc07_j18.log
+          for case in lf_ok saly_ok both_lf both_saly saly_wrong stale wrong_profile; do grep -F "PASS fixture case $case" .lf_ci/sc07_j18.log; done
+          grep -F 'PASS write_denied' .lf_ci/sc07_j18.log
+          grep -F 'SC07_PG17_FIXTURE_PASS' .lf_ci/sc07_j18.log
+
+      - name: Shared engine to actual SQL trust gate on isolated PG17
+        if: always()
+        run: |
+          set -euo pipefail
+          service_id="${{ job.services.postgres.id }}"
+          test -n "$service_id"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f sandbox/lf_contract_gate_test/skill_creator_reuse_v1/skill_v27_gate_pg17_fixture.sql
+          python3 sandbox/lf_contract_gate_test/skill_creator_reuse_v1/test_skill_v27_sql_gate.py
+      - name: Replay six scoped bindings and all 20 qualification probes
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 sandbox/lf_contract_gate_test/skill_creator_reuse_v1/prepare_sc17_requalification_fixture.py
+          service_id="${{ job.services.postgres.id }}"
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          createdb --template=template0 --locale-provider=icu --icu-locale=en-US lf_sc15_requal_sandbox
+          PGDATABASE=lf_sc15_requal_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f .lf_ci/skill_creator_sc17_requal.sql 2>&1 | tee .lf_ci/sc17-requal.log
+          test "$(grep -c 'NOTICE:  PASS SC17_REQUAL_CASE ' .lf_ci/sc17-requal.log)" = 20
+          grep -F 'PASS SC17_REAL_GUARD_REJECTS_DB_TRAIN_ACTOR' .lf_ci/sc17-requal.log
+          grep -F 'PASS SC17_SAME_OPERATION_PROVENANCE' .lf_ci/sc17-requal.log
+          grep -F 'PASS SC17_EXACT_BINDINGS_AND_REVISION' .lf_ci/sc17-requal.log
+          grep -F 'SC17_REQUAL_PG17_ROLLBACK_PASS' .lf_ci/sc17-requal.log
+

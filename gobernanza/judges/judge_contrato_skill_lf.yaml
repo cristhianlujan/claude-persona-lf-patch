@@ -1,4 +1,4 @@
-version: v0.2
+version: v0.3
 judge: JUDGE_CONTRATO_SKILL_LF
 operation: CREACION_SKILL_LF
 regularization: REGULARIZACION_STEP_GATE_L2L3_001
@@ -38,7 +38,22 @@ fail_if:
   - missing_judge_sha
   - blocking_observations
 result_values:
-  - PASS
-  - FAIL
-  - BLOCKED
-  - RETURN_TO_WORKER
+  pass: STEP_CLEAN_PASS
+  return: RETURN_TO_WORKER_FOR_SELF_REPAIR
+  blocked: BLOCKED_CONTRACT_JUDGE_NOT_CLEAN
+semantic_evaluation:
+  engine: V2.7
+  review_mode: SAME_CONTEXT_NON_INDEPENDENT
+  rubric: sandbox/lf_contract_gate_test/specialist_judges_v1/fuentes/rubrica_skill_creator_v1.md
+  policy: sandbox/lf_contract_gate_test/specialist_judges_v1/skill_creator_consumer_candidate.json
+  policy_sha256: b8c9e5498652afc2e3c91321f0059bd7c9a4df7a1a0c33cc4f8fe12703c3bb97
+  rubric_sha256: e257131557c15567ef6f63293f948e509761fcf13d8f16d679e9ebf38ddb2247
+  consumer_steps:
+    pre_write_execution_binding_gate: 10
+    contract_judge: 2
+  required_receipt: skill_v27_receipt
+  authority: SUPABASE_ACTIVE_BINDINGS
+  effect_authority: false
+  structural_checks_remain_required: true
+  no_pass_from_presence_only: true
+  no_promotion: true

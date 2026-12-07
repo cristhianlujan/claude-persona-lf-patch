@@ -1,0 +1,15 @@
+{
+  "scope": "LOCAL_SYNTHETIC_GIT_REPO_ONLY",
+  "test_command": "python -m unittest -v test_discovery_producer.py",
+  "tests": 6,
+  "passed": 6,
+  "source_sha256": "7959fc3d602f3472a41c0e62910b6c5c67512f5fa9a01b52f790f93dbb3b7f9b",
+  "test_sha256": "3bb6ee4f1f35c53f36c66c873a2a7921aedc2900261a3839b9bd7900a62b1115",
+  "real_repository_run": false,
+  "real_repository_blocker": "Could not resolve host: github.com",
+  "source_coverage": "Six Git domains; database catalog not included",
+  "limits": "literal queries only; binary contents excluded; nonregular tree entries and excessive hits block; no semantic coverage claim",
+  "carrier_integration": "PENDING",
+  "db_gate": "PENDING",
+  "ekb": "PENDING"
+}

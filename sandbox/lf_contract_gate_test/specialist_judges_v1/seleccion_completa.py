@@ -17,7 +17,7 @@ def preparar(ctx_base, raw_etapas, catalogo, codigo, fuente, requisitos):
     j=validate_catalog(catalogo).get(codigo)
     require(j is not None,'COMPLETA_JUEZ_NO_ELEGIBLE')
     require(isinstance(fuente,bytes) and hashlib.sha256(fuente).hexdigest()==j['fuente_hash'],'COMPLETA_FUENTE_HASH')
-    rows=indexar(fuente)
+    rows=indexar(fuente,codigo)
     require(all(r['dimension'] in j['descriptor']['dimensiones'] for r in rows.values()),'COMPLETA_DIMENSION')
     # Anclas explícitas: criterio -> lista de IDs de obligaciones actuales de fuente.
     # No son filtro de inventario; ninguna obligación de alcance puede quedar sin ancla.

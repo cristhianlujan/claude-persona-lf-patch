@@ -1,0 +1,77 @@
+{
+  "scope": "CANDIDATE_MODULE_ONLY",
+  "method": "Native JS isolate; Git packet fixture, actual read-only catalog and independently read count; SHA-256 self-check against abc; no OIDC invocation",
+  "catalog_query": "select skill_code,description,required_operation,handler_fn,effect,status from public.lf_skill_catalog_v1 order by skill_code",
+  "result": {
+    "result": [
+      {
+        "name": "seven-domain integration",
+        "pass": true
+      },
+      {
+        "name": "catalog identity never fake blob",
+        "pass": true
+      },
+      {
+        "name": "assessment bound to snapshot",
+        "pass": true
+      },
+      {
+        "name": "modified raw digest",
+        "pass": true
+      },
+      {
+        "name": "changed content under same digest",
+        "pass": true
+      },
+      {
+        "name": "catalog incomplete",
+        "pass": true
+      },
+      {
+        "name": "missing query",
+        "pass": true
+      },
+      {
+        "name": "revision mismatch",
+        "pass": true
+      },
+      {
+        "name": "omit P0",
+        "pass": true
+      },
+      {
+        "name": "READY not runtime proof",
+        "pass": true
+      },
+      {
+        "name": "snapshot modified",
+        "pass": true
+      },
+      {
+        "name": "wrong assessment binding",
+        "pass": true
+      }
+    ],
+    "snapshot_summary": {
+      "catalog_row_count": 14,
+      "catalog_matches": [
+        {
+          "path": "public.lf_skill_catalog_v1/SALY_CREATIVE_FACTORY",
+          "status": "READY"
+        }
+      ],
+      "git_fixture_hits": 2,
+      "semantic_completeness_certified": false
+    }
+  },
+  "not_proven": [
+    "real Git complete search",
+    "authenticated transport",
+    "SQL step persistence",
+    "native judge semantic review",
+    "PG17",
+    "EKB insertion",
+    "qualification"
+  ]
+}

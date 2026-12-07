@@ -1,0 +1,71 @@
+{
+  "scope": "STRUCTURAL_CANDIDATE_ONLY",
+  "method": "GPT_NATIVE JS isolate; exact function bodies used to create candidate files",
+  "base_revision": "049a3d82be52c0308a28c111e64be804991dd323",
+  "tests": [
+    {
+      "name": "P01 complementary components",
+      "code": "REUSE_STRUCTURE_VALID"
+    },
+    {
+      "name": "P02 exact reuse",
+      "code": "REUSE_STRUCTURE_VALID"
+    },
+    {
+      "name": "P03 justified NEW",
+      "code": "REUSE_STRUCTURE_VALID"
+    },
+    {
+      "name": "N01 names only",
+      "code": "DISCOVERY_DOMAIN_MISSING"
+    },
+    {
+      "name": "N02 omitted P0 assessment",
+      "code": "REUSE_HIT_UNASSESSED"
+    },
+    {
+      "name": "N03 reference not bound",
+      "code": "REUSE_EVIDENCE_INVALID"
+    },
+    {
+      "name": "N04 false active",
+      "code": "REUSE_CANDIDATE_NOT_OPERATIONAL"
+    },
+    {
+      "name": "N05 NEW with available partial",
+      "code": "REUSE_NEW_WITH_COMPATIBLE_CANDIDATE"
+    },
+    {
+      "name": "N06 flag only",
+      "code": "REUSE_CAPABILITY_UNASSESSED"
+    },
+    {
+      "name": "N07 revision drift",
+      "code": "REUSE_ASSESSMENT_UNBOUND"
+    },
+    {
+      "name": "N08 truncated search",
+      "code": "DISCOVERY_SEARCH_INVALID"
+    },
+    {
+      "name": "N09 missing hit",
+      "code": "DISCOVERY_HIT_CHAIN_INVALID"
+    }
+  ],
+  "historical_replay": {
+    "execution_id": "EXEC-SKILL-6A2E32AE7AB4DCED",
+    "step": "research_pack",
+    "result": {
+      "valid": false,
+      "code": "DISCOVERY_SNAPSHOT_INVALID"
+    }
+  },
+  "not_proven": [
+    "authoritative producer",
+    "semantic completeness",
+    "SQL recorder enforcement",
+    "PG17",
+    "qualification",
+    "runtime"
+  ]
+}
