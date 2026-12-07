@@ -1,0 +1,13 @@
+{
+  "solution_ref": "lf-5082-profile-repaired-route",
+  "paths": {
+    "supabase/functions/run-creacion-perfil-lf/process_architect_preflight.ts": "RUNTIME_CODE",
+    "supabase/functions/run-creacion-perfil-lf/process_architect_preflight.test.mjs": "RUNTIME_CODE",
+    ".github/workflows/lf-customer-profile-creator-governance-caller.yml": "WORKFLOW",
+    "gobernanza/contratos/contrato_perfil_lf.yaml": "GOVERNANCE",
+    "supabase/migrations/20261207023500_lf_process_architect_repaired_route_v1.sql": "MIGRATION",
+    "supabase/tests/lf_5082_repaired_documentary_route_pg17.sql": "DB_TEST",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-5082-profile-repaired-route.json": "CHANGESET_MANIFEST"
+  }
+}

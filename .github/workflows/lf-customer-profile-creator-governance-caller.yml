@@ -220,9 +220,9 @@ jobs:
           for field in ("write_executed", "downstream_execution_allowed", "production_authorized", "runtime_enabled", "promotion_authorized"):
               assert result.get(field) is False, field
           assert re.fullmatch(r"[0-9a-f]{40}", result.get("main_revision", ""))
-          assert result.get("candidate_source_tree_sha") == "79982fbf829bd5bb92b08f0fa14cd095369f1eae"
+          assert result.get("candidate_source_tree_sha") == "4c10360078797b9a546b8345ab063d540f6d418a"
           assert result.get("profile_source_phase") in ("BASELINE_PREPARATION", "PUBLISHED_READBACK")
-          assert result.get("profile_source_tree_sha") == {"BASELINE_PREPARATION": "4dc4f9014895a5a29c61a9d1f44ceb65bc156767", "PUBLISHED_READBACK": "79982fbf829bd5bb92b08f0fa14cd095369f1eae"}[result["profile_source_phase"]]
+          assert result.get("profile_source_tree_sha") == {"BASELINE_PREPARATION": "4dc4f9014895a5a29c61a9d1f44ceb65bc156767", "PUBLISHED_READBACK": "4c10360078797b9a546b8345ab063d540f6d418a"}[result["profile_source_phase"]]
           assert re.fullmatch(r"[0-9a-f]{64}", result.get("semantic_receipt_sha256", ""))
           print("DOCUMENTARY_PROFILE_ROUTE_VERIFIED", result["main_revision"], result["profile_source_phase"],
                 result["profile_source_tree_sha"], result["candidate_source_tree_sha"], result["semantic_receipt_sha256"])
