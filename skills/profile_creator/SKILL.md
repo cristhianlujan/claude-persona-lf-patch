@@ -80,6 +80,75 @@ Before ending the turn, read back the canonical ledger. If an authorized executa
 
 This procedure does not certify unattended execution or deploy a transport. Prove continuity with successive real batches in the same native task; do not infer it from fixtures or instructions.
 
+## Per-gate native execution enforcement — Creator and Updater
+
+Apply **at every gate**, including opening, intermediate validation, write/readback, close and report: `EXECUTE -> VERIFIED_RECEIPT -> CONTINUE`. The model produces real evidence and invokes the existing authorized route; the server verdict and canonical live cursor, not this inventory or a chat marker, select the next executable gate. A clean receipt is a transition, never permission to stop. No micro-approval or progress-only return. On a repairable verdict repair only that gate and retry within the existing policy; on a real blocker preserve its exact evidence. If interrupted, recover the same execution and last verified receipt. Do not add trace fields to governed payloads or weaken typed output, authorization, qualification or terminal checks.
+
+The following explicit per-step directives reflect the active canonical step inventory observed 2026-12-07. `CONTINUE` means consume the verified live cursor immediately in the same authorized task, including any authorized child or separate governed gate. Optional gates follow the live applicability rule, not an invented PASS; a close receipt still requires applicable reporting and governed availability/effect verification. If live order or applicability changes, live authority prevails; do not hard-code these rows as a second dispatcher.
+
+### CREACION_PERFIL_LF
+
+- `OPEN init_execution` — EXECUTE, VERIFY, CONTINUE.
+- `10 router` — EXECUTE, VERIFY, CONTINUE.
+- `20 operational_source` — EXECUTE, VERIFY, CONTINUE.
+- `30 creator_asset` — EXECUTE, VERIFY, CONTINUE.
+- `40 repo_matrix_read` — EXECUTE, VERIFY, CONTINUE.
+- `50 contract_read` — EXECUTE, VERIFY, CONTINUE.
+- `60 repo_inventory_full` — EXECUTE, VERIFY, CONTINUE.
+- `70 destination_validate` — EXECUTE, VERIFY, CONTINUE.
+- `80 intake` — EXECUTE, VERIFY, CONTINUE.
+- `90 duplicate_check` — EXECUTE, VERIFY, CONTINUE.
+- `100 classification` — EXECUTE, VERIFY, CONTINUE.
+- `110 generic_vs_specific` — EXECUTE, VERIFY, CONTINUE.
+- `120 research_pack` — EXECUTE, VERIFY, CONTINUE.
+- `130 research_to_rules_matrix` — EXECUTE, VERIFY, CONTINUE.
+- `140 decision_matrix` — EXECUTE, VERIFY, CONTINUE.
+- `150 canonical_design` — EXECUTE, VERIFY, CONTINUE.
+- `160 operational_evidence_pack_check` — EXECUTE, VERIFY, CONTINUE.
+- `170 step_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `180 pack_internal_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `190 examples_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `200 evals_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `210 judge_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `220 schema_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `230 output_modes_validation` — EXECUTE, VERIFY, CONTINUE.
+- `240 blocking_overrides_validation` — EXECUTE, VERIFY, CONTINUE.
+- `250 completeness` — EXECUTE, VERIFY, CONTINUE.
+- `260 compatibility` — EXECUTE, VERIFY, CONTINUE.
+- `270 rubric` — EXECUTE, VERIFY, CONTINUE.
+- `280 sandbox` — EXECUTE, VERIFY, CONTINUE.
+- `290 manifest` — EXECUTE, VERIFY, CONTINUE.
+- `300 rule_trace` — EXECUTE, VERIFY, CONTINUE.
+- `310 partial_scope_guard` — EXECUTE, VERIFY, CONTINUE.
+- `315 pre_destination_resolution_gate` — EXECUTE, VERIFY, CONTINUE.
+- `320 pre_write_execution_binding_gate` — EXECUTE, VERIFY, CONTINUE.
+- `330 github_write` — EXECUTE, VERIFY, CONTINUE.
+- `340 github_readback` — EXECUTE, VERIFY, CONTINUE.
+- `350 evidence_log` (optional, when applicable) — EXECUTE, VERIFY, CONTINUE.
+- `360 contract_judge` — EXECUTE, VERIFY, CONTINUE.
+- `370 close` — EXECUTE, VERIFY, CONTINUE.
+- `380 report_output` (optional, when applicable) — EXECUTE, VERIFY, VERIFY_TERMINAL_OR_CONTINUE.
+
+### ACTUALIZACION_PERFIL_LF
+
+- `0 init_execution` — EXECUTE, VERIFY, CONTINUE.
+- `10 router` — EXECUTE, VERIFY, CONTINUE.
+- `20 profile_resolve` — EXECUTE, VERIFY, CONTINUE.
+- `30 baseline_read` — EXECUTE, VERIFY, CONTINUE.
+- `35 method_selection` — EXECUTE, VERIFY, CONTINUE.
+- `37 evolution_decision` — EXECUTE, VERIFY, CONTINUE.
+- `40 change_scope` — EXECUTE, VERIFY, CONTINUE.
+- `50 regression_plan` — EXECUTE, VERIFY, CONTINUE.
+- `60 pre_write_execution_binding_gate` — EXECUTE, VERIFY, CONTINUE.
+- `70 github_write` — EXECUTE, VERIFY, CONTINUE.
+- `80 github_readback` — EXECUTE, VERIFY, CONTINUE.
+- `90 deterministic_validation` — EXECUTE, VERIFY, CONTINUE.
+- `100 semantic_judge` — EXECUTE, VERIFY, CONTINUE.
+- `110 regression_after` — EXECUTE, VERIFY, CONTINUE.
+- `115 post_merge_reconcile` — EXECUTE, VERIFY, CONTINUE.
+- `120 close` — EXECUTE, VERIFY, CONTINUE.
+- `130 report_output` — EXECUTE, VERIFY, VERIFY_TERMINAL_OR_CONTINUE.
+
 ## Publish every candidate as versioned files (150 freeze onward, creation and update)
 
 A candidate is never only a computed tree hash. When the design is frozen (150), and every time a candidate is repaired or updated, publish its full directory as real files on a GitHub branch with `python3 scripts/lf_profile_candidate_publish.py publish --slug <slug> --candidate-dir <dir>`; for a repair start from the published branch with `--from-branch <branch>` so the new commit records the previous tree. Record the printed receipt as `candidate_source_ref` (`repository`, `branch`, `commit_sha`, `target_path`, `candidate_tree`, `previous_candidate_tree`) in the governed evidence, and run `verify` before binding or rebinding a candidate tree. Apply later corrections to that branch's files, never to a reconstruction from diffs, fixtures or chat messages. A tree hash with no published ref is `CANDIDATE_SOURCE_NOT_PUBLISHED`: publish it before continuing. The Updater (`ACTUALIZACION_PERFIL_LF`) follows the same rule for its scratch candidate before measurement. Publishing a candidate branch does not publish the profile on `main` and grants no runtime, promotion or write authority.
