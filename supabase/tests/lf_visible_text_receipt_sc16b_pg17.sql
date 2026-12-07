@@ -35,7 +35,7 @@ DO $test$
 DECLARE c jsonb; 
 BEGIN
  c:=public.lf_ui_visible_text_lf_context_v1(52);
- IF jsonb_array_length(c#>'{spec,items}')<>15 OR c#>>'{spec,revision}'<>encode(extensions.digest(convert_to((c->'spec'-'revision')::text,'UTF8'),'sha256'),'hex') THEN RAISE EXCEPTION 'SPEC_BINDING_FAILED'; END IF;
+ IF jsonb_array_length(c#>'{spec,items}')<>15 OR c#>>'{spec,revision}'<>encode(extensions.digest(convert_to(((c->'spec')-'revision')::text,'UTF8'),'sha256'),'hex') THEN RAISE EXCEPTION 'SPEC_BINDING_FAILED'; END IF;
  IF has_function_privilege('anon','public.lf_ui_visible_text_lf_context_v1(bigint)','EXECUTE') THEN RAISE EXCEPTION 'PUBLIC_READ_ALLOWED'; END IF;
 END $test$;
 SELECT 'SC16B_LF_CONTEXT_PG17_PASS';
