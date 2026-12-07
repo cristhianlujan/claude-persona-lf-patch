@@ -330,6 +330,90 @@ def step180_review(pack, design, review=None):
 
 
 
+
+def step180_repair_compare(before_pack, before_design, after_pack, after_design, repair):
+    """Verify a native repair in the same producer, without changing the ledger.
+
+    This is a before/after structural receipt, not a cognitive verdict or a
+    permission to replace a frozen candidate. All historical evidence remains.
+    """
+    errors = []
+    old = step180_review(before_pack, before_design)
+    new = step180_review(after_pack, after_design)
+    result = {"status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+              "before_revision": old.get("candidate_revision"),
+              "after_revision": new.get("candidate_revision"),
+              "before_blocking_codes": old.get("blocking_codes", []),
+              "after_blocking_codes": new.get("blocking_codes", []),
+              "changed_files": [], "semantic_quality_review": "NOT_EXECUTED",
+              "native_semantic_review_required": True,
+              "official_step180_pass": False, "rebind_authorized": False,
+              "source_publication_authorized": False}
+    if not isinstance(repair, dict):
+        result["blocking_codes"] = ["PACK180_REPAIR_PLAN_REQUIRED"]
+        return result
+    if repair.get("base_candidate_tree") != result["before_revision"]:
+        errors.append("PACK180_REPAIR_BASE_DRIFT")
+    if not result["after_revision"] or result["after_revision"] == result["before_revision"]:
+        errors.append("PACK180_REPAIR_NEW_REVISION_REQUIRED")
+    old_codes = result["before_blocking_codes"]
+    targets = repair.get("repair_codes")
+    if (not isinstance(targets, list) or not targets
+            or any(not isinstance(code, str) or code not in old_codes for code in targets)):
+        errors.append("PACK180_REPAIR_ORIGINAL_FAILURE_NOT_REPRODUCED")
+        targets = []
+    # Structural repair comparison must not be used to conceal unrelated errors
+    # in inventory/source identity, or any remaining original/new defects.
+    if not old_codes or old.get("status") != "RETURN_TO_WORKER_FOR_SELF_REPAIR":
+        errors.append("PACK180_REPAIR_BEFORE_NOT_BLOCKED")
+    if new.get("status") != "NATIVE_REVIEW_REQUIRED" or result["after_blocking_codes"]:
+        errors.append("PACK180_REPAIR_AFTER_STILL_BLOCKED")
+    if any(code in result["after_blocking_codes"] for code in targets):
+        errors.append("PACK180_REPAIR_TARGET_NOT_RESOLVED")
+    old_files = before_pack.get("files") if isinstance(before_pack, dict) else None
+    new_files = after_pack.get("files") if isinstance(after_pack, dict) else None
+    changes = repair.get("changes")
+    if not isinstance(old_files, dict) or not isinstance(new_files, dict) or not isinstance(changes, list) or not changes:
+        errors.append("PACK180_REPAIR_FILES_REQUIRED")
+    else:
+        if set(old_files) != set(new_files):
+            errors.append("PACK180_REPAIR_INVENTORY_CHANGED")
+        actual = {path for path in set(old_files) & set(new_files) if old_files[path] != new_files[path]}
+        declared = {}
+        for item in changes:
+            if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+                errors.append("PACK180_REPAIR_INVALID_ITEM")
+                continue
+            path = item["path"]
+            if path in declared:
+                errors.append("PACK180_REPAIR_DUPLICATE_FILE:" + path)
+            declared[path] = item
+        if not actual or actual != set(declared):
+            errors.append("PACK180_REPAIR_CHANGE_SCOPE_DRIFT")
+        for path, item in sorted(declared.items()):
+            old_raw, new_raw = old_files.get(path), new_files.get(path)
+            if not isinstance(old_raw, str) or not isinstance(new_raw, str):
+                errors.append("PACK180_REPAIR_FILE_NOT_RESOLVED:" + path)
+                continue
+            old_sha, new_sha = git_blob_sha(old_raw), git_blob_sha(new_raw)
+            if (old_sha != item.get("previous_blob_sha") or new_sha != item.get("expected_new_blob_sha")
+                    or old_sha == new_sha or not meaningful(item.get("reason"), 20)):
+                errors.append("PACK180_REPAIR_HASH_OR_REASON_INVALID:" + path)
+            result["changed_files"].append({"path": path, "previous_blob_sha": old_sha,
+                                            "new_blob_sha": new_sha, "reason": item.get("reason")})
+        # Any extra structural defect in either inventory blocks comparison.
+        identity_errors = ("PACK180_BLOB_MISMATCH", "PACK180_INVENTORY_DRIFT", "PACK180_DUPLICATE_CANONICAL_FILE",
+                           "PACK180_CANONICAL_FILE_INVALID", "PACK180_CANDIDATE_REVISION_INVALID")
+        if any(code.startswith(identity_errors) for code in old_codes):
+            errors.append("PACK180_REPAIR_BEFORE_IDENTITY_INVALID")
+        if len(old.get("plan", [])) != len(old_files) or len(new.get("plan", [])) != len(new_files):
+            errors.append("PACK180_REPAIR_SOURCE_COVERAGE_INCOMPLETE")
+    result["blocking_codes"] = errors
+    if not errors:
+        result["status"] = "TARGETED_STRUCTURAL_REPAIR_VERIFIED"
+    return result
+
+
 def parse_json_text(files, path, blocking):
     raw = files.get(path)
     if not isinstance(raw, str) or not raw.strip():
@@ -816,6 +900,17 @@ def self_test(root):
 
 
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--step180-repair":
+        if len(sys.argv) != 7:
+            print("usage: validate_candidate_depth.py --step180-repair <before_pack.json> <before_design.json> <after_pack.json> <after_design.json> <repair.json>", file=sys.stderr)
+            return 2
+        try:
+            inputs = [json.loads(Path(name).read_text(encoding="utf-8")) for name in sys.argv[2:]]
+            result = step180_repair_compare(*inputs)
+        except (OSError, ValueError, TypeError) as exc:
+            result = {"status": "BLOCKED", "blocking_codes": ["PACK180_REPAIR_INPUT_ERROR:" + type(exc).__name__]}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result["status"] == "TARGETED_STRUCTURAL_REPAIR_VERIFIED" else 1
     if len(sys.argv) >= 2 and sys.argv[1] == "--step180":
         if len(sys.argv) not in (4, 5):
             print("usage: validate_candidate_depth.py --step180 <candidate.json> <canonical_design.json> [native_review.json]", file=sys.stderr)

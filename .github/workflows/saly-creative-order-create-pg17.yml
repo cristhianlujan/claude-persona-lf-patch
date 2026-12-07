@@ -1794,7 +1794,7 @@ jobs:
 
   lf-5082-profile-pack-depth-producer-v2:
     name: LF 5082 step 180 producer source-bound regression
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-pack-depth-producer-v2' }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/5082-profile-pack-depth-producer-v2' || github.head_ref == 'lf/5082-profile-pack-repair-proof') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1856,6 +1856,9 @@ jobs:
           print("LF5082_STEP180_REAL_FROZEN_INVENTORY_22_OF_22_BOUND")
           print("LF5082_STEP180_REAL_FROZEN_RUBRIC_REJECTED_BEFORE_FREEZE")
           PY
+      - name: Actual native targeted repair replay (no publication or rebind)
+        if: github.head_ref == 'lf/5082-profile-pack-repair-proof'
+        run: python3 skills/profile_creator/evals/test_pack_internal_depth_repair.py
 
   skill-creator-sc10b-pg17:
     name: Skill Creator SC-10 transport and integral acceptance PG17 rollback
