@@ -199,6 +199,20 @@ def pack_regression_preflight(files, blocking):
                 all_checks.extend(names)
         if len(all_checks) != len(set(all_checks)):
             blocking.append("PACK180_LOCAL_CHECK_ID_DUPLICATE")
+        properties = contract.get("check_properties")
+        if not isinstance(properties, dict) or set(properties) != set(all_checks):
+            blocking.append("PACK180_LOCAL_PROPERTY_COVERAGE_MISMATCH")
+        else:
+            runner_text = files.get(runner) if isinstance(runner, str) else None
+            for check_id, prop in properties.items():
+                if (not isinstance(prop, dict)
+                        or not isinstance(prop.get("assertion"), str)
+                        or len(prop["assertion"].strip()) < 12
+                        or not isinstance(prop.get("runner_anchor"), str)
+                        or not prop["runner_anchor"].strip()):
+                    blocking.append("PACK180_LOCAL_PROPERTY_INVALID:" + check_id)
+                elif not isinstance(runner_text, str) or prop["runner_anchor"] not in runner_text:
+                    blocking.append("PACK180_LOCAL_PROPERTY_ANCHOR_UNRESOLVED:" + check_id)
     assertions = contract.get("artifact_assertions")
     if not isinstance(assertions, list) or not assertions:
         blocking.append("PACK180_ARTIFACT_ORACLES_REQUIRED")
