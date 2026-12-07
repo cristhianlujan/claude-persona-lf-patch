@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-5082-act0045-postwrite-qa",
+  "paths": {
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "EDGE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-5082-act0045-postwrite-qa.json": "CHANGESET_MANIFEST"
+  }
+}
