@@ -1,5 +1,5 @@
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
-import {handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
+import {verifyEffectSkillSourceQa,creatorContinuityBlockCode,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
 
 function eq(a:unknown,b:unknown){if(JSON.stringify(a)!==JSON.stringify(b))throw Error("EXPECTED "+JSON.stringify(b)+" GOT "+JSON.stringify(a))}
 const repo="test/lf";
@@ -554,7 +554,7 @@ const gh:{fail:boolean;dir:boolean;ownerValid:boolean;ownerMissing:boolean}={
 const ownerProof={asset_code:"ACT-0045",root_path:"skills/profile_creator",
   readme_path:"skills/profile_creator/README.md",readme_blob_sha:readmeSha,main_sha:mainSha};
 const callerId={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:repo,workflow_ref:oidc.workflow_ref,run_id:"100",workflow_sha:sha};
-function skillNetwork(overrides:Record<string,unknown>={},invoke:{status:number;body:unknown}={status:200,body:{status:"CHILD_OPENED",child_execution_id:"EXEC-SKILL-0123456789ABCDEF"}}){
+function skillNetwork(overrides:Record<string,unknown>={},invoke:{status:number;body:unknown}={status:200,body:{status:"COMPLETED",skill_run_id:"RUN-0123456789ABCDEFABCD",child_execution_id:"EXEC-SKILL-0123456789ABCDEF",effect_verified:false,next_action:"VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"}}){
   const n=network(overrides);
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
     const url=String(input);
@@ -587,15 +587,16 @@ Deno.test("skill invoke: parent is the authenticated execution, never caller-sup
     execution_id:id,parent_execution_id:"EXEC-ATTACKER-0000000000",p_execution_id:"EXEC-ATTACKER-0000000000",
     skill_code:"PROFILE_UPDATE_APPLY",input:skillInput},config,n.fetchFn,sha,callerId);
   const b=await out.json();eq(out.status,200);eq(b.outcome,"SKILL_INVOKED");eq(b.result.child_execution_id,"EXEC-SKILL-0123456789ABCDEF");
-  const call=n.calls.find(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1"));
-  eq(call?.body,{p_execution_id:id,p_channel:"PRODUCTO",p_skill_code:"PROFILE_UPDATE_APPLY",p_input:{...skillInput,_trusted:{main_sha:mainSha,target_blob_sha:blobSha,caller:callerId}},p_semantic_decision:null});
+  const call=n.calls.find(c=>c.url.endsWith("/lf_skill_invoke_v1"));
+  eq(call?.body,{p_skill:"PROFILE_UPDATE_APPLY",p_execution_id:id,p_input:{...skillInput,_trusted:{main_sha:mainSha,target_blob_sha:blobSha,caller:callerId}}});
+  eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
 });
 Deno.test("skill invoke: invalid skill code or input never reaches the invoker",async()=>{
   for(const bad of [{skill_code:"profile_update_apply",input:skillInput},{skill_code:"X; DROP",input:skillInput},
     {skill_code:"PROFILE_UPDATE_APPLY",input:"text"},{skill_code:"PROFILE_UPDATE_APPLY",input:[1]},{skill_code:"PROFILE_UPDATE_APPLY"},{input:skillInput}]){
     const n=skillNetwork();
     const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{execution_id:id,...bad},config,n.fetchFn,sha,callerId);
-    eq(out.status,400);eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    eq(out.status,400);eq(usedSkillInvoker(n),false);
   }
 });
 Deno.test("skill invoke: execution that is not a governed read-only profile run is refused before the invoker",async()=>{
@@ -603,7 +604,7 @@ Deno.test("skill invoke: execution that is not a governed read-only profile run 
     {manifest:{executor_mode:"GPT_NATIVE",executor_provider:"OPENAI_CHATGPT_NATIVE",read_only:false,no_write:false,no_promotion:true,governed_repair_write:true}}]){
     const n=skillNetwork(o);
     const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:skillInput},config,n.fetchFn,sha,callerId);
-    eq(out.status,403);eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    eq(out.status,403);eq(usedSkillInvoker(n),false);
   }
 });
 Deno.test("skill invoke: SQL BLOCKED 200 never becomes SKILL_INVOKED",async()=>{
@@ -628,7 +629,7 @@ Deno.test("skill invoke: caller-supplied _trusted is discarded and replaced by r
   const n=skillNetwork();
   const forged={main_sha:"e".repeat(40),target_blob_sha:"f".repeat(40),caller:{method:"FORGED"}};
   await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:{...skillInput,_trusted:forged}},config,n.fetchFn,sha,callerId);
-  const call=n.calls.find(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1"));
+  const call=n.calls.find(c=>c.url.endsWith("/lf_skill_invoke_v1"));
   eq((call?.body?.p_input as Record<string,unknown>)._trusted,{main_sha:mainSha,target_blob_sha:blobSha,caller:callerId});
 });
 Deno.test("skill invoke: unresolved main, directory target, bad path or missing identity never reach the invoker",async()=>{
@@ -642,7 +643,7 @@ Deno.test("skill invoke: unresolved main, directory target, bad path or missing 
     const n=skillNetwork();
     const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input},config,n.fetchFn,sha,withId?callerId:undefined);
     if(out.status<400)throw Error("NOT_BLOCKED "+name);
-    eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    eq(usedSkillInvoker(n),false);
   }
   gh.fail=false;gh.dir=false;
 });
@@ -692,7 +693,7 @@ Deno.test("skill invoke: only SKILL_UPDATE_APPLY can resolve skills paths",async
     const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
       execution_id:id,skill_code:code,input},config,n.fetchFn,sha,callerId);
     eq(out.status,400);
-    eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    eq(usedSkillInvoker(n),false);
   }
 });
 
@@ -781,6 +782,36 @@ Deno.test("skill invoke: current README owner mismatch or absence stops before S
   gh.ownerValid=true; gh.ownerMissing=false;
 });
 
+
+
+Deno.test("skill invoke: first-update exact owner bootstrap reaches SQL but does not grant authority", async()=>{
+  const fixtures = [
+    {target_code:"ACT-0043",root:"skills/skill_creator",readme_sha:"f1e27d68ad593ce48a4ff9fc0b5146cdbf830fa2",content:"Operational identity: ACT-0043 — SKILL_CREATOR_LF_20260517_v0.2_CANDIDATO\nHistorical provenance only: ACT-0045"},
+    {target_code:"LF_JUDGE_UPDATER",root:"skills/lf_judge_updater",readme_sha:"31bbc41b863dc9ffdf07aeae788cdd367f2b3319",content:"# Candidate\nACT-0043 child EXEC-SKILL-4F7370443A29DBD6."},
+  ];
+  for(const item of fixtures){
+    for(const mode of ["exact","wrong-blob","wrong-content","wrong-root"]){
+      const root=mode==="wrong-root"?"skills/other":item.root;
+      const n=skillNetwork(updateParent,{status:200,body:{status:"BLOCKED",blocking_code:"SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED"}});
+      const wrapped=async(input:string|URL|Request,init?:RequestInit)=>{
+        const url=String(input);
+        if(url.includes("/contents/skills/")&&url.includes("/README.md?ref=")){
+          const content=mode==="wrong-content"?"Historical citation only":item.content;
+          return new Response(JSON.stringify({type:"file",encoding:"base64",sha:mode==="wrong-blob"?"a".repeat(40):item.readme_sha,content:btoa(String.fromCharCode(...new TextEncoder().encode(content)))}),{status:200});
+        }
+        return n.fetchFn(input,init);
+      };
+      const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+        execution_id:id,skill_code:"SKILL_UPDATE_APPLY",
+        input:{target_code:item.target_code,target_path:root+"/SKILL.md"}
+      },config,wrapped,sha,updateCaller);
+      eq(out.status,409);
+      const b=await out.json();
+      eq(b.code,mode==="exact"?"SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED":"SKILL_UPDATE_OWNER_DECLARATION_MISMATCH");
+      eq(usedSkillInvoker(n),mode==="exact");
+    }
+  }
+});
 
 // Existing native profile OIDC route: child step records only in the canonical
 // ACTUALIZACION_SKILL_LF ledger; no new router or backend.
@@ -910,8 +941,9 @@ Deno.test("skill post60: caller cannot assert the core judge result",async()=>{
 });
 
 
-async function post60Mock(tamper=false){
- const n=stepNetwork({childOverride:{manifest:{
+async function post60Mock(tamper=false,qaMode="legacy",qaFault=""){
+ const targetPath=qaMode==="creator"?"skills/profile_creator/SKILL.md":childPath;
+ const n=stepNetwork({childOverride:{target_path:targetPath,manifest:{
    profile_handoff:{source_execution_id:id},
    router_governed_caller_code:"CALLER-GHA-NATIVE-SKILL-UPDATE-V1",
    pre_write_bound_write_plan_sha256:"f".repeat(64),
@@ -922,7 +954,7 @@ async function post60Mock(tamper=false){
  const candidate="def test_exact_binding():\n  return True\n";
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
    new TextEncoder().encode(candidate)))).map(x=>x.toString(16).padStart(2,"0")).join("");
- const gate={write_plan:[{path:childPath,content_sha256:tamper?"0".repeat(64):hash}],
+ const gate={write_plan:[{path:targetPath,content_sha256:tamper?"0".repeat(64):hash}],
    write_plan_hash:"f".repeat(64),bound_revision:mainSha,source_blob_sha:blobSha};
  const pre=["init_execution","router","skill_resolve","baseline_read",
    "change_scope","regression_plan","pre_write_execution_binding_gate"];
@@ -946,7 +978,7 @@ async function post60Mock(tamper=false){
        step_id:body?.p_step_id,status:"STEP_PASS_WITH_EVIDENCE"}),{status:200});
    }
    if(url.includes("/pulls/3746/files?"))
-     return new Response(JSON.stringify([{filename:childPath},
+     return new Response(JSON.stringify(qaMode==="creator"?[{filename:targetPath}]:[{filename:targetPath},
        {filename:"skills/profile_creator/validators/test_compare_s26_profile_evolution_v1.py"}]),{status:200});
    if(url.endsWith("/pulls/3746"))
      return new Response(JSON.stringify({number:3746,merged:false,
@@ -954,13 +986,32 @@ async function post60Mock(tamper=false){
        base:{ref:"main",sha:mainSha}}),{status:200});
    if(url.includes("/git/ref/heads/main"))
      return new Response(JSON.stringify({object:{sha:mainSha}}),{status:200});
-   if(url.includes("/contents/"+childPath+"?ref="+mainSha))
+   if(url.includes("/contents/"+targetPath+"?ref="+mainSha))
      return new Response(JSON.stringify({sha:blobSha}),{status:200});
    if(url.includes("/contents/skills/profile_creator/README.md?ref="+mainSha))
      return new Response(JSON.stringify({sha:readmeSha}),{status:200});
-   if(url.includes("/contents/"+childPath+"?ref="+headSha))
+   if(url.endsWith("/actions/runs/1001"))
+     return new Response(JSON.stringify({name:"PASE",status:"completed",conclusion:"success",head_sha:headSha}),{status:200});
+   if(url.endsWith("/actions/runs/1002"))
+     return new Response(JSON.stringify({
+       name:qaMode==="creator"&&qaFault!=="s26"?"SALY Creative Order PG17 (isolated)":"LF S26 Native Validator Binding Regression",
+       path:".github/workflows/saly-creative-order-create-pg17.yml",
+       event:"pull_request",status:"completed",conclusion:"success",head_sha:qaFault==="stale"?"c".repeat(40):headSha,
+       head_repository:{full_name:repo},pull_requests:[{number:qaFault==="wrong_pr"?999:3746}],run_attempt:1
+     }),{status:200});
+   if(url.includes("/actions/runs/1002/attempts/1/jobs?"))
+     return new Response(JSON.stringify({jobs:[{
+       name:"LF Profile Creator SKILL source-bound QA",head_sha:headSha,run_id:1002,
+       status:"completed",conclusion:qaFault==="skipped"?"skipped":"success",
+       steps:["Verify exact candidate source and preserve prior capabilities","Compose exact candidate on governed base","Validate PE10 current capture and historical tamper rejection","Run existing Creator pack validator","Run source-bound pack repair regressions"].map(name=>({
+         name,status:"completed",conclusion:qaFault==="step"&&name==="Run existing Creator pack validator"?"skipped":"success"
+       }))
+     }]}),{status:200});
+   if(url.includes("/contents/"+targetPath+"?ref="+headSha))
      return new Response(JSON.stringify({type:"file",encoding:"base64",
        sha:"d".repeat(40),content:btoa(candidate)}),{status:200});
+   if(qaMode==="legacy"&&url.includes("/contents/skills/profile_creator/validators/test_compare_s26_profile_evolution_v1.py?ref="+headSha))
+     return new Response(JSON.stringify({sha:"e".repeat(40)}),{status:200});
    return n.fetchFn(input,init);
  };
  return {fetchFn,calls,ledger};
@@ -1077,7 +1128,7 @@ Deno.test("SRCR governed repair remains forbidden for profile skill side action"
   const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
     execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:skillInput},config,n.fetchFn,sha,callerId);
   eq(out.status,403);
-  eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+  eq(usedSkillInvoker(n),false);
 });
 Deno.test("SRCR native repair denies any missing/forged Router evidence before SQL",async()=>{
   const base=boundedRepairFixture();
@@ -1459,6 +1510,80 @@ Deno.test("SC10 creation OIDC exact tree absence and direct invoker, without sem
   }
 });
 
+Deno.test("profile creation uses the governed opener for a new LF profile", async () => {
+  const profile = "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF";
+  const newTarget = {target_code:"PERFIL-LOCAL-TEST-LF",target_path:"profiles/local_test"};
+  const processArchitect = {target_code:"PERFIL-PROCESS-ARCHITECT-LF",target_path:"profiles/process_architect"};
+  const rootSha = "1".repeat(40), profilesSha = "2".repeat(40);
+  const identity = {...callerId, run_id:"1234567890"};
+  for (const bad of [
+    "none","parent","channel","business","promotion","requested_promotion","bad_identity",
+    "semantic","bad_destination","existing_destination","truncated","drift","blocked_rpc","bad_child",
+  ]) {
+    const owner = bad==="parent" ? "PROFILE-A" : profile;
+    const n = network({
+      target_code: owner,
+      target_path:"profiles/systemic_root_cause_repair_lf/SKILL.md",
+      manifest:{
+        executor_mode:"GPT_NATIVE",executor_provider:"OPENAI_CHATGPT_NATIVE",
+        read_only:true,no_write:true,governed_repair_write:false,promotion_allowed:bad==="promotion",
+        router_profile_handoff:{
+          profile_code:owner,channel:bad==="channel" ? "PRODUCTO" : "PROGRAMACION",
+          business:bad==="business" ? "SALY" : "LF",
+          router_authorization_receipt:{profile_code:owner,profile_execution_allowed:true,effect_authority:false},
+        },
+      },
+    });
+    const target = bad==="existing_destination" ? processArchitect
+      : bad==="bad_destination" ? {...newTarget,target_path:"profiles/group/local_test"} : newTarget;
+    const input = {...target, _trusted:{forged:true},
+      ...(bad==="requested_promotion" ? {promotion_authorized:true} : {})};
+    let refs = 0;
+    const fetchFn:typeof n.fetchFn = async (request, init) => {
+      const url = String(request);
+      if (url.startsWith("https://api.github.com/")) {
+        n.calls.push({url,body:null});
+        if (url.includes("/git/ref/heads/main")) {
+          refs++;
+          return Response.json({object:{sha:bad==="drift" && refs>1 ? "f".repeat(40) : mainSha}});
+        }
+        if (url.endsWith("/git/commits/"+mainSha)) return Response.json({sha:mainSha,tree:{sha:rootSha}});
+        if (url.endsWith("/git/trees/"+rootSha))
+          return Response.json({sha:rootSha,truncated:false,tree:[{path:"profiles",type:"tree",sha:profilesSha}]});
+        if (url.endsWith("/git/trees/"+profilesSha))
+          return Response.json({sha:profilesSha,truncated:bad==="truncated",
+            tree:[{path:"process_architect",type:"tree",sha:blobSha}]});
+        throw Error("Unexpected GitHub path "+url);
+      }
+      if (url.endsWith("/lf_skill_invoke_v1")) {
+        n.calls.push({url,body:JSON.parse(String(init?.body))});
+        return Response.json(bad==="blocked_rpc" ? {status:"BLOCKED",blocking_code:"PROFILE_CREATE_CHILD_TARGET_RESERVED"}
+          : bad==="bad_child" ? {status:"COMPLETED"} : updateChild);
+      }
+      return n.fetchFn(request,init);
+    };
+    const result = await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:"PROFILE_CREATE_APPLY",input,
+      ...(bad==="semantic" ? {skill_selection_decision:{selected_skill_codes:["PROFILE_CREATE_APPLY"]}} : {}),
+    },config,fetchFn,sha,bad==="bad_identity" ? {...identity,run_id:"invalid"} : identity);
+    const call = n.calls.find(c=>c.url.endsWith("/lf_skill_invoke_v1"));
+    eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+    if (bad==="none") {
+      eq(result.status,200);
+      eq((await result.json()).result,updateChild);
+      eq(call?.body,{p_skill:"PROFILE_CREATE_APPLY",p_execution_id:id,p_input:{...newTarget,
+        _trusted:{main_sha:mainSha,caller:{...identity,native_method:identity.method,
+          method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1"},github_target_absence:{
+          target_code:newTarget.target_code,root_path:newTarget.target_path,main_sha:mainSha,
+          root_tree_sha:rootSha,profiles_tree_sha:profilesSha,target_absent:true,tree_truncated:false}}}});
+    } else {
+      eq(result.ok,false);
+      eq(Boolean(call),["blocked_rpc","bad_child"].includes(bad));
+      if (bad==="existing_destination") eq((await result.json()).code,"PROFILE_CREATE_TARGET_ALREADY_EXISTS");
+    }
+  }
+});
+
 Deno.test("SC14 creation child uses same batch, canonical recorder and exact clean readback",async()=>{
  const profile="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF", target="UI_VISIBLE_TEXT_CHECK",path="skills/ui_visible_text_check";
  const ci={...callerId,run_id:"1234567890"};
@@ -1566,5 +1691,167 @@ Deno.test("SC17 V2.7 prepare is read-only and submit uses canonical receipt with
   if(mode==="prepare"){eq(response.status,200);eq(out.outcome,"SKILL_V27_PACKET_READY");eq(out.steps_recorded,0);eq(recordCalls,0);eq(packetCalls,1);}
   else if(mode==="submit"){eq(response.status,200);eq(out.skill_v27_receipt_hash,receiptHash);eq(recordCalls,1);eq(packetCalls,1);}
   else{eq(response.status>=400,true);eq(recordCalls,["blocked_db","readback_mismatch"].includes(mode)?1:0);}
+ }
+});
+
+// Exact active Profile Creator contract readback (2026-12-06); no execution or effect authority.
+Deno.test("common creation contract: Profile Creator 40 steps preserve execution_order and write boundary",()=>{
+ const rows=[{"step_id":"init_execution","step_order":0,"execution_order":0,"required_evidence_keys":["execution_row_created","execution_id","operation_code","target_type","status","step_result","blocking_codes"]},{"step_id":"router","step_order":1,"execution_order":10,"required_evidence_keys":["router_read","step_result","blocking_codes"]},{"step_id":"operational_source","step_order":2,"execution_order":20,"required_evidence_keys":["source_read","step_result","blocking_codes"]},{"step_id":"creator_asset","step_order":7,"execution_order":30,"required_evidence_keys":["act0045_checked","step_result","blocking_codes"]},{"step_id":"repo_matrix_read","step_order":3,"execution_order":40,"required_evidence_keys":["matriz_repos_lf_yaml_read","step_result","blocking_codes"]},{"step_id":"contract_read","step_order":4,"execution_order":50,"required_evidence_keys":["contrato_perfil_lf_yaml_read","step_result","blocking_codes"]},{"step_id":"repo_inventory_full","step_order":5,"execution_order":60,"required_evidence_keys":["repo_inventory_operational_report","step_result","blocking_codes"]},{"step_id":"destination_validate","step_order":6,"execution_order":70,"required_evidence_keys":["repo","branch","base_folder","package_root","artifact_type","destination_source"]},{"step_id":"intake","step_order":8,"execution_order":80,"required_evidence_keys":["intake_minimo","step_result","blocking_codes"]},{"step_id":"duplicate_check","step_order":9,"execution_order":90,"required_evidence_keys":["duplicate_checked","step_result","blocking_codes"]},{"step_id":"classification","step_order":10,"execution_order":100,"required_evidence_keys":["perfil_lf_classified","step_result","blocking_codes"]},{"step_id":"generic_vs_specific","step_order":11,"execution_order":110,"required_evidence_keys":["naming_validated","step_result","blocking_codes"]},{"step_id":"research_pack","step_order":12,"execution_order":120,"required_evidence_keys":["internal_public_trusted_sources","step_result","blocking_codes"]},{"step_id":"research_to_rules_matrix","step_order":13,"execution_order":130,"required_evidence_keys":["research_to_rules_matrix_present","step_result","blocking_codes"]},{"step_id":"decision_matrix","step_order":14,"execution_order":140,"required_evidence_keys":["decision_matrix_present","step_result","blocking_codes"]},{"step_id":"canonical_design","step_order":15,"execution_order":150,"required_evidence_keys":["design_complete","step_result","blocking_codes"]},{"step_id":"operational_evidence_pack_check","step_order":16,"execution_order":160,"required_evidence_keys":["required_files","selected_optional_files","optional_files_skipped","examples_status","fixtures_status","evals_status","judges_status","schemas_status"]},{"step_id":"step_depth_validation","step_order":31,"execution_order":170,"required_evidence_keys":["step_has_depth_evidence_payload","step_result","blocking_codes"]},{"step_id":"pack_internal_depth_validation","step_order":32,"execution_order":180,"required_evidence_keys":["pack_items_have_depth_matrix","step_result","blocking_codes"]},{"step_id":"examples_depth_validation","step_order":33,"execution_order":190,"required_evidence_keys":["examples_are_robust_and_testable","step_result","blocking_codes"]},{"step_id":"evals_depth_validation","step_order":34,"execution_order":200,"required_evidence_keys":["evals_are_executable_with_expected_result","step_result","blocking_codes"]},{"step_id":"judge_depth_validation","step_order":35,"execution_order":210,"required_evidence_keys":["judges_have_fail_if_thresholds_and_overrides","step_result","blocking_codes"]},{"step_id":"schema_depth_validation","step_order":36,"execution_order":220,"required_evidence_keys":["schemas_require_non_generic_evidence","step_result","blocking_codes"]},{"step_id":"output_modes_validation","step_order":37,"execution_order":230,"required_evidence_keys":["closed_output_modes_and_templates_present","step_result","blocking_codes"]},{"step_id":"blocking_overrides_validation","step_order":38,"execution_order":240,"required_evidence_keys":["blocking_overrides_prevent_weak_depth_close","step_result","blocking_codes"]},{"step_id":"completeness","step_order":17,"execution_order":250,"required_evidence_keys":["output_completeness","step_result","blocking_codes"]},{"step_id":"compatibility","step_order":18,"execution_order":260,"required_evidence_keys":["compatibility_checked","step_result","blocking_codes"]},{"step_id":"rubric","step_order":19,"execution_order":270,"required_evidence_keys":["rubric_result","step_result","blocking_codes"]},{"step_id":"sandbox","step_order":20,"execution_order":280,"required_evidence_keys":["sandbox_result","step_result","blocking_codes"]},{"step_id":"manifest","step_order":21,"execution_order":290,"required_evidence_keys":["manifest_present","step_result","blocking_codes"]},{"step_id":"rule_trace","step_order":22,"execution_order":300,"required_evidence_keys":["trace_present","step_result","blocking_codes"]},{"step_id":"partial_scope_guard","step_order":23,"execution_order":310,"required_evidence_keys":["no_partial_scope_bypass_or_blocked_scope_bypass_attempt","step_result","blocking_codes"]},{"step_id":"pre_destination_resolution_gate","step_order":39,"execution_order":315,"required_evidence_keys":["required_destination_roles","configured_destination_roles","missing_required_roles","write_plan"]},{"step_id":"pre_write_execution_binding_gate","step_order":30,"execution_order":320,"required_evidence_keys":["packet_id","candidate_hash","estado_recibido","write_plan_hash","files_ready","pre_write_gate_passed","no_blockers"]},{"step_id":"github_write","step_order":24,"execution_order":330,"required_evidence_keys":["repo","branch","written_files","commit_sha","partial_write_detected"]},{"step_id":"github_readback","step_order":25,"execution_order":340,"required_evidence_keys":["repo","branch","readback_files","sha_match_status","files_count"]},{"step_id":"evidence_log","step_order":26,"execution_order":350,"required_evidence_keys":["lf_eventos_if_available_and_no_scope_bypass","step_result","blocking_codes"]},{"step_id":"contract_judge","step_order":27,"execution_order":360,"required_evidence_keys":["required_steps_clean_pass","missing_contracts","missing_judges","generic_critical_contracts","judge_result"]},{"step_id":"close","step_order":28,"execution_order":370,"required_evidence_keys":["resultado","evidencia_minima","siguiente_gate","no_officialization_claim","open_blockers"]},{"step_id":"report_output","step_order":29,"execution_order":380,"required_evidence_keys":["act0046_report_or_execution_summary_with_scope_bypass_status","step_result","blocking_codes"]}];
+ const plan=resolveCreationStepContract(rows);
+ if(!plan)throw Error("PROFILE_CREATION_CONTRACT_UNRESOLVED");
+ eq(plan.contracts.length,40);eq(plan.ordered.length,39);
+ eq(plan.ordered[15],"operational_evidence_pack_check");
+ eq(plan.ordered[plan.boundary-1],"pre_write_execution_binding_gate");
+ eq(plan.ordered[plan.boundary],"github_write");eq(plan.ordered[plan.boundary+1],"github_readback");
+ eq(resolveCreationStepContract([...rows].reverse())?.ordered,plan.ordered);
+ eq(resolveCreationStepContract([...rows,rows[1]]),null);
+ for(const step of ["init_execution","pre_write_execution_binding_gate","github_readback"]){eq(resolveCreationStepContract(rows.filter(x=>x.step_id!==step)),null);}
+ eq(resolveCreationStepContract(rows.map(x=>x.step_id==="github_readback"?{...x,execution_order:330}:x)),null);
+ eq(resolveCreationStepContract(rows.map(x=>x.step_id==="operational_evidence_pack_check"?{...x,required_evidence_keys:null}:x)),null);
+});
+
+Deno.test("creator continuity: exact OIDC, stored grant, Train receipt and qualification",()=>{
+ const cases=[["valid",{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},{"schema_version":"LF_CREATOR_CONTINUITY_BINDING_V1","execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","repository":"cristhianlujan/claude-persona-lf-patch","historical_parent_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","scope":"PREWRITE_EVIDENCE_ONLY","production_authorized":false,"promotion_authorized":false,"github_write_allowed":false,"candidate_tree":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operation_revision_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bound_by_execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000"},{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","status":"COMPLETED","operation_code":"ACTUALIZACION_DB_LF","target_type":"MIGRATION","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","target_path":"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql","manifest":{"producer":"lf-migration-merge-train","pr":"9999","train_run_id":"47700000000","router_authority_receipt":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","fingerprint_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},{"method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",true,null],["missing_binding",{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},null,{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","status":"COMPLETED","operation_code":"ACTUALIZACION_DB_LF","target_type":"MIGRATION","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","target_path":"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql","manifest":{"producer":"lf-migration-merge-train","pr":"9999","train_run_id":"47700000000","router_authority_receipt":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","fingerprint_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},{"method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",true,"CREATOR_CONTINUITY_BINDING_REQUIRED"],["wrong_parent",{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},{"schema_version":"LF_CREATOR_CONTINUITY_BINDING_V1","execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","repository":"cristhianlujan/claude-persona-lf-patch","historical_parent_execution_id":"other","caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","scope":"PREWRITE_EVIDENCE_ONLY","production_authorized":false,"promotion_authorized":false,"github_write_allowed":false,"candidate_tree":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operation_revision_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bound_by_execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000"},{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","status":"COMPLETED","operation_code":"ACTUALIZACION_DB_LF","target_type":"MIGRATION","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","target_path":"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql","manifest":{"producer":"lf-migration-merge-train","pr":"9999","train_run_id":"47700000000","router_authority_receipt":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","fingerprint_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},{"method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",true,"CREATOR_CONTINUITY_BINDING_REQUIRED"],["documentary_identity",{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},{"schema_version":"LF_CREATOR_CONTINUITY_BINDING_V1","execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","repository":"cristhianlujan/claude-persona-lf-patch","historical_parent_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","scope":"PREWRITE_EVIDENCE_ONLY","production_authorized":false,"promotion_authorized":false,"github_write_allowed":false,"candidate_tree":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operation_revision_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bound_by_execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000"},{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","status":"COMPLETED","operation_code":"ACTUALIZACION_DB_LF","target_type":"MIGRATION","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","target_path":"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql","manifest":{"producer":"lf-migration-merge-train","pr":"9999","train_run_id":"47700000000","router_authority_receipt":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","fingerprint_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},{"method":"GITHUB_ACTIONS_OIDC_EXACT_PROFILE_CREATOR_DOCUMENTARY_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",true,"CREATOR_CONTINUITY_OIDC_INVALID"],["no_actor",{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},{"schema_version":"LF_CREATOR_CONTINUITY_BINDING_V1","execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","repository":"cristhianlujan/claude-persona-lf-patch","historical_parent_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","scope":"PREWRITE_EVIDENCE_ONLY","production_authorized":false,"promotion_authorized":false,"github_write_allowed":false,"candidate_tree":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operation_revision_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bound_by_execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000"},null,{"method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",true,"CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID"],["open_actor",{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},{"schema_version":"LF_CREATOR_CONTINUITY_BINDING_V1","execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","repository":"cristhianlujan/claude-persona-lf-patch","historical_parent_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","scope":"PREWRITE_EVIDENCE_ONLY","production_authorized":false,"promotion_authorized":false,"github_write_allowed":false,"candidate_tree":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operation_revision_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bound_by_execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000"},{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","status":"IN_PROGRESS","operation_code":"ACTUALIZACION_DB_LF","target_type":"MIGRATION","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","target_path":"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql","manifest":{"producer":"lf-migration-merge-train","pr":"9999","train_run_id":"47700000000","router_authority_receipt":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","fingerprint_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},{"method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",true,"CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID"],["stale_revision",{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},{"schema_version":"LF_CREATOR_CONTINUITY_BINDING_V1","execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","repository":"cristhianlujan/claude-persona-lf-patch","historical_parent_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","scope":"PREWRITE_EVIDENCE_ONLY","production_authorized":false,"promotion_authorized":false,"github_write_allowed":false,"candidate_tree":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operation_revision_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bound_by_execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000"},{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","status":"COMPLETED","operation_code":"ACTUALIZACION_DB_LF","target_type":"MIGRATION","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","target_path":"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql","manifest":{"producer":"lf-migration-merge-train","pr":"9999","train_run_id":"47700000000","router_authority_receipt":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","fingerprint_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},{"method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",true,"CREATOR_CONTINUITY_QUALIFICATION_STALE"],["not_qualified",{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},{"schema_version":"LF_CREATOR_CONTINUITY_BINDING_V1","execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","repository":"cristhianlujan/claude-persona-lf-patch","historical_parent_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","scope":"PREWRITE_EVIDENCE_ONLY","production_authorized":false,"promotion_authorized":false,"github_write_allowed":false,"candidate_tree":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operation_revision_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bound_by_execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000"},{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","status":"COMPLETED","operation_code":"ACTUALIZACION_DB_LF","target_type":"MIGRATION","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","target_path":"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql","manifest":{"producer":"lf-migration-merge-train","pr":"9999","train_run_id":"47700000000","router_authority_receipt":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","fingerprint_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},{"method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",false,"CREATOR_CONTINUITY_QUALIFICATION_STALE"],["write",{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},{"schema_version":"LF_CREATOR_CONTINUITY_BINDING_V1","execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","repository":"cristhianlujan/claude-persona-lf-patch","historical_parent_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","scope":"PREWRITE_EVIDENCE_ONLY","production_authorized":false,"promotion_authorized":false,"github_write_allowed":true,"candidate_tree":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operation_revision_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bound_by_execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000"},{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","status":"COMPLETED","operation_code":"ACTUALIZACION_DB_LF","target_type":"MIGRATION","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","target_path":"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql","manifest":{"producer":"lf-migration-merge-train","pr":"9999","train_run_id":"47700000000","router_authority_receipt":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","fingerprint_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},{"method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",true,"CREATOR_CONTINUITY_BINDING_REQUIRED"],["wrong_tree",{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},{"schema_version":"LF_CREATOR_CONTINUITY_BINDING_V1","execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","repository":"cristhianlujan/claude-persona-lf-patch","historical_parent_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","scope":"PREWRITE_EVIDENCE_ONLY","production_authorized":false,"promotion_authorized":false,"github_write_allowed":false,"candidate_tree":"cccccccccccccccccccccccccccccccccccccccc","operation_revision_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bound_by_execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000"},{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","status":"COMPLETED","operation_code":"ACTUALIZACION_DB_LF","target_type":"MIGRATION","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","target_path":"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql","manifest":{"producer":"lf-migration-merge-train","pr":"9999","train_run_id":"47700000000","router_authority_receipt":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","fingerprint_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},{"method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",true,"CREATOR_CONTINUITY_BINDING_REQUIRED"]];
+ for(const c of cases){eq(creatorContinuityBlockCode(c[1],c[2],c[3],c[4] as any,"cristhianlujan/claude-persona-lf-patch",c[5],c[6]),c[7]);}
+});
+
+// Exercise the existing batch handler, not merely its predicate. All I/O here is mocked.
+Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readback; no fictitious parent",async()=>{
+ const f={"child":{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},"grant":{"schema_version":"LF_CREATOR_CONTINUITY_BINDING_V1","execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","repository":"cristhianlujan/claude-persona-lf-patch","historical_parent_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","scope":"PREWRITE_EVIDENCE_ONLY","production_authorized":false,"promotion_authorized":false,"github_write_allowed":false,"candidate_tree":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operation_revision_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bound_by_execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000"},"actor":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","status":"COMPLETED","operation_code":"ACTUALIZACION_DB_LF","target_type":"MIGRATION","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","target_path":"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql","manifest":{"producer":"lf-migration-merge-train","pr":"9999","train_run_id":"47700000000","router_authority_receipt":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","fingerprint_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},"identity":{"method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"revision":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"};
+ const contract=[
+  {step_id:"init_execution",step_order:0,execution_order:null,required_evidence_keys:[]},
+  {step_id:"operational_evidence_pack_check",step_order:16,execution_order:160,required_evidence_keys:["required_files"]},
+  {step_id:"pre_write_execution_binding_gate",step_order:30,execution_order:320,required_evidence_keys:[]},
+  {step_id:"github_write",step_order:24,execution_order:330,required_evidence_keys:[]},
+  {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
+  {step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}
+ ];
+ for(const mode of ["accepted","repairable","missing-binding","write-gate","qualification-stale","qualification-read-error"]){
+  const calls:string[]=[];let recorded=false;
+  const child={...f.child,manifest:{...f.child.manifest,...(mode==="missing-binding"?{}:{creator_continuity_binding:f.grant})}};
+  const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+   const url=String(input);calls.push(url);
+   let out:unknown;
+   if(url.includes("lf_operation_execution?"))out=url.includes(f.actor.execution_id)?[f.actor]:[child];
+   else if(url.endsWith("/lf_operation_revision_sha256_v1"))out=f.revision;
+   else if(url.endsWith("/lf_profile_continuity_qualification_read_v1")){
+    const q=JSON.parse(String(init?.body));eq(q.p_execution_id,f.child.execution_id);eq(q.p_revision_sha256,f.revision);
+    if(mode==="qualification-read-error")return new Response("{}",{status:403});
+    out=mode!=="qualification-stale";
+   }
+   else if(url.includes("lf_operation_step_contracts?")){eq(url.includes("operation_code=eq.CREACION_PERFIL_LF"),true);out=contract;}
+   else if(url.endsWith("/lf_record_creacion_perfil_step_v1")){
+    const payload=JSON.parse(String(init?.body));eq(payload.p_execution_id,f.child.execution_id);eq(payload.p_actor_execution_id,f.child.execution_id);
+    eq(payload.p_step_id,"operational_evidence_pack_check");recorded=true;
+    out=mode==="repairable"?{outcome:"RETURN_TO_ROUTER",status:"RETURN_TO_WORKER_FOR_SELF_REPAIR",execution_id:f.child.execution_id,step_id:payload.p_step_id,code:"FIXTURE_REPAIR"}:{outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:payload.p_step_id};
+   }else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
+   else throw Error("UNEXPECTED_URL "+url);
+   return new Response(JSON.stringify(out),{status:200});
+  };
+  const response=await handleProfileContinuation("profile_native_creator_step_batch_v1",{
+   execution_id:f.child.execution_id,steps:[{step_id:mode==="write-gate"?"pre_write_execution_binding_gate":"operational_evidence_pack_check",evidence_ref:"fixture://only",evidence_payload:{required_files:["fixture.md"]}}]
+  },{...config,repository:f.child.target_repo},fetchFn,f.identity.workflow_sha,f.identity);
+  const out=await response.json();
+  if(mode==="accepted"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(out.steps_recorded,1);eq(recorded,true);eq(out.next_step,"pre_write_execution_binding_gate");eq(out.continuation_disposition,"CONTINUE");eq(out.cursor_source,"CANONICAL_STEP_LEDGER_READBACK");eq(out.child_completed,false);}
+  else if(mode==="repairable"){eq(response.status,409);eq(out.continuation_disposition,"RETURN_TO_WORKER_FOR_SELF_REPAIR");eq(out.next_step,"operational_evidence_pack_check");eq(out.ledger_readback_required,true);eq(out.child_completed,false);}
+  else{eq(response.status,mode==="qualification-read-error"?502:403);eq(recorded,false);eq(out.code,mode==="missing-binding"?"CREATOR_CONTINUITY_BINDING_REQUIRED":mode==="qualification-stale"?"CREATOR_CONTINUITY_QUALIFICATION_STALE":mode==="qualification-read-error"?"CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED":"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED");}
+ }
+});
+
+Deno.test("skill post60: Creator QA requires actual job and exact PR/head, preserves legacy S26",async()=>{
+ for(const [mode,fault,expected] of [
+   ["creator","","OK"],
+   ["creator","s26","SKILL_POST60_PROFILE_CREATOR_QA_BINDING_REQUIRED"],
+   ["creator","stale","SKILL_POST60_PROFILE_CREATOR_QA_BINDING_REQUIRED"],
+   ["creator","wrong_pr","SKILL_POST60_PROFILE_CREATOR_QA_BINDING_REQUIRED"],
+   ["creator","skipped","SKILL_POST60_PROFILE_CREATOR_QA_JOB_REQUIRED"],
+   ["creator","step","SKILL_POST60_PROFILE_CREATOR_QA_JOB_REQUIRED"],
+   ["legacy","","OK"],
+ ]){
+   const n=await post60Mock(false,mode,fault);
+   n.ledger.push({step_id:"github_write",status:"STEP_PASS_WITH_EVIDENCE"},{step_id:"github_readback",status:"STEP_PASS_WITH_EVIDENCE"});
+   const r=await handleProfileContinuation(PROFILE_SKILL_STEP_BATCH_ACTION,{
+     execution_id:id,child_execution_id:skillChildId,
+     steps:[{step_id:"deterministic_validation",evidence_ref:"qa:fixture",evidence_payload:{
+       pr_number:3746,pase_run_id:1001,test_run_id:1002,validator_result:"fixture",malformed_input_result:"fixture",negative_regressions:["fixture"],blocking_codes:[]
+     }}]
+   },config,n.fetchFn,sha,callerId);
+   const b=await r.json();
+   if(expected==="OK"){eq(r.status,200);eq(b.steps_recorded,1);}
+   else{eq(r.status,409);eq(b.code,expected);}
+   eq(n.calls.filter(c=>c.url.endsWith("/lf_record_operation_step_core_v1")).length,expected==="OK"?1:0);
+ }
+});
+
+Deno.test("profile update: reproduces Step40 exclusion and uses existing governed opener", async () => {
+  const n=skillNetwork(updateParent,{status:200,body:updateChild});
+  const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+    execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",
+    input:{target_code:updateProfileCode,target_path:updateParent.target_path},
+  },config,n.fetchFn,sha,updateCaller);
+  eq(out.status,200);eq((await out.json()).result,updateChild);
+  eq(n.calls.some(c=>c.url.endsWith("/lf_profile_skill_invoke_selected_v1")),false);
+  eq(n.calls.filter(c=>c.url.endsWith("/lf_skill_invoke_v1")).length,1);
+});
+
+Deno.test("profile update: server authorization and self-update denials remain authoritative", async () => {
+  for(const code of ["SKILL_BUSINESS_POLICY_NOT_AUTHORIZED","SKILL_NOT_AUTHORIZED_FOR_PROFILE","SELF_UPDATE_REQUIRES_HUMAN_APPROVAL","SKILL_TARGET_NOT_OWNED_BY_PROFILE"]) {
+    const n=skillNetwork(updateParent,{status:200,body:{status:"BLOCKED",blocking_code:code}});
+    const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:{target_code:updateProfileCode,target_path:updateParent.target_path},
+    },config,n.fetchFn,sha,updateCaller);
+    eq(out.status,409);eq((await out.json()).code,code);
+    eq(n.calls.filter(c=>c.url.endsWith("/lf_skill_invoke_v1")).length,1);
+  }
+});
+
+Deno.test("profile update: reject semantic write ticket and invalid child receipts", async () => {
+  for(const field of ["skill_selection_decision","skill_semantic_decision"]) {
+    const n=skillNetwork(updateParent);
+    const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:skillInput,[field]:{},
+    },config,n.fetchFn,sha,updateCaller);
+    eq(out.status,400);eq((await out.json()).code,"PROFILE_UPDATE_NO_SEMANTIC_WRITE_SELECTION");
+    eq(usedSkillInvoker(n),false);
+  }
+  for(const body of [{...updateChild,child_execution_id:"EXEC-SKILL-FFFFFFFFFFFFFFFF"},{...updateChild,effect_verified:true},{status:"CHILD_OPENED",child_execution_id:updateChild.child_execution_id}]) {
+    const n=skillNetwork(updateParent,{status:200,body});
+    const out=await handleProfileContinuation(PROFILE_SKILL_INVOKE_ACTION,{
+      execution_id:id,skill_code:"PROFILE_UPDATE_APPLY",input:skillInput,
+    },config,n.fetchFn,sha,updateCaller);
+    eq(out.status,409);eq((await out.json()).code,"PROFILE_UPDATE_CHILD_READBACK_INVALID");
+  }
+});
+
+Deno.test("Skill Creator cursor resumes first unclean ledger step, not last submitted",()=>{
+ const plan=["router","operational_source","canonical_design","pre_write_execution_binding_gate","github_write","github_readback","contract_judge","close"];
+ const clean=(step_id:string)=>({step_id,status:"STEP_CLEAN_PASS"});
+ eq(resolveSkillCreationCursor(plan,[clean("router"),clean("canonical_design")]),"operational_source");
+ eq(resolveSkillCreationCursor(plan,[clean("router"),{step_id:"operational_source",status:"RETURN_TO_WORKER_FOR_SELF_REPAIR"}]),"operational_source");
+ eq(resolveSkillCreationCursor(plan,plan.slice(0,4).map(clean)),"github_write_SEPARATE_GOVERNED_GATE");
+ eq(resolveSkillCreationCursor(plan,[clean("router"),clean("router")]),null);
+ eq(resolveSkillCreationCursor(plan,plan.map(clean)),null);
+});
+
+Deno.test("effect skill QA: trusted exact workflow, target/hash, job and completed steps",async()=>{
+ const expected="d".repeat(64),runHead="b".repeat(40),mainHead="a".repeat(40),workflowSha="c".repeat(40);
+ const baseRun={name:"SALY Creative Order PG17 (isolated)",path:".github/workflows/saly-creative-order-create-pg17.yml",
+  event:"pull_request",status:"completed",conclusion:"success",head_sha:runHead,head_repository:{full_name:repo},run_attempt:1};
+ for(const target of ["ACT-0043","LF_JUDGE_UPDATER"]){
+  for(const fault of ["none","untrusted_workflow","wrong_hash","wrong_target","skipped","step","wrong_head","duplicate","wrong_repo","wrong_event"]){
+   const run={...baseRun,head_repository:{full_name:fault==="wrong_repo"?"other/repo":repo},
+    event:fault==="wrong_event"?"push":"pull_request"};
+   const fetchFn=async(input:string|URL|Request)=>{
+    const url=String(input);
+    const job={name:"LF effect SKILL QA "+(fault==="wrong_target"?"OTHER":target)+" "+(fault==="wrong_hash"?"0".repeat(64):expected),
+      head_sha:fault==="wrong_head"?mainHead:runHead,run_id:1002,status:"completed",conclusion:fault==="skipped"?"skipped":"success",
+      steps:["Verify frozen skill source and baseline","Exercise source-bound effect regressions"].map((name,i)=>({name,status:"completed",conclusion:fault==="step"&&i===1?"skipped":"success"}))};
+    const data=url.includes("/git/ref/heads/main")?{object:{sha:mainHead}}:
+       url.includes("/contents/")?{sha:fault==="untrusted_workflow"&&url.endsWith(runHead)?"e".repeat(40):workflowSha}:
+       url.includes("/jobs?")?{jobs:fault==="duplicate"?[job,job]:[job]}:{};
+    return new Response(JSON.stringify(data),{status:200});
+   };
+   eq(await verifyEffectSkillSourceQa(fetchFn,repo,1002,run,target,expected),fault==="none");
+  }
  }
 });

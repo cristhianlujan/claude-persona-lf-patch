@@ -1,0 +1,4 @@
+# Candidate
+ACT-0043 child EXEC-SKILL-4F7370443A29DBD6. Canonical research/matrices referenced in source_trace. Run node evals/run.mjs. F15 intentionally passes structure with wrong oracle; cognitive judge must reject. Fixture results are not native or consumer proof. Registration/association/real invocation and J18 update remain pending.
+Revision v0.2 repairs typed handoff and cases (G01/G02), specifies native reader/producer/evaluator boundary (G03 design, runtime pending). Original design ledger preserved. Structural tests/mutations only; revised plan requires subsequent gates.
+Revision v0.3 adds concrete native evaluation cases, source-bound historical review, executable synthetic logic mutation results and criterion evidence anchors. No real governed native consumer acceptance is claimed.

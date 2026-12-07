@@ -36,7 +36,8 @@ export const PROFILE_CONTINUE_ACTION = "profile_native_continue_v1";
 // (lf_skill_invoke_v1) owns the authority/input checks; this action only transports the call.
 export const PROFILE_SKILL_INVOKE_ACTION = "profile_native_skill_invoke_v1";
 export const PROFILE_SKILL_STEP_BATCH_ACTION = "profile_native_skill_step_batch_v1";
-export const PROFILE_CONTINUATION_ACTIONS = [PROFILE_SOURCE_BIND_ACTION, PROFILE_CONTINUE_ACTION, PROFILE_SKILL_INVOKE_ACTION, PROFILE_SKILL_STEP_BATCH_ACTION] as const;
+export const PROFILE_CREATOR_STEP_BATCH_ACTION = "profile_native_creator_step_batch_v1";
+export const PROFILE_CONTINUATION_ACTIONS = [PROFILE_SOURCE_BIND_ACTION, PROFILE_CONTINUE_ACTION, PROFILE_SKILL_INVOKE_ACTION, PROFILE_SKILL_STEP_BATCH_ACTION, PROFILE_CREATOR_STEP_BATCH_ACTION] as const;
 const SKILL_CODE_RE = /^[A-Z][A-Z0-9_]{2,63}$/;
 const SKILL_TARGET_PATH_RE = /^profiles\/[A-Za-z0-9][A-Za-z0-9_./-]*$/;
 // Extra GitHub path type is *only* allowed for SKILL_UPDATE_APPLY; the invoker
@@ -389,7 +390,18 @@ async function trustedSkillContext(
     // line declaring the governing asset, rather than a mere code occurrence.
     const ownerMatch = content.match(/(?:^|\n)\s*(?:[-*]\s*)?(ACT-[0-9]{4,})\s+is\s+the\s+governing\s+asset\b/i)
       ?? content.match(/(?:^|\n)\s*(?:[-*]\s*)?(?:source|governing)\s+authority\s*:\s*(ACT-[0-9]{4,})\b/i);
-    if (ownerMatch?.[1]?.toUpperCase() !== targetCode) {
+    // Exact bootstrap READMEs for the two owner-authorized repair targets.
+    // Not an authority grant: SQL must independently match the Train-backed
+    // owner receipt, current target blob, and canonical creation/legacy proof.
+    const bootstrapOwner =
+      (targetCode === "ACT-0043" && root === "skills/skill_creator" &&
+       readmeSha === "f1e27d68ad593ce48a4ff9fc0b5146cdbf830fa2" &&
+       content.includes("Operational identity: ACT-0043 — SKILL_CREATOR_LF_20260517_v0.2_CANDIDATO") &&
+       content.includes("Historical provenance only: ACT-0045")) ||
+      (targetCode === "LF_JUDGE_UPDATER" && root === "skills/lf_judge_updater" &&
+       readmeSha === "31bbc41b863dc9ffdf07aeae788cdd367f2b3319" &&
+       content.includes("ACT-0043 child EXEC-SKILL-4F7370443A29DBD6."));
+    if (ownerMatch?.[1]?.toUpperCase() !== targetCode && !bootstrapOwner) {
       return { error: blocked("SKILL_UPDATE_OWNER_DECLARATION_MISMATCH", 409) };
     }
     githubOwner = { asset_code: targetCode, root_path: root,
@@ -399,24 +411,29 @@ async function trustedSkillContext(
     ...(githubOwner ? { github_owner: githubOwner } : {}) } };
 }
 
-// Creation uses the already authenticated native OIDC lane. A 404 is NOT absence:
- // prove a missing entry in complete trees at one immutable main commit.
-async function trustedSkillCreationContext(config: Config, fetchFn: Fetcher, targetCode: unknown, targetPath: string, identity: CallerIdentity | undefined): Promise<{context?:Payload;error?:Response}> {
+// Creation uses the authenticated native OIDC lane and proves absence from
+// complete trees at one immutable main commit.
+async function trustedCreationContext(config: Config, fetchFn: Fetcher, targetCode: unknown, targetPath: string, identity: CallerIdentity | undefined, kind: "SKILL" | "PROFILE"): Promise<{context?:Payload;error?:Response}> {
+  const prefix = kind + "_CREATE";
+  const directory = kind === "PROFILE" ? "profiles" : "skills";
+  const codePattern = kind === "PROFILE" ? /^PERFIL-[A-Z0-9-]{1,140}-LF$/ : /^[A-Z][A-Z0-9_-]{3,159}$/;
   if (!identity || identity.method !== "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1" ||
       identity.repository !== config.repository ||
       identity.workflow_ref !== config.repository+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main" ||
       !/^[1-9][0-9]{4,19}$/.test(identity.run_id) || !SHA40_RE.test(identity.workflow_sha))
-    return {error:blocked("SKILL_CREATE_OIDC_IDENTITY_INVALID",403)};
-  if (typeof targetCode !== "string" || !/^[A-Z][A-Z0-9_-]{3,159}$/.test(targetCode) ||
-      !/^skills\/[a-z0-9][a-z0-9_-]*$/.test(targetPath))
-    return {error:blocked("SKILL_CREATE_TARGET_INVALID",400)};
+    return {error:blocked(prefix + "_OIDC_IDENTITY_INVALID",403)};
+  const [targetDirectory, slug, ...rest] = targetPath.split("/");
+  if (typeof targetCode !== "string" || !codePattern.test(targetCode) ||
+      targetDirectory !== directory || !/^[a-z0-9][a-z0-9_-]*$/.test(slug ?? "") ||
+      rest.length !== 0 || targetPath !== directory + "/" + slug)
+    return {error:blocked(prefix + "_TARGET_INVALID",400)};
   const ref=await githubGet(fetchFn,`/repos/${config.repository}/git/ref/heads/main`);
   const mainSha=String(((ref.data as Payload|null)?.object as Payload|undefined)?.sha??"");
-  if (!ref.ok || !SHA40_RE.test(mainSha)) return {error:blocked("SKILL_CREATE_MAIN_UNRESOLVED",502)};
+  if (!ref.ok || !SHA40_RE.test(mainSha)) return {error:blocked(prefix + "_MAIN_UNRESOLVED",502)};
   const commit=await githubGet(fetchFn,`/repos/${config.repository}/git/commits/${mainSha}`);
   const doc=commit.data as Payload|null;
   const rootSha=String((doc?.tree as Payload|undefined)?.sha??"");
-  if (!commit.ok || doc?.sha!==mainSha || !SHA40_RE.test(rootSha)) return {error:blocked("SKILL_CREATE_COMMIT_UNRESOLVED",502)};
+  if (!commit.ok || doc?.sha!==mainSha || !SHA40_RE.test(rootSha)) return {error:blocked(prefix + "_COMMIT_UNRESOLVED",502)};
   const tree=async (sha:string):Promise<Payload[]|null>=>{
     const response=await githubGet(fetchFn,`/repos/${config.repository}/git/trees/${sha}`);
     const body=response.data as Payload|null;
@@ -427,18 +444,19 @@ async function trustedSkillCreationContext(config: Config, fetchFn: Fetcher, tar
     return entries;
   };
   const root=await tree(rootSha);
-  const skillTree=root?.filter(x=>x.path==="skills");
-  if(!skillTree || skillTree.length!==1 || skillTree[0].type!=="tree")return {error:blocked("SKILL_CREATE_SKILLS_ROOT_UNRESOLVED",502)};
-  const skillsSha=String(skillTree[0].sha);
-  const skills=await tree(skillsSha);
-  if(!skills)return {error:blocked("SKILL_CREATE_COMPLETE_TREE_REQUIRED",502)};
-  const slug=targetPath.split("/")[1];
-  if(skills.some(x=>String(x.path).toLowerCase()===slug.toLowerCase()))return {error:blocked("SKILL_CREATE_TARGET_ALREADY_EXISTS",409)};
+  const targetTree=root?.filter(x=>x.path===directory);
+  if(!targetTree || targetTree.length!==1 || targetTree[0].type!=="tree")
+    return {error:blocked(prefix+"_"+directory.toUpperCase()+"_ROOT_UNRESOLVED",502)};
+  const targetTreeSha=String(targetTree[0].sha);
+  const entries=await tree(targetTreeSha);
+  if(!entries)return {error:blocked(prefix + "_COMPLETE_TREE_REQUIRED",502)};
+  if(entries.some(x=>String(x.path).toLowerCase()===slug.toLowerCase()))
+    return {error:blocked(prefix + "_TARGET_ALREADY_EXISTS",409)};
   const refAgain=await githubGet(fetchFn,`/repos/${config.repository}/git/ref/heads/main`);
   if(!refAgain.ok || ((refAgain.data as Payload|null)?.object as Payload|undefined)?.sha!==mainSha)
-    return {error:blocked("SKILL_CREATE_MAIN_DRIFT",409)};
-  return {context:{main_sha:mainSha,caller:{...identity,native_method:identity.method,method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_SKILL_CREATE_V1"},
-    github_target_absence:{target_code:targetCode,root_path:targetPath,main_sha:mainSha,root_tree_sha:rootSha,skills_tree_sha:skillsSha,target_absent:true,tree_truncated:false}}};
+    return {error:blocked(prefix + "_MAIN_DRIFT",409)};
+  return {context:{main_sha:mainSha,caller:{...identity,native_method:identity.method,method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_"+prefix+"_V1"},
+    github_target_absence:{target_code:targetCode,root_path:targetPath,main_sha:mainSha,root_tree_sha:rootSha,[directory+"_tree_sha"]:targetTreeSha,target_absent:true,tree_truncated:false}}};
 }
 
 async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn: Fetcher, callerIdentity?: CallerIdentity): Promise<Response> {
@@ -451,23 +469,34 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   // "_trusted" is reserved for this transport: whatever the request put there is dropped.
   const { _trusted: _discarded, ...cleanInput } = input as Payload;
   let skillInput: Payload = cleanInput;
-  const governedCreate = skill === "SKILL_CREATE_APPLY";
+  const profileCreate = skill === "PROFILE_CREATE_APPLY";
+  const governedCreate = skill === "SKILL_CREATE_APPLY" || profileCreate;
   const governedUpdate = skill === "SKILL_UPDATE_APPLY";
-  const governedSkill = governedCreate || governedUpdate;
-  if (governedUpdate && (body.skill_selection_decision != null || body.skill_semantic_decision != null)) {
-    return blocked("SKILL_UPDATE_NO_SEMANTIC_WRITE_SELECTION", 400);
+  const governedProfileUpdate = skill === "PROFILE_UPDATE_APPLY";
+  const governedSkill = governedCreate || governedUpdate || governedProfileUpdate;
+  // Governed mutation openers are not Step40 READ_ONLY selections. The existing
+  // SQL invoker verifies policy, operation authority, target and self-update approval.
+  if ((governedUpdate || governedProfileUpdate) && (body.skill_selection_decision != null || body.skill_semantic_decision != null)) {
+    return blocked(governedProfileUpdate ? "PROFILE_UPDATE_NO_SEMANTIC_WRITE_SELECTION" : "SKILL_UPDATE_NO_SEMANTIC_WRITE_SELECTION", 400);
   }
-  if (governedUpdate && typeof cleanInput.target_path !== "string") {
+  if ((governedUpdate || governedProfileUpdate) && typeof cleanInput.target_path !== "string") {
     return blocked("PROFILE_SKILL_TARGET_PATH_INVALID", 400);
   }
   if (governedCreate) {
-    if (typeof cleanInput.target_path !== "string") return blocked("SKILL_CREATE_TARGET_INVALID",400);
+    const createPrefix = profileCreate ? "PROFILE_CREATE" : "SKILL_CREATE";
+    if (typeof cleanInput.target_path !== "string") return blocked(createPrefix + "_TARGET_INVALID",400);
     const handoff=e.manifest?.router_profile_handoff as Payload|undefined;
+    const business = String(handoff?.business ?? "");
     if (e.target_code!=="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF" || handoff?.channel!=="PROGRAMACION" ||
-        !["LF","SALY"].includes(String(handoff?.business??"")))return blocked("SKILL_CREATE_PROFILE_POLICY_NOT_AUTHORIZED",403);
+        !(profileCreate ? business === "LF" : ["LF","SALY"].includes(business)))
+      return blocked(createPrefix + "_PROFILE_POLICY_NOT_AUTHORIZED",403);
+    if (profileCreate && (e.manifest.promotion_allowed !== false ||
+        ["promotion_allowed","promotion_authorized","runtime_enabled","production_authorized"].some(
+          k => Object.hasOwn(cleanInput,k) && cleanInput[k] !== false)))
+      return blocked("PROFILE_CREATE_EFFECT_SCOPE_INVALID",403);
     if (body.skill_selection_decision != null || body.skill_semantic_decision != null)
-      return blocked("SKILL_CREATE_NO_SEMANTIC_WRITE_SELECTION",400);
-    const resolved=await trustedSkillCreationContext(config,fetchFn,cleanInput.target_code,cleanInput.target_path,callerIdentity);
+      return blocked(createPrefix + "_NO_SEMANTIC_WRITE_SELECTION",400);
+    const resolved=await trustedCreationContext(config,fetchFn,cleanInput.target_code,cleanInput.target_path,callerIdentity,profileCreate ? "PROFILE" : "SKILL");
     if(resolved.error)return resolved.error;
     skillInput={...cleanInput,_trusted:resolved.context};
   } else if (typeof cleanInput.target_path === "string") {
@@ -506,7 +535,7 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   }
   // Official SQL invoker can fail closed with HTTP 200 + status BLOCKED/FAILED.
   // Never convert that response into a successful profile skill invocation.
-  if (!data || data.status === "BLOCKED" || data.status === "FAILED") {
+  if (!data || data.status === "BLOCKED" || data.status === "FAILED" || data.status === "SKILL_FAILED_AS_FINDING") {
     return respond({outcome:"BLOCKED",
       code:typeof data?.blocking_code==="string" ? data.blocking_code : "PROFILE_SKILL_INVOKER_NOT_COMPLETED",
       skill_code:skill,execution_id:e.execution_id},409);
@@ -514,7 +543,8 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   if(governedSkill && (data.status!=="COMPLETED" || typeof data.skill_run_id!=="string" ||
       !/^RUN-[A-Z0-9]{16,24}$/.test(data.skill_run_id) || data.child_execution_id!=="EXEC-SKILL-"+data.skill_run_id.slice(4,20) ||
       data.effect_verified!==false || data.next_action!=="VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"))
-    return blocked(governedCreate ? "SKILL_CREATE_CHILD_READBACK_INVALID" : "SKILL_UPDATE_CHILD_READBACK_INVALID", 409);
+    return blocked(profileCreate ? "PROFILE_CREATE_CHILD_READBACK_INVALID" :
+      governedCreate ? "SKILL_CREATE_CHILD_READBACK_INVALID" : governedProfileUpdate ? "PROFILE_UPDATE_CHILD_READBACK_INVALID" : "SKILL_UPDATE_CHILD_READBACK_INVALID", 409);
   return respond({ outcome: "SKILL_INVOKED", skill_code: skill, execution_id: e.execution_id, profile_code: e.target_code, result: data });
 }
 
@@ -532,6 +562,48 @@ const SKILL_UPDATE_POSTWRITE_STEPS = [
 ] as const;
 
 // Same OIDC Edge, same operation-neutral SQL core; no additional writer or Router path.
+// Exact source-bound QA for the two effect-contract repairs. This is documentary
+// and deterministic regression evidence, NOT a native J18 effect or runtime promotion.
+export async function verifyEffectSkillSourceQa(
+  fetchFn: Fetcher, repository: string, runId: unknown, run: Payload,
+  targetCode: string, candidateSha256: string,
+): Promise<boolean> {
+  const workflow=".github/workflows/saly-creative-order-create-pg17.yml";
+  if(!["ACT-0043","LF_JUDGE_UPDATER"].includes(targetCode) ||
+     !/^[0-9a-f]{64}$/.test(candidateSha256) ||
+     !Number.isInteger(runId)||Number(runId)<1||
+     run.name!=="SALY Creative Order PG17 (isolated)"||run.path!==workflow||
+     run.event!=="pull_request"||run.status!=="completed"||run.conclusion!=="success"||
+     !SHA40_RE.test(String(run.head_sha??""))||
+     (run.head_repository as Payload|undefined)?.full_name!==repository||
+     !Number.isInteger(run.run_attempt)||Number(run.run_attempt)<1)
+    return false;
+  const api="/repos/"+repository;
+  const ref=await githubGet(fetchFn,api+"/git/ref/heads/main");
+  const main=String(((ref.data as Payload|null)?.object as Payload|undefined)?.sha??"");
+  if(!ref.ok||!SHA40_RE.test(main))return false;
+  // The support QA can run on a separate head because both candidate revisions
+  // are frozen. Accept only the exact QA workflow already present on main.
+  const [trusted,executed,jobsRes]=await Promise.all([
+    githubGet(fetchFn,api+"/contents/"+workflow+"?ref="+main),
+    githubGet(fetchFn,api+"/contents/"+workflow+"?ref="+run.head_sha),
+    githubGet(fetchFn,api+"/actions/runs/"+runId+"/attempts/"+run.run_attempt+"/jobs?per_page=100"),
+  ]);
+  const trustedSha=(trusted.data as Payload|null)?.sha;
+  if(!trusted.ok||!executed.ok||!SHA40_RE.test(String(trustedSha??""))||
+     trustedSha!==(executed.data as Payload|null)?.sha)return false;
+  const jobs=(jobsRes.data as Payload|null)?.jobs;
+  if(!jobsRes.ok||!Array.isArray(jobs))return false;
+  const matching=jobs.filter(j=>(j as Payload)?.name==="LF effect SKILL QA "+targetCode+" "+candidateSha256);
+  const job=matching[0] as Payload|undefined;
+  const steps=job?.steps;
+  return matching.length===1&&job?.head_sha===run.head_sha&&job?.run_id===runId&&
+    job?.status==="completed"&&job?.conclusion==="success"&&Array.isArray(steps)&&
+    ["Verify frozen skill source and baseline","Exercise source-bound effect regressions"].every(name=>
+      steps.filter(s=>(s as Payload)?.name===name&&(s as Payload)?.status==="completed"&&
+        (s as Payload)?.conclusion==="success").length===1);
+}
+
 async function recordSkillPostWriteSteps(
  parent:Execution,child:Execution,steps:Payload[],config:Config,fetchFn:Fetcher,
 ):Promise<Response>{
@@ -656,11 +728,51 @@ async function recordSkillPostWriteSteps(
        return blocked("SKILL_POST60_PASE_EXACT_HEAD_REQUIRED");
      const qa=await githubGet(fetchFn,api+"/actions/runs/"+input.test_run_id);
      const run=qa.data as Payload|null;
-     if(!qa.ok||!run||run.name!=="LF S26 Native Validator Binding Regression"||
-       run.status!=="completed"||run.conclusion!=="success"||
+     if(!qa.ok||!run||run.status!=="completed"||run.conclusion!=="success"||
        !SHA40_RE.test(String(run.head_sha??"")))
        return blocked("SKILL_POST60_TEST_RUN_NOT_VERIFIED");
-     for(const path of paths){
+     // The original S26 suite verifies a Python validator, not the Creator
+     // instruction pack. Select the applicable existing workflow job server-side.
+     // A successful workflow containing only skipped jobs is not QA evidence.
+     if(child.target_code==="ACT-0045"&&child.target_path==="skills/profile_creator/SKILL.md"){
+       const qaPrs=run.pull_requests;
+       const qaRepo=run.head_repository as Payload|undefined;
+       if(run.name!=="SALY Creative Order PG17 (isolated)"||
+          run.path!==".github/workflows/saly-creative-order-create-pg17.yml"||
+          run.event!=="pull_request"||run.head_sha!==headSha||
+          qaRepo?.full_name!==config.repository||
+          !Array.isArray(qaPrs)||!qaPrs.some(p=>(p as Payload)?.number===prNumber)||
+          !Number.isInteger(run.run_attempt)||Number(run.run_attempt)<1)
+         return blocked("SKILL_POST60_PROFILE_CREATOR_QA_BINDING_REQUIRED");
+       const jobsRes=await githubGet(fetchFn,api+"/actions/runs/"+input.test_run_id+
+         "/attempts/"+run.run_attempt+"/jobs?per_page=100");
+       const jobs=(jobsRes.data as Payload|null)?.jobs;
+       if(!jobsRes.ok||!Array.isArray(jobs))
+         return blocked("SKILL_POST60_PROFILE_CREATOR_QA_JOB_REQUIRED");
+       const matching=jobs.filter(j=>(j as Payload)?.name==="LF Profile Creator SKILL source-bound QA");
+       const job=matching[0] as Payload|undefined;
+       const jobSteps=job?.steps;
+       if(matching.length!==1||job?.head_sha!==headSha||job?.run_id!==input.test_run_id||
+          job?.status!=="completed"||job?.conclusion!=="success"||!Array.isArray(jobSteps)||
+          ["Verify exact candidate source and preserve prior capabilities",
+           "Compose exact candidate on governed base",
+           "Validate PE10 current capture and historical tamper rejection",
+           "Run existing Creator pack validator",
+           "Run source-bound pack repair regressions"].some(name=>
+             jobSteps.filter(s=>(s as Payload)?.name===name&&
+               (s as Payload)?.status==="completed"&&(s as Payload)?.conclusion==="success").length!==1))
+         return blocked("SKILL_POST60_PROFILE_CREATOR_QA_JOB_REQUIRED");
+     }else if((child.target_code==="ACT-0043"&&child.target_path==="skills/skill_creator/SKILL.md")||
+              (child.target_code==="LF_JUDGE_UPDATER"&&child.target_path==="skills/lf_judge_updater/SKILL.md")){
+       if(paths.length!==1||!await verifyEffectSkillSourceQa(fetchFn,config.repository,input.test_run_id,run,child.target_code,sha256))
+         return blocked("SKILL_POST60_EFFECT_SKILL_SOURCE_QA_REQUIRED");
+       // The immutable candidate hash is embedded in the trusted workflow job name.
+       // The job checks exact candidate bytes, baseline and effect-contract regressions.
+     }else if(run.name!=="LF S26 Native Validator Binding Regression"){
+       return blocked("SKILL_POST60_TEST_RUN_NOT_VERIFIED");
+     }
+     for(const path of ((child.target_code==="ACT-0043"&&child.target_path==="skills/skill_creator/SKILL.md")||
+                         (child.target_code==="LF_JUDGE_UPDATER"&&child.target_path==="skills/lf_judge_updater/SKILL.md"))?[]:paths){
        const p=path.split("/").map(encodeURIComponent).join("/");
        const old=await githubGet(fetchFn,api+"/contents/"+p+"?ref="+run.head_sha);
        const now=await githubGet(fetchFn,api+"/contents/"+p+"?ref="+headSha);
@@ -735,12 +847,100 @@ async function recordSkillPostWriteSteps(
    child_completed:last==="report_output",no_file_write:true});
 }
 
+// Shared creation-contract ordering. Authorization stays in the existing caller.
+export function resolveCreationStepContract(rows: unknown): {contracts:Payload[];ordered:string[];boundary:number}|null {
+ if(!Array.isArray(rows)||!rows.length)return null;
+ const contracts=rows.slice();
+ if(contracts.some(r=>!r||typeof r!=="object"||Array.isArray(r)||typeof r.step_id!=="string"||!Number.isInteger(r.step_order)||
+   !Number.isInteger(r.execution_order??r.step_order)||!Array.isArray(r.required_evidence_keys))||
+   new Set(contracts.map(r=>r.step_id)).size!==contracts.length||
+   new Set(contracts.map(r=>r.step_order)).size!==contracts.length)return null;
+ contracts.sort((a,b)=>Number(a.execution_order??a.step_order)-Number(b.execution_order??b.step_order));
+ if(contracts.some((r,i)=>i>0&&Number(r.execution_order??r.step_order)<=Number(contracts[i-1].execution_order??contracts[i-1].step_order)))return null;
+ const ordered=contracts.map(r=>String(r.step_id)).filter(n=>n!=="init_execution");
+ const boundary=ordered.indexOf("github_write");
+ if(contracts[0].step_id!=="init_execution"||boundary<1||ordered[boundary-1]!=="pre_write_execution_binding_gate"||
+   ordered.indexOf("github_readback")!==boundary+1||ordered.indexOf("close")<=boundary)return null;
+ return {contracts,ordered,boundary};
+}
+
+// Cursor is informational only: authority and every step verdict stay in the server recorder.
+export function resolveSkillCreationCursor(ordered: readonly string[], entries: unknown): string|null {
+ if(!Array.isArray(entries))return null;
+ const statuses=new Map<string,string>();
+ for(const row of entries){
+   if(!row||typeof row!=="object"||typeof row.step_id!=="string"||typeof row.status!=="string"||statuses.has(row.step_id))return null;
+   statuses.set(row.step_id,row.status);
+ }
+ const next=ordered.find(step=>statuses.get(step)!=="STEP_CLEAN_PASS");
+ return next==="github_write"?"github_write_SEPARATE_GOVERNED_GATE":next??null;
+}
+
+// A legacy Creator execution has historical provenance, not a fictitious live parent.
+// A continuation grant must be attached by a completed governed migration;
+// it cannot be supplied by the issue body or inferred from documentary preflight.
+export function creatorContinuityBlockCode(child: any, grant: any, actor: any, identity: CallerIdentity|undefined, repository: string, revision: unknown, qualified: unknown): string|null {
+ if(!identity||identity.method!=="GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1"||
+    identity.repository!==repository||identity.workflow_ref!==repository+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main"||
+    !/^[1-9][0-9]{4,19}$/.test(identity.run_id)||!/^[0-9a-f]{40}$/.test(identity.workflow_sha))
+   return "CREATOR_CONTINUITY_OIDC_INVALID";
+ if(child?.operation_code!=="CREACION_PERFIL_LF"||child?.target_type!=="PERFIL"||child?.status!=="IN_PROGRESS"||
+    child?.target_repo!==repository||!/^profiles\/[a-z0-9][a-z0-9_-]*$/.test(String(child?.target_path??""))||
+    child?.manifest?.production_authorized!==false||child?.manifest?.runtime_enabled!==false||
+    child?.manifest?.promotion_authorized!==false||child?.manifest?.github_write_executed!==false)
+   return "CREATOR_CONTINUITY_EXECUTION_INVALID";
+ if(!grant||grant.schema_version!=="LF_CREATOR_CONTINUITY_BINDING_V1"||
+    grant.execution_id!==child.execution_id||grant.operation_code!==child.operation_code||
+    grant.target_code!==child.target_code||grant.target_path!==child.target_path||grant.repository!==repository||
+    grant.historical_parent_execution_id!==child.created_by_execution_id||
+    grant.caller_method!==identity.method||grant.workflow_ref!==identity.workflow_ref||
+    grant.scope!=="PREWRITE_EVIDENCE_ONLY"||grant.production_authorized!==false||
+    grant.promotion_authorized!==false||grant.github_write_allowed!==false||
+    !/^[0-9a-f]{40}$/.test(String(grant.candidate_tree??""))||
+    grant.candidate_tree!==child.manifest?.documentary_preflight?.candidate_source_tree_sha||
+    !/^[0-9a-f]{64}$/.test(String(grant.operation_revision_sha256??"")))
+   return "CREATOR_CONTINUITY_BINDING_REQUIRED";
+ if(!actor||actor.execution_id!==grant.bound_by_execution_id||actor.status!=="COMPLETED"||
+    actor.operation_code!=="ACTUALIZACION_DB_LF"||actor.target_type!=="MIGRATION"||
+    actor.target_repo!==repository||!/^[0-9]{14}_lf_profile_creation_continuity_binding_v1$/.test(String(actor.target_code??""))||
+    actor.target_path!=="supabase/migrations/"+actor.target_code+".sql"||
+    actor.manifest?.producer!=="lf-migration-merge-train"||
+    actor.execution_id!=="EXEC-DB-TRAIN-PR"+actor.manifest?.pr+"-"+actor.target_code.slice(0,14)+"-R"+actor.manifest?.train_run_id||
+    actor.manifest?.router_authority_receipt?.execution_id!==actor.execution_id||
+    actor.manifest?.router_authority_receipt?.target_code!==actor.target_code||
+    !/^[0-9a-f]{64}$/.test(String(actor.manifest?.router_authority_receipt?.fingerprint_sha256??"")))
+   return "CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID";
+ if(revision!==grant.operation_revision_sha256||qualified!==true)
+   return "CREATOR_CONTINUITY_QUALIFICATION_STALE";
+ return null;
+}
+async function creatorScalar(config: Config, fetchFn: Fetcher, name: string, args: Payload): Promise<unknown> {
+ try {
+   const response=await fetchFn(config.supabaseUrl+"/rest/v1/rpc/"+name,{method:"POST",
+     headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey,"content-type":"application/json"},
+     body:JSON.stringify(args),signal:AbortSignal.timeout(15000)});
+   return response.ok?await parseResponse(response):null;
+ } catch {return null;}
+}
+async function readCreatorBindingActor(config: Config, fetchFn: Fetcher, id: unknown): Promise<unknown> {
+ if(typeof id!=="string"||!/^EXEC-DB-TRAIN-PR[0-9]+-[0-9]{14}-R[0-9]+$/.test(id))return null;
+ try {
+   const response=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution?execution_id=eq."+encodeURIComponent(id)+
+     "&select=execution_id,status,operation_code,target_type,target_code,target_repo,target_path,manifest",
+     {method:"GET",headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey},signal:AbortSignal.timeout(15000)});
+   const data=await parseResponse(response);
+   return response.ok&&Array.isArray(data)&&data.length===1?data[0]:null;
+ }catch{return null;}
+}
+
 async function recordSkillChildSteps(
- parent:Execution,body:Payload,config:Config,fetchFn:Fetcher,identity?:CallerIdentity,
+ parent:Execution|null,body:Payload,config:Config,fetchFn:Fetcher,identity?:CallerIdentity,
 ):Promise<Response>{
  if(!identity)return blocked("SKILL_CHILD_STEP_OIDC_IDENTITY_REQUIRED",403);
- const childId=body.child_execution_id, steps=body.steps;
- if(typeof childId!=="string" || !/^EXEC-SKILL-[A-Za-z0-9]{12,40}$/.test(childId) ||
+ const directCreator=parent===null;
+ const childId=directCreator?body.execution_id:body.child_execution_id, steps=body.steps;
+ if(directCreator&&Object.keys(body).some(k=>!["action","execution_id","steps"].includes(k)))return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
+ if(typeof childId!=="string" || !(directCreator?/^EXEC-[A-Za-z0-9_-]{10,123}$/:/^EXEC-SKILL-[A-Za-z0-9]{12,40}$/).test(childId) ||
     !Array.isArray(steps)||steps.length===0||steps.length>7||JSON.stringify(steps).length>52000){
    return blocked("SKILL_CHILD_STEP_BATCH_INPUT_INVALID",400);
  }
@@ -782,18 +982,20 @@ async function recordSkillChildSteps(
    return blocked("SKILL_CHILD_STEP_EXECUTION_UNRESOLVED",404);
  const child=rows[0] as Execution & {created_by_execution_id?:string};
  const handoff=child.manifest?.profile_handoff as Payload|undefined;
- const creating=child.operation_code==="CREACION_SKILL_LF";
- const ph=parent.manifest?.router_profile_handoff as Payload|undefined;
+ const creating=child.operation_code==="CREACION_SKILL_LF"||directCreator;
+ const ph=parent?.manifest?.router_profile_handoff as Payload|undefined;
  const absence=child.manifest?.github_target_absence as Payload|undefined;
  const updateAuthority=child.operation_code==="ACTUALIZACION_SKILL_LF"&&
-   child.target_code==="ACT-0045"&&SKILL_UPDATE_TARGET_PATH_RE.test(child.target_path)&&
+   ((child.target_code==="ACT-0045"&&SKILL_UPDATE_TARGET_PATH_RE.test(child.target_path)) ||
+    (child.target_code==="ACT-0043"&&child.target_path==="skills/skill_creator/SKILL.md") ||
+    (child.target_code==="LF_JUDGE_UPDATER"&&child.target_path==="skills/lf_judge_updater/SKILL.md"))&&
    child.manifest?.router_governed_caller_code==="CALLER-GHA-NATIVE-SKILL-UPDATE-V1";
  const createAuthority=creating&&/^[A-Z][A-Z0-9_-]{3,159}$/.test(child.target_code)&&
    /^skills\/[a-z0-9][a-z0-9_-]*$/.test(child.target_path)&&
    child.manifest?.router_governed_caller_code==="CALLER-GHA-NATIVE-SKILL-CREATE-V1"&&
-   parent.target_code==="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF"&&
+   parent?.target_code==="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF"&&
    ph?.channel==="PROGRAMACION"&&["LF","SALY"].includes(String(ph?.business))&&
-   parent.manifest?.promotion_allowed===false&&
+   parent?.manifest?.promotion_allowed===false&&
    absence?.target_code===child.target_code&&absence?.root_path===child.target_path&&
    absence?.target_absent===true&&absence?.tree_truncated===false&&
    SHA40_RE.test(String(absence?.main_sha??""))&&absence?.main_sha===child.manifest?.initial_main_revision&&
@@ -802,38 +1004,41 @@ async function recordSkillChildSteps(
    identity.repository===config.repository&&
    identity.workflow_ref===config.repository+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main"&&
    /^[1-9][0-9]{4,19}$/.test(identity.run_id)&&SHA40_RE.test(identity.workflow_sha);
- if(child.execution_id!==childId||child.target_type!=="SKILL"||
+ if(directCreator){
+   if(child.execution_id!==childId)return blocked("CREATOR_CONTINUITY_EXECUTION_INVALID",403);
+   const grant=child.manifest?.creator_continuity_binding as Payload|undefined;
+   if(!grant)return blocked("CREATOR_CONTINUITY_BINDING_REQUIRED",403);
+   const actor=await readCreatorBindingActor(config,fetchFn,grant.bound_by_execution_id);
+   const revision=await creatorScalar(config,fetchFn,"lf_operation_revision_sha256_v1",{p_operation_code:"CREACION_PERFIL_LF"});
+   const qualified=typeof revision==="string"?await creatorScalar(config,fetchFn,"lf_profile_continuity_qualification_read_v1",
+      {p_execution_id:child.execution_id,p_revision_sha256:revision}):null;
+   if(typeof revision!=="string"||typeof qualified!=="boolean")
+     return blocked("CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED",502);
+   const failure=creatorContinuityBlockCode(child,grant,actor,identity,config.repository,revision,qualified);
+   if(failure)return blocked(failure,403);
+ }else if(child.execution_id!==childId||child.target_type!=="SKILL"||
    child.status!=="IN_PROGRESS"||child.target_repo!==config.repository||
    child.target_path.includes("..")||child.target_path.includes("//")||
-   child.created_by_execution_id!==parent.execution_id||
-   handoff?.source_execution_id!==parent.execution_id||!(updateAuthority||createAuthority))
+   child.created_by_execution_id!==parent!.execution_id||
+   handoff?.source_execution_id!==parent!.execution_id||!(updateAuthority||createAuthority))
    return blocked("SKILL_CHILD_STEP_PARENT_CHILD_AUTHORITY_MISMATCH",403);
+ const actorExecutionId=directCreator?child.execution_id:parent!.execution_id;
  let ordered:readonly string[]=[...SKILL_UPDATE_PREWRITE_STEPS,...SKILL_UPDATE_POSTWRITE_STEPS];
  let contracts:Payload[]=[];
  let boundary:number=SKILL_UPDATE_PREWRITE_STEPS.length;
  if(creating){
    // The server resolves the current operation-owned step contract. No client
    // operation hint, step list or verdict is authoritative.
-   const url=config.supabaseUrl+"/rest/v1/lf_operation_step_contracts?operation_code=eq.CREACION_SKILL_LF&status=eq.ACTIVE&select=step_id,step_order,execution_order,required_evidence_keys&order=execution_order.asc,step_order.asc";
+   const url=config.supabaseUrl+"/rest/v1/lf_operation_step_contracts?operation_code=eq."+encodeURIComponent(child.operation_code)+"&status=eq.ACTIVE&select=step_id,step_order,execution_order,required_evidence_keys&order=execution_order.asc,step_order.asc";
+   let rows:unknown;
    try{
      const r=await fetchFn(url,{method:"GET",headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey},signal:AbortSignal.timeout(15000)});
-     const rows=await parseResponse(r);
+     rows=await parseResponse(r);
      if(!r.ok||!Array.isArray(rows)||!rows.length)return blocked("SKILL_CREATE_STEP_CONTRACT_UNRESOLVED",502);
-     contracts=rows as Payload[];
    }catch{return blocked("SKILL_CREATE_STEP_CONTRACT_UNRESOLVED",502);}
-   if(contracts.some(r=>!r||typeof r.step_id!=="string"||!Number.isInteger(r.step_order)||
-     !Number.isInteger(r.execution_order??r.step_order)||!Array.isArray(r.required_evidence_keys))||
-     new Set(contracts.map(r=>r.step_id)).size!==contracts.length||
-     new Set(contracts.map(r=>r.step_order)).size!==contracts.length)
-     return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
-   contracts.sort((a,b)=>Number(a.execution_order??a.step_order)-Number(b.execution_order??b.step_order));
-   if(contracts.some((r,i)=>i>0&&Number(r.execution_order??r.step_order)<=Number(contracts[i-1].execution_order??contracts[i-1].step_order)))
-     return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
-   ordered=contracts.map(r=>String(r.step_id)).filter(n=>n!=="init_execution");
-   boundary=ordered.indexOf("github_write");
-   if(contracts[0].step_id!=="init_execution"||boundary<1||ordered[boundary-1]!=="pre_write_execution_binding_gate"||
-     ordered.indexOf("github_readback")!==boundary+1||ordered.indexOf("close")<=boundary)
-     return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
+   const plan=resolveCreationStepContract(rows);
+   if(!plan)return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
+   ({contracts,ordered,boundary}=plan);
  }
  for(const item of steps){
    const pos=ordered.indexOf(String((item as Payload).step_id));
@@ -844,28 +1049,31 @@ async function recordSkillChildSteps(
     (positions[0]<boundary&&positions[positions.length-1]>=boundary)||
     (creating&&steps.some((item,i)=>(item as Payload).step_id==="close"&&i!==steps.length-1)))
    return blocked("SKILL_CHILD_STEP_BATCH_ORDER_INVALID",400);
+ // This continuity binding authorizes evidence before the write gate only.
+ if(directCreator&&positions.some(pos=>pos>=boundary-1))
+   return blocked("CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED",403);
  const discoveryItems=(steps as Payload[]).filter(x=>Object.hasOwn(x.evidence_payload as Payload,"discovery_request"));
- const discoveryContract=creating&&contracts.some(x=>x.step_id==="repo_inventory_full"&&
+ const discoveryContract=child.operation_code==="CREACION_SKILL_LF"&&contracts.some(x=>x.step_id==="repo_inventory_full"&&
    (x.required_evidence_keys as unknown[]).includes("discovery_snapshot"));
  const inventoryInBatch=(steps as Payload[]).some(x=>x.step_id==="repo_inventory_full");
  const hasDiscoveryReceipt=Object.hasOwn(body,"discovery_git_receipt");
  if(discoveryItems.length||hasDiscoveryReceipt||(discoveryContract&&inventoryInBatch)){
-   if(!creating||!discoveryContract)return blocked("SKILL_DISCOVERY_CONTRACT_NOT_ACTIVE",409);
+   if(!parent||!discoveryContract)return blocked("SKILL_DISCOVERY_CONTRACT_NOT_ACTIVE",409);
    if(steps.length!==1||discoveryItems.length!==1||discoveryItems[0].step_id!=="repo_inventory_full"||!hasDiscoveryReceipt)
      return blocked("SKILL_DISCOVERY_STEP_SCOPE_INVALID",400);
  }
- const v27Gates=creating?contracts.filter(c=>["pre_write_execution_binding_gate","contract_judge"].includes(String(c.step_id))&&(c.required_evidence_keys as unknown[]).includes("skill_v27_receipt")):[];
+ const v27Gates=child.operation_code==="CREACION_SKILL_LF"?contracts.filter(c=>["pre_write_execution_binding_gate","contract_judge"].includes(String(c.step_id))&&(c.required_evidence_keys as unknown[]).includes("skill_v27_receipt")):[];
  const gateSteps=(steps as Payload[]).filter(x=>v27Gates.some(g=>g.step_id===x.step_id));
  const gatePrepare=Object.hasOwn(body,"skill_v27_gate_prepare");
  const gateSubmit=Object.hasOwn(body,"skill_v27_gate_result");
  if(gateSteps.length||gatePrepare||gateSubmit){
-   if(!creating||steps.length!==1||gateSteps.length!==1||gatePrepare===gateSubmit||
+   if(!parent||steps.length!==1||gateSteps.length!==1||gatePrepare===gateSubmit||
       (gatePrepare&&body.skill_v27_gate_prepare!==true))
      return blocked("SKILL_V27_GATE_MODE_INVALID",400);
  }
  const v27Active=v27Gates.length>0;
  if(!creating&&positions[0]>=boundary)
-   return recordSkillPostWriteSteps(parent,child,steps as Payload[],config,fetchFn);
+   return recordSkillPostWriteSteps(parent!,child,steps as Payload[],config,fetchFn);
  const proof=creating?null:await trustedSkillContext(config,fetchFn,"SKILL_UPDATE_APPLY",
    child.target_code,child.target_path,identity);
  if(!creating&&(proof?.error||!proof?.context))
@@ -892,7 +1100,7 @@ async function recordSkillChildSteps(
        evidence.step_result="PENDING_SERVER_JUDGE";
      if(step.step_id==="repo_inventory_full"&&discoveryContract){
        const resolved=await resolveDiscoveryTransport({
-         parentId:parent.execution_id,childId,identity,repository:config.repository,
+         parentId:parent!.execution_id,childId,identity,repository:config.repository,
          receipt:body.discovery_git_receipt,request:evidence.discovery_request,config,
        },fetchFn,mergeDiscovery,sha256Text);
        if("code" in resolved)return blocked(resolved.code??"SKILL_DISCOVERY_SNAPSHOT_INVALID",409);
@@ -910,7 +1118,7 @@ async function recordSkillChildSteps(
          if(!response.ok||!Array.isArray(rows)||rows.length!==1||rows[0]?.status!=="STEP_CLEAN_PASS")return blocked("SKILL_DISCOVERY_ASSESSMENT_SOURCE_INVALID");
          const snapshot=rows[0]?.evidence_payload?.discovery_snapshot;
          const rb=rows[0]?.evidence_payload?.discovery_runner_binding;
-         if(snapshot?.execution_id!==childId||rb?.execution_id!==childId||rb?.parent_execution_id!==parent.execution_id||rb?.snapshot_sha256!==snapshot?.snapshot_sha256)
+         if(snapshot?.execution_id!==childId||rb?.execution_id!==childId||rb?.parent_execution_id!==parent!.execution_id||rb?.snapshot_sha256!==snapshot?.snapshot_sha256)
            return blocked("SKILL_DISCOVERY_ASSESSMENT_SOURCE_INVALID");
          const assessed=await assessDiscovery(snapshot,evidence.reuse_assessment,sha256Text,validateReuse);
          if(!assessed.valid||!("assessment_sha256" in assessed))return blocked(assessed.code??"SKILL_DISCOVERY_ASSESSMENT_INVALID");
@@ -922,7 +1130,7 @@ async function recordSkillChildSteps(
        if(!Array.isArray(evidence.write_plan)||!evidence.write_plan.length||
          evidence.write_plan.some(x=>!x||typeof x!=="object"||!insideRoot((x as Payload).path)))
          return blocked("SKILL_CREATE_STEP_WRITE_PLAN_SCOPE_INVALID",400);
-       const current=await trustedSkillCreationContext(config,fetchFn,child.target_code,child.target_path,identity);
+       const current=await trustedCreationContext(config,fetchFn,child.target_code,child.target_path,identity,"SKILL");
        if(current.error||!current.context)return current.error??blocked("SKILL_CHILD_STEP_CONTEXT_UNRESOLVED");
      }
      if(gateSteps.some(g=>g.step_id===step.step_id)){
@@ -930,12 +1138,12 @@ async function recordSkillChildSteps(
        if(packet.error)return packet.error;
        const result=packet.result;
        if(result?.valid!==true||!result.packet||typeof result.packet_sha256!=="string")return blocked(String(result?.code??"SKILL_V27_PACKET_READ_FAILED"));
-       if(gatePrepare)return respond({outcome:"SKILL_V27_PACKET_READY",execution_id:parent.execution_id,child_execution_id:childId,step_id:step.step_id,gate_packet:result,steps_recorded:0,no_file_write:true});
+       if(gatePrepare)return respond({outcome:"SKILL_V27_PACKET_READY",execution_id:parent!.execution_id,child_execution_id:childId,step_id:step.step_id,gate_packet:result,steps_recorded:0,no_file_write:true});
        const env=body.skill_v27_gate_result;
        if(!env||typeof env!=="object"||Array.isArray(env))return blocked("SKILL_V27_RECEIPT_REQUIRED");
        const v=env as Payload;const r=v.receipt as Payload|undefined;
        if(v.schema_version!=="LF_SKILL_V27_OIDC_RECEIPT_CANDIDATE_V1"||v.source!=="EXISTING_NATIVE_OIDC_RUNNER_AND_EDGE"||
-          v.execution_id!==childId||v.parent_execution_id!==parent.execution_id||v.step_id!==step.step_id||
+          v.execution_id!==childId||v.parent_execution_id!==parent!.execution_id||v.step_id!==step.step_id||
           v.repository!==identity.repository||v.workflow_ref!==identity.workflow_ref||v.workflow_sha!==identity.workflow_sha||v.run_id!==identity.run_id||
           v.packet_sha256!==result.packet_sha256||!r||typeof r!=="object"||!/^[a-f0-9]{64}$/.test(String(r.receipt_hash??""))||
           !v.raw||typeof v.raw!=="object"||Array.isArray(v.raw)||new TextEncoder().encode(JSON.stringify(v)).length>44000)
@@ -968,27 +1176,40 @@ async function recordSkillChildSteps(
          }
        }
      }
-     recorded=await rpc(config,fetchFn,"lf_record_creacion_skill_step_v1",{
+     recorded=await rpc(config,fetchFn,directCreator?"lf_record_creacion_perfil_step_v1":"lf_record_creacion_skill_step_v1",{
        p_execution_id:childId,p_step_id:step.step_id,p_evidence_ref:step.evidence_ref,
-       p_evidence_payload:evidence,p_actor_execution_id:parent.execution_id,
+       p_evidence_payload:evidence,p_actor_execution_id:actorExecutionId,
      });
    }else{
      recorded=await rpc(config,fetchFn,"lf_skill_update_child_step_v1",{
-       p_parent:parent.execution_id,p_child:childId,p_step:step.step_id,
+       p_parent:actorExecutionId,p_child:childId,p_step:step.step_id,
        p_evidence_ref:step.evidence_ref,p_evidence:step.evidence_payload,
        p_server_context:proof!.context,
      });
    }
    if(recorded.error)return respond({outcome:"BLOCKED",code:"SKILL_CHILD_STEP_RPC_DENIED",
-     execution_id:parent.execution_id,child_execution_id:childId,
+     execution_id:actorExecutionId,child_execution_id:childId,
      failed_step:step.step_id,steps_recorded:completed},502);
    const result=recorded.result;
    if(result?.outcome!=="STEP_RECORDED"||result.status!==cleanStatus||
      result.step_id!==step.step_id||
-     (creating&&step.step_id==="close"&&result.execution_status!=="CONTROLLED_READ_ONLY_PASS"))
+     (creating&&step.step_id==="close"&&result.execution_status!=="CONTROLLED_READ_ONLY_PASS")){
+     if(child.operation_code==="CREACION_SKILL_LF"||directCreator){
+       const repairable=result?.outcome==="RETURN_TO_ROUTER"&&
+         result?.status==="RETURN_TO_WORKER_FOR_SELF_REPAIR"&&
+         result?.execution_id===childId&&result?.step_id===step.step_id;
+       return respond({outcome:"BLOCKED",code:result?.code??"SKILL_CHILD_STEP_NOT_CLEAN",
+         execution_id:actorExecutionId,child_execution_id:childId,operation_code:child.operation_code,
+         failed_step:step.step_id,steps_recorded:completed,
+         continuation_disposition:repairable?"RETURN_TO_WORKER_FOR_SELF_REPAIR":"BLOCKED",
+         next_step:repairable?step.step_id:null,ledger_readback_required:true,
+         ...(directCreator?{repair_reason:result?.repair_reason??null,retry_allowed:result?.retry_allowed===true}:{}),
+         child_completed:false,no_file_write:true},409);
+     }
      return respond({outcome:"BLOCKED",code:result?.code??"SKILL_CHILD_STEP_NOT_CLEAN",
-       execution_id:parent.execution_id,child_execution_id:childId,
+       execution_id:actorExecutionId,child_execution_id:childId,
        failed_step:step.step_id,steps_recorded:completed},409);
+   }
    completed++;
    creationClosed=creating&&step.step_id==="close"&&result.execution_status==="CONTROLLED_READ_ONLY_PASS";
    receipts.push({step_id:step.step_id,status:result.status,replay:result.replay===true});
@@ -1034,11 +1255,19 @@ async function recordSkillChildSteps(
    }catch{return blocked("SKILL_V27_OR_REUSE_READBACK_FAILED",502);}
  }
  const last=positions[positions.length-1];
- return respond({outcome:"SKILL_CHILD_STEP_BATCH_RECORDED",
-   execution_id:parent.execution_id,child_execution_id:childId,
+ const skillCreation=child.operation_code==="CREACION_SKILL_LF";
+ const creationCursor=skillCreation||directCreator;
+ // For the direct historical grant the prewrite binding gate is itself outside scope.
+ const cursor=creationCursor?resolveSkillCreationCursor(ordered,entries):null;
+ const nextStep=creationClosed?"RETURN_TO_PARENT_PROFILE":creationCursor?cursor:
+   last===boundary-1?"github_write_SEPARATE_GOVERNED_GATE":ordered[last+1];
+ if(creationCursor&&!nextStep)return blocked(directCreator?"CREATOR_CONTINUITY_CURSOR_UNRESOLVED":"SKILL_CREATION_CURSOR_UNRESOLVED",409);
+ return respond({outcome:directCreator?"CREATOR_STEP_BATCH_RECORDED":"SKILL_CHILD_STEP_BATCH_RECORDED",
+   execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
-   steps:receipts,next_step:creationClosed?"RETURN_TO_PARENT_PROFILE":
-      last===boundary-1?"github_write_SEPARATE_GOVERNED_GATE":ordered[last+1],
+   steps:receipts,next_step:nextStep,
+   ...(creationCursor?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
+      cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    ...(discoveryDigest?{discovery_snapshot_sha256:discoveryDigest}:{}),
    ...(assessmentDigest?{discovery_assessment_sha256:assessmentDigest}:{}),
    ...(judgeDigest?{skill_v27_receipt_hash:judgeDigest}:{}),
@@ -1054,6 +1283,7 @@ export async function handleProfileContinuation(
   callerIdentity?: CallerIdentity,
 ): Promise<Response> {
   const executionId = typeof body.execution_id === "string" ? body.execution_id : "";
+  if(action===PROFILE_CREATOR_STEP_BATCH_ACTION)return await recordSkillChildSteps(null,body,config,fetchFn,callerIdentity);
   const allowGovernedRepair = action === PROFILE_SOURCE_BIND_ACTION || action === PROFILE_CONTINUE_ACTION;
   const { execution: e, error } = await authorizedExecution(config, fetchFn, executionId, allowGovernedRepair);
   if (error || !e) return error ?? blocked("PROFILE_CONTINUATION_EXECUTION_NOT_FOUND");

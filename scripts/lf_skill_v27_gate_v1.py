@@ -101,7 +101,7 @@ def evaluate_packet(reply,raw,identity):
     evaluated=evaluate_native(scope,policy,source,prepared['material'],raw)
     return {'schema_version':'LF_SKILL_V27_OIDC_RECEIPT_CANDIDATE_V1','source':'EXISTING_NATIVE_OIDC_RUNNER_AND_EDGE','execution_id':scope['execution_id'],'parent_execution_id':p['parent_execution_id'],'step_id':scope['step_id'],'repository':identity['repository'],'workflow_ref':identity['workflow_ref'],'workflow_sha':identity['workflow_sha'],'run_id':identity['run_id'],'packet_sha256':reply['packet_sha256'],'rubric_sha256':p['rubric_sha256'],'receipt':evaluated['receipt'],'raw':raw}
 
-def run_gate_batch(request,env,call_json,edge_url,headers,output_path):
+def run_gate_batch(request,env,call_json,edge_url,headers,output_path,checkpoint_writer=None):
     import copy
     steps=copy.deepcopy(request['steps'])
     require(len(steps)==1 and steps[0]['step_id'] in (PRE,POST),'SKILL_V27_ISSUE_SCOPE_INVALID')
@@ -124,7 +124,13 @@ def run_gate_batch(request,env,call_json,edge_url,headers,output_path):
     require(len(json.dumps(envelope,ensure_ascii=False,separators=(',',':')).encode('utf-8'))<=44000,'SKILL_V27_RECEIPT_LIMIT')
     code,reply=call_json(edge_url,{**base,'skill_v27_gate_result':envelope},headers)
     ok=code==200 and isinstance(reply,dict) and reply.get('outcome')=='SKILL_CHILD_STEP_BATCH_RECORDED' and reply.get('execution_id')==request['execution_id'] and reply.get('child_execution_id')==request['child_execution_id'] and reply.get('steps_recorded')==1 and reply.get('skill_v27_receipt_hash')==envelope['receipt']['receipt_hash']
+    if checkpoint_writer is not None:
+        require(checkpoint_writer(request,reply,code,ok),'SKILL_CREATION_CHECKPOINT_INVALID')
     result={'schema_version':'LF_SKILL_V27_NATIVE_SUBMIT_V1','outcome':'RECORDED' if ok else 'BLOCKED','execution_id':request['execution_id'],'child_execution_id':request['child_execution_id'],'step_id':steps[0]['step_id'],'receipt':envelope['receipt'],'server_outcome':reply.get('outcome') if isinstance(reply,dict) else None,'server_code':reply.get('code') if isinstance(reply,dict) else None,'steps_recorded':1 if ok else 0,'effect_authority':False}
+    if checkpoint_writer is not None and output_path.exists():
+        checkpoint=json.loads(output_path.read_text(encoding='utf-8'))
+        if checkpoint.get('schema_version')=='LF_SKILL_CREATION_CONTINUATION_CHECKPOINT_V1':
+            result['continuation_checkpoint']=checkpoint
     output_path.write_text(json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2)+'\n',encoding='utf-8')
     print(json.dumps({k:result[k] for k in ('outcome','execution_id','child_execution_id','step_id','server_code','steps_recorded')}))
     return 0 if ok else 1
