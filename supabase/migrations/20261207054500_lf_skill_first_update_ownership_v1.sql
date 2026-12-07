@@ -4,7 +4,7 @@ BEGIN;
 DO $owner$
 DECLARE
  tr text; n int; acc jsonb; rb jsonb; creator_proof jsonb; updater_proof jsonb;
- source text; patched text; acl aclitem[]; id bigint;
+ source text; patched text; acl aclitem[]; v_asset_id bigint;
  opener constant regprocedure:='public.lf_skill_o_skill_update_v1(text,jsonb,text,text,text)'::regprocedure;
  stepfn constant regprocedure:='public.lf_skill_update_child_step_v1(text,text,text,text,jsonb,jsonb)'::regprocedure;
  c_id constant text:='EXEC-SKILL-4F7370443A29DBD6';
@@ -71,8 +71,8 @@ BEGIN
  'GITHUB_MAIN_CONTROLLED_ENTRY','LF_OPERATION_CONTROLLED_CANDIDATES','LF_JUDGE_UPDATER_INTEGRAL_CREATION',1,pg_catalog.gen_random_uuid(),
  jsonb_build_object('repository','cristhianlujan/claude-persona-lf-patch','creation_execution_id',c_id,'source_blob_sha1',updater_proof->>'skill_blob_sha','source_kind','GITHUB_MAIN','asset_registration_only',true),
  jsonb_build_object('governed_skill_owner_v1',updater_proof,'production_authorized',false,'automatic_promotion',false,'source_governance',jsonb_build_object('operational_authority','SUPABASE','operational_source_ref','supabase://public/lf_activos/LF_JUDGE_UPDATER')),
- tr,tr) RETURNING lf_activos.id INTO id;
- IF NOT EXISTS(SELECT 1 FROM public.lf_activos a WHERE a.id=id AND a.codigo_activo='LF_JUDGE_UPDATER' AND a.impacto_automatico='BLOQUEADO' AND a.metadata->'governed_skill_owner_v1'=updater_proof)
+ tr,tr) RETURNING lf_activos.id INTO v_asset_id;
+ IF NOT EXISTS(SELECT 1 FROM public.lf_activos a WHERE a.id=v_asset_id AND a.codigo_activo='LF_JUDGE_UPDATER' AND a.impacto_automatico='BLOQUEADO' AND a.metadata->'governed_skill_owner_v1'=updater_proof)
  THEN RAISE EXCEPTION 'SKILL_FIRST_UPDATE_INVENTORY_READBACK'; END IF;
 
  -- The historical verified-owner lane remains unchanged. The initial fallback
