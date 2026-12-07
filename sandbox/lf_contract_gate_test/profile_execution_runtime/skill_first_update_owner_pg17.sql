@@ -655,7 +655,7 @@ DO $$BEGIN
  OR NOT EXISTS(SELECT 1 FROM public.lf_activos WHERE codigo_activo='ACT-0043' AND estado_operativo='APROBADO' AND metadata#>>'{governed_skill_owner_v1,root_path}'='skills/skill_creator')
  OR EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE operation_code='ACTUALIZACION_SKILL_LF')
  THEN RAISE EXCEPTION 'OWNER_POSITIVE_READBACK_FAILED'; END IF;
- IF strpos(pg_get_functiondef('public.lf_skill_o_skill_update_v1(text,jsonb,text,text,text)'::regprocedure),'This is first-update provenance')=0 OR strpos(pg_get_functiondef('public.lf_skill_update_child_step_v1(text,text,text,jsonb,jsonb)'::regprocedure),'skills/lf_judge_updater/SKILL.md')=0 THEN RAISE EXCEPTION 'OWNER_PATCH_MISSING'; END IF;
+ IF strpos(pg_get_functiondef('public.lf_skill_o_skill_update_v1(text,jsonb,text,text,text)'::regprocedure),'This is first-update provenance')=0 OR strpos(pg_get_functiondef('public.lf_skill_update_child_step_v1(text,text,text,text,jsonb,jsonb)'::regprocedure),'skills/lf_judge_updater/SKILL.md')=0 THEN RAISE EXCEPTION 'OWNER_PATCH_MISSING'; END IF;
  RAISE NOTICE 'PASS OWNER_REGISTRATION_WITHOUT_FAKE_HISTORY';
 END$$;
 -- Probe actual opener through its ownership decision. Stop at the next
