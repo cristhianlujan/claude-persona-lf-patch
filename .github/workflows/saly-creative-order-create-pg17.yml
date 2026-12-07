@@ -2,6 +2,8 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*_lf_ui_visible_text_check_sc16_v1.sql'
+      - 'supabase/tests/skill_creator_sc16_pg17.sql'
       - 'supabase/migrations/*_lf_skill_creator_close_report_atomic_v1.sql'
       - 'supabase/migrations/*_lf_skill_first_update_ownership_v1.sql'
       - 'supabase/migrations/*_lf_skill_creator_a08_terminal_effect_v1.sql'
@@ -3027,3 +3029,58 @@ jobs:
               assert token in candidate and not valid(candidate.replace(token,'REMOVED',1)), token
           print('PASS SOURCE_BOUND_EFFECT_CONTRACT',target,len(mutations),'mutations; deterministic source QA only')
           PY
+
+  skill-creator-sc16-pg17: Skill Creator SC16 UI visible text PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-ui-visible-text-check-sc16-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_sc16_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_sc16_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_sc16_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Test SC16 handler and integral acceptance in disposable PG17
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_ui_visible_text_check_sc16_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_sc16_sandbox
+          test "$(git rev-parse HEAD)" = '${{ github.event.pull_request.head.sha }}'
+          test "$(git hash-object skills/ui_visible_text_check/SKILL.md)" = b562db9dc27a4a710474b963b848ddac06d33c8d
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          mkdir -p .lf_ci/sc16
+          sha256sum "$migration" supabase/tests/skill_creator_sc16_pg17.sql | tee .lf_ci/sc16/sources.sha256
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -f supabase/tests/skill_creator_sc16_pg17.sql 2>&1 | tee .lf_ci/sc16/replay.log
+          for marker in SC16_A10_ADVANCES_TO_A08 SC16_HANDLER_PASS SC16_HANDLER_FAIL SC16_HANDLER_REVIEW SC16_HANDLER_BLOCKED SC16_PG17_PASS; do
+            grep -F "$marker" .lf_ci/sc16/replay.log
+          done
