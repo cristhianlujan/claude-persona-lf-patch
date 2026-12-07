@@ -51,9 +51,6 @@ export async function verifyProcessArchitectPreflight(
 
   const governed = await readRouter({
     ...caller,
-    profile_source_tree_sha: tree,
-    profile_source_phase: phase,
-    candidate_source_tree_sha: CANDIDATE_TREE,
     production_authorized: false,
     runtime_enabled: false,
     promotion_authorized: false,

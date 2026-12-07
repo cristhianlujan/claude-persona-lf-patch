@@ -106,8 +106,7 @@ test("verified OIDC and GitHub source bind the exact read-only route", async () 
   assert.equal(calls.github.length, 4);
   assert.deepEqual(calls.router, [{
     p_caller: { method: documentaryMethod, repository: repo, workflow_ref: workflowRef,
-      run_id: claims.run_id, workflow_sha: claims.workflow_sha, profile_source_tree_sha: tree,
-      profile_source_phase: "BASELINE_PREPARATION", candidate_source_tree_sha: candidateTree,
+      run_id: claims.run_id, workflow_sha: claims.workflow_sha,
       production_authorized: false, runtime_enabled: false, promotion_authorized: false },
     p_target_code: code, p_target_path: path,
   }]);
@@ -180,19 +179,19 @@ test("published candidate has a distinct phase and never grants a write", async 
   assert.equal(result.candidate_source_tree_sha, candidateTree);
   assert.equal(result.write_executed, false);
   assert.equal(result.downstream_execution_allowed, false);
-  assert.equal(calls.router[0].p_caller.profile_source_phase, "PUBLISHED_READBACK");
+  assert.equal(calls.router[0].p_caller.profile_source_phase, undefined);
 });
 
-test("the published readback sends the exact candidate binding and still denies effects", async () => {
+test("the Creator retains artifact evidence and the Router receives only routing identity and no effects", async () => {
   const calls = setup({ githubOverrides: { [`/git/trees/${profiles}`]: listing(profiles, "process_architect", candidateTree) } });
   const response = await call(edge);
   assert.equal(response.status, 200);
   const observed = calls.router[0];
   assert.equal(observed.p_target_code, code);
   assert.equal(observed.p_target_path, path);
-  assert.equal(observed.p_caller.profile_source_phase, "PUBLISHED_READBACK");
-  assert.equal(observed.p_caller.profile_source_tree_sha, candidateTree);
-  assert.equal(observed.p_caller.candidate_source_tree_sha, candidateTree);
+  for (const key of ["profile_source_phase", "profile_source_tree_sha", "candidate_source_tree_sha"]) {
+    assert.equal(observed.p_caller[key], undefined);
+  }
   for (const key of ["production_authorized", "runtime_enabled", "promotion_authorized"]) {
     assert.equal(observed.p_caller[key], false);
   }
