@@ -17,7 +17,7 @@ function setup(over = {}) {
   const run = {path: PROOF_WORKFLOW_PATH, event: 'workflow_dispatch', head_branch: 'main', status: 'completed', conclusion: 'success',
     repository: {full_name: R}, head_repository: {full_name: R}, display_title: title, created_at: '2026-10-28T20:00:00Z', ...s.run};
   const proof = mode === 'compare'
-    ? {schema: 'S26_PROFILE_EVOLUTION_PROOF_V1', profile_slug: SLUG, verdict: 'EVOLUTION_DEMONSTRATED', improved_dimensions: ['B02'], regressed_dimensions: [], blocking_codes: [], proof_sha256: H, ...s.proof}
+    ? {schema: 'S26_PROFILE_EVOLUTION_PROOF_V1', profile_slug: SLUG, verdict: 'NO_DEMONSTRATED_IMPROVEMENT', technical_validation: 'PASS', candidate_score: 15, required: 15, technical_failed_dimensions: [], improved_dimensions: [], regressed_dimensions: [], blocking_codes: [], proof_sha256: H, operational: {status: 'UNMEASURED', improved_checks: [], regressed_checks: [], candidate_validator_schema_contradictions: []}, runtime_validator_binding: {candidate: {status: 'PASS', valid: true, issues: [], check_source: 'TRUSTED_RUNTIME_BINDING_STATIC_INSPECTION', model_run_executed: false, binding_sha256: H}}, ...s.proof}
     : {schema: 'S26_PROFILE_MEASUREMENT_V1', profile_slug: SLUG, decision: 'UPDATE_REQUIRED', score: 2, required: 13, blocking_codes: [], proof_sha256: H, ...s.proof};
   const envelope = {schema: 'LF_PROFILE_EVOLUTION_PROOF_ANNOTATION_V1', mode, profile_slug: SLUG, base_sha: BASE, candidate_sha: mode === 'compare' ? s.cand : ZERO, proof, ...s.env};
   const ann = s.ann ?? [{title: 'LF_PROFILE_EVOLUTION_PROOF', message: JSON.stringify(envelope)}];
@@ -36,7 +36,8 @@ test('compare: accepted and trust context derived', async () => {
   assert.equal(r.ok, true);
   assert.equal(r.evidence.server_trust_context.resolver, PROOF_RESOLVER);
   assert.equal(r.evidence.server_trust_context.candidate_sha, CAND);
-  assert.equal(r.evidence.proof.verdict, 'EVOLUTION_DEMONSTRATED');
+  assert.equal(r.evidence.proof.technical_validation, 'PASS');
+  assert.equal(r.evidence.proof.verdict, 'NO_DEMONSTRATED_IMPROVEMENT');
 });
 
 test('measure: accepted with zero candidate', async () => {
@@ -90,71 +91,38 @@ test('annotation must exist once, parse and agree with the run', async () => {
   assert.equal((await call(setup({proof: {blocking_codes: ['X']}}))).code, 'PROOF_ANNOTATION_MISMATCH');
 });
 
-test('compare must demonstrate improvement without regressions', async () => {
-  for (const proof of [{verdict: 'NO_DEMONSTRATED_IMPROVEMENT'}, {improved_dimensions: []}, {regressed_dimensions: ['B07']}, {schema: 'OTHER'}]) {
-    assert.equal((await call(setup({proof}))).code, 'PROOF_COMPARISON_NOT_DEMONSTRATED');
-  }
-});
-
-const OP = {status: 'MEASURED', improved_checks: ['WEB-001:OP01'], regressed_checks: []};
-
-test('compare accepts an operational-coverage improvement when no structural dimension improved', async () => {
-  const ok = await call(setup({proof: {improved_dimensions: [], evolution_basis: ['OPERATIONAL_COVERAGE'], operational: OP}}));
-  assert.equal(ok.ok, true);
-  assert.deepEqual(ok.evidence.proof.operational, OP);
-});
-
-test('operational improvement is rejected when it is incomplete, regressed or not the declared basis', async () => {
-  const base = {improved_dimensions: [], evolution_basis: ['OPERATIONAL_COVERAGE']};
-  for (const proof of [
-    {...base, operational: undefined},
-    {...base, operational: {...OP, status: 'UNMEASURED'}},
-    {...base, operational: {...OP, improved_checks: []}},
-    {...base, operational: {...OP, regressed_checks: ['WEB-001:OP02']}},
-    {...base, evolution_basis: ['STRUCTURAL_S26'], operational: OP},
-    {...base, evolution_basis: undefined, operational: OP},
-    {...base, regressed_dimensions: ['B07'], operational: OP},
-    {...base, verdict: 'NO_DEMONSTRATED_IMPROVEMENT', operational: OP},
+test('technical validation accepts measured, unmeasured and case-free updates without a gain', async () => {
+  for (const operational of [
+    {status: 'MEASURED', improved_checks: [], regressed_checks: [], candidate_validator_schema_contradictions: []},
+    {status: 'UNMEASURED', improved_checks: [], regressed_checks: [], candidate_validator_schema_contradictions: []},
+    {status: 'NOT_APPLICABLE', improved_checks: [], regressed_checks: []},
   ]) {
-    assert.equal((await call(setup({proof}))).code, 'PROOF_COMPARISON_NOT_DEMONSTRATED');
+    const r = await call(setup({proof: {operational}}));
+    assert.equal(r.ok, true);
+    assert.equal(r.evidence.proof.operational.status, operational.status);
   }
 });
 
-const RUNTIME_TRANSPORT_REPAIR = {
-  improved_dimensions: [],
-  evolution_basis: ['RUNTIME_VALIDATOR_BINDING'],
-  runtime_validator_binding: {
-    base: {binding_sha256: '1'.repeat(64), check_source: 'TRUSTED_RUNTIME_BINDING_STATIC_INSPECTION',
-      issues: ['VALIDATOR_TRANSPORT_MISSING_OR_INVALID'], model_run_executed: false, status: 'FAIL', valid: false},
-    candidate: {binding_sha256: '2'.repeat(64), check_source: 'TRUSTED_RUNTIME_BINDING_STATIC_INSPECTION',
-      issues: [], model_run_executed: false, status: 'PASS', valid: true},
-  },
-};
-
-test('compare accepts exactly verified static validator-transport repair without model-run claim', async () => {
-  const r = await call(setup({proof: RUNTIME_TRANSPORT_REPAIR}));
-  assert.equal(r.ok, true);
-  assert.equal(r.evidence.proof.runtime_validator_binding.candidate.status, 'PASS');
+test('technical validation rejects missing or failed technical evidence and observed regressions', async () => {
+  for (const proof of [
+    {technical_validation: undefined}, {technical_validation: 'FAIL'},
+    {candidate_score: 14}, {technical_failed_dimensions: ['B14']},
+    {regressed_dimensions: ['B07']}, {schema: 'OTHER'}, {verdict: 'BLOCKED'},
+    {operational: undefined},
+    {operational: {status: 'MEASURED', regressed_checks: ['C1:K1'], candidate_validator_schema_contradictions: []}},
+    {operational: {status: 'MEASURED', regressed_checks: [], candidate_validator_schema_contradictions: ['RUN-1']}},
+    {runtime_validator_binding: undefined},
+    {runtime_validator_binding: {candidate: {status: 'PASS', valid: true, issues: [], check_source: 'CALLER_ASSERTED', model_run_executed: false, binding_sha256: H}}},
+    {runtime_validator_binding: {candidate: {status: 'FAIL', valid: false, issues: ['VALIDATOR_PATH_UNSAFE'], check_source: 'TRUSTED_RUNTIME_BINDING_STATIC_INSPECTION', model_run_executed: false, binding_sha256: H}}},
+    {runtime_validator_binding: {candidate: {status: 'PASS', valid: true, issues: [], check_source: 'TRUSTED_RUNTIME_BINDING_STATIC_INSPECTION', model_run_executed: true, binding_sha256: H}}},
+  ]) {
+    assert.equal((await call(setup({proof}))).code, 'PROOF_TECHNICAL_VALIDATION_FAILED');
+  }
 });
 
-test('compare rejects synthetic, regressed, or untrusted runtime-binding repair', async () => {
-  const mutate = (fn) => {const x = structuredClone(RUNTIME_TRANSPORT_REPAIR); fn(x); return x;};
-  const invalid = [
-    mutate(p => {p.evolution_basis = []; }),
-    mutate(p => {p.runtime_validator_binding.base.issues = []; }),
-    mutate(p => {p.runtime_validator_binding.candidate.issues = ['VALIDATOR_PATH_UNSAFE']; }),
-    mutate(p => {p.runtime_validator_binding.base.check_source = 'CALLER_ASSERTED'; }),
-    mutate(p => {p.runtime_validator_binding.candidate.check_source = 'CALLER_ASSERTED'; }),
-    mutate(p => {p.runtime_validator_binding.base.valid = true; }),
-    mutate(p => {p.runtime_validator_binding.candidate.status = 'FAIL'; }),
-    mutate(p => {p.runtime_validator_binding.candidate.model_run_executed = true; }),
-    mutate(p => {p.runtime_validator_binding.candidate.binding_sha256 = '1'.repeat(64); }),
-    mutate(p => {p.regressed_dimensions = ['B02']; }),
-  ];
-  for (const proof of invalid) {
-    const r = await call(setup({proof}));
-    assert.deepEqual(r, {ok: false, code: 'PROOF_COMPARISON_NOT_DEMONSTRATED'});
-  }
+test('a demonstrated improvement cannot substitute for technical validity', async () => {
+  const r = await call(setup({proof: {verdict: 'EVOLUTION_DEMONSTRATED', improved_dimensions: ['B02'], technical_validation: 'FAIL'}}));
+  assert.equal(r.code, 'PROOF_TECHNICAL_VALIDATION_FAILED');
 });
 
 test('measure rejects blocked or malformed measurements', async () => {
