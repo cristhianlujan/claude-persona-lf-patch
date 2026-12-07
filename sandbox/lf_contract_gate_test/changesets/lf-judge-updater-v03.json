@@ -1,0 +1,28 @@
+{
+  "solution_ref": "lf-judge-updater-v03",
+  "paths": {
+    "skills/lf_judge_updater/README.md": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/SKILL.md": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/adapters/source_resolution.md": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/checklists/preflight.md": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/contracts/decision_matrix.json": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/contracts/input_output.json": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/contracts/source_trace.json": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/evals/fixture_results.json": "RUNTIME_TESTING",
+    "skills/lf_judge_updater/evals/mutations.json": "RUNTIME_TESTING",
+    "skills/lf_judge_updater/evals/native_cases.json": "RUNTIME_TESTING",
+    "skills/lf_judge_updater/evals/run.mjs": "RUNTIME_TESTING",
+    "skills/lf_judge_updater/examples/pilot_reasoned.json": "RUNTIME_TESTING",
+    "skills/lf_judge_updater/examples/results.json": "RUNTIME_TESTING",
+    "skills/lf_judge_updater/fixtures/cases.mjs": "RUNTIME_TESTING",
+    "skills/lf_judge_updater/handoffs/reparador.md": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/judges/mini_judge.md": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/judges/rubric.json": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/manifest.json": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/schemas/input.schema.json": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/schemas/output.schema.json": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/schemas/structural_result.schema.json": "SERVICE_RUNTIME",
+    "skills/lf_judge_updater/validators/check.mjs": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/changesets/lf-judge-updater-v03.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -1,0 +1,1 @@
+Return exact target/revision, causal diagnosis, obligation matrix, specialized rubric, diff/preimage, regressions, qualification impact, real receipts and next gate. Existing governed operation and Train perform effects. No invented operation, permission or other target.
