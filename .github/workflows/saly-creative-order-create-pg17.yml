@@ -1953,6 +1953,8 @@ jobs:
         run: |
           set -euo pipefail
           git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/evals/batch_resume_contract.py" > skills/profile_creator/evals/batch_resume_contract.py
+          git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/validators/s26_adversarial_suite.py" > skills/profile_creator/validators/s26_adversarial_suite.py
+          git show "${{ github.event.pull_request.head.sha }}:skills/profile_creator/evals/s26_profile_baseline_matrix.py" > skills/profile_creator/evals/s26_profile_baseline_matrix.py
           python3 skills/profile_creator/evals/batch_resume_contract.py
           python3 - <<'PY'
           import subprocess
