@@ -163,12 +163,15 @@ DO $negative$ BEGIN
  RAISE NOTICE 'PASS SC17_REAL_GUARD_REJECTS_DB_TRAIN_ACTOR';
 END $negative$;
 """+extract(src,'SC17_BINDINGS')+"""
+-- The SC15 projection intentionally lacks invocation runtime tables; the actual invoker is separately exercised by SC07 PG17.
+SET LOCAL check_function_bodies=off;
 DO $j18$ DECLARE source text; patched text; acl aclitem[]; fn regprocedure; BEGIN
 """+j18_invoker_patch+"""
  IF md5(pg_get_functiondef(fn)) IS DISTINCT FROM '8ae5d15be6442d07a30d970aa8ad05a2' THEN RAISE EXCEPTION 'SC17_J18_INVOKER_DRIFT'; END IF;
  IF (SELECT public.lf_eval_strategy_matrix_probe_v1(input_payload,'OPERATION','CREACION_SKILL_LF','87af16d44d7947f991379623e4fc5b4e6946ef526e74b41609d91a489efdbb72')->>'passed' FROM public.lf_test_suite_cases WHERE suite_code='TS-SKILL-OP-CREATE-V1' AND test_code='A01') IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'SC17_J18_DRIFT_NOT_REPRODUCED'; END IF;
  RAISE NOTICE 'PASS SC17_J18_DRIFT_REPRODUCED';
 END $j18$;
+SET LOCAL check_function_bodies=on;
 DO $test$ DECLARE tr record; n int; c record; op constant text:='CREACION_SKILL_LF'; probe_fn regprocedure; probe_source text; probe_patched text; probe_acl aclitem[]; BEGIN SELECT 'FIXTURE-SC17-TRAIN'::text execution_id INTO tr;
 """+extract(src,'SC17_PROBE_PATCH')+extract(src,'SC17_REBIND')+extract(src,'SC17_PROBE_CHECK')+"""
 END $test$;
