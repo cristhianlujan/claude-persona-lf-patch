@@ -6,6 +6,8 @@ Create complete LF profile pack candidates under governance control. A pack is n
 
 ## Mandatory route
 
+**Continuous native execution (Creator and Updater):** within the authorized task, a verified nonterminal receipt with an executable next gate requires immediate continuation through the existing governed route. A progress report is not a stopping condition; do not ask for approval already granted. Apply the native continuation loop below to the current operation, including updates.
+
 Router → Supabase `public.v_lf_fuente_operativa` → Active governing asset → Adapter when applicable → Operation → Verification → Closure.
 
 If two live authorities disagree, or a required destination/contract cannot be resolved, block and report the conflict. Never choose a structural identifier or requirement because it matches the observed repository state or a translated handoff.
@@ -73,6 +75,8 @@ Reuse the ACT-0043 native continuation pattern in the existing OIDC bridge; the 
 4. On `CONTINUATION_REQUIRED_NOT_COMPLETE`, produce and send the next evidence in the same task. On explicit repairable `RETURN_TO_WORKER_FOR_SELF_REPAIR`, inspect actual findings, correct only the affected evidence and retry on the same execution. Stop on repeated identical failure, missing material evidence, stale qualification, conflicting candidate/revision or nonrepairable block; report exact cause and recovery action. Never invent a verdict, evidence or runtime execution.
 5. On interruption, recover the same IDs and frozen sources from Supabase and reconcile the ledger before continuing. At the prewrite/write authority boundary, invoke only the separately authorized existing operation; no cursor grants a write, promotion or activation. Resume only after the applicable verified receipt.
 6. Return to the Reparador only after the operation's required close/report and applicable governed registration/formalization/availability receipts are verified. Distinguish candidate publication from a usable profile. Preserve all existing Creator quality and authorization controls.
+
+Before ending the turn, read back the canonical ledger. If an authorized executable next gate exists, continue producing and recording evidence; do not end on a prepared payload, green CI, a progress percentage or an intermediate receipt. On a foreseeable response/resource limit, persist only the last verified receipt via the existing mechanism and report the exact execution ID, operation, candidate revision, last verified step and next gate as an interruption, not completion. On resumption reconcile the live ledger before any action. Never predict or fabricate a checkpoint after an involuntary cutoff. Preserve typed output modes and all genuine blocking/authorization conditions.
 
 This procedure does not certify unattended execution or deploy a transport. Prove continuity with successive real batches in the same native task; do not infer it from fixtures or instructions.
 
@@ -345,7 +349,7 @@ candidate is auto-merged or activated.
 
 ## Updating an existing profile from the Router (single command)
 
-The Router resolves `PROFILE_UPDATE` -> `ACTUALIZACION_PERFIL_LF` through the registered governed caller. The native chat authors the candidate profile directory and runs `python3 scripts/lf_profile_update_run.py --slug <slug> --target-code <PERFIL-CODE> --candidate-dir <dir> --state <file>` (add `--dry-run` to validate without writing). The command opens the execution, measures, records the steps, passes the Merge Train, compares on the exact commit, reads back from `main` and closes. No manual dispatch, no direct database write, no direct merge. The profile runtime state is not changed; enabling is a separate governed operation.
+The Router resolves `PROFILE_UPDATE` -> `ACTUALIZACION_PERFIL_LF` through the registered governed caller. The native chat authors the candidate profile directory and runs `python3 scripts/lf_profile_update_run.py --slug <slug> --target-code <PERFIL-CODE> --candidate-dir <dir> --state <file>` (add `--dry-run` to validate without writing). The command opens the execution, measures, records the steps, passes the Merge Train, compares on the exact commit, reads back from `main` and closes. No manual dispatch, no direct database write, no direct merge. Apply the continuous native execution rule to the updater's own ordered ledger and existing continuation authority; use its actual next gate rather than Creator-specific step names or transport requests. The profile runtime state is not changed; enabling is a separate governed operation.
 
 ## Handoff outcome rule
 
@@ -447,3 +451,5 @@ This is a candidate method for both operations, not a runtime cutover or a repla
 ## Medición de consumidores y lecturas de definición — Creator/Updater
 
 Ante cambios materialmente vinculados a funciones, ejecutar el análisis de fuentes read-only de validators/measure_dependencies_v1.py conforme a contracts/dependency_consumer_measurement_v1.md. Diferenciar llamada de lectura de definición, arista declarada de arista léxica, y no equiparar 0 consumidores con bajo riesgo. No obliga a un censo global en cambios locales; la adquisición es focal y sujeta a EKB/autoridad. Esta capacidad es candidata, no habilita runtime ni reemplaza el planificador de profundización o los gates existentes.
+
+Before returning, apply the continuous native execution rule above: verified terminal receipt, exact unresolved blocker, or recoverable interruption only. A runnable authorized next gate is not a terminal outcome.
