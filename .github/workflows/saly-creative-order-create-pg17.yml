@@ -2188,7 +2188,7 @@ jobs:
 
   skill-creator-sc-process-continuation:
     name: Skill Creator process continuation regression
-    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' || github.head_ref == 'lf/5082-profile-creator-continuation-cursor' || github.head_ref == 'lf/5082-documentary-preflight-issue-entry') }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' || github.head_ref == 'lf/5082-profile-creator-continuation-cursor' || github.head_ref == 'lf/5082-documentary-preflight-issue-entry' || github.head_ref == 'lf/5082-documentary-preflight-diagnostic') }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:

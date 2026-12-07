@@ -688,6 +688,10 @@ BEGIN
 END
 $function$
 ;
+-- Restore live helper ACLs: pg_get_functiondef does not serialize privileges.
+REVOKE ALL ON FUNCTION public.lf_j18_effect_context_v1(text,text,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.lf_j18_train_effect_capture_v1(text,text,text,text,text,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.lf_j18_train_effect_readback_v1(text,text,text) FROM PUBLIC,anon,authenticated,service_role;
 INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
 SELECT 'EXEC-DB-TRAIN-PR0-'||left(:'migration_code',14)||'-R1','ACTUALIZACION_DB_LF','MIGRATION',:'migration_code','cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":0,"train_run_id":"1"}';
 \i :migration_path
