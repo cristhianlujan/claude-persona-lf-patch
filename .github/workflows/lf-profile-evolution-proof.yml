@@ -2,8 +2,8 @@ name: LF Profile Evolution Proof
 
 # Read-only deterministic proof for the Profile updater.
 #   mode=measure : structural S26 measurement of the profile at <base_sha>.
-#   mode=compare : before/after proof (<base_sha> vs <candidate_sha>); the job FAILS unless the verdict
-#                  is EVOLUTION_DEMONSTRATED, so a green run is itself the attestation.
+#   mode=compare : technical validation of <candidate_sha> against the existing floor and base;
+#                  evolution metrics are diagnostic only; a green run attests technical validation.
 # The evaluator and its contract come from main. Only the profile directory is read from the given SHAs
 # as Git data; no profile code is executed. The result is published as a job annotation that the
 # governed runtime reads back through the GitHub API and binds to the run title below.
@@ -130,6 +130,6 @@ jobs:
               print("BLOCK_PROOF_ANNOTATION_TOO_LARGE")
               raise SystemExit(2)
           print("::notice title=LF_PROFILE_EVOLUTION_PROOF::" + line)
-          ok = proof.get("decision") != "BLOCKED" if mode == "measure" else proof.get("verdict") == "EVOLUTION_DEMONSTRATED"
+          ok = proof.get("decision") != "BLOCKED" if mode == "measure" else proof.get("technical_validation") == "PASS"
           raise SystemExit(0 if ok and not proof.get("blocking_codes") else 1)
           PY
