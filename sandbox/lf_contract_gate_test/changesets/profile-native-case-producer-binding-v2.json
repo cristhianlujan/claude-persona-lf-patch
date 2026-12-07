@@ -1,0 +1,8 @@
+{
+  "solution_ref": "profile-native-case-producer-binding-v2",
+  "paths": {
+    "supabase/migrations/20261207162300_lf_profile_native_case_producer_binding_v2.sql": "MIGRATION",
+    "docs/profile_updater/NATIVE_CASE_PRODUCER_BINDING_V2_CANDIDATE.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/profile-native-case-producer-binding-v2.json": "CHANGESET_MANIFEST"
+  }
+}
