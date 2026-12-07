@@ -324,7 +324,14 @@ def _child(profile_dir: str, seed: str) -> int:
     def _blocked(*a: Any, **k: Any):
         raise OSError("NETWORK_BLOCKED_BY_S26_SUITE")
 
-    socket.socket = _blocked  # type: ignore[assignment]
+    # Keep socket.socket a class so trusted libraries (notably ssl,
+    # imported transitively by jsonschema) can define their subclasses.
+    # Construction and the standard connection/DNS helpers remain blocked.
+    class _BlockedSocket(socket.socket):
+        def __new__(cls, *a: Any, **k: Any):
+            _blocked()
+
+    socket.socket = _BlockedSocket  # type: ignore[assignment]
     socket.create_connection = _blocked  # type: ignore[assignment]
     socket.getaddrinfo = _blocked  # type: ignore[assignment]
     print(json.dumps(run_suite(Path(profile_dir), seed), sort_keys=True))
