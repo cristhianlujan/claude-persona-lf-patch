@@ -325,8 +325,12 @@ def step180_review(pack, design, review=None):
         role = pack_item_role(path)
         plan.append({"path": path, "blob_sha": sha, "role": role,
                      "criteria": ROLE_CRITERIA[role], "source_line_count": len(raw.splitlines())})
+    # Bound the native review workload without creating additional official steps.
+    review_batches = [[{"path": item["path"], "blob_sha": item["blob_sha"]}
+                       for item in plan[i:i + 5]] for i in range(0, len(plan), 5)]
     base = {"candidate_revision": revision, "source_inventory_count": len(expected),
-            "plan": plan, "semantic_quality_review": "NOT_EXECUTED",
+            "plan": plan, "review_batches": review_batches,
+            "semantic_quality_review": "NOT_EXECUTED",
             "native_semantic_review_independently_verified": False}
     if review is None:
         return {**base, "status": "RETURN_TO_WORKER_FOR_SELF_REPAIR" if blocking else "NATIVE_REVIEW_REQUIRED",
