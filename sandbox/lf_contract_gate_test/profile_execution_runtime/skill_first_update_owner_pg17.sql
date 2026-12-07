@@ -658,5 +658,39 @@ DO $$BEGIN
  IF strpos(pg_get_functiondef('public.lf_skill_o_skill_update_v1(text,jsonb,text,text,text)'::regprocedure),'This is first-update provenance')=0 OR strpos(pg_get_functiondef('public.lf_skill_update_child_step_v1(text,text,text,jsonb,jsonb)'::regprocedure),'skills/lf_judge_updater/SKILL.md')=0 THEN RAISE EXCEPTION 'OWNER_PATCH_MISSING'; END IF;
  RAISE NOTICE 'PASS OWNER_REGISTRATION_WITHOUT_FAKE_HISTORY';
 END$$;
+-- Probe actual opener through its ownership decision. Stop at the next
+-- canonical caller lookup; no new execution or fake effect is credited.
+CREATE FUNCTION public.lf_skill_child_caller_manifest_v1(p_skill text) RETURNS jsonb LANGUAGE plpgsql AS $BEGIN RAISE EXCEPTION 'FIXTURE_REACHED_CALLER_LOOKUP'; END$;
+UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE target_code=:'migration_code' AND operation_code='ACTUALIZACION_DB_LF';
+UPDATE public.lf_operation_execution SET request_sha256=repeat('a',64),manifest=manifest||'{"read_only":true,"no_write":true,"promotion_allowed":false,"router_profile_handoff":{"router_authorization_receipt":{"profile_execution_allowed":true}}}'::jsonb WHERE execution_id='EXEC-FIXTURE-OWNER-PARENT';
+INSERT INTO public.lf_profile_write_authority_v1(profile_code,operation_code,status) VALUES('FIXTURE_REPAIR','ACTUALIZACION_SKILL_LF','ACTIVE');
+INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,status) SELECT 'ACTUALIZACION_SKILL_LF','fixture_step_'||n,'ACTIVE_ENFORCEMENT' FROM generate_series(1,14) n;
+DO $probe$
+DECLARE a record; p jsonb; mode text; actual text; expected text; reg text; root text; blob text; rm text;
+BEGIN
+ FOR a IN SELECT codigo_activo,metadata->'governed_skill_owner_v1' AS proof FROM public.lf_activos WHERE codigo_activo IN ('ACT-0043','LF_JUDGE_UPDATER')
+ LOOP
+  reg:=a.proof->>'registration_execution_id';root:=a.proof->>'root_path';blob:=a.proof->>'skill_blob_sha';rm:=a.proof->>'readme_blob_sha';
+  FOREACH mode IN ARRAY ARRAY['exact','stale_target','stale_readme','unfinished_train','wrong_path','promotion'] LOOP
+   UPDATE public.lf_operation_execution SET status=CASE WHEN mode='unfinished_train' THEN 'IN_PROGRESS' ELSE 'COMPLETED' END WHERE execution_id=reg;
+   UPDATE public.lf_operation_execution SET manifest=jsonb_set(manifest,'{promotion_allowed}',to_jsonb(mode='promotion')) WHERE execution_id='EXEC-FIXTURE-OWNER-PARENT';
+   p:=jsonb_build_object('target_code',a.codigo_activo,'target_path',root||CASE WHEN mode='wrong_path' THEN '/OTHER.md' ELSE '/SKILL.md' END,
+   '_trusted',jsonb_build_object('main_sha',repeat('b',40),'target_blob_sha',CASE WHEN mode='stale_target' THEN repeat('c',40) ELSE blob END,
+   'caller',jsonb_build_object('method','GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1','repository','cristhianlujan/claude-persona-lf-patch','run_id','12345','workflow_sha',repeat('d',40)),
+   'github_owner',jsonb_build_object('asset_code',a.codigo_activo,'root_path',root,'readme_path',root||'/README.md','readme_blob_sha',CASE WHEN mode='stale_readme' THEN repeat('e',40) ELSE rm END,'main_sha',repeat('b',40))));
+   DELETE FROM public.lf_skill_invocation_v1 WHERE skill_run_id='RUN-0123456789ABCDEF';
+   INSERT INTO public.lf_skill_invocation_v1(skill_run_id,skill_code,parent_execution_id,profile_code,status,input_sha256,child_execution_id)
+   VALUES('RUN-0123456789ABCDEF','SKILL_UPDATE_APPLY','EXEC-FIXTURE-OWNER-PARENT','FIXTURE_REPAIR','COMPLETED',encode(extensions.digest(convert_to(p::text,'UTF8'),'sha256'),'hex'),'EXEC-SKILL-FIXTURE-OWNER');
+   expected:=CASE WHEN mode='exact' THEN 'FIXTURE_REACHED_CALLER_LOOKUP' WHEN mode='promotion' THEN 'SKILL_UPDATE_CHILD_PARENT_NOT_AUTHORIZED' ELSE 'SKILL_UPDATE_CHILD_CANONICAL_OWNER_NOT_VERIFIED' END;
+   BEGIN
+    PERFORM public.lf_skill_o_skill_update_v1('EXEC-SKILL-FIXTURE-OWNER',p,'EXEC-FIXTURE-OWNER-PARENT','RUN-0123456789ABCDEF',repeat('a',64));
+    RAISE EXCEPTION 'UNEXPECTED_RETURN';
+   EXCEPTION WHEN OTHERS THEN actual:=SQLERRM; END;
+   IF actual IS DISTINCT FROM expected THEN RAISE EXCEPTION 'OWNER_OPENER_PROBE % % expected=% actual=%',a.codigo_activo,mode,expected,actual;END IF;
+   RAISE NOTICE 'PASS OWNER_OPENER_PROBE % %',a.codigo_activo,mode;
+  END LOOP;
+ END LOOP;
+ IF EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE operation_code='ACTUALIZACION_SKILL_LF') THEN RAISE EXCEPTION 'OWNER_PROBE_UNEXPECTED_CHILD';END IF;
+END $probe$;
 -- No production connection. Positive checks are in a disposable database.
 \echo OWNER_PG17_PROJECTION_PASS
