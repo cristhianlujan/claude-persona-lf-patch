@@ -1818,7 +1818,7 @@ jobs:
 
   lf-5082-profile-pack-depth-producer-v2:
     name: LF 5082 step 180 producer source-bound regression
-    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/5082-profile-pack-depth-producer-v2' || github.head_ref == 'lf/5082-profile-pack-repair-proof') }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/5082-profile-pack-depth-producer-v2' || github.head_ref == 'lf/5082-profile-pack-repair-proof' || github.head_ref == 'fix/lf-step180-bounded-review-20261207') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1832,6 +1832,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 skills/profile_creator/evals/test_pack_internal_depth_v2.py
+          python3 skills/profile_creator/validators/test_pack_regression_preflight.py
           python3 skills/profile_creator/validators/validate_candidate_depth.py --self-test skills/profile_creator
           python3 skills/profile_creator/evals/test_profile_output_shape_preflight_v1.py
           echo LF5082_STEP180_PRODUCER_SOURCE_BOUND_REGRESSION_PASS
