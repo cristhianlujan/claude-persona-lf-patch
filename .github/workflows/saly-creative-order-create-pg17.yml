@@ -1509,6 +1509,77 @@ jobs:
           retention-days: 30
 
 
+  lf-5082-profile-common-recorder-pg17:
+    name: LF 5082 Profile common recorder PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/5082-profile-common-recorder' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_5082_profile_recorder_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_5082_profile_recorder_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_5082_profile_recorder_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Isolated real core recorder replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          mkdir -p .lf_ci/lf_5082_profile_recorder
+          git rev-parse HEAD
+          sha256sum supabase/migrations/20261206203000_lf_profile_creation_common_recorder_v1.sql supabase/tests/lf_5082_profile_common_recorder_pg17_rollback.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/lf_5082_profile_common_recorder_pg17_rollback.sql 2>&1 | tee .lf_ci/lf_5082_profile_recorder/replay.log
+          grep -F 'PASS LF5082_PROFILE_CORE_RECORDER_16_TO_17_FIXTURE' .lf_ci/lf_5082_profile_recorder/replay.log
+          grep -F 'PASS LF5082_PROFILE_NATIVE_MISSING_ORDER_INJECTION' .lf_ci/lf_5082_profile_recorder/replay.log
+          grep -F 'LF5082_ACTUAL_PACK_EVIDENCE_REPLAY_PASS' .lf_ci/lf_5082_profile_recorder/replay.log
+          grep -F 'LF5082_PROFILE_COMMON_RECORDER_PG17_ROLLBACK_PASS' .lf_ci/lf_5082_profile_recorder/replay.log
+
+      - name: Frozen Process Architect candidate materialization and pack validator (no publication)
+        shell: bash
+        run: |
+          set -euo pipefail
+          patch="$PWD/sandbox/lf_contract_gate_test/profile_execution_runtime/fixtures/process_architect_candidate_5082.diff"
+          echo "b8e96fce977a5226c5672c932df7d6dc2b16ea83b877212db9b5fcc602a7c449  $patch" | sha256sum -c -
+          base=3fa09b85008e80f5d5581033fe99ed45542fa2f1
+          test "$(git rev-parse "$base:profiles/process_architect")" = 4dc4f9014895a5a29c61a9d1f44ceb65bc156767
+          tmp="$(mktemp -d)"
+          trap 'git worktree remove --force "$tmp/worktree" >/dev/null 2>&1 || true; rmdir "$tmp" 2>/dev/null || true' EXIT
+          git worktree add --detach "$tmp/worktree" "$base"
+          (
+            cd "$tmp/worktree"
+            git apply --check "$patch"
+            git apply "$patch"
+            git add profiles/process_architect sandbox/lf_contract_gate_test/changesets/LF-PROCESS-ARCHITECT-CONTINUITY-V2.json
+            tree="$(git write-tree)"
+            candidate="$(git rev-parse "$tree:profiles/process_architect")"
+            test "$candidate" = 79982fbf829bd5bb92b08f0fa14cd095369f1eae
+            test "$(git ls-tree -r --name-only "$candidate" | wc -l)" = 22
+            git ls-tree -r "$candidate"
+            python3 profiles/process_architect/validators/validate_pack.py
+            echo "LF5082_FROZEN_PACK_VALIDATOR_PASS $candidate"
+          )
+
   skill-creator-sc10b-pg17:
     name: Skill Creator SC-10 transport and integral acceptance PG17 rollback
     if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/skill-creator-sc10-transport-integral' || github.head_ref == 'lf/skill-creator-sc14-child-steps' || github.head_ref == 'lf/5082-common-creator-step-contract') }}
