@@ -972,7 +972,7 @@ async function post60Mock(tamper=false,qaMode="legacy",qaFault=""){
      return new Response(JSON.stringify({jobs:[{
        name:"LF Profile Creator SKILL source-bound QA",head_sha:headSha,run_id:1002,
        status:"completed",conclusion:qaFault==="skipped"?"skipped":"success",
-       steps:["Verify exact candidate source and preserve prior capabilities","Run existing Creator pack validator","Run source-bound pack repair regressions"].map(name=>({
+       steps:["Verify exact candidate source and preserve prior capabilities","Compose exact candidate on governed base","Validate PE10 current capture and historical tamper rejection","Run existing Creator pack validator","Run source-bound pack repair regressions"].map(name=>({
          name,status:"completed",conclusion:qaFault==="step"&&name==="Run existing Creator pack validator"?"skipped":"success"
        }))
      }]}),{status:200});
