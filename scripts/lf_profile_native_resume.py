@@ -500,10 +500,13 @@ def governed_request():
 
 def record_skill_creation_checkpoint(request, reply, http_status, success):
     """Persist a bounded, identity-bound handoff; a batch PASS is not child completion."""
-    if not isinstance(reply, dict) or reply.get("operation_code") != "CREACION_SKILL_LF":
-        return True  # Preserve the existing update/profile transport.
+    direct_creator = request.get("kind") == "CREATOR_STEP_BATCH"
+    operation = "CREACION_PERFIL_LF" if direct_creator else "CREACION_SKILL_LF"
+    child_id = request["execution_id"] if direct_creator else request["child_execution_id"]
+    if not isinstance(reply, dict) or reply.get("operation_code") != operation:
+        return not direct_creator  # Preserve legacy skill update; reject unbound Creator receipts.
     if (reply.get("execution_id") != request["execution_id"]
-            or reply.get("child_execution_id") != request["child_execution_id"]):
+            or reply.get("child_execution_id") != child_id):
         return False
     next_step = reply.get("next_step")
     if next_step is not None and (not isinstance(next_step, str) or not re.fullmatch(
@@ -511,6 +514,8 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
         return False
     disposition = reply.get("continuation_disposition")
     complete = success and reply.get("child_completed") is True
+    if direct_creator and (reply.get("child_completed") is True or next_step == "RETURN_TO_PARENT_PROFILE"):
+        return False  # The direct grant is prewrite-only.
     if success:
         if (reply.get("cursor_source") != "CANONICAL_STEP_LEDGER_READBACK"
                 or not next_step or disposition != ("RETURN_TO_PARENT_PROFILE" if complete else "CONTINUE")
@@ -523,10 +528,11 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
     else:
         disposition, next_step = "BLOCKED", None
     checkpoint = {
-        "schema_version": "LF_SKILL_CREATION_CONTINUATION_CHECKPOINT_V1",
-        "operation_code": "CREACION_SKILL_LF",
+        "schema_version": ("LF_PROFILE_CREATION_CONTINUATION_CHECKPOINT_V1" if direct_creator
+                           else "LF_SKILL_CREATION_CONTINUATION_CHECKPOINT_V1"),
+        "operation_code": operation,
         "execution_id": request["execution_id"],
-        "child_execution_id": request["child_execution_id"],
+        "child_execution_id": child_id,
         "http_status": http_status,
         "status": ("CHILD_COMPLETED_RETURN_TO_PARENT" if complete else
                    "CONTINUATION_REQUIRED_NOT_COMPLETE" if success else disposition),
@@ -536,7 +542,8 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
         "profile_completed": False,
         "ledger_readback_required": not success,
         "reuse_execution_id": True,
-        "request_schema_version": "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1",
+        "request_schema_version": ("LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1" if direct_creator
+                                   else "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1"),
         "issue_label": "lf-profile-resume-governed",
         "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE",
     }
@@ -1372,6 +1379,10 @@ def main():
             "execution_id": request["execution_id"], "outcome": reply.get("outcome"),
             "code": reply.get("code"), "steps_recorded": reply.get("steps_recorded", 0),
             "no_file_write": True}, ensure_ascii=False))
+        if not record_skill_creation_checkpoint(request, reply, code, success):
+            print(json.dumps({"phase": "CREATOR_CONTINUATION_CHECKPOINT", "outcome": "BLOCKED",
+                              "code": "CREATOR_CONTINUATION_CHECKPOINT_INVALID"}))
+            return 1
         return 0 if success else 1
     if isinstance(request, dict) and request.get("kind") == "SKILL_STEP_BATCH":
         code, reply = call_json(EDGE_URL, {
