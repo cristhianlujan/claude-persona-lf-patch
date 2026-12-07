@@ -1,0 +1,16 @@
+{
+  "solution_ref": "skill-creator-sc16b-lf-private-ocr",
+  "paths": {
+    "scripts/visible_text_receipt_v1.py": "SALY_CREATIVE_RUNTIME",
+    "scripts/saly_visible_text_receipt_v1.py": "SALY_CREATIVE_RUNTIME",
+    "scripts/lf_visible_text_receipt_v1.py": "SALY_CREATIVE_RUNTIME",
+    "scripts/test_lf_visible_text_receipt_v1.py": "RUNTIME_TESTING",
+    "supabase/migrations/20261207133000_lf_visible_text_receipt_sc16b_private_v1.sql": "MIGRATION",
+    "supabase/tests/lf_visible_text_receipt_sc16b_pg17.sql": "RUNTIME_TESTING",
+    "supabase/tests/lf_visible_text_receipt_sc16b_record_pg17.sql": "RUNTIME_TESTING",
+    "supabase/functions/lf-saly-creative-render-gateway-v1/index.ts": "SUPABASE_FUNCTION",
+    ".github/workflows/saly-creative-render.yml": "WORKFLOW",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/skill-creator-sc16b-lf-private-ocr.json": "CHANGESET_MANIFEST"
+  }
+}

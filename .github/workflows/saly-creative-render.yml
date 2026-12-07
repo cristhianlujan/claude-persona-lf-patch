@@ -226,3 +226,52 @@ jobs:
           fi
           echo "$msg"
           gh api "repos/${GITHUB_REPOSITORY}/issues/4886/comments" -f body="$msg" --jq .html_url
+
+
+  lf-visible-text-check:
+    if: >-
+      ${{ github.event_name == 'issue_comment'
+          && github.event.issue.number == 4886
+          && github.event.issue.pull_request == null
+          && github.event.comment.user.login == 'cristhianlujan'
+          && github.event.comment.author_association == 'OWNER'
+          && github.event.comment.body == '/lf-visible-text-check 52' }}
+    name: LF private visible text evidence (artifact 52)
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      EDGE_URL: https://mhwmirqcgxxukpctffuv.supabase.co/functions/v1/lf-saly-creative-render-gateway-v1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reuse Tesseract dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq tesseract-ocr-spa tesseract-ocr-eng >/dev/null
+          python -m pip install -q pillow==11.0.0
+      - name: Private read, full raster OCR and scoped receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          tok="$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=lf-saly-creative-render-gateway-v1" | jq -er '.value')"
+          echo "::add-mask::$tok"
+          code="$(curl -sS -o "$work/source.json" -w '%{http_code}' -H "Authorization: Bearer $tok" -H 'content-type: application/json' -d '{"action":"LF_READ_VISIBLE_TEXT","artifact_id":52}' "$EDGE_URL")"
+          if [[ "$code" != 200 ]]; then echo "SC16B_LF_PRIVATE_READ_HTTP_$code"; exit 1; fi
+          jq -e '.outcome=="OK" and .context.artifact_id==52' "$work/source.json" >/dev/null
+          python scripts/lf_visible_text_receipt_v1.py "$work/source.json" "$work/source.png" "$work/record.json"
+          code="$(curl -sS -o "$work/result.json" -w '%{http_code}' -H "Authorization: Bearer $tok" -H 'content-type: application/json' --data-binary @"$work/record.json" "$EDGE_URL")"
+          if [[ "$code" != 200 ]]; then echo "SC16B_LF_RECORD_HTTP_$code"; exit 1; fi
+          jq -e '.outcome=="OK" and .result.status=="RECORDED" and .result.coverage=="FULL"' "$work/result.json" >/dev/null
+          echo SC16B_LF_RECEIPT_RECORDED
+      # No artifact upload, issue comment, signed URL or raw output for LF.
