@@ -63,6 +63,12 @@ as `evidence_map.delivery_checkpoint` in new results. Resolve the slug and desti
 4. After Merge Train, refresh `origin/main` and rerun the delivery checkpoint with `--repo-root <checkout> --main-revision <verified-main-sha>`. Require `CANDIDATE_SOURCE_VERIFIED` and report the PR and exact revision. This readback verifies the source tree. Confirm the official operation and catalog separately against Supabase before reporting registration or Router eligibility.
 5. Preserve `CANDIDATO / READ_ONLY / NO_HABILITADO / BLOQUEADO` at creation and registration. Promotion and runtime activation require their separately authorized operations and evidence.
 
+## Step 170 — evidence depth producer capability
+
+Before `step_depth_validation`, read the current execution ledger, active prior required steps, contracts and judge bindings. Build `step_has_depth_evidence_payload` with `execution_id`, `review_mode=NATIVE_SAME_CONTEXT`, and `steps` (exactly one row for every earlier required step including init). Each row contains `step_id`, the exact contract `purpose`, exact ledger `evidence_ref`, `payload_sha256` (SHA-256 of PostgreSQL JSONB text in UTF-8), `anchor_path` (array of JSON path strings starting at a required evidence key, not a verdict/status), `observed` (exact nonempty value at that path) and `finding` (distinct, concrete explanation of how the observed evidence satisfies the step purpose, including any evidence ceiling).
+
+Read and assess the full evidence, not only hashes or names. Select an anchor that substantively supports the step purpose; explain the relationship and any limitation. Separate source inspection, design, structural tests and actual behavioral execution. A presence-only pack receipt does not prove cognitive eval execution, judge qualification or runtime. If an earlier step is not supported, return to self-repair with the exact step and defect; never fabricate a finding, assertion, or receipt to pass the gate. Submit only after same-context cognitive review via the existing governed continuation; the backend checks exact ledger binding and coverage, not semantic truth. Do not mark the later depth gates passed.
+
 ## Deterministic depth gate
 
 Before returning `PROFILE_PACK_CREATED`, execute:
