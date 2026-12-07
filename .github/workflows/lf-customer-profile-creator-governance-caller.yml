@@ -207,25 +207,53 @@ jobs:
             'https://mhwmirqcgxxukpctffuv.supabase.co/functions/v1/lf-profile-creator-governance-caller-v1')
           HTTP_CODE="$code" python3 - <<'PY'
           import json, os, re
-          with open("process-architect-preflight-result.json", encoding="utf-8") as f:
-              result = json.load(f)
+          from pathlib import Path
+          expected_tree = "4c10360078797b9a546b8345ab063d540f6d418a"
+          baseline_tree = "4dc4f9014895a5a29c61a9d1f44ceb65bc156767"
+          def reject(code, **details):
+              print(json.dumps({"outcome": "BLOCKED", "code": code,
+                  "http_status": os.environ["HTTP_CODE"], **details}, sort_keys=True))
+              raise SystemExit(1)
+          def sha(value, length):
+              return value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{%d}" % length, value) else None
+          try:
+              result = json.loads(Path("process-architect-preflight-result.json").read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              reject("DOCUMENTARY_PREFLIGHT_INVALID_RESPONSE")
+          if not isinstance(result, dict):
+              reject("DOCUMENTARY_PREFLIGHT_INVALID_RESPONSE")
           if os.environ["HTTP_CODE"] != "200":
-              error = result.get("code", "")
-              error = error if isinstance(error, str) and re.fullmatch(r"[A-Z0-9_]+", error) else "DOCUMENTARY_PROFILE_PREFLIGHT_BLOCKED"
-              raise SystemExit(error)
-          assert result.get("outcome") == "DOCUMENTARY_PROFILE_ROUTE_VERIFIED"
-          assert result.get("target_code") == "PERFIL-PROCESS-ARCHITECT-LF"
-          assert result.get("target_path") == "profiles/process_architect"
-          assert result.get("router_caller_code") == "CALLER-GHA-PROCESS-ARCHITECT-CREATE-V1"
+              error = result.get("code")
+              reject(error if isinstance(error, str) and re.fullmatch(r"[A-Z0-9_]{1,120}", error)
+                     else "DOCUMENTARY_PROFILE_PREFLIGHT_BLOCKED")
+          if result.get("outcome") != "DOCUMENTARY_PROFILE_ROUTE_VERIFIED":
+              reject("DOCUMENTARY_PREFLIGHT_OUTCOME_INVALID")
+          if (result.get("target_code") != "PERFIL-PROCESS-ARCHITECT-LF"
+              or result.get("target_path") != "profiles/process_architect"
+              or result.get("router_caller_code") != "CALLER-GHA-PROCESS-ARCHITECT-CREATE-V1"):
+              reject("DOCUMENTARY_PREFLIGHT_IDENTITY_MISMATCH")
           for field in ("write_executed", "downstream_execution_allowed", "production_authorized", "runtime_enabled", "promotion_authorized"):
-              assert result.get(field) is False, field
-          assert re.fullmatch(r"[0-9a-f]{40}", result.get("main_revision", ""))
-          assert result.get("candidate_source_tree_sha") == "4c10360078797b9a546b8345ab063d540f6d418a"
-          assert result.get("profile_source_phase") in ("BASELINE_PREPARATION", "PUBLISHED_READBACK")
-          assert result.get("profile_source_tree_sha") == {"BASELINE_PREPARATION": "4dc4f9014895a5a29c61a9d1f44ceb65bc156767", "PUBLISHED_READBACK": "4c10360078797b9a546b8345ab063d540f6d418a"}[result["profile_source_phase"]]
-          assert re.fullmatch(r"[0-9a-f]{64}", result.get("semantic_receipt_sha256", ""))
-          print("DOCUMENTARY_PROFILE_ROUTE_VERIFIED", result["main_revision"], result["profile_source_phase"],
-                result["profile_source_tree_sha"], result["candidate_source_tree_sha"], result["semantic_receipt_sha256"])
+              if result.get(field) is not False:
+                  reject("DOCUMENTARY_PREFLIGHT_EFFECT_SCOPE_INVALID", field=field)
+          main = sha(result.get("main_revision"), 40)
+          if main is None:
+              reject("DOCUMENTARY_PREFLIGHT_MAIN_REVISION_INVALID")
+          observed = sha(result.get("candidate_source_tree_sha"), 40)
+          if observed != expected_tree:
+              reject("CANDIDATE_REVISION_MISMATCH", expected_revision=expected_tree,
+                     observed_revision=observed, main_revision=main,
+                     next_action="VERIFY_RUNTIME_REVISION")
+          phase = result.get("profile_source_phase")
+          if phase not in ("BASELINE_PREPARATION", "PUBLISHED_READBACK"):
+              reject("DOCUMENTARY_PREFLIGHT_PHASE_INVALID")
+          expected_source = baseline_tree if phase == "BASELINE_PREPARATION" else expected_tree
+          if result.get("profile_source_tree_sha") != expected_source:
+              reject("DOCUMENTARY_PREFLIGHT_SOURCE_TREE_MISMATCH", expected_revision=expected_source,
+                     observed_revision=sha(result.get("profile_source_tree_sha"), 40))
+          if sha(result.get("semantic_receipt_sha256"), 64) is None:
+              reject("DOCUMENTARY_PREFLIGHT_SEMANTIC_RECEIPT_INVALID")
+          print("DOCUMENTARY_PROFILE_ROUTE_VERIFIED", main, phase,
+                result["profile_source_tree_sha"], observed, result["semantic_receipt_sha256"])
           PY
 
       - name: Initialize SALY-only documentary profile by exact main OIDC
