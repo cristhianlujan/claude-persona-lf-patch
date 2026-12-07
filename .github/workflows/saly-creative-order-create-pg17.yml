@@ -4,6 +4,14 @@ on:
     paths:
       - 'supabase/migrations/*_lf_skill_creator_close_report_atomic_v1.sql'
       - 'supabase/migrations/*_lf_skill_first_update_ownership_v1.sql'
+      - 'supabase/migrations/*_lf_skill_creator_a08_terminal_effect_v1.sql'
+      - 'supabase/migrations/*_lf_j18_governed_effect_binding_v1.sql'
+      - 'supabase/migrations/*_lf_j18_effect_continuation_a08_v1.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/j18_effect_continuation_a08_pg17.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/j18_governed_effect_binding_pg17.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_a08_terminal_effect_pg17.sql'
+      - 'supabase/migrations/*_lf_judge_updater_reusable_admission_v1.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/j18_reusable_admission_pg17.sql'
       - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_first_update_owner_pg17.sql'
       - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_close_report_pg17.sql'
       - 'skills/profile_creator/SKILL.md'
@@ -2180,7 +2188,7 @@ jobs:
 
   skill-creator-sc-process-continuation:
     name: Skill Creator process continuation regression
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' || github.head_ref == 'lf/5082-profile-creator-continuation-cursor' || github.head_ref == 'lf/5082-documentary-preflight-issue-entry' || github.head_ref == 'lf/5082-documentary-preflight-diagnostic') }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -2196,6 +2204,7 @@ jobs:
         run: |
           deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
           python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py
+          python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_update_issue_request.py
 
   skill-creator-sc13-pg17:
     name: Skill Creator SC-13 real parent and SC10-B regression PG17 rollback
@@ -2686,3 +2695,335 @@ jobs:
           for marker in OWNER_NO_TRAIN_ROLLBACK OWNER_INCOMPLETE_CREATION_ROLLBACK OWNER_REGISTRATION_WITHOUT_FAKE_HISTORY OWNER_PG17_PROJECTION_PASS; do
             grep -F "$marker" .lf_ci/skill_first_update_owner/replay.log
           done
+
+  j18-reusable-admission-pg17:
+    name: J18 reusable admission PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-judge-updater-reusable-admission-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_j18admit_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_j18admit_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_j18admit_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Test actual handler and reusable admission in disposable DB
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_judge_updater_reusable_admission_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_j18admit_sandbox
+          test "$(git rev-parse HEAD)" = '${{ github.event.pull_request.head.sha }}'
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          mkdir -p .lf_ci/j18_reusable_admission
+          sha256sum "$migration" sandbox/lf_contract_gate_test/profile_execution_runtime/j18_reusable_admission_pg17.sql | tee .lf_ci/j18_reusable_admission/sources.sha256
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f sandbox/lf_contract_gate_test/profile_execution_runtime/j18_reusable_admission_pg17.sql 2>&1 | tee .lf_ci/j18_reusable_admission/replay.log
+          for marker in J18_OLD_FIXED_PARENT_REJECTS J18_NEW_PARENT_REACHES_PREIMAGE J18_SCOPE_NEGATIVE J18_SOURCE_DRIFT J18_REUSABLE_ADMISSION_PG17_PASS; do
+            grep -F "$marker" .lf_ci/j18_reusable_admission/replay.log
+          done
+
+  skill-creator-a08-terminal-effect-pg17:
+    name: Skill Creator A08 terminal effect PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-skill-creator-a08-terminal-effect-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_a08effect_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_a08effect_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_a08effect_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Test A08 actual terminal-effect guard in disposable DB
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_skill_creator_a08_terminal_effect_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_a08effect_sandbox
+          test "$(git rev-parse HEAD)" = '${{ github.event.pull_request.head.sha }}'
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          mkdir -p .lf_ci/skill_creator_a08_terminal_effect
+          sha256sum "$migration" sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_a08_terminal_effect_pg17.sql | tee .lf_ci/skill_creator_a08_terminal_effect/sources.sha256
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_a08_terminal_effect_pg17.sql 2>&1 | tee .lf_ci/skill_creator_a08_terminal_effect/replay.log
+          for marker in A08_BASELINE_CANDIDATE_ACCEPTED A08_HISTORICAL_EXACT A08_CASE A08_TERMINAL_EFFECT_PG17_PASS; do
+            grep -F "$marker" .lf_ci/skill_creator_a08_terminal_effect/replay.log
+          done
+
+  j18-governed-effect-binding-pg17:
+    name: J18 governed effect binding PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-j18-governed-effect-binding-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_j18effect_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_j18effect_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_j18effect_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Test exact governed effect binding in disposable DB
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_j18_governed_effect_binding_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_j18effect_sandbox
+          test "$(git rev-parse HEAD)" = '${{ github.event.pull_request.head.sha }}'
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          mkdir -p .lf_ci/j18_governed_effect_binding
+          sha256sum "$migration" sandbox/lf_contract_gate_test/profile_execution_runtime/j18_governed_effect_binding_pg17.sql | tee .lf_ci/j18_governed_effect_binding/sources.sha256
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f sandbox/lf_contract_gate_test/profile_execution_runtime/j18_governed_effect_binding_pg17.sql 2>&1 | tee .lf_ci/j18_governed_effect_binding/replay.log
+          for marker in J18_EFFECT_NEGATIVE_SCOPE_AND_DIFF J18_EFFECT_NO_CHANGE_REJECTED J18_EFFECT_OPEN_TRAIN_BLOCKED J18_EFFECT_EXACT_READBACK J18_EFFECT_RECEIPT_NEGATIVES J18_EFFECT_CURRENT_DRIFT J18_EFFECT_BINDING_PG17_PASS; do
+            grep -F "$marker" .lf_ci/j18_governed_effect_binding/replay.log
+          done
+
+  j18-effect-continuation-a08-pg17:
+    name: J18 effect continuation A08 PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-j18-effect-continuation-a08-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_j18continue_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_j18continue_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_j18continue_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Test integrated continuation and A08 in disposable DB
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_j18_effect_continuation_a08_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_j18continue_sandbox
+          test "$(git rev-parse HEAD)" = '${{ github.event.pull_request.head.sha }}'
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          mkdir -p .lf_ci/j18_effect_continuation_a08
+          sha256sum "$migration" sandbox/lf_contract_gate_test/profile_execution_runtime/j18_effect_continuation_a08_pg17.sql | tee .lf_ci/j18_effect_continuation_a08/sources.sha256
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f sandbox/lf_contract_gate_test/profile_execution_runtime/j18_effect_continuation_a08_pg17.sql 2>&1 | tee .lf_ci/j18_effect_continuation_a08/replay.log
+          for marker in CONTINUATION_SERVER_GATE CONTINUATION_INVOKER_AND_REPLAY CONTINUATION_A08_CONSUMER_EFFECT J18_CONTINUATION_A08_PG17_PASS; do
+            grep -F "$marker" .lf_ci/j18_effect_continuation_a08/replay.log
+          done
+
+  lf-effect-skill-source-qa:
+    name: LF effect SKILL QA ${{ matrix.target }} ${{ matrix.digest }}
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-effect-skills-source-qa-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: ACT-0043
+            path: skills/skill_creator/SKILL.md
+            head: 85c9df5f9ab0793eb3341cdeff409cb9d70b2df0
+            blob: f51c7c7ced94d0f77527dd71db566b38eb35b1ae
+            baseline_blob: 8d95368e07608d6173feb1d1eafb66c6fa5a24ee
+            digest: dd18d296cf23f84e85ec0f089c6955cc6cdccb94a3199811df72f6ace9ca1abb
+          - target: LF_JUDGE_UPDATER
+            path: skills/lf_judge_updater/SKILL.md
+            head: 635400bf8fc561b9cd06d53c805915ccd4486b15
+            blob: 1f9a581de361afb2d4dfdfe3fd47548090e1c673
+            baseline_blob: b1731f835e32dddfbe5d4481531e42e0127860bc
+            digest: 1b12b560b0abf5bbf3b9e1c57ed0c6ce1f0591b1e0ed5ebc3e9c9cf1d3f5002f
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify frozen skill source and baseline
+        shell: bash
+        env:
+          TARGET_PATH: ${{ matrix.path }}
+          CANDIDATE_HEAD: ${{ matrix.head }}
+          CANDIDATE_BLOB: ${{ matrix.blob }}
+          BASELINE_BLOB: ${{ matrix.baseline_blob }}
+          DIGEST: ${{ matrix.digest }}
+        run: |
+          set -euo pipefail
+          actual_candidate="$(git rev-parse "$CANDIDATE_HEAD:$TARGET_PATH")"
+          actual_baseline="$(git rev-parse "54fb1a482af9e3907af4d80bbe31cbe30a6d3900:$TARGET_PATH")"
+          echo "candidate=$actual_candidate expected=$CANDIDATE_BLOB baseline=$actual_baseline expected=$BASELINE_BLOB"
+          test "$actual_candidate" = "$CANDIDATE_BLOB"
+          test "$actual_baseline" = "$BASELINE_BLOB"
+          git show "$CANDIDATE_HEAD:$TARGET_PATH" > /tmp/effect_skill_candidate.md
+          git show "54fb1a482af9e3907af4d80bbe31cbe30a6d3900:$TARGET_PATH" > /tmp/effect_skill_baseline.md
+          actual_digest="$(sha256sum /tmp/effect_skill_candidate.md | cut -d' ' -f1)"
+          actual_paths="$(git diff --name-only "54fb1a482af9e3907af4d80bbe31cbe30a6d3900" "$CANDIDATE_HEAD")"
+          printf "digest=%s expected=%s\npaths=%s\n" "$actual_digest" "$DIGEST" "$actual_paths"
+          test "$actual_digest" = "$DIGEST"
+          test "$actual_paths" = "$TARGET_PATH"
+      - name: Exercise source-bound effect regressions
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, pathlib
+          before = pathlib.Path('/tmp/effect_skill_baseline.md').read_text()
+          candidate = pathlib.Path('/tmp/effect_skill_candidate.md').read_text()
+          target = os.environ['TARGET']
+          def valid(src):
+              if target == 'ACT-0043':
+                  begin = '## Effect contract — mandatory before design and closure\n'
+                  end = '## Integral acceptance — mandatory, positive outcomes (v0.8)\n'
+                  if src.count(begin) != 1 or src.count(end) != 1 or src.index(begin) >= src.index(end):
+                      return False
+                  section = src[src.index(begin):src.index(end)]
+                  old = next(line for line in before.splitlines(keepends=True) if line.startswith('A08 **PASS**'))
+                  rows = [line for line in src.splitlines(keepends=True) if line.startswith('A08 **PASS**')]
+                  if len(rows) != 1 or src.replace(section,'',1).replace(rows[0],old,1) != before:
+                      return False
+                  needed = ['INFORMATION_ONLY, CANDIDATE_DELIVERY, or GOVERNED_EFFECT_REQUIRED',
+                            'exact request digest', 'native semantic reviewer',
+                            'may not silently downgrade', 'Never change ACL', 'require actual verified effect',
+                            'The creator cannot certify this gate by documentation alone.',
+                            'candidate-only output', 'unbound/forged or stale effect receipt',
+                            'actual governed operation\'s verified effect', 'A planned or simulated invocation, or a candidate-only output for an update request, is not PASS.']
+              else:
+                  for i in range(1,7):
+                      prefix = f'W{i} — R0{i} —'
+                      old = [line for line in before.splitlines() if line.startswith(prefix)]
+                      new = [line for line in src.splitlines() if line.startswith(prefix)]
+                      if len(old)!=1 or new!=old:
+                          return False
+                  for heading in ['## Outcomes','## J18','## Concrete output contract']:
+                      if src.count(heading)!=1:
+                          return False
+                  if src[src.index('## Outcomes'):] != before[before.index('## Outcomes'):]:
+                      return False
+                  needed = ['No escritura directa, promoción, autoautorización ni masificación',
+                            'ACTUALIZACION_DB_LF con DB_WRITE_TRANSPORT/Merge Train',
+                            'Una propuesta no satisface un pedido de actualización.',
+                            'hash del plan','El Reparador debe consumirlo en la misma solicitud',
+                            'emitir BLOCKED con código exacto','recibo auténtico del efecto gobernado',
+                            'solo cuando la operación de efecto esté cerrada',
+                            'son estados intermedios para un pedido de actualización, no cierre.']
+              return all(token in src for token in needed)
+          assert not valid(before), 'baseline must reproduce documentary defect'
+          assert valid(candidate), 'candidate lost preserved capabilities or effect obligations'
+          mutations = (['may not silently downgrade','Never change ACL','require actual verified effect',
+                        'The creator cannot certify this gate by documentation alone.','A planned or simulated invocation, or a candidate-only output for an update request, is not PASS.']
+                       if target=='ACT-0043' else
+                       ['No escritura directa, promoción, autoautorización ni masificación','hash del plan',
+                        'recibo auténtico del efecto gobernado','solo cuando la operación de efecto esté cerrada',
+                        'son estados intermedios para un pedido de actualización, no cierre.'])
+          for token in mutations:
+              assert token in candidate and not valid(candidate.replace(token,'REMOVED',1)), token
+          print('PASS SOURCE_BOUND_EFFECT_CONTRACT',target,len(mutations),'mutations; deterministic source QA only')
+          PY

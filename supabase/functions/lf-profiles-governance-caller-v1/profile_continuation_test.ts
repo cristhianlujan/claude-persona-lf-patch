@@ -1,5 +1,5 @@
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
-import {creatorContinuityBlockCode,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
+import {verifyEffectSkillSourceQa,creatorContinuityBlockCode,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
 
 function eq(a:unknown,b:unknown){if(JSON.stringify(a)!==JSON.stringify(b))throw Error("EXPECTED "+JSON.stringify(b)+" GOT "+JSON.stringify(a))}
 const repo="test/lf";
@@ -1678,7 +1678,7 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
   {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
   {step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}
  ];
- for(const mode of ["accepted","missing-binding","write-gate","qualification-stale","qualification-read-error"]){
+ for(const mode of ["accepted","repairable","missing-binding","write-gate","qualification-stale","qualification-read-error"]){
   const calls:string[]=[];let recorded=false;
   const child={...f.child,manifest:{...f.child.manifest,...(mode==="missing-binding"?{}:{creator_continuity_binding:f.grant})}};
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
@@ -1695,7 +1695,7 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
    else if(url.endsWith("/lf_record_creacion_perfil_step_v1")){
     const payload=JSON.parse(String(init?.body));eq(payload.p_execution_id,f.child.execution_id);eq(payload.p_actor_execution_id,f.child.execution_id);
     eq(payload.p_step_id,"operational_evidence_pack_check");recorded=true;
-    out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:payload.p_step_id};
+    out=mode==="repairable"?{outcome:"RETURN_TO_ROUTER",status:"RETURN_TO_WORKER_FOR_SELF_REPAIR",execution_id:f.child.execution_id,step_id:payload.p_step_id,code:"FIXTURE_REPAIR"}:{outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:payload.p_step_id};
    }else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
    else throw Error("UNEXPECTED_URL "+url);
    return new Response(JSON.stringify(out),{status:200});
@@ -1704,7 +1704,8 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
    execution_id:f.child.execution_id,steps:[{step_id:mode==="write-gate"?"pre_write_execution_binding_gate":"operational_evidence_pack_check",evidence_ref:"fixture://only",evidence_payload:{required_files:["fixture.md"]}}]
   },{...config,repository:f.child.target_repo},fetchFn,f.identity.workflow_sha,f.identity);
   const out=await response.json();
-  if(mode==="accepted"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(out.steps_recorded,1);eq(recorded,true);}
+  if(mode==="accepted"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(out.steps_recorded,1);eq(recorded,true);eq(out.next_step,"pre_write_execution_binding_gate");eq(out.continuation_disposition,"CONTINUE");eq(out.cursor_source,"CANONICAL_STEP_LEDGER_READBACK");eq(out.child_completed,false);}
+  else if(mode==="repairable"){eq(response.status,409);eq(out.continuation_disposition,"RETURN_TO_WORKER_FOR_SELF_REPAIR");eq(out.next_step,"operational_evidence_pack_check");eq(out.ledger_readback_required,true);eq(out.child_completed,false);}
   else{eq(response.status,mode==="qualification-read-error"?502:403);eq(recorded,false);eq(out.code,mode==="missing-binding"?"CREATOR_CONTINUITY_BINDING_REQUIRED":mode==="qualification-stale"?"CREATOR_CONTINUITY_QUALIFICATION_STALE":mode==="qualification-read-error"?"CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED":"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED");}
  }
 });
@@ -1782,4 +1783,27 @@ Deno.test("Skill Creator cursor resumes first unclean ledger step, not last subm
  eq(resolveSkillCreationCursor(plan,plan.slice(0,4).map(clean)),"github_write_SEPARATE_GOVERNED_GATE");
  eq(resolveSkillCreationCursor(plan,[clean("router"),clean("router")]),null);
  eq(resolveSkillCreationCursor(plan,plan.map(clean)),null);
+});
+
+Deno.test("effect skill QA: trusted exact workflow, target/hash, job and completed steps",async()=>{
+ const expected="d".repeat(64),runHead="b".repeat(40),mainHead="a".repeat(40),workflowSha="c".repeat(40);
+ const baseRun={name:"SALY Creative Order PG17 (isolated)",path:".github/workflows/saly-creative-order-create-pg17.yml",
+  event:"pull_request",status:"completed",conclusion:"success",head_sha:runHead,head_repository:{full_name:repo},run_attempt:1};
+ for(const target of ["ACT-0043","LF_JUDGE_UPDATER"]){
+  for(const fault of ["none","untrusted_workflow","wrong_hash","wrong_target","skipped","step","wrong_head","duplicate","wrong_repo","wrong_event"]){
+   const run={...baseRun,head_repository:{full_name:fault==="wrong_repo"?"other/repo":repo},
+    event:fault==="wrong_event"?"push":"pull_request"};
+   const fetchFn=async(input:string|URL|Request)=>{
+    const url=String(input);
+    const job={name:"LF effect SKILL QA "+(fault==="wrong_target"?"OTHER":target)+" "+(fault==="wrong_hash"?"0".repeat(64):expected),
+      head_sha:fault==="wrong_head"?mainHead:runHead,run_id:1002,status:"completed",conclusion:fault==="skipped"?"skipped":"success",
+      steps:["Verify frozen skill source and baseline","Exercise source-bound effect regressions"].map((name,i)=>({name,status:"completed",conclusion:fault==="step"&&i===1?"skipped":"success"}))};
+    const data=url.includes("/git/ref/heads/main")?{object:{sha:mainHead}}:
+       url.includes("/contents/")?{sha:fault==="untrusted_workflow"&&url.endsWith(runHead)?"e".repeat(40):workflowSha}:
+       url.includes("/jobs?")?{jobs:fault==="duplicate"?[job,job]:[job]}:{};
+    return new Response(JSON.stringify(data),{status:200});
+   };
+   eq(await verifyEffectSkillSourceQa(fetchFn,repo,1002,run,target,expected),fault==="none");
+  }
+ }
 });

@@ -3,6 +3,10 @@ import os
 from pathlib import Path
 import runpy
 import unittest
+import subprocess
+import sys
+import tempfile
+import textwrap
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "lf_profile_update_issue_dispatch.py"
@@ -148,6 +152,109 @@ class DeployTest(unittest.TestCase):
                 request({**self.DEPLOY, **extra})
         with self.assertRaises(ValueError):
             request({"schema_version": "LF_PROFILE_UPDATE_REQUEST_V1", "action": "deploy-caller"})
+
+
+class DocumentaryPreflightTest(unittest.TestCase):
+    REQUEST = {"schema_version": "LF_PROFILE_UPDATE_REQUEST_V1",
+               "action": "process_architect_documentary_preflight"}
+
+    def test_exact_existing_read_only_dispatch(self):
+        self.assertEqual(request(self.REQUEST), {"action": self.REQUEST["action"]})
+        self.assertEqual(MOD["dispatch_command"](request(self.REQUEST)),
+                         ["gh", "workflow", "run", "lf-customer-profile-creator-governance-caller.yml",
+                          "--ref", "main", "-f", "action=process_architect_documentary_preflight"])
+
+    def test_no_target_ref_revision_or_effect_override(self):
+        for extra in ({"target_code": "PERFIL-X"}, {"target_path": "profiles/x"},
+                      {"ref": "other"}, {"candidate_tree": A40},
+                      {"production_authorized": True}, {"write_allowed": True},
+                      {"execution_id": "EXEC-12345678"}, {"steps": [STEP]}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                request({**self.REQUEST, **extra})
+
+    def test_existing_issue_scope_and_schema_stay_required(self):
+        for kw in ({"label": "lf-profile-create-saly-governed"}, {"label": "other"},
+                   {"state": "closed"}, {"pr": {}}, {"repo_url": "https://api.github.com/repos/x/y"}):
+            with self.subTest(kw=kw), self.assertRaises(ValueError):
+                request(self.REQUEST, **kw)
+        with self.assertRaises(ValueError):
+            request({"action": self.REQUEST["action"]})
+        with self.assertRaises(ValueError):
+            request({**self.REQUEST, "action": "process_architect_documentary_preflight_v1"})
+
+
+class DocumentaryPreflightReceiptTest(unittest.TestCase):
+    TREE = "4c10360078797b9a546b8345ab063d540f6d418a"
+    BASE = "4dc4f9014895a5a29c61a9d1f44ceb65bc156767"
+    OLD = "79982fbf829bd5bb92b08f0fa14cd095369f1eae"
+
+    def execute_receipt(self, patch=None, http="200", raw=None):
+        receipt = {
+            "outcome": "DOCUMENTARY_PROFILE_ROUTE_VERIFIED",
+            "target_code": "PERFIL-PROCESS-ARCHITECT-LF",
+            "target_path": "profiles/process_architect",
+            "router_caller_code": "CALLER-GHA-PROCESS-ARCHITECT-CREATE-V1",
+            "main_revision": A40, "candidate_source_tree_sha": self.TREE,
+            "profile_source_phase": "BASELINE_PREPARATION",
+            "profile_source_tree_sha": self.BASE,
+            "semantic_receipt_sha256": "a" * 64,
+            **dict.fromkeys(("write_executed", "downstream_execution_allowed",
+                            "production_authorized", "runtime_enabled", "promotion_authorized"), False),
+        }
+        receipt.update(patch or {})
+        step = WORKFLOW.read_text(encoding="utf-8").split(
+            "      - name: Verify the Process Architect documentary route with main OIDC", 1)[1]
+        script = textwrap.dedent(step.split('HTTP_CODE="$code" python3 - <<\'PY\'\n', 1)[1].split("\n          PY", 1)[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "process-architect-preflight-result.json").write_text(
+                json.dumps(receipt) if raw is None else raw, encoding="utf-8")
+            return subprocess.run([sys.executable, "-c", script], cwd=tmp,
+                                  env={**os.environ, "HTTP_CODE": http}, capture_output=True, text=True)
+
+    def test_both_valid_phases_still_pass(self):
+        for patch in ({}, {"profile_source_phase": "PUBLISHED_READBACK", "profile_source_tree_sha": self.TREE}):
+            p = self.execute_receipt(patch)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("DOCUMENTARY_PROFILE_ROUTE_VERIFIED", p.stdout)
+
+    def test_real_stale_tree_returns_structured_diagnostic(self):
+        p = self.execute_receipt({"candidate_source_tree_sha": self.OLD})
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(json.loads(p.stdout), {
+            "outcome": "BLOCKED", "code": "CANDIDATE_REVISION_MISMATCH", "http_status": "200",
+            "expected_revision": self.TREE, "observed_revision": self.OLD,
+            "main_revision": A40, "next_action": "VERIFY_RUNTIME_REVISION"})
+
+    def test_all_other_controls_still_fail_closed(self):
+        for patch, code in (
+            ({"outcome": "OTHER"}, "DOCUMENTARY_PREFLIGHT_OUTCOME_INVALID"),
+            ({"target_code": "PERFIL-X"}, "DOCUMENTARY_PREFLIGHT_IDENTITY_MISMATCH"),
+            ({"target_path": "profiles/x"}, "DOCUMENTARY_PREFLIGHT_IDENTITY_MISMATCH"),
+            ({"router_caller_code": "OTHER"}, "DOCUMENTARY_PREFLIGHT_IDENTITY_MISMATCH"),
+            ({"main_revision": None}, "DOCUMENTARY_PREFLIGHT_MAIN_REVISION_INVALID"),
+            ({"profile_source_phase": "OTHER"}, "DOCUMENTARY_PREFLIGHT_PHASE_INVALID"),
+            ({"profile_source_tree_sha": self.OLD}, "DOCUMENTARY_PREFLIGHT_SOURCE_TREE_MISMATCH"),
+            ({"semantic_receipt_sha256": "bad"}, "DOCUMENTARY_PREFLIGHT_SEMANTIC_RECEIPT_INVALID"),
+            *[({field: True}, "DOCUMENTARY_PREFLIGHT_EFFECT_SCOPE_INVALID") for field in
+              ("write_executed", "downstream_execution_allowed", "production_authorized", "runtime_enabled", "promotion_authorized")],
+        ):
+            with self.subTest(patch=patch):
+                p = self.execute_receipt(patch)
+                self.assertEqual(p.returncode, 1, p.stderr)
+                self.assertEqual(json.loads(p.stdout)["code"], code)
+
+    def test_invalid_or_non200_response_and_untrusted_values_are_sanitized(self):
+        for raw in ("not json", "[]"):
+            p = self.execute_receipt(raw=raw)
+            self.assertEqual(p.returncode, 1)
+            self.assertEqual(json.loads(p.stdout)["code"], "DOCUMENTARY_PREFLIGHT_INVALID_RESPONSE")
+        p = self.execute_receipt({"code": "BLOCK_ROUTER_TEST"}, http="409")
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(json.loads(p.stdout)["code"], "BLOCK_ROUTER_TEST")
+        p = self.execute_receipt({"candidate_source_tree_sha": "not a sha\nunsafe"})
+        self.assertEqual(p.returncode, 1)
+        self.assertIsNone(json.loads(p.stdout)["observed_revision"])
+        self.assertNotIn("unsafe", p.stdout)
 
 
 class DispatchTest(unittest.TestCase):

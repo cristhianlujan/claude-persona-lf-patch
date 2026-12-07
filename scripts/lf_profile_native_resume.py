@@ -330,15 +330,19 @@ def governed_request():
     # sequential batch of the ALREADY OPENED governed skill child.
     # This never opens another RUN and cannot provide signer/role credentials.
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1":
-        if set(data) != {"schema_version", "execution_id", "steps"}:
+        required = {"schema_version", "execution_id", "steps"}
+        if not required <= set(data) or set(data) - required - {"continuation_batches"}:
             raise ValueError("CREATOR_STEP_BATCH_SCHEMA_INVALID")
         execution_id, steps = data["execution_id"], data["steps"]
+        extra = data.get("continuation_batches", [])
         if (not isinstance(execution_id, str) or not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{10,123}", execution_id)
-                or not isinstance(steps, list) or not 1 <= len(steps) <= 7
-                or len(json.dumps(steps, ensure_ascii=False)) > 52000):
+                or not isinstance(extra, list) or len(extra) > 2
+                or any(not isinstance(batch, list) or not 1 <= len(batch) <= 7
+                       for batch in [steps, *extra])
+                or len(json.dumps([steps, *extra], ensure_ascii=False)) > 52000):
             raise ValueError("CREATOR_STEP_BATCH_INVALID")
         names = []
-        for step in steps:
+        for step in [item for batch in [steps, *extra] for item in batch]:
             if not isinstance(step, dict) or set(step) != {"step_id", "evidence_ref", "evidence_payload"}:
                 raise ValueError("CREATOR_STEP_BATCH_ITEM_INVALID")
             name, ref, payload = step["step_id"], step["evidence_ref"], step["evidence_payload"]
@@ -351,7 +355,8 @@ def governed_request():
             names.append(name)
         if len(set(names)) != len(names):
             raise ValueError("CREATOR_STEP_BATCH_OUT_OF_ORDER")
-        return {"kind": "CREATOR_STEP_BATCH", "execution_id": execution_id, "steps": steps}
+        return {"kind": "CREATOR_STEP_BATCH", "execution_id": execution_id, "steps": steps,
+                **({"continuation_batches": extra} if extra else {})}
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1":
         if set(data) != {"schema_version", "execution_id", "child_execution_id", "steps"}:
             raise ValueError("SKILL_STEP_BATCH_SCHEMA_INVALID")
@@ -500,10 +505,13 @@ def governed_request():
 
 def record_skill_creation_checkpoint(request, reply, http_status, success):
     """Persist a bounded, identity-bound handoff; a batch PASS is not child completion."""
-    if not isinstance(reply, dict) or reply.get("operation_code") != "CREACION_SKILL_LF":
-        return True  # Preserve the existing update/profile transport.
+    direct_creator = request.get("kind") == "CREATOR_STEP_BATCH"
+    operation = "CREACION_PERFIL_LF" if direct_creator else "CREACION_SKILL_LF"
+    child_id = request["execution_id"] if direct_creator else request["child_execution_id"]
+    if not isinstance(reply, dict) or reply.get("operation_code") != operation:
+        return not direct_creator  # Preserve legacy skill update; reject unbound Creator receipts.
     if (reply.get("execution_id") != request["execution_id"]
-            or reply.get("child_execution_id") != request["child_execution_id"]):
+            or reply.get("child_execution_id") != child_id):
         return False
     next_step = reply.get("next_step")
     if next_step is not None and (not isinstance(next_step, str) or not re.fullmatch(
@@ -511,6 +519,8 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
         return False
     disposition = reply.get("continuation_disposition")
     complete = success and reply.get("child_completed") is True
+    if direct_creator and (reply.get("child_completed") is True or next_step == "RETURN_TO_PARENT_PROFILE"):
+        return False  # The direct grant is prewrite-only.
     if success:
         if (reply.get("cursor_source") != "CANONICAL_STEP_LEDGER_READBACK"
                 or not next_step or disposition != ("RETURN_TO_PARENT_PROFILE" if complete else "CONTINUE")
@@ -523,10 +533,11 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
     else:
         disposition, next_step = "BLOCKED", None
     checkpoint = {
-        "schema_version": "LF_SKILL_CREATION_CONTINUATION_CHECKPOINT_V1",
-        "operation_code": "CREACION_SKILL_LF",
+        "schema_version": ("LF_PROFILE_CREATION_CONTINUATION_CHECKPOINT_V1" if direct_creator
+                           else "LF_SKILL_CREATION_CONTINUATION_CHECKPOINT_V1"),
+        "operation_code": operation,
         "execution_id": request["execution_id"],
-        "child_execution_id": request["child_execution_id"],
+        "child_execution_id": child_id,
         "http_status": http_status,
         "status": ("CHILD_COMPLETED_RETURN_TO_PARENT" if complete else
                    "CONTINUATION_REQUIRED_NOT_COMPLETE" if success else disposition),
@@ -536,7 +547,8 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
         "profile_completed": False,
         "ledger_readback_required": not success,
         "reuse_execution_id": True,
-        "request_schema_version": "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1",
+        "request_schema_version": ("LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1" if direct_creator
+                                   else "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1"),
         "issue_label": "lf-profile-resume-governed",
         "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE",
     }
@@ -1239,6 +1251,47 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
 
 
 
+def run_creator_continuation(request, headers):
+    """Chain only native-authored evidence already supplied in the authorized request.
+    Each batch re-enters the existing server gate; no model invocation or blind retry.
+    """
+    batches = [request["steps"], *request.get("continuation_batches", [])]
+    for index, steps in enumerate(batches):
+        if index:
+            headers = {"authorization": f"Bearer {oidc()}"}
+        current = {**request, "steps": steps}
+        code, reply = call_json(EDGE_URL, {
+            "action": "profile_native_creator_step_batch_v1",
+            "execution_id": request["execution_id"], "steps": steps,
+        }, headers)
+        success = (code == 200 and isinstance(reply, dict)
+                   and reply.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
+                   and reply.get("execution_id") == request["execution_id"]
+                   and reply.get("steps_recorded") == len(steps))
+        result = reply if isinstance(reply, dict) else {}
+        print(json.dumps({"phase": "PROFILE_CREATOR_STEP_BATCH", "http_status": code,
+            "execution_id": request["execution_id"], "outcome": result.get("outcome"),
+            "code": result.get("code"), "steps_recorded": result.get("steps_recorded", 0),
+            "batch_index": index + 1, "batch_count": len(batches),
+            "no_file_write": True}, ensure_ascii=False))
+        if not record_skill_creation_checkpoint(current, reply, code, success):
+            print(json.dumps({"phase": "CREATOR_CONTINUATION_CHECKPOINT", "outcome": "BLOCKED",
+                              "code": "CREATOR_CONTINUATION_CHECKPOINT_INVALID"}))
+            return 1
+        if not success:
+            return 1  # Never replay an ambiguous or rejected write automatically.
+        if index + 1 < len(batches):
+            expected = batches[index + 1][0]["step_id"]
+            cursor = result.get("next_step")
+            if (cursor != expected or cursor in {"pre_write_execution_binding_gate",
+                    "github_write", "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"}):
+                print(json.dumps({"phase": "CREATOR_CONTINUATION_CHECKPOINT",
+                    "outcome": "BLOCKED", "code": "CREATOR_NEXT_BATCH_CURSOR_MISMATCH_OR_AUTHORITY_BOUNDARY",
+                    "next_step": cursor, "planned_step": expected}))
+                return 1
+    return 0  # All supplied evidence recorded, NOT creation completion.
+
+
 def main():
     request = governed_request()
     token = oidc()
@@ -1360,19 +1413,7 @@ def main():
         # A successful skill plan is not profile terminality, hence nonzero.
         return 1
     if isinstance(request, dict) and request.get("kind") == "CREATOR_STEP_BATCH":
-        code, reply = call_json(EDGE_URL, {
-            "action": "profile_native_creator_step_batch_v1",
-            "execution_id": request["execution_id"], "steps": request["steps"],
-        }, headers)
-        success = (code == 200 and isinstance(reply, dict)
-                   and reply.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
-                   and reply.get("execution_id") == request["execution_id"]
-                   and reply.get("steps_recorded") == len(request["steps"]))
-        print(json.dumps({"phase": "PROFILE_CREATOR_STEP_BATCH", "http_status": code,
-            "execution_id": request["execution_id"], "outcome": reply.get("outcome"),
-            "code": reply.get("code"), "steps_recorded": reply.get("steps_recorded", 0),
-            "no_file_write": True}, ensure_ascii=False))
-        return 0 if success else 1
+        return run_creator_continuation(request, headers)
     if isinstance(request, dict) and request.get("kind") == "SKILL_STEP_BATCH":
         code, reply = call_json(EDGE_URL, {
             "action": "profile_native_skill_step_batch_v1",
