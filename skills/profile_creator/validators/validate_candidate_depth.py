@@ -150,6 +150,268 @@ def explicit_acceptance(files, blocking):
         return None
     return {"path": path, "content": content, "threshold_line": line}
 
+# Candidate fragment: insert in the existing validate_candidate_depth.py.
+# Pure data checks; no candidate code, model call, or official verdict.
+def pack_example_quality_preflight(files, matrix, blocking):
+    """Check declared step-190 example pairs, not semantic/native behavior."""
+    import copy
+    import json
+    import re
+
+    if "example_quality" not in matrix:
+        return  # Historical packs: native review still required; never implicit PASS.
+    rows = matrix["example_quality"]
+    cases = matrix.get("cases")
+    if not isinstance(rows, list) or not rows or not isinstance(cases, list):
+        blocking.append("PACK190_EXAMPLE_CONTRACT_INVALID")
+        return
+    if any(not isinstance(c, dict) or not isinstance(c.get("id"), str) or not c["id"] for c in cases):
+        blocking.append("PACK190_CASE_ID_INVALID")
+        return
+    case_map = {c["id"]: c for c in cases}
+    if len(case_map) != len(cases):
+        blocking.append("PACK190_CASE_ID_DUPLICATE")
+        return
+
+    def document(path):
+        if not isinstance(path, str) or not isinstance(files.get(path), str):
+            raise ValueError("unresolved document")
+        return json.loads(files[path])
+
+    def parts(pointer):
+        if not isinstance(pointer, str) or not pointer.startswith("/") or re.search(r"~(?![01])", pointer):
+            raise ValueError("invalid JSON pointer")
+        return [p.replace("~1", "/").replace("~0", "~") for p in pointer[1:].split("/")]
+
+    def key_for(value, key):
+        if isinstance(value, list):
+            if not re.fullmatch(r"0|[1-9][0-9]*", key):
+                raise ValueError("invalid array index")
+            return int(key)
+        if not isinstance(value, dict):
+            raise TypeError("not a container")
+        return key
+
+    def resolve(value, keys):
+        for key in keys:
+            value = value[key_for(value, key)]
+        return value
+
+    def same(a, b):
+        # Canonical serialization distinguishes booleans from numbers recursively.
+        return json.dumps(a, sort_keys=True, ensure_ascii=False) == json.dumps(b, sort_keys=True, ensure_ascii=False)
+
+    def fail(code, cid):
+        blocking.append("PACK190_" + code + ":" + str(cid))
+
+    seen = set()
+    kinds = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            fail("ROW_INVALID", "unknown")
+            continue
+        cid = row.get("case_id")
+        if not isinstance(cid, str) or cid not in case_map or cid in seen:
+            fail("CASE_BINDING_INVALID", cid)
+            continue
+        seen.add(cid)
+        case = case_map[cid]
+        kind = row.get("kind")
+        expected = case.get("expected_status")
+        if kind not in ("POSITIVE", "NEGATIVE_INPUT", "NEGATIVE_OUTPUT") or not isinstance(expected, str) or not expected:
+            fail("KIND_OR_ORACLE_INVALID", cid)
+            continue
+        kinds.add(kind)
+        if not isinstance(row.get("reviewer_disposition"), str) or row["reviewer_disposition"] != expected:
+            fail("ORACLE_DRIFT", cid)
+        # Status vocabulary comes from the case, not a universal score or hardcoded domain.
+        # Native reviewer remains responsible for whether a disposition is truly negative.
+        try:
+            inp = row["input_ref"]
+            out = row["output_ref"]
+            if not isinstance(inp, str) or not inp.startswith("fixtures/") or not isinstance(out, str) or not out.startswith("examples/"):
+                raise ValueError("bad locations")
+            input_doc, output = document(inp), document(out)
+            if not isinstance(input_doc, dict) or not isinstance(output, dict) or case.get("fixture") not in (inp, out):
+                raise ValueError("case/input mismatch")
+            if inp == out:
+                raise ValueError("same artifact")
+        except (ValueError, KeyError, TypeError, IndexError):
+            fail("INPUT_OUTPUT_UNRESOLVED", cid)
+            continue
+        source = row.get("source")
+        if (not isinstance(source, dict) or not isinstance(source.get("path"), str)
+                or not isinstance(source.get("anchor"), str) or len(source["anchor"].strip()) < 12
+                or not isinstance(files.get(source["path"]), str)
+                or source["anchor"] not in files[source["path"]]):
+            fail("SOURCE_ANCHOR_UNRESOLVED", cid)
+        assertions = row.get("output_assertions")
+        if not isinstance(assertions, list) or not assertions:
+            fail("OBSERVABLE_ASSERTION_REQUIRED", cid)
+        else:
+            used = set()
+            for assertion in assertions:
+                try:
+                    pointer = assertion["pointer"]
+                    if pointer in used:
+                        raise ValueError("duplicate pointer")
+                    used.add(pointer)
+                    if not same(resolve(output, parts(pointer)), assertion["equals"]):
+                        raise ValueError("oracle mismatch")
+                except (ValueError, KeyError, TypeError, IndexError):
+                    fail("OUTPUT_ASSERTION_DRIFT", cid)
+        if kind != "NEGATIVE_OUTPUT":
+            try:
+                if not same(resolve(output, parts(row["status_pointer"])), expected):
+                    raise ValueError("status mismatch")
+                # When the input fixture embeds an oracle, the delivered output must match it.
+                if "expected_response" in input_doc and not same(input_doc["expected_response"], output):
+                    raise ValueError("fixture response drift")
+            except (ValueError, KeyError, TypeError, IndexError):
+                fail("RESPONSE_VERDICT_DRIFT", cid)
+            if "mutation" in row or "baseline_ref" in row:
+                fail("UNEXPECTED_OUTPUT_MUTATION", cid)
+        else:
+            try:
+                base_ref = row["baseline_ref"]
+                if not isinstance(base_ref, str) or not base_ref.startswith("examples/") or base_ref == out:
+                    raise ValueError("baseline missing")
+                base = document(base_ref)
+                mutation = row["mutation"]
+                keys = parts(mutation["pointer"])
+                target = copy.deepcopy(base)
+                parent = resolve(target, keys[:-1])
+                key = key_for(parent, keys[-1])
+                if len(keys) == 1 and isinstance(parent[key], (dict, list)):
+                    raise ValueError("top-level envelope mutation too broad")
+                if len(keys) == 1 and mutation.get("op") == "replace" and isinstance(mutation.get("value"), (dict, list)):
+                    raise ValueError("top-level envelope mutation too broad")
+                if mutation["op"] == "remove":
+                    del parent[key]
+                elif mutation["op"] == "replace":
+                    old = parent[key]
+                    if same(old, mutation["value"]):
+                        raise ValueError("no-op mutation")
+                    parent[key] = mutation["value"]
+                else:
+                    raise ValueError("unsupported op")
+                if not same(target, output) or same(base, output):
+                    raise ValueError("additional or absent changes")
+                # The control must be an accepted positive example for the same exact input.
+                controls = [x for x in rows if isinstance(x, dict) and x.get("kind") == "POSITIVE"
+                            and x.get("input_ref") == inp and x.get("output_ref") == base_ref]
+                if not controls:
+                    raise ValueError("unbound positive control")
+            except (ValueError, KeyError, TypeError, IndexError):
+                fail("NEGATIVE_NOT_ISOLATED", cid)
+    if set(case_map) != seen:
+        blocking.append("PACK190_EXAMPLE_CASE_COVERAGE_MISMATCH")
+    if "POSITIVE" not in kinds or not kinds.intersection({"NEGATIVE_INPUT", "NEGATIVE_OUTPUT"}):
+        blocking.append("PACK190_POSITIVE_NEGATIVE_REQUIRED")
+
+
+def pack_regression_preflight(files, blocking):
+    """Check explicit fixture oracles and local coverage, not native semantics.
+
+    Existing packs without the new declaration retain their prior contract.
+    The producer must introduce it for newly generated/updated packs where
+    applicable. Never execute untrusted candidate code in this preflight.
+    """
+    def parsed(path):
+        raw = files.get(path)
+        try:
+            return json.loads(raw) if isinstance(raw, str) else None
+        except ValueError:
+            return None
+
+    matrix = parsed("evals/eval_matrix.json")
+    if not isinstance(matrix, dict) or not isinstance(matrix.get("cases"), list):
+        return
+    pack_example_quality_preflight(files, matrix, blocking)
+    cases = [c for c in matrix["cases"] if isinstance(c, dict)]
+    for case in cases:
+        fixture = parsed(case.get("fixture")) if isinstance(case.get("fixture"), str) else None
+        if isinstance(fixture, dict) and isinstance(fixture.get("expected_response"), dict):
+            expected = fixture["expected_response"].get("status")
+            if isinstance(expected, str) and expected != case.get("expected_status"):
+                blocking.append("PACK180_FIXTURE_VERDICT_DRIFT:" + str(case.get("id")))
+    contract = matrix.get("local_regression_contract")
+    if contract is None:
+        return  # Legacy only; native producer evaluates applicability.
+    if not isinstance(contract, dict):
+        blocking.append("PACK180_LOCAL_REGRESSION_CONTRACT_INVALID")
+        return
+    runner = contract.get("runner")
+    if not isinstance(runner, str) or runner not in files or not runner.startswith("validators/"):
+        blocking.append("PACK180_LOCAL_RUNNER_NOT_DELIVERED")
+    if contract.get("scope") != "STRUCTURAL_AND_LOCAL_REFERENCE_MODEL_ONLY":
+        blocking.append("PACK180_LOCAL_SCOPE_INVALID")
+    ids = [c.get("id") for c in cases]
+    checks = contract.get("checks")
+    if (not isinstance(checks, dict) or any(not isinstance(x, str) or not x for x in ids)
+            or len(ids) != len(set(ids)) or set(checks) != set(ids)):
+        blocking.append("PACK180_LOCAL_CASE_COVERAGE_MISMATCH")
+    else:
+        all_checks = []
+        for cid, names in checks.items():
+            if not isinstance(names, list) or not names or any(not isinstance(x, str) or not x for x in names):
+                blocking.append("PACK180_LOCAL_CHECK_IDS_REQUIRED:" + cid)
+            else:
+                all_checks.extend(names)
+        if len(all_checks) != len(set(all_checks)):
+            blocking.append("PACK180_LOCAL_CHECK_ID_DUPLICATE")
+        properties = contract.get("check_properties")
+        if not isinstance(properties, dict) or set(properties) != set(all_checks):
+            blocking.append("PACK180_LOCAL_PROPERTY_COVERAGE_MISMATCH")
+        else:
+            runner_text = files.get(runner) if isinstance(runner, str) else None
+            for check_id, prop in properties.items():
+                if (not isinstance(prop, dict)
+                        or not isinstance(prop.get("assertion"), str)
+                        or len(prop["assertion"].strip()) < 12
+                        or not isinstance(prop.get("runner_anchor"), str)
+                        or not prop["runner_anchor"].strip()):
+                    blocking.append("PACK180_LOCAL_PROPERTY_INVALID:" + check_id)
+                elif not isinstance(runner_text, str) or prop["runner_anchor"] not in runner_text:
+                    blocking.append("PACK180_LOCAL_PROPERTY_ANCHOR_UNRESOLVED:" + check_id)
+    assertions = contract.get("artifact_assertions")
+    if not isinstance(assertions, list) or not assertions:
+        blocking.append("PACK180_ARTIFACT_ORACLES_REQUIRED")
+        return
+    seen = set()
+    for i, assertion in enumerate(assertions):
+        if (not isinstance(assertion, dict) or not isinstance(assertion.get("path"), str)
+                or not isinstance(assertion.get("pointer"), str) or "equals" not in assertion):
+            blocking.append("PACK180_ARTIFACT_ORACLE_INVALID:" + str(i))
+            continue
+        path, pointer = assertion["path"], assertion["pointer"]
+        tag = path + "#" + pointer
+        if tag in seen:
+            blocking.append("PACK180_ARTIFACT_ORACLE_DUPLICATE:" + tag)
+            continue
+        seen.add(tag)
+        try:
+            value = parsed(path)
+            if value is None or not pointer.startswith("/"):
+                raise ValueError(pointer)
+            for part in pointer[1:].split("/"):
+                if re.search(r"~(?![01])", part):
+                    raise ValueError(part)
+                key = part.replace("~1", "/").replace("~0", "~")
+                if isinstance(value, list):
+                    if not re.fullmatch(r"0|[1-9][0-9]*", key):
+                        raise ValueError(key)
+                    value = value[int(key)]
+                elif isinstance(value, dict):
+                    value = value[key]
+                else:
+                    raise TypeError(key)
+            if type(value) is not type(assertion["equals"]) or value != assertion["equals"]:
+                blocking.append("PACK180_ARTIFACT_ORACLE_DRIFT:" + tag)
+        except (ValueError, KeyError, IndexError, TypeError):
+            blocking.append("PACK180_ARTIFACT_ORACLE_UNRESOLVED:" + tag)
+
+
 def pack_content_preflight(files, blocking):
     """Run before candidate freeze; no source publication or semantic verdict."""
     if not isinstance(files, dict):
@@ -182,13 +444,14 @@ def pack_content_preflight(files, blocking):
         except (ValueError, AttributeError):
             pass  # Existing manifest validator reports malformed manifest.
     explicit_acceptance(files, blocking)
+    pack_regression_preflight(files, blocking)
 
 def meaningful(value, minimum):
     return (isinstance(value, str) and len(value.strip()) >= minimum
             and value.strip().lower() not in GENERIC_ASSERTIONS
             and any(c.isalnum() for c in value))
 
-def step180_review(pack, design, review=None):
+def step180_review(pack, design, review=None, *, batch_paths=None):
     """Build plan or validate a native assessment against canonical files.
     The full review remains local; the compact output uses the existing
     step 180 matrix. A successful result is NOT an independent semantic PASS.
@@ -223,8 +486,12 @@ def step180_review(pack, design, review=None):
         role = pack_item_role(path)
         plan.append({"path": path, "blob_sha": sha, "role": role,
                      "criteria": ROLE_CRITERIA[role], "source_line_count": len(raw.splitlines())})
+    # Bound the native review workload without creating additional official steps.
+    review_batches = [[{"path": item["path"], "blob_sha": item["blob_sha"]}
+                       for item in plan[i:i + 5]] for i in range(0, len(plan), 5)]
     base = {"candidate_revision": revision, "source_inventory_count": len(expected),
-            "plan": plan, "semantic_quality_review": "NOT_EXECUTED",
+            "plan": plan, "review_batches": review_batches,
+            "semantic_quality_review": "NOT_EXECUTED",
             "native_semantic_review_independently_verified": False}
     if review is None:
         return {**base, "status": "RETURN_TO_WORKER_FOR_SELF_REPAIR" if blocking else "NATIVE_REVIEW_REQUIRED",
@@ -246,12 +513,17 @@ def step180_review(pack, design, review=None):
             if path in supplied:
                 blocking.append("PACK180_DUPLICATE_REVIEW:" + path)
             supplied[path] = row
-    for path in sorted(set(expected) ^ set(supplied)):
+    review_paths = set(expected) if batch_paths is None else set(batch_paths)
+    if batch_paths is not None and (not review_paths or len(review_paths) > 5 or not review_paths <= set(expected)):
+        blocking.append("PACK180_BATCH_SELECTION_INVALID")
+    for path in sorted(review_paths ^ set(supplied)):
         blocking.append("PACK180_REVIEW_COVERAGE:" + path)
     items, repairs = [], []
     all_findings = set()
     for target in plan:
         path, sha = target["path"], target["blob_sha"]
+        if path not in review_paths:
+            continue
         row = supplied.get(path)
         if row is None:
             continue
@@ -317,6 +589,11 @@ def step180_review(pack, design, review=None):
                       "finding": "; ".join(findings),
                       "review_status": "DEPTH_READY" if len(blocking) == before else "WEAK",
                       "limitations": limits})
+    if batch_paths is not None:
+        return {"status": "RETURN_TO_WORKER_FOR_SELF_REPAIR" if blocking else "STEP180_BATCH_VERIFIED",
+                "blocking_codes": blocking, "repair_actions": repairs,
+                "candidate_revision": revision, "execution_id": execution,
+                "reviewed_paths": sorted(review_paths)}
     acceptance = explicit_acceptance(files, [])
     payload = {"execution_id": execution, "candidate_revision": revision,
                "review_mode": "NATIVE_SAME_CONTEXT", "items": items, "acceptance_source": acceptance}
@@ -329,6 +606,43 @@ def step180_review(pack, design, review=None):
             "pack_items_have_depth_matrix": payload if not blocking else None}
 
 
+
+
+def step180_review_batches(pack, design, execution_id, load_batch, trace):
+    """Verify bounded native reviews and consolidate through the existing gate."""
+    revision = design.get("candidate_tree") if isinstance(design, dict) else None
+    def log(event, **details):
+        trace({"event": event, "step_id": "pack_internal_depth_validation",
+               "execution_id": execution_id, "candidate_revision": revision, **details})
+    # This is the actual local reviewer invocation, not proof of an upstream dispatch.
+    log("STARTED", stage="local_batch_validation")
+    def failed(stage, codes, **details):
+        log("ERROR", stage=stage, blocking_codes=codes, **details)
+        return {"status": "RETURN_TO_WORKER_FOR_SELF_REPAIR", "blocking_codes": codes,
+                "pack_items_have_depth_matrix": None}
+    plan = step180_review(pack, design)
+    if plan.get("status") != "NATIVE_REVIEW_REQUIRED":
+        return failed("plan", plan.get("blocking_codes", ["PACK180_PLAN_INVALID"]))
+    combined = []
+    for index, batch in enumerate(plan["review_batches"], 1):
+        paths = [item["path"] for item in batch]
+        try:
+            review = load_batch(index)
+        except (OSError, ValueError, TypeError) as exc:
+            return failed("batch_input", ["PACK180_BATCH_INPUT_ERROR:" + type(exc).__name__],
+                          batch=index, paths=paths, error=str(exc))
+        if not isinstance(review, dict) or review.get("execution_id") != execution_id:
+            return failed("batch_identity", ["PACK180_BATCH_EXECUTION_MISMATCH"], batch=index, paths=paths)
+        checked = step180_review(pack, design, review, batch_paths=paths)
+        if checked["status"] != "STEP180_BATCH_VERIFIED":
+            return failed("batch_review", checked.get("blocking_codes", ["PACK180_BATCH_INVALID"]),
+                          batch=index, paths=paths)
+        combined.extend(review["items"])
+    result = step180_review(pack, design, {"execution_id": execution_id,
+                            "candidate_revision": revision, "items": combined})
+    if result["status"] != "STEP180_EVIDENCE_PREPARED":
+        log("ERROR", stage="final_consolidation", blocking_codes=result.get("blocking_codes", []))
+    return result
 
 
 def step180_repair_compare(before_pack, before_design, after_pack, after_design, repair):
@@ -821,6 +1135,14 @@ def self_test(root):
     negative = root / "fixtures/handoff_outcome/candidate_pack.json"
     positive = root / "fixtures/semantic_depth/positive_candidate_pack.json"
     failures = []
+    import io
+    import unittest
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_pack_regression_preflight import Regression
+    regression = unittest.TextTestRunner(stream=io.StringIO()).run(
+        unittest.defaultTestLoader.loadTestsFromTestCase(Regression))
+    if not regression.wasSuccessful():
+        failures.append("PACK180_CAUSAL_REGRESSION_SELF_TEST_FAILED")
     neg_result = validate_file(negative)
     pos_result = validate_file(positive)
     if neg_result["status"] != "RETURN_TO_WORKER_FOR_SELF_REPAIR":
@@ -900,6 +1222,30 @@ def self_test(root):
 
 
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--step180-batches":
+        if len(sys.argv) != 6:
+            print("usage: validate_candidate_depth.py --step180-batches <candidate.json> <canonical_design.json> <review_directory> <execution_id>", file=sys.stderr)
+            return 2
+        directory = Path(sys.argv[4])
+        execution_id = sys.argv[5]
+        def trace(event):
+            with (directory / "step180-debug.jsonl").open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(event, ensure_ascii=False) + "\n")
+        try:
+            pack, design = [json.loads(Path(name).read_text(encoding="utf-8")) for name in sys.argv[2:4]]
+            result = step180_review_batches(pack, design, execution_id,
+                lambda index: json.loads((directory / f"batch_{index:03d}.json").read_text(encoding="utf-8")), trace)
+        except (OSError, ValueError, TypeError) as exc:
+            event = {"event": "ERROR", "step_id": "pack_internal_depth_validation",
+                     "execution_id": execution_id, "stage": "local_input_or_trace", "error": str(exc)}
+            print(json.dumps(event, ensure_ascii=False), file=sys.stderr)
+            try:
+                trace(event)
+            except OSError:
+                pass
+            result = {"status": "BLOCKED", "blocking_codes": ["PACK180_BATCH_INPUT_ERROR:" + type(exc).__name__]}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result["status"] == "STEP180_EVIDENCE_PREPARED" else 1
     if len(sys.argv) >= 2 and sys.argv[1] == "--step180-repair":
         if len(sys.argv) != 7:
             print("usage: validate_candidate_depth.py --step180-repair <before_pack.json> <before_design.json> <after_pack.json> <after_design.json> <repair.json>", file=sys.stderr)

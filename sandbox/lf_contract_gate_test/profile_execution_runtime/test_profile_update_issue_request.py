@@ -184,9 +184,9 @@ class DocumentaryPreflightTest(unittest.TestCase):
 
 
 class DocumentaryPreflightReceiptTest(unittest.TestCase):
-    TREE = "4c10360078797b9a546b8345ab063d540f6d418a"
+    TREE = "cf869d8f86129ae8cbe30d6ca77573e81edc8100"
     BASE = "4dc4f9014895a5a29c61a9d1f44ceb65bc156767"
-    OLD = "79982fbf829bd5bb92b08f0fa14cd095369f1eae"
+    OLD = "3cc3011d49ef8891c087b818d33f765865568fd0"
 
     def execute_receipt(self, patch=None, http="200", raw=None):
         receipt = {

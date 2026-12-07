@@ -1,0 +1,13 @@
+{
+  "solution_ref": "profile-update-step90-technical-v1",
+  "paths": {
+    "skills/profile_creator/validators/compare_s26_profile_evolution_v1.py": "RUNTIME_TESTING",
+    ".github/workflows/lf-profile-evolution-proof.yml": "WORKFLOW",
+    "supabase/functions/run-creacion-perfil-lf/verified_proof_evidence.ts": "SUPABASE_FUNCTION",
+    "scripts/lf_profile_update_run.py": "RUNTIME_TESTING",
+    "skills/profile_creator/validators/test_compare_s26_profile_evolution_v1.py": "RUNTIME_TESTING",
+    "skills/profile_creator/validators/test_profile_evolution_proof_workflow_v1.py": "RUNTIME_TESTING",
+    "supabase/functions/run-creacion-perfil-lf/verified_proof_evidence.test.mjs": "SUPABASE_FUNCTION",
+    "sandbox/lf_contract_gate_test/changesets/profile-update-step90-technical-v1.json": "CHANGESET_MANIFEST"
+  }
+}

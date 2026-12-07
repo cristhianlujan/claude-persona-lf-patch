@@ -6,6 +6,8 @@ Create complete LF profile pack candidates under governance control. A pack is n
 
 ## Mandatory route
 
+**Continuous native execution (Creator and Updater):** within the authorized task, a verified nonterminal receipt with an executable next gate requires immediate continuation through the existing governed route. A progress report is not a stopping condition; do not ask for approval already granted. Apply the native continuation loop below to the current operation, including updates.
+
 Router → Supabase `public.v_lf_fuente_operativa` → Active governing asset → Adapter when applicable → Operation → Verification → Closure.
 
 If two live authorities disagree, or a required destination/contract cannot be resolved, block and report the conflict. Never choose a structural identifier or requirement because it matches the observed repository state or a translated handoff.
@@ -74,7 +76,82 @@ Reuse the ACT-0043 native continuation pattern in the existing OIDC bridge; the 
 5. On interruption, recover the same IDs and frozen sources from Supabase and reconcile the ledger before continuing. At the prewrite/write authority boundary, invoke only the separately authorized existing operation; no cursor grants a write, promotion or activation. Resume only after the applicable verified receipt.
 6. Return to the Reparador only after the operation's required close/report and applicable governed registration/formalization/availability receipts are verified. Distinguish candidate publication from a usable profile. Preserve all existing Creator quality and authorization controls.
 
+Before ending the turn, read back the canonical ledger. If an authorized executable next gate exists, continue producing and recording evidence; do not end on a prepared payload, green CI, a progress percentage or an intermediate receipt. On a foreseeable response/resource limit, persist only the last verified receipt via the existing mechanism and report the exact execution ID, operation, candidate revision, last verified step and next gate as an interruption, not completion. On resumption reconcile the live ledger before any action. Never predict or fabricate a checkpoint after an involuntary cutoff. Preserve typed output modes and all genuine blocking/authorization conditions.
+
 This procedure does not certify unattended execution or deploy a transport. Prove continuity with successive real batches in the same native task; do not infer it from fixtures or instructions.
+
+## Per-gate native execution enforcement — Creator and Updater
+
+Apply **at every gate**, including opening, intermediate validation, write/readback, close and report: `EXECUTE -> VERIFIED_RECEIPT -> CONTINUE`. The model produces real evidence and invokes the existing authorized route; the server verdict and canonical live cursor, not this inventory or a chat marker, select the next executable gate. A clean receipt is a transition, never permission to stop. No micro-approval or progress-only return. On a repairable verdict repair only that gate and retry within the existing policy; on a real blocker preserve its exact evidence. If interrupted, recover the same execution and last verified receipt. Do not add trace fields to governed payloads or weaken typed output, authorization, qualification or terminal checks.
+
+The following explicit per-step directives reflect the active canonical step inventory observed 2026-12-07. `CONTINUE` means consume the verified live cursor immediately in the same authorized task, including any authorized child or separate governed gate. Optional gates follow the live applicability rule, not an invented PASS; a close receipt still requires applicable reporting and governed availability/effect verification. If live order or applicability changes, live authority prevails; do not hard-code these rows as a second dispatcher.
+
+### CREACION_PERFIL_LF
+
+- `OPEN init_execution` — EXECUTE, VERIFY, CONTINUE.
+- `10 router` — EXECUTE, VERIFY, CONTINUE.
+- `20 operational_source` — EXECUTE, VERIFY, CONTINUE.
+- `30 creator_asset` — EXECUTE, VERIFY, CONTINUE.
+- `40 repo_matrix_read` — EXECUTE, VERIFY, CONTINUE.
+- `50 contract_read` — EXECUTE, VERIFY, CONTINUE.
+- `60 repo_inventory_full` — EXECUTE, VERIFY, CONTINUE.
+- `70 destination_validate` — EXECUTE, VERIFY, CONTINUE.
+- `80 intake` — EXECUTE, VERIFY, CONTINUE.
+- `90 duplicate_check` — EXECUTE, VERIFY, CONTINUE.
+- `100 classification` — EXECUTE, VERIFY, CONTINUE.
+- `110 generic_vs_specific` — EXECUTE, VERIFY, CONTINUE.
+- `120 research_pack` — EXECUTE, VERIFY, CONTINUE.
+- `130 research_to_rules_matrix` — EXECUTE, VERIFY, CONTINUE.
+- `140 decision_matrix` — EXECUTE, VERIFY, CONTINUE.
+- `150 canonical_design` — EXECUTE, VERIFY, CONTINUE.
+- `160 operational_evidence_pack_check` — EXECUTE, VERIFY, CONTINUE.
+- `170 step_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `180 pack_internal_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `190 examples_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `200 evals_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `210 judge_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `220 schema_depth_validation` — EXECUTE, VERIFY, CONTINUE.
+- `230 output_modes_validation` — EXECUTE, VERIFY, CONTINUE.
+- `240 blocking_overrides_validation` — EXECUTE, VERIFY, CONTINUE.
+- `250 completeness` — EXECUTE, VERIFY, CONTINUE.
+- `260 compatibility` — EXECUTE, VERIFY, CONTINUE.
+- `270 rubric` — EXECUTE, VERIFY, CONTINUE.
+- `280 sandbox` — EXECUTE, VERIFY, CONTINUE.
+- `290 manifest` — EXECUTE, VERIFY, CONTINUE.
+- `300 rule_trace` — EXECUTE, VERIFY, CONTINUE.
+- `310 partial_scope_guard` — EXECUTE, VERIFY, CONTINUE.
+- `315 pre_destination_resolution_gate` — EXECUTE, VERIFY, CONTINUE.
+- `320 pre_write_execution_binding_gate` — EXECUTE, VERIFY, CONTINUE.
+- `330 github_write` — EXECUTE, VERIFY, CONTINUE.
+- `340 github_readback` — EXECUTE, VERIFY, CONTINUE.
+- `350 evidence_log` (optional, when applicable) — EXECUTE, VERIFY, CONTINUE.
+- `360 contract_judge` — EXECUTE, VERIFY, CONTINUE.
+- `370 close` — EXECUTE, VERIFY, CONTINUE.
+- `380 report_output` (optional, when applicable) — EXECUTE, VERIFY, VERIFY_TERMINAL_OR_CONTINUE.
+
+### ACTUALIZACION_PERFIL_LF
+
+- `0 init_execution` — EXECUTE, VERIFY, CONTINUE.
+- `10 router` — EXECUTE, VERIFY, CONTINUE.
+- `20 profile_resolve` — EXECUTE, VERIFY, CONTINUE.
+- `30 baseline_read` — EXECUTE, VERIFY, CONTINUE.
+- `35 method_selection` — EXECUTE, VERIFY, CONTINUE.
+- `37 evolution_decision` — EXECUTE, VERIFY, CONTINUE.
+- `40 change_scope` — EXECUTE, VERIFY, CONTINUE.
+- `50 regression_plan` — EXECUTE, VERIFY, CONTINUE.
+- `60 pre_write_execution_binding_gate` — EXECUTE, VERIFY, CONTINUE.
+- `70 github_write` — EXECUTE, VERIFY, CONTINUE.
+- `80 github_readback` — EXECUTE, VERIFY, CONTINUE.
+- `90 deterministic_validation` — EXECUTE, VERIFY, CONTINUE.
+- `100 semantic_judge` — EXECUTE, VERIFY, CONTINUE.
+- `110 regression_after` — EXECUTE, VERIFY, CONTINUE.
+- `115 post_merge_reconcile` — EXECUTE, VERIFY, CONTINUE.
+- `120 close` — EXECUTE, VERIFY, CONTINUE.
+- `130 report_output` — EXECUTE, VERIFY, VERIFY_TERMINAL_OR_CONTINUE.
+
+## Publish every candidate as versioned files (150 freeze onward, creation and update)
+
+A candidate is never only a computed tree hash. When the design is frozen (150), and every time a candidate is repaired or updated, publish its full directory as real files on a GitHub branch with `python3 scripts/lf_profile_candidate_publish.py publish --slug <slug> --candidate-dir <dir>`; for a repair start from the published branch with `--from-branch <branch>` so the new commit records the previous tree. Record the printed receipt as `candidate_source_ref` (`repository`, `branch`, `commit_sha`, `target_path`, `candidate_tree`, `previous_candidate_tree`) in the governed evidence, and run `verify` before binding or rebinding a candidate tree. Apply later corrections to that branch's files, never to a reconstruction from diffs, fixtures or chat messages. A tree hash with no published ref is `CANDIDATE_SOURCE_NOT_PUBLISHED`: publish it before continuing. The Updater (`ACTUALIZACION_PERFIL_LF`) follows the same rule for its scratch candidate before measurement. Publishing a candidate branch does not publish the profile on `main` and grants no runtime, promotion or write authority.
 
 ## Step 170 — evidence depth producer capability
 
@@ -84,6 +161,10 @@ Read and assess the full evidence, not only hashes or names. Select an anchor th
 
 ## Step 180 — internal pack depth producer capability
 
+**Bounded execution (all pack sizes).** Upon consuming the real cursor for step 180, record one STARTED entry in the existing execution-associated diagnostic evidence (execution ID, frozen candidate revision, and actual upstream cursor reference); distinguish a manual resume from an automatic dispatch. Process the validator's `review_batches` in their deterministic order, at most five paths per batch. Retrieve only the current batch's exact blobs for native review; retain prior completed rows in batch files `batch_001.json`, `batch_002.json`, etc., each with the same execution ID, candidate revision and its `items`. Do not reread previously reviewed blobs unless a relevant dependency or revision changes. If a retrieval, analysis or validation fails, immediately record only the actual error and its batch/path/criterion in the existing execution-associated diagnostic evidence, then repair or return under the current policy. Do not report a hypothetical failure or claim upstream dispatch from a local start.
+
+Consolidate the batch files using `python3 skills/profile_creator/validators/validate_candidate_depth.py --step180-batches <candidate.json> <canonical_design.json> <review_directory> <execution_id>`. The local validator records STARTED and actual ERROR events in `step180-debug.jsonl` and stops on an invalid batch. Preserve the trace with the existing diagnostic evidence; the native agent must also record failures occurring before local validation. The final combined review must still pass the unmodified full coverage, cross-file consistency, revision and transport-capacity checks before generating the existing matrix; no partial official PASS or extra step. If the final payload exceeds the existing transport limit, report that exact error; never truncate evidence. Submit the single matrix through the existing governed route and continue to the next verified cursor. This procedure does not add a dispatcher or imply unattended native execution.
+
 Before `pack_internal_depth_validation`, inspect the actual content of every file in the frozen candidate tree, including selected optional and domain-extension files. Build `pack_items_have_depth_matrix` with the execution ID, `review_mode=NATIVE_SAME_CONTEXT`, exact `candidate_revision`, and `items` containing exactly one row per canonical design file: `path`, `blob_sha`, `criterion`, `locator`, `observed`, `finding`, `review_status` and `limitations` (array). Select the criterion by component purpose: instructions must define inputs, reasoning, action and failure; contracts must bind obligations and ownership; schemas must prevent invalid outputs; fixtures/examples must test actual behavior and negative routes; evals must derive expected outcomes and assertions from risks; judges/rubrics must define explicit acceptance thresholds and fail overrides; adapters/handoffs must define consumer, input/output and error; validators must exercise the relevant invariants; manifests/references must resolve exact files and sources. Do not reuse a generic finding across files.
 
 Return the specific weak component, defect, and minimum repair in the producing capability if any file is not ready. A missing explicit judge acceptance threshold is a weak component: generate an operational pass threshold or admissible verdict set from authorized quality criteria, document fail overrides, and exercise boundary examples. Never invent approval or select a threshold solely to pass. The matrix may claim `DEPTH_READY` only for files actually reviewed against their purpose, not on file presence alone. Include `acceptance_source` with exact `path`, full `content`, and literal `threshold_line` (`PASS_MIN_SCORE: n/m` or `PASS_VERDICTS: [...]`) from the selected rubric or mini judge when no rubric is selected. Preserve the exact canonical blob. SQL checks coverage, hash binding and threshold syntax, not the semantic correctness of the native findings; separate future eval execution and judge qualification. When repair changes the frozen candidate, do not reuse prior design/evidence/qualification receipts; resolve the governed revision and replay affected steps before continuing.
@@ -91,6 +172,13 @@ Return the specific weak component, defect, and minimum repair in the producing 
 ### Construct and repair the pack before freezing (Step 180)
 
 Use the existing `validate_candidate_depth.py` on the materialized candidate before freezing it. It now checks every delivered component, manifest references and the actual acceptance declaration; fix the source component when a check returns, not its evidence label.
+
+**Prevent recurrence in creation and evolution (150/180/190/200).** For every profile defect found, trace it to the actual producing instruction, contract, template or validator; record the original failing artifact, applicable source, minimal causal repair and an isolated negative regression. Amend the originating capability through its governed operation; fixing the individual candidate alone is insufficient. Preserve the original oracle and receipt, and revalidate the repaired candidate before rebind. Do not reinterpret an earlier failure as PASS.
+
+- Freeze one source-derived decision outcome per input state. Cross-check fallback, transition, default branch, fixture, output, expected verdict and judge; contradictions return for repair. Do not infer a business, owner, AS-IS, reuse or execution authority from missing input. Represent missing facts explicitly without advancing handoffs. Split failures whose expected dispositions differ; a single combined negative cannot prove each failure is rejected correctly.
+- For new/updated packs with applicable local deterministic checks, declare `local_regression_contract` in the existing `evals/eval_matrix.json`: `runner` (existing delivered validator), `scope=STRUCTURAL_AND_LOCAL_REFERENCE_MODEL_ONLY`, `checks` (each case ID maps to distinct local check IDs), and `artifact_assertions` (source-derived expected JSON values, each with `path`, JSON `pointer`, and `equals`). Freeze and review those oracles before generation. Derive them from authority and material risks, not the candidate's observed result. If no deterministic check is applicable to a native-only case, explicitly record the limitation and require its governed native eval; never invent a local result. Do not add a parallel validator or force the new declaration onto historical immutable artifacts.
+- Run the delivered validator on the materialized exact candidate in the existing authorized sandbox; compare the actual executed check inventory to the declared mapping, test omission and negative boundary mutations, preserve raw receipts and return on failures. The Creator preflight checks declared coverage, fixture verdict parity and explicit oracles without executing candidate code. This does not prove the oracle is semantically valid, that a declared runner executed, or that a profile was invoked. Native review and the existing judges remain mandatory; legacy packs without the declaration need a substantive review, not automatic acceptance.
+- In creation and update, require `local_regression_contract.check_properties` keyed by every local check ID, with `assertion` (only the observable property actually exercised) and `runner_anchor` (literal executable source anchor). Read the implementation, fixture, mutation and oracle together; the local ID and assertion must match their actual scope. Return for repair on overclaim: a conflict between two events is not a concurrent retry, and absence of a receipt is not validation of a present receipt. Preserve the complete source-derived native obligations in `cases[].assertions` for step 200 (or the corresponding governed Updater native evaluation), including unexercised subcases. A local PASS or syntactically valid anchor never proves those obligations. Require a negative regression of the mismatched declaration; at step 180 the native reviewer must identify the exact discrepancy and return WEAK. Do not relabel a semantic failure as a local success.
 
 For step 180 use `python3 skills/profile_creator/validators/validate_candidate_depth.py --step180 <candidate.json> <canonical_design.json>` to obtain the complete role-specific review plan. The design input is the exact `design_complete` object from the governed ledger (or the prospective design before freeze); the validator compares every Git blob against the actual bytes in the candidate. Do not construct a different inventory to make it pass.
 
@@ -334,7 +422,7 @@ candidate is auto-merged or activated.
 
 ## Updating an existing profile from the Router (single command)
 
-The Router resolves `PROFILE_UPDATE` -> `ACTUALIZACION_PERFIL_LF` through the registered governed caller. The native chat authors the candidate profile directory and runs `python3 scripts/lf_profile_update_run.py --slug <slug> --target-code <PERFIL-CODE> --candidate-dir <dir> --state <file>` (add `--dry-run` to validate without writing). The command opens the execution, measures, records the steps, passes the Merge Train, compares on the exact commit, reads back from `main` and closes. No manual dispatch, no direct database write, no direct merge. The profile runtime state is not changed; enabling is a separate governed operation.
+The Router resolves `PROFILE_UPDATE` -> `ACTUALIZACION_PERFIL_LF` through the registered governed caller. The native chat authors the candidate profile directory and runs `python3 scripts/lf_profile_update_run.py --slug <slug> --target-code <PERFIL-CODE> --candidate-dir <dir> --state <file>` (add `--dry-run` to validate without writing). The command opens the execution, measures, records the steps, passes the Merge Train, compares on the exact commit, reads back from `main` and closes. No manual dispatch, no direct database write, no direct merge. Apply the continuous native execution rule to the updater's own ordered ledger and existing continuation authority; use its actual next gate rather than Creator-specific step names or transport requests. The profile runtime state is not changed; enabling is a separate governed operation.
 
 ## Handoff outcome rule
 
@@ -436,3 +524,5 @@ This is a candidate method for both operations, not a runtime cutover or a repla
 ## Medición de consumidores y lecturas de definición — Creator/Updater
 
 Ante cambios materialmente vinculados a funciones, ejecutar el análisis de fuentes read-only de validators/measure_dependencies_v1.py conforme a contracts/dependency_consumer_measurement_v1.md. Diferenciar llamada de lectura de definición, arista declarada de arista léxica, y no equiparar 0 consumidores con bajo riesgo. No obliga a un censo global en cambios locales; la adquisición es focal y sujeta a EKB/autoridad. Esta capacidad es candidata, no habilita runtime ni reemplaza el planificador de profundización o los gates existentes.
+
+Before returning, apply the continuous native execution rule above: verified terminal receipt, exact unresolved blocker, or recoverable interruption only. A runnable authorized next gate is not a terminal outcome.

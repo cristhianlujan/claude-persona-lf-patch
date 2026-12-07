@@ -9,7 +9,7 @@ const action = "process_architect_documentary_preflight_v1";
 const code = "PERFIL-PROCESS-ARCHITECT-LF";
 const path = "profiles/process_architect";
 const tree = "4dc4f9014895a5a29c61a9d1f44ceb65bc156767";
-const candidateTree = "4c10360078797b9a546b8345ab063d540f6d418a";
+const candidateTree = "cf869d8f86129ae8cbe30d6ca77573e81edc8100";
 const documentaryMethod = "GITHUB_ACTIONS_OIDC_EXACT_PROFILE_CREATOR_DOCUMENTARY_V1";
 const main = "a".repeat(40), rootTree = "b".repeat(40), profiles = "c".repeat(40);
 const receipt = "d".repeat(64);
@@ -199,6 +199,22 @@ test("the Creator retains artifact evidence and the Router receives only routing
 
 test("superseded candidate is not a valid published readback", async () => {
   const calls = setup({ githubOverrides: { [`/git/trees/${profiles}`]: listing(profiles, "process_architect", "79982fbf829bd5bb92b08f0fa14cd095369f1eae") } });
+  const response = await call(edge);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, "PROFILE_CREATE_PUBLISHED_TREE_MISMATCH");
+  assert.deepEqual(calls.router, []);
+});
+
+test("previous candidate 4c10360 is not a valid published readback after the step-180 repair", async () => {
+  const calls = setup({ githubOverrides: { [`/git/trees/${profiles}`]: listing(profiles, "process_architect", "4c10360078797b9a546b8345ab063d540f6d418a") } });
+  const response = await call(edge);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, "PROFILE_CREATE_PUBLISHED_TREE_MISMATCH");
+  assert.deepEqual(calls.router, []);
+});
+
+test("previous candidate 3cc3011 is not a valid published readback after the local-check property repair", async () => {
+  const calls = setup({ githubOverrides: { [`/git/trees/${profiles}`]: listing(profiles, "process_architect", "3cc3011d49ef8891c087b818d33f765865568fd0") } });
   const response = await call(edge);
   assert.equal(response.status, 409);
   assert.equal((await response.json()).code, "PROFILE_CREATE_PUBLISHED_TREE_MISMATCH");
