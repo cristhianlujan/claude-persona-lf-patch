@@ -71,7 +71,9 @@
         "blocked_authority"
       ],
       "missing_recovery_routes": [
-        "missing_exception_route"
+        "missing_exception_route",
+        "review_exception_isolated",
+        "check_exception_isolated"
       ],
       "exclusive_continuity_and_manual_outcomes": [
         "recover_auto",
@@ -103,6 +105,14 @@
       "blocked_authority": {
         "assertion": "El fixture prohibido bloquea con negocio, owner, AS-IS y reutilización sin resolver; sin handoffs ni evidence_map y sin errores de validate().",
         "runner_anchor": "\"blocked_authority\": blocked[\"status\"] == \"BLOCK_PIPELINE\" and no_invention(blocked)"
+      },
+      "review_exception_isolated": {
+        "assertion": "Quitar solo la excepción de REVIEW, cuyo fallback promete retorno, produce exactamente EXCEPTION_ROUTE_REQUIRED:REVIEW aunque CHECK conserve la suya.",
+        "runner_anchor": "\"review_exception_isolated\": without_exception(\"REVIEW\") == [\"EXCEPTION_ROUTE_REQUIRED:REVIEW\"]"
+      },
+      "check_exception_isolated": {
+        "assertion": "Quitar solo la excepción de CHECK, cuyo fallback promete retorno, produce EXCEPTION_ROUTE_REQUIRED:CHECK aunque REVIEW conserve la suya.",
+        "runner_anchor": "\"check_exception_isolated\": \"EXCEPTION_ROUTE_REQUIRED:CHECK\" in without_exception(\"CHECK\")"
       },
       "missing_exception_route": {
         "assertion": "El ejemplo negativo produce EXCEPTION_ROUTE_REQUIRED sin SIMULATION_RECEIPT_MISSING.",

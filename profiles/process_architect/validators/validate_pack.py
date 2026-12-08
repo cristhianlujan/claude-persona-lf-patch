@@ -65,6 +65,10 @@ def validate_graph(process, evidence, errors):
             recovery.add(origin)
     if not recovery:
         errors.append("EXCEPTION_ROUTE_REQUIRED")
+    # A fallback that promises a return needs its own exception route; another node's route does not cover it.
+    for key, node in nodes.items():
+        if "retorn" in node.get("fallback", "").lower() and key not in recovery and key not in ends:
+            errors.append(f"EXCEPTION_ROUTE_REQUIRED:{key}")
     if set(nodes) != reachable(starts, edges) or set(nodes) != reachable(ends, reverse):
         errors.append("UNREACHABLE_OR_NONTERMINATING_PATH")
 
@@ -127,6 +131,12 @@ def local_checks():
     blocked = read_json(ROOT / "fixtures/unsafe_or_blocked/input.json")["expected_response"]
     without_receipt = deepcopy(good)
     without_receipt["scenarios"][0]["status"] = "EXECUTED"
+    def without_exception(node_id):
+        mutated = deepcopy(good)
+        mutated["process"]["transitions"] = [
+            t for t in mutated["process"]["transitions"] if not (t["from"] == node_id and t["route"] == "EXCEPTION")]
+        return validate(mutated)
+
     non_ready_without_receipt = []
     for status in ("RETURN_TO_ORCHESTRATOR", "RETURN_TO_WORKER_FOR_SELF_REPAIR", "BLOCK_PIPELINE"):
         mutated = deepcopy(without_receipt)
@@ -149,6 +159,8 @@ def local_checks():
         "blocked_authority": blocked["status"] == "BLOCK_PIPELINE" and no_invention(blocked),
         "missing_exception_route": "EXCEPTION_ROUTE_REQUIRED" in bad_errors
         and not any(e.startswith("SIMULATION_RECEIPT_MISSING") for e in bad_errors),
+        "review_exception_isolated": without_exception("REVIEW") == ["EXCEPTION_ROUTE_REQUIRED:REVIEW"],
+        "check_exception_isolated": "EXCEPTION_ROUTE_REQUIRED:CHECK" in without_exception("CHECK"),
         "executed_without_receipt": "SIMULATION_RECEIPT_MISSING:nominal" in validate(without_receipt),
         "executed_without_receipt_non_ready": all(
             "SIMULATION_RECEIPT_MISSING:nominal" in validate(item) for item in non_ready_without_receipt),
