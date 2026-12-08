@@ -52,14 +52,10 @@ def valid_path(value):
         not any(c in value for c in "\\:\0\r\n"))
 
 
-def _load_source_fresh(args):
-    raw = Path(args.candidate).read_bytes()
-    pack, design = json.loads(raw), read_json(args.design)
+def _load_source_fresh(args, raw, design):
+    pack = json.loads(raw)
     if not isinstance(pack, dict) or not isinstance(design, dict):
         raise ValueError("PHASE4_PACK_OR_DESIGN_INVALID")
-    design = design.get("design_complete", design)
-    if not isinstance(design, dict):
-        raise ValueError("PHASE4_DESIGN_INVALID")
     source = design.get("candidate_source_ref")
     if not isinstance(source, dict):
         raise ValueError("PHASE4_PUBLISHED_SOURCE_REQUIRED")
@@ -127,11 +123,9 @@ def load_source(args):
         raise ValueError("PHASE4_DESIGN_INVALID")
     path = snapshot_path(args, design)
     if not path.is_file():
-        pack, entries, binding = _load_source_fresh(args)
-        # Preserve exact outer artifact bytes, not a JSON reserialization.
+        # One read of the original outer artifact; seal those exact bytes.
         raw = Path(args.candidate).read_bytes()
-        if hashlib.sha256(raw).hexdigest() != binding["artifact_sha256"] or json.loads(raw) != pack:
-            raise ValueError("CREATOR_SNAPSHOT_SOURCE_CHANGED_DURING_SEAL")
+        pack, entries, binding = _load_source_fresh(args, raw, design)
         if binding["design_sha256"] != digest(design):
             raise ValueError("CREATOR_SNAPSHOT_DESIGN_CHANGED_DURING_SEAL")
         payload = {"schema_version": "LF_CREATOR_SOURCE_SNAPSHOT_V1", "binding": binding,
