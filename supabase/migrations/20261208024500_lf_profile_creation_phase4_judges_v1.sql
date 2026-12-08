@@ -667,7 +667,7 @@ BEGIN
        AND a.manifest->>'pr' IS NOT DISTINCT FROM '5396'
        AND e.execution_id='EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-004'
        AND b->>'predecessor_execution_id' IS NOT DISTINCT FROM 'EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261207-003'
-       AND e.manifest->'historical_step_approvals_transfer' IS NOT DISTINCT FROM 'false'::jsonb'))
+       AND e.manifest->'historical_step_approvals_transfer' IS NOT DISTINCT FROM 'false'::jsonb))
     AND a.execution_id IS NOT DISTINCT FROM e.created_by_execution_id
     AND jsonb_typeof(b->'predecessor_execution_id') IS NOT DISTINCT FROM 'string'
     AND b->>'predecessor_execution_id' IS NOT DISTINCT FROM e.manifest->>'supersedes_execution'
