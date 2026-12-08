@@ -9,6 +9,7 @@ from unittest.mock import patch
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "lf_profile_native_resume.py"
 SCHEMA = "LF_PROFILE_NATIVE_RESUME_REQUEST_V1"
 LABEL = "lf-profile-resume-governed"
+valid_gate2 = runpy.run_path(str(Path(__file__).with_name("test_lf_profile_begin_payload.py")))["valid"]
 
 
 class NativeProfileIssueRequestTest(unittest.TestCase):
@@ -618,20 +619,41 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.assertIn("lf-profile-resume-governed", claude)
 
     def test_profile_owned_begin_uses_existing_governed_issue_label(self):
-        context = {"schema_version": "LF_ROUTER_EXECUTION_PIPELINE_V1",
-                   "status": "GATE2_DERIVED_PENDING_GOVERNED_ADMISSION",
-                   "transport_mode": "CONTEXT_TRANSPORT",
-                   "stage1_payload": {"texto_original": "Login B2B"}}
+        context = valid_gate2()
         self.event["issue"]["body"] = json.dumps({
             "schema_version": "LF_PROFILE_NATIVE_BEGIN_REQUEST_V1",
             "router_context": context, "executor_mode": "GPT_NATIVE"})
         self.assertEqual(self.check(), {
             "kind": "BEGIN", "router_context": context, "executor_mode": "GPT_NATIVE"})
 
+    def test_begin_rejects_markdown_and_skipped_stages_before_oidc(self):
+        payload = {"schema_version": "LF_PROFILE_NATIVE_BEGIN_REQUEST_V1",
+                   "router_context": valid_gate2(), "executor_mode": "GPT_NATIVE"}
+        raw = json.dumps(payload)
+        self.event["issue"]["body"] = "```json\n" + raw + "\n```"
+        with self.assertRaisesRegex(ValueError, "PROFILE_GOVERNED_ISSUE_BODY_MARKDOWN_FORBIDDEN"):
+            self.check()
+        self.event_path.write_text(json.dumps(self.event), encoding="utf-8")
+        with patch.dict(os.environ, self.env, clear=True), patch("pathlib.Path.cwd", return_value=Path(self.tmp.name)):
+            runner = runpy.run_path(str(SCRIPT), run_name="invalid_begin_test")["main"]
+            with patch.dict(runner.__globals__, {"oidc": lambda: self.fail("OIDC must not run") }):
+                self.assertEqual(runner(), 1)
+        receipt = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
+        self.assertEqual(receipt["code"], "PROFILE_GOVERNED_ISSUE_BODY_MARKDOWN_FORBIDDEN")
+        self.assertIsNone(receipt["execution_id"])
+        self.assertFalse(receipt["write_performed"])
+        self.event["issue"]["body"] = "{"
+        with self.assertRaisesRegex(ValueError, "PROFILE_GOVERNED_ISSUE_BODY_JSON_INVALID"):
+            self.check()
+        self.event["issue"]["body"] = " \n" + raw
+        self.assertEqual(self.check()["router_context"], payload["router_context"])
+        del payload["router_context"]["transition"]
+        self.event["issue"]["body"] = json.dumps(payload)
+        with self.assertRaisesRegex(ValueError, "STAGE_CHAIN_INCOMPLETE"):
+            self.check()
+
     def test_profile_begin_calls_only_native_writer_then_source_bind(self):
-        context = {"schema_version": "LF_ROUTER_EXECUTION_PIPELINE_V1",
-                   "status": "GATE2_DERIVED_PENDING_GOVERNED_ADMISSION",
-                   "transport_mode": "CONTEXT_TRANSPORT"}
+        context = valid_gate2()
         self.event["issue"]["body"] = json.dumps({
             "schema_version": "LF_PROFILE_NATIVE_BEGIN_REQUEST_V1",
             "router_context": context, "executor_mode": "GPT_NATIVE"})
@@ -660,9 +682,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             ])
 
     def test_begin_rejects_role_secret_mode_or_context_bypass(self):
-        context = {"schema_version": "LF_ROUTER_EXECUTION_PIPELINE_V1",
-                   "status": "GATE2_DERIVED_PENDING_GOVERNED_ADMISSION",
-                   "transport_mode": "CONTEXT_TRANSPORT"}
+        context = valid_gate2()
         valid = {"schema_version": "LF_PROFILE_NATIVE_BEGIN_REQUEST_V1",
                  "router_context": context, "executor_mode": "GPT_NATIVE"}
         for bad in [

@@ -10,6 +10,7 @@ import time
 import json
 import os
 import re
+import runpy
 import subprocess
 from pathlib import Path, PurePosixPath
 import sys
@@ -27,10 +28,26 @@ ALLOWED_ISSUE_FOOTER = re.compile(
 
 def parse_issue_body(raw):
     """Parse exactly one JSON value; allow only whitespace or the known platform footer after it."""
-    data, end = json.JSONDecoder().raw_decode(raw)
+    raw = raw.lstrip(" \t\r\n")
+    if raw.startswith("```"):
+        raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_MARKDOWN_FORBIDDEN")
+    try:
+        data, end = json.JSONDecoder().raw_decode(raw)
+    except json.JSONDecodeError:
+        raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_JSON_INVALID") from None
     if not ALLOWED_ISSUE_FOOTER.fullmatch(raw[end:]):
         raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_TRAILING_DATA")
     return data
+
+
+def validate_begin_context(context, mode):
+    """Use the existing BEGIN builder on both transports; preserve the object."""
+    helper = (Path(__file__).resolve().parents[1] / "sandbox" /
+              "lf_contract_gate_test" / "profile_execution_runtime" /
+              "lf_profile_begin_payload.py")
+    prepare = runpy.run_path(str(helper))["prepare"]
+    # The server remains responsible for the actual business policy.
+    prepare(context, mode, expected_business=None)
 
 
 # Only official Issue/OIDC/Edge request bodies are checked here.
@@ -184,14 +201,10 @@ def governed_direct_gate2_dispatch():
         ctx = json.loads(raw)
     except (TypeError, json.JSONDecodeError) as exc:
         raise ValueError("PROFILE_DIRECT_GATE2_JSON_INVALID") from exc
-    if (not isinstance(ctx, dict)
-        or ctx.get("schema_version") != "LF_ROUTER_EXECUTION_PIPELINE_V1"
-        or ctx.get("status") != "GATE2_DERIVED_PENDING_GOVERNED_ADMISSION"
-        or ctx.get("transport_mode") != "CONTEXT_TRANSPORT"
-        or ctx.get("next_step") != "HANDOFF_CONTEXT_TO_SELECTED_PROFILE"
-        or ctx.get("effect_authority") not in (False, None)
-        or ctx.get("downstream_execution_allowed") not in (False, None)):
-        raise ValueError("PROFILE_DIRECT_GATE2_CONTRACT_INVALID")
+    try:
+        validate_begin_context(ctx, "GPT_NATIVE")
+    except ValueError as exc:
+        raise ValueError("PROFILE_DIRECT_GATE2_CONTRACT_INVALID:" + str(exc)) from None
     return {"kind": "BEGIN", "router_context": ctx, "executor_mode": "GPT_NATIVE"}
 
 
@@ -252,6 +265,7 @@ def governed_request():
             or mode not in {"GPT_NATIVE", "CLAUDE_NATIVE"}
             or len(json.dumps(context)) > 55000):
             raise ValueError("PROFILE_NATIVE_BEGIN_CONTEXT_INVALID")
+        validate_begin_context(context, mode)
         return {"kind": "BEGIN", "router_context": context, "executor_mode": mode}
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_RUN_FROM_PHRASE_V1":
         # The only Issue entry is the literal owner phrase plus semantic
@@ -1331,7 +1345,23 @@ def main(request=None, parent_handoff=None):
     # Internal re-entry is restricted to a verified child terminal receipt
     # below. External requests still enter through the existing strict parser.
     if request is None:
-        request = governed_request()
+        try:
+            request = governed_request()
+        except ValueError as exc:
+            code = str(exc)
+            if (not re.fullmatch(r"[A-Z0-9_]+(?::[A-Z0-9_]+)?", code)
+                or not code.startswith(("PROFILE_GOVERNED_ISSUE_BODY_",
+                                        "LF_PROFILE_NATIVE_BEGIN_",
+                                        "PROFILE_DIRECT_GATE2_CONTRACT_INVALID",
+                                        "PROFILE_NATIVE_BEGIN_"))):
+                raise
+            receipt = {"phase": "PROFILE_TRANSPORT_PREFLIGHT", "status": "BLOCKED",
+                       "code": code, "execution_id": None, "write_performed": False,
+                       "profile_completed": False}
+            (Path.cwd() / "profile-native-continuation.json").write_text(
+                json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
+            print(json.dumps(receipt, sort_keys=True))
+            return 1
     token = oidc()
     headers = {"authorization": f"Bearer {token}"}
     if isinstance(request, dict) and request.get("kind") == "NATIVE_CHAT_RECEIPT_APPEND":
