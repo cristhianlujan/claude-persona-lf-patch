@@ -3070,6 +3070,101 @@ jobs:
           print('PASS SOURCE_BOUND_W0_PREFLIGHT_CONTRACT', len(mutations), 'mutations; instruction/source QA only')
           PY
 
+
+  lf-judge-updater-benchmark-source-qa:
+    name: LF effect SKILL QA LF_JUDGE_UPDATER a071f3c507a69eba66d87b014f1326200562d80c438c6f50ea1d2e00d29f3ee4
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-judge-updater-benchmark-source-qa-5472' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify frozen skill source and baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          path=skills/lf_judge_updater/SKILL.md
+          base=63d60b76259e22f390d157d0cc3f7c661d6ed008
+          candidate=91790569a9e48dbd07ca664689df7e6ddc5a03cc
+          test "$(git rev-parse "$base:$path")" = 2eceee9402e301919699cc32e52e55e5eb80b03b
+          test "$(git rev-parse "$candidate:$path")" = 9cd7b6a8e34f751871c5526f76c2eddab3f57cba
+          test "$(git diff --name-only "$base" "$candidate")" = "$path"
+          git show "$base:$path" > /tmp/judge_benchmark_before.md
+          git show "$candidate:$path" > /tmp/judge_benchmark_candidate.md
+          test "$(sha256sum /tmp/judge_benchmark_candidate.md | cut -d' ' -f1)" = a071f3c507a69eba66d87b014f1326200562d80c438c6f50ea1d2e00d29f3ee4
+      - name: Exercise source-bound effect regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          from copy import deepcopy
+          before = Path('/tmp/judge_benchmark_before.md').read_text()
+          candidate = Path('/tmp/judge_benchmark_candidate.md').read_text()
+          def phase(src, n):
+              return next((l for l in src.splitlines() if l.startswith(f'W{n} — ')), '')
+          anchors = {
+              3: ['No reutilizar criterios ni casos de otro juez'],
+              4: ['entradas reales del paso exacto desde lf_operation_execution_steps', 'defectos sembrados específicos del paso', 'controles limpios que deben pasar', 'Congelar casos y oráculos de fuente antes de evaluar'],
+              6: ['mismo input congelado', 'sin oráculo, brazo contrario, historial ni resultados esperados', 'un chat nuevo por cada caso/brazo', 'RAW íntegro + URL del chat', 'URLs distintas', 'BENCHMARK_RAW_URL_REQUIRED; sin veredicto ni publicación', 'si todos los veredictos vigente/candidato coinciden', 'BENCHMARK_NOT_DISCRIMINATING; rehacer casos propios en W4, no publicar', 'al menos un defecto real sembrado detectado por candidato y omitido por vigente', 'sin más falsos bloqueos en controles limpios ni regresión crítica', 'BENCHMARK_NO_IMPROVEMENT'],
+              7: ['exigir gate W6 limpio y revalidar concurrencia W0'],
+          }
+          def valid(src):
+              blocks = re.findall(r'<execution_enforcement>\n(.*?)\n</execution_enforcement>', src, re.S)
+              if len(blocks) != 2 or blocks[0] != blocks[1]: return False
+              if not src.startswith('# LF_JUDGE_UPDATER v0.3\n<execution_enforcement>') or not src.rstrip().endswith('</execution_enforcement>'): return False
+              if not all(x in blocks[0] for x in ['sin pedir conforme', '[GATE: Wn] por paso', '[STATUS: COMPLETED] tras W8 verificado', '[STATUS: BLOCKED] con código', '[HALT_TOKEN_LIMIT] + [GATE: Wn] pendiente']): return False
+              if not all(all(a in phase(src,n) for a in values) for n,values in anchors.items()): return False
+              if not all(phase(src,n) == phase(before,n) for n in [1,2,5,8]): return False
+              if not all(l in src for l in before.splitlines() if l.startswith(('2. **Concurrencia/publicación','3. **Trabajo previo'))): return False
+              return 'No exigir ejecutor nativo/API' in src and 'No bloquear por falta de ejecutor nativo' in src and 'No escritura directa, promoción, autoautorización ni masificación. Piloto J18 exclusivamente.' in src
+          assert not valid(before)
+          assert valid(candidate)
+          mutations = [a for values in anchors.values() for a in values] + ['sin pedir conforme', '[GATE: Wn] por paso', '[STATUS: COMPLETED] tras W8 verificado', '[STATUS: BLOCKED] con código', '[HALT_TOKEN_LIMIT] + [GATE: Wn] pendiente', 'No exigir ejecutor nativo/API', 'No bloquear por falta de ejecutor nativo']
+          for token in mutations:
+              assert not valid(candidate.replace(token,'REMOVED')), token
+          assert not valid(candidate.replace('<execution_enforcement>','<removed>',1))
+          # Executable synthetic reference oracle, not a real judge/runtime result.
+          def classify(cases, receipts):
+              if not cases or any(c['judge']!='TARGET' or c['step']!='TARGET_STEP' or not c['source'] for c in cases) or {c['kind'] for c in cases}!={'defect','clean'}: return 'CASE_CONTEXT_INVALID'
+              expected={(c['id'],arm) for c in cases for arm in ('vigente','candidato')}
+              actual={(r['id'],r['arm']) for r in receipts}
+              if expected!=actual or len(receipts)!=len(expected) or len({r['url'] for r in receipts})!=len(receipts): return 'BENCHMARK_RAW_URL_REQUIRED'
+              if any(not r['raw'] or not r['url'].startswith('https://') or not r['blind'] or r['revision']!=r['arm'] or r['input']!=r['id'] or r['verdict'] not in ('PASS','BLOCK') for r in receipts): return 'BENCHMARK_RAW_URL_REQUIRED'
+              v={(r['id'],r['arm']):r['verdict'] for r in receipts}
+              if all(v[c['id'],'vigente']==v[c['id'],'candidato'] for c in cases): return 'BENCHMARK_NOT_DISCRIMINATING'
+              improved=any(c['kind']=='defect' and v[c['id'],'vigente']=='PASS' and v[c['id'],'candidato']=='BLOCK' for c in cases)
+              false_blocks=lambda arm:sum(c['kind']=='clean' and v[c['id'],arm]=='BLOCK' for c in cases)
+              critical_loss=any(c.get('critical') and c['kind']=='defect' and v[c['id'],'candidato']!='BLOCK' for c in cases)
+              return 'PASS' if improved and false_blocks('candidato')<=false_blocks('vigente') and not critical_loss else 'BENCHMARK_NO_IMPROVEMENT'
+          cases=[dict(id=i,judge='TARGET',step='TARGET_STEP',source='synthetic_source_ref',kind=k,critical=False) for i,k in [('D','defect'),('C','clean')]]
+          receipts=[dict(id=i,arm=a,raw='synthetic RAW',url=f'https://example.invalid/{i}/{a}',blind=True,revision=a,input=i,verdict='BLOCK' if (i,a)==('D','candidato') else 'PASS') for i in ['D','C'] for a in ['vigente','candidato']]
+          assert classify(cases,receipts)=='PASS'
+          for index,key,value,expected in [(1,'verdict','PASS','BENCHMARK_NOT_DISCRIMINATING'),(3,'verdict','BLOCK','BENCHMARK_NO_IMPROVEMENT'),(1,'raw','','BENCHMARK_RAW_URL_REQUIRED'),(1,'url','','BENCHMARK_RAW_URL_REQUIRED'),(1,'url',receipts[0]['url'],'BENCHMARK_RAW_URL_REQUIRED'),(1,'blind',False,'BENCHMARK_RAW_URL_REQUIRED'),(1,'revision','vigente','BENCHMARK_RAW_URL_REQUIRED'),(1,'input','C','BENCHMARK_RAW_URL_REQUIRED')]:
+              mutant=deepcopy(receipts); mutant[index][key]=value; assert classify(cases,mutant)==expected, (key,expected)
+          assert classify(cases,receipts[:-1])=='BENCHMARK_RAW_URL_REQUIRED'
+          wrong=deepcopy(cases); wrong[0]['judge']='OTHER'; assert classify(wrong,receipts)=='CASE_CONTEXT_INVALID'
+          assert classify(cases[:1],receipts[:2])=='CASE_CONTEXT_INVALID'
+          assert classify([{**cases[0],'source':''},cases[1]],receipts)=='CASE_CONTEXT_INVALID'
+          def terminal(gate,verified,token_limit=False,blocked_code=None):
+              if token_limit: return f'[HALT_TOKEN_LIMIT] [GATE: {gate}]'
+              if blocked_code: return f'[STATUS: BLOCKED] {blocked_code}'
+              if gate=='W8' and verified: return '[STATUS: COMPLETED]'
+              return f'[GATE: {gate}] CONTINUE'
+          assert terminal('W6',False)=='[GATE: W6] CONTINUE'
+          assert terminal('W8',False)!='[STATUS: COMPLETED]'
+          assert terminal('W8',True)=='[STATUS: COMPLETED]'
+          assert terminal('W4',False,True)=='[HALT_TOKEN_LIMIT] [GATE: W4]'
+          assert terminal('W6',False,blocked_code='BENCHMARK_RAW_URL_REQUIRED')=='[STATUS: BLOCKED] BENCHMARK_RAW_URL_REQUIRED'
+          print('PASS SOURCE_BOUND_CONTEXTUAL_BENCHMARK',len(mutations)+1,'source mutations; 13 synthetic benchmark cases and 5 terminal cases; no native judge certification')
+          PY
+
   lf-effect-skill-source-qa:
     name: LF effect SKILL QA ${{ matrix.target }} ${{ matrix.digest }}
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-effect-skills-source-qa-v1' }}
