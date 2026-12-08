@@ -984,9 +984,9 @@ const PHASE4_CURSOR_STEPS = new Set(["completeness","compatibility","rubric","sa
 const PHASE4_SHA = /^[0-9a-f]{64}$/;
 const phase4Object = (x:unknown):x is Payload => !!x && typeof x==="object" && !Array.isArray(x);
 const phase4Keys = (x:Payload, keys:string[]) => Object.keys(x).sort().join(",")===keys.slice().sort().join(",");
-async function creatorReadRows(config:Config, fetchFn:Fetcher, id:string, select:string):Promise<any[]|null>{
+async function creatorReadRows(config:Config, fetchFn:Fetcher, id:string, select:string, stepIds?:readonly string[]):Promise<any[]|null>{
  try{
-   const r=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution_steps?execution_id=eq."+encodeURIComponent(id)+"&select="+select,
+   const r=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution_steps?execution_id=eq."+encodeURIComponent(id)+"&select="+select+(stepIds?.length?"&step_id=in.("+stepIds.map(encodeURIComponent).join(",")+")":""),
      {method:"GET",headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey},signal:AbortSignal.timeout(15000)});
    const d=await parseResponse(r);
    return r.ok&&Array.isArray(d)?d:null;
@@ -1023,10 +1023,11 @@ async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:r
       !Number.isSafeInteger(request.batch_index)||Number(request.batch_index)<1||
       Number(request.batch_index)>200||!phase4ReceiptRows(request.rows)||JSON.stringify(request.rows).length>24000))
    return blocked("CREATOR_PHASE4_CHECKPOINT_INPUT_INVALID",400);
- const entries=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload");
+ const entries=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status");
  if(!entries)return blocked("CREATOR_PHASE4_CHECKPOINT_LEDGER_UNAVAILABLE",502);
  const cursor=resolveSkillCreationCursor(ordered,entries);
- const design=entries.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
+ const sourceRows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["canonical_design"]);
+ const design=sourceRows?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
  const source=design?.candidate_source_ref;
  if(!cursor||!PHASE4_CURSOR_STEPS.has(cursor)||source?.candidate_tree!==request.candidate_tree||
     source?.commit_sha!==request.commit_sha||source?.repository!==config.repository||source?.target_path!==child.target_path)
@@ -1115,7 +1116,7 @@ async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:r
 // Deterministic gates derive evidence from the actual frozen Git source,
 // not from booleans or file counts supplied by the model. Read only.
 async function creatorPhase4Deterministic(child:Execution,stepId:string,config:Config,fetchFn:Fetcher):Promise<{evidence:Payload;ref:string}|null>{
- const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload");
+ const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["canonical_design",stepId==="manifest"?"completeness":"operational_evidence_pack_check"]);
  const design=rows?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
  const src=design?.candidate_source_ref;
  if(!src||src.repository!==config.repository||src.target_path!==child.target_path||
@@ -1251,7 +1252,7 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
 // Reuse only the exact observed case receipts already accepted by step 200.
 // This does not attest an independent sandbox, or execute a fresh case.
 async function creatorPhase4Sandbox(child:Execution,config:Config,fetchFn:Fetcher):Promise<{evidence:Payload;ref:string}|null>{
- const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload");
+ const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["canonical_design","evals_depth_validation"]);
  const design=rows?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
  const prior=rows?.find(x=>x.step_id==="evals_depth_validation"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.evals_are_executable_with_expected_result;
  const src=design?.candidate_source_ref;
@@ -1271,7 +1272,7 @@ async function creatorPhase4Sandbox(child:Execution,config:Config,fetchFn:Fetche
 }
 
 async function creatorPhase4Scope(child:Execution,config:Config,fetchFn:Fetcher):Promise<{evidence:Payload;ref:string}|null>{
- const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload");
+ const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["canonical_design","destination_validate","github_write","github_readback"]);
  const design=rows?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
  const destination=rows?.find(x=>x.step_id==="destination_validate"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload;
  const src=design?.candidate_source_ref;
@@ -1533,7 +1534,7 @@ async function recordSkillChildSteps(
      if(policy.step_id!==nextStep||typeof policy.mode!=="string"||!Array.isArray(policy.required_path_groups))
        return blocked("CREATOR_SNAPSHOT_STEP_POLICY_INVALID");
      if(["repo_matrix_read","contract_read","repo_inventory_full"].includes(nextStep)){
-       const matrixRows=nextStep==="repo_matrix_read"?[]:await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload&step_id=eq.repo_matrix_read");
+       const matrixRows=nextStep==="repo_matrix_read"?[]:await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["repo_matrix_read"]);
        const prior=matrixRows?.find(x=>x.step_id==="repo_matrix_read"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload;
        const matrix=prior?.matriz_repos_lf_yaml_read;
        const prefix="github://"+child.target_repo+"@";
@@ -1548,7 +1549,7 @@ async function recordSkillChildSteps(
        sourceInput={policy,next_action:"SEAL_FROZEN_CANDIDATE_SOURCE",execution_id:child.execution_id};
      }else{
        // Read only the exact source design receipt, not the complete ledger.
-       const designRows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload&step_id=eq.canonical_design");
+       const designRows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["canonical_design"]);
        const design=designRows?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
        const src=design?.candidate_source_ref;
        if(!src||src.repository!==child.target_repo||src.target_path!==child.target_path||

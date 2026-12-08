@@ -138,12 +138,53 @@ class SnapshotSourceTest(unittest.TestCase):
             self.assertEqual(delta["status"], "SNAPSHOT_NEW_REVISION_REQUIRES_GOVERNED_REBIND")
             self.assertEqual([x["path"] for x in delta["changes"]], ["examples/good_output.json"])
             self.assertFalse(delta["historical_approvals_transfer"])
+            self.assertIn(190, delta["dependency_review"]["direct_native_review_steps"])
+            self.assertFalse(delta["dependency_review"]["official_step_skips_authorized"])
+            self.assertIn(270, delta["dependency_review"]["unresolved_dependency_steps"])
             self.assertTrue(old_snapshot.is_file())
             with self.assertRaisesRegex(ValueError, "CREATOR_SNAPSHOT_STEP_SELECTION_STALE"):
                 producer.bind_step_source(args2, pack2, entries2, binding2)
             with patch.object(producer, "git", side_effect=AssertionError("must not re-read Git")):
                 producer.load_source(args2)
             self.assertEqual(args2.snapshot_mode, "REUSED_GIT_INDEX")
+
+    def test_baseline_reads_one_index_and_exact_documents(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo = root / "repo"
+            repo.mkdir()
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+            git("init", "-q")
+            git("config", "user.email", "snapshot@example.invalid")
+            git("config", "user.name", "Snapshot fixture")
+            files = {"gobernanza/repositorios/matriz_repos_lf.yaml": "matrix: exact\n",
+                     "gobernanza/contratos/contrato_perfil_lf.yaml": "contract: exact\n",
+                     "profiles/example/SKILL.md": "target instructions\n",
+                     "profiles/other/SKILL.md": "not requested\n"}
+            for name, content in files.items():
+                p = repo / name
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "baseline")
+            args = SimpleNamespace(repo_root=repo, snapshot_dir=root / "evidence",
+                execution_id="EXEC-BASELINE-REGRESSION-001", baseline_commit=git("rev-parse", "HEAD"),
+                repository="owner/repo", target_path="profiles/example", step="repo_matrix_read")
+            first = producer.baseline_request(args)
+            self.assertEqual(first["selected"]["content"], files["gobernanza/repositorios/matriz_repos_lf.yaml"])
+            self.assertEqual(first["inventory_count"], 4)
+            with patch.object(producer, "git", side_effect=AssertionError("do not repeat inventory")):
+                args.step = "contract_read"
+                second = producer.baseline_request(args)
+                args.step = "repo_inventory_full"
+                third = producer.baseline_request(args)
+            self.assertEqual(first["index_sha256"], second["index_sha256"])
+            self.assertEqual(second["index_sha256"], third["index_sha256"])
+            self.assertEqual(second["selected"]["content"], files["gobernanza/contratos/contrato_perfil_lf.yaml"])
+            self.assertEqual([r["path"] for r in third["target_inventory"]], ["SKILL.md"])
+            self.assertNotIn("target instructions", json.dumps(third))
+            self.assertEqual(third["current_main_sha"], first["commit_sha"])
 
     def test_policy_matches_migration_and_keeps_independent_readback(self):
         policy = producer.source_policy()

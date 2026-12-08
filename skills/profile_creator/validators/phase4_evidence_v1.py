@@ -308,9 +308,20 @@ def source_for_step(args, pack, entries, binding):
     policy = source_policy().get(step)
     if not policy:
         raise ValueError("CREATOR_SNAPSHOT_STEP_UNSUPPORTED")
+    mode = policy["mode"]
+    groups = policy["required_path_groups"]
+    selected = []
+    if mode == "SNAPSHOT_NATIVE_SELECT":
+        selected = [p for p in entries if any(
+            any(p == prefix or (prefix.endswith("/") and p.startswith(prefix))
+                for prefix in group) for group in groups)]
+    elif mode in {"FROZEN_INVENTORY_AND_CORE", "SNAPSHOT_CORE_REUSE"}:
+        selected = ["manifest.json", "schemas/output.schema.json"]
+    # Ledger-only and live-authority gates do not need a file listing. Step
+    # 180 gets its actual bounded plan from the dedicated producer.
     return {"status": "STEP_SOURCE_READY", "source_context": snapshot_context(binding, step),
-            "policy": policy, "source_inventory": [
-                {"path": p, "blob_sha": sha} for p, sha in sorted(entries.items())],
+            "policy": policy, "inventory_count": len(entries), "source_inventory": [
+                {"path": p, "blob_sha": entries[p]} for p in sorted(selected) if p in entries],
             "semantic_verdict": "NOT_ESTABLISHED"}
 
 
@@ -327,8 +338,10 @@ def bind_step_source(args, pack, entries, binding):
     mode = policy["mode"]
     context = snapshot_context(binding, args.step)
     if mode == "FROZEN_INVENTORY_AND_CORE":
-        evidence["snapshot_core"] = {p: pack["files"][p] for p in
-            ("manifest.json", "schemas/output.schema.json")}
+        paths = ["manifest.json", "schemas/output.schema.json"]
+        if isinstance(pack["files"], GitSourceFiles):
+            pack["files"].prefetch(paths)
+        evidence["snapshot_core"] = {p: pack["files"][p] for p in paths}
     elif mode == "SNAPSHOT_NATIVE_SELECT":
         if not args.selections:
             raise ValueError("CREATOR_SNAPSHOT_STEP_SELECTIONS_REQUIRED")
@@ -411,20 +424,36 @@ def source_change_receipt(args, prior, src, entries, binding):
     changed = bool(changes) or src["candidate_tree"] != binding["candidate_tree"] or src["commit_sha"] != binding["commit_sha"]
     if changed and src["candidate_tree"] == binding["candidate_tree"] and changes:
         raise ValueError("CREATOR_SNAPSHOT_INCONSISTENT_TREE")
-    # All old official decisions are execution-bound. Direct content impact is
-    # narrower; uncertain semantic dependencies are conservatively rechecked.
-    direct = []
+    # Source dependencies are minimum declared inputs, not a proof that
+    # everything else is unaffected. Do not silently transfer a clean verdict.
+    paths = {c["path"] for c in changes}
+    direct, unresolved = [], []
     for policy in source_policy().values():
-        if policy["mode"] == "SNAPSHOT_NATIVE_SELECT" and any(
-                any(any(c["path"] == prefix or (prefix.endswith("/") and c["path"].startswith(prefix))
-                        for prefix in group) for group in policy["required_path_groups"])
-                for c in changes):
-            direct.append(policy["execution_order"])
+        if policy["execution_order"] < 150:
+            continue
+        if policy["mode"] == "SNAPSHOT_NATIVE_SELECT":
+            if any(any(any(path == prefix or (prefix.endswith("/") and path.startswith(prefix))
+                           for prefix in group) for group in policy["required_path_groups"])
+                   for path in paths):
+                direct.append(policy["execution_order"])
+            elif paths:
+                unresolved.append(policy["execution_order"])
+        elif policy["mode"] == "SNAPSHOT_NATIVE_CHECKPOINT" and paths:
+            unresolved.append(policy["execution_order"])
+    global_checks = [150, 160, 170, 180, 250, 280, 290, 310, 315, 320, 330, 340] if changed else []
     return {"status": "SNAPSHOT_NEW_REVISION_REQUIRES_GOVERNED_REBIND" if changed else "SNAPSHOT_ALREADY_CURRENT",
             "previous": {"commit_sha": src["commit_sha"], "candidate_tree": src["candidate_tree"]},
             "snapshot": args.snapshot_receipt, "changes": changes,
             "unchanged_files": sum(prior.get(p) == sha for p, sha in entries.items()),
-            "direct_content_impact_steps": sorted(set(([160, 180, 250, 290, 300, 330, 340] if changes else []) + direct)),
+            "direct_content_impact_steps": sorted(set(([160, 180, 250, 290, 330, 340] if changes else []) + direct)),
+            "dependency_review": {"changed_source_paths": sorted(paths),
+                "unchanged_source_paths": sorted(p for p, sha in entries.items() if prior.get(p) == sha),
+                "direct_native_review_steps": sorted(direct),
+                "unresolved_dependency_steps": sorted(unresolved),
+                "global_receipt_rechecks": global_checks,
+                "official_step_skips_authorized": False},
+            "governed_revalidation_steps": [p["execution_order"] for p in source_policy().values()
+                if changed and p["execution_order"] >= 150],
             "governed_revalidation_from": "canonical_design" if changed else None,
             "historical_approvals_transfer": False,
             "next_action": "REQUEST_EXISTING_GOVERNED_REBIND_OR_SUCCESSOR" if changed else "CONTINUE_CANONICAL_CURSOR",
