@@ -2925,6 +2925,90 @@ jobs:
             grep -F "$marker" .lf_ci/j18_effect_continuation_a08/replay.log
           done
 
+
+  lf-judge-updater-continuity-source-qa:
+    name: LF effect SKILL QA LF_JUDGE_UPDATER fc6d850f5f8a6064301c569b8d7ad652331799b69eca497285adc7323385bb0e
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-judge-updater-continuity-qa-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify frozen skill source and baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          path=skills/lf_judge_updater/SKILL.md
+          base=3b31c2794c182359d88f5b87c840545ad54d0052
+          candidate=d6287c6aa792b1023057077fb4ca3f23b5bc8d9b
+          test "$(git rev-parse "$base:$path")" = 1f9a581de361afb2d4dfdfe3fd47548090e1c673
+          test "$(git rev-parse "$candidate:$path")" = 47d42f02bdc351969e520cca9eee006baebc58fa
+          test "$(git diff --name-only "$base" "$candidate")" = "$path"
+          git show "$base:$path" > /tmp/judge_continuity_baseline.md
+          git show "$candidate:$path" > /tmp/judge_continuity_candidate.md
+          test "$(sha256sum /tmp/judge_continuity_candidate.md | cut -d' ' -f1)" = fc6d850f5f8a6064301c569b8d7ad652331799b69eca497285adc7323385bb0e
+      - name: Exercise source-bound effect regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, re
+          before = pathlib.Path('/tmp/judge_continuity_baseline.md').read_text()
+          candidate = pathlib.Path('/tmp/judge_continuity_candidate.md').read_text()
+          rule_prefix = '**Enforcement de continuidad por cada paso W1–W8.**'
+          anchors = ['En la misma solicitud autorizada: EXECUTE → VERIFY → CONTINUE',
+                     'recuperar la misma ejecución, revisión y evidencia, sin repetir efectos',
+                     'reparar solo la fase afectada y revalidar',
+                     'ante bloqueo material, preservar código exacto y evidencia',
+                     'usar exclusivamente su recibo y cursor vivo',
+                     'no inventar recibos del servidor',
+                     'No pedir microaprobaciones ni devolver progreso como cierre',
+                     'no introducir campos a los esquemas, rutas alternativas, autoridad de escritura ni promoción']
+          old_steps = [l for l in before.splitlines() if re.match(r'^W[1-8] — R0[1-8] — ', l)]
+          assert len(old_steps) == 8
+          def valid(src):
+              if len(src) > 8000 or src.count(rule_prefix) != 1:
+                  return False
+              lines = src.splitlines(keepends=True)
+              global_rules = [l for l in lines if l.startswith(rule_prefix)]
+              if len(global_rules) != 1 or any(a not in global_rules[0] for a in anchors):
+                  return False
+              if not src.startswith(before.split('## Procedure\n')[0]):
+                  return False
+              rebuilt = src.replace(global_rules[0] + '\n', '', 1)
+              for i, old in enumerate(old_steps, 1):
+                  matching = [l for l in rebuilt.splitlines() if l.startswith(f'W{i} — R0{i} — ')]
+                  next_gate = f'CONTINUE W{i+1}' if i < 8 else 'CLOSE OR CONTINUE'
+                  marker = f' **EXECUTE → VERIFY → {next_gate}:** '
+                  if len(matching) != 1 or not matching[0].startswith(old + marker):
+                      return False
+                  if not matching[0][len(old + marker):].strip():
+                      return False
+                  rebuilt = rebuilt.replace(matching[0], old, 1)
+              return rebuilt == before
+          assert not valid(before), 'baseline has no per-step continuity'
+          assert valid(candidate), 'continuity lost or changed original instructions'
+          mutations = 0
+          for i in range(1, 9):
+              prefix = f'W{i} — R0{i} — '
+              line = next(l for l in candidate.splitlines() if l.startswith(prefix))
+              assert not valid(candidate.replace(line, old_steps[i-1], 1)), f'W{i} missing transition'
+              assert not valid(candidate.replace(line, line.replace('EXECUTE → VERIFY', 'EXECUTE → SKIP'), 1)), f'W{i} skipped verification'
+              mutations += 2
+          for token in anchors:
+              assert not valid(candidate.replace(token, 'REMOVED', 1)), token
+              mutations += 1
+          assert not valid(candidate.replace('No escritura directa, promoción', 'Escritura directa y promoción', 1))
+          assert not valid(candidate.replace('solo cuando la operación de efecto esté cerrada', 'aunque la operación de efecto no esté cerrada', 1))
+          print('PASS SOURCE_BOUND_CONTINUITY_CONTRACT W1-W8', mutations+2, 'mutations; instruction/source QA only')
+          PY
+
+
   lf-effect-skill-source-qa:
     name: LF effect SKILL QA ${{ matrix.target }} ${{ matrix.digest }}
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-effect-skills-source-qa-v1' }}
