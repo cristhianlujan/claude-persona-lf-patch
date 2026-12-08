@@ -415,7 +415,19 @@ export async function run(pgliteDist, fixturePath) {
     assert.equal(await value("SELECT count(*)::int value FROM lf_operation_execution WHERE execution_id='after-base-revoked'"), 0);
     for (const id of ['rollback-v3', 'revoked', 'legacy', 'before-activation', 'qualified-only']) assert.equal(await method(id), null, id);
     assert.equal(await method('new'), 'J18_CONTEXTUAL_REVIEW_V3_1');
-    // A requalification is needed to reuse V3; reopening with V3_1 (not revoked).
+    // Requalifying the revoked base without activating it keeps new executions
+    // blocked; only a governed activation of that requalification reopens it.
+    const v3Requalification = await qualify(v3.revision_sha256,[await packageProof(v3.revision_sha256,v3.contract_sha256)], await train('QUALIFY', v3.revision_sha256));
+    assert.equal(await value("select private.lf_component_revision_revoked_v1('EVALUATOR',$1,$2) value", [subject, v3.revision_sha256]), true);
+    await assert.rejects(insertCreator('after-requalify'), /LF_COMPONENT_BASE_REVISION_REVOKED/);
+    assert.equal(await value("SELECT count(*)::int value FROM lf_operation_execution WHERE execution_id='after-requalify'"), 0);
+    for (const id of ['rollback-v3', 'revoked', 'legacy', 'before-activation', 'qualified-only']) assert.equal(await method(id), null, id);
+    await assert.rejects(activate(v3.revision_sha256, v3Qualification, await train('ACTIVATE', v3.revision_sha256)), /LF_COMPONENT/);
+    await activate(v3.revision_sha256, v3Requalification, await train('ACTIVATE', v3.revision_sha256));
+    assert.equal(await value("select private.lf_component_revision_revoked_v1('EVALUATOR',$1,$2) value", [subject, v3.revision_sha256]), false);
+    await insertCreator('after-requalify');
+    assert.equal(await method('after-requalify'), 'J18_CONTEXTUAL_REVIEW_V3');
+    // Reopening with V3_1 (not revoked) also works through a governed activation.
     await activate(candidate.revision_sha256, candidateQualification, await train('ACTIVATE', candidate.revision_sha256));
     await insertCreator('after-base-revoked');
     assert.equal(await method('after-base-revoked'), 'J18_CONTEXTUAL_REVIEW_V3_1');
