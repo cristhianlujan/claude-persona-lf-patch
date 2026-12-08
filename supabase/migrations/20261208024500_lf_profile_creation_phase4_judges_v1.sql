@@ -378,7 +378,7 @@ BEGIN
  END LOOP;
  rev:=public.lf_operation_revision_sha256_v1(op);
  fp:=public.lf_required_test_suite_fingerprint_v1('OPERATION',op);
- IF rev=old_rev OR fp IS DISTINCT FROM old_fp OR public.lf_qualification_current_v1('OPERATION',op,rev) IS NOT FALSE
+ IF rev IS DISTINCT FROM '930ae6273604797cfb9255141b414b9438fd87062020c591a3309d0c225fd4e1' OR fp IS DISTINCT FROM old_fp OR public.lf_qualification_current_v1('OPERATION',op,rev) IS NOT FALSE
  THEN RAISE EXCEPTION 'PROFILE_PHASE4_NEW_REVISION_NOT_EXACT'; END IF;
  eid:='EXEC-PROFILE-PHASE4-REQUAL-TRAIN-'||(tr.manifest->>'train_run_id');
  result:=public.lf_operation_requalification_bootstrap_v1(eid,op,'PROFILE_CREATE',
