@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path, PurePosixPath
 
 from validate_candidate_depth import git_blob_sha, meaningful, validate_candidate
@@ -181,7 +182,7 @@ def prepare_request(args, pack, entries, binding):
     evidence = deterministic(pack, entries, binding)
     if evidence["status"] != "DETERMINISTIC_EVIDENCE_PREPARED":
         return evidence
-    payload = evidence["evidence"][gate]
+    payload = {**evidence["evidence"][gate], "blocking_codes": []}
     ref = ("github://" + binding["repository"] + "@" + binding["commit_sha"]
            + "/" + binding["target_path"] + "/manifest.json")
     request = {"schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
@@ -371,6 +372,144 @@ def recover_cached_batches(directory, identity, cache, binding_sha, batches):
     return completed
 
 
+def gh_json(*args):
+    result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
+    if result.returncode:
+        raise ValueError("PHASE4_GOVERNED_TRANSPORT_FAILED:" + args[0] + ":" + result.stderr.strip()[-300:])
+    return json.loads(result.stdout)
+
+
+def remote_checkpoint(binding, identity, mode, batch=None):
+    """Use the existing labeled-issue OIDC route, not a direct DB writer.
+
+    The server commits and reads back the canonical execution checkpoint.
+    The workflow artifact transports the server response back to this caller.
+    Match the exact issue/run and never treat green CI as a persisted receipt.
+    """
+    checkpoint = {"mode": mode, "plan_sha256": identity,
+                  "candidate_tree": binding["candidate_tree"], "commit_sha": binding["commit_sha"]}
+    if mode == "APPEND":
+        checkpoint.update({"batch_index": batch["batch_index"], "rows": batch["rows"]})
+    repo = binding["repository"]
+    request = {"schema_version": "LF_CREATOR_PHASE4_CHECKPOINT_REQUEST_V1",
+               "execution_id": binding["execution_id"], "checkpoint": checkpoint}
+    request_sha = digest(request)
+    title = "LF Creator checkpoint " + binding["execution_id"] + " " + request_sha[:16]
+    issue = gh_json("api", "--method", "POST", f"repos/{repo}/issues",
+                    "-f", "title=" + title, "-f", "body=" + json.dumps(request, ensure_ascii=False))
+    number = issue.get("number")
+    if type(number) is not int or number < 1:
+        raise ValueError("PHASE4_GOVERNED_ISSUE_NOT_CREATED")
+    gh_json("api", "--method", "POST", f"repos/{repo}/issues/{number}/labels",
+            "-f", "labels[]=lf-profile-resume-governed")
+    deadline = time.monotonic() + 420
+    while time.monotonic() < deadline:
+        result = gh_json("run", "list", "--repo", repo,
+                         "--workflow", "lf-edge-deploy-credential-readback.yml",
+                         "--event", "issues", "--limit", "30",
+                         "--json", "databaseId,displayTitle,status,conclusion,createdAt")
+        mine = [run for run in result if run.get("displayTitle") == title
+                and str(run.get("createdAt", "")) >= str(issue.get("created_at", ""))]
+        for run in mine:
+            if run.get("status") != "completed":
+                continue
+            run_id = run.get("databaseId")
+            if type(run_id) is not int:
+                continue
+            with tempfile.TemporaryDirectory() as folder:
+                download = subprocess.run(["gh", "run", "download", str(run_id),
+                    "--repo", repo, "--name", "profile-native-output-" + str(run_id),
+                    "--dir", folder], capture_output=True, text=True, check=False)
+                if download.returncode:
+                    if run.get("conclusion") != "success":
+                        raise ValueError(f"PHASE4_GOVERNED_CHECKPOINT_RUN_FAILED:{number}:{run_id}")
+                    continue
+                path = Path(folder) / "profile-native-phase4-checkpoint.json"
+                if not path.is_file():
+                    continue
+                envelope = read_json(path)
+                if envelope.get("issue_number") != number:
+                    continue
+                reply = envelope.get("reply")
+                if (envelope.get("verified") is not True or envelope.get("http_status") != 200
+                        or not isinstance(reply, dict) or reply.get("outcome") != "CREATOR_PHASE4_CHECKPOINT_VERIFIED"
+                        or reply.get("execution_id") != binding["execution_id"]
+                        or reply.get("candidate_tree") != binding["candidate_tree"]
+                        or reply.get("commit_sha") != binding["commit_sha"]
+                        or reply.get("plan_sha256") != identity
+                        or reply.get("no_step_recorded") is not True or reply.get("semantic_pass") is not False
+                        or type(reply.get("checkpoint_seq")) is not int or not isinstance(reply.get("batches"), list)):
+                    raise ValueError(f"PHASE4_GOVERNED_CHECKPOINT_NOT_VERIFIED:{number}:{run_id}:"
+                                     + str((reply or {}).get("code", "UNKNOWN")))
+                return reply, {"issue": number, "run_id": run_id, "checkpoint_seq": reply["checkpoint_seq"],
+                               "plan_sha256": identity, "request_sha256": request_sha}
+        time.sleep(5)
+    raise ValueError(f"PHASE4_GOVERNED_CHECKPOINT_PENDING:{number}")
+
+
+def sync_remote(directory, binding, identity, batches, completed):
+    """Recover once from server on missing local readback; every new batch
+    must be stored and read back remotely before the next item is exposed.
+    A lost response is recoverable by exact remote read or idempotent append.
+    """
+    marker = directory / "remote_readback.json"
+    marker_value = read_json(marker) if marker.exists() else None
+    verified = 0
+    if marker_value is not None:
+        if (not isinstance(marker_value, dict) or marker_value.get("plan_sha256") != identity
+                or marker_value.get("binding_sha256") != digest(binding)
+                or type(marker_value.get("verified_batches")) is not int
+                or not 0 <= marker_value["verified_batches"] <= len(completed)
+                or marker_value.get("local_rows_sha256") != digest(completed[:marker_value["verified_batches"]])):
+            raise ValueError("PHASE4_LOCAL_REMOTE_READBACK_MISMATCH")
+        verified = marker_value["verified_batches"]
+    else:
+        reply, receipt = remote_checkpoint(binding, identity, "READ")
+        remote_rows = reply["batches"]
+        if len(remote_rows) > len(batches):
+            raise ValueError("PHASE4_REMOTE_BATCH_COUNT_MISMATCH")
+        for i, entry in enumerate(remote_rows, 1):
+            if (not isinstance(entry, dict) or entry.get("plan_sha256") != identity or entry.get("batch_index") != i):
+                raise ValueError("PHASE4_REMOTE_BATCH_BINDING_MISMATCH")
+            rows = check_rows(entry.get("rows"), batches[i - 1])
+            if i <= len(completed) and completed[i - 1] != rows:
+                raise ValueError("PHASE4_REMOTE_LOCAL_BATCH_CONFLICT")
+            persist_batch(directory, identity, i, rows)
+        completed = read_progress(directory, identity, batches)
+        verified = len(remote_rows)
+        immutable_json(directory / f"remote_recovery_{receipt['run_id']}.json",
+            {"binding_sha256": digest(binding), "verified_batches": verified,
+             "local_rows_sha256": digest(completed[:verified]), **receipt})
+        marker_value = {"binding_sha256": digest(binding), "verified_batches": verified,
+                        "local_rows_sha256": digest(completed[:verified]), **receipt}
+    for i in range(verified + 1, len(completed) + 1):
+        batch = {"plan_sha256": identity, "batch_index": i, "rows": completed[i - 1]}
+        reply, receipt = remote_checkpoint(binding, identity, "APPEND", batch)
+        remote_rows = reply["batches"]
+        if len(remote_rows) < i or any(
+                entry.get("plan_sha256") != identity or entry.get("batch_index") != j
+                or check_rows(entry.get("rows"), batches[j - 1]) != completed[j - 1]
+                for j, entry in enumerate(remote_rows[:i], 1)):
+            raise ValueError("PHASE4_REMOTE_READBACK_CONTENT_MISMATCH")
+        marker_value = {"binding_sha256": digest(binding), "verified_batches": i,
+                        "local_rows_sha256": digest(completed[:i]), **receipt}
+        # A receipt per confirmed prefix is immutable. The cursor is merely a
+        # local index and is recoverable from the canonical remote checkpoint.
+        immutable_json(directory / f"remote_receipt_{i:04d}_{receipt['run_id']}.json", marker_value)
+    if marker_value is None:
+        raise ValueError("PHASE4_REMOTE_READBACK_MISSING")
+    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as handle:
+        temp = Path(handle.name)
+        handle.write(json.dumps(marker_value, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+        handle.flush()
+        os.fsync(handle.fileno())
+    try:
+        os.replace(temp, marker)
+    finally:
+        temp.unlink(missing_ok=True)
+    return completed, marker_value
+
+
 def review(args, pack, entries, binding):
     identity, batches = plan(pack, entries, binding, read_json(args.worklist))
     directory = Path(args.state_dir) / identity
@@ -378,7 +517,10 @@ def review(args, pack, entries, binding):
     cache = Path(args.state_dir) / "tasks" / binding_sha
     immutable_json(directory / "plan.json", {"binding": binding, "plan_sha256": identity,
                     "batch_tasks": [expected_rows(batch) for batch in batches]})
+    completed = read_progress(directory, identity, batches)
+    completed, remote_receipt = sync_remote(directory, binding, identity, batches, completed)
     completed = recover_cached_batches(directory, identity, cache, binding_sha, batches)
+    completed, remote_receipt = sync_remote(directory, binding, identity, batches, completed)
     index = len(completed) + 1
     if args.action == "record":
         supplied = read_json(args.review)
@@ -409,10 +551,11 @@ def review(args, pack, entries, binding):
             persist_batch(directory, identity, submitted,
                           [found[item["task_id"]] for item in batch])
         completed = recover_cached_batches(directory, identity, cache, binding_sha, batches)
+        completed, remote_receipt = sync_remote(directory, binding, identity, batches, completed)
         index = len(completed) + 1
     common = {"binding": binding, "plan_sha256": identity, "state_directory": str(directory),
               "task_cache_directory": str(cache), "batches_completed": len(completed),
-              "batches_total": len(batches), "server_gate_verdict": "NOT_REQUESTED",
+              "batches_total": len(batches), "remote_checkpoint": remote_receipt, "server_gate_verdict": "NOT_REQUESTED",
               "independent_review": "NOT_ESTABLISHED"}
     if args.action == "finish":
         if len(completed) != len(batches):

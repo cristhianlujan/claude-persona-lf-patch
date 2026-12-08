@@ -1141,16 +1141,16 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
    }catch{return null;}
  };
  const manifest=await read("manifest.json"),schema=await read("schemas/output.schema.json");
- const m=manifest?.value,s=schema?.value;
+ const m:any=manifest?.value,s:any=schema?.value;
  const core=["SKILL.md","README.md","contracts/main_contract.md","schemas/output.schema.json","judges/score_rubric.md",
    "judges/mini_judge.md","evals/eval_matrix.json","handoffs/to_quality_pack.handoff.json","examples/good_output.json","examples/bad_output.json","manifest.json"];
  if(!phase4Object(m)||!phase4Object(s)||!Array.isArray(m.required_files)||!m.required_files.length||
     new Set(m.required_files).size!==m.required_files.length||m.required_files.some((p:unknown)=>typeof p!=="string"||!inventory.has(p))||
-    core.some(p=>!m.required_files.includes(p))||m.operation!=="CREACION_PERFIL_LF"||
+    core.some(p=>!(m.required_files as unknown[]).includes(p))||m.operation!=="CREACION_PERFIL_LF"||
     m.document_status!=="CANDIDATO"||m.operational_status!=="READ_ONLY"||m.runtime!=="NO_HABILITADO"||m.automatic_impact!=="BLOQUEADO"||
     typeof m.profile_pack_id!=="string"||!m.profile_pack_id.trim()||
     s.type!=="object"||s.additionalProperties!==false||!Array.isArray(s.required)||!s.required.length||
-    !phase4Object(s.properties)||s.required.some((p:unknown)=>typeof p!=="string"||!Object.hasOwn(s.properties as object,p)))return null;
+    !phase4Object(s.properties)||s.required.some((p:unknown)=>typeof p!=="string"||!Object.prototype.hasOwnProperty.call(s.properties,p)))return null;
  const common={candidate_tree:tree,commit_sha:src.commit_sha,inventory_sha256: Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
    new TextEncoder().encode(JSON.stringify([...inventory.entries()].sort((a,b)=>a[0].localeCompare(b[0]))))))).map(x=>x.toString(16).padStart(2,"0")).join(""),
    manifest_blob_sha:inventory.get("manifest.json"),profile_pack_id:m.profile_pack_id};
@@ -1165,7 +1165,7 @@ async function recordSkillChildSteps(
 ):Promise<Response>{
  if(!identity)return blocked("SKILL_CHILD_STEP_OIDC_IDENTITY_REQUIRED",403);
  const directCreator=parent===null;
- const checkpointOnly=directCreator&&Object.hasOwn(body,"phase4_checkpoint");
+ const checkpointOnly=directCreator&&Object.prototype.hasOwnProperty.call(body,"phase4_checkpoint");
  const childId=directCreator?body.execution_id:body.child_execution_id, steps=checkpointOnly?[]:body.steps;
  if(directCreator&&(!phase4Keys(body,checkpointOnly?["action","execution_id","phase4_checkpoint"]:["action","execution_id","steps"])))return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
  if(typeof childId!=="string" || !(directCreator?/^EXEC-[A-Za-z0-9_-]{10,123}$/:/^EXEC-SKILL-[A-Za-z0-9]{12,40}$/).test(childId) ||
