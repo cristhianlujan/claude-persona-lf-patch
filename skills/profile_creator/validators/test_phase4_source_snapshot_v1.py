@@ -237,7 +237,10 @@ class SnapshotSourceTest(unittest.TestCase):
 
     def test_policy_matches_migration_and_keeps_independent_readback(self):
         policy = producer.source_policy()
-        migration = Path(producer.__file__).resolve().parents[3] / "supabase/migrations/20261208024500_lf_profile_creation_phase4_judges_v1.sql"
+        migrations = Path(producer.__file__).resolve().parents[3] / "supabase/migrations"
+        matches = list(migrations.glob("*_lf_profile_creation_phase4_judges_v1.sql"))
+        self.assertEqual(len(matches), 1)
+        migration = matches[0]
         import re
         match = re.search(r"\$snapshot_specs\$(.*?)\$snapshot_specs\$", migration.read_text(), re.S)
         self.assertIsNotNone(match)

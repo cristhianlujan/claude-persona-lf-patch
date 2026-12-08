@@ -8,7 +8,6 @@
     "skills/profile_creator/validators/prepare_profile_creation_delivery.py": "SERVICE_RUNTIME",
     "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
     "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
-    "supabase/migrations/20261208024500_lf_profile_creation_phase4_judges_v1.sql": "MIGRATION",
     "sandbox/lf_contract_gate_test/changesets/profile-creator-phase4-5-deterministic-repair.json": "CHANGESET_MANIFEST",
     "skills/profile_creator/validators/test_phase4_source_snapshot_v1.py": "SERVICE_RUNTIME",
     ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",

@@ -938,11 +938,14 @@ export function creatorContinuityBlockCode(child: any, grant: any, actor: any, i
     grant.candidate_tree!==child.manifest?.documentary_preflight?.candidate_source_tree_sha||
     !/^[0-9a-f]{64}$/.test(String(grant.operation_revision_sha256??"")))
    return "CREATOR_CONTINUITY_BINDING_REQUIRED";
+ const phase4Successor=/^[0-9]{14}_lf_profile_creation_phase4_judges_v1$/.test(String(actor?.target_code??""))&&
+   actor?.manifest?.pr==="5396"&&child.execution_id==="EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-004"&&
+   grant.predecessor_execution_id==="EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261207-003"&&
+   child.manifest?.historical_step_approvals_transfer===false;
  if(!actor||actor.execution_id!==grant.bound_by_execution_id||actor.status!=="COMPLETED"||
     actor.operation_code!=="ACTUALIZACION_DB_LF"||actor.target_type!=="MIGRATION"||
-     actor.target_repo!==repository||!(/^[0-9]{14}_lf_profile_creation_continuity_binding_v1$/.test(String(actor.target_code??""))||
-        (["20261207185300_lf_profile_creation_continuity_binding_003_v1",
-          "20261208024500_lf_profile_creation_phase4_judges_v1"].includes(String(actor.target_code??""))&&
+    actor.target_repo!==repository||!(/^[0-9]{14}_lf_profile_creation_continuity_binding_v1$/.test(String(actor.target_code??""))||
+       ((actor.target_code==="20261207185300_lf_profile_creation_continuity_binding_003_v1"||phase4Successor)&&
         actor.execution_id===child.created_by_execution_id&&
         grant.predecessor_execution_id===child.manifest?.supersedes_execution&&
         typeof grant.predecessor_execution_id==="string"&&
@@ -986,7 +989,7 @@ const PHASE4_SHA = /^[0-9a-f]{64}$/;
 const EMPTY_GIT_BLOB_SHA = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
 const phase4Object = (x:unknown):x is Payload => !!x && typeof x==="object" && !Array.isArray(x);
 const phase4Keys = (x:Payload, keys:string[]) => Object.keys(x).sort().join(",")===keys.slice().sort().join(",");
-export function creatorRequiredFilesComplete(required:unknown, inventory:Map<string,string>):boolean {
+export function creatorRequiredFilesComplete(required:unknown, inventory:ReadonlyMap<string,string>):required is string[] {
  if(!Array.isArray(required)||!required.length||new Set(required).size!==required.length)return false;
  return required.every(p=>typeof p==="string"&&inventory.has(p)&&inventory.get(p)!==EMPTY_GIT_BLOB_SHA);
 }
@@ -1154,7 +1157,7 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
      if(!phase4Object(m)||m.profile_pack_id!==prior.profile_pack_id||
        m.runtime!=="NO_HABILITADO"||m.automatic_impact!=="BLOQUEADO"||
        !creatorRequiredFilesComplete(m.required_files,inventory)||
-       prior.required_files!==(m.required_files as unknown[]).length)return null;
+       prior.required_files!==m.required_files.length)return null;
      const inventorySha=hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(
        JSON.stringify([...inventory.entries()].sort((a,b)=>a[0].localeCompare(b[0]))))));
      const evidence={manifest_present:{candidate_tree:src.candidate_tree,commit_sha:src.commit_sha,
@@ -1238,7 +1241,7 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
  const core=["SKILL.md","README.md","contracts/main_contract.md","schemas/output.schema.json","judges/score_rubric.md",
    "judges/mini_judge.md","evals/eval_matrix.json","handoffs/to_quality_pack.handoff.json","examples/good_output.json","examples/bad_output.json","manifest.json"];
  if(!phase4Object(m)||!phase4Object(s)||!creatorRequiredFilesComplete(m.required_files,inventory)||
-    core.some(p=>!(m.required_files as unknown[]).includes(p))||m.operation!=="CREACION_PERFIL_LF"||
+    core.some(p=>!(m.required_files as string[]).includes(p))||m.operation!=="CREACION_PERFIL_LF"||
     m.document_status!=="CANDIDATO"||m.operational_status!=="READ_ONLY"||m.runtime!=="NO_HABILITADO"||m.automatic_impact!=="BLOQUEADO"||
     typeof m.profile_pack_id!=="string"||!m.profile_pack_id.trim()||
     s.type!=="object"||s.additionalProperties!==false||!Array.isArray(s.required)||!s.required.length||
@@ -1247,7 +1250,7 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
    new TextEncoder().encode(JSON.stringify([...inventory.entries()].sort((a,b)=>a[0].localeCompare(b[0]))))))).map(x=>x.toString(16).padStart(2,"0")).join(""),
    manifest_blob_sha:inventory.get("manifest.json"),profile_pack_id:m.profile_pack_id,manifest_content:manifest!.content};
  if(stepId!=="completeness")return null;
- const evidence={output_completeness:{...common,required_files:(m.required_files as unknown[]).length,present_files:inventory.size,
+ const evidence={output_completeness:{...common,required_files:m.required_files.length,present_files:inventory.size,
    required_files_complete:true,required_output_fields:s.required,schema_content:schema!.content},blocking_codes:[]};
  if(JSON.stringify(evidence).length>42000)return null;
  return {evidence,ref:"github://"+config.repository+"@"+src.commit_sha+"/"+child.target_path+"/manifest.json"};

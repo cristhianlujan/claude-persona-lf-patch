@@ -1703,10 +1703,11 @@ Deno.test("creator continuity: exact OIDC, stored grant, Train receipt and quali
  eq(check(child,grant,actor,false),"CREATOR_CONTINUITY_QUALIFICATION_STALE");
  // The phase-4 catalogue migration may open one governed successor when its
  // operation revision changes. The previous ledger is linked, never copied.
- const phase4Target="20261208024500_lf_profile_creation_phase4_judges_v1";
- const phase4ActorId="EXEC-DB-TRAIN-PR5396-20261208024500-R47900000000";
+ const phase4Target="20261208084521_lf_profile_creation_phase4_judges_v1";
+ const phase4ActorId="EXEC-DB-TRAIN-PR5396-20261208084521-R47900000000";
  const successor={...child,execution_id:"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-004",created_by_execution_id:phase4ActorId,
-   manifest:{...child.manifest,supersedes_execution:eid,predecessor_ledger_sha256:"d".repeat(64)}};
+   manifest:{...child.manifest,supersedes_execution:eid,predecessor_ledger_sha256:"d".repeat(64),
+     historical_step_approvals_transfer:false}};
  const phase4Grant={...grant,execution_id:successor.execution_id,historical_parent_execution_id:phase4ActorId,
    bound_by_execution_id:phase4ActorId,predecessor_execution_id:eid,predecessor_ledger_sha256:"d".repeat(64)};
  const phase4Actor={...actor,execution_id:phase4ActorId,target_code:phase4Target,target_path:"supabase/migrations/"+phase4Target+".sql",
@@ -1714,6 +1715,9 @@ Deno.test("creator continuity: exact OIDC, stored grant, Train receipt and quali
      router_authority_receipt:{...actor.manifest.router_authority_receipt,execution_id:phase4ActorId,target_code:phase4Target}}};
  eq(check(successor,phase4Grant,phase4Actor),null);
  eq(check(successor,{...phase4Grant,historical_step_approvals_transfer:true},phase4Actor),"CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID");
+ eq(check(successor,{...phase4Grant,operation_revision_sha256:"e".repeat(64)},phase4Actor),"CREATOR_CONTINUITY_QUALIFICATION_STALE");
+ eq(check({...successor,manifest:{...successor.manifest,historical_step_approvals_transfer:true}},phase4Grant,phase4Actor),"CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID");
+ eq(check(successor,phase4Grant,{...phase4Actor,manifest:{...phase4Actor.manifest,pr:"5397"}}),"CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID");
 });
 
 // Exercise the existing batch handler, not merely its predicate. All I/O here is mocked.

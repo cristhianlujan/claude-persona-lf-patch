@@ -662,8 +662,12 @@ BEGIN
  OR NOT (
    coalesce(a.target_code,'') ~ '^[0-9]{14}_lf_profile_creation_continuity_binding_v1$'
    OR (
-    a.target_code IN ('20261207185300_lf_profile_creation_continuity_binding_003_v1',
-                      '20261208024500_lf_profile_creation_phase4_judges_v1')
+    (a.target_code IS NOT DISTINCT FROM '20261207185300_lf_profile_creation_continuity_binding_003_v1'
+     OR (coalesce(a.target_code,'') ~ '^[0-9]{14}_lf_profile_creation_phase4_judges_v1$'
+       AND a.manifest->>'pr' IS NOT DISTINCT FROM '5396'
+       AND e.execution_id='EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-004'
+       AND b->>'predecessor_execution_id' IS NOT DISTINCT FROM 'EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261207-003'
+       AND e.manifest->'historical_step_approvals_transfer' IS NOT DISTINCT FROM 'false'::jsonb'))
     AND a.execution_id IS NOT DISTINCT FROM e.created_by_execution_id
     AND jsonb_typeof(b->'predecessor_execution_id') IS NOT DISTINCT FROM 'string'
     AND b->>'predecessor_execution_id' IS NOT DISTINCT FROM e.manifest->>'supersedes_execution'
@@ -717,7 +721,8 @@ BEGIN
       IS DISTINCT FROM 'd02468cd79f208ef9de1234cd399befd'
  THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_PREIMAGE_DRIFT'; END IF;
  SELECT count(*),min(e.execution_id) INTO n,actor_id FROM public.lf_operation_execution e
- WHERE e.target_code='20261208024500_lf_profile_creation_phase4_judges_v1'
+ WHERE e.target_code ~ '^[0-9]{14}_lf_profile_creation_phase4_judges_v1$'
+ AND e.manifest->>'pr'='5396'
  AND e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS';
  IF n<>1 OR actor_id IS NULL THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_TRAIN_NOT_UNIQUE:%',n; END IF;
  SELECT * INTO STRICT actor FROM public.lf_operation_execution WHERE execution_id=actor_id FOR SHARE;
