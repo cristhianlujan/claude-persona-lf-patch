@@ -1369,7 +1369,8 @@ async function recordSkillChildSteps(
    const grant=child.manifest?.creator_continuity_binding as Payload|undefined;
    if(!grant)return blocked("CREATOR_CONTINUITY_BINDING_REQUIRED",403);
    const actor=await readCreatorBindingActor(config,fetchFn,grant.bound_by_execution_id);
-   const revision=await creatorScalar(config,fetchFn,"lf_operation_revision_sha256_v1",{p_operation_code:"CREACION_PERFIL_LF"});
+   // Resolve the server-owned immutable revision of this execution, never the live catalog.
+   const revision=await creatorScalar(config,fetchFn,"lf_creator_pinned_revision_read_v1",{p_execution_id:child.execution_id});
    const qualified=typeof revision==="string"?await creatorScalar(config,fetchFn,"lf_profile_continuity_qualification_read_v1",
       {p_execution_id:child.execution_id,p_revision_sha256:revision}):null;
    if(typeof revision!=="string"||typeof qualified!=="boolean")
