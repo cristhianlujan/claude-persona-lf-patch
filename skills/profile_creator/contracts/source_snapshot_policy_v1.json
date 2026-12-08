@@ -6,7 +6,6 @@
       "execution_order": 40,
       "step_id": "repo_matrix_read",
       "mode": "PIN_BASELINE_SOURCE",
-      "required_path_groups": [],
       "guidance": "Resolve current destination from Supabase; pin one exact repository commit and read only the matrix document from Git.",
       "revision_change_action": "PRESERVE_HISTORICAL_BASELINE_AND_RESOLVE_NEW_LIVE_AUTHORITY"
     },
@@ -14,7 +13,6 @@
       "execution_order": 50,
       "step_id": "contract_read",
       "mode": "REUSE_BASELINE_SOURCE",
-      "required_path_groups": [],
       "guidance": "Reuse the step40 exact documentary commit; read only the applicable contract. Live enforcement remains Supabase.",
       "revision_change_action": "PRESERVE_HISTORICAL_BASELINE_AND_RESOLVE_NEW_LIVE_AUTHORITY"
     },
@@ -22,7 +20,6 @@
       "execution_order": 60,
       "step_id": "repo_inventory_full",
       "mode": "REUSE_BASELINE_INVENTORY",
-      "required_path_groups": [],
       "guidance": "Reuse the step40 commit and its Git tree metadata, no full repository content extraction. Return bounded target inventory.",
       "revision_change_action": "PRESERVE_HISTORICAL_BASELINE_AND_RESOLVE_NEW_LIVE_AUTHORITY"
     },
@@ -30,7 +27,6 @@
       "execution_order": 150,
       "step_id": "canonical_design",
       "mode": "SEAL_FROZEN_SOURCE",
-      "required_path_groups": [],
       "guidance": "Pin exact published Git commit, tree and path/blob inventory; never copy the full candidate into a snapshot.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
@@ -38,132 +34,69 @@
       "execution_order": 160,
       "step_id": "operational_evidence_pack_check",
       "mode": "FROZEN_INVENTORY_AND_CORE",
-      "required_path_groups": [],
-      "guidance": "Read only manifest/schema from Git by indexed hash, attach exact core bytes to existing ledger receipt.",
+      "guidance": "Reuse frozen inventory and prepare exact manifest/schema for later deterministic gates. This is source optimization only; the original pack evaluation can access every file.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 170,
       "step_id": "step_depth_validation",
       "mode": "LEDGER_ONLY",
-      "required_path_groups": [],
-      "guidance": "Review prior ledger receipts; do not extract candidate files.",
+      "guidance": "Use ledger as primary evidence. This does not prohibit access to shared source if needed for the original gate.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 180,
       "step_id": "pack_internal_depth_validation",
       "mode": "SNAPSHOT_NATIVE_ALL",
-      "required_path_groups": [],
-      "guidance": "One local full-pack structural preflight; native review only bounded source selections and previously unresolved claims.",
+      "guidance": "Preserve the complete existing per-file evaluation and cross-file reasoning. Batches bound transport, not review coverage. All candidate files remain accessible.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 190,
       "step_id": "examples_depth_validation",
       "mode": "SNAPSHOT_NATIVE_SELECT",
-      "required_path_groups": [
-        [
-          "examples/"
-        ],
-        [
-          "evals/"
-        ],
-        [
-          "schemas/"
-        ]
-      ],
-      "guidance": "Read positive/negative examples, related cases and schema only; select related fixtures/contracts/validators as needed.",
+      "guidance": "Use the shared exact candidate source for the original evaluation; every file remains accessible and the evaluator chooses all necessary context. No mandatory source groups or additional semantic criteria.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 200,
       "step_id": "evals_depth_validation",
       "mode": "SNAPSHOT_NATIVE_SELECT",
-      "required_path_groups": [
-        [
-          "evals/"
-        ],
-        [
-          "fixtures/",
-          "examples/"
-        ],
-        [
-          "schemas/"
-        ]
-      ],
-      "guidance": "Use cases, inputs and output schema from the snapshot; actual execution receipts remain mandatory.",
+      "guidance": "Use the shared exact candidate source for the original evaluation; every file remains accessible and the evaluator chooses all necessary context. No mandatory source groups or additional semantic criteria.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 210,
       "step_id": "judge_depth_validation",
       "mode": "SNAPSHOT_NATIVE_SELECT",
-      "required_path_groups": [
-        [
-          "judges/"
-        ],
-        [
-          "contracts/",
-          "SKILL.md"
-        ]
-      ],
-      "guidance": "Use exact judge and controlling contract from the snapshot.",
+      "guidance": "Use the shared exact candidate source for the original evaluation; every file remains accessible and the evaluator chooses all necessary context. No mandatory source groups or additional semantic criteria.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 220,
       "step_id": "schema_depth_validation",
       "mode": "SNAPSHOT_NATIVE_SELECT",
-      "required_path_groups": [
-        [
-          "schemas/"
-        ],
-        [
-          "contracts/",
-          "SKILL.md"
-        ]
-      ],
-      "guidance": "Use schema and its material contract.",
+      "guidance": "Use the shared exact candidate source for the original evaluation; every file remains accessible and the evaluator chooses all necessary context. No mandatory source groups or additional semantic criteria.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 230,
       "step_id": "output_modes_validation",
       "mode": "SNAPSHOT_NATIVE_SELECT",
-      "required_path_groups": [
-        [
-          "schemas/"
-        ],
-        [
-          "contracts/",
-          "SKILL.md"
-        ]
-      ],
-      "guidance": "Use mode definitions, schemas and templates; no full pack reread.",
+      "guidance": "Use the shared exact candidate source for the original evaluation; every file remains accessible and the evaluator chooses all necessary context. No mandatory source groups or additional semantic criteria.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 240,
       "step_id": "blocking_overrides_validation",
       "mode": "SNAPSHOT_NATIVE_SELECT",
-      "required_path_groups": [
-        [
-          "judges/"
-        ],
-        [
-          "contracts/",
-          "SKILL.md"
-        ]
-      ],
-      "guidance": "Use acceptance, failures and controlling guardrails.",
+      "guidance": "Use the shared exact candidate source for the original evaluation; every file remains accessible and the evaluator chooses all necessary context. No mandatory source groups or additional semantic criteria.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 250,
       "step_id": "completeness",
       "mode": "SNAPSHOT_CORE_REUSE",
-      "required_path_groups": [],
       "guidance": "Use step160 exact core bytes and frozen inventory; historical receipts without core may recover exact Git source once.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
@@ -171,23 +104,20 @@
       "execution_order": 260,
       "step_id": "compatibility",
       "mode": "SNAPSHOT_NATIVE_CHECKPOINT",
-      "required_path_groups": [],
-      "guidance": "Use snapshot anchors in exact native checkpoint and current destination authority.",
+      "guidance": "Use exact shared source and existing verified observations. Evaluator may access any other candidate file necessary for the original gate.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 270,
       "step_id": "rubric",
       "mode": "SNAPSHOT_NATIVE_CHECKPOINT",
-      "required_path_groups": [],
-      "guidance": "Use snapshot anchors and step210 acceptance threshold.",
+      "guidance": "Use exact shared source and existing verified observations. Evaluator may access any other candidate file necessary for the original gate.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 280,
       "step_id": "sandbox",
       "mode": "LEDGER_STEP200",
-      "required_path_groups": [],
       "guidance": "Use actual observed case receipts from step200; no source extraction or independent execution claim.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
@@ -195,7 +125,6 @@
       "execution_order": 290,
       "step_id": "manifest",
       "mode": "LEDGER_STEP250",
-      "required_path_groups": [],
       "guidance": "Reuse exact manifest bytes from clean step250 receipt; no Git reread.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
@@ -203,23 +132,20 @@
       "execution_order": 300,
       "step_id": "rule_trace",
       "mode": "SNAPSHOT_NATIVE_CHECKPOINT",
-      "required_path_groups": [],
-      "guidance": "Use snapshot anchors, step130 sources and exact native checkpoint.",
+      "guidance": "Use exact shared source and existing verified observations. Evaluator may access any other candidate file necessary for the original gate.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 310,
       "step_id": "partial_scope_guard",
       "mode": "LEDGER_SCOPE_ONLY",
-      "required_path_groups": [],
-      "guidance": "Use target, frozen source identity, effect ledger and current scope; no pack reread.",
+      "guidance": "Use ledger as primary evidence. This does not prohibit access to shared source if needed for the original gate.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
       "execution_order": 315,
       "step_id": "pre_destination_resolution_gate",
       "mode": "LIVE_DESTINATION_AND_FROZEN_INVENTORY",
-      "required_path_groups": [],
       "guidance": "Use frozen file set; re-resolve live destination authority.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
@@ -227,7 +153,6 @@
       "execution_order": 320,
       "step_id": "pre_write_execution_binding_gate",
       "mode": "LIVE_AUTHORITY_AND_FROZEN_WRITE_PLAN",
-      "required_path_groups": [],
       "guidance": "Verify exact frozen source and current write authorization; do not recreate the pack.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
@@ -235,7 +160,6 @@
       "execution_order": 330,
       "step_id": "github_write",
       "mode": "AUTHORIZED_WRITE_FROM_SNAPSHOT",
-      "required_path_groups": [],
       "guidance": "Existing authorized writer uses exact frozen Git source, no separate snapshot copy.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
@@ -243,7 +167,6 @@
       "execution_order": 340,
       "step_id": "github_readback",
       "mode": "INDEPENDENT_POSTWRITE_READBACK",
-      "required_path_groups": [],
       "guidance": "Read actual published commit independently and compare exact frozen inventory.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     }

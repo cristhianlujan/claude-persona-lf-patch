@@ -123,6 +123,19 @@ class SnapshotSourceTest(unittest.TestCase):
             args.evidence, args.selections = evidence, [selection]
             self.assertEqual(producer.bind_step_source(args, pack, entries, binding)["status"],
                              "SNAPSHOT_STEP_EVIDENCE_PREPARED")
+            # No forced path groups or new evidence requirement: the original
+            # evaluation can use any file and can omit optional source refs.
+            args.paths = ["SKILL.md"]
+            selection.write_text(json.dumps(producer.snapshot_selection(args, pack, entries)))
+            bound = producer.bind_step_source(args, pack, entries, binding)
+            self.assertEqual(bound["evidence_payload"]["snapshot_source"]["source_refs"],
+                             [{"path": "SKILL.md", "blob_sha": entries["SKILL.md"]}])
+            args.selections = []
+            self.assertEqual(producer.bind_step_source(args, pack, entries, binding)["status"],
+                             "SNAPSHOT_STEP_EVIDENCE_PREPARED")
+            args.selections = [selection]
+            inventory = producer.source_for_step(args, pack, entries, binding)
+            self.assertEqual({r["path"] for r in inventory["source_inventory"]}, set(files))
             old_snapshot = Path(args.snapshot_receipt["snapshot_ref"])
             files["examples/good_output.json"] = '{"status":"READY"}\n'
             new = publish(files, old["candidate_tree"])
@@ -138,9 +151,8 @@ class SnapshotSourceTest(unittest.TestCase):
             self.assertEqual(delta["status"], "SNAPSHOT_NEW_REVISION_REQUIRES_GOVERNED_REBIND")
             self.assertEqual([x["path"] for x in delta["changes"]], ["examples/good_output.json"])
             self.assertFalse(delta["historical_approvals_transfer"])
-            self.assertIn(190, delta["dependency_review"]["direct_native_review_steps"])
-            self.assertFalse(delta["dependency_review"]["official_step_skips_authorized"])
-            self.assertIn(270, delta["dependency_review"]["unresolved_dependency_steps"])
+            self.assertNotIn("dependency_review", delta)
+            self.assertEqual(delta["governed_revalidation_from"], "canonical_design")
             self.assertTrue(old_snapshot.is_file())
             with self.assertRaisesRegex(ValueError, "CREATOR_SNAPSHOT_STEP_SELECTION_STALE"):
                 producer.bind_step_source(args2, pack2, entries2, binding2)
@@ -196,6 +208,8 @@ class SnapshotSourceTest(unittest.TestCase):
         self.assertEqual(policy["github_readback"]["mode"], "INDEPENDENT_POSTWRITE_READBACK")
         self.assertEqual(policy["step_depth_validation"]["mode"], "LEDGER_ONLY")
         self.assertEqual(policy["manifest"]["mode"], "LEDGER_STEP250")
+        self.assertTrue(all("required_path_groups" not in p for p in policy.values()))
+        self.assertNotIn("CREATOR_SNAPSHOT_STEP_SOURCE_GROUP_MISSING", migration.read_text())
 
 if __name__ == "__main__":
     unittest.main()

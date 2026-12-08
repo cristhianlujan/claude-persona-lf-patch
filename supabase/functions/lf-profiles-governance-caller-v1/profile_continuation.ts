@@ -1531,7 +1531,7 @@ async function recordSkillChildSteps(
    const nextContract=contracts.find(x=>x.step_id===nextStep);
    const policy=(nextContract?.pass_condition as Payload|undefined)?.source_snapshot_v1;
    if(phase4Object(policy)){
-     if(policy.step_id!==nextStep||typeof policy.mode!=="string"||!Array.isArray(policy.required_path_groups))
+     if(policy.step_id!==nextStep||typeof policy.mode!=="string")
        return blocked("CREATOR_SNAPSHOT_STEP_POLICY_INVALID");
      if(["repo_matrix_read","contract_read","repo_inventory_full"].includes(nextStep)){
        const matrixRows=nextStep==="repo_matrix_read"?[]:await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["repo_matrix_read"]);
@@ -1561,7 +1561,7 @@ async function recordSkillChildSteps(
             repository:src.repository,target_path:src.target_path,candidate_tree:src.candidate_tree,
             commit_sha:src.commit_sha,mode:policy.mode},
           candidate_source_ref:src,
-          next_action:policy.mode==="SNAPSHOT_NATIVE_SELECT"?"SELECT_BOUND_SNAPSHOT_PATHS_THEN_BIND_STEP":
+          next_action:policy.mode==="SNAPSHOT_NATIVE_SELECT"?"USE_SHARED_CANDIDATE_SOURCE_FOR_EXISTING_EVALUATION":
             policy.mode==="SNAPSHOT_NATIVE_ALL"?"REUSE_SNAPSHOT_STEP180_PLAN":
             policy.mode==="FROZEN_INVENTORY_AND_CORE"?"BIND_STEP160_CORE_FROM_SNAPSHOT":
             policy.mode==="SNAPSHOT_NATIVE_CHECKPOINT"?"REUSE_SNAPSHOT_NATIVE_WORKLIST":
