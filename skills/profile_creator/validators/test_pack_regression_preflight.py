@@ -110,18 +110,24 @@ class Step180Batches(unittest.TestCase):
             revision = "b" * 40
             events = []
             final = {"status": "STEP180_EVIDENCE_PREPARED", "blocking_codes": []}
-            def reviewer(pack, design, review=None, *, batch_paths=None):
-                if review is None:
-                    return {"status": "NATIVE_REVIEW_REQUIRED", "review_batches": batches}
+            source_plan = {"candidate_revision": revision, "review_batches": batches}
+            expected = dict.fromkeys(paths, "a" * 40)
+            def reviewer(pack, base, entries, errors, review, batch_paths=None):
+                self.assertIs(base, source_plan)
+                self.assertIs(entries, expected)
+                self.assertEqual(errors, [])
                 if batch_paths is not None:
                     self.assertLessEqual(len(batch_paths), 5)
                     self.assertEqual([r["path"] for r in review["items"]], batch_paths)
                     return {"status": "STEP180_BATCH_VERIFIED"}
                 self.assertEqual([r["path"] for r in review["items"]], paths)
                 return final
-            with patch("validate_candidate_depth.step180_review", side_effect=reviewer):
+            with patch("validate_candidate_depth._step180_source_plan", return_value=(source_plan, expected, [])) as prepare, \
+                    patch("validate_candidate_depth._step180_review_prepared", side_effect=reviewer) as review:
                 result = step180_review_batches({}, {"candidate_tree": revision}, "EXEC-TEST",
                     lambda i: {"execution_id": "EXEC-TEST", "items": batches[i-1]}, events.append)
+                prepare.assert_called_once()
+                self.assertEqual(review.call_count, len(batches) + 1)
             self.assertEqual(result, final)
             self.assertEqual([e["event"] for e in events], ["STARTED"])
 
@@ -130,10 +136,10 @@ class Step180Batches(unittest.TestCase):
         def load(index):
             loaded.append(index)
             raise ValueError("invalid JSON")
-        plan = {"status": "NATIVE_REVIEW_REQUIRED",
-                "review_batches": [[{"path": "one"}], [{"path": "two"}]]}
-        with patch("validate_candidate_depth.step180_review", return_value=plan):
+        plan = {"review_batches": [[{"path": "one"}], [{"path": "two"}]]}
+        with patch("validate_candidate_depth._step180_source_plan", return_value=(plan, {}, [])) as prepare:
             result = step180_review_batches({}, {}, "EXEC-TEST", load, events.append)
+            prepare.assert_called_once()
         self.assertEqual(loaded, [1])
         self.assertEqual(result["status"], "RETURN_TO_WORKER_FOR_SELF_REPAIR")
         self.assertIsNone(result["pack_items_have_depth_matrix"])
@@ -144,9 +150,8 @@ class Step180Batches(unittest.TestCase):
 
     def test_reject_wrong_execution(self):
         events = []
-        plan = {"status": "NATIVE_REVIEW_REQUIRED",
-                "review_batches": [[{"path": "one"}]]}
-        with patch("validate_candidate_depth.step180_review", return_value=plan):
+        plan = {"review_batches": [[{"path": "one"}]]}
+        with patch("validate_candidate_depth._step180_source_plan", return_value=(plan, {}, [])):
             result = step180_review_batches({}, {}, "EXEC-TEST",
                 lambda i: {"execution_id": "EXEC-OTHER"}, events.append)
         self.assertIn("PACK180_BATCH_EXECUTION_MISMATCH", result["blocking_codes"])
