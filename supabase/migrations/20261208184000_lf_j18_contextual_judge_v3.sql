@@ -7,7 +7,7 @@ DECLARE tr text; n int;
 BEGIN
  SELECT count(*),min(execution_id) INTO n,tr FROM public.lf_operation_execution
  WHERE operation_code='ACTUALIZACION_DB_LF' AND target_type='MIGRATION' AND status='IN_PROGRESS'
- AND target_repo='cristhianlujan/claude-persona-lf-patch' AND target_code='20261208184000_lf_j18_contextual_judge_v3'
+ AND target_repo='cristhianlujan/claude-persona-lf-patch' AND target_code~'^[0-9]{14}_lf_j18_contextual_judge_v3$'
  AND target_path='supabase/migrations/'||target_code||'.sql' AND manifest->>'producer'='lf-migration-merge-train'
  AND execution_id=concat('EXEC-DB-TRAIN-PR',manifest->>'pr','-',left(target_code,14),'-R',manifest->>'train_run_id');
  IF n<>1 OR public.lf_router_downstream_authority_validate_v1(tr)->'valid' IS DISTINCT FROM 'true'::jsonb
@@ -79,6 +79,43 @@ END $function$
 $rb_pre$
  THEN RAISE EXCEPTION 'J18_RECEIPT_SOURCE_DRIFT'; END IF;
 END $authority$;
+-- #5519 omitted the canonical target_type=OPERATION requalification insertion.
+DO $pin_pre$
+BEGIN
+ IF pg_get_functiondef('public.lf_creator_pin_after_insert_v1()'::regprocedure) IS DISTINCT FROM $pin_original$CREATE OR REPLACE FUNCTION public.lf_creator_pin_after_insert_v1()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public'
+AS $function$
+BEGIN
+ PERFORM public.lf_creator_pin_bind_v1(NEW.execution_id,public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF'),'NEW_EXECUTION');
+ RETURN NEW;
+END $function$
+$pin_original$
+ THEN RAISE EXCEPTION 'J18_PIN_TRIGGER_SOURCE_DRIFT'; END IF;
+END $pin_pre$;
+CREATE OR REPLACE FUNCTION public.lf_creator_pin_after_insert_v1()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public'
+AS $function$
+BEGIN
+ -- The canonical qualification execution targets the operation, not a profile.
+ -- It must exist before the new revision can be qualified; it has no profile steps.
+ IF NEW.target_type='OPERATION' AND NEW.target_code='CREACION_PERFIL_LF'
+ AND NEW.manifest->>'mode'='OPERATION_REQUALIFICATION_BOOTSTRAP_ONLY'
+ AND NEW.manifest->'operation_requalification_bootstrap_only'='true'::jsonb
+ AND NEW.manifest->>'qualification_target_operation'='CREACION_PERFIL_LF'
+ AND NEW.manifest->>'qualification_target_revision_sha256'=public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF')
+ AND NEW.manifest->>'qualification_target_suite_fingerprint'=public.lf_required_test_suite_fingerprint_v1('OPERATION','CREACION_PERFIL_LF')
+ AND NEW.manifest->'runtime_activation'='false'::jsonb AND NEW.manifest->'production_activation'='false'::jsonb
+ AND NEW.manifest->'promotion_authorized'='false'::jsonb AND NEW.manifest->'router_activation_authorized'='false'::jsonb
+ THEN RETURN NEW; END IF;
+ PERFORM public.lf_creator_pin_bind_v1(NEW.execution_id,public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF'),'NEW_EXECUTION');
+ RETURN NEW;
+END $function$;
 
 CREATE FUNCTION public.lf_j18_target_effect_material_v1() RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public,extensions AS $target$
@@ -187,7 +224,7 @@ DECLARE
  ctx jsonb; receipt jsonb; res jsonb; new_rev text; eid text; qid uuid; sid uuid; n int;
  next_pass constant jsonb:=$newpass${"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true,"pass_minimum":["pass_condition_met","step_contract_present","generic_payload_rejected","required_evidence_keys_present","j18_contextual_review_supported"],"native_evaluation_method":{"version":"J18_CONTEXTUAL_REVIEW_V3","sequence":["Resolver candidato, fuentes, fixtures y evidencia exactos; distinguir ausencia de datos de incumplimiento demostrado.","Derivar obligaciones materiales y efectos prohibidos del contrato antes de la conclusión del productor; justificar exclusiones y condicionalidad.","Para cada obligación material identificar qué conducta incorrecta podría seguir pasando; vincular el mínimo falsificador adecuado con input, expectativa verificable, assertion y observación. Negativos aislados, límites, adversariales o contrafactuales solo cuando aportan discriminación.","Derivar oráculo de fuente independiente de salida observada; verificar capacidad de atribuir causa y distinguir resultado correcto.","Verificar correspondencia candidato/fixture/RAW/recibo real cuando se afirme ejecución. Diferenciar definido, local, ejecutado y nativo; identificador/hash no prueba procedencia.","PASS si obligaciones materiales aplicables respaldadas y sin defecto crítico; return por insuficiencia reparable; block por violación canónica de integridad/autoridad demostrada. Indicar fuente, caso, defecto, impacto, evidencia y reparación. No exigir técnicas ni cantidades irrelevantes."],"evidence":"contextual_review dentro de evals_are_executable_with_expected_result: candidate_revision, source_refs, obligaciones aplicables y exclusiones justificadas, trazabilidad caso/observación, hallazgos y decisión; preservar campos actuales.","pass_rule":"Suficiencia contextual sustentada, sin defecto crítico; no certificación SQL.","fail_rule":"No compensar defecto crítico con cantidad o puntuación; no afirmar fraude solo por ausencia de recibo."}}$newpass$::jsonb;
 BEGIN
- SELECT * INTO STRICT tr FROM public.lf_operation_execution WHERE operation_code='ACTUALIZACION_DB_LF' AND target_code='20261208184000_lf_j18_contextual_judge_v3' AND status='IN_PROGRESS' FOR UPDATE;
+ SELECT * INTO STRICT tr FROM public.lf_operation_execution WHERE operation_code='ACTUALIZACION_DB_LF' AND target_code~'^[0-9]{14}_lf_j18_contextual_judge_v3$' AND status='IN_PROGRESS' FOR UPDATE;
  SELECT * INTO STRICT j FROM public.lf_operation_judges WHERE operation_code=op AND judge_code='MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1' FOR UPDATE;
  SELECT * INTO STRICT sc FROM public.lf_operation_step_contracts WHERE operation_code=op AND step_id='evals_depth_validation' AND execution_order=200 FOR SHARE;
  SELECT * INTO STRICT sb FROM public.lf_operation_step_judge_bindings WHERE operation_code=op AND step_id='evals_depth_validation' AND judge_code='MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1' FOR SHARE;
