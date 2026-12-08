@@ -235,6 +235,11 @@ def build(args):
                         dp[key] = preflight[key]
                 if dp.get("candidate_source_tree_sha") != args.candidate_tree:
                     raise SystemExit("REPLAY_PREFLIGHT_CANDIDATE_MISMATCH")
+            if step["step_id"] == "operational_evidence_pack_check" and "snapshot_core" not in step["evidence_payload"]:
+                # FROZEN_INVENTORY_AND_CORE (step 160) requires the exact core files of the frozen candidate.
+                step["evidence_payload"]["snapshot_core"] = {
+                    p: run("git", "show", f"{args.candidate_commit}:{root}/{p}")
+                    for p in ("manifest.json", "schemas/output.schema.json")}
             if same_tree:
                 continue  # Same candidate bytes: the predecessor's candidate views stay exact.
             rebuild_eval_views(step, matrix, blobs, publish_receipt, local_validation,
@@ -275,7 +280,8 @@ def build_170(args):
         rec = by_id[row["step_id"]]
         row["evidence_ref"] = rec["evidence_ref"]
         row["payload_sha256"] = rec["payload_sha256"]
-        row["observed"] = resolve(rec["evidence_payload"], row["anchor_path"])
+        # The ledger may carry the full payload or only the anchor value read with #> in SQL.
+        row["observed"] = rec["observed"] if "observed" in rec else resolve(rec["evidence_payload"], row["anchor_path"])
     matrix["execution_id"] = args.to_execution
     request["execution_id"] = args.to_execution
     step["evidence_ref"] = step["evidence_ref"].replace(args.from_execution, args.to_execution)
@@ -295,6 +301,13 @@ def submit(args):
         data = json.loads(body)
         steps = [s["step_id"] for s in all_steps(data)]
         title = f"LF #5082 — replay {data['execution_id'][-3:]}: {steps[0]}…{steps[-1]}"
+        # "@", "#", "https://" and "github.com" are escaped with JSON-equivalent \\u sequences so link and
+        # mention sanitizers on the issue path never fence parts of the body
+        # (PROFILE_GOVERNED_ISSUE_BODY_TRAILING_DATA #5475, _MARKDOWN_FORBIDDEN #5476).
+        body = (body.replace("@", "\\u0040").replace("#", "\\u0023")
+                .replace("https://", "https\\u003a\\/\\/").replace("github.com", "github\\u002ecom"))
+        if json.loads(body) != data:
+            raise SystemExit("REPLAY_BODY_ESCAPE_MISMATCH")
         issue = gh_json(f"repos/{args.repo}/issues", "-f", f"title={title}", "-f", f"body={body}")
         number = issue["number"]
         started = time.time()
@@ -303,7 +316,8 @@ def submit(args):
         while time.time() - started < args.timeout:
             time.sleep(15)
             runs = gh_json(f"repos/{args.repo}/actions/runs?event=issues&per_page=10")["workflow_runs"]
-            mine = [r for r in runs if r["display_title"] == title and r["name"] == TRANSPORT_WORKFLOW]
+            mine = [r for r in runs if r["display_title"] == title and r["name"] == TRANSPORT_WORKFLOW
+                    and r["created_at"] >= issue["created_at"]]
             done = [r for r in mine if r["status"] == "completed"]
             if done:
                 conclusion = done[0]["conclusion"]
@@ -336,7 +350,7 @@ def main(argv=None):
     c.add_argument("--from-execution", required=True)
     c.add_argument("--to-execution", required=True)
     c.add_argument("--ledger-json", required=True,
-                   help="successor steps <170: [{step_id, evidence_ref, payload_sha256, evidence_payload}] from read-only SQL")
+                   help="successor steps <170 from read-only SQL: [{step_id, evidence_ref, payload_sha256, observed (payload #> anchor) or evidence_payload}]")
     c.add_argument("--out", required=True)
     s = sub.add_parser("submit")
     s.add_argument("--repo", default="cristhianlujan/claude-persona-lf-patch")
