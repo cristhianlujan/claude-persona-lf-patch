@@ -384,6 +384,89 @@ def pack_simulation_receipt_regression_preflight(files, matrix, blocking):
         blocking.append("PACK180_SIMULATION_RECEIPT_NEGATIVE_MODE_UNCOVERED:" + mode)
 
 
+
+def pack_return_fallback_regression_preflight(files, matrix, blocking):
+    """Source-bound, per-node negative coverage for explicit graph examples.
+
+    Only recognize explicit node/fallback/transition representations and
+    affirmative return actions. Do not infer that every node needs an
+    exception, prescribe a profile, node ID or error code, execute candidate
+    code, or replace native review of the mutation and actual oracle.
+    """
+    obligations = set()
+
+    def visit(value):
+        if isinstance(value, dict):
+            nodes, edges = value.get("nodes"), value.get("transitions")
+            if (isinstance(nodes, list) and isinstance(edges, list)
+                    and all(isinstance(e, dict) and {"from", "to", "route"} <= e.keys()
+                            for e in edges)):
+                for node in nodes:
+                    if not isinstance(node, dict) or node.get("kind") in ("END", "TERMINAL"):
+                        continue
+                    ident, fallback = node.get("id"), node.get("fallback")
+                    if (isinstance(ident, str) and ident.strip()
+                            and isinstance(fallback, str)
+                            and re.match(r"^\s*(?:retornar|retorno|devolver|return|send\s+back)\b",
+                                         fallback, re.IGNORECASE)):
+                        obligations.add(ident)
+            for child in value.values():
+                visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+
+    for path, raw in files.items():
+        if not path.startswith("examples/") or not path.endswith(".json") or not isinstance(raw, str):
+            continue
+        try:
+            visit(json.loads(raw))
+        except ValueError:
+            continue  # Existing example validation reports malformed JSON.
+    if not obligations:
+        return
+
+    contract = matrix.get("local_regression_contract") if isinstance(matrix, dict) else None
+    if not isinstance(contract, dict):
+        contract = {}
+    checks, props = contract.get("checks"), contract.get("check_properties")
+    runner = contract.get("runner")
+    runner_text = files.get(runner) if isinstance(runner, str) and runner.startswith("validators/") else None
+    cases = matrix.get("cases", []) if isinstance(matrix, dict) else []
+    case_ids = {c["id"] for c in cases if isinstance(c, dict) and isinstance(c.get("id"), str)} if isinstance(cases, list) else set()
+    covered = set()
+
+    def mentions(text, node):
+        return re.search(r"(?<![\w-])" + re.escape(node) + r"(?![\w-])", text) is not None
+
+    if isinstance(checks, dict) and isinstance(props, dict) and isinstance(runner_text, str):
+        bound = {name for case, names in checks.items() if case in case_ids and isinstance(names, list)
+                 for name in names if isinstance(name, str)}
+        for name in bound:
+            prop = props.get(name)
+            if not isinstance(prop, dict):
+                continue
+            assertion, anchor = prop.get("assertion"), prop.get("runner_anchor")
+            if (not isinstance(assertion, str) or not isinstance(anchor, str)
+                    or not anchor.strip() or anchor not in runner_text):
+                continue
+            # An isolated negative must describe removal/absence of an exception,
+            # not merely claim global route coverage or presence of a fallback.
+            if not (re.search(r"\b(?:excepci[oó]n|exception)\b", assertion, re.IGNORECASE)
+                    and re.search(r"\b(?:quitar|eliminar|remove|delete|omit|missing|without|sin|ausencia|absent)\b",
+                                  assertion, re.IGNORECASE)
+                    and re.search(r"\b(?:solo|s[oó]lo|[uú]nicamente|aislad[oa]|only|isolated|individually)\b",
+                                  assertion, re.IGNORECASE)):
+                continue
+            targets = {node for node in obligations if mentions(anchor, node)}
+            if len(targets) == 1:
+                node = next(iter(targets))
+                if mentions(assertion, node):
+                    covered.add(node)
+    for node in sorted(obligations - covered):
+        blocking.append("PACK180_RETURN_FALLBACK_NEGATIVE_NODE_UNCOVERED:" + node)
+
+
 def pack_regression_preflight(files, blocking):
     """Check explicit fixture oracles and local coverage, not native semantics.
 
@@ -400,6 +483,7 @@ def pack_regression_preflight(files, blocking):
 
     matrix = parsed("evals/eval_matrix.json")
     pack_simulation_receipt_regression_preflight(files, matrix, blocking)
+    pack_return_fallback_regression_preflight(files, matrix, blocking)
     if not isinstance(matrix, dict) or not isinstance(matrix.get("cases"), list):
         return
     pack_example_quality_preflight(files, matrix, blocking)
