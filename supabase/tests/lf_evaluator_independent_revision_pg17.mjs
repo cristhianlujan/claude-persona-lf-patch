@@ -26,6 +26,9 @@ export async function run(pgliteDist, fixturePath) {
   const found = (await readdir(migrationsDir)).filter((f) => /^\d{14}_lf_evaluator_independent_revision_v1\.sql$/.test(f));
   assert.equal(found.length, 1, 'exactly one lf_evaluator_independent_revision_v1 migration');
   const migration = await readFile(new URL(found[0], migrationsDir), 'utf8');
+  // The handoff consumer rewiring ships in its own Train run (one migration per run).
+  const consumersFile = (await readdir(migrationsDir)).find((f) => /^\d{14}_lf_component_handoff_consumers_v1\.sql$/.test(f));
+  const consumersMigration = consumersFile ? await readFile(new URL(consumersFile, migrationsDir), 'utf8') : null;
   const db = new PGlite({ extensions: { pgcrypto } });
   const query = (sql, values = []) => db.query(sql, values).then(({ rows }) => rows);
   const value = async (sql, values = []) => (await query(sql, values))[0]?.value ?? null;
@@ -293,8 +296,8 @@ export async function run(pgliteDist, fixturePath) {
     }
     assert.equal(await method('later'), 'J18_FIXTURE_LATER');
 
-    // Criterion 3 (revocation): governed, exact, irreversible, and with no
-    // automatic return to an earlier activation or to the operation baseline.
+    // Revocation: governed, exact and irreversible. It cuts pinned executions;
+    // new executions use the method of their own qualified operation revision.
     await assert.rejects(revoke(nextRevision, laterQualification, 'legacy'), /LF_COMPONENT_REVOCATION_AUTHORITY_REQUIRED/);
     await assert.rejects(revoke(nextRevision, laterQualification, await train('REVOKE', candidate.revision_sha256)), /LF_COMPONENT_REVOCATION_AUTHORITY_REQUIRED/);
     const revokeNext = await train('REVOKE', nextRevision);
@@ -302,8 +305,9 @@ export async function run(pgliteDist, fixturePath) {
     await revoke(nextRevision, laterQualification, revokeNext);
     assert.equal(await value('SELECT lifecycle_state_code value FROM lf_qualification_receipts WHERE qualification_id=$1', [laterQualification]), 'QUAL_STALE');
     await assert.rejects(query("UPDATE lf_qualification_receipts SET invalidated_at=NULL WHERE qualification_id=$1", [laterQualification]), /LF_COMPONENT_REVOCATION_IRREVERSIBLE/);
-    await assert.rejects(insertCreator('revoked'), /LF_COMPONENT_ACTIVATION_REVOKED/);
-    assert.equal(await value("SELECT count(*)::int value FROM lf_operation_execution WHERE execution_id='revoked'"), 0);
+    assert.deepEqual(await value("select private.lf_component_capture_pins_v1('EVALUATOR',$1) value", [creator]), {});
+    await insertCreator('revoked');
+    assert.equal(await method('revoked'), 'J18_CONTEXTUAL_REVIEW_V3');
     assert.equal(await method('later'), null);
     assert.equal(await method('new'), 'J18_CONTEXTUAL_REVIEW_V3_1');
     assert.equal(await method('legacy'), 'J18_CONTEXTUAL_REVIEW_V3');
@@ -332,15 +336,14 @@ export async function run(pgliteDist, fixturePath) {
     // Criterion 8: no J18-specific function is added by the pilot.
     assert.deepEqual(await value(j18Functions), j18FunctionsBefore);
 
-    // Criterion 1 and the only return path: V3 as a registry revision, qualified
-    // and activated under its own Train authority, serves exactly the V3 set.
+    // Criterion 1: V3 as a registry revision, qualified and activated under its
+    // own Train authority (governed rollback), serves exactly the V3 set.
     const v3Qualification = await qualify(v3.revision_sha256,[await packageProof(v3.revision_sha256,v3.contract_sha256)], await train('QUALIFY', v3.revision_sha256));
     await activate(v3.revision_sha256, v3Qualification, await train('ACTIVATE', v3.revision_sha256));
     await insertCreator('rollback-v3');
     assert.deepEqual(await judgeSet('rollback-v3'), legacyBefore);
     assert.deepEqual(await judgeSet('legacy'), legacyBefore);
     assert.equal(await method('new'), 'J18_CONTEXTUAL_REVIEW_V3_1');
-    await insertCreator('revoked');
     assert.equal(await method('revoked'), 'J18_CONTEXTUAL_REVIEW_V3');
     const probesAfterReturn = await probeAll();
 
@@ -369,16 +372,16 @@ export async function run(pgliteDist, fixturePath) {
     await query("INSERT INTO lf_operation_execution(execution_id,operation_code,target_type,status,manifest) VALUES ('OTHER','OTHER_LF','SKILL','IN_PROGRESS','{}')");
     assert.equal(await value("SELECT count(*)::int value FROM lf_creator_execution_revision_pin_v1 WHERE execution_id='OTHER'"), 0);
 
-    // Criterion 6 (consumers): the Router handoff target is data in the
-    // registry. Both consumers change only at their anchors, and each decision
-    // equals the live J18 predicate on every handoff shape.
+    // L3 (separate Train run): the Router handoff target is data in the
+    // registry. The skill invoker changes only at its anchors and its decision
+    // equals the live J18 predicate on every handoff shape. The trust validator
+    // is not touched.
+    if (consumersMigration) {
+    await db.exec(consumersMigration);
     const invokeAfter = await value("SELECT pg_get_functiondef('public.lf_skill_invoke_v1(text,text,jsonb)'::regprocedure) value");
     assert.equal(invokeAfter, invokeBefore.replaceAll('public.lf_j18_scope_requested_v1(', 'private.lf_component_handoff_requested_v1('));
     assert.ok(!invokeAfter.includes('lf_j18_'));
-    const trustAfter = await value("SELECT pg_get_functiondef('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)'::regprocedure) value");
-    const trustExpression = `private.lf_component_handoff_target_v1(e.manifest->'router_profile_handoff') IS NOT DISTINCT FROM '{"component_type":"EVALUATOR","component_code":"${subject}"}'::jsonb`;
-    assert.equal(trustAfter, trustBefore.replace("public.lf_j18_scope_requested_v1(e.manifest->'router_profile_handoff')", trustExpression));
-    assert.ok(!trustAfter.includes('lf_j18_scope_requested_v1'));
+    assert.equal(await value("SELECT pg_get_functiondef('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)'::regprocedure) value"), trustBefore);
     const handoffs = [];
     for (const business of ['LF', 'SALY', null]) for (const channel of ['PROGRAMACION', 'OPERACION']) {
       for (const [type, hint] of [
@@ -390,23 +393,21 @@ export async function run(pgliteDist, fixturePath) {
     handoffs.push(null, {}, { business: 'LF', channel: 'PROGRAMACION' });
     const mismatches = [];
     for (const h of handoffs) {
-      const [row] = await query(`SELECT public.lf_j18_scope_requested_v1($1::jsonb) legacy,
-        private.lf_component_handoff_requested_v1($1::jsonb) invoke_decision,
-        private.lf_component_handoff_target_v1($1::jsonb) IS NOT DISTINCT FROM jsonb_build_object('component_type','EVALUATOR','component_code',$2::text) trust_decision`,
-      [JSON.stringify(h), subject]);
-      if (row.legacy !== row.invoke_decision || row.legacy !== row.trust_decision) mismatches.push(h);
+      const [row] = await query('SELECT public.lf_j18_scope_requested_v1($1::jsonb) legacy, private.lf_component_handoff_requested_v1($1::jsonb) generic', [JSON.stringify(h)]);
+      if (row.legacy !== row.generic) mismatches.push(h);
     }
     assert.deepEqual(mismatches, []);
-    assert.ok(handoffs.filter((h) => h?.business === 'LF' && h?.channel === 'PROGRAMACION').length > 0);
-    assert.deepEqual(await value("SELECT private.lf_component_handoff_target_v1('{\"business\":\"LF\",\"channel\":\"PROGRAMACION\",\"scope\":{\"target_type\":\"JUDGE\",\"target_hint\":\"juez 18 del profile creator\"}}') value"),
-      { component_type: 'EVALUATOR', component_code: subject });
     assert.equal(await value("SELECT has_function_privilege('service_role','public.lf_skill_invoke_v1(text,text,jsonb)','EXECUTE') value"), true);
+    } else {
+      assert.equal(await value("SELECT pg_get_functiondef('public.lf_skill_invoke_v1(text,text,jsonb)'::regprocedure) value"), invokeBefore);
+      assert.equal(await value("SELECT pg_get_functiondef('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)'::regprocedure) value"), trustBefore);
+    }
 
     assert.equal(await value("SELECT has_function_privilege('service_role','private.lf_component_activate_v1(text,text,text,uuid,text)','EXECUTE') value"), false);
     assert.equal(await value("SELECT has_function_privilege('service_role','private.lf_component_revoke_v1(text,text,text,uuid,text)','EXECUTE') value"), false);
     assert.equal(await value("SELECT has_table_privilege('service_role','private.lf_component_activations_v1','INSERT') value"), false);
     await assert.rejects(query('DELETE FROM private.lf_component_activations_v1'), /LF_COMPONENT_HISTORY_IMMUTABLE/);
-    return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada sin retorno automático, retorno solo calificado y autorizado, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores reconectados y equivalentes, continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
+    return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
   } finally {
     await db.close();
   }

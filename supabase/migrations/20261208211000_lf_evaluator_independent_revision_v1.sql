@@ -12,11 +12,7 @@ BEGIN
      OR md5(pg_get_functiondef('public.lf_creator_pinned_context_v1(text)'::regprocedure))
         <> 'ef737fe7799eacc554b54d6cf7ebf633'
      OR md5(pg_get_functiondef('public.lf_creator_pinned_judges_v1(text)'::regprocedure))
-        <> 'c09f298301c3ba1b31262c5a8c3569a2'
-     OR md5(pg_get_functiondef('public.lf_skill_invoke_v1(text,text,jsonb)'::regprocedure))
-        <> '09bb95dd6def15f5fbef10ca1a66cab5'
-     OR md5(pg_get_functiondef('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)'::regprocedure))
-        <> '15db0f5d1e415ea9f72d1dbc4cf88026' THEN
+        <> 'c09f298301c3ba1b31262c5a8c3569a2' THEN
     RAISE EXCEPTION 'LF_EVALUATOR_CREATOR_PREIMAGE_DRIFT';
   END IF;
 END $preflight$;
@@ -337,8 +333,7 @@ END $fn$;
 
 -- Revocation is itself a governed effect on the exact revision. It moves the
 -- receipt through the canonical lifecycle (INVALIDATE_QUALIFICATION) and is
--- irreversible; a return to any earlier revision needs a new qualified and
--- authorized activation.
+-- irreversible. New executions then use the consumer's own qualified revision.
 CREATE FUNCTION private.lf_component_revoke_v1(
   p_type text, p_code text, p_revision text, p_qualification uuid, p_train text
 ) RETURNS uuid LANGUAGE plpgsql SET search_path = pg_catalog, public, private AS $fn$
@@ -505,13 +500,10 @@ CREATE TRIGGER lf_component_activation_admit_v1
   FOR EACH ROW EXECUTE FUNCTION private.lf_component_activation_admit_v1();
 
 -- New executions pin the latest current activation of each component in the
--- consumer scope. If the latest activation was revoked, new executions fail
--- closed: there is no automatic return to an earlier activation or to the
--- consumer's own baseline. Only a new qualified and authorized activation
--- (of any revision, including an earlier one) reopens the component.
--- A latest activation that is no longer current because the live contract or
--- the required suites drifted is not pinned; the consumer keeps the
--- definition frozen in its own revision (owner decision, 2026-12-08).
+-- consumer scope. A latest activation that is not current (revoked, or its
+-- contract or required suites drifted) is not pinned: the consumer keeps the
+-- definition frozen in its own qualified operation revision (owner decision,
+-- 2026-12-08). Revocation itself requires Train authority and is irreversible.
 CREATE FUNCTION private.lf_component_capture_pins_v1(p_type text, p_scope text) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, private AS $fn$
 DECLARE
@@ -525,8 +517,6 @@ BEGIN
   LOOP
     IF private.lf_component_activation_current_v1(latest.activation_id) THEN
       pins := pins || jsonb_build_object(latest.component_code, latest.activation_id);
-    ELSIF NOT private.lf_component_pin_valid_v1(latest.activation_id) THEN
-      RAISE EXCEPTION 'LF_COMPONENT_ACTIVATION_REVOKED:%', latest.component_code;
     END IF;
   END LOOP;
   RETURN pins;
@@ -707,79 +697,5 @@ BEGIN
       'Antes de emitir la decisión, ordenar la traza ya exigida por obligación y caso, y revisar cada referencia antes de consolidar los hallazgos.'
     )));
 END $pilot$;
-
--- Router handoff aliases per component. COMPONENTE hints match the component
--- code exactly; any other target type matches a normalized phrase.
-CREATE TABLE private.lf_component_aliases_v1 (
-  business text NOT NULL,
-  channel text NOT NULL,
-  handoff_target_type text NOT NULL CHECK (handoff_target_type ~ '^[A-Z_]+$'),
-  alias text NOT NULL CHECK (alias = btrim(alias) AND alias <> ''),
-  component_type text NOT NULL REFERENCES private.lf_component_types_v1 (component_type),
-  component_code text NOT NULL,
-  PRIMARY KEY (business, channel, handoff_target_type, alias),
-  CHECK (handoff_target_type = 'COMPONENTE'
-         OR alias = lower(regexp_replace(alias,'[[:space:]]+',' ','g')))
-);
-ALTER TABLE private.lf_component_aliases_v1 ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON private.lf_component_aliases_v1 FROM PUBLIC, anon, authenticated, service_role;
-CREATE TRIGGER lf_component_alias_immutable_v1
-  BEFORE UPDATE OR DELETE OR TRUNCATE ON private.lf_component_aliases_v1
-  FOR EACH STATEMENT EXECUTE FUNCTION private.lf_component_immutable_v1();
-
-CREATE FUNCTION private.lf_component_handoff_target_v1(h jsonb) RETURNS jsonb
-LANGUAGE sql STABLE SET search_path = pg_catalog, private AS $fn$
-  SELECT jsonb_build_object('component_type', a.component_type, 'component_code', a.component_code)
-    FROM private.lf_component_aliases_v1 a
-   WHERE a.business = h->>'business' AND a.channel = h->>'channel'
-     AND a.handoff_target_type = h#>>'{scope,target_type}'
-     AND a.alias = CASE WHEN a.handoff_target_type = 'COMPONENTE' THEN h#>>'{scope,target_hint}'
-                        ELSE lower(regexp_replace(btrim(h#>>'{scope,target_hint}'),'[[:space:]]+',' ','g')) END;
-$fn$;
-
-CREATE FUNCTION private.lf_component_handoff_requested_v1(h jsonb) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, private AS $fn$
-  SELECT coalesce(private.lf_component_handoff_target_v1(h) IS NOT NULL, false);
-$fn$;
-
-REVOKE ALL ON FUNCTION private.lf_component_handoff_target_v1(jsonb), private.lf_component_handoff_requested_v1(jsonb)
-  FROM PUBLIC, anon, authenticated, service_role;
-
-INSERT INTO private.lf_component_aliases_v1 (business, channel, handoff_target_type, alias, component_type, component_code)
-SELECT 'LF', 'PROGRAMACION', t, a, 'EVALUATOR', 'CREACION_PERFIL_LF/MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1'
-  FROM (VALUES
-    ('COMPONENTE', 'MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1'),
-    ('JUDGE', 'juez 18 del profile creator'),
-    ('JUDGE', 'juez número 18 del profile creator'),
-    ('JUDGE', 'juez 18 del profile creator de lf'),
-    ('JUDGE', 'juez número 18 del profile creator de lf')
-  ) v(t, a);
-
--- Consumers. The handoff decision moves from lf_j18_scope_requested_v1 to the
--- registry. lf_skill_invoke_v1 asks whether any registered component is the
--- target; the trust validator's J18 repair-pilot branch asks for this exact
--- component (it still verifies the historical J18 Train effect of in-flight
--- runs; that evidence path retires in L6). Both are proven equivalent in PG17.
-DO $consumers$
-DECLARE
-  definition text;
-  anchor constant text := 'public.lf_j18_scope_requested_v1(';
-  trust_anchor constant text := 'public.lf_j18_scope_requested_v1(e.manifest->''router_profile_handoff'')';
-BEGIN
-  definition := pg_get_functiondef('public.lf_skill_invoke_v1(text,text,jsonb)'::regprocedure);
-  IF (length(definition) - length(replace(definition, anchor, ''))) / length(anchor) <> 3 THEN
-    RAISE EXCEPTION 'LF_COMPONENT_HANDOFF_ANCHOR_DRIFT:lf_skill_invoke_v1';
-  END IF;
-  EXECUTE replace(definition, anchor, 'private.lf_component_handoff_requested_v1(');
-
-  definition := pg_get_functiondef('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)'::regprocedure);
-  IF (length(definition) - length(replace(definition, anchor, ''))) / length(anchor) <> 1
-     OR strpos(definition, trust_anchor) = 0 THEN
-    RAISE EXCEPTION 'LF_COMPONENT_HANDOFF_ANCHOR_DRIFT:lf_profile_execution_trust_validation_v2';
-  END IF;
-  EXECUTE replace(definition, trust_anchor,
-    'private.lf_component_handoff_target_v1(e.manifest->''router_profile_handoff'') IS NOT DISTINCT FROM '
-    || '''{"component_type":"EVALUATOR","component_code":"CREACION_PERFIL_LF/MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1"}''::jsonb');
-END $consumers$;
 
 COMMIT;
