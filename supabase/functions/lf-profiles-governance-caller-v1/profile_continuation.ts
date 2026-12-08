@@ -1122,6 +1122,43 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
     !SHA40_RE.test(String(src.commit_sha??""))||!SHA40_RE.test(String(src.candidate_tree??""))||
     src.candidate_tree!==design.candidate_tree||!Array.isArray(design.files)||!design.files.length||
     design.files.length>1000)return null;
+ // Step 250 already proved the exact manifest bytes and inventory. Step 290
+ // consumes that clean ledger receipt, not a new GitHub tree/blob traversal.
+ // SQL still independently judges manifest identity, count and status.
+ if(stepId==="manifest"){
+   const prior=rows?.find(x=>x.step_id==="completeness"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.output_completeness;
+   if(!phase4Object(prior)||prior.candidate_tree!==src.candidate_tree||prior.commit_sha!==src.commit_sha||
+      prior.present_files!==design.files.length||typeof prior.manifest_content!=="string")return null;
+   const inventory=new Map<string,string>();
+   for(const entry of design.files){
+     if(!phase4Object(entry)||typeof entry.path!=="string"||!entry.path||
+       entry.path.split("/").some((p:string)=>!p||p==="."||p===".."||p.toLowerCase()===".git")||
+       inventory.has(entry.path)||!SHA40_RE.test(String(entry.blob_sha??"")))return null;
+     inventory.set(entry.path,String(entry.blob_sha));
+   }
+   try{
+     const raw=new TextEncoder().encode(prior.manifest_content);
+     const prefix=new TextEncoder().encode("blob "+raw.length+"\0");
+     const full=new Uint8Array(prefix.length+raw.length);full.set(prefix);full.set(raw,prefix.length);
+     const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join("");
+     const oid=hex(await crypto.subtle.digest("SHA-1",full));
+     if(inventory.get("manifest.json")!==oid)return null;
+     const m=JSON.parse(prior.manifest_content);
+     if(!phase4Object(m)||m.profile_pack_id!==prior.profile_pack_id||
+       m.runtime!=="NO_HABILITADO"||m.automatic_impact!=="BLOQUEADO"||
+       !Array.isArray(m.required_files)||new Set(m.required_files).size!==m.required_files.length||
+       m.required_files.some((p:unknown)=>typeof p!=="string"||!inventory.has(p))||
+       prior.required_files!==m.required_files.length)return null;
+     const inventorySha=hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(
+       JSON.stringify([...inventory.entries()].sort((a,b)=>a[0].localeCompare(b[0]))))));
+     const evidence={manifest_present:{candidate_tree:src.candidate_tree,commit_sha:src.commit_sha,
+       inventory_sha256:inventorySha,manifest_blob_sha:oid,profile_pack_id:m.profile_pack_id,
+       manifest_content:prior.manifest_content,sha256:hex(await crypto.subtle.digest("SHA-256",raw)),
+       file_count:inventory.size,runtime:m.runtime,automatic_impact:m.automatic_impact},blocking_codes:[]};
+     if(JSON.stringify(evidence).length>42000)return null;
+     return {evidence,ref:"github://"+config.repository+"@"+src.commit_sha+"/"+child.target_path+"/manifest.json"};
+   }catch{return null;}
+ }
  const commit=await githubGet(fetchFn,"/repos/"+config.repository+"/git/commits/"+src.commit_sha);
  const root=(commit.data as any)?.tree?.sha;
  if(!commit.ok||!SHA40_RE.test(String(root??"")))return null;
@@ -1176,9 +1213,9 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
  const common={candidate_tree:tree,commit_sha:src.commit_sha,inventory_sha256: Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
    new TextEncoder().encode(JSON.stringify([...inventory.entries()].sort((a,b)=>a[0].localeCompare(b[0]))))))).map(x=>x.toString(16).padStart(2,"0")).join(""),
    manifest_blob_sha:inventory.get("manifest.json"),profile_pack_id:m.profile_pack_id,manifest_content:manifest!.content};
- const evidence=stepId==="completeness"?{output_completeness:{...common,required_files:m.required_files.length,present_files:inventory.size,
-   required_files_complete:true,required_output_fields:s.required,schema_content:schema!.content},blocking_codes:[]}:
-   {manifest_present:{...common,sha256:manifest!.sha256,file_count:inventory.size,runtime:m.runtime,automatic_impact:m.automatic_impact},blocking_codes:[]};
+ if(stepId!=="completeness")return null;
+ const evidence={output_completeness:{...common,required_files:m.required_files.length,present_files:inventory.size,
+   required_files_complete:true,required_output_fields:s.required,schema_content:schema!.content},blocking_codes:[]};
  if(JSON.stringify(evidence).length>42000)return null;
  return {evidence,ref:"github://"+config.repository+"@"+src.commit_sha+"/"+child.target_path+"/manifest.json"};
 }

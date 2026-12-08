@@ -52,7 +52,7 @@ def valid_path(value):
         not any(c in value for c in "\\:\0\r\n"))
 
 
-def load_source(args):
+def _load_source_fresh(args):
     raw = Path(args.candidate).read_bytes()
     pack, design = json.loads(raw), read_json(args.design)
     if not isinstance(pack, dict) or not isinstance(design, dict):
@@ -106,6 +106,102 @@ def load_source(args):
         "commit_sha": commit, "candidate_tree": tree, "target_path": root,
         "artifact_sha256": hashlib.sha256(raw).hexdigest(), "design_sha256": digest(design)}
     return pack, entries, binding
+
+
+def snapshot_path(args, design):
+    if not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{10,123}", args.execution_id):
+        raise ValueError("PHASE4_EXECUTION_INVALID")
+    directory = Path(args.snapshot_dir) if args.snapshot_dir else Path(args.candidate).parent / ".lf-creator-snapshots"
+    return directory / args.execution_id / (digest(design) + ".json")
+
+
+def load_source(args):
+    """Seal the exact Step150 source once and reuse local bytes across gates.
+    The snapshot is a diagnostic source cache, never authority or PASS.
+    """
+    design = read_json(args.design)
+    if not isinstance(design, dict):
+        raise ValueError("PHASE4_DESIGN_INVALID")
+    design = design.get("design_complete", design)
+    if not isinstance(design, dict):
+        raise ValueError("PHASE4_DESIGN_INVALID")
+    path = snapshot_path(args, design)
+    if not path.is_file():
+        pack, entries, binding = _load_source_fresh(args)
+        # Preserve exact outer artifact bytes, not a JSON reserialization.
+        raw = Path(args.candidate).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != binding["artifact_sha256"] or json.loads(raw) != pack:
+            raise ValueError("CREATOR_SNAPSHOT_SOURCE_CHANGED_DURING_SEAL")
+        if binding["design_sha256"] != digest(design):
+            raise ValueError("CREATOR_SNAPSHOT_DESIGN_CHANGED_DURING_SEAL")
+        payload = {"schema_version": "LF_CREATOR_SOURCE_SNAPSHOT_V1", "binding": binding,
+                   "entries": entries, "artifact_utf8": raw.decode("utf-8")}
+        immutable_json(path, {**payload, "snapshot_sha256": digest(payload)})
+        args.snapshot_mode = "SEALED_FROM_EXACT_GIT_TREE"
+    else:
+        args.snapshot_mode = "REUSED_IMMUTABLE_LOCAL_BYTES"
+    sealed = read_json(path)
+    if not isinstance(sealed, dict) or set(sealed) != {"schema_version", "binding", "entries", "artifact_utf8", "snapshot_sha256"}:
+        raise ValueError("CREATOR_SNAPSHOT_SHAPE_INVALID")
+    payload = {key: value for key, value in sealed.items() if key != "snapshot_sha256"}
+    if sealed["schema_version"] != "LF_CREATOR_SOURCE_SNAPSHOT_V1" or digest(payload) != sealed["snapshot_sha256"]:
+        raise ValueError("CREATOR_SNAPSHOT_DIGEST_MISMATCH")
+    binding, entries = sealed["binding"], sealed["entries"]
+    src = design.get("candidate_source_ref", {})
+    if not isinstance(binding, dict) or not isinstance(entries, dict) or not isinstance(src, dict):
+        raise ValueError("CREATOR_SNAPSHOT_BINDING_INVALID")
+    expected_binding = {"operation_code": "CREACION_PERFIL_LF", "execution_id": args.execution_id,
+        "repository": src.get("repository"), "branch": src.get("branch"),
+        "commit_sha": src.get("commit_sha"), "candidate_tree": src.get("candidate_tree"),
+        "target_path": src.get("target_path"), "design_sha256": digest(design)}
+    if any(binding.get(key) != value for key, value in expected_binding.items()) or not sha40(binding.get("commit_sha")) or not sha40(binding.get("candidate_tree")) or design.get("candidate_tree") != binding["candidate_tree"] or design.get("package_root") != binding["target_path"]:
+        raise ValueError("CREATOR_SNAPSHOT_BINDING_MISMATCH")
+    expected = {}
+    for row in design.get("files", []):
+        if not isinstance(row, dict) or not valid_path(row.get("path")) or not sha40(row.get("blob_sha")) or row["path"] in expected:
+            raise ValueError("CREATOR_SNAPSHOT_DESIGN_INVENTORY_INVALID")
+        expected[row["path"]] = row["blob_sha"]
+    if not expected or entries != expected:
+        raise ValueError("CREATOR_SNAPSHOT_INVENTORY_MISMATCH")
+    raw = sealed["artifact_utf8"].encode("utf-8")
+    if hashlib.sha256(raw).hexdigest() != binding.get("artifact_sha256"):
+        raise ValueError("CREATOR_SNAPSHOT_ARTIFACT_MISMATCH")
+    pack = json.loads(raw)
+    files = pack.get("files") if isinstance(pack, dict) else None
+    if not isinstance(files, dict) or set(files) != set(entries):
+        raise ValueError("CREATOR_SNAPSHOT_FILE_SET_MISMATCH")
+    # Cheap local deterministic hash checks; no Git, network or LLM reread.
+    for name, oid in entries.items():
+        if not isinstance(files[name], str) or git_blob_sha(files[name]) != oid:
+            raise ValueError("CREATOR_SNAPSHOT_BLOB_MISMATCH:" + name)
+    args.snapshot_receipt = {"schema_version": sealed["schema_version"], "snapshot_ref": str(path),
+        "snapshot_sha256": sealed["snapshot_sha256"], "source_mode": args.snapshot_mode,
+        "file_count": len(entries), "binding": binding, "authority": "NONE"}
+    args.snapshot_design = design
+    return pack, entries, binding
+
+
+def snapshot_selection(args, pack, entries):
+    """Expose only a bounded set of local, exact source bytes or excerpts."""
+    if bool(args.paths) == bool(args.anchors):
+        raise ValueError("CREATOR_SNAPSHOT_SELECT_PATHS_OR_ANCHORS_REQUIRED")
+    files = pack["files"]
+    if args.paths:
+        if len(args.paths) > MAX_FILES or len(set(args.paths)) != len(args.paths):
+            raise ValueError("CREATOR_SNAPSHOT_SELECTION_BOUNDS")
+        selected = []
+        for name in args.paths:
+            if name not in entries:
+                raise ValueError("CREATOR_SNAPSHOT_UNKNOWN_PATH:" + name)
+            selected.append({"path": name, "blob_sha": entries[name], "content": files[name]})
+    else:
+        anchors = read_json(args.anchors)
+        if not isinstance(anchors, list) or not anchors or len(anchors) > MAX_FILES:
+            raise ValueError("CREATOR_SNAPSHOT_SELECTION_BOUNDS")
+        selected = [excerpt(files, entries, item) for item in anchors]
+    if len(json.dumps(selected, ensure_ascii=False)) > MAX_CHARS:
+        raise ValueError("CREATOR_SNAPSHOT_CONTEXT_CAPACITY_USE_EXACT_LINE_ANCHORS")
+    return {"status": "SNAPSHOT_SOURCE_SELECTED", "snapshot": args.snapshot_receipt, "selected": selected}
 
 
 def deterministic(pack, entries, binding):
@@ -618,7 +714,11 @@ def main(argv=None):
     parser.add_argument("--candidate", required=True)
     parser.add_argument("--design", required=True)
     parser.add_argument("--execution-id", required=True)
-    parser.add_argument("action", choices=["deterministic", "request", "next", "record", "finish"])
+    parser.add_argument("action", choices=["snapshot", "select", "step180-plan", "step180-batches", "deterministic", "request", "next", "record", "finish"])
+    parser.add_argument("--snapshot-dir")
+    parser.add_argument("--paths", nargs="+")
+    parser.add_argument("--anchors")
+    parser.add_argument("--review-dir")
     parser.add_argument("--worklist")
     parser.add_argument("--state-dir")
     parser.add_argument("--review")
@@ -627,7 +727,25 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         pack, entries, binding = load_source(args)
-        if args.action == "deterministic":
+        if args.action == "snapshot":
+            result = {"status": "SNAPSHOT_READY", **args.snapshot_receipt}
+        elif args.action == "select":
+            result = snapshot_selection(args, pack, entries)
+        elif args.action == "step180-plan":
+            from validate_candidate_depth import step180_review
+            result = step180_review(pack, args.snapshot_design)
+            result["snapshot"] = args.snapshot_receipt
+        elif args.action == "step180-batches":
+            from validate_candidate_depth import step180_review_batches
+            if not args.review_dir:
+                raise ValueError("CREATOR_SNAPSHOT_REVIEW_DIR_REQUIRED")
+            directory = Path(args.review_dir)
+            def trace(event):
+                with (directory / "step180-debug.jsonl").open("a", encoding="utf-8") as stream:
+                    stream.write(json.dumps(event, ensure_ascii=False) + "\n")
+            result = step180_review_batches(pack, args.snapshot_design, args.execution_id,
+                lambda index: read_json(directory / f"batch_{index:03d}.json"), trace)
+        elif args.action == "deterministic":
             result = deterministic(pack, entries, binding)
         elif args.action == "request":
             result = prepare_request(args, pack, entries, binding)

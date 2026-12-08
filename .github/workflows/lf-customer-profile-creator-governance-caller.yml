@@ -401,6 +401,18 @@ jobs:
             -H 'Content-Type: application/json' \
             --data-binary @governed-update-batch-request.json \
             'https://mhwmirqcgxxukpctffuv.supabase.co/functions/v1/lf-profile-creator-governance-caller-v1')
+          batch_ok=false
+          if [ "$code" = "200" ]; then
+            batch_ok=true
+          elif [ "$code" = "409" ] && python3 -c 'import json; d=json.load(open("governed-update-batch.json")); raise SystemExit(0 if d.get("code")=="PROFILE_OPERATION_BATCH_STEP_NOT_CURRENT" and d.get("recorded_count")==0 else 1)'; then
+            # Only recover a stale first step; normal batches keep their original path.
+            recovery_rc=0
+            python3 scripts/lf_profile_update_run.py --resume-interrupted-batch governed-update-batch-request.json governed-update-batch.json > governed-update-recovered.json || recovery_rc=$?
+            if [ -s governed-update-recovered.json ]; then
+              mv governed-update-recovered.json governed-update-batch.json
+            fi
+            if [ "$recovery_rc" = "0" ]; then batch_ok=true; fi
+          fi
           cat governed-update-batch.json
           python3 - <<'PY'
           import json
@@ -413,13 +425,18 @@ jobs:
           except Exception:
               print('::notice title=LF_PROFILE_UPDATE_BATCH::{"outcome":"UNPARSEABLE"}')
           PY
-          test "$code" = "200"
+          test "$batch_ok" = "true"
           python3 - <<'PY'
           import json
           data=json.load(open('governed-update-batch.json',encoding='utf-8'))
           caller=data.get('caller') or {}
-          assert data.get('outcome') == 'BATCH_RECORDED', data
-          assert data.get('recorded_count') == data.get('requested_count') and (data.get('recorded_count') or 0) > 0, data
+          if data.get('outcome') == 'BATCH_RECONCILED':
+              assert data.get('execution_id') == __import__('os').environ['EXECUTION_ID'], data
+              assert data.get('reconciled_count', 0) > 0, data
+              assert data.get('recorded_count', 0) + data['reconciled_count'] == data.get('requested_count'), data
+          else:
+              assert data.get('outcome') == 'BATCH_RECORDED', data
+              assert data.get('recorded_count') == data.get('requested_count') and (data.get('recorded_count') or 0) > 0, data
           assert data.get('blocked_step_id') is None, data
           assert caller.get('method') == 'GITHUB_ACTIONS_OIDC_EXACT_PROFILE_UPDATE_V1', data
           print('GOVERNED_PROFILE_UPDATE_BATCH=PASS')
