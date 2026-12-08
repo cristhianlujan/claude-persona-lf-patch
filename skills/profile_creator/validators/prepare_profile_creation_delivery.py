@@ -33,16 +33,58 @@ def compare_source(repo, revision, target, files):
         return "GITHUB_PUBLICATION_PENDING", []
 
     differences = set(entries) ^ set(files)
-    for name in entries.keys() & files.keys():
+    # Exact byte readback, bounded by file count and expected byte size.
+    # One Git process per batch rather than one per file. No semantic re-read.
+    pending = []
+    for name in sorted(entries.keys() & files.keys()):
         mode, kind, object_id = entries[name]
         if kind != "blob" or mode not in {"100644", "100755"}:
             differences.add(name)
             continue
-        blob = git(repo, "cat-file", "blob", object_id)
-        if blob.returncode:
-            return "GITHUB_READBACK_UNAVAILABLE", []
-        if blob.stdout != files[name].encode("utf-8"):
+        expected = files[name].encode("utf-8")
+        expected_oid = hashlib.sha1(b"blob " + str(len(expected)).encode("ascii") + b"\0" + expected).hexdigest()
+        if object_id != expected_oid:
             differences.add(name)
+            continue
+        pending.append((name, object_id, expected))
+
+    while pending:
+        batch = []
+        size = 0
+        while pending and len(batch) < 5:
+            item = pending[0]
+            if batch and size + len(item[2]) > 1024 * 1024:
+                break
+            batch.append(pending.pop(0))
+            size += len(item[2])
+        result = subprocess.run(
+            ["git", "-C", str(repo), "cat-file", "--batch"],
+            input=("".join(oid + "\n" for _, oid, _ in batch)).encode("ascii"),
+            capture_output=True, check=False,
+        )
+        if result.returncode:
+            return "GITHUB_READBACK_UNAVAILABLE", []
+        data = result.stdout
+        cursor = 0
+        for name, oid, expected in batch:
+            end = data.find(b"\n", cursor)
+            if end < 0:
+                return "GITHUB_READBACK_UNAVAILABLE", []
+            header = data[cursor:end].split()
+            if len(header) != 3 or header[0] != oid.encode("ascii") or header[1] != b"blob":
+                return "GITHUB_READBACK_UNAVAILABLE", []
+            if not header[2].isdigit():
+                return "GITHUB_READBACK_UNAVAILABLE", []
+            length = int(header[2])
+            start = end + 1
+            stop = start + length
+            if stop >= len(data) or data[stop:stop + 1] != b"\n":
+                return "GITHUB_READBACK_UNAVAILABLE", []
+            if data[start:stop] != expected:
+                differences.add(name)
+            cursor = stop + 1
+        if cursor != len(data):
+            return "GITHUB_READBACK_UNAVAILABLE", []
     if differences:
         return "GITHUB_READBACK_MISMATCH", sorted(differences)
     return "CANDIDATE_SOURCE_VERIFIED", []
