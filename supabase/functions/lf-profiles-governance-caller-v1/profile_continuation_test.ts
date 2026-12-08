@@ -1718,6 +1718,10 @@ Deno.test("creator continuity: exact OIDC, stored grant, Train receipt and quali
  eq(check(successor,{...phase4Grant,operation_revision_sha256:"e".repeat(64)},phase4Actor),"CREATOR_CONTINUITY_QUALIFICATION_STALE");
  eq(check({...successor,manifest:{...successor.manifest,historical_step_approvals_transfer:true}},phase4Grant,phase4Actor),"CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID");
  eq(check(successor,phase4Grant,{...phase4Actor,manifest:{...phase4Actor.manifest,pr:"5397"}}),"CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID");
+ eq(check(successor,phase4Grant,{...phase4Actor,manifest:{...phase4Actor.manifest,pr:5396}}),null);
+ eq(check(successor,phase4Grant,{...phase4Actor,manifest:{...phase4Actor.manifest,pr:5397}}),"CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID");
+ eq(check(successor,phase4Grant,{...phase4Actor,manifest:{...phase4Actor.manifest,pr:"05396"}}),"CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID");
+ eq(check(successor,phase4Grant,{...phase4Actor,manifest:{...phase4Actor.manifest,pr:[5396]}}),"CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID");
 });
 
 // Exercise the existing batch handler, not merely its predicate. All I/O here is mocked.

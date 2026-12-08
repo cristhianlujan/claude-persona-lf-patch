@@ -939,7 +939,7 @@ export function creatorContinuityBlockCode(child: any, grant: any, actor: any, i
     !/^[0-9a-f]{64}$/.test(String(grant.operation_revision_sha256??"")))
    return "CREATOR_CONTINUITY_BINDING_REQUIRED";
  const phase4Successor=/^[0-9]{14}_lf_profile_creation_phase4_judges_v1$/.test(String(actor?.target_code??""))&&
-   actor?.manifest?.pr==="5396"&&child.execution_id==="EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-004"&&
+   (actor?.manifest?.pr===5396||actor?.manifest?.pr==="5396")&&child.execution_id==="EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-004"&&
    grant.predecessor_execution_id==="EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261207-003"&&
    child.manifest?.historical_step_approvals_transfer===false;
  if(!actor||actor.execution_id!==grant.bound_by_execution_id||actor.status!=="COMPLETED"||
