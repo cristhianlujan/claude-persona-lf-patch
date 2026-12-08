@@ -373,9 +373,9 @@ def pack_simulation_receipt_regression_preflight(files, matrix, blocking):
         # simply list output modes or a positive simulation. IDs and error
         # codes are not prescribed; the native reviewer checks the actual
         # mutation, implementation and oracle (including all early exits).
-        if (not re.search(r"\\bEXECUTED\\b", assertion) or
-                not re.search(r"\\breceipt_refs\\b", assertion) or
-                not re.search(r"\\b(?:sin|without|missing|empty|absent|ausente|ausencia|vac[ií]a?s?)\\b",
+        if (not re.search(r"\bEXECUTED\b", assertion) or
+                not re.search(r"\breceipt_refs\b", assertion) or
+                not re.search(r"\b(?:sin|without|missing|empty|absent|ausente|ausencia|vac[ií]a?s?)\b",
                               assertion, re.IGNORECASE)):
             continue
         covered.update(mode for mode in non_ready
