@@ -110,6 +110,22 @@ def load_source(args):
 
 def deterministic(pack, entries, binding):
     blocking, warnings = validate_candidate(pack)
+    # Phase 4 enforces the manifest locally even before the independently
+    # governed shared-validator PR is published.
+    files = pack.get("files", {})
+    try:
+        manifest_data = json.loads(files.get("manifest.json", ""))
+        declared = manifest_data.get("required_files")
+        if not isinstance(declared, list) or any(not isinstance(name, str) or not name.strip() for name in declared):
+            blocking.append("PHASE4_MANIFEST_REQUIRED_FILES_INVALID")
+        else:
+            if len(set(declared)) != len(declared):
+                blocking.append("PHASE4_MANIFEST_REQUIRED_FILES_DUPLICATE")
+            for name in sorted(set(declared)):
+                if not isinstance(files.get(name), str) or not files[name].strip():
+                    blocking.append("PHASE4_MANIFEST_REQUIRED_FILE_NOT_MATERIALIZED:" + name)
+    except (ValueError, TypeError, AttributeError):
+        blocking.append("PHASE4_MANIFEST_REQUIRED_FILES_INVALID")
     if blocking:
         return {"status": "RETURN_TO_WORKER_FOR_SELF_REPAIR", "binding": binding,
                 "blocking_codes": blocking, "warnings": warnings}

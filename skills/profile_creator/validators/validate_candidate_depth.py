@@ -964,17 +964,7 @@ def validate_candidate(pack):
             blocking.append("MANIFEST_RUNTIME_INVALID")
         if manifest.get("automatic_impact") != "BLOQUEADO":
             blocking.append("MANIFEST_AUTOMATIC_IMPACT_INVALID")
-        declared = manifest.get("required_files")
-        required_files = set()
-        if not isinstance(declared, list) or any(not isinstance(path, str) or not path.strip() for path in declared):
-            blocking.append("MANIFEST_REQUIRED_FILES_INVALID")
-        else:
-            required_files = set(declared)
-            if len(required_files) != len(declared):
-                blocking.append("MANIFEST_REQUIRED_FILES_DUPLICATE")
-            for path in sorted(required_files):
-                if not isinstance(files.get(path), str) or not files[path].strip():
-                    blocking.append(f"MANIFEST_REQUIRED_FILE_NOT_MATERIALIZED:{path}")
+        required_files = set(manifest.get("required_files", []))
         for path in sorted(CORE_FILES - required_files):
             blocking.append(f"MANIFEST_REQUIRED_FILE_NOT_DECLARED:{path}")
 
@@ -1232,9 +1222,6 @@ def self_test(root):
 
 
 def main():
-    if len(sys.argv) >= 2 and sys.argv[1] == "--phase4":
-        from phase4_evidence_v1 import main as phase4_main
-        return phase4_main(sys.argv[2:])
     if len(sys.argv) >= 2 and sys.argv[1] == "--step180-batches":
         if len(sys.argv) != 6:
             print("usage: validate_candidate_depth.py --step180-batches <candidate.json> <canonical_design.json> <review_directory> <execution_id>", file=sys.stderr)

@@ -6,7 +6,6 @@
     "skills/profile_creator/SKILL.md": "SERVICE_RUNTIME",
     "skills/profile_creator/validators/phase4_evidence_v1.py": "SERVICE_RUNTIME",
     "skills/profile_creator/validators/prepare_profile_creation_delivery.py": "SERVICE_RUNTIME",
-    "skills/profile_creator/validators/validate_candidate_depth.py": "SERVICE_RUNTIME",
     "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
     "supabase/migrations/20261208024500_lf_profile_creation_phase4_judges_v1.sql": "MIGRATION",
     "sandbox/lf_contract_gate_test/changesets/profile-creator-phase4-5-deterministic-repair.json": "CHANGESET_MANIFEST"
