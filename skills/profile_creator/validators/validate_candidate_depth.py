@@ -964,7 +964,17 @@ def validate_candidate(pack):
             blocking.append("MANIFEST_RUNTIME_INVALID")
         if manifest.get("automatic_impact") != "BLOQUEADO":
             blocking.append("MANIFEST_AUTOMATIC_IMPACT_INVALID")
-        required_files = set(manifest.get("required_files", []))
+        declared = manifest.get("required_files")
+        required_files = set()
+        if not isinstance(declared, list) or any(not isinstance(path, str) or not path.strip() for path in declared):
+            blocking.append("MANIFEST_REQUIRED_FILES_INVALID")
+        else:
+            required_files = set(declared)
+            if len(required_files) != len(declared):
+                blocking.append("MANIFEST_REQUIRED_FILES_DUPLICATE")
+            for path in sorted(required_files):
+                if not isinstance(files.get(path), str) or not files[path].strip():
+                    blocking.append(f"MANIFEST_REQUIRED_FILE_NOT_MATERIALIZED:{path}")
         for path in sorted(CORE_FILES - required_files):
             blocking.append(f"MANIFEST_REQUIRED_FILE_NOT_DECLARED:{path}")
 
