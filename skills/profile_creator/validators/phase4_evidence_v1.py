@@ -132,6 +132,69 @@ def deterministic(pack, entries, binding):
         "semantic_review": "NOT_ESTABLISHED", "server_gate_verdict": "NOT_REQUESTED"}
 
 
+def prepare_request(args, pack, entries, binding):
+    """Prepare only one deterministic next gate for the existing direct grant.
+
+    The server, not the local checkpoint, validates currentness and authority.
+    Never dispatch, create a child, or write from this producer.
+    """
+    if not args.cursor or not args.ledger:
+        raise ValueError("PHASE4_CURSOR_AND_LEDGER_REQUIRED")
+    cursor = read_json(args.cursor)
+    ledger = read_json(args.ledger)
+    gate = cursor.get("next_step") if isinstance(cursor, dict) else None
+    if (not isinstance(cursor, dict)
+            or cursor.get("schema_version") != "LF_PROFILE_CREATION_CONTINUATION_CHECKPOINT_V1"
+            or cursor.get("operation_code") != binding["operation_code"]
+            or cursor.get("execution_id") != binding["execution_id"]
+            or cursor.get("child_execution_id") != binding["execution_id"]
+            or cursor.get("status") != "CONTINUATION_REQUIRED_NOT_COMPLETE"
+            or cursor.get("continuation_disposition") != "CONTINUE"
+            or cursor.get("http_status") != 200
+            or cursor.get("ledger_readback_required") is not False
+            or cursor.get("child_completed") is not False
+            or cursor.get("request_schema_version") != "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1"
+            or gate not in {"completeness", "manifest"}):
+        raise ValueError("PHASE4_CURSOR_NOT_DETERMINISTIC_DIRECT_GATE")
+    if not isinstance(ledger, list) or not ledger:
+        raise ValueError("PHASE4_LEDGER_REQUIRED")
+    rows = {}
+    for row in ledger:
+        if (not isinstance(row, dict) or row.get("execution_id") != binding["execution_id"]
+                or not isinstance(row.get("step_id"), str) or row["step_id"] in rows):
+            raise ValueError("PHASE4_LEDGER_IDENTITY_OR_DUPLICATE")
+        rows[row["step_id"]] = row
+    required = ["canonical_design", "operational_evidence_pack_check", "step_depth_validation",
+                "pack_internal_depth_validation", "examples_depth_validation", "evals_depth_validation",
+                "judge_depth_validation", "schema_depth_validation", "output_modes_validation",
+                "blocking_overrides_validation"]
+    if gate == "manifest":
+        required.extend(["completeness", "compatibility", "rubric", "sandbox"])
+    for step in required:
+        if rows.get(step, {}).get("status") != "STEP_CLEAN_PASS":
+            raise ValueError("PHASE4_PREDECESSOR_NOT_CLEAN:" + step)
+    if rows.get(gate, {}).get("status") == "STEP_CLEAN_PASS":
+        raise ValueError("PHASE4_CURSOR_STALE_ALREADY_RECORDED")
+    receipt = rows["canonical_design"].get("evidence_payload", {})
+    if not isinstance(receipt, dict) or digest(receipt.get("design_complete")) != binding["design_sha256"]:
+        raise ValueError("PHASE4_LEDGER_DESIGN_MISMATCH")
+    evidence = deterministic(pack, entries, binding)
+    if evidence["status"] != "DETERMINISTIC_EVIDENCE_PREPARED":
+        return evidence
+    payload = evidence["evidence"][gate]
+    ref = ("github://" + binding["repository"] + "@" + binding["commit_sha"]
+           + "/" + binding["target_path"] + "/manifest.json")
+    request = {"schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+               "execution_id": binding["execution_id"],
+               "steps": [{"step_id": gate, "evidence_ref": ref, "evidence_payload": payload}]}
+    if len(json.dumps(payload, ensure_ascii=False)) > 44000:
+        raise ValueError("PHASE4_EXISTING_TRANSPORT_CAPACITY_EXCEEDED")
+    return {"status": "GOVERNED_REQUEST_PREPARED_NOT_SUBMITTED",
+            "binding": binding, "request": request, "step_id": gate,
+            "server_gate_verdict": "NOT_REQUESTED", "authority_verified_by_server": False,
+            "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE"}
+
+
 def excerpt(files, entries, anchor):
     if not isinstance(anchor, dict) or set(anchor) != {"path", "line_start", "line_end"}:
         raise ValueError("PHASE4_ANCHOR_INVALID")
@@ -300,15 +363,19 @@ def main(argv=None):
     parser.add_argument("--candidate", required=True)
     parser.add_argument("--design", required=True)
     parser.add_argument("--execution-id", required=True)
-    parser.add_argument("action", choices=["deterministic", "next", "record", "finish"])
+    parser.add_argument("action", choices=["deterministic", "request", "next", "record", "finish"])
     parser.add_argument("--worklist")
     parser.add_argument("--state-dir")
     parser.add_argument("--review")
+    parser.add_argument("--cursor")
+    parser.add_argument("--ledger")
     args = parser.parse_args(argv)
     try:
         pack, entries, binding = load_source(args)
         if args.action == "deterministic":
             result = deterministic(pack, entries, binding)
+        elif args.action == "request":
+            result = prepare_request(args, pack, entries, binding)
         else:
             if not args.worklist or not args.state_dir or (args.action == "record" and not args.review):
                 raise ValueError("PHASE4_REVIEW_INPUTS_MISSING")
