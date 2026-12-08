@@ -499,16 +499,59 @@ CREATE TRIGGER lf_component_activation_admit_v1
   BEFORE INSERT ON private.lf_component_activations_v1
   FOR EACH ROW EXECUTE FUNCTION private.lf_component_activation_admit_v1();
 
+-- A revision is expressly revoked while its latest component qualification
+-- was invalidated by a governed revocation and no later qualification of the
+-- same revision passed.
+CREATE FUNCTION private.lf_component_revision_revoked_v1(p_type text, p_code text, p_revision text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, private AS $fn$
+  SELECT EXISTS (
+    SELECT 1 FROM public.lf_qualification_receipts q
+     WHERE q.qualification_authority='LF_COMPONENT_QUALIFICATION_V1' AND q.qualification_input->>'component_type'=p_type
+       AND q.subject_code=p_code AND q.revision_sha256=p_revision AND q.invalidated_at IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM public.lf_qualification_receipts later
+         WHERE later.qualification_authority='LF_COMPONENT_QUALIFICATION_V1' AND later.qualification_input->>'component_type'=p_type
+           AND later.subject_code=p_code AND later.revision_sha256=p_revision AND later.invalidated_at IS NULL
+           AND later.qualified_at > q.invalidated_at));
+$fn$;
+
+-- The component of the consumer scope that is not pinned and whose definition
+-- frozen in the consumer's own revision equals an expressly revoked revision.
+-- The type's adapter decides equality: applying the revoked implementation to
+-- the base payload leaves it unchanged.
+CREATE FUNCTION private.lf_component_base_revoked_v1(p_type text, p_scope text, p_payload jsonb, p_pins jsonb) RETURNS text
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, private AS $fn$
+DECLARE
+  r record;
+  applied jsonb;
+BEGIN
+  IF private.lf_component_type_bound_v1(p_type) IS NULL OR p_payload IS NULL THEN RETURN NULL; END IF;
+  FOR r IN SELECT v.component_code, v.revision_sha256, v.implementation FROM private.lf_component_revisions_v1 v
+            WHERE v.component_type = p_type AND private.lf_component_scope_v1(p_type, v.component_code) = p_scope
+              AND NOT (coalesce(p_pins, '{}'::jsonb) ? v.component_code)
+              AND private.lf_component_revision_revoked_v1(p_type, v.component_code, v.revision_sha256)
+            ORDER BY v.component_code, v.revision_sha256
+  LOOP
+    CASE p_type
+      WHEN 'EVALUATOR' THEN applied := private.lf_evaluator_apply_v1(p_payload, r.component_code, r.implementation);
+    END CASE;
+    IF applied IS NOT DISTINCT FROM p_payload THEN RETURN r.component_code; END IF;
+  END LOOP;
+  RETURN NULL;
+END $fn$;
+
 -- New executions pin the latest current activation of each component in the
 -- consumer scope. A latest activation that is not current (revoked, or its
 -- contract or required suites drifted) is not pinned: the consumer keeps the
 -- definition frozen in its own qualified operation revision (owner decision,
--- 2026-12-08). Revocation itself requires Train authority and is irreversible.
-CREATE FUNCTION private.lf_component_capture_pins_v1(p_type text, p_scope text) RETURNS jsonb
+-- 2026-12-08), except when that definition is itself an expressly revoked
+-- revision: then the new execution fails closed. Revocation requires Train
+-- authority and is irreversible.
+CREATE FUNCTION private.lf_component_capture_pins_v1(p_type text, p_scope text, p_base jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, private AS $fn$
 DECLARE
   latest record;
   pins jsonb := '{}'::jsonb;
+  revoked text;
 BEGIN
   FOR latest IN SELECT DISTINCT ON (a.component_code) a.component_code, a.activation_id
                   FROM private.lf_component_activations_v1 a
@@ -519,6 +562,8 @@ BEGIN
       pins := pins || jsonb_build_object(latest.component_code, latest.activation_id);
     END IF;
   END LOOP;
+  revoked := private.lf_component_base_revoked_v1(p_type, p_scope, p_base, pins);
+  IF revoked IS NOT NULL THEN RAISE EXCEPTION 'LF_COMPONENT_BASE_REVISION_REVOKED:%', revoked; END IF;
   RETURN pins;
 END $fn$;
 
@@ -623,7 +668,8 @@ REVOKE ALL ON FUNCTION private.lf_component_digest_v1(jsonb), private.lf_compone
   private.lf_component_qualify_v1(text,text,text,uuid[],text), private.lf_component_revoke_v1(text,text,text,uuid,text),
   private.lf_component_qualification_guard_v1(), private.lf_component_activation_admit_v1(),
   private.lf_component_pin_valid_v1(bigint), private.lf_component_activation_current_v1(bigint),
-  private.lf_component_activate_v1(text,text,text,uuid,text), private.lf_component_capture_pins_v1(text,text),
+  private.lf_component_activate_v1(text,text,text,uuid,text), private.lf_component_capture_pins_v1(text,text,jsonb),
+  private.lf_component_revision_revoked_v1(text,text,text), private.lf_component_base_revoked_v1(text,text,jsonb,jsonb),
   private.lf_component_resolve_pins_v1(text,jsonb,jsonb), private.lf_evaluator_contract_v1(text),
   private.lf_evaluator_implementation_valid_v1(jsonb), private.lf_evaluator_scope_v1(text),
   private.lf_evaluator_apply_v1(jsonb,text,jsonb)
@@ -641,11 +687,12 @@ DECLARE
  VALUES(e.execution_id,p_revision,public.lf_creator_execution_identity_v1(e),p_source) ON CONFLICT(execution_id) DO NOTHING;$old$;
   after_insert constant text := $new$ INSERT INTO public.lf_creator_execution_revision_pin_v1(execution_id,revision_sha256,identity_sha256,pin_source,evaluator_pins)
  SELECT e.execution_id,p_revision,public.lf_creator_execution_identity_v1(e),p_source,
-        CASE WHEN p_source='NEW_EXECUTION' THEN private.lf_component_capture_pins_v1('EVALUATOR',e.operation_code) END
+        CASE WHEN p_source='NEW_EXECUTION' THEN private.lf_component_capture_pins_v1('EVALUATOR',e.operation_code,m->'revision_payload'->'judges') END
  WHERE NOT EXISTS (SELECT 1 FROM public.lf_creator_execution_revision_pin_v1 WHERE execution_id=e.execution_id)
  ON CONFLICT(execution_id) DO NOTHING;$new$;
   before_return constant text := $old$ RETURN jsonb_build_object('revision_sha256',h.revision_sha256,'revision_payload',h.revision_payload);$old$;
-  after_return constant text := $new$ IF k.evaluator_pins IS NOT NULL AND k.evaluator_pins <> '{}'::jsonb THEN
+  after_return constant text := $new$ IF private.lf_component_base_revoked_v1('EVALUATOR',e.operation_code,h.revision_payload->'judges',coalesce(k.evaluator_pins,'{}'::jsonb)) IS NOT NULL THEN RETURN NULL; END IF;
+ IF k.evaluator_pins IS NOT NULL AND k.evaluator_pins <> '{}'::jsonb THEN
   m := private.lf_component_resolve_pins_v1('EVALUATOR',h.revision_payload->'judges',k.evaluator_pins);
   IF m IS NULL THEN RETURN NULL; END IF;
   RETURN jsonb_build_object('revision_sha256',h.revision_sha256,'revision_payload',h.revision_payload,

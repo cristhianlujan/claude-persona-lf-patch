@@ -291,7 +291,7 @@ export async function run(pgliteDist, fixturePath) {
       // Continuity: a pinned execution keeps its revision across contract drift,
       // while a new execution would not pin the drifted activation.
       assert.equal(await method('later'), pinnedMethod);
-      assert.deepEqual(await value("select private.lf_component_capture_pins_v1('EVALUATOR',$1) value", [creator]), {});
+      assert.deepEqual(await value("select private.lf_component_capture_pins_v1('EVALUATOR',$1,(public.lf_creator_current_revision_material_v1()->'revision_payload'->'judges')) value", [creator]), {});
       await query(`UPDATE public.${table} SET ${restore} WHERE operation_code=$1 AND judge_code=$2`, [creator,j18]);
     }
     assert.equal(await method('later'), 'J18_FIXTURE_LATER');
@@ -305,7 +305,7 @@ export async function run(pgliteDist, fixturePath) {
     await revoke(nextRevision, laterQualification, revokeNext);
     assert.equal(await value('SELECT lifecycle_state_code value FROM lf_qualification_receipts WHERE qualification_id=$1', [laterQualification]), 'QUAL_STALE');
     await assert.rejects(query("UPDATE lf_qualification_receipts SET invalidated_at=NULL WHERE qualification_id=$1", [laterQualification]), /LF_COMPONENT_REVOCATION_IRREVERSIBLE/);
-    assert.deepEqual(await value("select private.lf_component_capture_pins_v1('EVALUATOR',$1) value", [creator]), {});
+    assert.deepEqual(await value("select private.lf_component_capture_pins_v1('EVALUATOR',$1,(public.lf_creator_current_revision_material_v1()->'revision_payload'->'judges')) value", [creator]), {});
     await insertCreator('revoked');
     assert.equal(await method('revoked'), 'J18_CONTEXTUAL_REVIEW_V3');
     assert.equal(await method('later'), null);
@@ -403,11 +403,28 @@ export async function run(pgliteDist, fixturePath) {
       assert.equal(await value("SELECT pg_get_functiondef('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)'::regprocedure) value"), trustBefore);
     }
 
+    // The return path never selects an expressly revoked revision, even when it
+    // is the Creator's own base (V3): new executions fail closed, executions
+    // that serve that base are cut, and only an authorized activation of a
+    // revision that is not revoked reopens the component.
+    assert.equal(await value("select private.lf_component_revision_revoked_v1('EVALUATOR',$1,$2) value", [subject, nextRevision]), true);
+    assert.equal(await value("select private.lf_component_revision_revoked_v1('EVALUATOR',$1,$2) value", [subject, v3.revision_sha256]), false);
+    await revoke(v3.revision_sha256, v3Qualification, await train('REVOKE', v3.revision_sha256));
+    assert.equal(await value("select private.lf_component_revision_revoked_v1('EVALUATOR',$1,$2) value", [subject, v3.revision_sha256]), true);
+    await assert.rejects(insertCreator('after-base-revoked'), /LF_COMPONENT_BASE_REVISION_REVOKED/);
+    assert.equal(await value("SELECT count(*)::int value FROM lf_operation_execution WHERE execution_id='after-base-revoked'"), 0);
+    for (const id of ['rollback-v3', 'revoked', 'legacy', 'before-activation', 'qualified-only']) assert.equal(await method(id), null, id);
+    assert.equal(await method('new'), 'J18_CONTEXTUAL_REVIEW_V3_1');
+    // A requalification is needed to reuse V3; reopening with V3_1 (not revoked).
+    await activate(candidate.revision_sha256, candidateQualification, await train('ACTIVATE', candidate.revision_sha256));
+    await insertCreator('after-base-revoked');
+    assert.equal(await method('after-base-revoked'), 'J18_CONTEXTUAL_REVIEW_V3_1');
+
     assert.equal(await value("SELECT has_function_privilege('service_role','private.lf_component_activate_v1(text,text,text,uuid,text)','EXECUTE') value"), false);
     assert.equal(await value("SELECT has_function_privilege('service_role','private.lf_component_revoke_v1(text,text,text,uuid,text)','EXECUTE') value"), false);
     assert.equal(await value("SELECT has_table_privilege('service_role','private.lf_component_activations_v1','INSERT') value"), false);
     await assert.rejects(query('DELETE FROM private.lf_component_activations_v1'), /LF_COMPONENT_HISTORY_IMMUTABLE/);
-    return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
+    return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
   } finally {
     await db.close();
   }
