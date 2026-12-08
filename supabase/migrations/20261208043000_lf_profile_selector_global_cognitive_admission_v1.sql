@@ -201,6 +201,10 @@ DECLARE
   draft jsonb;
   finalized jsonb;
   out jsonb;
+  intake jsonb;
+  routed jsonb;
+  prepared jsonb;
+  submitted jsonb;
 BEGIN
   SELECT coalesce(jsonb_agg(p ORDER BY p->>'profile_code'),'[]'::jsonb) INTO full_set
   FROM jsonb_array_elements(public.lf_profile_selector_catalog_v1()->'profiles') p
@@ -243,6 +247,32 @@ BEGIN
     IF channel='PROGRAMACION' AND out->>'status' IS DISTINCT FROM 'READY_FOR_GATE2'
     THEN RAISE EXCEPTION 'GLOBAL_PROFILE_SELECTION_EXISTING_REPAIR_ADMISSION_REGRESSION:%',out; END IF;
     IF out->>'downstream_execution_allowed' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'GLOBAL_PROFILE_SELECTION_UNEXPECTED_EFFECT_AUTHORITY'; END IF;
+    -- Exercise the actual public context pipeline, not only internal helpers.
+    intake:=public.lf_router_pipeline_context_begin_v2(literal);
+    routed:=public.lf_router_pipeline_context_stage1_submit_v2(intake->>'context_token',s);
+    IF routed->>'status' IS DISTINCT FROM 'NEXT_TRANSITION_READY'
+       OR routed->>'next_step' IS DISTINCT FROM 'profile_semantic_selection'
+       OR routed->'profile_selection_request' IS DISTINCT FROM req
+    THEN RAISE EXCEPTION 'GLOBAL_PROFILE_SELECTION_PUBLIC_STAGE1_FAILED:%:%',channel,routed->>'status'; END IF;
+    prepared:=public.lf_router_pipeline_context_profile_semantic_prepare_v2(routed->>'context_token');
+    IF prepared->>'status' IS DISTINCT FROM 'PROFILE_SELECTION_REQUESTED'
+       OR prepared->'profile_selection_request' IS DISTINCT FROM req
+    THEN RAISE EXCEPTION 'GLOBAL_PROFILE_SELECTION_PUBLIC_PREPARE_FAILED:%',channel; END IF;
+    submitted:=public.lf_router_pipeline_context_profile_semantic_submit_v2(routed->>'context_token',draft::text);
+    IF submitted->>'effect_authority' IS DISTINCT FROM 'false'
+       OR submitted->>'downstream_execution_allowed' IS DISTINCT FROM 'false'
+       OR submitted#>'{semantic_result,candidate_evaluations}' IS DISTINCT FROM evals
+    THEN RAISE EXCEPTION 'GLOBAL_PROFILE_SELECTION_PUBLIC_EVIDENCE_FAILED:%:%',channel,submitted->>'status'; END IF;
+    IF channel='PROGRAMACION' AND (submitted->>'status' IS DISTINCT FROM 'GATE2_DERIVED_PENDING_GOVERNED_ADMISSION'
+       OR submitted#>>'{gate2_derivation,status}' IS DISTINCT FROM 'READY'
+       OR submitted->>'next_action' IS DISTINCT FROM 'HANDOFF_CONTEXT_TO_SELECTED_PROFILE')
+    THEN RAISE EXCEPTION 'GLOBAL_PROFILE_SELECTION_PUBLIC_GATE2_FAILED:%',submitted; END IF;
+    IF channel IN ('OPERACIONES','PRODUCTO') AND (submitted->>'blocking_code' IS DISTINCT FROM 'BLOCK_PROFILE_SELECTION_ADMISSION_RECONCILIATION_REQUIRED'
+       OR submitted->>'next_action' IS DISTINCT FROM 'RECONCILE_CHANNEL_AND_ENTRY_POLICY')
+    THEN RAISE EXCEPTION 'GLOBAL_PROFILE_SELECTION_PUBLIC_RECONCILIATION_FAILED:%:%',channel,submitted; END IF;
+    IF public.lf_router_pipeline_context_profile_semantic_submit_v2(routed->>'context_token',(draft-'candidate_evaluations')::text)->>'blocking_code'
+       IS DISTINCT FROM 'BLOCK_ROUTER_PROFILE_SEMANTIC_SELECTION_INVALID'
+    THEN RAISE EXCEPTION 'GLOBAL_PROFILE_SELECTION_PUBLIC_COVERAGE_BYPASS:%',channel; END IF;
   END LOOP;
 END
 $verify_global$;
