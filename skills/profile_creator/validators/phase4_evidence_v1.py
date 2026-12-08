@@ -13,6 +13,7 @@ import re
 import subprocess
 import tempfile
 import time
+import uuid
 from pathlib import Path, PurePosixPath
 
 from validate_candidate_depth import git_blob_sha, meaningful, validate_candidate
@@ -397,7 +398,7 @@ def remote_checkpoint(binding, identity, mode, batch=None):
     request = {"schema_version": "LF_CREATOR_PHASE4_CHECKPOINT_REQUEST_V1",
                "execution_id": binding["execution_id"], "checkpoint": checkpoint}
     request_sha = digest(request)
-    title = "LF Creator checkpoint " + binding["execution_id"] + " " + request_sha[:16]
+    title = "LF Creator checkpoint " + binding["execution_id"] + " " + request_sha[:16] + " " + uuid.uuid4().hex[:12]
     issue = gh_json("api", "--method", "POST", f"repos/{repo}/issues",
                     "-f", "title=" + title, "-f", "body=" + json.dumps(request, ensure_ascii=False))
     number = issue.get("number")

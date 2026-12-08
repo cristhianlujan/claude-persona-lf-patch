@@ -1183,6 +1183,28 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
  return {evidence,ref:"github://"+config.repository+"@"+src.commit_sha+"/"+child.target_path+"/manifest.json"};
 }
 
+// Reuse only the exact observed case receipts already accepted by step 200.
+// This does not attest an independent sandbox, or execute a fresh case.
+async function creatorPhase4Sandbox(child:Execution,config:Config,fetchFn:Fetcher):Promise<{evidence:Payload;ref:string}|null>{
+ const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload");
+ const design=rows?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
+ const prior=rows?.find(x=>x.step_id==="evals_depth_validation"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.evals_are_executable_with_expected_result;
+ const src=design?.candidate_source_ref;
+ if(!src||src.repository!==config.repository||src.target_path!==child.target_path||
+    src.candidate_tree!==design.candidate_tree||prior?.candidate_revision!==src.candidate_tree||
+    !SHA40_RE.test(String(src.candidate_tree??""))||!SHA40_RE.test(String(src.commit_sha??""))||
+    !Array.isArray(prior?.case_results)||!prior.case_results.length||
+    new Set(prior.case_results.map((r:any)=>r.id)).size!==prior.case_results.length||
+    prior.case_results.some((r:any)=>!phase4Object(r)||typeof r.id!=="string"||!r.id||
+      typeof r.run_ref!=="string"||!r.run_ref||!PHASE4_SHA.test(String(r.raw_sha256??""))||
+      typeof r.expected_status!=="string"||r.observed_status!==r.expected_status||!phase4Object(r.raw_output)))return null;
+ const evidence={sandbox_result:{candidate_tree:src.candidate_tree,commit_sha:src.commit_sha,
+    execution_mode:"REUSE_STEP200_OBSERVED_CASES",evidence_ceiling:"NATIVE_SAME_CONTEXT_NOT_INDEPENDENT",
+    case_refs:prior.case_results.map((r:any)=>({id:r.id,run_ref:r.run_ref,raw_sha256:r.raw_sha256}))},blocking_codes:[]};
+ if(JSON.stringify(evidence).length>42000)return null;
+ return {evidence,ref:"github://"+config.repository+"@"+src.commit_sha+"/"+child.target_path+"/evals/eval_matrix.json"};
+}
+
 async function creatorPhase4Scope(child:Execution,config:Config,fetchFn:Fetcher):Promise<{evidence:Payload;ref:string}|null>{
  const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload");
  const design=rows?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
@@ -1337,8 +1359,9 @@ async function recordSkillChildSteps(
    if(creating){
      let evidence={...(step.evidence_payload as Payload)};
      let verifiedRef=step.evidence_ref;
-     if(directCreator&&["completeness","manifest","partial_scope_guard"].includes(String(step.step_id))){
+     if(directCreator&&["completeness","manifest","sandbox","partial_scope_guard"].includes(String(step.step_id))){
        const actual=step.step_id==="partial_scope_guard"?await creatorPhase4Scope(child,config,fetchFn):
+         step.step_id==="sandbox"?await creatorPhase4Sandbox(child,config,fetchFn):
          await creatorPhase4Deterministic(child,String(step.step_id),config,fetchFn);
        if(!actual)return blocked("CREATOR_PHASE4_DETERMINISTIC_SOURCE_NOT_VERIFIED");
        evidence=actual.evidence;

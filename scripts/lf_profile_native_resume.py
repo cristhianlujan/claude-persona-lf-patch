@@ -1299,7 +1299,7 @@ def run_creator_continuation(request, headers):
                 return 1
     # Consume deterministic gates in the same authorized run, only after the
     # preceding canonical readback; never fabricate the next semantic input.
-    while result.get("next_step") in {"completeness", "manifest", "partial_scope_guard"}:
+    while result.get("next_step") in {"completeness", "manifest", "sandbox", "partial_scope_guard"}:
         name = result["next_step"]
         auto_step = {"step_id": name, "evidence_ref": "server://creator-phase4/frozen-source",
                      "evidence_payload": {"blocking_codes": []}}
