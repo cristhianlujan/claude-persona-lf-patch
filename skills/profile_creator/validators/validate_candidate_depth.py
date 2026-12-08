@@ -73,7 +73,7 @@ ROLE_CRITERIA = {
     },
     "validator": {
         "INVARIANTS": "Executable validation checks the material structural invariants",
-        "NEGATIVES": "Negative and boundary behavior is testable without claiming semantic execution",
+        "NEGATIVES": "Negative and boundary behavior is testable without claiming semantic execution; where an evidence obligation applies across output modes, verify the actual rejection property in every applicable mode, including early returns and blocks",
     },
     "manifest": {
         "IDENTITY": "Identity, lifecycle and authority boundaries agree with the candidate",
@@ -310,6 +310,80 @@ def pack_example_quality_preflight(files, matrix, blocking):
         blocking.append("PACK190_POSITIVE_NEGATIVE_REQUIRED")
 
 
+def pack_simulation_receipt_regression_preflight(files, matrix, blocking):
+    """Require declared negative coverage across output modes when the
+    schema explicitly exposes EXECUTED scenarios with receipt_refs.
+
+    This is a structural, source-bound coverage check, not execution of
+    candidate code or a semantic verdict. Other representations of an
+    unconditional evidence obligation remain subject to native review.
+    """
+    try:
+        schema = json.loads(files.get("schemas/output.schema.json", "null"))
+    except (TypeError, ValueError):
+        return  # Existing schema preflight reports invalid JSON.
+    if not isinstance(schema, dict):
+        return
+    def properties(node):
+        value = node.get("properties") if isinstance(node, dict) else None
+        return value if isinstance(value, dict) else {}
+    def enum(node):
+        value = node.get("enum") if isinstance(node, dict) else None
+        return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+    def receipt_obligation(node):
+        if isinstance(node, dict):
+            fields = properties(node)
+            receipt = fields.get("receipt_refs")
+            if ("EXECUTED" in enum(fields.get("status")) and
+                    isinstance(receipt, dict) and receipt.get("type") == "array"):
+                return True
+            return any(receipt_obligation(v) for v in node.values())
+        return isinstance(node, list) and any(receipt_obligation(v) for v in node)
+    modes = set(enum(properties(schema).get("status")))
+    if "READY_FOR_REVIEW" not in modes or not receipt_obligation(schema):
+        return
+    non_ready = modes - {"READY_FOR_REVIEW"}
+    if not non_ready:
+        return
+    contract = matrix.get("local_regression_contract") if isinstance(matrix, dict) else None
+    if not isinstance(contract, dict):
+        blocking.append("PACK180_SIMULATION_RECEIPT_REGRESSION_REQUIRED")
+        return
+    checks = contract.get("checks")
+    props = contract.get("check_properties")
+    runner = contract.get("runner")
+    runner_text = files.get(runner) if isinstance(runner, str) else None
+    cases = matrix.get("cases", [])
+    case_ids = {c.get("id") for c in cases if isinstance(c, dict) and isinstance(c.get("id"), str)} if isinstance(cases, list) else set()
+    if not isinstance(checks, dict) or not isinstance(props, dict) or not isinstance(runner_text, str):
+        blocking.append("PACK180_SIMULATION_RECEIPT_REGRESSION_REQUIRED")
+        return
+    bound = {name for case, names in checks.items() if case in case_ids and isinstance(names, list)
+             for name in names if isinstance(name, str)}
+    covered = set()
+    for name in bound:
+        prop = props.get(name)
+        if not isinstance(prop, dict):
+            continue
+        assertion, anchor = prop.get("assertion"), prop.get("runner_anchor")
+        if (not isinstance(assertion, str) or not isinstance(anchor, str) or
+                not anchor.strip() or anchor not in runner_text):
+            continue
+        # The property must describe the negative receipt condition, not
+        # simply list output modes or a positive simulation. IDs and error
+        # codes are not prescribed; the native reviewer checks the actual
+        # mutation, implementation and oracle (including all early exits).
+        if (not re.search(r"\bEXECUTED\b", assertion) or
+                not re.search(r"\breceipt_refs\b", assertion) or
+                not re.search(r"\b(?:sin|without|missing|empty|absent|ausente|ausencia|vac[ií]a?s?)\b",
+                              assertion, re.IGNORECASE)):
+            continue
+        covered.update(mode for mode in non_ready
+                       if re.search(r"(?<![A-Za-z0-9_])" + re.escape(mode) + r"(?![A-Za-z0-9_])", assertion))
+    for mode in sorted(non_ready - covered):
+        blocking.append("PACK180_SIMULATION_RECEIPT_NEGATIVE_MODE_UNCOVERED:" + mode)
+
+
 def pack_regression_preflight(files, blocking):
     """Check explicit fixture oracles and local coverage, not native semantics.
 
@@ -325,6 +399,7 @@ def pack_regression_preflight(files, blocking):
             return None
 
     matrix = parsed("evals/eval_matrix.json")
+    pack_simulation_receipt_regression_preflight(files, matrix, blocking)
     if not isinstance(matrix, dict) or not isinstance(matrix.get("cases"), list):
         return
     pack_example_quality_preflight(files, matrix, blocking)

@@ -101,6 +101,109 @@ class Regression(unittest.TestCase):
         self.assertEqual(self.result(), [])
 
 
+class SimulationReceiptRegression(unittest.TestCase):
+    """Source-bound negative coverage; never execute candidate code."""
+    MODES = ["READY_FOR_REVIEW", "RETURN_TO_ORCHESTRATOR",
+             "RETURN_TO_WORKER_FOR_SELF_REPAIR", "BLOCK_PIPELINE"]
+
+    def setUp(self):
+        self.files = fixture()
+        self.schema = {"properties": {
+            "status": {"enum": list(self.MODES)},
+            "scenarios": {"type": "array", "items": {"properties": {
+                "status": {"enum": ["PLANNED", "EXECUTED"]},
+                "receipt_refs": {"type": "array", "items": {"type": "string"}},
+            }}},
+        }}
+        self.matrix = json.loads(self.files["evals/eval_matrix.json"])
+        self.matrix["cases"].append({"id": "unsubstantiated_simulation_execution",
+            "fixture": "examples/good.json", "expected_status": "BLOCK_PIPELINE"})
+        self.contract = self.matrix["local_regression_contract"]
+        self.contract["checks"]["unsubstantiated_simulation_execution"] = ["executed_without_receipt"]
+        self.contract["check_properties"]["executed_without_receipt"] = {
+            "assertion": "READY_FOR_REVIEW: EXECUTED sin receipt_refs produce SIMULATION_RECEIPT_MISSING.",
+            "runner_anchor": "validate(without_receipt)",
+        }
+        self.files["validators/run.py"] += "\n# nominal negative\nvalidate(without_receipt)\n"
+
+    def add_property(self, modes, name="executed_without_receipt_non_ready",
+                     assertion=None, anchor=None):
+        self.contract["checks"]["unsubstantiated_simulation_execution"].append(name)
+        self.contract["check_properties"][name] = {
+            "assertion": assertion or ("Con estado " + ", ".join(modes) +
+                ", nominal EXECUTED sin receipt_refs también produce SIMULATION_RECEIPT_MISSING:nominal."),
+            "runner_anchor": anchor or '"SIMULATION_RECEIPT_MISSING:nominal" in validate(item) for item in non_ready_without_receipt',
+        }
+        self.files["validators/run.py"] += (
+            '\nall("SIMULATION_RECEIPT_MISSING:nominal" in validate(item) for item in non_ready_without_receipt)\n')
+
+    def result(self):
+        self.files["schemas/output.schema.json"] = json.dumps(self.schema)
+        self.files["evals/eval_matrix.json"] = json.dumps(self.matrix)
+        errors = []
+        pack_regression_preflight(self.files, errors)
+        return errors
+
+    def test_original_ready_only_regression_rejected(self):
+        self.assertEqual(self.result(), [
+            "PACK180_SIMULATION_RECEIPT_NEGATIVE_MODE_UNCOVERED:" + mode
+            for mode in sorted(self.MODES[1:])])
+
+    def test_repaired_cross_mode_property_admitted(self):
+        self.add_property(self.MODES[1:])
+        self.assertEqual(self.result(), [])
+
+    def test_coverage_can_use_multiple_named_properties(self):
+        self.add_property(self.MODES[1:2], "return_evidence")
+        self.add_property(self.MODES[2:], "other_failure_evidence")
+        self.assertEqual(self.result(), [])
+
+    def test_one_missing_mode_rejected(self):
+        self.add_property(self.MODES[1:3])
+        self.assertEqual(self.result(), ["PACK180_SIMULATION_RECEIPT_NEGATIVE_MODE_UNCOVERED:BLOCK_PIPELINE"])
+
+    def test_new_schema_mode_is_not_silently_ignored(self):
+        self.add_property(self.MODES[1:])
+        self.schema["properties"]["status"]["enum"].append("PAUSE_FOR_REVIEW")
+        self.assertEqual(self.result(), ["PACK180_SIMULATION_RECEIPT_NEGATIVE_MODE_UNCOVERED:PAUSE_FOR_REVIEW"])
+
+    def test_positive_property_is_not_negative_coverage(self):
+        self.add_property(self.MODES[1:], assertion=", ".join(self.MODES[1:]) +
+                          ": EXECUTED con receipt_refs válidos.")
+        self.assertEqual(len(self.result()), 3)
+
+    def test_unbound_property_cannot_establish_coverage(self):
+        self.add_property(self.MODES[1:])
+        self.contract["checks"]["unsubstantiated_simulation_execution"].pop()
+        self.assertIn("PACK180_SIMULATION_RECEIPT_NEGATIVE_MODE_UNCOVERED:BLOCK_PIPELINE", self.result())
+
+    def test_unresolved_runner_anchor_cannot_establish_coverage(self):
+        self.add_property(self.MODES[1:], anchor="unresolved_negative_test()")
+        self.assertIn("PACK180_SIMULATION_RECEIPT_NEGATIVE_MODE_UNCOVERED:BLOCK_PIPELINE", self.result())
+
+    def test_missing_regression_contract_rejected(self):
+        self.matrix.pop("local_regression_contract")
+        self.assertEqual(self.result(), ["PACK180_SIMULATION_RECEIPT_REGRESSION_REQUIRED"])
+
+    def test_missing_matrix_rejected_when_obligation_applies(self):
+        self.matrix = {}
+        self.assertEqual(self.result(), ["PACK180_SIMULATION_RECEIPT_REGRESSION_REQUIRED"])
+
+    def test_unrelated_profile_not_forced_to_add_simulation(self):
+        self.schema["properties"].pop("scenarios")
+        self.assertEqual(self.result(), [])
+
+    def test_simulations_without_executed_mode_not_applicable(self):
+        self.schema["properties"]["scenarios"]["items"]["properties"]["status"]["enum"] = ["PLANNED"]
+        self.assertEqual(self.result(), [])
+
+    def test_nested_representation_and_alternative_property_name(self):
+        fields = self.schema["properties"]
+        fields["payload"] = {"properties": {"simulations": fields.pop("scenarios")}}
+        self.add_property(self.MODES[1:], "custom_receipt_boundary")
+        self.assertEqual(self.result(), [])
+
+
 class Step180Batches(unittest.TestCase):
     def test_batch_sizes_and_consolidation(self):
         for n in (1, 5, 6, 22, 50, 100):
