@@ -1064,6 +1064,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -1072,6 +1073,7 @@ jobs:
       - name: Fleet, canonical schema and negative selection regressions
         env:
           PYTHONPATH: services/profile_runtime_api
+          LF_FLEET_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           python -m unittest discover -s services/profile_runtime_api/tests -p 'test_runtime_binding_fleet_conformance.py' -v
