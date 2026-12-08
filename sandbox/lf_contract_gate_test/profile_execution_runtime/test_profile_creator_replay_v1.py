@@ -48,5 +48,21 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(replay.resolve({"a": [{"b": 7}]}, ["a", "0", "b"]), 7)
 
 
+    def test_issue_body_hides_links_mentions_and_hashes_but_keeps_json(self):
+        data = {"evidence_ref": "https://github.com/o/r/issues/1#c-2", "ref": "o/r@abc"}
+        body = replay.issue_body(json.dumps(data), data)
+        for token in ("@", "#", "https://", "github.com"):
+            self.assertNotIn(token, body)
+        self.assertEqual(json.loads(body), data)
+
+    def test_profile_specific_values_are_required_not_defaulted(self):
+        with self.assertRaises(SystemExit):
+            replay.main(["build", "--issues", "1", "--from-execution", OLD, "--to-execution", NEW,
+                         "--candidate-branch", "b", "--candidate-commit", "c", "--candidate-tree", "t",
+                         "--previous-tree", "p", "--source-tree", "s", "--out", "o"])
+        with self.assertRaises(SystemExit):
+            replay.main(["build-170", "--from-execution", OLD, "--to-execution", NEW,
+                         "--ledger-json", "x.json", "--out", "y.json"])
+
 if __name__ == "__main__":
     unittest.main()
