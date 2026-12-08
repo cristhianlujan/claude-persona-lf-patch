@@ -499,19 +499,20 @@ CREATE TRIGGER lf_component_activation_admit_v1
   BEFORE INSERT ON private.lf_component_activations_v1
   FOR EACH ROW EXECUTE FUNCTION private.lf_component_activation_admit_v1();
 
--- A revision is expressly revoked while its latest component qualification
--- was invalidated by a governed revocation and no later qualification of the
--- same revision passed.
+-- A revision is expressly revoked while a governed revocation invalidated one
+-- of its component qualifications and no governed activation of the same
+-- revision, backed by a qualification passed after that revocation, exists.
+-- Requalifying alone does not reopen it.
 CREATE FUNCTION private.lf_component_revision_revoked_v1(p_type text, p_code text, p_revision text) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, public, private AS $fn$
   SELECT EXISTS (
     SELECT 1 FROM public.lf_qualification_receipts q
      WHERE q.qualification_authority='LF_COMPONENT_QUALIFICATION_V1' AND q.qualification_input->>'component_type'=p_type
        AND q.subject_code=p_code AND q.revision_sha256=p_revision AND q.invalidated_at IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM public.lf_qualification_receipts later
-         WHERE later.qualification_authority='LF_COMPONENT_QUALIFICATION_V1' AND later.qualification_input->>'component_type'=p_type
-           AND later.subject_code=p_code AND later.revision_sha256=p_revision AND later.invalidated_at IS NULL
-           AND later.qualified_at > q.invalidated_at));
+       AND NOT EXISTS (SELECT 1 FROM private.lf_component_activations_v1 a
+         JOIN public.lf_qualification_receipts later ON later.qualification_id = a.qualification_id
+         WHERE a.component_type=p_type AND a.component_code=p_code AND a.revision_sha256=p_revision
+           AND later.invalidated_at IS NULL AND later.qualified_at > q.invalidated_at));
 $fn$;
 
 -- The component of the consumer scope that is not pinned and whose definition
