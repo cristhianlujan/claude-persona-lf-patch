@@ -978,15 +978,198 @@ async function readCreatorBindingActor(config: Config, fetchFn: Fetcher, id: unk
  }catch{return null;}
 }
 
+// Creator-only diagnostic checkpoint. No step, semantic verdict or effect is
+// recorded by this branch. The existing OIDC grant and live cursor gate it.
+const PHASE4_CURSOR_STEPS = new Set(["completeness","compatibility","rubric","sandbox","manifest","rule_trace","partial_scope_guard"]);
+const PHASE4_SHA = /^[0-9a-f]{64}$/;
+const phase4Object = (x:unknown):x is Payload => !!x && typeof x==="object" && !Array.isArray(x);
+const phase4Keys = (x:Payload, keys:string[]) => Object.keys(x).sort().join(",")===keys.slice().sort().join(",");
+async function creatorReadRows(config:Config, fetchFn:Fetcher, id:string, select:string):Promise<any[]|null>{
+ try{
+   const r=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution_steps?execution_id=eq."+encodeURIComponent(id)+"&select="+select,
+     {method:"GET",headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey},signal:AbortSignal.timeout(15000)});
+   const d=await parseResponse(r);
+   return r.ok&&Array.isArray(d)?d:null;
+ }catch{return null;}
+}
+async function creatorCheckpointRead(config:Config,fetchFn:Fetcher,id:string):Promise<any|null>{
+ try{
+   const r=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution?execution_id=eq."+encodeURIComponent(id)+"&select=execution_id,status,checkpoint_seq,checkpoint_payload,manifest",
+     {method:"GET",headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey},signal:AbortSignal.timeout(15000)});
+   const d=await parseResponse(r);
+   return r.ok&&Array.isArray(d)&&d.length===1?d[0]:null;
+ }catch{return null;}
+}
+function phase4ReceiptRows(value:unknown):boolean{
+ if(!Array.isArray(value)||value.length<1||value.length>100)return false;
+ const seen=new Set<string>();
+ for(const row of value){
+   if(!phase4Object(row)||!phase4Keys(row,["task_id","observation_sha256","decision","finding"])||
+      typeof row.task_id!=="string"||!/^[A-Za-z0-9_.-]{1,100}$/.test(row.task_id)||seen.has(row.task_id)||
+      !PHASE4_SHA.test(String(row.observation_sha256??""))||
+      !["SUPPORTED","DEFECT","NEEDS_EXTERNAL_EVIDENCE"].includes(String(row.decision))||
+      typeof row.finding!=="string"||row.finding.trim().length<20||row.finding.length>8000)return false;
+   seen.add(row.task_id);
+ }
+ return true;
+}
+async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:readonly string[],config:Config,fetchFn:Fetcher,identity:CallerIdentity):Promise<Response>{
+ if(!phase4Object(request)||!["READ","APPEND"].includes(String(request.mode))||
+    !PHASE4_SHA.test(String(request.plan_sha256??""))||
+    !SHA40_RE.test(String(request.candidate_tree??""))||
+    !SHA40_RE.test(String(request.commit_sha??""))||
+    (request.mode==="READ"?!phase4Keys(request,["mode","plan_sha256","candidate_tree","commit_sha"]):
+     !phase4Keys(request,["mode","plan_sha256","candidate_tree","commit_sha","batch_index","rows"])||
+      !Number.isSafeInteger(request.batch_index)||Number(request.batch_index)<1||
+      Number(request.batch_index)>200||!phase4ReceiptRows(request.rows)||JSON.stringify(request.rows).length>24000))
+   return blocked("CREATOR_PHASE4_CHECKPOINT_INPUT_INVALID",400);
+ const entries=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload");
+ if(!entries)return blocked("CREATOR_PHASE4_CHECKPOINT_LEDGER_UNAVAILABLE",502);
+ const cursor=resolveSkillCreationCursor(ordered,entries);
+ const design=entries.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
+ const source=design?.candidate_source_ref;
+ if(!cursor||!PHASE4_CURSOR_STEPS.has(cursor)||source?.candidate_tree!==request.candidate_tree||
+    source?.commit_sha!==request.commit_sha||source?.repository!==config.repository||source?.target_path!==child.target_path)
+   return blocked("CREATOR_PHASE4_CHECKPOINT_CURSOR_OR_SOURCE_MISMATCH");
+ const grant=child.manifest?.creator_continuity_binding as Payload;
+ if(grant?.candidate_tree!==request.candidate_tree)return blocked("CREATOR_PHASE4_CHECKPOINT_GRANT_MISMATCH",403);
+ const plan=String(request.plan_sha256);
+ const id=child.execution_id;
+ const validateState=(row:any):any|null=>{
+   if(!row||row.execution_id!==id||row.status!=="IN_PROGRESS"||!Number.isSafeInteger(row.checkpoint_seq)||row.checkpoint_seq<0)return null;
+   if(row.checkpoint_seq===0&&(row.checkpoint_payload===null||JSON.stringify(row.checkpoint_payload)==="{}"))
+     return {schema_version:"LF_CREATOR_PHASE4_DIAGNOSTIC_CHECKPOINT_V1",execution_id:id,candidate_tree:request.candidate_tree,commit_sha:request.commit_sha,plans:{}};
+   const data=row.checkpoint_payload;
+   if(!phase4Object(data)||data.schema_version!=="LF_CREATOR_PHASE4_DIAGNOSTIC_CHECKPOINT_V1"||
+      data.execution_id!==id||data.candidate_tree!==request.candidate_tree||data.commit_sha!==request.commit_sha||
+      !phase4Object(data.plans))return null;
+   return data;
+ };
+ const reply=(row:any,state:any)=>respond({outcome:"CREATOR_PHASE4_CHECKPOINT_VERIFIED",execution_id:id,
+   candidate_tree:request.candidate_tree,commit_sha:request.commit_sha,plan_sha256:plan,
+   checkpoint_seq:row.checkpoint_seq,batches:state.plans[plan]??[],next_step:cursor,
+   no_step_recorded:true,semantic_pass:false,no_file_write:true});
+ if(request.mode==="READ"){
+   const row=await creatorCheckpointRead(config,fetchFn,id); const state=validateState(row);
+   return state?reply(row,state):blocked("CREATOR_PHASE4_CHECKPOINT_STATE_CONFLICT");
+ }
+ // Acquire the existing fenced execution lease; never overwrite another
+ // checkpoint format or a previous batch. Sequence and readback are server-owned.
+ const owner="creator-phase4-oidc:"+identity.run_id;
+ const lease=await creatorScalar(config,fetchFn,"fn_lf_operation_acquire_lease_v1",{p_execution_id:id,p_lease_owner:owner,p_ttl_seconds:60,p_actor_execution_id:id}) as any;
+ if(lease?.result!=="LEASE_ACQUIRED"||lease.execution_id!==id||lease.lease_owner!==owner||!Number.isSafeInteger(lease.lease_fence))
+   return blocked("CREATOR_PHASE4_CHECKPOINT_LEASE_UNAVAILABLE");
+ try{
+   const row=await creatorCheckpointRead(config,fetchFn,id);const state=validateState(row);
+   if(!state)return blocked("CREATOR_PHASE4_CHECKPOINT_STATE_CONFLICT");
+   const live=await creatorReadRows(config,fetchFn,id,"step_id,status");
+   if(!live||resolveSkillCreationCursor(ordered,live)!==cursor)return blocked("CREATOR_PHASE4_CHECKPOINT_CURSOR_MOVED");
+   const batches=state.plans[plan]??[];
+   if(!Array.isArray(batches))return blocked("CREATOR_PHASE4_CHECKPOINT_STATE_CONFLICT");
+   const index=Number(request.batch_index);
+   const same=(a:unknown,b:unknown):boolean=>{
+     if(Array.isArray(a)&&Array.isArray(b))return a.length===b.length&&a.every((v,i)=>same(v,b[i]));
+     if(phase4Object(a)&&phase4Object(b))return phase4Keys(a,Object.keys(b))&&Object.keys(a).every(k=>same(a[k],b[k]));
+     return a===b;
+   };
+   const batch={plan_sha256:plan,batch_index:index,rows:request.rows};
+   if(index<=batches.length)return same(batches[index-1],batch)?reply(row,state):blocked("CREATOR_PHASE4_CHECKPOINT_IMMUTABLE_CONFLICT");
+   if(index!==batches.length+1)return blocked("CREATOR_PHASE4_CHECKPOINT_GAP");
+   state.plans[plan]=[...batches,batch];
+   if(Object.keys(state.plans).length>20||JSON.stringify(state).length>500000)return blocked("CREATOR_PHASE4_CHECKPOINT_CAPACITY_EXCEEDED");
+   const seq=row.checkpoint_seq+1;
+   const saved=await creatorScalar(config,fetchFn,"fn_lf_operation_checkpoint_v1",{p_execution_id:id,p_lease_owner:owner,
+      p_lease_fence:lease.lease_fence,p_checkpoint_seq:seq,p_checkpoint_payload:state,p_actor_execution_id:id}) as any;
+   if(!["CHECKPOINT_PERSISTED","REPLAY_CHECKPOINT"].includes(saved?.result)||saved?.checkpoint_seq!==seq)
+     return blocked("CREATOR_PHASE4_CHECKPOINT_WRITE_FAILED",502);
+   const back=await creatorCheckpointRead(config,fetchFn,id);const verified=validateState(back);
+   if(!verified||back.checkpoint_seq!==seq||!same(verified,state))return blocked("CREATOR_PHASE4_CHECKPOINT_READBACK_MISMATCH",502);
+   return reply(back,verified);
+ }finally{
+   await creatorScalar(config,fetchFn,"fn_lf_operation_release_lease_v1",{p_execution_id:id,p_lease_owner:owner,
+     p_lease_fence:lease.lease_fence,p_actor_execution_id:id});
+ }
+}
+
+// Deterministic gates derive evidence from the actual frozen Git source,
+// not from booleans or file counts supplied by the model. Read only.
+async function creatorPhase4Deterministic(child:Execution,stepId:string,config:Config,fetchFn:Fetcher):Promise<{evidence:Payload;ref:string}|null>{
+ const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload");
+ const design=rows?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
+ const src=design?.candidate_source_ref;
+ if(!src||src.repository!==config.repository||src.target_path!==child.target_path||
+    !SHA40_RE.test(String(src.commit_sha??""))||!SHA40_RE.test(String(src.candidate_tree??""))||
+    src.candidate_tree!==design.candidate_tree||!Array.isArray(design.files)||!design.files.length||
+    design.files.length>1000)return null;
+ const commit=await githubGet(fetchFn,"/repos/"+config.repository+"/git/commits/"+src.commit_sha);
+ const root=(commit.data as any)?.tree?.sha;
+ if(!commit.ok||!SHA40_RE.test(String(root??"")))return null;
+ let tree=root;
+ for(const segment of child.target_path.split("/")){
+   const result=await githubGet(fetchFn,"/repos/"+config.repository+"/git/trees/"+tree);
+   const d=result.data as any;
+   const entry=Array.isArray(d?.tree)?d.tree.find((x:any)=>x.path===segment&&x.type==="tree"):null;
+   if(!result.ok||d?.truncated!==false||!entry||!SHA40_RE.test(String(entry.sha)))return null;
+   tree=entry.sha;
+ }
+ if(tree!==src.candidate_tree)return null;
+ const listing=await githubGet(fetchFn,"/repos/"+config.repository+"/git/trees/"+tree+"?recursive=1");
+ const data=listing.data as any;
+ if(!listing.ok||data?.truncated!==false||!Array.isArray(data.tree))return null;
+ const inventory=new Map<string,string>();
+ for(const entry of data.tree){
+   if(entry.type==="tree")continue;
+   if(entry.type!=="blob"||!["100644","100755"].includes(entry.mode)||typeof entry.path!=="string"||
+     !entry.path||entry.path.split("/").some((p:string)=>!p||p==="."||p===".."||p.toLowerCase()===".git")||
+     inventory.has(entry.path)||!SHA40_RE.test(String(entry.sha))||!Number.isInteger(entry.size)||entry.size<1)return null;
+   inventory.set(entry.path,entry.sha);
+ }
+ if(inventory.size!==design.files.length||new Set(design.files.map((x:any)=>x.path)).size!==inventory.size||
+    design.files.some((x:any)=>inventory.get(x.path)!==x.blob_sha))return null;
+ const read=async(path:string)=>{
+   const sha=inventory.get(path);if(!sha)return null;
+   const got=await githubGet(fetchFn,"/repos/"+config.repository+"/git/blobs/"+sha);
+   const d=got.data as any;
+   if(!got.ok||d?.sha!==sha||d?.encoding!=="base64"||typeof d.content!=="string")return null;
+   try{
+     const raw=Uint8Array.from(atob(d.content.replace(/\s/g,"")),c=>c.charCodeAt(0));
+     const prefix=new TextEncoder().encode("blob "+raw.length+"\0");
+     const full=new Uint8Array(prefix.length+raw.length);full.set(prefix);full.set(raw,prefix.length);
+     const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join("");
+     if(hex(await crypto.subtle.digest("SHA-1",full))!==sha)return null;
+     return {value:JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw)),sha256:hex(await crypto.subtle.digest("SHA-256",raw))};
+   }catch{return null;}
+ };
+ const manifest=await read("manifest.json"),schema=await read("schemas/output.schema.json");
+ const m=manifest?.value,s=schema?.value;
+ const core=["SKILL.md","README.md","contracts/main_contract.md","schemas/output.schema.json","judges/score_rubric.md",
+   "judges/mini_judge.md","evals/eval_matrix.json","handoffs/to_quality_pack.handoff.json","examples/good_output.json","examples/bad_output.json","manifest.json"];
+ if(!phase4Object(m)||!phase4Object(s)||!Array.isArray(m.required_files)||!m.required_files.length||
+    new Set(m.required_files).size!==m.required_files.length||m.required_files.some((p:unknown)=>typeof p!=="string"||!inventory.has(p))||
+    core.some(p=>!m.required_files.includes(p))||m.operation!=="CREACION_PERFIL_LF"||
+    m.document_status!=="CANDIDATO"||m.operational_status!=="READ_ONLY"||m.runtime!=="NO_HABILITADO"||m.automatic_impact!=="BLOQUEADO"||
+    typeof m.profile_pack_id!=="string"||!m.profile_pack_id.trim()||
+    s.type!=="object"||s.additionalProperties!==false||!Array.isArray(s.required)||!s.required.length||
+    !phase4Object(s.properties)||s.required.some((p:unknown)=>typeof p!=="string"||!Object.hasOwn(s.properties as object,p)))return null;
+ const common={candidate_tree:tree,commit_sha:src.commit_sha,inventory_sha256: Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+   new TextEncoder().encode(JSON.stringify([...inventory.entries()].sort((a,b)=>a[0].localeCompare(b[0]))))))).map(x=>x.toString(16).padStart(2,"0")).join(""),
+   manifest_blob_sha:inventory.get("manifest.json"),profile_pack_id:m.profile_pack_id};
+ const evidence=stepId==="completeness"?{output_completeness:{...common,required_files:m.required_files.length,present_files:inventory.size,
+   required_files_complete:true,required_output_fields:s.required},blocking_codes:[]}:
+   {manifest_present:{...common,sha256:manifest!.sha256,file_count:inventory.size,runtime:m.runtime,automatic_impact:m.automatic_impact},blocking_codes:[]};
+ return {evidence,ref:"github://"+config.repository+"@"+src.commit_sha+"/"+child.target_path+"/manifest.json"};
+}
+
 async function recordSkillChildSteps(
  parent:Execution|null,body:Payload,config:Config,fetchFn:Fetcher,identity?:CallerIdentity,
 ):Promise<Response>{
  if(!identity)return blocked("SKILL_CHILD_STEP_OIDC_IDENTITY_REQUIRED",403);
  const directCreator=parent===null;
- const childId=directCreator?body.execution_id:body.child_execution_id, steps=body.steps;
- if(directCreator&&Object.keys(body).some(k=>!["action","execution_id","steps"].includes(k)))return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
+ const checkpointOnly=directCreator&&Object.hasOwn(body,"phase4_checkpoint");
+ const childId=directCreator?body.execution_id:body.child_execution_id, steps=checkpointOnly?[]:body.steps;
+ if(directCreator&&(!phase4Keys(body,checkpointOnly?["action","execution_id","phase4_checkpoint"]:["action","execution_id","steps"])))return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
  if(typeof childId!=="string" || !(directCreator?/^EXEC-[A-Za-z0-9_-]{10,123}$/:/^EXEC-SKILL-[A-Za-z0-9]{12,40}$/).test(childId) ||
-    !Array.isArray(steps)||steps.length===0||steps.length>7||JSON.stringify(steps).length>52000){
+    !Array.isArray(steps)||(!checkpointOnly&&steps.length===0)||steps.length>7||JSON.stringify(steps).length>52000){
    return blocked("SKILL_CHILD_STEP_BATCH_INPUT_INVALID",400);
  }
  const positions:number[]=[];
@@ -1083,6 +1266,7 @@ async function recordSkillChildSteps(
    if(!plan)return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
    ({contracts,ordered,boundary}=plan);
  }
+ if(checkpointOnly)return creatorPhase4Checkpoint(child,body.phase4_checkpoint,ordered,config,fetchFn,identity);
  for(const item of steps){
    const pos=ordered.indexOf(String((item as Payload).step_id));
    if(pos<0)return blocked("SKILL_CHILD_STEP_ITEM_INVALID",400);
@@ -1112,7 +1296,14 @@ async function recordSkillChildSteps(
    const step=item as Payload;
    let recorded:{result?:Payload;error?:Response};
    if(creating){
-     const evidence={...(step.evidence_payload as Payload)};
+     let evidence={...(step.evidence_payload as Payload)};
+     let verifiedRef=step.evidence_ref;
+     if(directCreator&&["completeness","manifest"].includes(String(step.step_id))){
+       const actual=await creatorPhase4Deterministic(child,String(step.step_id),config,fetchFn);
+       if(!actual)return blocked("CREATOR_PHASE4_DETERMINISTIC_SOURCE_NOT_VERIFIED");
+       evidence=actual.evidence;
+       verifiedRef=actual.ref;
+     }
      const contract=contracts.find(r=>r.step_id===step.step_id)!;
      // Required legacy input field, not a verdict: the canonical factory
      // judge derives and replaces this marker. Client verdicts stay forbidden.
@@ -1143,7 +1334,7 @@ async function recordSkillChildSteps(
        }
      }
      recorded=await rpc(config,fetchFn,directCreator?"lf_record_creacion_perfil_step_v1":"lf_record_creacion_skill_step_v1",{
-       p_execution_id:childId,p_step_id:step.step_id,p_evidence_ref:step.evidence_ref,
+       p_execution_id:childId,p_step_id:step.step_id,p_evidence_ref:verifiedRef,
        p_evidence_payload:evidence,p_actor_execution_id:actorExecutionId,
      });
    }else{

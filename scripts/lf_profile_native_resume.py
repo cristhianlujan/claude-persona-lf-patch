@@ -329,6 +329,14 @@ def governed_request():
     # Reuse the SAME profile Issue/OIDC/Edge lane for one bounded,
     # sequential batch of the ALREADY OPENED governed skill child.
     # This never opens another RUN and cannot provide signer/role credentials.
+    if isinstance(data, dict) and data.get("schema_version") == "LF_CREATOR_PHASE4_CHECKPOINT_REQUEST_V1":
+        if set(data) != {"schema_version", "execution_id", "checkpoint"}:
+            raise ValueError("CREATOR_PHASE4_CHECKPOINT_SCHEMA_INVALID")
+        execution_id, checkpoint = data["execution_id"], data["checkpoint"]
+        if (not isinstance(execution_id, str) or not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{10,123}", execution_id)
+                or not isinstance(checkpoint, dict) or len(json.dumps(checkpoint, ensure_ascii=False)) > 26000):
+            raise ValueError("CREATOR_PHASE4_CHECKPOINT_INPUT_INVALID")
+        return {"kind": "CREATOR_PHASE4_CHECKPOINT", "execution_id": execution_id, "checkpoint": checkpoint}
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1":
         required = {"schema_version", "execution_id", "steps"}
         if not required <= set(data) or set(data) - required - {"continuation_batches"}:
@@ -1289,13 +1297,46 @@ def run_creator_continuation(request, headers):
                     "outcome": "BLOCKED", "code": "CREATOR_NEXT_BATCH_CURSOR_MISMATCH_OR_AUTHORITY_BOUNDARY",
                     "next_step": cursor, "planned_step": expected}))
                 return 1
-    return 0  # All supplied evidence recorded, NOT creation completion.
+    # Consume deterministic gates in the same authorized run, only after the
+    # preceding canonical readback; never fabricate the next semantic input.
+    while result.get("next_step") in {"completeness", "manifest"}:
+        name = result["next_step"]
+        auto_step = {"step_id": name, "evidence_ref": "server://creator-phase4/frozen-source",
+                     "evidence_payload": {"blocking_codes": []}}
+        current = {**request, "steps": [auto_step]}
+        code, reply = call_json(EDGE_URL, {"action": "profile_native_creator_step_batch_v1",
+             "execution_id": request["execution_id"], "steps": [auto_step]},
+             {"authorization": f"Bearer {oidc()}"})
+        result = reply if isinstance(reply, dict) else {}
+        success = (code == 200 and result.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
+                   and result.get("execution_id") == request["execution_id"]
+                   and result.get("steps_recorded") == 1 and result.get("next_step") != name)
+        if not record_skill_creation_checkpoint(current, reply, code, success) or not success:
+            return 1
+    return 0  # All supplied/derived evidence recorded, NOT creation completion.
 
 
 def main():
     request = governed_request()
     token = oidc()
     headers = {"authorization": f"Bearer {token}"}
+    if isinstance(request, dict) and request.get("kind") == "CREATOR_PHASE4_CHECKPOINT":
+        code, reply = call_json(EDGE_URL, {"action": "profile_native_creator_step_batch_v1",
+             "execution_id": request["execution_id"], "phase4_checkpoint": request["checkpoint"]}, headers)
+        valid = (code == 200 and isinstance(reply, dict)
+                 and reply.get("outcome") == "CREATOR_PHASE4_CHECKPOINT_VERIFIED"
+                 and reply.get("execution_id") == request["execution_id"]
+                 and reply.get("plan_sha256") == request["checkpoint"].get("plan_sha256")
+                 and reply.get("candidate_tree") == request["checkpoint"].get("candidate_tree")
+                 and reply.get("commit_sha") == request["checkpoint"].get("commit_sha")
+                 and reply.get("no_step_recorded") is True and reply.get("semantic_pass") is False
+                 and isinstance(reply.get("batches"), list))
+        result = {"issue_number": json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["issue"]["number"],
+                  "http_status": code, "verified": valid, "reply": reply}
+        Path("profile-native-phase4-checkpoint.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        print(json.dumps({"phase":"CREATOR_PHASE4_CHECKPOINT","verified":valid,"http_status":code,
+                          "execution_id":request["execution_id"],"code":reply.get("code") if isinstance(reply,dict) else None}))
+        return 0 if valid else 1
     if isinstance(request, dict) and request.get("kind") == "NATIVE_CHAT_RECEIPT_APPEND":
         # Preserve the caller event intact. Edge derives writer_receipt_ref
         # from the VERIFIED OIDC run; SQL owns the nonce and all SHA linkage.
