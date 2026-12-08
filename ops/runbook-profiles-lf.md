@@ -138,15 +138,20 @@ with r as (select public.lf_router_pipeline_context_stage1_submit_v2(
   public.lf_router_pipeline_context_begin_v2('<LITERAL_REQUEST>')->>'context_token',
   '<STAGE1_V2_JSON>'::jsonb) x)
 select x->>'status' status, x#>>'{stage1_validation,valid}' stage1_valid,
-  x#>'{stage1_validation,errors}' stage1_errors, x#>>'{transition,next_step}' next_step,
+  x#>'{stage1_validation,codes}' stage1_codes,
+  x#>'{stage1_validation,content_findings}' stage1_findings, x#>>'{transition,next_step}' next_step,
   x#>>'{profile_selection_request,selection_scope}' selection_scope,
+  x#>'{profile_selection_request,channel_policy}' channel_policy,
+  x#>'{profile_selection_request,semantic_rules}' semantic_rules,
   (select jsonb_agg(jsonb_build_object('profile_code',p->>'profile_code','name',p->>'profile_name',
      'description',p#>>'{descriptor,description}','selection_evidence',p#>'{descriptor,selection_evidence}'))
    from jsonb_array_elements(x#>'{profile_selection_request,candidate_profiles}') p) candidates
 from r;
 ```
 
-   Require `status=NEXT_TRANSITION_READY`, `stage1_valid=true`, `next_step=profile_semantic_selection`. `texto_original` in Stage 1 must equal `<LITERAL_REQUEST>` byte for byte.
+   Require `status=NEXT_TRANSITION_READY`, `stage1_valid=true`, `next_step=profile_semantic_selection`. `texto_original` in Stage 1 must equal `<LITERAL_REQUEST>` byte for byte. This single result carries everything the two cognitive decisions need: the channel criteria (`channel_policy`: PRODUCTO / OPERACIONES / PROGRAMACION), the selector rules (`semantic_rules`) and every candidate's descriptor and selectable evidence. Do not query the catalog, descriptors or channel rules again.
+
+   Stage 1 is authored by the model from the literal request before this query, with the shape `LF_ROUTER_STAGE1_V2`: `schema_version`, `texto_original` (literal), `negocio_codigo`, `es_operacion`, `ambiguo`, `respuesta_directa`, `sujeto`, `accion`, `alcance` (`target_type`, `target_hint`, `resolution_status`), `canal_candidato`, `razon_seleccion`, `formas_busqueda`, `alternativas`, `correcciones`, `negocios_afectados`, `downstream_execution_allowed=false`. A worked, validated example is the `stage1_payload` of Issue #5430. If `stage1_valid=false`, correct only what `stage1_codes` / `stage1_findings` name and rerun this same query once; the semantic step re-checks the channel (`recommended_channel`) against `channel_policy` and the server reseals it, so a first channel estimate never blocks the selection.
 
 2. **Semantic selection (model judgment) + read-only pre-validation.** Evaluate **every** candidate from its description and evidence (`DO_NOT_PRESELECT_BY_KEYWORD_OR_PROFILE_NAME` still applies). Write a draft with only the cognitive fields: `decision`, `selected_profile_code`, `reason`, `evidence_refs` (one per candidate, `kind`/`source_section` from that candidate's `selection_evidence`), `candidate_evaluations` (one per candidate, `fit` MATCH/PARTIAL/NO_MATCH + `reason`), `recommended_channel`, `channel_reason`, `ambiguous_profile_codes`, `material_ambiguities`. Do **not** add `schema_version`, hashes, counts or receipt: the server binds them. Check it before filing:
 
