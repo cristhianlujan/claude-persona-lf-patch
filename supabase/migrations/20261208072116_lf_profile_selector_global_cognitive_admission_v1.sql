@@ -213,7 +213,7 @@ end $function$$new_2$);
         v_reseal:=public.lf_router_pipeline_context_stage1_submit_v2(p_context_token,v_revised_stage);
         IF v_reseal->>'status' IS DISTINCT FROM 'NEXT_TRANSITION_READY'
            OR v_reseal->>'next_step' IS DISTINCT FROM 'profile_semantic_selection'
-           OR (v_reseal->'stage1_payload'-ARRAY['canal_candidato','razon_seleccion']) IS DISTINCT FROM
+           OR ((v_reseal->'stage1_payload')-ARRAY['canal_candidato','razon_seleccion']) IS DISTINCT FROM
               (v_original_stage-ARRAY['canal_candidato','razon_seleccion'])
            OR v_reseal#>>'{stage1_payload,canal_candidato}' IS DISTINCT FROM v_sel->>'recommended_channel'
         THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','BLOCK_PROFILE_CHANNEL_RESEAL_INVALID',
@@ -332,7 +332,7 @@ BEGIN
        OR submitted#>>'{gate2_derivation,status}' IS DISTINCT FROM 'READY'
        OR submitted->>'next_action' IS DISTINCT FROM 'HANDOFF_CONTEXT_TO_SELECTED_PROFILE'
        OR submitted#>>'{stage1_payload,canal_candidato}' IS DISTINCT FROM 'PROGRAMACION'
-       OR (submitted->'stage1_payload'-ARRAY['canal_candidato','razon_seleccion']) IS DISTINCT FROM (s-ARRAY['canal_candidato','razon_seleccion'])
+       OR ((submitted->'stage1_payload')-ARRAY['canal_candidato','razon_seleccion']) IS DISTINCT FROM (s-ARRAY['canal_candidato','razon_seleccion'])
        OR submitted#>>'{semantic_result,semantic_receipt_sha256}' IS DISTINCT FROM finalized#>>'{result,semantic_receipt_sha256}'
     THEN RAISE EXCEPTION 'GLOBAL_PROFILE_SELECTION_PUBLIC_GATE2_FAILED:%:%',channel,submitted; END IF;
     -- The same match must still fail closed when a recommended channel cannot admit it.
