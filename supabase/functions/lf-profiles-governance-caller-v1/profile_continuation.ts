@@ -1154,7 +1154,7 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
      if(!phase4Object(m)||m.profile_pack_id!==prior.profile_pack_id||
        m.runtime!=="NO_HABILITADO"||m.automatic_impact!=="BLOQUEADO"||
        !creatorRequiredFilesComplete(m.required_files,inventory)||
-       prior.required_files!==m.required_files.length)return null;
+       prior.required_files!==(m.required_files as unknown[]).length)return null;
      const inventorySha=hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(
        JSON.stringify([...inventory.entries()].sort((a,b)=>a[0].localeCompare(b[0]))))));
      const evidence={manifest_present:{candidate_tree:src.candidate_tree,commit_sha:src.commit_sha,
@@ -1247,7 +1247,7 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
    new TextEncoder().encode(JSON.stringify([...inventory.entries()].sort((a,b)=>a[0].localeCompare(b[0]))))))).map(x=>x.toString(16).padStart(2,"0")).join(""),
    manifest_blob_sha:inventory.get("manifest.json"),profile_pack_id:m.profile_pack_id,manifest_content:manifest!.content};
  if(stepId!=="completeness")return null;
- const evidence={output_completeness:{...common,required_files:m.required_files.length,present_files:inventory.size,
+ const evidence={output_completeness:{...common,required_files:(m.required_files as unknown[]).length,present_files:inventory.size,
    required_files_complete:true,required_output_fields:s.required,schema_content:schema!.content},blocking_codes:[]};
  if(JSON.stringify(evidence).length>42000)return null;
  return {evidence,ref:"github://"+config.repository+"@"+src.commit_sha+"/"+child.target_path+"/manifest.json"};
