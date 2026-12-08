@@ -104,6 +104,157 @@ def _load_source_fresh(args, raw, design):
     return pack, entries, binding
 
 
+def source_policy():
+    data = read_json(Path(__file__).resolve().parents[1] / "contracts/source_snapshot_policy_v1.json")
+    if data.get("schema_version") != "LF_CREATOR_SOURCE_SNAPSHOT_POLICY_V1" or data.get("operation_code") != "CREACION_PERFIL_LF":
+        raise ValueError("CREATOR_SNAPSHOT_POLICY_INVALID")
+    steps = data.get("steps")
+    if not isinstance(steps, list) or len(steps) != 21 or len({s["step_id"] for s in steps}) != len(steps):
+        raise ValueError("CREATOR_SNAPSHOT_POLICY_INVALID")
+    return {s["step_id"]: s for s in steps}
+
+
+def snapshot_context(binding, step):
+    policy = source_policy().get(step)
+    if not policy:
+        raise ValueError("CREATOR_SNAPSHOT_STEP_UNSUPPORTED")
+    return {"schema_version": "LF_CREATOR_STEP_SOURCE_V1", "step_id": step,
+        "execution_id": binding["execution_id"], "repository": binding["repository"],
+        "target_path": binding["target_path"], "candidate_tree": binding["candidate_tree"],
+        "commit_sha": binding["commit_sha"], "mode": policy["mode"]}
+
+
+def verify_path_groups(policy, refs):
+    for group in policy["required_path_groups"]:
+        if not any(any(p == prefix or (prefix.endswith("/") and p.startswith(prefix))
+                       for prefix in group) for p in refs):
+            raise ValueError("CREATOR_SNAPSHOT_STEP_SOURCE_GROUP_MISSING:" + "|".join(group))
+
+
+def source_for_step(args, pack, entries, binding):
+    """Prepare exact source selection for the next live step, not a semantic PASS."""
+    step = args.step
+    policy = source_policy().get(step)
+    if not policy:
+        raise ValueError("CREATOR_SNAPSHOT_STEP_UNSUPPORTED")
+    return {"status": "STEP_SOURCE_READY", "source_context": snapshot_context(binding, step),
+            "policy": policy, "source_inventory": [
+                {"path": p, "blob_sha": sha} for p, sha in sorted(entries.items())],
+            "semantic_verdict": "NOT_ESTABLISHED"}
+
+
+def bind_step_source(args, pack, entries, binding):
+    """Create evidence from actual local selections, not caller trust flags."""
+    if not args.evidence or not args.step:
+        raise ValueError("CREATOR_SNAPSHOT_STEP_AND_EVIDENCE_REQUIRED")
+    policy = source_policy().get(args.step)
+    if not policy:
+        raise ValueError("CREATOR_SNAPSHOT_STEP_UNSUPPORTED")
+    evidence = read_json(args.evidence)
+    if not isinstance(evidence, dict) or "snapshot_source" in evidence or "snapshot_core" in evidence:
+        raise ValueError("CREATOR_SNAPSHOT_STEP_EVIDENCE_INVALID")
+    mode = policy["mode"]
+    context = snapshot_context(binding, args.step)
+    if mode == "FROZEN_INVENTORY_AND_CORE":
+        evidence["snapshot_core"] = {p: pack["files"][p] for p in
+            ("manifest.json", "schemas/output.schema.json")}
+    elif mode == "SNAPSHOT_NATIVE_SELECT":
+        if not args.selections:
+            raise ValueError("CREATOR_SNAPSHOT_STEP_SELECTIONS_REQUIRED")
+        refs = {}
+        for file in args.selections:
+            selection = read_json(file)
+            if not isinstance(selection, dict) or selection.get("status") != "SNAPSHOT_SOURCE_SELECTED" or selection.get("source_context") != context or selection.get("snapshot", {}).get("snapshot_sha256") != args.snapshot_receipt["snapshot_sha256"]:
+                raise ValueError("CREATOR_SNAPSHOT_STEP_SELECTION_STALE")
+            rows = selection.get("selected")
+            if not isinstance(rows, list) or not rows or len(rows) > MAX_FILES:
+                raise ValueError("CREATOR_SNAPSHOT_STEP_SELECTION_INVALID")
+            for row in rows:
+                if not isinstance(row, dict):
+                    raise ValueError("CREATOR_SNAPSHOT_STEP_SELECTION_INVALID")
+                p = row.get("path")
+                if p not in entries or row.get("blob_sha") != entries[p]:
+                    raise ValueError("CREATOR_SNAPSHOT_STEP_BLOB_MISMATCH:" + str(p))
+                if "content" in row:
+                    if row["content"] != pack["files"][p]:
+                        raise ValueError("CREATOR_SNAPSHOT_STEP_CONTENT_MISMATCH:" + p)
+                else:
+                    anchor = {k: row[k] for k in ("path", "line_start", "line_end")}
+                    if excerpt(pack["files"], entries, anchor) != row:
+                        raise ValueError("CREATOR_SNAPSHOT_STEP_EXCERPT_MISMATCH:" + p)
+                refs[p] = entries[p]
+        verify_path_groups(policy, refs)
+        context["source_refs"] = [{"path": p, "blob_sha": sha} for p, sha in sorted(refs.items())]
+        evidence["snapshot_source"] = context
+    else:
+        raise ValueError("CREATOR_SNAPSHOT_STEP_MODE_USES_CANONICAL_EXISTING_PRODUCER")
+    if len(json.dumps(evidence, ensure_ascii=False)) > 42000:
+        raise ValueError("CREATOR_SNAPSHOT_EXISTING_TRANSPORT_CAPACITY_EXCEEDED")
+    return {"status": "SNAPSHOT_STEP_EVIDENCE_PREPARED", "step_id": args.step,
+            "evidence_payload": evidence, "source_context": context,
+            "semantic_verdict": "NOT_ESTABLISHED"}
+
+
+def snapshot_delta(args, pack, entries, binding):
+    """Compute the exact changed paths and preserve both immutable versions."""
+    if not args.previous_design:
+        raise ValueError("CREATOR_SNAPSHOT_PREVIOUS_DESIGN_REQUIRED")
+    previous = read_json(args.previous_design)
+    previous = previous.get("design_complete", previous)
+    src = previous.get("candidate_source_ref", {})
+    if (src.get("repository") != binding["repository"] or src.get("target_path") != binding["target_path"]
+            or previous.get("candidate_tree") != src.get("candidate_tree")
+            or not sha40(src.get("commit_sha")) or not sha40(src.get("candidate_tree"))):
+        raise ValueError("CREATOR_SNAPSHOT_PREVIOUS_SOURCE_MISMATCH")
+    prior = {}
+    for row in previous.get("files", []):
+        if not isinstance(row, dict) or not valid_path(row.get("path")) or not sha40(row.get("blob_sha")) or row["path"] in prior:
+            raise ValueError("CREATOR_SNAPSHOT_PREVIOUS_INVENTORY_INVALID")
+        prior[row["path"]] = row["blob_sha"]
+    if not prior:
+        raise ValueError("CREATOR_SNAPSHOT_PREVIOUS_INVENTORY_EMPTY")
+    # Validate the old immutable source against Git metadata (no old blobs).
+    repo = Path(args.repo_root)
+    if git(repo, "rev-parse", "--verify", src["commit_sha"] + ":" + src["target_path"]).decode().strip() != src["candidate_tree"]:
+        raise ValueError("CREATOR_SNAPSHOT_PREVIOUS_TREE_MISMATCH")
+    actual = {}
+    for raw in git(repo, "ls-tree", "-r", "-z", "--full-tree", src["commit_sha"], "--", src["target_path"]).decode("utf-8").split("\0"):
+        if not raw:
+            continue
+        meta, path = raw.split("\t", 1)
+        mode, kind, sha = meta.split()
+        p = path.removeprefix(src["target_path"] + "/")
+        if kind != "blob" or mode not in {"100644", "100755"} or not valid_path(p) or p in actual:
+            raise ValueError("CREATOR_SNAPSHOT_PREVIOUS_INVENTORY_INVALID")
+        actual[p] = sha
+    if actual != prior:
+        raise ValueError("CREATOR_SNAPSHOT_PREVIOUS_INVENTORY_MISMATCH")
+    changes = [{"path": p, "change": "ADDED" if p not in prior else "DELETED" if p not in entries else "MODIFIED",
+                "before_blob_sha": prior.get(p), "after_blob_sha": entries.get(p)}
+               for p in sorted(set(prior) | set(entries)) if prior.get(p) != entries.get(p)]
+    changed = bool(changes) or src["candidate_tree"] != binding["candidate_tree"] or src["commit_sha"] != binding["commit_sha"]
+    if changed and src["candidate_tree"] == binding["candidate_tree"] and changes:
+        raise ValueError("CREATOR_SNAPSHOT_INCONSISTENT_TREE")
+    # All old official decisions are execution-bound. Direct content impact is
+    # narrower; uncertain semantic dependencies are conservatively rechecked.
+    direct = []
+    for policy in source_policy().values():
+        if policy["mode"] == "SNAPSHOT_NATIVE_SELECT" and any(
+                any(any(c["path"] == prefix or (prefix.endswith("/") and c["path"].startswith(prefix))
+                        for prefix in group) for group in policy["required_path_groups"])
+                for c in changes):
+            direct.append(policy["execution_order"])
+    return {"status": "SNAPSHOT_NEW_REVISION_REQUIRES_GOVERNED_REBIND" if changed else "SNAPSHOT_ALREADY_CURRENT",
+            "previous": {"commit_sha": src["commit_sha"], "candidate_tree": src["candidate_tree"]},
+            "snapshot": args.snapshot_receipt, "changes": changes,
+            "unchanged_files": sum(prior.get(p) == sha for p, sha in entries.items()),
+            "direct_content_impact_steps": sorted(set(([160, 180, 250, 290, 300, 330, 340] if changes else []) + direct)),
+            "governed_revalidation_from": "canonical_design" if changed else None,
+            "historical_approvals_transfer": False,
+            "next_action": "REQUEST_EXISTING_GOVERNED_REBIND_OR_SUCCESSOR" if changed else "CONTINUE_CANONICAL_CURSOR",
+            "authority": "NONE"}
+
+
 def snapshot_path(args, design):
     if not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{10,123}", args.execution_id):
         raise ValueError("PHASE4_EXECUTION_INVALID")
@@ -195,7 +346,11 @@ def snapshot_selection(args, pack, entries):
         selected = [excerpt(files, entries, item) for item in anchors]
     if len(json.dumps(selected, ensure_ascii=False)) > MAX_CHARS:
         raise ValueError("CREATOR_SNAPSHOT_CONTEXT_CAPACITY_USE_EXACT_LINE_ANCHORS")
-    return {"status": "SNAPSHOT_SOURCE_SELECTED", "snapshot": args.snapshot_receipt, "selected": selected}
+    result = {"status": "SNAPSHOT_SOURCE_SELECTED", "snapshot": args.snapshot_receipt, "selected": selected}
+    step = getattr(args, "step", None)
+    if step:
+        result["source_context"] = snapshot_context(args.snapshot_receipt["binding"], step)
+    return result
 
 
 def deterministic(pack, entries, binding):
@@ -708,8 +863,12 @@ def main(argv=None):
     parser.add_argument("--candidate", required=True)
     parser.add_argument("--design", required=True)
     parser.add_argument("--execution-id", required=True)
-    parser.add_argument("action", choices=["snapshot", "select", "step180-plan", "step180-batches", "deterministic", "request", "next", "record", "finish"])
+    parser.add_argument("action", choices=["snapshot", "refresh", "step-source", "bind-step", "select", "step180-plan", "step180-batches", "deterministic", "request", "next", "record", "finish"])
     parser.add_argument("--snapshot-dir")
+    parser.add_argument("--step")
+    parser.add_argument("--evidence")
+    parser.add_argument("--selections", nargs="+")
+    parser.add_argument("--previous-design")
     parser.add_argument("--paths", nargs="+")
     parser.add_argument("--anchors")
     parser.add_argument("--review-dir")
@@ -723,6 +882,12 @@ def main(argv=None):
         pack, entries, binding = load_source(args)
         if args.action == "snapshot":
             result = {"status": "SNAPSHOT_READY", **args.snapshot_receipt}
+        elif args.action == "refresh":
+            result = snapshot_delta(args, pack, entries, binding)
+        elif args.action == "step-source":
+            result = source_for_step(args, pack, entries, binding)
+        elif args.action == "bind-step":
+            result = bind_step_source(args, pack, entries, binding)
         elif args.action == "select":
             result = snapshot_selection(args, pack, entries)
         elif args.action == "step180-plan":

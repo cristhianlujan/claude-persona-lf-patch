@@ -451,18 +451,18 @@ def meaningful(value, minimum):
             and value.strip().lower() not in GENERIC_ASSERTIONS
             and any(c.isalnum() for c in value))
 
-def step180_review(pack, design, review=None, *, batch_paths=None):
+def _step180_source_plan(pack, design):
     """Build plan or validate a native assessment against canonical files.
     The full review remains local; the compact output uses the existing
     step 180 matrix. A successful result is NOT an independent semantic PASS.
     """
     blocking = []
     if not isinstance(pack, dict) or not isinstance(pack.get("files"), dict):
-        return {"status": "BLOCKED", "blocking_codes": ["PACK180_FILES_REQUIRED"]}
+        return None, None, ["PACK180_FILES_REQUIRED"]
     files = pack["files"]
     pack_content_preflight(files, blocking)
     if not isinstance(design, dict) or not isinstance(design.get("files"), list):
-        return {"status": "BLOCKED", "blocking_codes": blocking + ["PACK180_CANONICAL_DESIGN_REQUIRED"]}
+        return None, None, blocking + ["PACK180_CANONICAL_DESIGN_REQUIRED"]
     revision = design.get("candidate_tree")
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
         blocking.append("PACK180_CANDIDATE_REVISION_INVALID")
@@ -493,6 +493,23 @@ def step180_review(pack, design, review=None, *, batch_paths=None):
             "plan": plan, "review_batches": review_batches,
             "semantic_quality_review": "NOT_EXECUTED",
             "native_semantic_review_independently_verified": False}
+    return base, expected, blocking
+
+
+def step180_review(pack, design, review=None, *, batch_paths=None):
+    base, expected, blocking = _step180_source_plan(pack, design)
+    if base is None:
+        return {"status": "BLOCKED", "blocking_codes": blocking}
+    return _step180_review_prepared(pack, base, expected, blocking, review, batch_paths)
+
+
+def _step180_review_prepared(pack, base, expected, source_blocking, review, batch_paths=None):
+    # Internal only: reuse the same already-bound immutable source map within
+    # this invocation. Never accept a cached verdict from a caller.
+    blocking = list(source_blocking)
+    files = pack["files"]
+    revision = base["candidate_revision"]
+    plan = base["plan"]
     if review is None:
         return {**base, "status": "RETURN_TO_WORKER_FOR_SELF_REPAIR" if blocking else "NATIVE_REVIEW_REQUIRED",
                 "blocking_codes": blocking}
@@ -620,9 +637,14 @@ def step180_review_batches(pack, design, execution_id, load_batch, trace):
         log("ERROR", stage=stage, blocking_codes=codes, **details)
         return {"status": "RETURN_TO_WORKER_FOR_SELF_REPAIR", "blocking_codes": codes,
                 "pack_items_have_depth_matrix": None}
-    plan = step180_review(pack, design)
-    if plan.get("status") != "NATIVE_REVIEW_REQUIRED":
-        return failed("plan", plan.get("blocking_codes", ["PACK180_PLAN_INVALID"]))
+    # Freeze the in-memory source mapping; no repeated whole-pack preflight
+    # or Git/remote read for each batch. String contents are immutable.
+    if isinstance(pack, dict) and isinstance(pack.get("files"), dict):
+        pack = {**pack, "files": dict(pack["files"])}
+    base, expected, source_blocking = _step180_source_plan(pack, design)
+    if base is None or source_blocking:
+        return failed("plan", source_blocking or ["PACK180_PLAN_INVALID"])
+    plan = base
     combined = []
     for index, batch in enumerate(plan["review_batches"], 1):
         paths = [item["path"] for item in batch]
@@ -633,13 +655,13 @@ def step180_review_batches(pack, design, execution_id, load_batch, trace):
                           batch=index, paths=paths, error=str(exc))
         if not isinstance(review, dict) or review.get("execution_id") != execution_id:
             return failed("batch_identity", ["PACK180_BATCH_EXECUTION_MISMATCH"], batch=index, paths=paths)
-        checked = step180_review(pack, design, review, batch_paths=paths)
+        checked = _step180_review_prepared(pack, base, expected, source_blocking, review, paths)
         if checked["status"] != "STEP180_BATCH_VERIFIED":
             return failed("batch_review", checked.get("blocking_codes", ["PACK180_BATCH_INVALID"]),
                           batch=index, paths=paths)
         combined.extend(review["items"])
-    result = step180_review(pack, design, {"execution_id": execution_id,
-                            "candidate_revision": revision, "items": combined})
+    result = _step180_review_prepared(pack, base, expected, source_blocking,
+                            {"execution_id": execution_id, "candidate_revision": revision, "items": combined})
     if result["status"] != "STEP180_EVIDENCE_PREPARED":
         log("ERROR", stage="final_consolidation", blocking_codes=result.get("blocking_codes", []))
     return result
@@ -964,7 +986,17 @@ def validate_candidate(pack):
             blocking.append("MANIFEST_RUNTIME_INVALID")
         if manifest.get("automatic_impact") != "BLOQUEADO":
             blocking.append("MANIFEST_AUTOMATIC_IMPACT_INVALID")
-        required_files = set(manifest.get("required_files", []))
+        declared = manifest.get("required_files")
+        required_files = set()
+        if not isinstance(declared, list) or any(not isinstance(path, str) or not path.strip() for path in declared):
+            blocking.append("MANIFEST_REQUIRED_FILES_INVALID")
+        else:
+            required_files = set(declared)
+            if len(required_files) != len(declared):
+                blocking.append("MANIFEST_REQUIRED_FILES_DUPLICATE")
+            for path in sorted(required_files):
+                if not isinstance(files.get(path), str) or not files[path].strip():
+                    blocking.append(f"MANIFEST_REQUIRED_FILE_NOT_MATERIALIZED:{path}")
         for path in sorted(CORE_FILES - required_files):
             blocking.append(f"MANIFEST_REQUIRED_FILE_NOT_DECLARED:{path}")
 
