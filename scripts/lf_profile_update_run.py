@@ -24,6 +24,131 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+# Insert into the existing Profile Updater runner. Only invoked on a stale first
+# step in the existing governed batch workflow. The batch recorder is unchanged.
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+_UPDATE_RESUME_METHOD = "GITHUB_ACTIONS_OIDC_EXACT_PROFILE_UPDATE_V1"
+_UPDATE_RESUME_ENDPOINT = "https://mhwmirqcgxxukpctffuv.supabase.co/functions/v1/lf-profile-creator-governance-caller-v1"
+
+
+def resume_interrupted_batch(request, failure, call):
+    """Reconcile a proven clean prefix once, then submit only the pending suffix.
+
+    No new run, no writes to previous steps, no bypass of the batch recorder.
+    call(payload) -> (HTTP status, response). The original caller is authoritative.
+    """
+    execution_id = request.get("execution_id")
+    steps = request.get("steps")
+    def blocked(code):
+        return {"outcome": "BLOCKED", "code": code, "execution_id": execution_id}
+    def exact_caller(reply):
+        return (isinstance(reply, dict) and reply.get("execution_id") == execution_id
+                and (reply.get("caller") or {}).get("method") == _UPDATE_RESUME_METHOD)
+    if (request.get("action") != "profile_operation_record_batch_v1" or not execution_id
+            or not isinstance(steps, list) or not steps or not all(isinstance(s, dict) for s in steps)):
+        return blocked("UPDATE_RESUME_REQUEST_INVALID")
+    ids = [s.get("step_id") for s in steps]
+    if any(not isinstance(s, str) or not s for s in ids) or len(set(ids)) != len(ids):
+        return blocked("UPDATE_RESUME_STEP_IDS_INVALID")
+    if (not exact_caller(failure) or failure.get("code") != "PROFILE_OPERATION_BATCH_STEP_NOT_CURRENT"
+            or failure.get("recorded_count") != 0 or failure.get("requested_count") != len(steps)
+            or failure.get("blocked_step_id") != ids[0]):
+        return blocked("UPDATE_RESUME_NOT_A_STALE_PREFIX")
+    status, reply = call({"action": "profile_operation_next_step_v1", "execution_id": execution_id})
+    if (status != 200 or not isinstance(reply, dict)
+            or (reply.get("caller") or {}).get("method") != _UPDATE_RESUME_METHOD):
+        return blocked("UPDATE_RESUME_CURSOR_READ_FAILED")
+    inner = reply.get("result") or {}
+    view = inner.get("snapshot") or {}
+    if (inner.get("execution_id") != execution_id or view.get("operation_code") != "ACTUALIZACION_PERFIL_LF"
+            or reply.get("outcome") not in ("NEXT_STEP_RESOLVED", "NO_REQUIRED_STEP_REMAINING")):
+        return blocked("UPDATE_RESUME_CURSOR_IDENTITY_MISMATCH")
+    next_step = view.get("next_step")
+    remaining = view.get("remaining_required_count")
+    if (type(remaining) is not int or remaining < 0 or (next_step is None) != (remaining == 0)
+            or (next_step is not None and (not isinstance(next_step, dict) or not isinstance(next_step.get("step_id"), str)
+                                           or type(next_step.get("execution_order")) is not int))):
+        return blocked("UPDATE_RESUME_CURSOR_INVALID")
+    clean = view.get("verified_clean_step_refs")
+    if not isinstance(clean, dict):
+        return blocked("UPDATE_RESUME_VERIFIED_READBACK_UNAVAILABLE")
+    next_id = next_step.get("step_id") if next_step else None
+    # Only reconcile a contiguous prefix of the submitted batch. No traversal of
+    # the operation's earlier steps, and no second read to walk that history.
+    prefix = ids.index(next_id) if next_id in ids else len(ids)
+    if prefix == 0:
+        return blocked("UPDATE_RESUME_CURSOR_CHANGED_RETRY_NORMALLY")
+    last_order = -1
+    for item in steps[:prefix]:
+        row = clean.get(item["step_id"])
+        if (not isinstance(row, dict) or not isinstance(item.get("evidence_ref"), str)
+                or not item["evidence_ref"] or row.get("evidence_ref") != item["evidence_ref"]
+                or type(row.get("execution_order")) is not int or row["execution_order"] <= last_order
+                or (next_step and row["execution_order"] >= next_step["execution_order"])):
+            return blocked("UPDATE_RESUME_PREFIX_NOT_VERIFIED")
+        last_order = row["execution_order"]
+    suffix = steps[prefix:]
+    if any(item["step_id"] in clean for item in suffix):
+        return blocked("UPDATE_RESUME_NONCONTIGUOUS_PREFIX")
+    if suffix:
+        if view.get("execution_status") != "IN_PROGRESS":
+            return blocked("UPDATE_RESUME_EXECUTION_NOT_OPEN")
+        status, result = call({**request, "steps": suffix})
+        if (status != 200 or not exact_caller(result) or result.get("outcome") != "BATCH_RECORDED"
+                or result.get("recorded_count") != len(suffix) or result.get("requested_count") != len(suffix)
+                or result.get("blocked_step_id") is not None):
+            # Preserve a real rejection if present; no speculative retries.
+            return blocked((result or {}).get("code") or "UPDATE_RESUME_SUFFIX_NOT_CONFIRMED")
+        receipts = result.get("receipts")
+        if not isinstance(receipts, list) or [r.get("step_id") for r in receipts] != ids[prefix:]:
+            return blocked("UPDATE_RESUME_SUFFIX_RECEIPTS_MISMATCH")
+        if any(r.get("outcome") != "STEP_RECORDED" or r.get("operation_code") != "ACTUALIZACION_PERFIL_LF" for r in receipts):
+            return blocked("UPDATE_RESUME_SUFFIX_RECEIPTS_INVALID")
+    else:
+        receipts = []
+    return {"outcome": "BATCH_RECONCILED", "execution_id": execution_id, "caller": reply["caller"],
+            "recorded_count": len(suffix), "reconciled_count": prefix, "requested_count": len(steps),
+            "blocked_step_id": None,
+            "reconciled_step_ids": ids[:prefix], "receipts": receipts}
+
+
+def _resume_batch_cli(request_file, failure_file):
+    token = os.environ.get("OIDC_TOKEN")
+    if not token:
+        raise SystemExit("UPDATE_RESUME_OIDC_REQUIRED")
+    def call(payload):
+        req = urllib.request.Request(_UPDATE_RESUME_ENDPOINT, method="POST", data=json.dumps(payload).encode(),
+                headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as response:
+                return response.status, json.load(response)
+        except urllib.error.HTTPError as exc:
+            try:
+                return exc.code, json.load(exc)
+            except (OSError, ValueError):
+                return exc.code, {}
+        except (OSError, ValueError, TimeoutError):
+            return 0, {}
+    with open(request_file, encoding="utf-8") as f:
+        request = json.load(f)
+    with open(failure_file, encoding="utf-8") as f:
+        failure = json.load(f)
+    result = resume_interrupted_batch(request, failure, call)
+    print(json.dumps(result, separators=(",", ":")))
+    return 0 if result["outcome"] == "BATCH_RECONCILED" else 2
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--resume-interrupted-batch"]:
+    if len(sys.argv) != 4:
+        raise SystemExit("UPDATE_RESUME_ARGUMENTS_INVALID")
+    sys.exit(_resume_batch_cli(sys.argv[2], sys.argv[3]))
+
+
 ROOT = Path(__file__).resolve().parents[1]
 DISPATCH = runpy.run_path(str(ROOT / "scripts" / "lf_profile_update_issue_dispatch.py"), run_name="runner_validate")
 OPERATIONAL = runpy.run_path(str(ROOT / "skills" / "profile_creator" / "validators" / "operational_coverage_v1.py"), run_name="runner_operational")
