@@ -583,6 +583,30 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
         "issue_label": "lf-profile-resume-governed",
         "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE",
     }
+    if direct_creator and success and "source_snapshot_input" in reply:
+        source = reply["source_snapshot_input"]
+        if (not isinstance(source, dict) or source.get("execution_id") != child_id
+                or not isinstance(source.get("policy"), dict)
+                or source["policy"].get("step_id") != next_step
+                or not isinstance(source.get("next_action"), str)):
+            return False
+        context = source.get("source_context")
+        if next_step != "canonical_design" and (
+                not isinstance(context, dict) or context.get("execution_id") != child_id
+                or context.get("step_id") != next_step
+                or not re.fullmatch(r"[0-9a-f]{40}", str(context.get("candidate_tree", "")))
+                or not re.fullmatch(r"[0-9a-f]{40}", str(context.get("commit_sha", "")))):
+            return False
+        checkpoint["source_snapshot_input"] = source
+        checkpoint["owning_chat_continuation"] = {
+            "owner": "CURRENT_ACTIVE_NATIVE_CHAT",
+            "action": source["next_action"],
+            "user_action_required": False,
+            "terminal_response_allowed": False,
+            "next_step": next_step,
+            "snapshot_source": "EXACT_CANONICAL_DESIGN_RECEIPT",
+            "source_producer": "skills/profile_creator/validators/phase4_evidence_v1.py",
+        }
     (Path.cwd() / "profile-native-continuation.json").write_text(
         json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",

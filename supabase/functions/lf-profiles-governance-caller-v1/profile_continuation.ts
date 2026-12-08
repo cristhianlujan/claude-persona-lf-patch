@@ -1159,38 +1159,66 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
      return {evidence,ref:"github://"+config.repository+"@"+src.commit_sha+"/"+child.target_path+"/manifest.json"};
    }catch{return null;}
  }
- const commit=await githubGet(fetchFn,"/repos/"+config.repository+"/git/commits/"+src.commit_sha);
- const root=(commit.data as any)?.tree?.sha;
- if(!commit.ok||!SHA40_RE.test(String(root??"")))return null;
- let tree=root;
- for(const segment of child.target_path.split("/")){
-   const result=await githubGet(fetchFn,"/repos/"+config.repository+"/git/trees/"+tree);
-   const d=result.data as any;
-   const entry=Array.isArray(d?.tree)?d.tree.find((x:any)=>x.path===segment&&x.type==="tree"):null;
-   if(!result.ok||d?.truncated!==false||!entry||!SHA40_RE.test(String(entry.sha)))return null;
-   tree=entry.sha;
- }
- if(tree!==src.candidate_tree)return null;
- const listing=await githubGet(fetchFn,"/repos/"+config.repository+"/git/trees/"+tree+"?recursive=1");
- const data=listing.data as any;
- if(!listing.ok||data?.truncated!==false||!Array.isArray(data.tree))return null;
+ if(stepId!=="completeness")return null;
+ const pack160=rows?.find(x=>x.step_id==="operational_evidence_pack_check"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload;
+ if(!pack160)return null;
  const inventory=new Map<string,string>();
- for(const entry of data.tree){
-   if(entry.type==="tree")continue;
-   if(entry.type!=="blob"||!["100644","100755"].includes(entry.mode)||typeof entry.path!=="string"||
-     !entry.path||entry.path.split("/").some((p:string)=>!p||p==="."||p===".."||p.toLowerCase()===".git")||
-     inventory.has(entry.path)||!SHA40_RE.test(String(entry.sha))||!Number.isInteger(entry.size)||entry.size<1)return null;
-   inventory.set(entry.path,entry.sha);
+ for(const entry of design.files){
+   if(!phase4Object(entry)||typeof entry.path!=="string"||!entry.path||
+     entry.path.split("/").some((p:string)=>!p||p==="."||p===".."||p.toLowerCase()===".git")||
+     inventory.has(entry.path)||!SHA40_RE.test(String(entry.blob_sha??"")))return null;
+   inventory.set(entry.path,String(entry.blob_sha));
  }
- if(inventory.size!==design.files.length||new Set(design.files.map((x:any)=>x.path)).size!==inventory.size||
-    design.files.some((x:any)=>inventory.get(x.path)!==x.blob_sha))return null;
+ const tree=String(src.candidate_tree);
+ const stored=pack160.snapshot_core;
+ const context=pack160.snapshot_source;
+ const hasNewSnapshot=phase4Object(stored)&&phase4Object(context)&&
+   context.schema_version==="LF_CREATOR_STEP_SOURCE_V1"&&context.step_id==="operational_evidence_pack_check"&&
+   context.execution_id===child.execution_id&&context.repository===src.repository&&
+   context.target_path===src.target_path&&context.candidate_tree===tree&&context.commit_sha===src.commit_sha&&
+   context.mode==="FROZEN_INVENTORY_AND_CORE";
+ // New executions consume only the Step160 sealed core. An old clean receipt
+ // that predates this policy may recover its exact Git source once, never
+ // silently fall back if a new receipt is inconsistent or incomplete.
+ if(!hasNewSnapshot){
+   if(stored!==undefined||context!==undefined)return null;
+   const commit=await githubGet(fetchFn,"/repos/"+config.repository+"/git/commits/"+src.commit_sha);
+   const root=(commit.data as any)?.tree?.sha;
+   if(!commit.ok||!SHA40_RE.test(String(root??"")))return null;
+   let found=root;
+   for(const segment of child.target_path.split("/")){
+     const result=await githubGet(fetchFn,"/repos/"+config.repository+"/git/trees/"+found);
+     const d=result.data as any;
+     const entry=Array.isArray(d?.tree)?d.tree.find((x:any)=>x.path===segment&&x.type==="tree"):null;
+     if(!result.ok||d?.truncated!==false||!entry||!SHA40_RE.test(String(entry.sha)))return null;
+     found=entry.sha;
+   }
+   if(found!==tree)return null;
+   const listing=await githubGet(fetchFn,"/repos/"+config.repository+"/git/trees/"+tree+"?recursive=1");
+   const data=listing.data as any;
+   if(!listing.ok||data?.truncated!==false||!Array.isArray(data.tree))return null;
+   const actual=new Set<string>();
+   for(const entry of data.tree){
+     if(entry.type==="tree")continue;
+     if(entry.type!=="blob"||!["100644","100755"].includes(entry.mode)||typeof entry.path!=="string"||
+       actual.has(entry.path)||inventory.get(entry.path)!==entry.sha||!Number.isInteger(entry.size)||entry.size<1)return null;
+     actual.add(entry.path);
+   }
+   if(actual.size!==inventory.size)return null;
+ }
  const read=async(path:string)=>{
    const sha=inventory.get(path);if(!sha)return null;
-   const got=await githubGet(fetchFn,"/repos/"+config.repository+"/git/blobs/"+sha);
-   const d=got.data as any;
-   if(!got.ok||d?.sha!==sha||d?.encoding!=="base64"||typeof d.content!=="string")return null;
    try{
-     const raw=Uint8Array.from(atob(d.content.replace(/\s/g,"")),c=>c.charCodeAt(0));
+     let raw:Uint8Array;
+     if(hasNewSnapshot){
+       if(typeof stored[path]!=="string")return null;
+       raw=new TextEncoder().encode(stored[path] as string);
+     }else{
+       const got=await githubGet(fetchFn,"/repos/"+config.repository+"/git/blobs/"+sha);
+       const d=got.data as any;
+       if(!got.ok||d?.sha!==sha||d?.encoding!=="base64"||typeof d.content!=="string")return null;
+       raw=Uint8Array.from(atob(d.content.replace(/\s/g,"")),c=>c.charCodeAt(0));
+     }
      const prefix=new TextEncoder().encode("blob "+raw.length+"\0");
      const full=new Uint8Array(prefix.length+raw.length);full.set(prefix);full.set(raw,prefix.length);
      const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -1353,7 +1381,7 @@ async function recordSkillChildSteps(
  if(creating){
    // The server resolves the current operation-owned step contract. No client
    // operation hint, step list or verdict is authoritative.
-   const url=config.supabaseUrl+"/rest/v1/lf_operation_step_contracts?operation_code=eq."+encodeURIComponent(child.operation_code)+"&status=eq.ACTIVE&select=step_id,step_order,execution_order,required_evidence_keys&order=execution_order.asc,step_order.asc";
+   const url=config.supabaseUrl+"/rest/v1/lf_operation_step_contracts?operation_code=eq."+encodeURIComponent(child.operation_code)+"&status=eq.ACTIVE&select=step_id,step_order,execution_order,required_evidence_keys"+(directCreator?",pass_condition":"")+"&order=execution_order.asc,step_order.asc";
    let rows:unknown;
    try{
      const r=await fetchFn(url,{method:"GET",headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey},signal:AbortSignal.timeout(15000)});
@@ -1452,9 +1480,10 @@ async function recordSkillChildSteps(
      result.step_id!==step.step_id||
      (creating&&step.step_id==="close"&&result.execution_status!=="CONTROLLED_READ_ONLY_PASS")){
      if(child.operation_code==="CREACION_SKILL_LF"||directCreator){
-       const repairable=result?.outcome==="RETURN_TO_ROUTER"&&
+       const repairable=(result?.outcome==="RETURN_TO_ROUTER"&&
          result?.status==="RETURN_TO_WORKER_FOR_SELF_REPAIR"&&
-         result?.execution_id===childId&&result?.step_id===step.step_id;
+         result?.execution_id===childId&&result?.step_id===step.step_id)||
+         (directCreator&&result?.outcome==="BLOCKED"&&result?.retry_allowed===true&&result?.durable!==true);
        return respond({outcome:"BLOCKED",code:result?.code??"SKILL_CHILD_STEP_NOT_CLEAN",
          execution_id:actorExecutionId,child_execution_id:childId,operation_code:child.operation_code,
          failed_step:step.step_id,steps_recorded:completed,
@@ -1496,12 +1525,44 @@ async function recordSkillChildSteps(
  const nextStep=creationClosed?"RETURN_TO_PARENT_PROFILE":creationCursor?cursor:
    last===boundary-1?"github_write_SEPARATE_GOVERNED_GATE":ordered[last+1];
  if(creationCursor&&!nextStep)return blocked(directCreator?"CREATOR_CONTINUITY_CURSOR_UNRESOLVED":"SKILL_CREATION_CURSOR_UNRESOLVED",409);
+ let sourceInput:Payload|undefined;
+ if(directCreator&&nextStep){
+   const nextContract=contracts.find(x=>x.step_id===nextStep);
+   const policy=(nextContract?.pass_condition as Payload|undefined)?.source_snapshot_v1;
+   if(phase4Object(policy)){
+     if(policy.step_id!==nextStep||typeof policy.mode!=="string"||!Array.isArray(policy.required_path_groups))
+       return blocked("CREATOR_SNAPSHOT_STEP_POLICY_INVALID");
+     if(nextStep==="canonical_design"){
+       sourceInput={policy,next_action:"SEAL_FROZEN_CANDIDATE_SOURCE",execution_id:child.execution_id};
+     }else{
+       // Read only the exact source design receipt, not the complete ledger.
+       const designRows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload&step_id=eq.canonical_design");
+       const design=designRows?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
+       const src=design?.candidate_source_ref;
+       if(!src||src.repository!==child.target_repo||src.target_path!==child.target_path||
+          src.candidate_tree!==design.candidate_tree||
+          !SHA40_RE.test(String(src.commit_sha??""))||!SHA40_RE.test(String(src.candidate_tree??"")))
+         return blocked("CREATOR_SNAPSHOT_CURSOR_SOURCE_UNRESOLVED");
+       sourceInput={policy,execution_id:child.execution_id,
+          source_context:{schema_version:"LF_CREATOR_STEP_SOURCE_V1",step_id:nextStep,execution_id:child.execution_id,
+            repository:src.repository,target_path:src.target_path,candidate_tree:src.candidate_tree,
+            commit_sha:src.commit_sha,mode:policy.mode},
+          candidate_source_ref:src,
+          next_action:policy.mode==="SNAPSHOT_NATIVE_SELECT"?"SELECT_BOUND_SNAPSHOT_PATHS_THEN_BIND_STEP":
+            policy.mode==="SNAPSHOT_NATIVE_ALL"?"REUSE_SNAPSHOT_STEP180_PLAN":
+            policy.mode==="FROZEN_INVENTORY_AND_CORE"?"BIND_STEP160_CORE_FROM_SNAPSHOT":
+            policy.mode==="SNAPSHOT_NATIVE_CHECKPOINT"?"REUSE_SNAPSHOT_NATIVE_WORKLIST":
+            "CONSUME_EXISTING_LEDGER_OR_AUTHORIZED_GATE"};
+     }
+   }
+ }
  return respond({outcome:directCreator?"CREATOR_STEP_BATCH_RECORDED":"SKILL_CHILD_STEP_BATCH_RECORDED",
    execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
    steps:receipts,next_step:nextStep,
    ...(creationCursor?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
       cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
+   ...(sourceInput?{source_snapshot_input:sourceInput}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }
 
