@@ -86,6 +86,10 @@ def validate(data):
     check_shape(read_json(ROOT / "schemas/output.schema.json"), data, "$", errors)
     if errors:
         return errors
+    # A simulation declared EXECUTED needs a receipt in every status, not only READY_FOR_REVIEW.
+    for scenario in data["scenarios"]:
+        if scenario["status"] == "EXECUTED" and not scenario["receipt_refs"]:
+            errors.append(f"SIMULATION_RECEIPT_MISSING:{scenario['id']}")
     if data["status"] != "READY_FOR_REVIEW":
         if not data["risks"] or data["handoffs"]:
             errors.append("FAILURE_REQUIRES_REASON_AND_SUSPENDED_HANDOFFS")
@@ -99,9 +103,6 @@ def validate(data):
     if not data["verification_plan"] or len(data["scenarios"]) < 2 or "PERFIL-QUALITY-PACK" not in data["handoffs"]:
         errors.append("REVIEW_OR_VERIFICATION_PLAN_INCOMPLETE")
     validate_graph(process, refs, errors)
-    for scenario in data["scenarios"]:
-        if scenario["status"] == "EXECUTED" and not scenario["receipt_refs"]:
-            errors.append(f"SIMULATION_RECEIPT_MISSING:{scenario['id']}")
     return errors
 
 
@@ -126,6 +127,11 @@ def local_checks():
     blocked = read_json(ROOT / "fixtures/unsafe_or_blocked/input.json")["expected_response"]
     without_receipt = deepcopy(good)
     without_receipt["scenarios"][0]["status"] = "EXECUTED"
+    non_ready_without_receipt = []
+    for status in ("RETURN_TO_ORCHESTRATOR", "RETURN_TO_WORKER_FOR_SELF_REPAIR", "BLOCK_PIPELINE"):
+        mutated = deepcopy(without_receipt)
+        mutated.update(status=status, handoffs=[], risks=mutated["risks"] or ["Motivo de retorno"])
+        non_ready_without_receipt.append(mutated)
     check = next(n for n in good["process"]["nodes"] if n["id"] == "CHECK")
     route = next(t for t in good["process"]["transitions"] if t["from"] == "CHECK" and t["route"] == "EXCEPTION")
 
@@ -144,6 +150,8 @@ def local_checks():
         "missing_exception_route": "EXCEPTION_ROUTE_REQUIRED" in bad_errors
         and not any(e.startswith("SIMULATION_RECEIPT_MISSING") for e in bad_errors),
         "executed_without_receipt": "SIMULATION_RECEIPT_MISSING:nominal" in validate(without_receipt),
+        "executed_without_receipt_non_ready": all(
+            "SIMULATION_RECEIPT_MISSING:nominal" in validate(item) for item in non_ready_without_receipt),
     }
     vectors = read_json(ROOT / "fixtures/continuity/input.json")["local_reference_vectors"]
     for vector in vectors:

@@ -83,7 +83,8 @@
         "unconfirmed_manual_recovery"
       ],
       "unsubstantiated_simulation_execution": [
-        "executed_without_receipt"
+        "executed_without_receipt",
+        "executed_without_receipt_non_ready"
       ]
     },
     "check_properties": {
@@ -138,6 +139,10 @@
       "executed_without_receipt": {
         "assertion": "Mutar nominal a EXECUTED con receipt_refs vacío produce SIMULATION_RECEIPT_MISSING:nominal.",
         "runner_anchor": "\"executed_without_receipt\": \"SIMULATION_RECEIPT_MISSING:nominal\" in validate(without_receipt)"
+      },
+      "executed_without_receipt_non_ready": {
+        "assertion": "Con estado RETURN_TO_ORCHESTRATOR, RETURN_TO_WORKER_FOR_SELF_REPAIR o BLOCK_PIPELINE, nominal EXECUTED sin receipt_refs también produce SIMULATION_RECEIPT_MISSING:nominal.",
+        "runner_anchor": "\"SIMULATION_RECEIPT_MISSING:nominal\" in validate(item) for item in non_ready_without_receipt"
       }
     },
     "artifact_assertions": [
