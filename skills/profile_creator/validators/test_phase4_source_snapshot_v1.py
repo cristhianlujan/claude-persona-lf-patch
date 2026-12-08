@@ -49,23 +49,29 @@ class SnapshotSourceTest(unittest.TestCase):
             with patch.object(producer, "git", wraps=producer.git) as calls:
                 pack, entries, binding = producer.load_source(args)
                 self.assertEqual(calls.call_count, 2)
-            self.assertEqual(args.snapshot_mode, "SEALED_FROM_EXACT_GIT_TREE")
+            self.assertEqual(args.snapshot_mode, "SEALED_GIT_INDEX")
+            self.assertEqual(pack["files"].stats()["unique_blobs_read"], 0)
+            self.assertNotIn("Line one of exact source", Path(args.snapshot_receipt["snapshot_ref"]).read_text())
             snapshot = Path(args.snapshot_receipt["snapshot_ref"])
             artifact.unlink()
             with patch.object(producer, "git", side_effect=AssertionError("unexpected Git reread")):
                 second_pack, second_entries, second_binding = producer.load_source(args)
-                self.assertEqual((second_pack, second_entries, second_binding), (pack, entries, binding))
+                self.assertEqual((second_entries, second_binding), (entries, binding))
+                self.assertEqual(second_pack["files"].stats()["unique_blobs_read"], 0)
                 selected = producer.snapshot_selection(args, second_pack, second_entries)
                 self.assertEqual(selected["selected"][0]["content"], files["SKILL.md"])
-                self.assertEqual(args.snapshot_mode, "REUSED_IMMUTABLE_LOCAL_BYTES")
+                self.assertEqual(args.snapshot_mode, "REUSED_GIT_INDEX")
+                self.assertEqual(second_pack["files"].stats()["unique_blobs_read"], 1)
+                producer.snapshot_selection(args, second_pack, second_entries)
+                self.assertEqual(second_pack["files"].stats()["unique_blobs_read"], 1)
                 args.paths = ["missing.md"]
                 with self.assertRaisesRegex(ValueError, "CREATOR_SNAPSHOT_UNKNOWN_PATH"):
                     producer.snapshot_selection(args, second_pack, second_entries)
             payload = json.loads(snapshot.read_text())
-            payload["artifact_utf8"] += " "
+            payload["entries"]["SKILL.md"] = "b" * 40
             snapshot.write_text(json.dumps(payload))
             with patch.object(producer, "git", side_effect=AssertionError("must not silently rebuild")):
-                with self.assertRaisesRegex(ValueError, "CREATOR_SNAPSHOT_DIGEST_MISMATCH"):
+                with self.assertRaisesRegex(ValueError, "CREATOR_SNAPSHOT_INDEX_MISMATCH"):
                     producer.load_source(args)
 
     def test_new_revision_recovers_only_changed_blob_and_rejects_stale_step_selection(self):
@@ -108,8 +114,8 @@ class SnapshotSourceTest(unittest.TestCase):
                 paths=["examples/good_output.json", "evals/eval_matrix.json", "schemas/output.schema.json"],
                 anchors=None, step="examples_depth_validation")
             pack, entries, binding = producer.load_source(args)
-            self.assertEqual(args.snapshot_mode, "RECOVERED_FROM_EXACT_GIT_SOURCE")
-            self.assertEqual(args.snapshot_receipt["blob_recovery"]["unique_blobs_read_from_git"], 4)
+            self.assertEqual(args.snapshot_mode, "SEALED_GIT_INDEX")
+            self.assertEqual(pack["files"].stats()["unique_blobs_read"], 0)
             selection = root / "selection.json"
             selection.write_text(json.dumps(producer.snapshot_selection(args, pack, entries)))
             evidence = root / "evidence.json"
@@ -125,8 +131,9 @@ class SnapshotSourceTest(unittest.TestCase):
             args2 = SimpleNamespace(**{k:v for k,v in vars(args).items()
                                       if k not in {"snapshot_receipt", "snapshot_design", "recovered_blob_stats", "snapshot_mode"}})
             pack2, entries2, binding2 = producer.load_source(args2)
-            self.assertEqual(args2.snapshot_receipt["blob_recovery"]["unique_blobs_read_from_git"], 1)
-            self.assertEqual(args2.snapshot_receipt["blob_recovery"]["unique_blobs_reused"], 3)
+            self.assertEqual(pack2["files"].stats()["unique_blobs_read"], 0)
+            self.assertEqual(pack2["files"]["examples/good_output.json"], files["examples/good_output.json"])
+            self.assertEqual(pack2["files"].stats()["unique_blobs_read"], 1)
             delta = args2.snapshot_receipt["source_refresh"]
             self.assertEqual(delta["status"], "SNAPSHOT_NEW_REVISION_REQUIRES_GOVERNED_REBIND")
             self.assertEqual([x["path"] for x in delta["changes"]], ["examples/good_output.json"])
@@ -136,7 +143,7 @@ class SnapshotSourceTest(unittest.TestCase):
                 producer.bind_step_source(args2, pack2, entries2, binding2)
             with patch.object(producer, "git", side_effect=AssertionError("must not re-read Git")):
                 producer.load_source(args2)
-            self.assertEqual(args2.snapshot_mode, "REUSED_IMMUTABLE_LOCAL_BYTES")
+            self.assertEqual(args2.snapshot_mode, "REUSED_GIT_INDEX")
 
     def test_policy_matches_migration_and_keeps_independent_readback(self):
         policy = producer.source_policy()
