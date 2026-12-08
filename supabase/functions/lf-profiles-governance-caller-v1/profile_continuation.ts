@@ -1209,7 +1209,7 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
  const read=async(path:string)=>{
    const sha=inventory.get(path);if(!sha)return null;
    try{
-     let raw:Uint8Array;
+     let raw:Uint8Array<ArrayBuffer>;
      if(hasNewSnapshot){
        if(typeof stored[path]!=="string")return null;
        raw=new TextEncoder().encode(stored[path] as string);
