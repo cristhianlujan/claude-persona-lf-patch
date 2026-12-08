@@ -3167,7 +3167,7 @@ jobs:
 
   lf-judge-updater-autonomous-source-qa:
     name: LF effect SKILL QA LF_JUDGE_UPDATER de6cf804e3a00f9beb8618a1507b8f2f750d0fd46bd94440c4a69753cd056808
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-judge-updater-autonomous-source-qa-5503' }}
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-judge-updater-autonomous-qa-binding-5503' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -3178,7 +3178,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify exact autonomous skill candidate
+      - name: Verify frozen skill source and baseline
         shell: bash
         run: |
           set -euo pipefail
@@ -3191,6 +3191,10 @@ jobs:
           git show "$base:$path" > /tmp/j18-before.md
           git show "$candidate:$path" > /tmp/j18-after.md
           test "$(sha256sum /tmp/j18-after.md | cut -d' ' -f1)" = de6cf804e3a00f9beb8618a1507b8f2f750d0fd46bd94440c4a69753cd056808
+      - name: Exercise source-bound effect regressions
+        shell: bash
+        run: |
+          set -euo pipefail
           python3 - <<'PY'
           import re
           from pathlib import Path
