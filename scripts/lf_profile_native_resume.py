@@ -10,6 +10,7 @@ import time
 import json
 import os
 import re
+import runpy
 import subprocess
 from pathlib import Path, PurePosixPath
 import sys
@@ -27,10 +28,26 @@ ALLOWED_ISSUE_FOOTER = re.compile(
 
 def parse_issue_body(raw):
     """Parse exactly one JSON value; allow only whitespace or the known platform footer after it."""
-    data, end = json.JSONDecoder().raw_decode(raw)
+    raw = raw.lstrip(" \t\r\n")
+    if raw.startswith("```"):
+        raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_MARKDOWN_FORBIDDEN")
+    try:
+        data, end = json.JSONDecoder().raw_decode(raw)
+    except json.JSONDecodeError:
+        raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_JSON_INVALID") from None
     if not ALLOWED_ISSUE_FOOTER.fullmatch(raw[end:]):
         raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_TRAILING_DATA")
     return data
+
+
+def validate_begin_context(context, mode):
+    """Use the existing BEGIN builder on both transports; preserve the object."""
+    helper = (Path(__file__).resolve().parents[1] / "sandbox" /
+              "lf_contract_gate_test" / "profile_execution_runtime" /
+              "lf_profile_begin_payload.py")
+    prepare = runpy.run_path(str(helper))["prepare"]
+    # The server remains responsible for the actual business policy.
+    prepare(context, mode, expected_business=None)
 
 
 # Only official Issue/OIDC/Edge request bodies are checked here.
@@ -184,14 +201,10 @@ def governed_direct_gate2_dispatch():
         ctx = json.loads(raw)
     except (TypeError, json.JSONDecodeError) as exc:
         raise ValueError("PROFILE_DIRECT_GATE2_JSON_INVALID") from exc
-    if (not isinstance(ctx, dict)
-        or ctx.get("schema_version") != "LF_ROUTER_EXECUTION_PIPELINE_V1"
-        or ctx.get("status") != "GATE2_DERIVED_PENDING_GOVERNED_ADMISSION"
-        or ctx.get("transport_mode") != "CONTEXT_TRANSPORT"
-        or ctx.get("next_step") != "HANDOFF_CONTEXT_TO_SELECTED_PROFILE"
-        or ctx.get("effect_authority") not in (False, None)
-        or ctx.get("downstream_execution_allowed") not in (False, None)):
-        raise ValueError("PROFILE_DIRECT_GATE2_CONTRACT_INVALID")
+    try:
+        validate_begin_context(ctx, "GPT_NATIVE")
+    except ValueError as exc:
+        raise ValueError("PROFILE_DIRECT_GATE2_CONTRACT_INVALID:" + str(exc)) from None
     return {"kind": "BEGIN", "router_context": ctx, "executor_mode": "GPT_NATIVE"}
 
 
@@ -252,6 +265,7 @@ def governed_request():
             or mode not in {"GPT_NATIVE", "CLAUDE_NATIVE"}
             or len(json.dumps(context)) > 55000):
             raise ValueError("PROFILE_NATIVE_BEGIN_CONTEXT_INVALID")
+        validate_begin_context(context, mode)
         return {"kind": "BEGIN", "router_context": context, "executor_mode": mode}
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_RUN_FROM_PHRASE_V1":
         # The only Issue entry is the literal owner phrase plus semantic
@@ -366,7 +380,9 @@ def governed_request():
         return {"kind": "CREATOR_STEP_BATCH", "execution_id": execution_id, "steps": steps,
                 **({"continuation_batches": extra} if extra else {})}
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1":
-        if set(data) != {"schema_version", "execution_id", "child_execution_id", "steps"}:
+        required = {"schema_version", "execution_id", "child_execution_id", "steps"}
+        optional = {"profile_output", "semantic_judge_review"}
+        if not required <= set(data) or set(data) - required - optional:
             raise ValueError("SKILL_STEP_BATCH_SCHEMA_INVALID")
         parent, child, steps = data["execution_id"], data["child_execution_id"], data["steps"]
         allowed = [
@@ -399,8 +415,15 @@ def governed_request():
         if len(set(names)) != len(names) or (-1 not in positions and (
                 positions != sorted(set(positions)) or (positions[0] < 6 <= positions[-1]))):
             raise ValueError("SKILL_STEP_BATCH_OUT_OF_ORDER")
+        supplied = {key: data[key] for key in optional if key in data}
+        # Native evidence is optional and may only travel with the final update
+        # batch; it is never an authority to close a child or bypass validation.
+        if supplied and (names[-1] != "report_output"
+                or any(not isinstance(value, dict) or not value for value in supplied.values())
+                or ("semantic_judge_review" in supplied and "profile_output" not in supplied)):
+            raise ValueError("SKILL_UPDATE_PARENT_EVIDENCE_INVALID")
         return {"kind": "SKILL_STEP_BATCH", "execution_id": parent,
-                "child_execution_id": child, "steps": steps}
+                "child_execution_id": child, "steps": steps, **supplied}
     # Governed Step70 chain only; the reviewer RAW is produced elsewhere.
     # A single authenticated Issue executes ONE REQUEST, EXECUTOR or JUDGE append.
     if isinstance(data, dict) and data.get("schema_version") == "LF_NATIVE_CHAT_RECEIPT_APPEND_REQUEST_V1":
@@ -568,7 +591,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
     return True
 
 
-def record_incomplete_continuation(execution_id, profile_code, phase, next_step, required_input):
+def record_incomplete_continuation(execution_id, profile_code, phase, next_step, required_input, parent_handoff=None):
     """Persist a bounded cursor, never report an incomplete governed execution as success.
 
     This does not run a semantic model or open a new route. The LF agent that
@@ -596,6 +619,32 @@ def record_incomplete_continuation(execution_id, profile_code, phase, next_step,
         "next_action": "PRODUCE_REAL_REQUIRED_INPUT_AND_RESUME_GOVERNED",
         "owner_reauthorization_required": False,
     }
+    # This is an executable handoff to the model already running in the
+    # owning conversation, not a user-facing terminal response or a new model
+    # dispatch. Preserve the existing checkpoint and transport contract.
+    if next_step in ("execute_profile", "semantic_judge"):
+        checkpoint["owning_chat_continuation"] = {
+            "owner": "CURRENT_ACTIVE_NATIVE_CHAT",
+            "action": "EXECUTE_REQUIRED_INPUT_AND_RESUME_NOW",
+            "user_action_required": False,
+            "terminal_response_allowed": False,
+            "ledger_readback_required": True,
+            "required_request_field": ("profile_output" if next_step == "execute_profile"
+                                       else "semantic_judge_review"),
+            "resume_request": {
+                "schema_version": "LF_PROFILE_NATIVE_RESUME_REQUEST_V1",
+                "execution_id": execution_id,
+            },
+            "terminal_readback": {"status": "COMPLETED", "operation_closed": True,
+                                  "required_clean_steps": "ALL_CANONICAL_REQUIRED_STEPS"},
+        }
+    if parent_handoff is not None:
+        if (parent_handoff.get("execution_id") != execution_id
+                or parent_handoff.get("child_completed") is not True
+                or not parent_handoff.get("child_execution_id")
+                or parent_handoff.get("child_execution_id") == execution_id):
+            raise ValueError("PROFILE_NATIVE_PARENT_HANDOFF_IDENTITY_INVALID")
+        checkpoint["parent_handoff"] = parent_handoff
     (Path.cwd() / "profile-native-continuation.json").write_text(
         json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
@@ -1174,13 +1223,13 @@ def build_semantic_receipt(review):
     }
 
 
-def complete_native_profile_semantic_and_report(execution_id, source, semantic_review, source_revision, digest, headers):
+def complete_native_profile_semantic_and_report(execution_id, source, semantic_review, source_revision, digest, headers, parent_handoff=None):
     """Same EJECUCION_PERFIL_LF run; validated Step50/60 must precede recorded V3/80."""
     phase = "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED"
     if semantic_review is None:
         return record_incomplete_continuation(
             execution_id, source.get("profile_code"), phase,
-            "semantic_judge", "SOURCE_SUPPORTED_V3_REVIEW",
+            "semantic_judge", "SOURCE_SUPPORTED_V3_REVIEW", parent_handoff=parent_handoff,
         )
     if semantic_review.get("verdict") not in ("PASS_INDEPENDENT_SEMANTIC", "PASS_REVIEWED_CURRENT_CONTEXT"):
         from lf_semantic_fail_feedback import persist_feedback
@@ -1288,6 +1337,23 @@ def run_creator_continuation(request, headers):
             return 1
         if not success:
             return 1  # Never replay an ambiguous or rejected write automatically.
+        # Consume deterministic gates in the same authorized run, only after the
+        # preceding canonical readback; never fabricate the next semantic input.
+        while (result.get("next_step") in {"completeness", "manifest", "sandbox", "partial_scope_guard"}
+               and not (index + 1 < len(batches) and result.get("next_step") == batches[index + 1][0]["step_id"])):
+            name = result["next_step"]
+            auto_step = {"step_id": name, "evidence_ref": "server://creator-phase4/frozen-source",
+                         "evidence_payload": {"blocking_codes": []}}
+            current = {**request, "steps": [auto_step]}
+            code, reply = call_json(EDGE_URL, {"action": "profile_native_creator_step_batch_v1",
+                 "execution_id": request["execution_id"], "steps": [auto_step]},
+                 {"authorization": f"Bearer {oidc()}"})
+            result = reply if isinstance(reply, dict) else {}
+            success = (code == 200 and result.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
+                       and result.get("execution_id") == request["execution_id"]
+                       and result.get("steps_recorded") == 1 and result.get("next_step") != name)
+            if not record_skill_creation_checkpoint(current, reply, code, success) or not success:
+                return 1
         if index + 1 < len(batches):
             expected = batches[index + 1][0]["step_id"]
             cursor = result.get("next_step")
@@ -1297,27 +1363,30 @@ def run_creator_continuation(request, headers):
                     "outcome": "BLOCKED", "code": "CREATOR_NEXT_BATCH_CURSOR_MISMATCH_OR_AUTHORITY_BOUNDARY",
                     "next_step": cursor, "planned_step": expected}))
                 return 1
-    # Consume deterministic gates in the same authorized run, only after the
-    # preceding canonical readback; never fabricate the next semantic input.
-    while result.get("next_step") in {"completeness", "manifest", "sandbox", "partial_scope_guard"}:
-        name = result["next_step"]
-        auto_step = {"step_id": name, "evidence_ref": "server://creator-phase4/frozen-source",
-                     "evidence_payload": {"blocking_codes": []}}
-        current = {**request, "steps": [auto_step]}
-        code, reply = call_json(EDGE_URL, {"action": "profile_native_creator_step_batch_v1",
-             "execution_id": request["execution_id"], "steps": [auto_step]},
-             {"authorization": f"Bearer {oidc()}"})
-        result = reply if isinstance(reply, dict) else {}
-        success = (code == 200 and result.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
-                   and result.get("execution_id") == request["execution_id"]
-                   and result.get("steps_recorded") == 1 and result.get("next_step") != name)
-        if not record_skill_creation_checkpoint(current, reply, code, success) or not success:
+    return 0  # All supplied evidence recorded, NOT creation completion.
+
+
+def main(request=None, parent_handoff=None):
+    # Internal re-entry is restricted to a verified child terminal receipt
+    # below. External requests still enter through the existing strict parser.
+    if request is None:
+        try:
+            request = governed_request()
+        except ValueError as exc:
+            code = str(exc)
+            if (not re.fullmatch(r"[A-Z0-9_]+(?::[A-Z0-9_]+)?", code)
+                or not code.startswith(("PROFILE_GOVERNED_ISSUE_BODY_",
+                                        "LF_PROFILE_NATIVE_BEGIN_",
+                                        "PROFILE_DIRECT_GATE2_CONTRACT_INVALID",
+                                        "PROFILE_NATIVE_BEGIN_"))):
+                raise
+            receipt = {"phase": "PROFILE_TRANSPORT_PREFLIGHT", "status": "BLOCKED",
+                       "code": code, "execution_id": None, "write_performed": False,
+                       "profile_completed": False}
+            (Path.cwd() / "profile-native-continuation.json").write_text(
+                json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
+            print(json.dumps(receipt, sort_keys=True))
             return 1
-    return 0  # All supplied/derived evidence recorded, NOT creation completion.
-
-
-def main():
-    request = governed_request()
     token = oidc()
     headers = {"authorization": f"Bearer {token}"}
     if isinstance(request, dict) and request.get("kind") == "CREATOR_PHASE4_CHECKPOINT":
@@ -1482,7 +1551,38 @@ def main():
             print(json.dumps({"phase": "SKILL_CREATION_CHECKPOINT", "outcome": "BLOCKED",
                               "code": "SKILL_CREATION_CHECKPOINT_INVALID"}))
             return 1
-        return 0 if success else 1
+        if not success:
+            return 1
+        # The update child recorder reports its terminal state only after
+        # canonical report_output recording and step readback. Do not treat
+        # an ordinary batch PASS as terminal or replay the child on failure.
+        update_receipt = reply.get("operation_code") in (None, "ACTUALIZACION_SKILL_LF")
+        terminal_requested = request["steps"][-1]["step_id"] == "report_output"
+        terminal_reported = (reply.get("child_completed") is True
+                             or reply.get("next_step") == "RETURN_TO_PARENT_PROFILE")
+        if update_receipt and (terminal_requested or terminal_reported):
+            if (not terminal_requested or reply.get("child_completed") is not True
+                    or reply.get("next_step") != "RETURN_TO_PARENT_PROFILE"):
+                print(json.dumps({"phase": "SKILL_UPDATE_PARENT_CONTINUATION",
+                                  "code": "SKILL_UPDATE_PARENT_TERMINAL_RECEIPT_INVALID"}))
+                return 1
+            print(json.dumps({"phase": "SKILL_UPDATE_PARENT_CONTINUATION",
+                              "execution_id": request["execution_id"],
+                              "child_execution_id": request["child_execution_id"],
+                              "child_completed": True, "profile_completed": False,
+                              "next_action": "RESUME_SAME_PARENT_GOVERNED"}))
+            # Reuse the existing source bind, canonical native RAW validator,
+            # semantic gate and report sequence with fresh signed OIDC. No
+            # additional Issue, new execution, fake RAW or semantic PASS.
+            # If real evidence is absent, main persists the current native
+            # checkpoint and returns nonterminal, rather than a green closure.
+            return main((request["execution_id"], "",
+                         request.get("profile_output"), request.get("semantic_judge_review")),
+                        parent_handoff={"execution_id": request["execution_id"],
+                                        "child_execution_id": request["child_execution_id"],
+                                        "child_completed": True,
+                                        "next_gate": "RETURN_TO_PARENT_PROFILE"})
+        return 0
     if isinstance(request, dict) and request.get("kind") == "SKILL_INVOKE":
         code, invoked = call_json(EDGE_URL, {
             "action": "profile_native_skill_invoke_v1",
@@ -1824,6 +1924,7 @@ def main():
     if phase == "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED":
         return complete_native_profile_semantic_and_report(
             execution_id, source, semantic_review, source_revision, digest, headers,
+            parent_handoff=parent_handoff,
         )
 
     if phase == "REPORT_OUTPUT_REQUIRED":
@@ -1852,7 +1953,7 @@ def main():
         if profile_output is None:
             return record_incomplete_continuation(
                 execution_id, source.get("profile_code"), phase,
-                "execute_profile", "NATIVE_PROFILE_RAW_OUTPUT",
+                "execute_profile", "NATIVE_PROFILE_RAW_OUTPUT", parent_handoff=parent_handoff,
             )
         try:
             profile_output, evidence_manifest = unwrap_profile_native_evidence(target_path, profile_output)
@@ -1896,6 +1997,7 @@ def main():
             # only then this call records 70/80 on the SAME execution_id.
             return complete_native_profile_semantic_and_report(
                 execution_id, source, semantic_review, source_revision, digest, headers,
+                parent_handoff=parent_handoff,
             )
         return 1
     if phase in ("SCREEN_SELECTION_REQUIRED", "INPUT_GOVERNANCE_RUNTIME_REQUIRED"):

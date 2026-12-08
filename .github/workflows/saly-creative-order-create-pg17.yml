@@ -2,6 +2,10 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*_lf_profile_update_descriptor_close_guard_v1.sql'
+      - 'supabase/tests/lf_profile_update_descriptor_close_pg17.sql'
+      - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
+      - 'supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
       - 'supabase/tests/saly_visible_text_receipt_sc16b_pg17.sql'
       - 'scripts/saly_visible_text_receipt_v1.py'
@@ -2197,7 +2201,7 @@ jobs:
 
   skill-creator-sc-process-continuation:
     name: Skill Creator process continuation regression
-    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' || github.head_ref == 'lf/5082-profile-creator-continuation-cursor' || github.head_ref == 'lf/5082-documentary-preflight-issue-entry' || github.head_ref == 'lf/5082-documentary-preflight-diagnostic') }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' || github.head_ref == 'lf/5082-profile-creator-continuation-cursor' || github.head_ref == 'lf/5082-documentary-preflight-issue-entry' || github.head_ref == 'lf/5082-documentary-preflight-diagnostic' || github.head_ref == 'fix/lf-skill-update-parent-continuity-v1' || github.head_ref == 'fix/lf-parent-owning-chat-continuation-v1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -2925,6 +2929,90 @@ jobs:
             grep -F "$marker" .lf_ci/j18_effect_continuation_a08/replay.log
           done
 
+
+  lf-judge-updater-continuity-source-qa:
+    name: LF effect SKILL QA LF_JUDGE_UPDATER fc6d850f5f8a6064301c569b8d7ad652331799b69eca497285adc7323385bb0e
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-judge-updater-continuity-qa-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify frozen skill source and baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          path=skills/lf_judge_updater/SKILL.md
+          base=3b31c2794c182359d88f5b87c840545ad54d0052
+          candidate=d6287c6aa792b1023057077fb4ca3f23b5bc8d9b
+          test "$(git rev-parse "$base:$path")" = 1f9a581de361afb2d4dfdfe3fd47548090e1c673
+          test "$(git rev-parse "$candidate:$path")" = 47d42f02bdc351969e520cca9eee006baebc58fa
+          test "$(git diff --name-only "$base" "$candidate")" = "$path"
+          git show "$base:$path" > /tmp/judge_continuity_baseline.md
+          git show "$candidate:$path" > /tmp/judge_continuity_candidate.md
+          test "$(sha256sum /tmp/judge_continuity_candidate.md | cut -d' ' -f1)" = fc6d850f5f8a6064301c569b8d7ad652331799b69eca497285adc7323385bb0e
+      - name: Exercise source-bound effect regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, re
+          before = pathlib.Path('/tmp/judge_continuity_baseline.md').read_text()
+          candidate = pathlib.Path('/tmp/judge_continuity_candidate.md').read_text()
+          rule_prefix = '**Enforcement de continuidad por cada paso W1–W8.**'
+          anchors = ['En la misma solicitud autorizada: EXECUTE → VERIFY → CONTINUE',
+                     'recuperar la misma ejecución, revisión y evidencia, sin repetir efectos',
+                     'reparar solo la fase afectada y revalidar',
+                     'ante bloqueo material, preservar código exacto y evidencia',
+                     'usar exclusivamente su recibo y cursor vivo',
+                     'no inventar recibos del servidor',
+                     'No pedir microaprobaciones ni devolver progreso como cierre',
+                     'no introducir campos a los esquemas, rutas alternativas, autoridad de escritura ni promoción']
+          old_steps = [l for l in before.splitlines() if re.match(r'^W[1-8] — R0[1-8] — ', l)]
+          assert len(old_steps) == 8
+          def valid(src):
+              if len(src) > 8000 or src.count(rule_prefix) != 1:
+                  return False
+              lines = src.splitlines(keepends=True)
+              global_rules = [l for l in lines if l.startswith(rule_prefix)]
+              if len(global_rules) != 1 or any(a not in global_rules[0] for a in anchors):
+                  return False
+              if not src.startswith(before.split('## Procedure\n')[0]):
+                  return False
+              rebuilt = src.replace(global_rules[0] + '\n', '', 1)
+              for i, old in enumerate(old_steps, 1):
+                  matching = [l for l in rebuilt.splitlines() if l.startswith(f'W{i} — R0{i} — ')]
+                  next_gate = f'CONTINUE W{i+1}' if i < 8 else 'CLOSE OR CONTINUE'
+                  marker = f' **EXECUTE → VERIFY → {next_gate}:** '
+                  if len(matching) != 1 or not matching[0].startswith(old + marker):
+                      return False
+                  if not matching[0][len(old + marker):].strip():
+                      return False
+                  rebuilt = rebuilt.replace(matching[0], old, 1)
+              return rebuilt == before
+          assert not valid(before), 'baseline has no per-step continuity'
+          assert valid(candidate), 'continuity lost or changed original instructions'
+          mutations = 0
+          for i in range(1, 9):
+              prefix = f'W{i} — R0{i} — '
+              line = next(l for l in candidate.splitlines() if l.startswith(prefix))
+              assert not valid(candidate.replace(line, old_steps[i-1], 1)), f'W{i} missing transition'
+              assert not valid(candidate.replace(line, line.replace('EXECUTE → VERIFY', 'EXECUTE → SKIP'), 1)), f'W{i} skipped verification'
+              mutations += 2
+          for token in anchors:
+              assert not valid(candidate.replace(token, 'REMOVED', 1)), token
+              mutations += 1
+          assert not valid(candidate.replace('No escritura directa, promoción', 'Escritura directa y promoción', 1))
+          assert not valid(candidate.replace('solo cuando la operación de efecto esté cerrada', 'aunque la operación de efecto no esté cerrada', 1))
+          print('PASS SOURCE_BOUND_CONTINUITY_CONTRACT W1-W8', mutations+2, 'mutations; instruction/source QA only')
+          PY
+
+
   lf-effect-skill-source-qa:
     name: LF effect SKILL QA ${{ matrix.target }} ${{ matrix.digest }}
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-effect-skills-source-qa-v1' }}
@@ -3194,3 +3282,89 @@ jobs:
       - name: Run QA binding positive and negative regressions
         if: steps.scope.outputs.binding == 'true'
         run: deno test supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+
+  lf-selector-scoped-currentness-pg17:
+    name: LF selector scoped currentness PG17
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_selector_scope_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_selector_scope_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGDATABASE: lf_selector_scope_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Replay exact selector preimage and candidate in disposable PG17
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = '127.0.0.1'
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          shopt -s nullglob
+          migrations=(supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql)
+          if [ "${#migrations[@]}" -eq 0 ]; then
+            echo 'Selector migration not present on this head; not applicable.'
+            exit 0
+          fi
+          test "${#migrations[@]}" = 1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          sha256sum "${migrations[0]}" supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql
+          psql -X -v ON_ERROR_STOP=1 -v migration="${migrations[0]}" -v migration_code="$(basename "${migrations[0]}" .sql)" -f supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql 2>&1 | tee /tmp/lf_selector_scope.log
+          grep -F 'LF_SELECTOR_SCOPED_CURRENTNESS_PG17_PASS' /tmp/lf_selector_scope.log
+
+  lf-updater-descriptor-close-pg17:
+    name: LF Updater descriptor closure PG17
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_updater_descriptor_close_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_updater_descriptor_close_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGDATABASE: lf_updater_descriptor_close_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Replay exact recorder in disposable PG17
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = '127.0.0.1'
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          shopt -s nullglob
+          migrations=(supabase/migrations/*_lf_profile_update_descriptor_close_guard_v1.sql)
+          if [ "${#migrations[@]}" -eq 0 ]; then exit 0; fi
+          test "${#migrations[@]}" = 1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          sha256sum "${migrations[0]}" supabase/tests/lf_profile_update_descriptor_close_pg17.sql
+          psql -X -v ON_ERROR_STOP=1 -v migration="${migrations[0]}" -v migration_code="$(basename "${migrations[0]}" .sql)" -f supabase/tests/lf_profile_update_descriptor_close_pg17.sql 2>&1 | tee /tmp/lf_updater_descriptor_close.log
+          grep -F 'LF_PROFILE_UPDATE_DESCRIPTOR_CLOSE_PG17_PASS' /tmp/lf_updater_descriptor_close.log
+          python3 -B skills/profile_creator/validators/test_gen_selector_descriptor_resync_v1.py

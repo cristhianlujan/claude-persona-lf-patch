@@ -1228,7 +1228,7 @@ async function recordSkillChildSteps(
  const directCreator=parent===null;
  const checkpointOnly=directCreator&&Object.prototype.hasOwnProperty.call(body,"phase4_checkpoint");
  const childId=directCreator?body.execution_id:body.child_execution_id, steps=checkpointOnly?[]:body.steps;
- if(directCreator&&(!phase4Keys(body,checkpointOnly?["action","execution_id","phase4_checkpoint"]:["action","execution_id","steps"])))return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
+ if(directCreator&&(!phase4Keys(body,checkpointOnly?["action","execution_id","phase4_checkpoint"]:["action","execution_id","steps"])&&!phase4Keys(body,checkpointOnly?["execution_id","phase4_checkpoint"]:["execution_id","steps"])))return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
  if(typeof childId!=="string" || !(directCreator?/^EXEC-[A-Za-z0-9_-]{10,123}$/:/^EXEC-SKILL-[A-Za-z0-9]{12,40}$/).test(childId) ||
     !Array.isArray(steps)||(!checkpointOnly&&steps.length===0)||steps.length>7||JSON.stringify(steps).length>52000){
    return blocked("SKILL_CHILD_STEP_BATCH_INPUT_INVALID",400);

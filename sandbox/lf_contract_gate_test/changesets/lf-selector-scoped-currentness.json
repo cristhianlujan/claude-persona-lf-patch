@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-selector-scoped-currentness",
+  "paths": {
+    "supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-selector-scoped-currentness.json": "CHANGESET_MANIFEST"
+  }
+}
