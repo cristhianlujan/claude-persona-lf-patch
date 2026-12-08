@@ -68,5 +68,86 @@ class SnapshotSourceTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "CREATOR_SNAPSHOT_DIGEST_MISMATCH"):
                     producer.load_source(args)
 
+    def test_new_revision_recovers_only_changed_blob_and_rejects_stale_step_selection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo = root / "repo"
+            repo.mkdir()
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+            git("init", "-q")
+            git("config", "user.email", "snapshot@example.invalid")
+            git("config", "user.name", "Snapshot fixture")
+            target = "profiles/example"
+            directory = repo / target
+            files = {"SKILL.md": "Original instructions.\n",
+                     "examples/good_output.json": '{"status":"OK"}\n',
+                     "evals/eval_matrix.json": '{"cases":[]}\n',
+                     "schemas/output.schema.json": '{"type":"object"}\n'}
+            def publish(current, previous_tree=None):
+                for name, content in current.items():
+                    path = directory / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(content, encoding="utf-8")
+                git("add", ".")
+                git("commit", "-qm", "candidate")
+                commit = git("rev-parse", "HEAD")
+                tree = git("rev-parse", commit + ":" + target)
+                src = {"repository": "owner/repo", "branch": "candidate",
+                       "commit_sha": commit, "candidate_tree": tree, "target_path": target}
+                if previous_tree:
+                    src["previous_candidate_tree"] = previous_tree
+                return {"candidate_tree": tree, "package_root": target, "candidate_source_ref": src,
+                        "files": [{"path": name, "blob_sha": producer.git_blob_sha(content)}
+                                  for name, content in current.items()]}
+            old = publish(files)
+            design_path = root / "design.json"
+            design_path.write_text(json.dumps(old))
+            args = SimpleNamespace(execution_id="EXEC-SNAPSHOT-REGRESSION-002", repo_root=repo,
+                candidate=root / "missing-candidate.json", design=design_path, snapshot_dir=root / "evidence",
+                paths=["examples/good_output.json", "evals/eval_matrix.json", "schemas/output.schema.json"],
+                anchors=None, step="examples_depth_validation")
+            pack, entries, binding = producer.load_source(args)
+            self.assertEqual(args.snapshot_mode, "RECOVERED_FROM_EXACT_GIT_SOURCE")
+            self.assertEqual(args.snapshot_receipt["blob_recovery"]["unique_blobs_read_from_git"], 4)
+            selection = root / "selection.json"
+            selection.write_text(json.dumps(producer.snapshot_selection(args, pack, entries)))
+            evidence = root / "evidence.json"
+            evidence.write_text(json.dumps({"examples_are_robust_and_testable": {"finding": "fixture"}}))
+            args.evidence, args.selections = evidence, [selection]
+            self.assertEqual(producer.bind_step_source(args, pack, entries, binding)["status"],
+                             "SNAPSHOT_STEP_EVIDENCE_PREPARED")
+            old_snapshot = Path(args.snapshot_receipt["snapshot_ref"])
+            files["examples/good_output.json"] = '{"status":"READY"}\n'
+            new = publish(files, old["candidate_tree"])
+            design_path.write_text(json.dumps(new))
+            args.execution_id = "EXEC-SNAPSHOT-REGRESSION-003"
+            args2 = SimpleNamespace(**{k:v for k,v in vars(args).items()
+                                      if k not in {"snapshot_receipt", "snapshot_design", "recovered_blob_stats", "snapshot_mode"}})
+            pack2, entries2, binding2 = producer.load_source(args2)
+            self.assertEqual(args2.snapshot_receipt["blob_recovery"]["unique_blobs_read_from_git"], 1)
+            self.assertEqual(args2.snapshot_receipt["blob_recovery"]["unique_blobs_reused"], 3)
+            delta = args2.snapshot_receipt["source_refresh"]
+            self.assertEqual(delta["status"], "SNAPSHOT_NEW_REVISION_REQUIRES_GOVERNED_REBIND")
+            self.assertEqual([x["path"] for x in delta["changes"]], ["examples/good_output.json"])
+            self.assertFalse(delta["historical_approvals_transfer"])
+            self.assertTrue(old_snapshot.is_file())
+            with self.assertRaisesRegex(ValueError, "CREATOR_SNAPSHOT_STEP_SELECTION_STALE"):
+                producer.bind_step_source(args2, pack2, entries2, binding2)
+            with patch.object(producer, "git", side_effect=AssertionError("must not re-read Git")):
+                producer.load_source(args2)
+            self.assertEqual(args2.snapshot_mode, "REUSED_IMMUTABLE_LOCAL_BYTES")
+
+    def test_policy_matches_migration_and_keeps_independent_readback(self):
+        policy = producer.source_policy()
+        migration = Path(producer.__file__).resolve().parents[3] / "supabase/migrations/20261208024500_lf_profile_creation_phase4_judges_v1.sql"
+        import re
+        match = re.search(r"\$snapshot_specs\$(.*?)\$snapshot_specs\$", migration.read_text(), re.S)
+        self.assertIsNotNone(match)
+        self.assertEqual(list(policy.values()), json.loads(match.group(1)))
+        self.assertEqual(policy["github_readback"]["mode"], "INDEPENDENT_POSTWRITE_READBACK")
+        self.assertEqual(policy["step_depth_validation"]["mode"], "LEDGER_ONLY")
+        self.assertEqual(policy["manifest"]["mode"], "LEDGER_STEP250")
+
 if __name__ == "__main__":
     unittest.main()

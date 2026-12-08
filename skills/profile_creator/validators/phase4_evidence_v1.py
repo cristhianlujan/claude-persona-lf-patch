@@ -53,8 +53,8 @@ def valid_path(value):
 
 
 def _load_source_fresh(args, raw, design):
-    pack = json.loads(raw)
-    if not isinstance(pack, dict) or not isinstance(design, dict):
+    pack = json.loads(raw) if raw is not None else None
+    if (raw is not None and not isinstance(pack, dict)) or not isinstance(design, dict):
         raise ValueError("PHASE4_PACK_OR_DESIGN_INVALID")
     source = design.get("candidate_source_ref")
     if not isinstance(source, dict):
@@ -89,8 +89,18 @@ def _load_source_fresh(args, raw, design):
                 or not sha40(row.get("blob_sha")) or row["path"] in expected):
             raise ValueError("PHASE4_DESIGN_INVENTORY_INVALID")
         expected[row["path"]] = row["blob_sha"]
+    if not entries or entries != expected:
+        raise ValueError("PHASE4_INVENTORY_MISMATCH")
+    recovered = raw is None
+    if recovered:
+        # The published Git tree is the durable source of file bytes, not the
+        # transient outer artifact. Never pretend to recover envelope metadata.
+        files = recover_snapshot_files(args, repo, entries)
+        pack = {"files": files, "source_only_recovery": True}
+        raw = json.dumps(pack, ensure_ascii=False, sort_keys=True,
+                         separators=(",", ":")).encode("utf-8")
     files = pack.get("files")
-    if not isinstance(files, dict) or not entries or entries != expected or set(files) != set(entries):
+    if not isinstance(files, dict) or set(files) != set(entries):
         raise ValueError("PHASE4_INVENTORY_MISMATCH")
     for path, oid in entries.items():
         if not isinstance(files[path], str) or git_blob_sha(files[path]) != oid:
@@ -100,8 +110,72 @@ def _load_source_fresh(args, raw, design):
     binding = {"operation_code": "CREACION_PERFIL_LF", "execution_id": args.execution_id,
         "repository": source["repository"], "branch": source["branch"],
         "commit_sha": commit, "candidate_tree": tree, "target_path": root,
-        "artifact_sha256": hashlib.sha256(raw).hexdigest(), "design_sha256": digest(design)}
-    return pack, entries, binding
+        "artifact_sha256": hashlib.sha256(raw).hexdigest(), "design_sha256": digest(design),
+        "artifact_kind": "RECOVERED_GIT_SOURCE_ONLY" if recovered else "ORIGINAL_OUTER_ARTIFACT"}
+    return pack, entries, binding, raw
+
+
+def snapshot_storage(args):
+    return Path(args.snapshot_dir) if args.snapshot_dir else Path(args.candidate).parent / ".lf-creator-snapshots"
+
+
+def cached_blob_path(args, oid):
+    if not sha40(oid):
+        raise ValueError("CREATOR_SNAPSHOT_CACHE_BLOB_ID_INVALID")
+    return snapshot_storage(args) / "_source_blobs" / oid[:2] / (oid + ".json")
+
+
+def persist_snapshot_blobs(args, files, entries):
+    # Content-addressed storage of source bytes, never cached PASS/authority.
+    for path, oid in entries.items():
+        content = files[path]
+        if git_blob_sha(content) != oid:
+            raise ValueError("CREATOR_SNAPSHOT_CACHE_SOURCE_MISMATCH:" + path)
+        immutable_json(cached_blob_path(args, oid), {"blob_sha": oid, "content": content})
+
+
+def recover_snapshot_files(args, repo, entries):
+    unique = {}
+    missing = []
+    for oid in sorted(set(entries.values())):
+        local = cached_blob_path(args, oid)
+        if local.is_file():
+            row = read_json(local)
+            if (not isinstance(row, dict) or row.get("blob_sha") != oid or
+                    not isinstance(row.get("content"), str) or git_blob_sha(row["content"]) != oid):
+                raise ValueError("CREATOR_SNAPSHOT_CACHED_BLOB_CORRUPT:" + oid)
+            unique[oid] = row["content"]
+        else:
+            missing.append(oid)
+    # Read only absent/changed objects once, in bounded exact Git batches.
+    # No HTTP content calls or floating main lookups.
+    for i in range(0, len(missing), MAX_FILES):
+        batch = missing[i:i + MAX_FILES]
+        got = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch"],
+            input=("".join(oid + "\n" for oid in batch)).encode("ascii"),
+            capture_output=True, check=False)
+        if got.returncode:
+            raise ValueError("CREATOR_SNAPSHOT_GIT_BLOB_RECOVERY_FAILED")
+        raw, at = got.stdout, 0
+        for oid in batch:
+            end = raw.find(b"\n", at)
+            header = raw[at:end].split() if end >= at else []
+            if len(header) != 3 or header[0] != oid.encode("ascii") or header[1] != b"blob" or not header[2].isdigit():
+                raise ValueError("CREATOR_SNAPSHOT_GIT_BLOB_HEADER_MISMATCH:" + oid)
+            count = int(header[2])
+            stop = end + 1 + count
+            if stop >= len(raw) or raw[stop:stop+1] != b"\n":
+                raise ValueError("CREATOR_SNAPSHOT_GIT_BLOB_TRUNCATED:" + oid)
+            content = raw[end+1:stop].decode("utf-8")
+            if git_blob_sha(content) != oid:
+                raise ValueError("CREATOR_SNAPSHOT_GIT_BLOB_MISMATCH:" + oid)
+            unique[oid] = content
+            at = stop + 1
+        if at != len(raw):
+            raise ValueError("CREATOR_SNAPSHOT_GIT_BLOB_EXTRA_BYTES")
+    args.recovered_blob_stats = {"unique_blobs_reused": len(unique) - len(missing),
+                                 "unique_blobs_read_from_git": len(missing)}
+    return {path: unique[oid] for path, oid in entries.items()}
 
 
 def source_policy():
@@ -229,6 +303,10 @@ def snapshot_delta(args, pack, entries, binding):
         actual[p] = sha
     if actual != prior:
         raise ValueError("CREATOR_SNAPSHOT_PREVIOUS_INVENTORY_MISMATCH")
+    return source_change_receipt(args, prior, src, entries, binding)
+
+
+def source_change_receipt(args, prior, src, entries, binding):
     changes = [{"path": p, "change": "ADDED" if p not in prior else "DELETED" if p not in entries else "MODIFIED",
                 "before_blob_sha": prior.get(p), "after_blob_sha": entries.get(p)}
                for p in sorted(set(prior) | set(entries)) if prior.get(p) != entries.get(p)]
@@ -258,8 +336,7 @@ def snapshot_delta(args, pack, entries, binding):
 def snapshot_path(args, design):
     if not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{10,123}", args.execution_id):
         raise ValueError("PHASE4_EXECUTION_INVALID")
-    directory = Path(args.snapshot_dir) if args.snapshot_dir else Path(args.candidate).parent / ".lf-creator-snapshots"
-    return directory / args.execution_id / (digest(design) + ".json")
+    return snapshot_storage(args) / args.execution_id / (digest(design) + ".json")
 
 
 def load_source(args):
@@ -275,14 +352,17 @@ def load_source(args):
     path = snapshot_path(args, design)
     if not path.is_file():
         # One read of the original outer artifact; seal those exact bytes.
-        raw = Path(args.candidate).read_bytes()
-        pack, entries, binding = _load_source_fresh(args, raw, design)
+        artifact = Path(args.candidate)
+        raw = artifact.read_bytes() if artifact.is_file() else None
+        pack, entries, binding, raw = _load_source_fresh(args, raw, design)
+        persist_snapshot_blobs(args, pack["files"], entries)
         if binding["design_sha256"] != digest(design):
             raise ValueError("CREATOR_SNAPSHOT_DESIGN_CHANGED_DURING_SEAL")
         payload = {"schema_version": "LF_CREATOR_SOURCE_SNAPSHOT_V1", "binding": binding,
                    "entries": entries, "artifact_utf8": raw.decode("utf-8")}
         immutable_json(path, {**payload, "snapshot_sha256": digest(payload)})
-        args.snapshot_mode = "SEALED_FROM_EXACT_GIT_TREE"
+        args.snapshot_mode = ("RECOVERED_FROM_EXACT_GIT_SOURCE" if binding["artifact_kind"] == "RECOVERED_GIT_SOURCE_ONLY"
+                              else "SEALED_FROM_EXACT_GIT_TREE")
     else:
         args.snapshot_mode = "REUSED_IMMUTABLE_LOCAL_BYTES"
     sealed = read_json(path)
@@ -321,8 +401,40 @@ def load_source(args):
             raise ValueError("CREATOR_SNAPSHOT_BLOB_MISMATCH:" + name)
     args.snapshot_receipt = {"schema_version": sealed["schema_version"], "snapshot_ref": str(path),
         "snapshot_sha256": sealed["snapshot_sha256"], "source_mode": args.snapshot_mode,
-        "file_count": len(entries), "binding": binding, "authority": "NONE"}
+        "file_count": len(entries), "binding": binding, "authority": "NONE",
+        "outer_artifact_recovered": binding.get("artifact_kind", "ORIGINAL_OUTER_ARTIFACT") == "ORIGINAL_OUTER_ARTIFACT",
+        **({"blob_recovery": args.recovered_blob_stats} if hasattr(args, "recovered_blob_stats") else {})}
     args.snapshot_design = design
+    # For a published repair the existing publisher records the previous exact
+    # tree. Generate and retain the delta on first seal automatically, then
+    # reuse that receipt on every subsequent step. A short/unresolved previous
+    # tree requires an exact prior design, never a guessed version.
+    previous_tree = src.get("previous_candidate_tree")
+    if sha40(previous_tree) and previous_tree != binding["candidate_tree"]:
+        delta_path = path.with_name(path.stem + ".refresh.json")
+        if not delta_path.is_file():
+            prior = {}
+            for item in git(Path(args.repo_root), "ls-tree", "-r", "-z", previous_tree).decode("utf-8").split("\0"):
+                if not item:
+                    continue
+                meta, name = item.split("\t", 1)
+                mode, kind, oid = meta.split()
+                if kind != "blob" or mode not in {"100644", "100755"} or not valid_path(name) or not sha40(oid) or name in prior:
+                    raise ValueError("CREATOR_SNAPSHOT_PREDECESSOR_TREE_INVALID")
+                prior[name] = oid
+            if not prior:
+                raise ValueError("CREATOR_SNAPSHOT_PREDECESSOR_TREE_EMPTY")
+            # Tree-only source delta: prior commit is not invented.
+            result = source_change_receipt(args, prior, {"candidate_tree": previous_tree, "commit_sha": None}, entries, binding)
+            result["previous_source_proof"] = "EXACT_GIT_TREE_FROM_PUBLISHER"
+            immutable_json(delta_path, {"delta": result, "sha256": digest(result)})
+        record = read_json(delta_path)
+        if not isinstance(record, dict) or digest(record.get("delta")) != record.get("sha256") or record["delta"].get("previous", {}).get("candidate_tree") != previous_tree or record["delta"].get("snapshot", {}).get("snapshot_sha256") != args.snapshot_receipt["snapshot_sha256"]:
+            raise ValueError("CREATOR_SNAPSHOT_REFRESH_RECEIPT_MISMATCH")
+        args.snapshot_receipt["source_refresh"] = {k: v for k, v in record["delta"].items() if k != "snapshot"}
+    elif previous_tree and previous_tree != binding["candidate_tree"]:
+        args.snapshot_receipt["source_refresh"] = {"status": "EXACT_PREDECESSOR_DESIGN_REQUIRED",
+            "next_action": "REFRESH_WITH_EXACT_PRIOR_DESIGN", "historical_approvals_transfer": False}
     return pack, entries, binding
 
 
@@ -354,6 +466,11 @@ def snapshot_selection(args, pack, entries):
 
 
 def deterministic(pack, entries, binding):
+    if binding.get("artifact_kind") == "RECOVERED_GIT_SOURCE_ONLY":
+        return {"status": "BLOCKED", "binding": binding,
+                "blocking_codes": ["CREATOR_SNAPSHOT_ORIGINAL_OUTER_ARTIFACT_REQUIRED_FOR_FULL_LOCAL_VALIDATOR"],
+                "semantic_review": "NOT_ESTABLISHED",
+                "server_gate_verdict": "NOT_REQUESTED"}
     blocking, warnings = validate_candidate(pack)
     # Phase 4 enforces the manifest locally even before the independently
     # governed shared-validator PR is published.
@@ -881,7 +998,7 @@ def main(argv=None):
     try:
         pack, entries, binding = load_source(args)
         if args.action == "snapshot":
-            result = {"status": "SNAPSHOT_READY", **args.snapshot_receipt}
+            result = snapshot_delta(args, pack, entries, binding) if args.previous_design else {"status": "SNAPSHOT_READY", **args.snapshot_receipt}
         elif args.action == "refresh":
             result = snapshot_delta(args, pack, entries, binding)
         elif args.action == "step-source":
