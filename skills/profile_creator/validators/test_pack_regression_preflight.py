@@ -204,6 +204,104 @@ class SimulationReceiptRegression(unittest.TestCase):
         self.assertEqual(self.result(), [])
 
 
+
+class ReturnFallbackRegression(unittest.TestCase):
+    """Generic graph coverage, without executing a candidate validator."""
+
+    def setUp(self):
+        self.files = fixture()
+        self.nodes = [
+            {"id": "GATE_A", "kind": "DECISION", "fallback": "Return to origin"},
+            {"id": "TASK_B", "kind": "ACTIVITY", "fallback": "Retornar con motivo"},
+            {"id": "TAG", "kind": "ACTIVITY", "fallback": "Manual review"},
+            {"id": "FIN", "kind": "END", "fallback": "Return summary"},
+        ]
+        self.edges = [{"from": n, "to": "FIN", "route": "EXCEPTION"} for n in ("GATE_A", "TASK_B")]
+        self.graph = {"payload": {"nodes": self.nodes, "transitions": self.edges}}
+        self.matrix = json.loads(self.files["evals/eval_matrix.json"])
+        self.matrix["cases"].append({"id": "exception_negative", "fixture": "examples/graph.json",
+                                     "expected_status": "RETURN"})
+        self.contract = self.matrix["local_regression_contract"]
+        self.contract["checks"]["exception_negative"] = ["global_exception"]
+        self.contract["check_properties"]["global_exception"] = {
+            "assertion": "Remove all exception routes; reject the graph.",
+            "runner_anchor": "validate(remove_all_exceptions(good))",
+        }
+        self.files["validators/run.py"] += "\nvalidate(remove_all_exceptions(good))\n"
+
+    def add_property(self, node, name=None, assertion=None, anchor=None):
+        name = name or "isolated_" + node
+        anchor = anchor or 'validate(without_exception("' + node + '"))'
+        self.contract["checks"]["exception_negative"].append(name)
+        self.contract["check_properties"][name] = {
+            "assertion": assertion or ("Remove only the exception of " + node + "; reject."),
+            "runner_anchor": anchor,
+        }
+        self.files["validators/run.py"] += "\n" + anchor + "\n"
+
+    def result(self):
+        self.files["examples/graph.json"] = json.dumps(self.graph)
+        self.files["evals/eval_matrix.json"] = json.dumps(self.matrix)
+        errors = []
+        pack_regression_preflight(self.files, errors)
+        return errors
+
+    def uncovered(self, node):
+        return "PACK180_RETURN_FALLBACK_NEGATIVE_NODE_UNCOVERED:" + node
+
+    def test_global_exception_only_rejected(self):
+        self.assertEqual(self.result(), [self.uncovered("GATE_A"), self.uncovered("TASK_B")])
+
+    def test_individual_negative_per_node(self):
+        self.add_property("GATE_A")
+        self.add_property("TASK_B", name="other_property", assertion="Quitar solo la excepción de TASK_B.")
+        self.assertEqual(self.result(), [])
+
+    def test_single_missing_node(self):
+        self.add_property("GATE_A")
+        self.assertEqual(self.result(), [self.uncovered("TASK_B")])
+
+    def test_new_return_node_not_ignored(self):
+        self.add_property("GATE_A")
+        self.add_property("TASK_B")
+        self.nodes.append({"id": "OTHER", "kind": "ACTIVITY", "fallback": "Devolver al origen"})
+        self.assertEqual(self.result(), [self.uncovered("OTHER")])
+
+    def test_positive_property_not_negative(self):
+        self.add_property("GATE_A", assertion="Only GATE_A has an exception.")
+        self.add_property("TASK_B")
+        self.assertEqual(self.result(), [self.uncovered("GATE_A")])
+
+    def test_joint_anchor_not_isolated(self):
+        self.add_property("GATE_A", anchor='validate(remove_both("GATE_A", "TASK_B"))')
+        self.add_property("TASK_B", anchor='validate(remove_both("GATE_A", "TASK_B"))')
+        self.assertEqual(self.result(), [self.uncovered("GATE_A"), self.uncovered("TASK_B")])
+
+    def test_unresolved_anchor(self):
+        self.add_property("GATE_A")
+        self.add_property("TASK_B")
+        self.contract["check_properties"]["isolated_TASK_B"]["runner_anchor"] = 'missing("TASK_B")'
+        self.assertIn(self.uncovered("TASK_B"), self.result())
+
+    def test_unbound_property(self):
+        self.add_property("GATE_A")
+        self.add_property("TASK_B")
+        self.contract["checks"]["exception_negative"].remove("isolated_TASK_B")
+        self.assertIn(self.uncovered("TASK_B"), self.result())
+
+    def test_missing_contract(self):
+        self.matrix.pop("local_regression_contract")
+        self.assertEqual(self.result(), [self.uncovered("GATE_A"), self.uncovered("TASK_B")])
+
+    def test_non_return_and_terminal_nodes_not_required(self):
+        self.nodes[:] = self.nodes[2:] + [{"id": "HOLD", "kind": "ACTIVITY", "fallback": "No retornar automáticamente"}]
+        self.assertEqual(self.result(), [])
+
+    def test_unrelated_representation_not_forced(self):
+        self.graph = {"description": "A separate representation"}
+        self.assertEqual(self.result(), [])
+
+
 class Step180Batches(unittest.TestCase):
     def test_batch_sizes_and_consolidation(self):
         for n in (1, 5, 6, 22, 50, 100):
