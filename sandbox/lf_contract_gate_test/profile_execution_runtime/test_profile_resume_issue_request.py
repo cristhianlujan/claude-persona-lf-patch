@@ -823,6 +823,29 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.assertFalse(checkpoint["owner_reauthorization_required"])
         self.assertEqual(checkpoint["credential_route"], "GITHUB_OIDC_TO_EDGE_ONLY")
         self.assertNotIn("service_role", json.dumps(checkpoint))
+        handoff = checkpoint["owning_chat_continuation"]
+        self.assertEqual(handoff["owner"], "CURRENT_ACTIVE_NATIVE_CHAT")
+        self.assertFalse(handoff["user_action_required"])
+        self.assertFalse(handoff["terminal_response_allowed"])
+        self.assertTrue(handoff["ledger_readback_required"])
+        self.assertEqual(handoff["required_request_field"], "semantic_judge_review")
+        self.assertEqual(handoff["resume_request"], {"schema_version": SCHEMA,
+                         "execution_id": checkpoint["execution_id"]})
+        self.assertEqual(handoff["terminal_readback"]["status"], "COMPLETED")
+        self.assertTrue(handoff["terminal_readback"]["operation_closed"])
+
+    def test_parent_handoff_rejects_foreign_identity_without_checkpoint(self):
+        with patch.dict(os.environ, self.env, clear=True):
+            m = runpy.run_path(str(SCRIPT), run_name="parent_handoff_negative")
+            with patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                with self.assertRaisesRegex(ValueError, "PROFILE_NATIVE_PARENT_HANDOFF_IDENTITY_INVALID"):
+                    m["record_incomplete_continuation"](
+                        "EXEC-PARENT", "PERFIL-TEST", "NATIVE_MODEL_INPUT_READY",
+                        "execute_profile", "NATIVE_PROFILE_RAW_OUTPUT",
+                        parent_handoff={"execution_id": "EXEC-FOREIGN",
+                                        "child_execution_id": "EXEC-CHILD",
+                                        "child_completed": True})
+        self.assertFalse((Path(self.tmp.name) / "profile-native-continuation.json").exists())
 
     def test_all_preterminal_boundaries_cannot_report_success(self):
         with patch.dict(os.environ, self.env, clear=True):
@@ -1100,11 +1123,12 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_text("# Test native source\n", encoding="utf-8")
         import sys
-        for mode in ("native_required", "native_supplied", "foreign_receipt", "not_closed", "denied"):
+        for mode in ("native_required", "semantic_required", "native_supplied", "foreign_receipt", "not_closed", "denied"):
             with self.subTest(mode=mode):
                 candidate = json.loads(json.dumps(body))
-                if mode == "native_supplied":
+                if mode in ("native_supplied", "semantic_required"):
                     candidate["profile_output"] = {"result": "fixture-native-output"}
+                if mode == "native_supplied":
                     candidate["semantic_judge_review"] = {"verdict": "PASS_REVIEWED_CURRENT_CONTEXT"}
                 self.event["issue"]["body"] = json.dumps(candidate)
                 self.event_path.write_text(json.dumps(self.event), encoding="utf-8")
@@ -1148,11 +1172,23 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                         "profile_native_skill_step_batch_v1", "profile_native_source_bind_v1",
                         "profile_native_continue_v1"])
                     self.assertTrue(all(b["execution_id"] == execution_id for b in calls))
-                    self.assertEqual(len(calls), 5 if mode == "native_supplied" else 3)
-                    if mode == "native_required":
+                    self.assertEqual(len(calls), 5 if mode == "native_supplied" else
+                                     4 if mode == "semantic_required" else 3)
+                    if mode in ("native_required", "semantic_required"):
                         checkpoint = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
-                        self.assertEqual(checkpoint["next_step"], "execute_profile")
+                        self.assertEqual(checkpoint["next_step"],
+                                         "execute_profile" if mode == "native_required" else "semantic_judge")
                         self.assertFalse(checkpoint["last_run_completed"])
+                        self.assertEqual(checkpoint["parent_handoff"], {
+                            "execution_id": execution_id, "child_execution_id": body["child_execution_id"],
+                            "child_completed": True, "next_gate": "RETURN_TO_PARENT_PROFILE"})
+                        handoff = checkpoint["owning_chat_continuation"]
+                        self.assertEqual(handoff["owner"], "CURRENT_ACTIVE_NATIVE_CHAT")
+                        self.assertFalse(handoff["user_action_required"])
+                        self.assertFalse(handoff["terminal_response_allowed"])
+                        self.assertEqual(handoff["resume_request"]["execution_id"], execution_id)
+                        self.assertEqual(handoff["required_request_field"],
+                                         "profile_output" if mode == "native_required" else "semantic_judge_review")
                     else:
                         self.assertEqual(calls[3]["profile_output"], candidate["profile_output"])
                         self.assertEqual(calls[4]["semantic_judge_result"]["verdict"], "PASS_REVIEWED_CURRENT_CONTEXT")

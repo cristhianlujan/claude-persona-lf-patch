@@ -569,7 +569,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
     return True
 
 
-def record_incomplete_continuation(execution_id, profile_code, phase, next_step, required_input):
+def record_incomplete_continuation(execution_id, profile_code, phase, next_step, required_input, parent_handoff=None):
     """Persist a bounded cursor, never report an incomplete governed execution as success.
 
     This does not run a semantic model or open a new route. The LF agent that
@@ -597,6 +597,32 @@ def record_incomplete_continuation(execution_id, profile_code, phase, next_step,
         "next_action": "PRODUCE_REAL_REQUIRED_INPUT_AND_RESUME_GOVERNED",
         "owner_reauthorization_required": False,
     }
+    # This is an executable handoff to the model already running in the
+    # owning conversation, not a user-facing terminal response or a new model
+    # dispatch. Preserve the existing checkpoint and transport contract.
+    if next_step in ("execute_profile", "semantic_judge"):
+        checkpoint["owning_chat_continuation"] = {
+            "owner": "CURRENT_ACTIVE_NATIVE_CHAT",
+            "action": "EXECUTE_REQUIRED_INPUT_AND_RESUME_NOW",
+            "user_action_required": False,
+            "terminal_response_allowed": False,
+            "ledger_readback_required": True,
+            "required_request_field": ("profile_output" if next_step == "execute_profile"
+                                       else "semantic_judge_review"),
+            "resume_request": {
+                "schema_version": "LF_PROFILE_NATIVE_RESUME_REQUEST_V1",
+                "execution_id": execution_id,
+            },
+            "terminal_readback": {"status": "COMPLETED", "operation_closed": True,
+                                  "required_clean_steps": "ALL_CANONICAL_REQUIRED_STEPS"},
+        }
+    if parent_handoff is not None:
+        if (parent_handoff.get("execution_id") != execution_id
+                or parent_handoff.get("child_completed") is not True
+                or not parent_handoff.get("child_execution_id")
+                or parent_handoff.get("child_execution_id") == execution_id):
+            raise ValueError("PROFILE_NATIVE_PARENT_HANDOFF_IDENTITY_INVALID")
+        checkpoint["parent_handoff"] = parent_handoff
     (Path.cwd() / "profile-native-continuation.json").write_text(
         json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
@@ -1175,13 +1201,13 @@ def build_semantic_receipt(review):
     }
 
 
-def complete_native_profile_semantic_and_report(execution_id, source, semantic_review, source_revision, digest, headers):
+def complete_native_profile_semantic_and_report(execution_id, source, semantic_review, source_revision, digest, headers, parent_handoff=None):
     """Same EJECUCION_PERFIL_LF run; validated Step50/60 must precede recorded V3/80."""
     phase = "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED"
     if semantic_review is None:
         return record_incomplete_continuation(
             execution_id, source.get("profile_code"), phase,
-            "semantic_judge", "SOURCE_SUPPORTED_V3_REVIEW",
+            "semantic_judge", "SOURCE_SUPPORTED_V3_REVIEW", parent_handoff=parent_handoff,
         )
     if semantic_review.get("verdict") not in ("PASS_INDEPENDENT_SEMANTIC", "PASS_REVIEWED_CURRENT_CONTEXT"):
         from lf_semantic_fail_feedback import persist_feedback
@@ -1301,7 +1327,7 @@ def run_creator_continuation(request, headers):
     return 0  # All supplied evidence recorded, NOT creation completion.
 
 
-def main(request=None):
+def main(request=None, parent_handoff=None):
     # Internal re-entry is restricted to a verified child terminal receipt
     # below. External requests still enter through the existing strict parser.
     if request is None:
@@ -1479,7 +1505,11 @@ def main(request=None):
             # If real evidence is absent, main persists the current native
             # checkpoint and returns nonterminal, rather than a green closure.
             return main((request["execution_id"], "",
-                         request.get("profile_output"), request.get("semantic_judge_review")))
+                         request.get("profile_output"), request.get("semantic_judge_review")),
+                        parent_handoff={"execution_id": request["execution_id"],
+                                        "child_execution_id": request["child_execution_id"],
+                                        "child_completed": True,
+                                        "next_gate": "RETURN_TO_PARENT_PROFILE"})
         return 0
     if isinstance(request, dict) and request.get("kind") == "SKILL_INVOKE":
         code, invoked = call_json(EDGE_URL, {
@@ -1822,6 +1852,7 @@ def main(request=None):
     if phase == "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED":
         return complete_native_profile_semantic_and_report(
             execution_id, source, semantic_review, source_revision, digest, headers,
+            parent_handoff=parent_handoff,
         )
 
     if phase == "REPORT_OUTPUT_REQUIRED":
@@ -1850,7 +1881,7 @@ def main(request=None):
         if profile_output is None:
             return record_incomplete_continuation(
                 execution_id, source.get("profile_code"), phase,
-                "execute_profile", "NATIVE_PROFILE_RAW_OUTPUT",
+                "execute_profile", "NATIVE_PROFILE_RAW_OUTPUT", parent_handoff=parent_handoff,
             )
         try:
             profile_output, evidence_manifest = unwrap_profile_native_evidence(target_path, profile_output)
@@ -1894,6 +1925,7 @@ def main(request=None):
             # only then this call records 70/80 on the SAME execution_id.
             return complete_native_profile_semantic_and_report(
                 execution_id, source, semantic_review, source_revision, digest, headers,
+                parent_handoff=parent_handoff,
             )
         return 1
     if phase in ("SCREEN_SELECTION_REQUIRED", "INPUT_GOVERNANCE_RUNTIME_REQUIRED"):
