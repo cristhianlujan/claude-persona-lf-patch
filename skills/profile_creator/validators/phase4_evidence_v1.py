@@ -119,13 +119,15 @@ def deterministic(pack, entries, binding):
         "sha256": hashlib.sha256(pack["files"][path].encode("utf-8")).hexdigest()}
         for path, oid in sorted(entries.items())]
     common = {"candidate_tree": binding["candidate_tree"],
-              "commit_sha": binding["commit_sha"], "inventory_sha256": digest(inventory)}
+              "commit_sha": binding["commit_sha"], "inventory_sha256": digest(inventory),
+              "manifest_content": pack["files"]["manifest.json"], "profile_pack_id": manifest["profile_pack_id"]}
     return {"status": "DETERMINISTIC_EVIDENCE_PREPARED", "binding": binding,
         "blocking_codes": [], "warnings": warnings, "inventory": inventory,
         "evidence": {
             "completeness": {"output_completeness": {**common,
                 "required_files": len(declared), "present_files": len(entries),
-                "required_files_complete": True, "required_output_fields": schema["required"]}},
+                "required_files_complete": True, "required_output_fields": schema["required"],
+                "schema_content": pack["files"]["schemas/output.schema.json"]}},
             "manifest": {"manifest_present": {**common,
                 "sha256": hashlib.sha256(pack["files"]["manifest.json"].encode("utf-8")).hexdigest(),
                 "profile_pack_id": manifest["profile_pack_id"], "file_count": len(entries),
@@ -221,6 +223,7 @@ def plan(pack, entries, binding, worklist):
         task_id, gate = row["task_id"], row["gate"]
         if (not isinstance(task_id, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", task_id)
                 or task_id in seen or not isinstance(gate, str) or gate not in GATES
+                or not task_id.startswith(gate + ".")
                 or not meaningful(row["criterion"], 20)
                 or not isinstance(row["anchors"], list) or not row["anchors"]):
             raise ValueError("PHASE4_TASK_INVALID_OR_DUPLICATE")
@@ -566,7 +569,11 @@ def review(args, pack, entries, binding):
                     for batch, rows in zip(batches, completed) for item, row in zip(batch, rows)]
         return {**common, "status": "NATIVE_FINDINGS_CONSOLIDATED",
                 "unresolved": [row for row in findings if row["decision"] != "SUPPORTED"],
-                "findings": findings, "coverage_limit": "DECLARED_WORKLIST_ONLY"}
+                "findings": findings, "coverage_limit": "DECLARED_WORKLIST_ONLY",
+                "native_gate_bindings": {gate: {"candidate_tree": binding["candidate_tree"],
+                    "commit_sha": binding["commit_sha"], "native_plan_sha256": identity,
+                    "native_task_ids": [row["task_id"] for row in findings if row["gate"] == gate]}
+                    for gate in sorted(GATES)}}
     if index > len(batches):
         return {**common, "status": "NATIVE_BATCHES_COMPLETE", "next_action": "finish"}
     batch = batches[index - 1]
