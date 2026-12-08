@@ -17,7 +17,7 @@ def nonempty(x):
     return isinstance(x, str) and bool(x.strip())
 
 
-def prepare(context, mode='GPT_NATIVE'):
+def prepare(context, mode='GPT_NATIVE', *, expected_business='LF'):
     if not isinstance(context, dict):
         raise ValueError('LF_PROFILE_NATIVE_BEGIN_CONTEXT_NOT_OBJECT')
     if mode not in ('GPT_NATIVE', 'CLAUDE_NATIVE'):
@@ -43,7 +43,8 @@ def prepare(context, mode='GPT_NATIVE'):
         or context.get('effect_authority') is not False
         or context.get('downstream_execution_allowed') is not False
         or s.get('schema_version') != 'LF_ROUTER_STAGE1_V2'
-        or s.get('negocio_codigo') != 'LF'
+        or not nonempty(s.get('negocio_codigo'))
+        or (expected_business is not None and s.get('negocio_codigo') != expected_business)
         or not nonempty(original)
         or v.get('status') != 'VALID'
         or v.get('decision') != 'SELECTED'
@@ -59,6 +60,63 @@ def prepare(context, mode='GPT_NATIVE'):
     if (v.get('request_sha256') != digest
         or result.get('request_sha256') != digest):
         raise ValueError('LF_PROFILE_NATIVE_BEGIN_REQUEST_SHA_MISMATCH')
+
+    # Validate every existing stage boundary before transport. This is a
+    # preflight only: Edge/DB independently recompute and attest each stage.
+    route = context.get('route_result')
+    transition = context.get('transition')
+    selection = context.get('semantic_result')
+    after = context.get('after_selection_result')
+    gate_validation = gate.get('validation')
+    if not all(isinstance(x, dict) for x in
+               (route, transition, selection, after, gate_validation)):
+        raise ValueError('LF_PROFILE_NATIVE_BEGIN_STAGE_CHAIN_INCOMPLETE')
+    request = route.get('profile_selection_request')
+    if not isinstance(request, dict):
+        raise ValueError('LF_PROFILE_NATIVE_BEGIN_ROUTE_SELECTION_MISSING')
+    channel = s.get('canal_candidato')
+    if (s.get('es_operacion') is not True or s.get('ambiguo') is not False
+        or s.get('downstream_execution_allowed') is not False
+        or not nonempty(channel)
+        or route.get('router') != 'ACT-0001'
+        or route.get('negocio_codigo') != s.get('negocio_codigo')
+        or route.get('canal_candidato') != channel
+        or transition.get('router') != 'ACT-0001'
+        or transition.get('status') != 'RESOLVED'
+        or transition.get('channel') != channel
+        or transition.get('transition_code') != 'PROFILE_SELECTION_REQUIRED'
+        or transition.get('next_step') != 'profile_semantic_selection'
+        or transition.get('effect_authority') is not False
+        or transition.get('caller_selects_next_step') is not False):
+        raise ValueError('LF_PROFILE_NATIVE_BEGIN_STAGE_ROUTE_INVALID')
+    if (request.get('literal_request') != original
+        or request.get('request_sha256') != digest
+        or selection.get('request_sha256') != digest
+        or gate_validation.get('request_sha256') != digest):
+        raise ValueError('LF_PROFILE_NATIVE_BEGIN_REQUEST_SHA_MISMATCH')
+    candidates = request.get('candidate_profiles')
+    receipt = selection.get('semantic_receipt_sha256')
+    catalog = request.get('catalog_sha256')
+    if (not isinstance(candidates, list)
+        or sum(isinstance(x, dict) and x.get('profile_code') == name
+               for x in candidates) != 1
+        or not nonempty(catalog)
+        or v.get('catalog_sha256') != catalog
+        or selection.get('catalog_sha256') != catalog
+        or selection.get('decision') != 'SELECTED'
+        or selection.get('selected_profile_code') != name
+        or not nonempty(receipt)
+        or after.get('profile_selection_receipt_sha256') != receipt
+        or after.get('status') != 'READY_FOR_GATE2'
+        or after.get('perfil_candidato') != name):
+        raise ValueError('LF_PROFILE_NATIVE_BEGIN_STAGE_SELECTION_INVALID')
+    if (gate_validation.get('status') != 'VALID'
+        or context.get('current_step') != 'profile_gate2'
+        or context.get('next_step') != 'PROFILE_HANDOFF_REQUIRED'
+        or context.get('continuation_required') is not True
+        or context.get('stop_allowed') is not False
+        or context.get('handoff_authorized') is not False):
+        raise ValueError('LF_PROFILE_NATIVE_BEGIN_STAGE_HANDOFF_INVALID')
 
     # Fail closed rather than transporting credentials by accident.
     forbidden = {'service_role', 'service_role_key', 'supabase_service_role_key',
