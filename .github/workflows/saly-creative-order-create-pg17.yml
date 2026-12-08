@@ -3013,6 +3013,63 @@ jobs:
           PY
 
 
+
+  lf-judge-updater-w0-source-qa:
+    name: LF effect SKILL QA LF_JUDGE_UPDATER fe867064ef28528dd6f70f8d064451b429d7337404513bf6faf202f875ef66d9
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-judge-updater-w0-source-qa-5446' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify frozen skill source and baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          path=skills/lf_judge_updater/SKILL.md
+          base=e14f1611a3fb20033a1a7118f25d794fb64ff849
+          candidate=d4a4a2e0a8dac15b0bb19e8c0ec0e9afe6a3f850
+          test "$(git rev-parse "$base:$path")" = 47d42f02bdc351969e520cca9eee006baebc58fa
+          test "$(git rev-parse "$candidate:$path")" = 2eceee9402e301919699cc32e52e55e5eb80b03b
+          test "$(git diff --name-only "$base" "$candidate")" = "$path"
+          git show "$base:$path" > /tmp/judge_w0_baseline.md
+          git show "$candidate:$path" > /tmp/judge_w0_candidate.md
+          test "$(sha256sum /tmp/judge_w0_candidate.md | cut -d' ' -f1)" = fe867064ef28528dd6f70f8d064451b429d7337404513bf6faf202f875ef66d9
+      - name: Exercise source-bound effect regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          before = Path('/tmp/judge_w0_baseline.md').read_text()
+          candidate = Path('/tmp/judge_w0_candidate.md').read_text()
+          start = 'W0 — Chequeo previo obligatorio'
+          end = 'W1 — R01'
+          old_header = '**Enforcement de continuidad por cada paso W1–W8.**'
+          new_header = '**Enforcement de continuidad por cada paso W0–W8.** W0 es obligatorio para toda entrada nativa, incluso cuando un checklist o adapter detalle solo W1–W8.'
+          def valid(src):
+              if src.count(start) != 1 or src.count(new_header) != 1 or src.index(start) >= src.index(end):
+                  return False
+              w0 = src[src.index(start):src.index(end)]
+              anchors = ['separada del productor', 'sin oráculo ni resultados esperados', 'NO_DISPONIBLE/NO_VERIFICADO', 'NOT_RUN', 'IN_PROGRESS', 'no publicar mientras', 'compatibilidad sea desconocida', 'lf_skill_invocation_v1', 'output.binding_receipt', 'Reusar diagnóstico', 'registrar cero resultados y avanzar inmediatamente W1', 'No interpretar consulta fallida como cero resultados', 'Revalidar esta lectura inmediatamente antes del efecto en W7', 'hasta dos consultas SQL de solo lectura y una búsqueda GitHub', 'W0 no concede efecto', 'no ampliar el piloto', 'sin transferir calificación']
+              if not all(a in w0 for a in anchors):
+                  return False
+              return src.replace(new_header, old_header, 1).replace(w0, '', 1) == before
+          assert not valid(before), 'baseline lacks W0'
+          assert valid(candidate), 'W0 missing obligations or unrelated source changed'
+          w0 = candidate[candidate.index(start):candidate.index(end)]
+          mutations = [(w0, ''), ('separada del productor', ''), ('no publicar mientras', 'publicar aunque'), ('Reusar diagnóstico', 'Rehacer diagnóstico'), ('registrar cero resultados y avanzar inmediatamente W1', 'esperar'), ('No interpretar consulta fallida como cero resultados', 'Interpretar consulta fallida como cero resultados'), ('Revalidar esta lectura inmediatamente antes del efecto en W7', ''), ('hasta dos consultas SQL de solo lectura y una búsqueda GitHub', 'consultas ilimitadas'), ('W1 — R01 — Resolver padre autorizado', 'W1 — R01 — Cambiar padre'), ('W0 no concede efecto', 'W0 concede efecto'), ('sin transferir calificación', 'transferir calificación'), ('sin oráculo ni resultados esperados', 'con oráculo y resultados esperados')]
+          for token, replacement in mutations:
+              assert token in candidate, token
+              assert not valid(candidate.replace(token, replacement, 1)), token
+          print('PASS SOURCE_BOUND_W0_PREFLIGHT_CONTRACT', len(mutations), 'mutations; instruction/source QA only')
+          PY
+
   lf-effect-skill-source-qa:
     name: LF effect SKILL QA ${{ matrix.target }} ${{ matrix.digest }}
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-effect-skills-source-qa-v1' }}
