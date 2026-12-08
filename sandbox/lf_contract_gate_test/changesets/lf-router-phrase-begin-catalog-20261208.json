@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-router-phrase-begin-catalog-20261208",
+  "paths": {
+    "ops/runbook-profiles-lf.md": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/changesets/lf-router-phrase-begin-catalog-20261208.json": "CHANGESET_MANIFEST"
+  }
+}
