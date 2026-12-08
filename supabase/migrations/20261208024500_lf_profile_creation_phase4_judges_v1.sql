@@ -208,7 +208,9 @@ BEGIN
              or jsonb_array_length(m->'required_files')=0 or
              (select count(distinct f#>>'{}') from jsonb_array_elements(m->'required_files') f)<>jsonb_array_length(m->'required_files')
              or exists(select 1 from jsonb_array_elements(m->'required_files') f where jsonb_typeof(f)<>'string'
-                  or not exists(select 1 from jsonb_array_elements(inv) i where i->>'path'=f#>>'{}'))
+                  or not exists(select 1 from jsonb_array_elements(inv) i where i->>'path'=f#>>'{}')
+                  or exists(select 1 from jsonb_array_elements(inv) i where i->>'path'=f#>>'{}'
+                    and i->>'blob_sha'='e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'))
              or m->>'operation' is distinct from 'CREACION_PERFIL_LF' or m->>'document_status' is distinct from 'CANDIDATO'
              or m->>'operational_status' is distinct from 'READ_ONLY' or m->>'runtime' is distinct from 'NO_HABILITADO'
              or m->>'automatic_impact' is distinct from 'BLOQUEADO' or nullif(btrim(m->>'profile_pack_id'),'') is null
@@ -596,6 +598,272 @@ BEGIN
  IF foreign_after IS DISTINCT FROM foreign_before THEN RAISE EXCEPTION 'PROFILE_PHASE4_FOREIGN_QUALIFICATION_DRIFT'; END IF;
  PERFORM public.lf_operation_execution_qualification_guard_v1(op,clock_timestamp());
  RAISE NOTICE 'PROFILE_PHASE4_CATALOG_REQUALIFIED revision=% qualification=% suite=% structural_only=true',rev,qid,sid;
- -- Publication coordinator must renew each historical direct continuity
- -- grant against this new revision. Never silently amend old grant receipts.
+ -- The exact active pilot is renewed below through a fresh successor. Never
+ -- silently amend old grant receipts or transfer their step approvals.
 END $catalog$;
+
+-- The catalogue revision invalidates the old direct grant by design. Extend
+-- the existing qualification reader only for the successor opened below by
+-- this exact Merge Train migration. Historical grants remain immutable.
+DO $continuity_reader_precheck$
+DECLARE
+ f regprocedure:='public.lf_profile_continuity_qualification_read_v1(text,text)'::regprocedure;
+ rev constant text:='452b657ed941e3031566a681c93e28de28a7e2e9bdfa05227fde3dc493bd79b4';
+BEGIN
+ IF md5(pg_get_functiondef(f)) IS DISTINCT FROM '762662005a6b3564ce2f170a9ef599cd'
+ OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid=f AND prosecdef AND provolatile='s'
+    AND pg_get_userbyid(proowner)='postgres'
+    AND proacl::text='{postgres=X/postgres,service_role=X/postgres}')
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_CONTINUITY_READER_PREIMAGE_DRIFT'; END IF;
+ IF public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF') IS DISTINCT FROM rev
+ OR public.lf_qualification_current_v1('OPERATION','CREACION_PERFIL_LF',rev) IS NOT TRUE
+ OR public.lf_profile_continuity_qualification_read_v1(
+      'EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261207-003',rev) IS NOT FALSE
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_STALE_GRANT_NOT_REJECTED'; END IF;
+END
+$continuity_reader_precheck$;
+
+CREATE OR REPLACE FUNCTION public.lf_profile_continuity_qualification_read_v1(
+ p_execution_id text,p_revision_sha256 text) RETURNS boolean
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path TO 'pg_catalog','public'
+AS $function$
+DECLARE e public.lf_operation_execution%rowtype; a public.lf_operation_execution%rowtype; b jsonb;
+BEGIN
+ IF coalesce(p_revision_sha256,'') !~ '^[0-9a-f]{64}$' THEN RETURN false; END IF;
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.status IS DISTINCT FROM 'IN_PROGRESS'
+ OR e.operation_code IS DISTINCT FROM 'CREACION_PERFIL_LF' OR e.target_type IS DISTINCT FROM 'PERFIL'
+ OR e.target_repo IS DISTINCT FROM 'cristhianlujan/claude-persona-lf-patch'
+ OR coalesce(e.target_path,'') !~ '^profiles/[a-z0-9][a-z0-9_-]*$'
+ OR e.manifest->'production_authorized' IS DISTINCT FROM 'false'::jsonb
+ OR e.manifest->'runtime_enabled' IS DISTINCT FROM 'false'::jsonb
+ OR e.manifest->'promotion_authorized' IS DISTINCT FROM 'false'::jsonb
+ OR e.manifest->'github_write_executed' IS DISTINCT FROM 'false'::jsonb THEN RETURN false; END IF;
+ b:=e.manifest->'creator_continuity_binding';
+ IF b->>'schema_version' IS DISTINCT FROM 'LF_CREATOR_CONTINUITY_BINDING_V1'
+ OR b->>'execution_id' IS DISTINCT FROM e.execution_id OR b->>'operation_code' IS DISTINCT FROM e.operation_code
+ OR b->>'target_code' IS DISTINCT FROM e.target_code OR b->>'target_path' IS DISTINCT FROM e.target_path
+ OR b->>'repository' IS DISTINCT FROM e.target_repo
+ OR b->>'historical_parent_execution_id' IS DISTINCT FROM e.created_by_execution_id
+ OR b->>'scope' IS DISTINCT FROM 'PREWRITE_EVIDENCE_ONLY'
+ OR b->>'caller_method' IS DISTINCT FROM 'GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+ OR b->>'workflow_ref' IS DISTINCT FROM 'cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main'
+ OR b->'github_write_allowed' IS DISTINCT FROM 'false'::jsonb
+ OR b->'promotion_authorized' IS DISTINCT FROM 'false'::jsonb
+ OR b->'production_authorized' IS DISTINCT FROM 'false'::jsonb
+ OR coalesce(b->>'candidate_tree','') !~ '^[0-9a-f]{40}$'
+ OR b->>'candidate_tree' IS DISTINCT FROM e.manifest#>>'{documentary_preflight,candidate_source_tree_sha}'
+ OR b->>'operation_revision_sha256' IS DISTINCT FROM p_revision_sha256 THEN RETURN false; END IF;
+ SELECT * INTO a FROM public.lf_operation_execution WHERE execution_id=b->>'bound_by_execution_id';
+ IF NOT FOUND OR a.status IS DISTINCT FROM 'COMPLETED'
+ OR a.operation_code IS DISTINCT FROM 'ACTUALIZACION_DB_LF' OR a.target_type IS DISTINCT FROM 'MIGRATION'
+ OR a.target_repo IS DISTINCT FROM e.target_repo
+ OR NOT (
+   coalesce(a.target_code,'') ~ '^[0-9]{14}_lf_profile_creation_continuity_binding_v1$'
+   OR (
+    a.target_code IN ('20261207185300_lf_profile_creation_continuity_binding_003_v1',
+                      '20261208024500_lf_profile_creation_phase4_judges_v1')
+    AND a.execution_id IS NOT DISTINCT FROM e.created_by_execution_id
+    AND jsonb_typeof(b->'predecessor_execution_id') IS NOT DISTINCT FROM 'string'
+    AND b->>'predecessor_execution_id' IS NOT DISTINCT FROM e.manifest->>'supersedes_execution'
+    AND b->'historical_step_approvals_transfer' IS NOT DISTINCT FROM 'false'::jsonb
+    AND coalesce(b->>'predecessor_ledger_sha256','') ~ '^[0-9a-f]{64}$'
+    AND b->>'predecessor_ledger_sha256' IS NOT DISTINCT FROM e.manifest->>'predecessor_ledger_sha256'
+   )
+ )
+ OR a.target_path IS DISTINCT FROM 'supabase/migrations/'||a.target_code||'.sql'
+ OR a.manifest->>'producer' IS DISTINCT FROM 'lf-migration-merge-train'
+ OR a.execution_id IS DISTINCT FROM concat('EXEC-DB-TRAIN-PR',a.manifest->>'pr','-',left(a.target_code,14),'-R',a.manifest->>'train_run_id')
+ OR a.manifest#>>'{router_authority_receipt,execution_id}' IS DISTINCT FROM a.execution_id
+ OR a.manifest#>>'{router_authority_receipt,target_code}' IS DISTINCT FROM a.target_code
+ OR coalesce(a.manifest#>>'{router_authority_receipt,fingerprint_sha256}','') !~ '^[0-9a-f]{64}$'
+ THEN RETURN false; END IF;
+ IF public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF') IS DISTINCT FROM p_revision_sha256
+ THEN RETURN false; END IF;
+ RETURN public.lf_qualification_current_v1('OPERATION','CREACION_PERFIL_LF',p_revision_sha256) IS TRUE;
+END
+$function$;
+
+-- Governed continuity for the exact in-progress pilot. The candidate revision
+-- is unchanged; the operation contract revision is not. Start from init only,
+-- retain every predecessor receipt, and transfer no historical approval.
+DO $continuity_successor$
+DECLARE
+ op constant text:='CREACION_PERFIL_LF';
+ target constant text:='PERFIL-PROCESS-ARCHITECT-LF';
+ repo constant text:='cristhianlujan/claude-persona-lf-patch';
+ root_path constant text:='profiles/process_architect';
+ eid constant text:='EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-004';
+ idem constant text:='LF-5082-PROCESS-ARCHITECT-CREATE-20261208-004';
+ rev constant text:='452b657ed941e3031566a681c93e28de28a7e2e9bdfa05227fde3dc493bd79b4';
+ request_sha constant text:='4ec344400bbb4b5957f45e74c61222310f2eb76e0c4c51c4ad80c1ca862980b4';
+ candidate_tree constant text:='cf869d8f86129ae8cbe30d6ca77573e81edc8100';
+ previous_id constant text:='EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261207-003';
+ previous_ledger constant text:='45f31e065950f7ad9a229b8de2aefc55436a8d1e02fdc80190f9ef2808720ec8';
+ historical_002 constant text:='EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261207-002';
+ historical_002_ledger constant text:='59997585b1616d5af843504bdbca4c64ae86e5929f4bb4f9e21a69c7e4314f36';
+ historical_001 constant text:='EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001';
+ historical_001_ledger constant text:='e3e65ac726547a9b5f4e233204cddbe3ee024438c78d5894492a04b2e92cfe3a';
+ actor_id text; n bigint; digest_before text; init_digest text; event_id bigint;
+ actor public.lf_operation_execution%rowtype; prior public.lf_operation_execution%rowtype;
+ manifest_in jsonb; grant_payload jsonb; result jsonb;
+BEGIN
+ IF md5(pg_get_functiondef('public.lf_profile_creation_begin_v1(text,text,text,text,text,text,text,jsonb)'::regprocedure))
+      IS DISTINCT FROM 'b9da477274b4d9e3062af8cd901686f3'
+ OR md5(pg_get_functiondef('public.fn_lf_operation_reserve_execution_v1(text,text,text,text,text,text,text,text,text,jsonb)'::regprocedure))
+      IS DISTINCT FROM '311a0377c43c0698ec12826c1a7f6a78'
+ OR md5(pg_get_functiondef('public.lf_router_downstream_authority_validate_v1(text)'::regprocedure))
+      IS DISTINCT FROM 'd02468cd79f208ef9de1234cd399befd'
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_PREIMAGE_DRIFT'; END IF;
+ SELECT count(*),min(e.execution_id) INTO n,actor_id FROM public.lf_operation_execution e
+ WHERE e.target_code='20261208024500_lf_profile_creation_phase4_judges_v1'
+ AND e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS';
+ IF n<>1 OR actor_id IS NULL THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_TRAIN_NOT_UNIQUE:%',n; END IF;
+ SELECT * INTO STRICT actor FROM public.lf_operation_execution WHERE execution_id=actor_id FOR SHARE;
+ IF current_user IS DISTINCT FROM session_user
+ OR current_user IS DISTINCT FROM (SELECT pg_get_userbyid(relowner) FROM pg_class
+      WHERE oid='public.lf_qualification_receipts'::regclass)
+ OR actor.target_repo IS DISTINCT FROM repo
+ OR actor.target_path IS DISTINCT FROM 'supabase/migrations/'||actor.target_code||'.sql'
+ OR actor.manifest->>'producer' IS DISTINCT FROM 'lf-migration-merge-train'
+ OR coalesce(actor.manifest->>'pr','') !~ '^[0-9]+$'
+ OR coalesce(actor.manifest->>'train_run_id','') !~ '^[0-9]+$'
+ OR actor.execution_id IS DISTINCT FROM concat('EXEC-DB-TRAIN-PR',actor.manifest->>'pr','-',left(actor.target_code,14),'-R',actor.manifest->>'train_run_id')
+ OR public.lf_router_downstream_authority_validate_v1(actor_id)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_TRAIN_AUTHORITY_REQUIRED'; END IF;
+ IF public.lf_operation_revision_sha256_v1(op) IS DISTINCT FROM rev
+ OR public.lf_qualification_current_v1('OPERATION',op,rev) IS NOT TRUE
+ OR NOT EXISTS(SELECT 1 FROM public.lf_decisiones_gov WHERE decision_number=139
+      AND id_decision='DEC-LF-5082-PROFILE-LIFECYCLE-001' AND estado_normalizado='VIGENTE')
+ OR NOT EXISTS(SELECT 1 FROM public.lf_decisiones_gov WHERE decision_number=140
+      AND id_decision='DEC-LF-5082-CREATOR-OPERABILITY-001' AND estado_normalizado='VIGENTE')
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_GOVERNANCE_DRIFT'; END IF;
+ SELECT * INTO STRICT prior FROM public.lf_operation_execution WHERE execution_id=previous_id FOR UPDATE;
+ IF prior.status IS DISTINCT FROM 'IN_PROGRESS' OR prior.completed_at IS NOT NULL
+ OR prior.operation_code IS DISTINCT FROM op OR prior.target_type IS DISTINCT FROM 'PERFIL'
+ OR prior.target_code IS DISTINCT FROM target OR prior.target_repo IS DISTINCT FROM repo
+ OR prior.target_path IS DISTINCT FROM root_path OR prior.request_sha256 IS DISTINCT FROM request_sha
+ OR prior.manifest#>>'{documentary_preflight,candidate_source_tree_sha}' IS DISTINCT FROM candidate_tree
+ OR prior.manifest#>>'{creator_continuity_binding,candidate_tree}' IS DISTINCT FROM candidate_tree
+ OR prior.manifest#>>'{creator_continuity_binding,operation_revision_sha256}' IS DISTINCT FROM 'a7d0c2060933df7e5f13467ae846923e04d87842ce2f85a2a55620a06f6e0300'
+ OR prior.manifest->>'supersedes_execution' IS DISTINCT FROM historical_002
+ OR prior.manifest->'historical_step_approvals_transfer' IS DISTINCT FROM 'false'::jsonb
+ OR prior.manifest->'production_authorized' IS DISTINCT FROM 'false'::jsonb
+ OR prior.manifest->'runtime_enabled' IS DISTINCT FROM 'false'::jsonb
+ OR prior.manifest->'promotion_authorized' IS DISTINCT FROM 'false'::jsonb
+ OR prior.manifest->'github_write_executed' IS DISTINCT FROM 'false'::jsonb
+ OR prior.manifest->'runtime_write_executed' IS DISTINCT FROM 'false'::jsonb
+ OR prior.manifest->'automatic_impact_authorized' IS DISTINCT FROM 'false'::jsonb
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_PREDECESSOR_DRIFT'; END IF;
+ SELECT count(*),encode(extensions.digest(convert_to(jsonb_agg(jsonb_build_object(
+  'step_id',step_id,'step_order',step_order,'status',status,'evidence_ref',evidence_ref,
+  'evidence_payload',evidence_payload,'created_by_execution_id',created_by_execution_id)
+  ORDER BY step_order)::text,'UTF8'),'sha256'),'hex') INTO n,digest_before
+ FROM public.lf_operation_execution_steps WHERE execution_id=previous_id;
+ IF n<>18 OR digest_before IS DISTINCT FROM previous_ledger
+ OR EXISTS(SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id=previous_id
+    AND (status<>'STEP_CLEAN_PASS' OR step_id IN ('github_write','github_readback','close','report_output')))
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_LEDGER_DRIFT'; END IF;
+ SELECT count(*),encode(extensions.digest(convert_to(jsonb_agg(jsonb_build_object(
+  'step_id',step_id,'step_order',step_order,'status',status,'evidence_ref',evidence_ref,
+  'evidence_payload',evidence_payload,'created_by_execution_id',created_by_execution_id)
+  ORDER BY step_order)::text,'UTF8'),'sha256'),'hex') INTO n,digest_before
+ FROM public.lf_operation_execution_steps WHERE execution_id=historical_002;
+ IF n<>18 OR digest_before IS DISTINCT FROM historical_002_ledger
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE execution_id=historical_002
+    AND status='SUPERSEDED' AND manifest->>'supersedes_execution'=historical_001)
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_HISTORY_002_DRIFT'; END IF;
+ SELECT count(*),encode(extensions.digest(convert_to(jsonb_agg(jsonb_build_object(
+  'step_id',step_id,'step_order',step_order,'status',status,'evidence_ref',evidence_ref,
+  'evidence_payload',evidence_payload,'created_by_execution_id',created_by_execution_id)
+  ORDER BY step_order)::text,'UTF8'),'sha256'),'hex') INTO n,digest_before
+ FROM public.lf_operation_execution_steps WHERE execution_id=historical_001;
+ IF n<>18 OR digest_before IS DISTINCT FROM historical_001_ledger
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE execution_id=historical_001 AND status='SUPERSEDED')
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_HISTORY_001_DRIFT'; END IF;
+ IF EXISTS(SELECT 1 FROM public.lf_activos WHERE codigo_activo IN (target,'PERFIL-PROCESS-ARCHITECT'))
+ OR EXISTS(SELECT 1 FROM public.lf_operation_execution e WHERE e.execution_id=eid
+   OR (e.operation_code=op AND e.idempotency_key=idem)
+   OR (e.operation_code=op AND e.target_code=target AND e.status='IN_PROGRESS' AND e.execution_id<>previous_id))
+ OR (SELECT count(*) FROM private.lf_event_type_contracts_v2 WHERE event_type='ARTIFACT_RECONCILED'
+   AND active AND contract_mode='OPERATIONAL' AND 'operational-event/v2'=ANY(allowed_evidence_schemas))<>1
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_TARGET_OR_EVENT_DRIFT'; END IF;
+ manifest_in:=(prior.manifest-'creator_continuity_binding'-'parent_execution_id'
+   -'operation_policy_snapshots'-'operation_policy_snapshot_at'-'operation_policy_source')||jsonb_build_object(
+   'supersedes_execution',previous_id,'supersedes_candidate_tree',candidate_tree,
+   'predecessor_ledger_sha256',previous_ledger,'historical_step_approvals_transfer',false);
+ result:=public.lf_profile_creation_begin_v1(
+   eid,target,repo,root_path,request_sha,idem,actor_id,manifest_in);
+ IF result->>'result' IS DISTINCT FROM 'RESERVED_NEW_EXECUTION'
+ OR result->>'execution_id' IS DISTINCT FROM eid OR result->>'status' IS DISTINCT FROM 'IN_PROGRESS'
+ OR result->>'init_step' IS DISTINCT FROM 'RECORDED' OR result->>'next_step' IS DISTINCT FROM 'router'
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_execution e WHERE e.execution_id=eid
+   AND e.operation_code=op AND e.target_type='PERFIL' AND e.target_code=target
+   AND e.target_repo=repo AND e.target_path=root_path AND e.request_sha256=request_sha
+   AND e.idempotency_key=idem AND e.created_by_execution_id=actor_id
+   AND e.manifest->>'parent_execution_id'=actor_id
+   AND e.manifest->>'supersedes_execution'=previous_id
+   AND e.manifest->'historical_step_approvals_transfer'='false'::jsonb
+   AND NOT(e.manifest ? 'creator_continuity_binding'))
+ OR (SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id=eid
+    AND step_id='init_execution' AND status='STEP_CLEAN_PASS' AND created_by_execution_id=actor_id)<>1
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_BEGIN_READBACK_FAILED:%',result; END IF;
+ SELECT count(*),encode(extensions.digest(convert_to(jsonb_agg(jsonb_build_object(
+  'step_id',step_id,'step_order',step_order,'status',status,'evidence_ref',evidence_ref,
+  'evidence_payload',evidence_payload,'created_by_execution_id',created_by_execution_id)
+  ORDER BY step_order)::text,'UTF8'),'sha256'),'hex') INTO n,init_digest
+ FROM public.lf_operation_execution_steps WHERE execution_id=eid;
+ IF n<>1 OR coalesce(init_digest,'') !~ '^[0-9a-f]{64}$'
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_INIT_NOT_EXACT'; END IF;
+ grant_payload:=jsonb_build_object(
+  'schema_version','LF_CREATOR_CONTINUITY_BINDING_V1','execution_id',eid,
+  'operation_code',op,'target_code',target,'target_path',root_path,'repository',repo,
+  'historical_parent_execution_id',actor_id,'historical_ledger_sha256',init_digest,
+  'caller_method','GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1',
+  'workflow_ref',repo||'/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main',
+  'scope','PREWRITE_EVIDENCE_ONLY','production_authorized',false,'promotion_authorized',false,
+  'github_write_allowed',false,'candidate_tree',candidate_tree,'operation_revision_sha256',rev,
+  'bound_by_execution_id',actor_id,'source_decisions',jsonb_build_array(139,140),
+  'qualification_revalidated',true,'historical_provenance_preserved',true,
+  'historical_step_approvals_transfer',false,'predecessor_execution_id',previous_id,
+  'predecessor_ledger_sha256',previous_ledger);
+ UPDATE public.lf_operation_execution SET
+  manifest=manifest||jsonb_build_object('creator_continuity_binding',grant_payload),
+  updated_by_execution_id=actor_id,updated_at=clock_timestamp()
+ WHERE execution_id=eid AND status='IN_PROGRESS';
+ IF NOT FOUND THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_BIND_FAILED'; END IF;
+ INSERT INTO public.lf_eventos(evento_tipo,entidad_tipo,entidad_codigo,descripcion,severidad,origen,created_by_execution_id,payload)
+ VALUES('ARTIFACT_RECONCILED','EXECUTION','LF_5082.OPERATION_REVISION.'||previous_id,
+  'Governed successor for Profile Creator operation revision; predecessor receipts retained without approval transfer',
+  'INFO','DERIVE_FROM_EXECUTION_ID',actor_id,jsonb_build_object(
+   'evidence_schema_version','operational-event/v2','execution_id',actor_id,
+   'producer','LF_PROFILE_CREATOR_SUCCESSOR_V1','purpose','Preserve exact history across operation revision change',
+   'occurred_at',clock_timestamp(),'acceptance_declared',false,'historical_execution_id',previous_id,
+   'successor_execution_id',eid,'candidate_tree',candidate_tree,'historical_ledger_sha256',previous_ledger,
+   'historical_pass_steps',18,'historical_step_approvals_transfer',false,
+   'disposition','SUPERSEDED','write_observed',false,'cutover_admitted',false)) RETURNING id INTO event_id;
+ UPDATE public.lf_operation_execution SET status='SUPERSEDED',completed_at=clock_timestamp(),
+  updated_by_execution_id=actor_id WHERE execution_id=previous_id AND status='IN_PROGRESS';
+ IF NOT FOUND THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_SUPERSESSION_FAILED'; END IF;
+ SELECT count(*),encode(extensions.digest(convert_to(jsonb_agg(jsonb_build_object(
+  'step_id',step_id,'step_order',step_order,'status',status,'evidence_ref',evidence_ref,
+  'evidence_payload',evidence_payload,'created_by_execution_id',created_by_execution_id)
+  ORDER BY step_order)::text,'UTF8'),'sha256'),'hex') INTO n,digest_before
+ FROM public.lf_operation_execution_steps WHERE execution_id=previous_id;
+ IF n<>18 OR digest_before IS DISTINCT FROM previous_ledger
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE execution_id=previous_id
+      AND status='SUPERSEDED' AND manifest=prior.manifest)
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE execution_id=eid
+      AND status='IN_PROGRESS' AND manifest->'creator_continuity_binding'=grant_payload
+      AND manifest->>'supersedes_execution'=previous_id
+      AND manifest->'historical_step_approvals_transfer'='false'::jsonb)
+ OR (SELECT count(*) FROM public.lf_operation_execution WHERE operation_code=op
+      AND target_code=target AND status='IN_PROGRESS')<>1
+ OR (SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id=eid)<>1
+ OR NOT EXISTS(SELECT 1 FROM public.lf_eventos WHERE id=event_id AND payload->>'successor_execution_id'=eid)
+ OR public.lf_profile_continuity_qualification_read_v1(eid,rev) IS NOT FALSE
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_SUCCESSOR_READBACK_FAILED'; END IF;
+ RAISE NOTICE 'PROFILE_PHASE4_SUCCESSOR_BOUND execution=% predecessor=% predecessor_pass=18 successor_pass=1',eid,previous_id;
+END
+$continuity_successor$;

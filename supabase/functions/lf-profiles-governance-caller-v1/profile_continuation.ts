@@ -940,8 +940,9 @@ export function creatorContinuityBlockCode(child: any, grant: any, actor: any, i
    return "CREATOR_CONTINUITY_BINDING_REQUIRED";
  if(!actor||actor.execution_id!==grant.bound_by_execution_id||actor.status!=="COMPLETED"||
     actor.operation_code!=="ACTUALIZACION_DB_LF"||actor.target_type!=="MIGRATION"||
-    actor.target_repo!==repository||!(/^[0-9]{14}_lf_profile_creation_continuity_binding_v1$/.test(String(actor.target_code??""))||
-       (actor.target_code==="20261207185300_lf_profile_creation_continuity_binding_003_v1"&&
+     actor.target_repo!==repository||!(/^[0-9]{14}_lf_profile_creation_continuity_binding_v1$/.test(String(actor.target_code??""))||
+        (["20261207185300_lf_profile_creation_continuity_binding_003_v1",
+          "20261208024500_lf_profile_creation_phase4_judges_v1"].includes(String(actor.target_code??""))&&
         actor.execution_id===child.created_by_execution_id&&
         grant.predecessor_execution_id===child.manifest?.supersedes_execution&&
         typeof grant.predecessor_execution_id==="string"&&
@@ -982,8 +983,13 @@ async function readCreatorBindingActor(config: Config, fetchFn: Fetcher, id: unk
 // recorded by this branch. The existing OIDC grant and live cursor gate it.
 const PHASE4_CURSOR_STEPS = new Set(["completeness","compatibility","rubric","sandbox","manifest","rule_trace","partial_scope_guard"]);
 const PHASE4_SHA = /^[0-9a-f]{64}$/;
+const EMPTY_GIT_BLOB_SHA = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
 const phase4Object = (x:unknown):x is Payload => !!x && typeof x==="object" && !Array.isArray(x);
 const phase4Keys = (x:Payload, keys:string[]) => Object.keys(x).sort().join(",")===keys.slice().sort().join(",");
+export function creatorRequiredFilesComplete(required:unknown, inventory:Map<string,string>):boolean {
+ if(!Array.isArray(required)||!required.length||new Set(required).size!==required.length)return false;
+ return required.every(p=>typeof p==="string"&&inventory.has(p)&&inventory.get(p)!==EMPTY_GIT_BLOB_SHA);
+}
 async function creatorReadRows(config:Config, fetchFn:Fetcher, id:string, select:string, stepIds?:readonly string[]):Promise<any[]|null>{
  try{
    const r=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution_steps?execution_id=eq."+encodeURIComponent(id)+"&select="+select+(stepIds?.length?"&step_id=in.("+stepIds.map(encodeURIComponent).join(",")+")":""),
@@ -1147,8 +1153,7 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
      const m=JSON.parse(prior.manifest_content);
      if(!phase4Object(m)||m.profile_pack_id!==prior.profile_pack_id||
        m.runtime!=="NO_HABILITADO"||m.automatic_impact!=="BLOQUEADO"||
-       !Array.isArray(m.required_files)||new Set(m.required_files).size!==m.required_files.length||
-       m.required_files.some((p:unknown)=>typeof p!=="string"||!inventory.has(p))||
+       !creatorRequiredFilesComplete(m.required_files,inventory)||
        prior.required_files!==m.required_files.length)return null;
      const inventorySha=hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(
        JSON.stringify([...inventory.entries()].sort((a,b)=>a[0].localeCompare(b[0]))))));
@@ -1232,8 +1237,7 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
  const m:any=manifest?.value,s:any=schema?.value;
  const core=["SKILL.md","README.md","contracts/main_contract.md","schemas/output.schema.json","judges/score_rubric.md",
    "judges/mini_judge.md","evals/eval_matrix.json","handoffs/to_quality_pack.handoff.json","examples/good_output.json","examples/bad_output.json","manifest.json"];
- if(!phase4Object(m)||!phase4Object(s)||!Array.isArray(m.required_files)||!m.required_files.length||
-    new Set(m.required_files).size!==m.required_files.length||m.required_files.some((p:unknown)=>typeof p!=="string"||!inventory.has(p))||
+ if(!phase4Object(m)||!phase4Object(s)||!creatorRequiredFilesComplete(m.required_files,inventory)||
     core.some(p=>!(m.required_files as unknown[]).includes(p))||m.operation!=="CREACION_PERFIL_LF"||
     m.document_status!=="CANDIDATO"||m.operational_status!=="READ_ONLY"||m.runtime!=="NO_HABILITADO"||m.automatic_impact!=="BLOQUEADO"||
     typeof m.profile_pack_id!=="string"||!m.profile_pack_id.trim()||

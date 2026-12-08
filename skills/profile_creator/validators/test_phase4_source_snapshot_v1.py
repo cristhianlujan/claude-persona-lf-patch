@@ -54,19 +54,21 @@ class SnapshotSourceTest(unittest.TestCase):
             self.assertNotIn("Line one of exact source", Path(args.snapshot_receipt["snapshot_ref"]).read_text())
             snapshot = Path(args.snapshot_receipt["snapshot_ref"])
             artifact.unlink()
+            second_args = SimpleNamespace(**{k: v for k, v in vars(args).items()
+                if k not in {"snapshot_receipt", "snapshot_design", "recovered_blob_stats", "snapshot_mode"}})
             with patch.object(producer, "git", side_effect=AssertionError("unexpected Git reread")):
-                second_pack, second_entries, second_binding = producer.load_source(args)
+                second_pack, second_entries, second_binding = producer.load_source(second_args)
                 self.assertEqual((second_entries, second_binding), (entries, binding))
                 self.assertEqual(second_pack["files"].stats()["unique_blobs_read"], 0)
-                selected = producer.snapshot_selection(args, second_pack, second_entries)
+                selected = producer.snapshot_selection(second_args, second_pack, second_entries)
                 self.assertEqual(selected["selected"][0]["content"], files["SKILL.md"])
-                self.assertEqual(args.snapshot_mode, "REUSED_GIT_INDEX")
+                self.assertEqual(second_args.snapshot_mode, "REUSED_GIT_INDEX")
                 self.assertEqual(second_pack["files"].stats()["unique_blobs_read"], 1)
-                producer.snapshot_selection(args, second_pack, second_entries)
+                producer.snapshot_selection(second_args, second_pack, second_entries)
                 self.assertEqual(second_pack["files"].stats()["unique_blobs_read"], 1)
-                args.paths = ["missing.md"]
+                second_args.paths = ["missing.md"]
                 with self.assertRaisesRegex(ValueError, "CREATOR_SNAPSHOT_UNKNOWN_PATH"):
-                    producer.snapshot_selection(args, second_pack, second_entries)
+                    producer.snapshot_selection(second_args, second_pack, second_entries)
             payload = json.loads(snapshot.read_text())
             payload["entries"]["SKILL.md"] = "b" * 40
             snapshot.write_text(json.dumps(payload))
@@ -198,6 +200,41 @@ class SnapshotSourceTest(unittest.TestCase):
             self.assertNotIn("target instructions", json.dumps(third))
             self.assertEqual(third["current_main_sha"], first["commit_sha"])
 
+    def test_remote_checkpoint_recovers_verified_snapshot_between_sessions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp) / "new-session"
+            directory.mkdir()
+            binding = {"execution_id": "EXEC-SNAPSHOT-RECOVERY-001",
+                "repository": "owner/repo", "target_path": "profiles/example",
+                "candidate_tree": "a" * 40, "commit_sha": "b" * 40}
+            task = {"task_id": "compatibility.fixture", "gate": "compatibility",
+                "criterion": "Verify the exact shared source remains accessible.",
+                "criterion_source": {"path": "SKILL.md", "blob_sha": "c" * 40,
+                    "line_start": 1, "line_end": 1, "observed": "Exact criterion source."},
+                "anchors": [{"path": "README.md", "blob_sha": "d" * 40,
+                    "line_start": 1, "line_end": 1, "observed": "Exact supporting source."}]}
+            batches = [[task]]
+            identity = producer.digest({"binding": binding, "batches": batches, "version": 1})
+            row = {"task_id": task["task_id"], "observation_sha256": producer.digest(task),
+                "decision": "SUPPORTED", "finding": "Verified remote checkpoint recovery across sessions."}
+            reply = {"batches": [{"plan_sha256": identity, "batch_index": 1,
+                "rows": [row], "tasks": producer.remote_tasks(batches[0])}]}
+            receipt = {"issue": 5396, "run_id": 47900000000,
+                "checkpoint_seq": 1, "plan_sha256": identity, "request_sha256": "e" * 64}
+            with patch.object(producer, "remote_checkpoint", return_value=(reply, receipt)) as remote:
+                completed, marker = producer.sync_remote(directory, binding, identity, batches, [])
+            self.assertEqual(completed, [[row]])
+            self.assertEqual(marker["verified_batches"], 1)
+            self.assertEqual(remote.call_args.args[2], "READ")
+            self.assertTrue((directory / "batch_0001.json").is_file())
+            # A later session consumes the durable local readback without a
+            # second remote request or re-extraction.
+            with patch.object(producer, "remote_checkpoint",
+                              side_effect=AssertionError("unexpected remote reread")):
+                recovered, marker2 = producer.sync_remote(directory, binding, identity, batches, completed)
+            self.assertEqual(recovered, completed)
+            self.assertEqual(marker2["local_rows_sha256"], marker["local_rows_sha256"])
+
     def test_policy_matches_migration_and_keeps_independent_readback(self):
         policy = producer.source_policy()
         migration = Path(producer.__file__).resolve().parents[3] / "supabase/migrations/20261208024500_lf_profile_creation_phase4_judges_v1.sql"
@@ -210,6 +247,7 @@ class SnapshotSourceTest(unittest.TestCase):
         self.assertEqual(policy["manifest"]["mode"], "LEDGER_STEP250")
         self.assertTrue(all("required_path_groups" not in p for p in policy.values()))
         self.assertNotIn("CREATOR_SNAPSHOT_STEP_SOURCE_GROUP_MISSING", migration.read_text())
+        self.assertIn("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", migration.read_text())
 
 if __name__ == "__main__":
     unittest.main()
