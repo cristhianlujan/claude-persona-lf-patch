@@ -295,19 +295,27 @@ def build_170(args):
                       "sha256": hashlib.sha256(text.encode()).hexdigest()}))
 
 
+def issue_body(text, data):
+    """Escape "@", "#", "https://" and "github.com" as JSON-equivalent \\u sequences.
+
+    Link and mention sanitizers on the issue path fence those tokens in backticks,
+    and the transport then rejects the body (PROFILE_GOVERNED_ISSUE_BODY_TRAILING_DATA
+    #5475, _MARKDOWN_FORBIDDEN #5476). The escaped body decodes to the same JSON.
+    """
+    body = (text.replace("@", "\\u0040").replace("#", "\\u0023")
+            .replace("https://", "https\\u003a\\/\\/").replace("github.com", "github\\u002ecom"))
+    if json.loads(body) != data:
+        raise SystemExit("REPLAY_BODY_ESCAPE_MISMATCH")
+    return body
+
+
 def submit(args):
     for file in args.files:
         body = Path(file).read_text(encoding="utf-8")
         data = json.loads(body)
         steps = [s["step_id"] for s in all_steps(data)]
-        title = f"LF #5082 — replay {data['execution_id'][-3:]}: {steps[0]}…{steps[-1]}"
-        # "@", "#", "https://" and "github.com" are escaped with JSON-equivalent \\u sequences so link and
-        # mention sanitizers on the issue path never fence parts of the body
-        # (PROFILE_GOVERNED_ISSUE_BODY_TRAILING_DATA #5475, _MARKDOWN_FORBIDDEN #5476).
-        body = (body.replace("@", "\\u0040").replace("#", "\\u0023")
-                .replace("https://", "https\\u003a\\/\\/").replace("github.com", "github\\u002ecom"))
-        if json.loads(body) != data:
-            raise SystemExit("REPLAY_BODY_ESCAPE_MISMATCH")
+        title = f"LF Creator replay {data['execution_id']}: {steps[0]}…{steps[-1]}"
+        body = issue_body(body, data)
         issue = gh_json(f"repos/{args.repo}/issues", "-f", f"title={title}", "-f", f"body={body}")
         number = issue["number"]
         started = time.time()
@@ -335,7 +343,7 @@ def main(argv=None):
     b.add_argument("--issues", nargs="+", type=int, required=True)
     b.add_argument("--from-execution", required=True)
     b.add_argument("--to-execution", required=True)
-    b.add_argument("--target-path", default="profiles/process_architect")
+    b.add_argument("--target-path", required=True, help="package root of the profile, e.g. profiles/<slug>")
     b.add_argument("--candidate-branch", required=True)
     b.add_argument("--candidate-commit", required=True)
     b.add_argument("--candidate-tree", required=True)
@@ -346,7 +354,7 @@ def main(argv=None):
     b.add_argument("--out", required=True)
     c = sub.add_parser("build-170")
     c.add_argument("--repo", default="cristhianlujan/claude-persona-lf-patch")
-    c.add_argument("--source-issue", type=int, default=5300)
+    c.add_argument("--source-issue", type=int, required=True, help="issue whose step 170 passed for the predecessor")
     c.add_argument("--from-execution", required=True)
     c.add_argument("--to-execution", required=True)
     c.add_argument("--ledger-json", required=True,
