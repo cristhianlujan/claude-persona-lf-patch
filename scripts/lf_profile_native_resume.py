@@ -334,7 +334,7 @@ def governed_request():
             raise ValueError("CREATOR_PHASE4_CHECKPOINT_SCHEMA_INVALID")
         execution_id, checkpoint = data["execution_id"], data["checkpoint"]
         if (not isinstance(execution_id, str) or not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{10,123}", execution_id)
-                or not isinstance(checkpoint, dict) or len(json.dumps(checkpoint, ensure_ascii=False)) > 26000):
+                or not isinstance(checkpoint, dict) or len(json.dumps(checkpoint, ensure_ascii=False)) > 40000):
             raise ValueError("CREATOR_PHASE4_CHECKPOINT_INPUT_INVALID")
         return {"kind": "CREATOR_PHASE4_CHECKPOINT", "execution_id": execution_id, "checkpoint": checkpoint}
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1":
@@ -1299,7 +1299,7 @@ def run_creator_continuation(request, headers):
                 return 1
     # Consume deterministic gates in the same authorized run, only after the
     # preceding canonical readback; never fabricate the next semantic input.
-    while result.get("next_step") in {"completeness", "manifest"}:
+    while result.get("next_step") in {"completeness", "manifest", "partial_scope_guard"}:
         name = result["next_step"]
         auto_step = {"step_id": name, "evidence_ref": "server://creator-phase4/frozen-source",
                      "evidence_payload": {"blocking_codes": []}}

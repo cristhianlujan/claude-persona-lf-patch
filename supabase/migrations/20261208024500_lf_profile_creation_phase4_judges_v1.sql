@@ -1,7 +1,7 @@
 -- Creator-only effective mini-judge specialization. No catalog/qualification
 -- rewrite, no execution replay, no change to other operation recorders.
 DO $guard$
-DECLARE actor text; n integer; original text; marker text; patch text;
+DECLARE actor text; n integer; original text; marker text; patch text; core_original text; core_marker text; core_patch text;
 BEGIN
  SELECT count(*),min(e.execution_id) INTO n,actor FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
@@ -136,6 +136,17 @@ BEGIN
             where starts_with(r->>'task_id',p_step_id||'.');
           if jsonb_array_length(tasks)=0 or jsonb_array_length(tasks)<>jsonb_array_length(q->'native_task_ids')
              or (select count(distinct r->>'task_id') from jsonb_array_elements(tasks) r)<>jsonb_array_length(tasks)
+             or exists(select 1 from jsonb_array_elements(tasks) r where not exists(
+               select 1 from jsonb_array_elements(plan_rows) b cross join lateral jsonb_array_elements(
+                 case when jsonb_typeof(b->'tasks')='array' then b->'tasks' else '[]'::jsonb end) t
+               where t->>'task_id'=r->>'task_id' and t->>'gate'=p_step_id
+                 and t->>'observation_sha256'=r->>'observation_sha256'
+                 and length(btrim(coalesce(t->>'criterion','')))>=20
+                 and jsonb_typeof(t->'source_refs')='array'
+                 and jsonb_array_length(case when jsonb_typeof(t->'source_refs')='array' then t->'source_refs' else '[]'::jsonb end)>=2
+                 and not exists(select 1 from jsonb_array_elements(
+                   case when jsonb_typeof(t->'source_refs')='array' then t->'source_refs' else '[]'::jsonb end) f
+                   where not exists(select 1 from jsonb_array_elements(inv) i where i->>'path'=f->>'path' and i->>'blob_sha'=f->>'blob_sha'))))
              or (select count(distinct r#>>'{}') from jsonb_array_elements(q->'native_task_ids') r)<>jsonb_array_length(q->'native_task_ids')
              or exists(select 1 from jsonb_array_elements(tasks) r where
                 not (q->'native_task_ids' ? (r->>'task_id')) or r->>'decision' is distinct from 'SUPPORTED'
@@ -272,5 +283,32 @@ BEGIN
     end;
   end if;
   -- Delegate order, canonical judge result and persistence to the existing core.$patch$;
+ -- The existing close sets CONTROLLED_READ_ONLY_PASS before optional report.
+ -- Permit only this report through the same recorder/core, never reopen or
+ -- alter the lifecycle of any other operation.
+ original:=replace(original,marker,patch);
+ marker:=$state$  if v_execution.status <> 'IN_PROGRESS' then return jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_IN_PROGRESS','status',v_execution.status); end if;$state$;
+ IF (length(original)-length(replace(original,marker,'')))/length(marker)<>1
+ THEN RAISE EXCEPTION 'PROFILE_REPORT_STATUS_ANCHOR_NOT_UNIQUE'; END IF;
+ patch:=$state$  if v_execution.status <> 'IN_PROGRESS' and not (
+    p_step_id='report_output' and v_execution.status='CONTROLLED_READ_ONLY_PASS'
+    and exists(select 1 from public.lf_operation_execution_steps e where e.execution_id=p_execution_id
+      and e.step_id='close' and e.status='STEP_CLEAN_PASS')
+  ) then return jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_IN_PROGRESS','status',v_execution.status); end if;$state$;
+ core_original:=pg_get_functiondef('public.lf_record_operation_step_core_v1(text,text,text,jsonb,text,text,text,text,text,text,jsonb,boolean,text)'::regprocedure);
+ IF encode(extensions.digest(convert_to(core_original,'UTF8'),'sha256'),'hex') IS DISTINCT FROM
+ 'c20723d984d66fdcf08bdd658cd3678115a4a1f864e9f7bcb3c1ed22d55a60ad'
+ THEN RAISE EXCEPTION 'PROFILE_REPORT_CORE_PREIMAGE_DRIFT'; END IF;
+ core_marker:=$core$  if v_execution.status<>'IN_PROGRESS' then return jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_IN_PROGRESS','status',v_execution.status,'durable',false); end if;$core$;
+ IF (length(core_original)-length(replace(core_original,core_marker,'')))/length(core_marker)<>1
+ THEN RAISE EXCEPTION 'PROFILE_REPORT_CORE_ANCHOR_NOT_UNIQUE'; END IF;
+ core_patch:=$core$  if v_execution.status<>'IN_PROGRESS' and not (
+    v_execution.operation_code='CREACION_PERFIL_LF' and p_expected_operation_code='CREACION_PERFIL_LF'
+    and p_recorder_name='lf_record_creacion_perfil_step_v1' and p_step_id='report_output'
+    and p_close_on_report_output is false and v_execution.status='CONTROLLED_READ_ONLY_PASS'
+    and exists(select 1 from public.lf_operation_execution_steps e where e.execution_id=p_execution_id
+      and e.step_id='close' and e.status='STEP_CLEAN_PASS')
+  ) then return jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_IN_PROGRESS','status',v_execution.status,'durable',false); end if;$core$;
  EXECUTE replace(original,marker,patch);
+ EXECUTE replace(core_original,core_marker,core_patch);
 END $guard$;

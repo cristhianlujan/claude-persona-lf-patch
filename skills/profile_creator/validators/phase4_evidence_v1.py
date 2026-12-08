@@ -392,7 +392,7 @@ def remote_checkpoint(binding, identity, mode, batch=None):
     checkpoint = {"mode": mode, "plan_sha256": identity,
                   "candidate_tree": binding["candidate_tree"], "commit_sha": binding["commit_sha"]}
     if mode == "APPEND":
-        checkpoint.update({"batch_index": batch["batch_index"], "rows": batch["rows"]})
+        checkpoint.update({"batch_index": batch["batch_index"], "rows": batch["rows"], "tasks": batch["tasks"]})
     repo = binding["repository"]
     request = {"schema_version": "LF_CREATOR_PHASE4_CHECKPOINT_REQUEST_V1",
                "execution_id": binding["execution_id"], "checkpoint": checkpoint}
@@ -450,6 +450,14 @@ def remote_checkpoint(binding, identity, mode, batch=None):
     raise ValueError(f"PHASE4_GOVERNED_CHECKPOINT_PENDING:{number}")
 
 
+def remote_tasks(batch):
+    return [{"task_id": item["task_id"], "gate": item["gate"], "criterion": item["criterion"],
+             "observation_sha256": digest(item),
+             "source_refs": [{k: v for k, v in ref.items() if k != "observed"}
+                 for ref in [item["criterion_source"], *item["anchors"]]]}
+            for item in batch]
+
+
 def sync_remote(directory, binding, identity, batches, completed):
     """Recover once from server on missing local readback; every new batch
     must be stored and read back remotely before the next item is exposed.
@@ -472,7 +480,8 @@ def sync_remote(directory, binding, identity, batches, completed):
         if len(remote_rows) > len(batches):
             raise ValueError("PHASE4_REMOTE_BATCH_COUNT_MISMATCH")
         for i, entry in enumerate(remote_rows, 1):
-            if (not isinstance(entry, dict) or entry.get("plan_sha256") != identity or entry.get("batch_index") != i):
+            if (not isinstance(entry, dict) or entry.get("plan_sha256") != identity or entry.get("batch_index") != i
+                    or entry.get("tasks") != remote_tasks(batches[i - 1])):
                 raise ValueError("PHASE4_REMOTE_BATCH_BINDING_MISMATCH")
             rows = check_rows(entry.get("rows"), batches[i - 1])
             if i <= len(completed) and completed[i - 1] != rows:
@@ -486,11 +495,13 @@ def sync_remote(directory, binding, identity, batches, completed):
         marker_value = {"binding_sha256": digest(binding), "verified_batches": verified,
                         "local_rows_sha256": digest(completed[:verified]), **receipt}
     for i in range(verified + 1, len(completed) + 1):
-        batch = {"plan_sha256": identity, "batch_index": i, "rows": completed[i - 1]}
+        batch = {"plan_sha256": identity, "batch_index": i, "rows": completed[i - 1],
+                 "tasks": remote_tasks(batches[i - 1])}
         reply, receipt = remote_checkpoint(binding, identity, "APPEND", batch)
         remote_rows = reply["batches"]
         if len(remote_rows) < i or any(
                 entry.get("plan_sha256") != identity or entry.get("batch_index") != j
+                or entry.get("tasks") != remote_tasks(batches[j - 1])
                 or check_rows(entry.get("rows"), batches[j - 1]) != completed[j - 1]
                 for j, entry in enumerate(remote_rows[:i], 1)):
             raise ValueError("PHASE4_REMOTE_READBACK_CONTENT_MISMATCH")

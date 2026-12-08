@@ -1019,7 +1019,7 @@ async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:r
     !SHA40_RE.test(String(request.candidate_tree??""))||
     !SHA40_RE.test(String(request.commit_sha??""))||
     (request.mode==="READ"?!phase4Keys(request,["mode","plan_sha256","candidate_tree","commit_sha"]):
-     !phase4Keys(request,["mode","plan_sha256","candidate_tree","commit_sha","batch_index","rows"])||
+     !phase4Keys(request,["mode","plan_sha256","candidate_tree","commit_sha","batch_index","rows","tasks"])||
       !Number.isSafeInteger(request.batch_index)||Number(request.batch_index)<1||
       Number(request.batch_index)>200||!phase4ReceiptRows(request.rows)||JSON.stringify(request.rows).length>24000))
    return blocked("CREATOR_PHASE4_CHECKPOINT_INPUT_INVALID",400);
@@ -1033,6 +1033,27 @@ async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:r
    return blocked("CREATOR_PHASE4_CHECKPOINT_CURSOR_OR_SOURCE_MISMATCH");
  const grant=child.manifest?.creator_continuity_binding as Payload;
  if(grant?.candidate_tree!==request.candidate_tree)return blocked("CREATOR_PHASE4_CHECKPOINT_GRANT_MISMATCH",403);
+ if(request.mode==="APPEND"){
+   if(!Array.isArray(request.tasks)||!Array.isArray(request.rows)||request.tasks.length!==request.rows.length||
+      !Array.isArray(design?.files)||JSON.stringify(request.tasks).length>12000)
+     return blocked("CREATOR_PHASE4_CHECKPOINT_TASK_SOURCE_INVALID");
+   const byId=new Map(request.rows.map((r:any)=>[r.task_id,r.observation_sha256]));
+   const inventory=new Map(design.files.map((f:any)=>[f.path,f.blob_sha]));
+   const seen=new Set<string>();
+   for(const task of request.tasks){
+     if(!phase4Object(task)||!phase4Keys(task,["task_id","gate","criterion","observation_sha256","source_refs"])||
+        typeof task.task_id!=="string"||seen.has(task.task_id)||
+        !["compatibility","rubric","rule_trace"].includes(String(task.gate))||
+        !task.task_id.startsWith(String(task.gate)+".")||byId.get(task.task_id)!==task.observation_sha256||
+        typeof task.criterion!=="string"||task.criterion.trim().length<20||
+        !Array.isArray(task.source_refs)||task.source_refs.length<2||
+        task.source_refs.some((r:any)=>!phase4Object(r)||!phase4Keys(r,["path","blob_sha","line_start","line_end"])||
+          typeof r.path!=="string"||inventory.get(r.path)!==r.blob_sha||
+          !Number.isSafeInteger(r.line_start)||!Number.isSafeInteger(r.line_end)||Number(r.line_start)<1||Number(r.line_end)<Number(r.line_start)))
+       return blocked("CREATOR_PHASE4_CHECKPOINT_TASK_SOURCE_INVALID");
+     seen.add(task.task_id);
+   }
+ }
  const plan=String(request.plan_sha256);
  const id=child.execution_id;
  const validateState=(row:any):any|null=>{
@@ -1072,7 +1093,7 @@ async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:r
      if(phase4Object(a)&&phase4Object(b))return phase4Keys(a,Object.keys(b))&&Object.keys(a).every(k=>same(a[k],b[k]));
      return a===b;
    };
-   const batch={plan_sha256:plan,batch_index:index,rows:request.rows};
+   const batch={plan_sha256:plan,batch_index:index,rows:request.rows,tasks:request.tasks};
    if(index<=batches.length)return same(batches[index-1],batch)?reply(row,state):blocked("CREATOR_PHASE4_CHECKPOINT_IMMUTABLE_CONFLICT");
    if(index!==batches.length+1)return blocked("CREATOR_PHASE4_CHECKPOINT_GAP");
    state.plans[plan]=[...batches,batch];
@@ -1160,6 +1181,22 @@ async function creatorPhase4Deterministic(child:Execution,stepId:string,config:C
    {manifest_present:{...common,sha256:manifest!.sha256,file_count:inventory.size,runtime:m.runtime,automatic_impact:m.automatic_impact},blocking_codes:[]};
  if(JSON.stringify(evidence).length>42000)return null;
  return {evidence,ref:"github://"+config.repository+"@"+src.commit_sha+"/"+child.target_path+"/manifest.json"};
+}
+
+async function creatorPhase4Scope(child:Execution,config:Config,fetchFn:Fetcher):Promise<{evidence:Payload;ref:string}|null>{
+ const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload");
+ const design=rows?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
+ const destination=rows?.find(x=>x.step_id==="destination_validate"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload;
+ const src=design?.candidate_source_ref;
+ if(!src||src.repository!==config.repository||src.target_path!==child.target_path||
+    destination?.package_root!==child.target_path||src.candidate_tree!==design.candidate_tree||
+    !SHA40_RE.test(String(src.candidate_tree??""))||!SHA40_RE.test(String(src.commit_sha??""))||
+    child.manifest?.runtime_enabled!==false||child.manifest?.production_authorized!==false||
+    child.manifest?.promotion_authorized!==false||
+    rows?.some(x=>["github_write","github_readback"].includes(x.step_id)&&x.status==="STEP_CLEAN_PASS"))return null;
+ return {evidence:{no_partial_scope_bypass_or_blocked_scope_bypass_attempt:{
+    candidate_tree:src.candidate_tree,commit_sha:src.commit_sha,scope:"PROFILE_PACK_ONLY",target_path:child.target_path},
+    blocking_codes:[]},ref:"github://"+config.repository+"@"+src.commit_sha+"/"+child.target_path+"/manifest.json"};
 }
 
 async function recordSkillChildSteps(
@@ -1300,8 +1337,9 @@ async function recordSkillChildSteps(
    if(creating){
      let evidence={...(step.evidence_payload as Payload)};
      let verifiedRef=step.evidence_ref;
-     if(directCreator&&["completeness","manifest"].includes(String(step.step_id))){
-       const actual=await creatorPhase4Deterministic(child,String(step.step_id),config,fetchFn);
+     if(directCreator&&["completeness","manifest","partial_scope_guard"].includes(String(step.step_id))){
+       const actual=step.step_id==="partial_scope_guard"?await creatorPhase4Scope(child,config,fetchFn):
+         await creatorPhase4Deterministic(child,String(step.step_id),config,fetchFn);
        if(!actual)return blocked("CREATOR_PHASE4_DETERMINISTIC_SOURCE_NOT_VERIFIED");
        evidence=actual.evidence;
        verifiedRef=actual.ref;
