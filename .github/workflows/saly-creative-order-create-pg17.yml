@@ -3261,14 +3261,19 @@ jobs:
           head = os.environ["HEAD_SHA"]
           paths = set(subprocess.check_output(["git","diff","--name-only",base+"..."+head],text=True).splitlines())
           applicable = target in paths
+          snapshot = "skills/profile_creator/validators/phase4_evidence_v1.py" in paths
           binding_files = {"supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts", "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts", ".github/workflows/saly-creative-order-create-pg17.yml"}
           binding = binding_files <= paths
           if applicable:
               assert paths <= {target, companion}, "Unexpected validator PR scope"
           with open(os.environ["GITHUB_OUTPUT"],"a") as out:
               out.write("applicable="+str(applicable).lower()+"\n")
+              out.write("snapshot="+str(snapshot).lower()+"\n")
               out.write("binding="+str(binding).lower()+"\n")
           PY
+      - name: Verify exact frozen-source snapshot reuse
+        if: steps.scope.outputs.snapshot == 'true'
+        run: python3 -m unittest discover -s skills/profile_creator/validators -p test_phase4_source_snapshot_v1.py -v
       - name: Run exact example regression suite
         if: steps.scope.outputs.applicable == 'true'
         run: python3 -m unittest discover -s skills/profile_creator/validators -p test_pack_regression_preflight.py -v

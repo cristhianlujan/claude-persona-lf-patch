@@ -343,6 +343,14 @@ def governed_request():
     # Reuse the SAME profile Issue/OIDC/Edge lane for one bounded,
     # sequential batch of the ALREADY OPENED governed skill child.
     # This never opens another RUN and cannot provide signer/role credentials.
+    if isinstance(data, dict) and data.get("schema_version") == "LF_CREATOR_PHASE4_CHECKPOINT_REQUEST_V1":
+        if set(data) != {"schema_version", "execution_id", "checkpoint"}:
+            raise ValueError("CREATOR_PHASE4_CHECKPOINT_SCHEMA_INVALID")
+        execution_id, checkpoint = data["execution_id"], data["checkpoint"]
+        if (not isinstance(execution_id, str) or not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{10,123}", execution_id)
+                or not isinstance(checkpoint, dict) or len(json.dumps(checkpoint, ensure_ascii=False)) > 40000):
+            raise ValueError("CREATOR_PHASE4_CHECKPOINT_INPUT_INVALID")
+        return {"kind": "CREATOR_PHASE4_CHECKPOINT", "execution_id": execution_id, "checkpoint": checkpoint}
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1":
         required = {"schema_version", "execution_id", "steps"}
         if not required <= set(data) or set(data) - required - {"continuation_batches"}:
@@ -575,6 +583,35 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
         "issue_label": "lf-profile-resume-governed",
         "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE",
     }
+    if direct_creator and success and "source_snapshot_input" in reply:
+        source = reply["source_snapshot_input"]
+        if (not isinstance(source, dict) or source.get("execution_id") != child_id
+                or not isinstance(source.get("policy"), dict)
+                or source["policy"].get("step_id") != next_step
+                or not isinstance(source.get("next_action"), str)):
+            return False
+        context = source.get("source_context")
+        if next_step in {"repo_matrix_read", "contract_read", "repo_inventory_full"}:
+            if (not isinstance(source.get("repository"), str)
+                    or (next_step != "repo_matrix_read" and not re.fullmatch(
+                        r"[0-9a-f]{40}", str(source.get("baseline_commit", ""))))):
+                return False
+        elif next_step != "canonical_design" and (
+                not isinstance(context, dict) or context.get("execution_id") != child_id
+                or context.get("step_id") != next_step
+                or not re.fullmatch(r"[0-9a-f]{40}", str(context.get("candidate_tree", "")))
+                or not re.fullmatch(r"[0-9a-f]{40}", str(context.get("commit_sha", "")))):
+            return False
+        checkpoint["source_snapshot_input"] = source
+        checkpoint["owning_chat_continuation"] = {
+            "owner": "CURRENT_ACTIVE_NATIVE_CHAT",
+            "action": source["next_action"],
+            "user_action_required": False,
+            "terminal_response_allowed": False,
+            "next_step": next_step,
+            "snapshot_source": ("EXACT_STEP40_BASELINE_RECEIPT" if next_step in {"repo_matrix_read", "contract_read", "repo_inventory_full"} else "EXACT_CANONICAL_DESIGN_RECEIPT"),
+            "source_producer": "skills/profile_creator/validators/phase4_evidence_v1.py",
+        }
     (Path.cwd() / "profile-native-continuation.json").write_text(
         json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
@@ -1329,6 +1366,23 @@ def run_creator_continuation(request, headers):
             return 1
         if not success:
             return 1  # Never replay an ambiguous or rejected write automatically.
+        # Consume deterministic gates in the same authorized run, only after the
+        # preceding canonical readback; never fabricate the next semantic input.
+        while (result.get("next_step") in {"completeness", "manifest", "sandbox", "partial_scope_guard"}
+               and not (index + 1 < len(batches) and result.get("next_step") == batches[index + 1][0]["step_id"])):
+            name = result["next_step"]
+            auto_step = {"step_id": name, "evidence_ref": "server://creator-phase4/frozen-source",
+                         "evidence_payload": {"blocking_codes": []}}
+            current = {**request, "steps": [auto_step]}
+            code, reply = call_json(EDGE_URL, {"action": "profile_native_creator_step_batch_v1",
+                 "execution_id": request["execution_id"], "steps": [auto_step]},
+                 {"authorization": f"Bearer {oidc()}"})
+            result = reply if isinstance(reply, dict) else {}
+            success = (code == 200 and result.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
+                       and result.get("execution_id") == request["execution_id"]
+                       and result.get("steps_recorded") == 1 and result.get("next_step") != name)
+            if not record_skill_creation_checkpoint(current, reply, code, success) or not success:
+                return 1
         if index + 1 < len(batches):
             expected = batches[index + 1][0]["step_id"]
             cursor = result.get("next_step")
@@ -1364,6 +1418,23 @@ def main(request=None, parent_handoff=None):
             return 1
     token = oidc()
     headers = {"authorization": f"Bearer {token}"}
+    if isinstance(request, dict) and request.get("kind") == "CREATOR_PHASE4_CHECKPOINT":
+        code, reply = call_json(EDGE_URL, {"action": "profile_native_creator_step_batch_v1",
+             "execution_id": request["execution_id"], "phase4_checkpoint": request["checkpoint"]}, headers)
+        valid = (code == 200 and isinstance(reply, dict)
+                 and reply.get("outcome") == "CREATOR_PHASE4_CHECKPOINT_VERIFIED"
+                 and reply.get("execution_id") == request["execution_id"]
+                 and reply.get("plan_sha256") == request["checkpoint"].get("plan_sha256")
+                 and reply.get("candidate_tree") == request["checkpoint"].get("candidate_tree")
+                 and reply.get("commit_sha") == request["checkpoint"].get("commit_sha")
+                 and reply.get("no_step_recorded") is True and reply.get("semantic_pass") is False
+                 and isinstance(reply.get("batches"), list))
+        result = {"issue_number": json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["issue"]["number"],
+                  "http_status": code, "verified": valid, "reply": reply}
+        Path("profile-native-phase4-checkpoint.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        print(json.dumps({"phase":"CREATOR_PHASE4_CHECKPOINT","verified":valid,"http_status":code,
+                          "execution_id":request["execution_id"],"code":reply.get("code") if isinstance(reply,dict) else None}))
+        return 0 if valid else 1
     if isinstance(request, dict) and request.get("kind") == "NATIVE_CHAT_RECEIPT_APPEND":
         # Preserve the caller event intact. Edge derives writer_receipt_ref
         # from the VERIFIED OIDC run; SQL owns the nonce and all SHA linkage.
