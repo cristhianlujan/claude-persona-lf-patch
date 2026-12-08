@@ -3165,6 +3165,73 @@ jobs:
           print('PASS SOURCE_BOUND_CONTEXTUAL_BENCHMARK',len(mutations)+1,'source mutations; 13 synthetic benchmark cases and 5 terminal cases; no native judge certification')
           PY
 
+  lf-judge-updater-autonomous-source-qa:
+    name: LF effect SKILL QA LF_JUDGE_UPDATER de6cf804e3a00f9beb8618a1507b8f2f750d0fd46bd94440c4a69753cd056808
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-judge-updater-autonomous-source-qa-5503' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact autonomous skill candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          path=skills/lf_judge_updater/SKILL.md
+          base=ba34ac8b0a975ce8e0f57c80c87f87dd877753e4
+          candidate=b97ce5a6c742bfe9be535a9248ea2fb605765170
+          test "$(git rev-parse "$base:$path")" = 9cd7b6a8e34f751871c5526f76c2eddab3f57cba
+          test "$(git rev-parse "$candidate:$path")" = 54c2e373d5df9a8c5f111b3aa68e9c07e09528da
+          test "$(git diff --name-only "$base" "$candidate")" = "$path"
+          git show "$base:$path" > /tmp/j18-before.md
+          git show "$candidate:$path" > /tmp/j18-after.md
+          test "$(sha256sum /tmp/j18-after.md | cut -d' ' -f1)" = de6cf804e3a00f9beb8618a1507b8f2f750d0fd46bd94440c4a69753cd056808
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          before = Path('/tmp/j18-before.md').read_text()
+          after = Path('/tmp/j18-after.md').read_text()
+          def phase(s, n):
+              return next(x for x in s.splitlines() if x.startswith(f'W{n} — '))
+          def valid(s):
+              anchors = [
+                  'no se permite exigir comparaciones ciegas, chats externos, brazos aislados ni intervención manual del usuario',
+                  'No presentar revisión del mismo contexto como independiente.',
+                  'No crear ni solicitar sesiones externas, paquetes por brazo o URLs de chats',
+                  'Evaluar autónomamente en la misma ejecución los casos congelados de W4 contra sus oráculos de fuente.',
+                  'no exigir comparación ciega, dos brazos, diferencias de veredicto ni intervención del usuario',
+                  'conservar controles limpios y ausencia de regresión crítica',
+                  'Nunca simular ejecución, independencia o recibos.',
+                  'No exigir chats externos ni diferencias artificiales de veredicto.',
+                  'exigir gate W6 limpio y revalidar concurrencia W0',
+              ]
+              forbidden = ['BENCHMARK_RAW_URL_REQUIRED', 'BENCHMARK_NOT_DISCRIMINATING', 'BENCHMARK_NO_IMPROVEMENT', 'verified paired RAW', 'El operador abre un chat nuevo']
+              return (all(x in s for x in anchors) and not any(x in s for x in forbidden)
+                  and all(phase(s,n) == phase(before,n) for n in [1,2,3,4,5,7,8])
+                  and re.findall(r'<execution_enforcement>.*?</execution_enforcement>',s,re.S) == re.findall(r'<execution_enforcement>.*?</execution_enforcement>',before,re.S)
+                  and all(x in s for x in before.splitlines() if x.startswith(('2. **Concurrencia/publicación','3. **Trabajo previo'))))
+          assert not valid(before)
+          assert valid(after)
+          for anchor in ['Evaluar autónomamente en la misma ejecución','ausencia de regresión crítica','Nunca simular ejecución, independencia o recibos.','No presentar revisión del mismo contexto como independiente.']:
+              assert not valid(after.replace(anchor,'REMOVED')), anchor
+          assert not valid(after + '\nBENCHMARK_RAW_URL_REQUIRED')
+          # Reference-only synthetic checks; no judge/runtime certification.
+          def qualifies(evidence, improvement, regression=False, fabricated=False, scope=True):
+              return scope and evidence and improvement and not regression and not fabricated
+          assert qualifies(True,True)  # same-context proof; verdict change is not required
+          assert not qualifies(False,True)
+          assert not qualifies(True,False)
+          assert not qualifies(True,True,regression=True)
+          assert not qualifies(True,True,fabricated=True)
+          assert not qualifies(True,True,scope=False)
+          print('PASS exact source, 5 source mutations, 6 synthetic decision cases; no native judge certification')
+          PY
+
   lf-effect-skill-source-qa:
     name: LF effect SKILL QA ${{ matrix.target }} ${{ matrix.digest }}
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-effect-skills-source-qa-v1' }}
