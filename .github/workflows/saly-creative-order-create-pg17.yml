@@ -2,6 +2,9 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*_lf_evaluator_independent_revision_v1.sql'
+      - 'supabase/tests/lf_evaluator_independent_revision_pg17.mjs'
+      - 'supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json'
       - 'supabase/migrations/*_lf_profile_update_descriptor_close_guard_v1.sql'
       - 'supabase/tests/lf_profile_update_descriptor_close_pg17.sql'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
@@ -1678,6 +1681,30 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f .lf_ci/lf_5082_binding/replay.sql 2>&1 | tee .lf_ci/lf_5082_binding/replay.log
           grep -F LF5082_EXACT_BINDING_16_STEPS_PRESERVED_PASS .lf_ci/lf_5082_binding/replay.log
           grep -F LF5082_CONTINUITY_BINDING_PG17_ROLLBACK_PASS .lf_ci/lf_5082_binding/replay.log
+
+  lf-component-registry-pg17:
+    name: LF component registry + J18 pilot PG17 (PGlite)
+    if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'draft/lf-component-registry-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Isolated PG17 registry, pilot and consumer tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pglite
+          (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
+          sha256sum supabase/migrations/*_lf_evaluator_independent_revision_v1.sql \
+            supabase/tests/lf_evaluator_independent_revision_pg17.mjs supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json
+          node supabase/tests/lf_evaluator_independent_revision_pg17.mjs /tmp/pglite/node_modules/@electric-sql/pglite/dist \
+            supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json | tee /tmp/component-registry.log
+          grep -F 'PASS PG17' /tmp/component-registry.log
 
   lf-creator-revision-pin-pg17:
     name: LF Creator revision pin exact SQL PG17
