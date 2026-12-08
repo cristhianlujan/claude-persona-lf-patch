@@ -1,0 +1,45 @@
+name: LF selector 5428 isolated PostgreSQL 17 proof
+on:
+  push:
+    branches: ['test/lf-selector-5428-pg17-10b24869']
+permissions:
+  contents: read
+jobs:
+  pg17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify isolated database and exact candidate blob
+        run: |
+          set -euo pipefail
+          test "$(git hash-object 'supabase/migrations/20261208072116_lf_profile_selector_global_cognitive_admission_v1.sql')" = '87f2a81e53e5f2de4ae8c20eb4a9fe013770cfb4'
+          test "$(psql -Atc 'show server_version_num' | cut -c1-2)" = '17'
+          test "$PGHOST" = '127.0.0.1'
+      - name: Load exact source definitions with isolated external dependencies
+        run: psql -X -v ON_ERROR_STOP=1 -f sandbox/lf_selector_5428_pg17_fixture.sql
+      - name: Apply candidate to disposable PG17 and run embedded structural functional assertions
+        run: psql -X -v ON_ERROR_STOP=1 -f 'supabase/migrations/20261208072116_lf_profile_selector_global_cognitive_admission_v1.sql'
+      - name: Independent readback of global scope
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -Atc "select case when strpos(pg_get_functiondef('public.lf_profile_selector_semantic_prepare_v2(text,text,jsonb,jsonb)'::regprocedure),'LF_INITIAL_ALL_ELIGIBLE') > 0 then 'PASS_ISOLATED_GLOBAL_SELECTOR_MIGRATION' else 'FAIL' end" | grep -x PASS_ISOLATED_GLOBAL_SELECTOR_MIGRATION
