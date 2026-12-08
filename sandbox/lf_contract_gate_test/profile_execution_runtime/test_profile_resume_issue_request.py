@@ -1090,6 +1090,81 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.assertEqual(len(requests), 1)
 
 
+    def test_skill_update_parent_resume_after_verified_child_close(self):
+        body = self._child_step_body()
+        body["steps"] = [{"step_id": "report_output", "evidence_ref": "git:verified",
+                          "evidence_payload": {"pr_number": 5405, "blocking_codes": []}}]
+        execution_id = body["execution_id"]
+        profile_code = "PERFIL-TEST"
+        path = Path(self.tmp.name) / "profiles" / "test_profile" / "SKILL.md"
+        path.parent.mkdir(parents=True)
+        path.write_text("# Test native source\n", encoding="utf-8")
+        import sys
+        for mode in ("native_required", "native_supplied", "foreign_receipt", "not_closed", "denied"):
+            with self.subTest(mode=mode):
+                candidate = json.loads(json.dumps(body))
+                if mode == "native_supplied":
+                    candidate["profile_output"] = {"result": "fixture-native-output"}
+                    candidate["semantic_judge_review"] = {"verdict": "PASS_REVIEWED_CURRENT_CONTEXT"}
+                self.event["issue"]["body"] = json.dumps(candidate)
+                self.event_path.write_text(json.dumps(self.event), encoding="utf-8")
+                calls = []
+                def edge(url, b, headers):
+                    calls.append(b.copy())
+                    if b["action"] == "profile_native_skill_step_batch_v1":
+                        return (403 if mode == "denied" else 200), {
+                            "outcome": "SKILL_CHILD_STEP_BATCH_RECORDED",
+                            "execution_id": execution_id if mode != "foreign_receipt" else "EXEC-FOREIGN",
+                            "child_execution_id": body["child_execution_id"], "steps_recorded": 1,
+                            "child_completed": mode != "not_closed",
+                            "next_step": "RETURN_TO_PARENT_PROFILE"}
+                    if b["action"] == "profile_native_source_bind_v1":
+                        return 200, {"outcome": "SOURCE_BINDING_REQUIRED",
+                            "execution_id": execution_id, "source_revision_required": "a" * 40,
+                            "target_repo": "test-owner/test-repo", "target_path": "profiles/test_profile/SKILL.md",
+                            "profile_code": profile_code, "operation_plan": self._mock_operation_plan(profile_code)}
+                    if "profile_output" in b:
+                        return 200, {"phase": "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED", "profile_code": profile_code}
+                    if "semantic_judge_result" in b:
+                        return 200, {"phase": "PROFILE_EXECUTION_COMPLETED", "profile_code": profile_code}
+                    return 200, {"phase": "NATIVE_MODEL_INPUT_READY", "profile_code": profile_code}
+                env = {**self.env, "GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "12345"}
+                with (patch.dict(os.environ, env, clear=True),
+                      patch.object(Path, "cwd", return_value=Path(self.tmp.name)),
+                      patch.object(sys, "path", [str(SCRIPT.parent), *sys.path])):
+                    m = runpy.run_path(str(SCRIPT), run_name="child_parent_resume")
+                    with patch.dict(m["main"].__globals__, {
+                        "oidc": lambda: "test-oidc", "call_json": edge,
+                        "run_bound_validator": lambda *_: ({"schema": "PROFILE_OUTPUT_VALIDATION_RESULT_V1"},
+                                                          "actions://raw", "actions://validator"),
+                        "validate_independent_semantic_review": lambda _: None,
+                        "build_semantic_receipt": lambda _: {"status": "PASS", "verdict": "PASS_REVIEWED_CURRENT_CONTEXT"},
+                    }):
+                        self.assertEqual(m["main"](), 0 if mode == "native_supplied" else 1)
+                if mode in ("foreign_receipt", "not_closed", "denied"):
+                    self.assertEqual(len(calls), 1)
+                else:
+                    self.assertEqual([b["action"] for b in calls[:3]], [
+                        "profile_native_skill_step_batch_v1", "profile_native_source_bind_v1",
+                        "profile_native_continue_v1"])
+                    self.assertTrue(all(b["execution_id"] == execution_id for b in calls))
+                    self.assertEqual(len(calls), 5 if mode == "native_supplied" else 3)
+                    if mode == "native_required":
+                        checkpoint = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
+                        self.assertEqual(checkpoint["next_step"], "execute_profile")
+                        self.assertFalse(checkpoint["last_run_completed"])
+                    else:
+                        self.assertEqual(calls[3]["profile_output"], candidate["profile_output"])
+                        self.assertEqual(calls[4]["semantic_judge_result"]["verdict"], "PASS_REVIEWED_CURRENT_CONTEXT")
+
+    def test_skill_update_parent_evidence_rejected_before_terminal_batch(self):
+        for field in ("profile_output", "semantic_judge_review"):
+            body = self._child_step_body()
+            body[field] = {"fixture": True}
+            self.event["issue"]["body"] = json.dumps(body)
+            with self.assertRaisesRegex(ValueError, "SKILL_UPDATE_PARENT_EVIDENCE_INVALID"):
+                self.check()
+
     def test_skill_creation_checkpoint_is_bound_and_not_terminal_on_batch_pass(self):
         body = self._child_step_body()
         self.event["issue"]["body"] = json.dumps(body)

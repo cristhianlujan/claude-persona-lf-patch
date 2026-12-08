@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-skill-update-parent-continuity-v1",
+  "paths": {
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-skill-update-parent-continuity-v1.json": "CHANGESET_MANIFEST"
+  }
+}

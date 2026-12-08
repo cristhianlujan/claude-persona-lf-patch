@@ -358,7 +358,9 @@ def governed_request():
         return {"kind": "CREATOR_STEP_BATCH", "execution_id": execution_id, "steps": steps,
                 **({"continuation_batches": extra} if extra else {})}
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1":
-        if set(data) != {"schema_version", "execution_id", "child_execution_id", "steps"}:
+        required = {"schema_version", "execution_id", "child_execution_id", "steps"}
+        optional = {"profile_output", "semantic_judge_review"}
+        if not required <= set(data) or set(data) - required - optional:
             raise ValueError("SKILL_STEP_BATCH_SCHEMA_INVALID")
         parent, child, steps = data["execution_id"], data["child_execution_id"], data["steps"]
         allowed = [
@@ -391,8 +393,15 @@ def governed_request():
         if len(set(names)) != len(names) or (-1 not in positions and (
                 positions != sorted(set(positions)) or (positions[0] < 6 <= positions[-1]))):
             raise ValueError("SKILL_STEP_BATCH_OUT_OF_ORDER")
+        supplied = {key: data[key] for key in optional if key in data}
+        # Native evidence is optional and may only travel with the final update
+        # batch; it is never an authority to close a child or bypass validation.
+        if supplied and (names[-1] != "report_output"
+                or any(not isinstance(value, dict) or not value for value in supplied.values())
+                or ("semantic_judge_review" in supplied and "profile_output" not in supplied)):
+            raise ValueError("SKILL_UPDATE_PARENT_EVIDENCE_INVALID")
         return {"kind": "SKILL_STEP_BATCH", "execution_id": parent,
-                "child_execution_id": child, "steps": steps}
+                "child_execution_id": child, "steps": steps, **supplied}
     # Governed Step70 chain only; the reviewer RAW is produced elsewhere.
     # A single authenticated Issue executes ONE REQUEST, EXECUTOR or JUDGE append.
     if isinstance(data, dict) and data.get("schema_version") == "LF_NATIVE_CHAT_RECEIPT_APPEND_REQUEST_V1":
@@ -1292,8 +1301,11 @@ def run_creator_continuation(request, headers):
     return 0  # All supplied evidence recorded, NOT creation completion.
 
 
-def main():
-    request = governed_request()
+def main(request=None):
+    # Internal re-entry is restricted to a verified child terminal receipt
+    # below. External requests still enter through the existing strict parser.
+    if request is None:
+        request = governed_request()
     token = oidc()
     headers = {"authorization": f"Bearer {token}"}
     if isinstance(request, dict) and request.get("kind") == "NATIVE_CHAT_RECEIPT_APPEND":
@@ -1441,7 +1453,34 @@ def main():
             print(json.dumps({"phase": "SKILL_CREATION_CHECKPOINT", "outcome": "BLOCKED",
                               "code": "SKILL_CREATION_CHECKPOINT_INVALID"}))
             return 1
-        return 0 if success else 1
+        if not success:
+            return 1
+        # The update child recorder reports its terminal state only after
+        # canonical report_output recording and step readback. Do not treat
+        # an ordinary batch PASS as terminal or replay the child on failure.
+        update_receipt = reply.get("operation_code") in (None, "ACTUALIZACION_SKILL_LF")
+        terminal_requested = request["steps"][-1]["step_id"] == "report_output"
+        terminal_reported = (reply.get("child_completed") is True
+                             or reply.get("next_step") == "RETURN_TO_PARENT_PROFILE")
+        if update_receipt and (terminal_requested or terminal_reported):
+            if (not terminal_requested or reply.get("child_completed") is not True
+                    or reply.get("next_step") != "RETURN_TO_PARENT_PROFILE"):
+                print(json.dumps({"phase": "SKILL_UPDATE_PARENT_CONTINUATION",
+                                  "code": "SKILL_UPDATE_PARENT_TERMINAL_RECEIPT_INVALID"}))
+                return 1
+            print(json.dumps({"phase": "SKILL_UPDATE_PARENT_CONTINUATION",
+                              "execution_id": request["execution_id"],
+                              "child_execution_id": request["child_execution_id"],
+                              "child_completed": True, "profile_completed": False,
+                              "next_action": "RESUME_SAME_PARENT_GOVERNED"}))
+            # Reuse the existing source bind, canonical native RAW validator,
+            # semantic gate and report sequence with fresh signed OIDC. No
+            # additional Issue, new execution, fake RAW or semantic PASS.
+            # If real evidence is absent, main persists the current native
+            # checkpoint and returns nonterminal, rather than a green closure.
+            return main((request["execution_id"], "",
+                         request.get("profile_output"), request.get("semantic_judge_review")))
+        return 0
     if isinstance(request, dict) and request.get("kind") == "SKILL_INVOKE":
         code, invoked = call_json(EDGE_URL, {
             "action": "profile_native_skill_invoke_v1",
