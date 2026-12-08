@@ -43,7 +43,10 @@ ALTER TABLE public.lf_test_requirement_bindings
 --   activation    append-only activations; latest current one is published
 --   execution     consumers pin activations; the type's adapter applies them
 --   evidence      immutable revisions, activations, receipts and pins
--- A new component type is onboarded by registering one row and its functions.
+-- A new component type is onboarded by registering one row and its functions
+-- and, in the same governed migration, compiling it into the static dispatch
+-- (lf_component_type_bound_v1 and the CASE of each dispatcher). Dispatch is
+-- static: no dynamic SQL, so the A4 reader gate can inspect every call.
 CREATE FUNCTION private.lf_component_digest_v1(p_value jsonb) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT SET search_path = pg_catalog, extensions AS $fn$
   SELECT encode(extensions.digest(convert_to(p_value::text, 'UTF8'), 'sha256'), 'hex');
@@ -114,34 +117,53 @@ CREATE TRIGGER lf_component_activation_immutable_v1
   FOR EACH STATEMENT EXECUTE FUNCTION private.lf_component_immutable_v1();
 
 -- Dispatch to the functions a type registered. Only the owner can register.
+-- NULL: type not registered. A registered type whose row differs from the
+-- statically compiled binding fails closed.
+CREATE FUNCTION private.lf_component_type_bound_v1(p_type text) RETURNS boolean
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, private AS $fn$
+DECLARE t private.lf_component_types_v1;
+BEGIN
+  SELECT * INTO t FROM private.lf_component_types_v1 WHERE component_type = p_type;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  IF p_type = 'EVALUATOR'
+     AND t.contract_resolver = 'private.lf_evaluator_contract_v1(text)'::regprocedure
+     AND t.implementation_validator = 'private.lf_evaluator_implementation_valid_v1(jsonb)'::regprocedure
+     AND t.consumer_scope_resolver = 'private.lf_evaluator_scope_v1(text)'::regprocedure
+     AND t.pin_adapter = 'private.lf_evaluator_apply_v1(jsonb,text,jsonb)'::regprocedure THEN
+    RETURN true;
+  END IF;
+  RAISE EXCEPTION 'LF_COMPONENT_DISPATCH_UNBOUND:%', p_type;
+END $fn$;
+
 CREATE FUNCTION private.lf_component_contract_v1(p_type text, p_code text) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, private AS $fn$
-DECLARE fn regprocedure; result jsonb;
 BEGIN
-  SELECT contract_resolver INTO fn FROM private.lf_component_types_v1 WHERE component_type = p_type;
-  IF NOT FOUND THEN RETURN NULL; END IF;
-  EXECUTE format('SELECT %s($1)', fn::oid::regproc) INTO result USING p_code;
-  RETURN result;
+  IF private.lf_component_type_bound_v1(p_type) IS NULL THEN RETURN NULL; END IF;
+  CASE p_type
+    WHEN 'EVALUATOR' THEN RETURN private.lf_evaluator_contract_v1(p_code);
+  END CASE;
 END $fn$;
 
 CREATE FUNCTION private.lf_component_scope_v1(p_type text, p_code text) RETURNS text
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, private AS $fn$
-DECLARE fn regprocedure; result text;
 BEGIN
-  SELECT consumer_scope_resolver INTO fn FROM private.lf_component_types_v1 WHERE component_type = p_type;
-  IF NOT FOUND THEN RETURN NULL; END IF;
-  EXECUTE format('SELECT %s($1)', fn::oid::regproc) INTO result USING p_code;
-  RETURN result;
+  IF private.lf_component_type_bound_v1(p_type) IS NULL THEN RETURN NULL; END IF;
+  CASE p_type
+    WHEN 'EVALUATOR' THEN RETURN private.lf_evaluator_scope_v1(p_code);
+  END CASE;
 END $fn$;
 
 -- A revision is registered against the live contract of an existing component.
 CREATE FUNCTION private.lf_component_revision_admit_v1() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, private AS $fn$
-DECLARE validator regprocedure; ok boolean;
+DECLARE ok boolean;
 BEGIN
-  SELECT implementation_validator INTO validator FROM private.lf_component_types_v1 WHERE component_type = NEW.component_type;
-  IF NOT FOUND THEN RAISE EXCEPTION 'LF_COMPONENT_TYPE_UNKNOWN:%', NEW.component_type; END IF;
-  EXECUTE format('SELECT %s($1)', validator::oid::regproc) INTO ok USING NEW.implementation;
+  IF private.lf_component_type_bound_v1(NEW.component_type) IS NULL THEN
+    RAISE EXCEPTION 'LF_COMPONENT_TYPE_UNKNOWN:%', NEW.component_type;
+  END IF;
+  CASE NEW.component_type
+    WHEN 'EVALUATOR' THEN ok := private.lf_evaluator_implementation_valid_v1(NEW.implementation);
+  END CASE;
   IF ok IS NOT TRUE THEN RAISE EXCEPTION 'LF_COMPONENT_IMPLEMENTATION_INVALID:%', NEW.component_code; END IF;
   IF private.lf_component_contract_v1(NEW.component_type, NEW.component_code) IS DISTINCT FROM NEW.contract THEN
     RAISE EXCEPTION 'LF_COMPONENT_CONTRACT_NOT_LIVE:%', NEW.component_code;
@@ -366,10 +388,8 @@ RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, private AS $
 DECLARE
   pinned record;
   implementation jsonb;
-  adapter regprocedure;
 BEGIN
-  SELECT pin_adapter INTO adapter FROM private.lf_component_types_v1 WHERE component_type = p_type;
-  IF NOT FOUND THEN RETURN NULL; END IF;
+  IF private.lf_component_type_bound_v1(p_type) IS NULL THEN RETURN NULL; END IF;
   FOR pinned IN SELECT key AS component_code, value::bigint AS activation_id FROM jsonb_each_text(p_pins)
   LOOP
     SELECT r.implementation INTO implementation
@@ -378,8 +398,9 @@ BEGIN
       WHERE a.activation_id = pinned.activation_id AND a.component_type = p_type
         AND a.component_code = pinned.component_code;
     IF NOT FOUND OR NOT private.lf_component_pin_valid_v1(pinned.activation_id) THEN RETURN NULL; END IF;
-    EXECUTE format('SELECT %s($1,$2,$3)', adapter::oid::regproc) INTO p_payload
-      USING p_payload, pinned.component_code, implementation;
+    CASE p_type
+      WHEN 'EVALUATOR' THEN p_payload := private.lf_evaluator_apply_v1(p_payload, pinned.component_code, implementation);
+    END CASE;
     IF p_payload IS NULL THEN RETURN NULL; END IF;
   END LOOP;
   RETURN p_payload;
@@ -455,6 +476,7 @@ VALUES ('EVALUATOR', 'EVALUATOR', 'private.lf_evaluator_contract_v1(text)', 'pri
         'private.lf_evaluator_scope_v1(text)', 'private.lf_evaluator_apply_v1(jsonb,text,jsonb)');
 
 REVOKE ALL ON FUNCTION private.lf_component_digest_v1(jsonb), private.lf_component_immutable_v1(),
+  private.lf_component_type_bound_v1(text),
   private.lf_component_revision_digest_v1(text,text,jsonb,jsonb), private.lf_component_contract_v1(text,text),
   private.lf_component_scope_v1(text,text), private.lf_component_revision_admit_v1(),
   private.lf_component_compatibility_v1(text,text,text), private.lf_component_proof_v1(text,text,text,text,uuid[]),

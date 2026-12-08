@@ -244,6 +244,13 @@ export async function run(pgliteDist, fixturePath) {
       SELECT component_type,component_code,contract||'{"extra":1}',implementation FROM private.lf_component_revisions_v1 WHERE revision_sha256=$1`, [candidate.revision_sha256]), /LF_COMPONENT_CONTRACT_NOT_LIVE/);
     await assert.rejects(query(`INSERT INTO private.lf_component_revisions_v1(component_type,component_code,contract,implementation)
       VALUES ('SKILL','X','{}','{}')`), /LF_COMPONENT_TYPE_UNKNOWN/);
+    // Static dispatch: a registered type not compiled into the dispatchers fails closed.
+    await db.exec('BEGIN');
+    await query(`INSERT INTO private.lf_component_types_v1 SELECT 'X_UNBOUND', qualification_subject_type, contract_resolver,
+      implementation_validator, consumer_scope_resolver, pin_adapter FROM private.lf_component_types_v1 WHERE component_type='EVALUATOR'`);
+    await assert.rejects(query("SELECT private.lf_component_contract_v1('X_UNBOUND','X') value"), /LF_COMPONENT_DISPATCH_UNBOUND/);
+    await db.exec('ROLLBACK');
+    assert.equal(await value("SELECT count(*)::int value FROM private.lf_component_types_v1"), 1);
     // Criterion 8: no J18-specific function is added by the pilot.
     assert.deepEqual(await value(j18Functions), j18FunctionsBefore);
 
