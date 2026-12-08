@@ -317,30 +317,103 @@ def read_progress(directory, identity, batches):
     return completed
 
 
+def cached_rows(cache, binding_sha, batch):
+    found = {}
+    for item in batch:
+        oid = digest(item)
+        path = cache / (oid + ".json")
+        if not path.exists():
+            continue
+        receipt = read_json(path)
+        if (not isinstance(receipt, dict)
+                or set(receipt) != {"binding_sha256", "origin_plan_sha256", "row"}
+                or receipt["binding_sha256"] != binding_sha
+                or not isinstance(receipt["origin_plan_sha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", receipt["origin_plan_sha256"])):
+            raise ValueError("PHASE4_TASK_CACHE_BINDING_MISMATCH")
+        row = check_rows([receipt["row"]], [item])[0]
+        found[item["task_id"]] = row
+    return found
+
+
+def cache_completed(cache, binding_sha, identity, batches, completed):
+    for batch, rows in zip(batches, completed):
+        found = cached_rows(cache, binding_sha, batch)
+        for item, row in zip(batch, rows):
+            existing = found.get(item["task_id"])
+            if existing is not None:
+                if existing != row:
+                    raise ValueError("PHASE4_TASK_CACHE_CONFLICT:" + item["task_id"])
+                continue
+            immutable_json(cache / (digest(item) + ".json"),
+                {"binding_sha256": binding_sha, "origin_plan_sha256": identity, "row": row})
+
+
+def persist_batch(directory, identity, index, rows):
+    immutable_json(directory / f"batch_{index:04d}.json",
+                   {"plan_sha256": identity, "batch_index": index, "rows": rows})
+
+
+def recover_cached_batches(directory, identity, cache, binding_sha, batches):
+    completed = read_progress(directory, identity, batches)
+    # If interrupted after persisting the batch but before indexing tasks,
+    # restore the index from the verified local batch file.
+    cache_completed(cache, binding_sha, identity, batches, completed)
+    while len(completed) < len(batches):
+        index = len(completed) + 1
+        batch = batches[index - 1]
+        found = cached_rows(cache, binding_sha, batch)
+        if len(found) != len(batch):
+            break
+        persist_batch(directory, identity, index,
+                      [found[item["task_id"]] for item in batch])
+        completed = read_progress(directory, identity, batches)
+    return completed
+
+
 def review(args, pack, entries, binding):
     identity, batches = plan(pack, entries, binding, read_json(args.worklist))
     directory = Path(args.state_dir) / identity
+    binding_sha = digest(binding)
+    cache = Path(args.state_dir) / "tasks" / binding_sha
     immutable_json(directory / "plan.json", {"binding": binding, "plan_sha256": identity,
                     "batch_tasks": [expected_rows(batch) for batch in batches]})
-    completed = read_progress(directory, identity, batches)
+    completed = recover_cached_batches(directory, identity, cache, binding_sha, batches)
     index = len(completed) + 1
     if args.action == "record":
         supplied = read_json(args.review)
         if (not isinstance(supplied, dict) or set(supplied) != {"plan_sha256", "batch_index", "rows"}
                 or supplied["plan_sha256"] != identity or type(supplied["batch_index"]) is not int
-                or not 1 <= supplied["batch_index"] <= len(batches)):
+                or not 1 <= supplied["batch_index"] <= len(batches)
+                or not isinstance(supplied["rows"], list) or not supplied["rows"]):
             raise ValueError("PHASE4_REVIEW_BINDING_MISMATCH")
         submitted = supplied["batch_index"]
         if submitted > index:
             raise ValueError("PHASE4_REVIEW_OUT_OF_ORDER")
-        rows = check_rows(supplied["rows"], batches[submitted - 1])
-        immutable_json(directory / f"batch_{submitted:04d}.json",
-            {"plan_sha256": identity, "batch_index": submitted, "rows": rows})
-        completed = read_progress(directory, identity, batches)
+        batch = batches[submitted - 1]
+        if submitted < index:
+            # Exact replay of already committed rows is idempotent; an
+            # altered finding or a new task cannot overwrite prior evidence.
+            saved = {row["task_id"]: row for row in completed[submitted - 1]}
+            seen = set()
+            for row in supplied["rows"]:
+                task = row.get("task_id") if isinstance(row, dict) else None
+                if (not isinstance(task, str) or task in seen or saved.get(task) != row):
+                    raise ValueError("PHASE4_COMPLETED_BATCH_REPLAY_CONFLICT")
+                seen.add(task)
+        else:
+            found = cached_rows(cache, binding_sha, batch)
+            missing = [item for item in batch if item["task_id"] not in found]
+            new_rows = check_rows(supplied["rows"], missing)
+            found.update({row["task_id"]: row for row in new_rows})
+            persist_batch(directory, identity, submitted,
+                          [found[item["task_id"]] for item in batch])
+        completed = recover_cached_batches(directory, identity, cache, binding_sha, batches)
         index = len(completed) + 1
     common = {"binding": binding, "plan_sha256": identity, "state_directory": str(directory),
-              "batches_completed": len(completed), "batches_total": len(batches),
-              "server_gate_verdict": "NOT_REQUESTED", "independent_review": "NOT_ESTABLISHED"}
+              "task_cache_directory": str(cache), "batches_completed": len(completed),
+              "batches_total": len(batches), "server_gate_verdict": "NOT_REQUESTED",
+              "independent_review": "NOT_ESTABLISHED"}
     if args.action == "finish":
         if len(completed) != len(batches):
             return {**common, "status": "NATIVE_REVIEW_INCOMPLETE", "next_batch": index}
@@ -353,8 +426,12 @@ def review(args, pack, entries, binding):
                 "findings": findings, "coverage_limit": "DECLARED_WORKLIST_ONLY"}
     if index > len(batches):
         return {**common, "status": "NATIVE_BATCHES_COMPLETE", "next_action": "finish"}
+    batch = batches[index - 1]
+    found = cached_rows(cache, binding_sha, batch)
     return {**common, "status": "NATIVE_REVIEW_REQUIRED", "batch_index": index,
-            "items": [dict(item, observation_sha256=digest(item)) for item in batches[index - 1]]}
+            "reused_task_ids": sorted(found),
+            "items": [dict(item, observation_sha256=digest(item)) for item in batch
+                      if item["task_id"] not in found]}
 
 
 def main(argv=None):
