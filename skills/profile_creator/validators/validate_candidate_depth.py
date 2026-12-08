@@ -1232,6 +1232,9 @@ def self_test(root):
 
 
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--phase4":
+        from phase4_evidence_v1 import main as phase4_main
+        return phase4_main(sys.argv[2:])
     if len(sys.argv) >= 2 and sys.argv[1] == "--step180-batches":
         if len(sys.argv) != 6:
             print("usage: validate_candidate_depth.py --step180-batches <candidate.json> <canonical_design.json> <review_directory> <execution_id>", file=sys.stderr)
