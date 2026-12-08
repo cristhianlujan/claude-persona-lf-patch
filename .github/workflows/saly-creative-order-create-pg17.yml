@@ -2,6 +2,8 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
+      - 'supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
       - 'supabase/tests/saly_visible_text_receipt_sc16b_pg17.sql'
       - 'scripts/saly_visible_text_receipt_v1.py'
@@ -3278,3 +3280,47 @@ jobs:
       - name: Run QA binding positive and negative regressions
         if: steps.scope.outputs.binding == 'true'
         run: deno test supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+
+  lf-selector-scoped-currentness-pg17:
+    name: LF selector scoped currentness PG17
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_selector_scope_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_selector_scope_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGDATABASE: lf_selector_scope_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Replay exact selector preimage and candidate in disposable PG17
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = '127.0.0.1'
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          shopt -s nullglob
+          migrations=(supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql)
+          if [ "${#migrations[@]}" -eq 0 ]; then
+            echo 'Selector migration not present on this head; not applicable.'
+            exit 0
+          fi
+          test "${#migrations[@]}" = 1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          sha256sum "${migrations[0]}" supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql
+          psql -X -v ON_ERROR_STOP=1 -v migration="${migrations[0]}" -v migration_code="$(basename "${migrations[0]}" .sql)" -f supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql 2>&1 | tee /tmp/lf_selector_scope.log
+          grep -F 'LF_SELECTOR_SCOPED_CURRENTNESS_PG17_PASS' /tmp/lf_selector_scope.log
