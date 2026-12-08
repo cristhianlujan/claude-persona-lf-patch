@@ -123,6 +123,54 @@ Allowed stop classifications:
 
 **Negatives to retain:** direct read-only RPC returns 42501; retired `router_profile_admit_context_v2` and `profile_execution_begin_from_router_context_v1` actions return 410 with zero backend calls; unauthorized GitHub OIDC or unvalidated context is denied; no reuse of old completed run as proof of new execution. The active automated Edge source tests `router_stage6_stage7_test.ts` and `test_profile_resume_issue_request.py` cover the canonical admission boundary.
 
+### 6.9.1. Preferred entry: phrase BEGIN (`LF_PROFILE_RUN_FROM_PHRASE_V1`), same controls, no context copy
+
+**Why (observed 2026-12-08, `EXEC-PROFILE-GATE2-2CCB067B738A96454F4B39AA`, Issue #5430):** the `RCTX2:` context token is the full Router context in base64 and grows to ~40 KB per stage; `stage1_submit_v2` returns ~100 KB. Copying it into `semantic_prepare`, `semantic_submit` and a 43 KB `LF_PROFILE_NATIVE_BEGIN_REQUEST_V1` body took ~4.5 min of model output before the profile run existed. The workflow + Edge part took 16 s.
+
+**Use instead the already deployed, already governed phrase BEGIN** (parser `LF_PROFILE_RUN_FROM_PHRASE_V1` in `scripts/lf_profile_native_resume.py`; Edge action `profile_native_begin_from_phrase_v1` in `lf-profiles-governance-caller-v1`; live since 2026-12-06, e.g. Issues #5144 and #5322, execution created ~18 s after the Issue). **No control is skipped:** Edge re-runs, with its own credential, `lf_router_pipeline_context_begin_v2` → `stage1_submit_v2` (Stage 1 validation) → `profile_semantic_submit_v2` (full semantic validation of all candidates, receipt, channel reseal, after-selection, Gate 2 `READY`) → `profile_admit_v2` → `lf_profile_execution_begin_from_handoff_v1`. Any failure blocks before a run exists. The caller never transports a Gate-2 context or a token, so it cannot alter one.
+
+Exactly three actions, in the native chat:
+
+1. **Router catalog, one read-only SQL** (returns only what the semantic evaluation needs; never copy `context_token`):
+
+```sql
+with r as (select public.lf_router_pipeline_context_stage1_submit_v2(
+  public.lf_router_pipeline_context_begin_v2('<LITERAL_REQUEST>')->>'context_token',
+  '<STAGE1_V2_JSON>'::jsonb) x)
+select x->>'status' status, x#>>'{stage1_validation,valid}' stage1_valid,
+  x#>'{stage1_validation,errors}' stage1_errors, x#>>'{transition,next_step}' next_step,
+  x#>>'{profile_selection_request,selection_scope}' selection_scope,
+  (select jsonb_agg(jsonb_build_object('profile_code',p->>'profile_code','name',p->>'profile_name',
+     'description',p#>>'{descriptor,description}','selection_evidence',p#>'{descriptor,selection_evidence}'))
+   from jsonb_array_elements(x#>'{profile_selection_request,candidate_profiles}') p) candidates
+from r;
+```
+
+   Require `status=NEXT_TRANSITION_READY`, `stage1_valid=true`, `next_step=profile_semantic_selection`. `texto_original` in Stage 1 must equal `<LITERAL_REQUEST>` byte for byte.
+
+2. **Semantic selection (model judgment) + read-only pre-validation.** Evaluate **every** candidate from its description and evidence (`DO_NOT_PRESELECT_BY_KEYWORD_OR_PROFILE_NAME` still applies). Write a draft with only the cognitive fields: `decision`, `selected_profile_code`, `reason`, `evidence_refs` (one per candidate, `kind`/`source_section` from that candidate's `selection_evidence`), `candidate_evaluations` (one per candidate, `fit` MATCH/PARTIAL/NO_MATCH + `reason`), `recommended_channel`, `channel_reason`, `ambiguous_profile_codes`, `material_ambiguities`. Do **not** add `schema_version`, hashes, counts or receipt: the server binds them. Check it before filing:
+
+```sql
+with r as (select public.lf_router_pipeline_context_stage1_submit_v2(
+  public.lf_router_pipeline_context_begin_v2('<LITERAL_REQUEST>')->>'context_token',
+  '<STAGE1_V2_JSON>'::jsonb)->'profile_selection_request' req)
+select f->>'status' status, f#>'{validation,blocking_codes}' blocking_codes,
+  f#>>'{result,selected_profile_code}' selected
+from r, lateral (select public.lf_profile_selector_semantic_finalize_v1(r.req,'<DRAFT_JSON>'::jsonb) f) z;
+```
+
+   Require `status=VALID`. `AMBIGUOUS` or `NO_MATCH` stops here and is reported; it is not forced.
+
+3. **File one Issue** labeled `lf-profile-resume-governed`, body = raw JSON only (no Markdown fence):
+
+```json
+{"schema_version":"LF_PROFILE_RUN_FROM_PHRASE_V1","request_text":"<LITERAL_REQUEST>","stage1_decision":<STAGE1_V2_JSON>,"profile_semantic_decision":<DRAFT_JSON>,"executor_mode":"GPT_NATIVE"}
+```
+
+   Then apply steps 4–6 above unchanged (read back the **new** workflow-bound ID, continue the same ID 0–80).
+
+`LF_PROFILE_NATIVE_BEGIN_REQUEST_V1` with a full `router_context` remains valid as a fallback when a complete Gate-2 context already exists (e.g. produced by an earlier step); do not build one just to file it. Validation evidence for this subsection: on 2026-12-08 the two SQL statements above, run read-only with the literal request of #5430, returned `NEXT_TRANSITION_READY` / `stage1_valid=true` / 9 candidates (~14 KB instead of ~100 KB) and `VALID` for the same selection as #5430.
+
 ## 6.10. Immediate native profile execution loop — no stage-by-stage user confirmation
 
 **Binding:** `EJECUCION_PERFIL_LF`, one exact parent `EXEC-PROFILE-GATE2-...` for an already-authorized request. The agent that owns the selected profile must consume the **next cursor itself** as soon as the preceding step's readback is clean; do not treat a GitHub nonzero continuation checkpoint as a final result or send an unnecessary handoff to the user. No alteration of ACT-0001, OIDC, Edge, selected profile, provider or write authority.
