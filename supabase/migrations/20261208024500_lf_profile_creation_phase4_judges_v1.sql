@@ -273,6 +273,9 @@ BEGIN
            'repair_reason',coalesce(reason,'PHASE4_SPECIFIC_EVIDENCE_NOT_VALIDATED'),'retry_allowed',true,
            'durable',false);
       end if;
+      -- The rubric has two legal branches; the same catalogue assertion is
+      -- derived only after one of the concrete branch checks has passed.
+      if p_step_id='rubric' then assertion:='PHASE4_RUBRIC_ACCEPTANCE_BOUND'; end if;
       -- Legacy registry generic flags are now derived only after the specific
       -- server checks. Preserve the exact specialist assertion in the ledger.
       v_native_assertions:=jsonb_build_array('pass_condition_met','step_contract_present',
@@ -312,3 +315,134 @@ BEGIN
  EXECUTE replace(original,marker,patch);
  EXECUTE replace(core_original,core_marker,core_patch);
 END $guard$;
+
+
+-- Atomic catalogue reconciliation, using the existing qualification runner.
+-- No invented suite result, no manual qualification receipt, no disabled
+-- provenance guard and no change to other operation definitions.
+DO $catalog$
+DECLARE
+ op constant text:='CREACION_PERFIL_LF';
+ old_rev constant text:='a7d0c2060933df7e5f13467ae846923e04d87842ce2f85a2a55620a06f6e0300';
+ old_fp constant text:='ea6de23129000bcb2df9172dffb6cac51f1c6fd2c7d06326edabf0392a3008e9';
+ specs constant jsonb:=$specs$[{"step_id":"completeness","assertion":"PHASE4_REQUIRED_FILES_AND_SCHEMA_BOUND","fields":["candidate_tree","commit_sha","manifest_content","schema_content","required_files","present_files","required_output_fields","profile_pack_id"],"failure_codes":["PHASE4_CANDIDATE_BINDING_INVALID","PHASE4_EVIDENCE_SHAPE_INVALID","PHASE4_SPECIFIC_EVIDENCE_NOT_VALIDATED","PHASE4_MANIFEST_BLOB_MISMATCH","PHASE4_MANIFEST_INVENTORY_OR_SCOPE_MISMATCH","PHASE4_COMPLETENESS_SCHEMA_OR_COUNT_MISMATCH","PHASE4_COMPLETENESS_OUTPUT_FIELDS_MISMATCH"],"mode":"DETERMINISTIC","guidance":"Match exact manifest and schema Git blobs to step 150; reconcile all required and selected optional artifacts from step 160; derive counts and schema fields, not caller flags."},{"step_id":"compatibility","assertion":"PHASE4_DESTINATION_AND_NATIVE_COMPATIBILITY_BOUND","fields":["candidate_tree","commit_sha","native_plan_sha256","native_task_ids","repository","target_path","template_code","runtime","automatic_impact"],"failure_codes":["PHASE4_CANDIDATE_BINDING_INVALID","PHASE4_EVIDENCE_SHAPE_INVALID","PHASE4_SPECIFIC_EVIDENCE_NOT_VALIDATED","PHASE4_NATIVE_CHECKPOINT_MISSING_OR_STALE","PHASE4_NATIVE_FINDINGS_INCOMPLETE_OR_UNRESOLVED","PHASE4_COMPATIBILITY_AUTHORITY_OR_COVERAGE_MISMATCH"],"mode":"HYBRID_NATIVE_SAME_CONTEXT","guidance":"Reconcile destination step 70 and exact remote native findings for authority, contract and consumer. No missing or unresolved material tasks. No independent semantic claim."},{"step_id":"rubric","assertion":"PHASE4_RUBRIC_ACCEPTANCE_BOUND","fields":["candidate_tree","commit_sha","native_plan_sha256","native_task_ids","quality_threshold","critical_findings","criterion_results"],"failure_codes":["PHASE4_CANDIDATE_BINDING_INVALID","PHASE4_EVIDENCE_SHAPE_INVALID","PHASE4_SPECIFIC_EVIDENCE_NOT_VALIDATED","PHASE4_NATIVE_CHECKPOINT_MISSING_OR_STALE","PHASE4_NATIVE_FINDINGS_INCOMPLETE_OR_UNRESOLVED","PHASE4_RUBRIC_THRESHOLD_OR_CRITERIA_MISMATCH","PHASE4_RUBRIC_NUMERIC_SCORE_REQUIRED","PHASE4_RUBRIC_SCORE_RANGE_INVALID","PHASE4_RUBRIC_THRESHOLD_NOT_MET","PHASE4_RUBRIC_VERDICT_NOT_ACCEPTED"],"mode":"HYBRID_NATIVE_SAME_CONTEXT","guidance":"Use exact step 210 threshold, per-criterion source-bound findings, recompute numeric total and maximum or check allowed categorical verdict; no critical findings."},{"step_id":"sandbox","assertion":"PHASE4_SANDBOX_OBSERVED_CASE_RECEIPTS_REUSED","fields":["candidate_tree","commit_sha","execution_mode","evidence_ceiling","case_refs"],"failure_codes":["PHASE4_CANDIDATE_BINDING_INVALID","PHASE4_EVIDENCE_SHAPE_INVALID","PHASE4_SPECIFIC_EVIDENCE_NOT_VALIDATED","PHASE4_SANDBOX_OBSERVED_CASES_NOT_BOUND"],"mode":"DETERMINISTIC_RECEIPT_REUSE","guidance":"Reconcile all observed cases from step 200 on the same frozen revision, matching case ID, run reference, expected/observed status and RAW SHA256. No plan-only or independent sandbox claim."},{"step_id":"manifest","assertion":"PHASE4_MANIFEST_IDENTITY_AND_INVENTORY_BOUND","fields":["candidate_tree","commit_sha","manifest_content","profile_pack_id","file_count","sha256","runtime","automatic_impact"],"failure_codes":["PHASE4_CANDIDATE_BINDING_INVALID","PHASE4_EVIDENCE_SHAPE_INVALID","PHASE4_SPECIFIC_EVIDENCE_NOT_VALIDATED","PHASE4_MANIFEST_BLOB_MISMATCH","PHASE4_MANIFEST_INVENTORY_OR_SCOPE_MISMATCH","PHASE4_MANIFEST_DIGEST_OR_COUNT_MISMATCH"],"mode":"DETERMINISTIC","guidance":"Hash exact manifest bytes, reconcile step 150/160 inventory, candidate identity and read-only/no automatic impact states."},{"step_id":"rule_trace","assertion":"PHASE4_RULE_SOURCE_AND_FILE_REFS_BOUND","fields":["candidate_tree","commit_sha","native_plan_sha256","native_task_ids","research_source_blob","rules"],"failure_codes":["PHASE4_CANDIDATE_BINDING_INVALID","PHASE4_EVIDENCE_SHAPE_INVALID","PHASE4_SPECIFIC_EVIDENCE_NOT_VALIDATED","PHASE4_NATIVE_CHECKPOINT_MISSING_OR_STALE","PHASE4_NATIVE_FINDINGS_INCOMPLETE_OR_UNRESOLVED","PHASE4_RULE_TRACE_SOURCE_OR_COVERAGE_MISMATCH"],"mode":"HYBRID_NATIVE_SAME_CONTEXT","guidance":"Bind each declared material rule to actual step 130 source excerpt and exact candidate file blobs plus remote native findings. No independent semantic or exhaustive coverage claim."},{"step_id":"partial_scope_guard","assertion":"PHASE4_TARGET_SCOPE_AND_PREWRITE_LEDGER_BOUND","fields":["candidate_tree","commit_sha","scope","target_path"],"failure_codes":["PHASE4_CANDIDATE_BINDING_INVALID","PHASE4_EVIDENCE_SHAPE_INVALID","PHASE4_SPECIFIC_EVIDENCE_NOT_VALIDATED","PHASE4_SCOPE_OR_PREWRITE_EFFECT_MISMATCH"],"mode":"DETERMINISTIC","guidance":"Check exact target path, destination ledger, prewrite state, no runtime/production/promotion authority and no write/readback PASS. No effect authorization."},{"step_id":"evidence_log","assertion":"PHASE4_EVIDENCE_LOG_LEDGER_BOUND","fields":["candidate_tree","commit_sha","claim_ceiling","receipt_refs"],"failure_codes":["PHASE4_CANDIDATE_BINDING_INVALID","PHASE4_EVIDENCE_SHAPE_INVALID","PHASE4_SPECIFIC_EVIDENCE_NOT_VALIDATED","PHASE4_TERMINAL_LEDGER_RECEIPTS_NOT_BOUND"],"mode":"DETERMINISTIC_OPTIONAL","guidance":"When applicable, verify actual github_write and github_readback ledger evidence_ref and canonical JSONB SHA256. Does not create lf_eventos or authorize effects."},{"step_id":"report_output","assertion":"PHASE4_REPORT_CANDIDATE_CLOSURE_LEDGER_BOUND","fields":["candidate_tree","commit_sha","claim_ceiling","receipt_refs"],"failure_codes":["PHASE4_CANDIDATE_BINDING_INVALID","PHASE4_EVIDENCE_SHAPE_INVALID","PHASE4_SPECIFIC_EVIDENCE_NOT_VALIDATED","PHASE4_TERMINAL_LEDGER_RECEIPTS_NOT_BOUND"],"mode":"DETERMINISTIC_OPTIONAL","guidance":"When applicable, verify github_readback, contract_judge and close receipts with canonical JSONB SHA256. Preserve CONTROLLED_READ_ONLY_PASS; no officialization or re-opening."}]$specs$::jsonb;
+ tr public.lf_operation_execution%rowtype; p jsonb; c public.lf_operation_step_contracts%rowtype;
+ b public.lf_operation_step_judge_bindings%rowtype; j public.lf_operation_judges%rowtype;
+ n int; rev text; fp text; eid text; result jsonb; qid uuid; sid uuid;
+ foreign_before jsonb; foreign_after jsonb;
+ generic_pass constant jsonb:='{"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true}';
+ generic_fail constant jsonb:='{"scope_bypass":true,"generic_payload":true,"step_contract_missing":true,"required_evidence_missing":true,"invented_source_or_destination":true}';
+BEGIN
+ SELECT * INTO STRICT tr FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+ AND e.target_repo='cristhianlujan/claude-persona-lf-patch'
+ AND e.target_code ~ '^[0-9]{14}_lf_profile_creation_phase4_judges_v1$'
+ AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+ AND e.manifest->>'producer'='lf-migration-merge-train'
+ AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id') FOR UPDATE;
+ IF public.lf_router_downstream_authority_validate_v1(tr.execution_id)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ OR coalesce(tr.manifest->>'head_sha','') !~ '^[0-9a-f]{40}$'
+ OR public.lf_operation_revision_sha256_v1(op) IS DISTINCT FROM old_rev
+ OR public.lf_required_test_suite_fingerprint_v1('OPERATION',op) IS DISTINCT FROM old_fp
+ OR public.lf_qualification_current_v1('OPERATION',op,old_rev) IS NOT TRUE
+ OR jsonb_array_length(specs)<>9
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_CATALOG_PREIMAGE_OR_AUTHORITY_DRIFT'; END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('receipt',to_jsonb(q),
+    'current',public.lf_qualification_current_v1(q.subject_type,q.subject_code,q.revision_sha256))
+    ORDER BY q.qualification_id),'[]'::jsonb) INTO foreign_before
+ FROM public.lf_qualification_receipts q WHERE q.lifecycle_state_code='QUAL_QUALIFIED'
+ AND q.invalidated_at IS NULL AND NOT(q.subject_type='OPERATION' AND q.subject_code=op);
+ FOR p IN SELECT value FROM jsonb_array_elements(specs) LOOP
+   SELECT * INTO STRICT c FROM public.lf_operation_step_contracts sc WHERE sc.operation_code=op AND sc.step_id=p->>'step_id' AND sc.status='ACTIVE' FOR UPDATE;
+   SELECT * INTO STRICT b FROM public.lf_operation_step_judge_bindings sb WHERE sb.operation_code=op AND sb.step_id=c.step_id AND sb.status='ACTIVE_ENFORCEMENT' FOR UPDATE;
+   SELECT * INTO STRICT j FROM public.lf_operation_judges sj WHERE sj.operation_code=op AND sj.judge_code=b.judge_code AND sj.status='ACTIVE_ENFORCEMENT' FOR UPDATE;
+   IF b.required_evidence_keys IS DISTINCT FROM c.required_evidence_keys
+      OR j.pass_if IS DISTINCT FROM generic_pass OR j.fail_if IS DISTINCT FROM generic_fail
+      OR j.judge_sha IS DISTINCT FROM c.contract_code
+      OR c.pass_condition ? 'phase4_specialist_v1'
+      OR strpos(pg_get_functiondef('public.lf_record_creacion_perfil_step_v1(text,text,text,jsonb,text)'::regprocedure),p->>'assertion')=0
+   THEN RAISE EXCEPTION 'PROFILE_PHASE4_CATALOG_ROW_DRIFT:%',c.step_id; END IF;
+   UPDATE public.lf_operation_step_contracts sc SET
+      pass_condition=c.pass_condition||jsonb_build_object('phase4_specialist_v1',p-'failure_codes'),
+      block_condition=c.block_condition||jsonb_build_object('phase4_specialist_failure_codes',p->'failure_codes'),
+      updated_at=clock_timestamp()
+   WHERE sc.operation_code=op AND sc.step_id=c.step_id AND sc.status='ACTIVE';
+   GET DIAGNOSTICS n=ROW_COUNT; IF n<>1 THEN RAISE EXCEPTION 'PROFILE_PHASE4_CONTRACT_COUNT:%',c.step_id; END IF;
+   UPDATE public.lf_operation_judges sj SET
+      pass_if=generic_pass||jsonb_build_object(p->>'assertion',true),
+      fail_if=generic_fail||coalesce((select jsonb_object_agg(x,true) from jsonb_array_elements_text(p->'failure_codes') x),'{}'::jsonb),
+      judge_sha=encode(extensions.digest(convert_to(p::text,'UTF8'),'sha256'),'hex'),
+      updated_at=clock_timestamp()
+   WHERE sj.operation_code=op AND sj.judge_code=b.judge_code AND sj.status='ACTIVE_ENFORCEMENT';
+   GET DIAGNOSTICS n=ROW_COUNT; IF n<>1 THEN RAISE EXCEPTION 'PROFILE_PHASE4_JUDGE_COUNT:%',c.step_id; END IF;
+ END LOOP;
+ rev:=public.lf_operation_revision_sha256_v1(op);
+ fp:=public.lf_required_test_suite_fingerprint_v1('OPERATION',op);
+ IF rev=old_rev OR fp IS DISTINCT FROM old_fp OR public.lf_qualification_current_v1('OPERATION',op,rev) IS NOT FALSE
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_NEW_REVISION_NOT_EXACT'; END IF;
+ eid:='EXEC-PROFILE-PHASE4-REQUAL-TRAIN-'||(tr.manifest->>'train_run_id');
+ result:=public.lf_operation_requalification_bootstrap_v1(eid,op,'PROFILE_CREATE',
+   encode(extensions.digest(convert_to(eid||rev||fp||tr.execution_id,'UTF8'),'sha256'),'hex'),
+   eid,eid,tr.manifest->>'head_sha');
+ qid:=(result#>>'{qualification,qualification_id}')::uuid;
+ IF result->>'execution_id' IS DISTINCT FROM eid OR result->>'revision_sha256' IS DISTINCT FROM rev
+ OR result->>'suite_set_fingerprint' IS DISTINCT FROM fp OR result->>'bootstrap_execution_status' IS DISTINCT FROM 'COMPLETED'
+ OR result->'qualification_current' IS DISTINCT FROM 'true'::jsonb OR qid IS NULL
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_REQUALIFICATION_FAILED:%',result; END IF;
+ SELECT q.suite_run_ids[1] INTO sid FROM public.lf_qualification_receipts q
+ WHERE q.qualification_id=qid AND q.subject_type='OPERATION' AND q.subject_code=op
+ AND q.revision_sha256=rev AND q.suite_set_fingerprint=fp AND q.lifecycle_state_code='QUAL_QUALIFIED'
+ AND q.created_by_execution_id=eid AND q.invalidated_at IS NULL AND cardinality(q.suite_run_ids)=1;
+ IF sid IS NULL OR NOT EXISTS(SELECT 1 FROM public.lf_test_suite_runs s
+    WHERE s.suite_run_id=sid AND s.execution_id=eid AND s.suite_code='TS-PROFILE-OP-CREATE-V1'
+    AND s.status='PASSED' AND s.tests_total=13 AND s.tests_passed=13 AND s.tests_failed=0
+    AND s.tests_blocked=0 AND s.tests_review_required=0
+    AND s.metadata->>'suite_revision_sha256'=public.lf_test_suite_revision_sha256_v1('TS-PROFILE-OP-CREATE-V1'))
+ OR (SELECT count(*) FROM public.lf_test_runs WHERE suite_run_id=sid AND status='PASS')<>13
+ OR public.lf_qualification_current_v1('OPERATION',op,rev) IS NOT TRUE
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_REQUALIFICATION_READBACK_FAILED'; END IF;
+ -- Same-operation actor, not the DB Train actor, owns the catalogue provenance.
+ IF NOT EXISTS(SELECT 1 FROM public.lf_operation_execution e WHERE e.execution_id=eid AND e.operation_code=op
+ AND e.target_type='OPERATION' AND e.target_code=op AND e.status='COMPLETED'
+ AND e.manifest->>'operation_requalification_bootstrap_only'='true'
+ AND e.manifest->>'qualification_target_revision_sha256'=rev
+ AND e.manifest->>'exact_source_head'=tr.manifest->>'head_sha')
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_PROVENANCE_ACTOR_INVALID'; END IF;
+ UPDATE public.lf_operation_step_contracts sc SET updated_by_execution_id=eid,updated_at=clock_timestamp()
+ WHERE sc.operation_code=op AND sc.status='ACTIVE'
+ AND EXISTS(SELECT 1 FROM jsonb_array_elements(specs) x WHERE x->>'step_id'=sc.step_id AND sc.pass_condition->'phase4_specialist_v1'=x-'failure_codes');
+ GET DIAGNOSTICS n=ROW_COUNT; IF n<>9 THEN RAISE EXCEPTION 'PROFILE_PHASE4_CONTRACT_PROVENANCE_COUNT:%',n; END IF;
+ UPDATE public.lf_operation_step_judge_bindings sb SET updated_by_execution_id=eid,updated_at=clock_timestamp()
+ WHERE sb.operation_code=op AND sb.status='ACTIVE_ENFORCEMENT'
+ AND EXISTS(SELECT 1 FROM public.lf_operation_step_contracts sc WHERE sc.operation_code=sb.operation_code
+ AND sc.step_id=sb.step_id AND sc.required_evidence_keys=sb.required_evidence_keys AND sc.updated_by_execution_id=eid);
+ GET DIAGNOSTICS n=ROW_COUNT; IF n<>9 THEN RAISE EXCEPTION 'PROFILE_PHASE4_BINDING_PROVENANCE_COUNT:%',n; END IF;
+ UPDATE public.lf_operation_judges sj SET updated_by_execution_id=eid,updated_at=clock_timestamp()
+ WHERE sj.operation_code=op AND sj.status='ACTIVE_ENFORCEMENT'
+ AND EXISTS(SELECT 1 FROM public.lf_operation_step_judge_bindings sb WHERE sb.operation_code=sj.operation_code
+ AND sb.judge_code=sj.judge_code AND sb.updated_by_execution_id=eid);
+ GET DIAGNOSTICS n=ROW_COUNT; IF n<>9 THEN RAISE EXCEPTION 'PROFILE_PHASE4_JUDGE_PROVENANCE_COUNT:%',n; END IF;
+ IF public.lf_operation_revision_sha256_v1(op) IS DISTINCT FROM rev
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(specs) x WHERE NOT EXISTS(
+ SELECT 1 FROM public.lf_operation_step_contracts sc JOIN public.lf_operation_step_judge_bindings sb
+ ON sb.operation_code=sc.operation_code AND sb.step_id=sc.step_id
+ JOIN public.lf_operation_judges sj ON sj.operation_code=sb.operation_code AND sj.judge_code=sb.judge_code
+ WHERE sc.operation_code=op AND sc.step_id=x->>'step_id' AND sc.status='ACTIVE'
+ AND sb.status='ACTIVE_ENFORCEMENT' AND sj.status='ACTIVE_ENFORCEMENT'
+ AND sc.updated_by_execution_id=eid AND sb.updated_by_execution_id=eid AND sj.updated_by_execution_id=eid
+ AND sc.required_evidence_keys=sb.required_evidence_keys
+ AND sc.pass_condition->'phase4_specialist_v1'=x-'failure_codes'
+ AND sj.pass_if->(x->>'assertion')='true'::jsonb
+ AND sj.judge_sha=encode(extensions.digest(convert_to(x::text,'UTF8'),'sha256'),'hex')))
+ THEN RAISE EXCEPTION 'PROFILE_PHASE4_CATALOG_READBACK_FAILED'; END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('receipt',to_jsonb(q),
+    'current',public.lf_qualification_current_v1(q.subject_type,q.subject_code,q.revision_sha256))
+    ORDER BY q.qualification_id),'[]'::jsonb) INTO foreign_after
+ FROM public.lf_qualification_receipts q WHERE q.lifecycle_state_code='QUAL_QUALIFIED'
+ AND q.invalidated_at IS NULL AND NOT(q.subject_type='OPERATION' AND q.subject_code=op);
+ IF foreign_after IS DISTINCT FROM foreign_before THEN RAISE EXCEPTION 'PROFILE_PHASE4_FOREIGN_QUALIFICATION_DRIFT'; END IF;
+ PERFORM public.lf_operation_execution_qualification_guard_v1(op,clock_timestamp());
+ RAISE NOTICE 'PROFILE_PHASE4_CATALOG_REQUALIFIED revision=% qualification=% suite=% structural_only=true',rev,qid,sid;
+ -- Publication coordinator must renew each historical direct continuity
+ -- grant against this new revision. Never silently amend old grant receipts.
+END $catalog$;
