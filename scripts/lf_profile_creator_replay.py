@@ -30,6 +30,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 LABEL = "lf-profile-resume-governed"
+TRANSPORT_WORKFLOW = "LF Edge Deploy Credential Readback"
 BLOB_KEYS = (("path", "blob_sha"), ("input_path", "input_blob_sha"), ("path", "new_sha"))
 
 
@@ -205,7 +206,9 @@ def build(args):
                        "candidate_tree": args.candidate_tree, "previous_candidate_tree": args.previous_tree,
                        "publisher": "scripts/lf_profile_candidate_publish.py"}
     local_validation = local_validator_receipt(args.candidate_commit, root, args.candidate_tree)
-    mapping = {args.from_execution: args.to_execution, args.source_tree: args.candidate_tree}
+    mapping = {args.from_execution: args.to_execution}
+    if args.source_tree != args.candidate_tree:
+        mapping[args.source_tree] = args.candidate_tree
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     report = []
@@ -217,9 +220,11 @@ def build(args):
         if any(s["step_id"] == "step_depth_validation" for s in all_steps(request)):
             report.append({"issue": number, "status": "SKIPPED_NEEDS_SUCCESSOR_LEDGER"})
             continue
+        same_tree = args.source_tree == args.candidate_tree
         request = walk_replace_strings(request, mapping)
         missing = set()
-        rebind_blobs(request, blobs, root, missing)
+        if not same_tree:
+            rebind_blobs(request, blobs, root, missing)
         for step in all_steps(request):
             dp = step["evidence_payload"].get("router_read", {}).get("documentary_preflight")
             if dp is not None:
@@ -230,13 +235,15 @@ def build(args):
                         dp[key] = preflight[key]
                 if dp.get("candidate_source_tree_sha") != args.candidate_tree:
                     raise SystemExit("REPLAY_PREFLIGHT_CANDIDATE_MISMATCH")
+            if same_tree:
+                continue  # Same candidate bytes: the predecessor's candidate views stay exact.
             rebuild_eval_views(step, matrix, blobs, publish_receipt, local_validation,
                               dict(x.split("=", 1) for x in args.new_case_class))
         text = json.dumps(request, ensure_ascii=False, separators=(",", ":"))
         parsed = transport_parse(args.repo, text)
         if not isinstance(parsed, dict) or parsed.get("kind") != "CREATOR_STEP_BATCH":
             raise SystemExit(f"REPLAY_TRANSPORT_PARSE_UNEXPECTED:{number}")
-        if args.source_tree in text or args.from_execution in text:
+        if (not same_tree and args.source_tree in text) or args.from_execution in text:
             raise SystemExit(f"REPLAY_STALE_REFERENCE_LEFT:{number}")
         path = out / f"replay_{number}.json"
         path.write_text(text, encoding="utf-8")
@@ -296,7 +303,7 @@ def submit(args):
         while time.time() - started < args.timeout:
             time.sleep(15)
             runs = gh_json(f"repos/{args.repo}/actions/runs?event=issues&per_page=10")["workflow_runs"]
-            mine = [r for r in runs if r["display_title"] == title or str(number) in r.get("display_title", "")]
+            mine = [r for r in runs if r["display_title"] == title and r["name"] == TRANSPORT_WORKFLOW]
             done = [r for r in mine if r["status"] == "completed"]
             if done:
                 conclusion = done[0]["conclusion"]
