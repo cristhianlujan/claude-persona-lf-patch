@@ -54,7 +54,7 @@ def valid_path(value):
 
 def snapshot_storage(args):
     explicit = getattr(args, "snapshot_dir", None)
-    return Path(explicit) if explicit else Path(args.repo_root) / ".git" / "lf-creator-index"
+    return Path(explicit) if explicit else Path(git(Path(args.repo_root), "rev-parse", "--absolute-git-dir").decode().strip()) / "lf-creator-index"
 
 
 def design_identity(args, design):
@@ -206,12 +206,81 @@ def materialized_pack(args, pack, entries, *, original_required=False):
     return original
 
 
+def baseline_source(args):
+    """One immutable metadata index for documentary steps 40/50/60."""
+    if not sha40(args.baseline_commit) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository or ""):
+        raise ValueError("CREATOR_BASELINE_EXACT_COMMIT_REQUIRED")
+    if not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{10,123}", args.execution_id):
+        raise ValueError("PHASE4_EXECUTION_INVALID")
+    repo = Path(args.repo_root)
+    commit = args.baseline_commit
+    location = snapshot_storage(args) / args.execution_id / (commit + ".baseline-index-v2.json")
+    if location.is_file():
+        saved = read_json(location)
+        if not isinstance(saved, dict) or set(saved) != {"repository", "commit_sha", "root_tree", "entries", "index_sha256"}:
+            raise ValueError("CREATOR_BASELINE_INDEX_INVALID")
+        raw = {k: v for k, v in saved.items() if k != "index_sha256"}
+        if digest(raw) != saved["index_sha256"] or raw["repository"] != args.repository or raw["commit_sha"] != commit or not sha40(raw["root_tree"]) or not isinstance(raw["entries"], dict):
+            raise ValueError("CREATOR_BASELINE_INDEX_MISMATCH")
+        return raw
+    ensure_exact_commit(repo, args.repository, commit)
+    tree = git(repo, "rev-parse", "--verify", commit + "^{tree}").decode().strip()
+    # Full repository inventory is metadata, never content. Symlinks and
+    # submodules are recorded but cannot be selected as text source.
+    entries = {}
+    for item in git(repo, "ls-tree", "-r", "-z", tree).decode("utf-8").split("\0"):
+        if not item:
+            continue
+        meta, path = item.split("\t", 1)
+        mode, kind, oid = meta.split()
+        if not valid_path(path) or not sha40(oid) or path in entries:
+            raise ValueError("CREATOR_BASELINE_INVENTORY_INVALID")
+        entries[path] = {"mode": mode, "type": kind, "sha": oid}
+    raw = {"repository": args.repository, "commit_sha": commit, "root_tree": tree, "entries": entries}
+    immutable_json(location, {**raw, "index_sha256": digest(raw)})
+    return raw
+
+
+def baseline_request(args):
+    policy = source_policy().get(args.step)
+    if not policy or policy["execution_order"] not in {40, 50, 60}:
+        raise ValueError("CREATOR_BASELINE_STEP_INVALID")
+    base = baseline_source(args)
+    step = args.step
+    allowed = {"repo_matrix_read": "gobernanza/repositorios/matriz_repos_lf.yaml",
+               "contract_read": "gobernanza/contratos/contrato_perfil_lf.yaml"}
+    result = {"status": "BASELINE_SOURCE_READY", "step_id": step,
+              "repository": base["repository"], "commit_sha": base["commit_sha"],
+              "root_tree": base["root_tree"], "index_sha256": digest(base),
+              "inventory_count": len(base["entries"]), "authority": "NONE"}
+    if step in allowed:
+        path = allowed[step]
+        row = base["entries"].get(path)
+        if not row or row["type"] != "blob" or row["mode"] not in {"100644", "100755"}:
+            raise ValueError("CREATOR_BASELINE_DOCUMENT_MISSING:" + path)
+        source = GitSourceFiles(args.repo_root, {path: row["sha"]},
+                               {"repository": base["repository"], "commit_sha": base["commit_sha"]})
+        result["selected"] = {"path": path, "blob_sha": row["sha"], "content": source[path],
+            "source_ref": "github://" + base["repository"] + "@" + base["commit_sha"] + "/" + path}
+    else:
+        # The local full metadata index is kept outside the model context.
+        # Return only the authorized root/target subset, never all source bytes.
+        root = args.target_path
+        if not valid_path(root):
+            raise ValueError("CREATOR_BASELINE_TARGET_PATH_REQUIRED")
+        subset = [{"path": p[len(root)+1:], **row} for p, row in sorted(base["entries"].items())
+                  if p.startswith(root + "/")]
+        result.update({"target_path": root, "target_inventory": subset, "tree_truncated": False,
+                       "current_main_sha": base["commit_sha"]})
+    return result
+
+
 def source_policy():
     data = read_json(Path(__file__).resolve().parents[1] / "contracts/source_snapshot_policy_v1.json")
     if data.get("schema_version") != "LF_CREATOR_SOURCE_SNAPSHOT_POLICY_V1" or data.get("operation_code") != "CREACION_PERFIL_LF":
         raise ValueError("CREATOR_SNAPSHOT_POLICY_INVALID")
     steps = data.get("steps")
-    if not isinstance(steps, list) or len(steps) != 21 or len({s["step_id"] for s in steps}) != len(steps):
+    if not isinstance(steps, list) or len(steps) != 24 or len({s["step_id"] for s in steps}) != len(steps):
         raise ValueError("CREATOR_SNAPSHOT_POLICY_INVALID")
     return {s["step_id"]: s for s in steps}
 
@@ -317,6 +386,7 @@ def snapshot_delta(args, pack, entries, binding):
         raise ValueError("CREATOR_SNAPSHOT_PREVIOUS_INVENTORY_EMPTY")
     # Validate the old immutable source against Git metadata (no old blobs).
     repo = Path(args.repo_root)
+    ensure_exact_commit(repo, binding["repository"], src["commit_sha"])
     if git(repo, "rev-parse", "--verify", src["commit_sha"] + ":" + src["target_path"]).decode().strip() != src["candidate_tree"]:
         raise ValueError("CREATOR_SNAPSHOT_PREVIOUS_TREE_MISMATCH")
     actual = {}
@@ -404,6 +474,11 @@ def load_source(args):
     if sha40(previous_tree) and previous_tree != binding["candidate_tree"]:
         delta_path = path.with_name(path.stem + ".refresh.json")
         if not delta_path.is_file():
+            # The repaired commit may have been fetched shallowly. Recover the
+            # exact predecessor commit from the publisher base_commit when known.
+            previous_commit = design["candidate_source_ref"].get("base_commit")
+            if sha40(previous_commit):
+                ensure_exact_commit(Path(args.repo_root), binding["repository"], previous_commit)
             prior = tree_inventory(Path(args.repo_root), previous_tree)
             if not prior:
                 raise ValueError("CREATOR_SNAPSHOT_PREDECESSOR_TREE_EMPTY")
@@ -961,9 +1036,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", required=True)
     parser.add_argument("--candidate", help="Original outer artifact; required only by explicit deterministic full-pack diagnostic")
-    parser.add_argument("--design", required=True)
+    parser.add_argument("--design")
+    parser.add_argument("--baseline-commit")
+    parser.add_argument("--repository")
+    parser.add_argument("--target-path")
     parser.add_argument("--execution-id", required=True)
-    parser.add_argument("action", choices=["snapshot", "refresh", "step-source", "bind-step", "select", "step180-plan", "step180-batches", "deterministic", "request", "next", "record", "finish"])
+    parser.add_argument("action", choices=["baseline-source", "snapshot", "refresh", "step-source", "bind-step", "select", "step180-plan", "step180-batches", "deterministic", "request", "next", "record", "finish"])
     parser.add_argument("--snapshot-dir")
     parser.add_argument("--step")
     parser.add_argument("--evidence")
@@ -979,6 +1057,11 @@ def main(argv=None):
     parser.add_argument("--ledger")
     args = parser.parse_args(argv)
     try:
+        if args.action == "baseline-source":
+            print(json.dumps(baseline_request(args), ensure_ascii=False, indent=2))
+            return 0
+        if not args.design:
+            raise ValueError("CREATOR_SNAPSHOT_EXACT_DESIGN_REQUIRED")
         pack, entries, binding = load_source(args)
         if args.action == "snapshot":
             result = snapshot_delta(args, pack, entries, binding) if args.previous_design else {"status": "SNAPSHOT_READY", **args.snapshot_receipt}

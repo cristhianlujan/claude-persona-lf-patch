@@ -1532,7 +1532,19 @@ async function recordSkillChildSteps(
    if(phase4Object(policy)){
      if(policy.step_id!==nextStep||typeof policy.mode!=="string"||!Array.isArray(policy.required_path_groups))
        return blocked("CREATOR_SNAPSHOT_STEP_POLICY_INVALID");
-     if(nextStep==="canonical_design"){
+     if(["repo_matrix_read","contract_read","repo_inventory_full"].includes(nextStep)){
+       const matrixRows=nextStep==="repo_matrix_read"?[]:await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload&step_id=eq.repo_matrix_read");
+       const prior=matrixRows?.find(x=>x.step_id==="repo_matrix_read"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload;
+       const matrix=prior?.matriz_repos_lf_yaml_read;
+       const prefix="github://"+child.target_repo+"@";
+       const ref=String(matrix?.github_matrix_ref??"");
+       const pinned=ref.startsWith(prefix)?ref.slice(prefix.length,prefix.length+40):"";
+       if(nextStep!=="repo_matrix_read"&&(!SHA40_RE.test(pinned)||ref!==prefix+pinned+"/gobernanza/repositorios/matriz_repos_lf.yaml"))
+         return blocked("CREATOR_BASELINE_CURSOR_SOURCE_UNRESOLVED");
+       sourceInput={policy,execution_id:child.execution_id,repository:child.target_repo,target_path:child.target_path,
+         baseline_commit:nextStep==="repo_matrix_read"?null:pinned,
+         next_action:nextStep==="repo_matrix_read"?"PIN_BASELINE_MAIN_AND_READ_MATRIX":"REUSE_PINNED_BASELINE_SOURCE"};
+     }else if(nextStep==="canonical_design"){
        sourceInput={policy,next_action:"SEAL_FROZEN_CANDIDATE_SOURCE",execution_id:child.execution_id};
      }else{
        // Read only the exact source design receipt, not the complete ledger.

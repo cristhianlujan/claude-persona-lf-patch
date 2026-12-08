@@ -591,7 +591,12 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                 or not isinstance(source.get("next_action"), str)):
             return False
         context = source.get("source_context")
-        if next_step != "canonical_design" and (
+        if next_step in {"repo_matrix_read", "contract_read", "repo_inventory_full"}:
+            if (not isinstance(source.get("repository"), str)
+                    or (next_step != "repo_matrix_read" and not re.fullmatch(
+                        r"[0-9a-f]{40}", str(source.get("baseline_commit", ""))))):
+                return False
+        elif next_step != "canonical_design" and (
                 not isinstance(context, dict) or context.get("execution_id") != child_id
                 or context.get("step_id") != next_step
                 or not re.fullmatch(r"[0-9a-f]{40}", str(context.get("candidate_tree", "")))
@@ -604,7 +609,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             "user_action_required": False,
             "terminal_response_allowed": False,
             "next_step": next_step,
-            "snapshot_source": "EXACT_CANONICAL_DESIGN_RECEIPT",
+            "snapshot_source": ("EXACT_STEP40_BASELINE_RECEIPT" if next_step in {"repo_matrix_read", "contract_read", "repo_inventory_full"} else "EXACT_CANONICAL_DESIGN_RECEIPT"),
             "source_producer": "skills/profile_creator/validators/phase4_evidence_v1.py",
         }
     (Path.cwd() / "profile-native-continuation.json").write_text(

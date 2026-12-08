@@ -3,11 +3,35 @@
   "operation_code": "CREACION_PERFIL_LF",
   "steps": [
     {
+      "execution_order": 40,
+      "step_id": "repo_matrix_read",
+      "mode": "PIN_BASELINE_SOURCE",
+      "required_path_groups": [],
+      "guidance": "Resolve current destination from Supabase; pin one exact repository commit and read only the matrix document from Git.",
+      "revision_change_action": "PRESERVE_HISTORICAL_BASELINE_AND_RESOLVE_NEW_LIVE_AUTHORITY"
+    },
+    {
+      "execution_order": 50,
+      "step_id": "contract_read",
+      "mode": "REUSE_BASELINE_SOURCE",
+      "required_path_groups": [],
+      "guidance": "Reuse the step40 exact documentary commit; read only the applicable contract. Live enforcement remains Supabase.",
+      "revision_change_action": "PRESERVE_HISTORICAL_BASELINE_AND_RESOLVE_NEW_LIVE_AUTHORITY"
+    },
+    {
+      "execution_order": 60,
+      "step_id": "repo_inventory_full",
+      "mode": "REUSE_BASELINE_INVENTORY",
+      "required_path_groups": [],
+      "guidance": "Reuse the step40 commit and its Git tree metadata, no full repository content extraction. Return bounded target inventory.",
+      "revision_change_action": "PRESERVE_HISTORICAL_BASELINE_AND_RESOLVE_NEW_LIVE_AUTHORITY"
+    },
+    {
       "execution_order": 150,
       "step_id": "canonical_design",
       "mode": "SEAL_FROZEN_SOURCE",
       "required_path_groups": [],
-      "guidance": "Sell exact candidate commit, tree, inventory and source bytes once.",
+      "guidance": "Pin exact published Git commit, tree and path/blob inventory; never copy the full candidate into a snapshot.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
@@ -15,7 +39,7 @@
       "step_id": "operational_evidence_pack_check",
       "mode": "FROZEN_INVENTORY_AND_CORE",
       "required_path_groups": [],
-      "guidance": "Use step150 inventory; attach exact manifest/schema from local snapshot for later deterministic consumers.",
+      "guidance": "Read only manifest/schema from Git by indexed hash, attach exact core bytes to existing ledger receipt.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
@@ -31,7 +55,7 @@
       "step_id": "pack_internal_depth_validation",
       "mode": "SNAPSHOT_NATIVE_ALL",
       "required_path_groups": [],
-      "guidance": "Read bounded selections from snapshot; existing matrix must cover every exact path/blob.",
+      "guidance": "One local full-pack structural preflight; native review only bounded source selections and previously unresolved claims.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
@@ -212,7 +236,7 @@
       "step_id": "github_write",
       "mode": "AUTHORIZED_WRITE_FROM_SNAPSHOT",
       "required_path_groups": [],
-      "guidance": "Existing authorized writer writes exact frozen paths and blob bytes only.",
+      "guidance": "Existing authorized writer uses exact frozen Git source, no separate snapshot copy.",
       "revision_change_action": "NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"
     },
     {
