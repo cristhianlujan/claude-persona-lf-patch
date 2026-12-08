@@ -1735,16 +1735,20 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
   {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
   {step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}
  ];
- for(const mode of ["accepted","repairable","missing-binding","write-gate","qualification-stale","qualification-read-error"]){
+ for(const mode of ["accepted","historical","repairable","missing-binding","write-gate","qualification-stale","qualification-read-error","pin-missing","pin-mismatch"]){
   const calls:string[]=[];let recorded=false;
   const child={...f.child,manifest:{...f.child.manifest,...(mode==="missing-binding"?{}:{creator_continuity_binding:f.grant})}};
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
    const url=String(input);calls.push(url);
    let out:unknown;
    if(url.includes("lf_operation_execution?"))out=url.includes(f.actor.execution_id)?[f.actor]:[child];
-   else if(url.endsWith("/lf_operation_revision_sha256_v1"))out=f.revision;
+   else if(url.endsWith("/lf_operation_revision_sha256_v1"))throw Error("LIVE_REVISION_MUST_NOT_BE_READ");
+   else if(url.endsWith("/lf_creator_pinned_revision_read_v1")){
+    const q=JSON.parse(String(init?.body));eq(q.p_execution_id,f.child.execution_id);
+    out=mode==="pin-missing"?null:mode==="pin-mismatch"?"d".repeat(64):f.revision;
+   }
    else if(url.endsWith("/lf_profile_continuity_qualification_read_v1")){
-    const q=JSON.parse(String(init?.body));eq(q.p_execution_id,f.child.execution_id);eq(q.p_revision_sha256,f.revision);
+    const q=JSON.parse(String(init?.body));eq(q.p_execution_id,f.child.execution_id);eq(q.p_revision_sha256,mode==="pin-mismatch"?"d".repeat(64):f.revision);
     if(mode==="qualification-read-error")return new Response("{}",{status:403});
     out=mode!=="qualification-stale";
    }
@@ -1761,9 +1765,11 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
    execution_id:f.child.execution_id,steps:[{step_id:mode==="write-gate"?"pre_write_execution_binding_gate":"operational_evidence_pack_check",evidence_ref:"fixture://only",evidence_payload:{required_files:["fixture.md"]}}]
   },{...config,repository:f.child.target_repo},fetchFn,f.identity.workflow_sha,f.identity);
   const out=await response.json();
-  if(mode==="accepted"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(out.steps_recorded,1);eq(recorded,true);eq(out.next_step,"pre_write_execution_binding_gate");eq(out.continuation_disposition,"CONTINUE");eq(out.cursor_source,"CANONICAL_STEP_LEDGER_READBACK");eq(out.child_completed,false);}
+  eq(calls.filter(url=>url.endsWith("/lf_operation_revision_sha256_v1")).length,0);
+  if(mode==="historical")eq(calls.filter(url=>url.endsWith("/lf_creator_pinned_revision_read_v1")).length,1);
+  if(mode==="accepted"||mode==="historical"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(out.steps_recorded,1);eq(recorded,true);eq(out.next_step,"pre_write_execution_binding_gate");eq(out.continuation_disposition,"CONTINUE");eq(out.cursor_source,"CANONICAL_STEP_LEDGER_READBACK");eq(out.child_completed,false);}
   else if(mode==="repairable"){eq(response.status,409);eq(out.continuation_disposition,"RETURN_TO_WORKER_FOR_SELF_REPAIR");eq(out.next_step,"operational_evidence_pack_check");eq(out.ledger_readback_required,true);eq(out.child_completed,false);}
-  else{eq(response.status,mode==="qualification-read-error"?502:403);eq(recorded,false);eq(out.code,mode==="missing-binding"?"CREATOR_CONTINUITY_BINDING_REQUIRED":mode==="qualification-stale"?"CREATOR_CONTINUITY_QUALIFICATION_STALE":mode==="qualification-read-error"?"CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED":"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED");}
+  else{eq(response.status,mode==="qualification-read-error"||mode==="pin-missing"?502:403);eq(recorded,false);eq(out.code,mode==="missing-binding"?"CREATOR_CONTINUITY_BINDING_REQUIRED":mode==="qualification-stale"||mode==="pin-mismatch"?"CREATOR_CONTINUITY_QUALIFICATION_STALE":mode==="qualification-read-error"||mode==="pin-missing"?"CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED":"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED");}
  }
 });
 
