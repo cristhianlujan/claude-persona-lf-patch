@@ -12,7 +12,11 @@ BEGIN
      OR md5(pg_get_functiondef('public.lf_creator_pinned_context_v1(text)'::regprocedure))
         <> 'ef737fe7799eacc554b54d6cf7ebf633'
      OR md5(pg_get_functiondef('public.lf_creator_pinned_judges_v1(text)'::regprocedure))
-        <> 'c09f298301c3ba1b31262c5a8c3569a2' THEN
+        <> 'c09f298301c3ba1b31262c5a8c3569a2'
+     OR md5(pg_get_functiondef('public.lf_skill_invoke_v1(text,text,jsonb)'::regprocedure))
+        <> '09bb95dd6def15f5fbef10ca1a66cab5'
+     OR md5(pg_get_functiondef('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)'::regprocedure))
+        <> '15db0f5d1e415ea9f72d1dbc4cf88026' THEN
     RAISE EXCEPTION 'LF_EVALUATOR_CREATOR_PREIMAGE_DRIFT';
   END IF;
 END $preflight$;
@@ -88,7 +92,7 @@ CREATE TABLE private.lf_component_activations_v1 (
   consumer_scope text NOT NULL,
   revision_sha256 text NOT NULL,
   qualification_id uuid NOT NULL REFERENCES public.lf_qualification_receipts (qualification_id),
-  promotion_execution_id text NOT NULL REFERENCES public.lf_operation_execution (execution_id),
+  promotion_execution_id text NOT NULL UNIQUE REFERENCES public.lf_operation_execution (execution_id),
   FOREIGN KEY (component_type, component_code, revision_sha256)
     REFERENCES private.lf_component_revisions_v1 (component_type, component_code, revision_sha256)
 );
@@ -254,9 +258,19 @@ CREATE FUNCTION private.lf_component_proof_v1(
       WHERE (SELECT count(*) FROM proven p WHERE p.suite_code=b.suite_code)<>1);
 $fn$;
 
-CREATE FUNCTION private.lf_component_train_authorized_v1(p_train text) RETURNS boolean
+-- Authority is the in-flight Merge Train run of a migration whose classified
+-- name declares the action, the component type and the exact revision:
+--   <version>_lf_component_<qualify|activate|revoke>_<type>_<revision_sha256>
+-- The revision digest covers type, code, contract and implementation, so a
+-- Train run authorizes one effect on one exact component revision.
+CREATE FUNCTION private.lf_component_train_authorized_v1(
+  p_train text, p_action text, p_type text, p_revision text
+) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $fn$
-  SELECT EXISTS (
+  SELECT coalesce(p_action IN ('QUALIFY','ACTIVATE','REVOKE') AND p_type ~ '^[A-Z][A-Z0-9_]*$'
+    AND p_revision ~ '^[0-9a-f]{64}$'
+    AND current_user=(SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid='public.lf_qualification_receipts'::regclass)
+    AND EXISTS (
     SELECT 1 FROM public.lf_operation_execution e
       JOIN public.lf_operation_execution_steps s ON s.execution_id=e.execution_id AND s.step_id='preflight'
       JOIN public.lf_operation_step_judge_bindings b ON b.operation_code=e.operation_code
@@ -266,13 +280,24 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $fn$
         AND g.effect_request_sha256=s.evidence_payload#>>'{exact_target,source_sha256}'
     WHERE e.execution_id=p_train AND e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION'
       AND e.status='IN_PROGRESS' AND e.manifest->>'producer'='lf-migration-merge-train'
+      AND e.target_repo='cristhianlujan/claude-persona-lf-patch'
+      AND substr(e.target_code,15)='_lf_component_'||lower(p_action)||'_'||lower(p_type)||'_'||p_revision
+      AND left(e.target_code,14) ~ '^[0-9]{14}$'
       AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
       AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id')
       AND s.evidence_payload#>>'{exact_target,target_path}'=e.target_path
       AND s.evidence_payload#>>'{exact_target,repository}'=e.target_repo
       AND s.evidence_payload#>>'{exact_target,head_sha}'=e.manifest->>'head_sha'
-      AND public.lf_router_downstream_authority_validate_v1(e.execution_id)->'valid'='true'::jsonb
-  );
+      AND public.lf_router_downstream_authority_validate_v1(e.execution_id)->>'code'='ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+  ), false);
+$fn$;
+
+-- The type of a qualification subject, resolved through an existing revision.
+CREATE FUNCTION private.lf_component_subject_type_v1(p_subject_type text, p_code text, p_revision text) RETURNS text
+LANGUAGE sql STABLE SET search_path = pg_catalog, private AS $fn$
+  SELECT r.component_type FROM private.lf_component_revisions_v1 r
+    JOIN private.lf_component_types_v1 t USING (component_type)
+   WHERE t.qualification_subject_type=p_subject_type AND r.component_code=p_code AND r.revision_sha256=p_revision;
 $fn$;
 
 CREATE FUNCTION private.lf_component_qualify_v1(
@@ -283,7 +308,7 @@ DECLARE
   subject_type text;
   qualified uuid;
 BEGIN
-  IF NOT private.lf_component_train_authorized_v1(p_train) THEN
+  IF NOT private.lf_component_train_authorized_v1(p_train,'QUALIFY',p_type,p_revision) THEN
     RAISE EXCEPTION 'LF_COMPONENT_QUALIFICATION_AUTHORITY_REQUIRED';
   END IF;
   SELECT qualification_subject_type INTO STRICT subject_type FROM private.lf_component_types_v1 WHERE component_type=p_type;
@@ -295,9 +320,11 @@ BEGIN
   END IF;
   INSERT INTO public.lf_qualification_receipts
     (subject_type,subject_code,subject_ref,revision_sha256,classification_fingerprint,
-     suite_set_fingerprint,suite_run_ids,source_execution_id,qualification_authority,created_by_execution_id)
+     suite_set_fingerprint,suite_run_ids,source_execution_id,qualification_authority,created_by_execution_id,qualification_input)
     VALUES (subject_type,p_code,'supabase://private/lf_component_revisions_v1/'||p_type||'/'||p_code,p_revision,candidate.contract_sha256,
-      public.lf_required_test_suite_fingerprint_v1(subject_type,p_code),p_suite_runs,p_train,'LF_COMPONENT_QUALIFICATION_V1',p_train)
+      public.lf_required_test_suite_fingerprint_v1(subject_type,p_code),p_suite_runs,p_train,'LF_COMPONENT_QUALIFICATION_V1',p_train,
+      jsonb_build_object('schema_version','LF_COMPONENT_QUALIFICATION_INPUT_V1','component_type',p_type,'component_code',p_code,
+        'revision_sha256',p_revision,'contract_sha256',candidate.contract_sha256,'train_execution_id',p_train))
     RETURNING qualification_id INTO qualified;
   UPDATE public.lf_qualification_receipts SET lifecycle_state_code=public.lf_lifecycle_resolve_transition_v1(
     'QUALIFICATION_LIFECYCLE',lifecycle_state_code,'START_QUALIFICATION'),updated_by_execution_id=p_train
@@ -307,6 +334,101 @@ BEGIN
     WHERE qualification_id=qualified;
   RETURN qualified;
 END $fn$;
+
+-- Revocation is itself a governed effect on the exact revision. It moves the
+-- receipt through the canonical lifecycle (INVALIDATE_QUALIFICATION) and is
+-- irreversible; a return to any earlier revision needs a new qualified and
+-- authorized activation.
+CREATE FUNCTION private.lf_component_revoke_v1(
+  p_type text, p_code text, p_revision text, p_qualification uuid, p_train text
+) RETURNS uuid LANGUAGE plpgsql SET search_path = pg_catalog, public, private AS $fn$
+BEGIN
+  IF NOT private.lf_component_train_authorized_v1(p_train,'REVOKE',p_type,p_revision) THEN
+    RAISE EXCEPTION 'LF_COMPONENT_REVOCATION_AUTHORITY_REQUIRED';
+  END IF;
+  UPDATE public.lf_qualification_receipts q
+     SET lifecycle_state_code=public.lf_lifecycle_resolve_transition_v1('QUALIFICATION_LIFECYCLE',q.lifecycle_state_code,'INVALIDATE_QUALIFICATION'),
+         invalidated_at=clock_timestamp(), updated_by_execution_id=p_train
+   WHERE q.qualification_id=p_qualification AND q.subject_code=p_code AND q.revision_sha256=p_revision
+     AND q.qualification_authority='LF_COMPONENT_QUALIFICATION_V1' AND q.qualification_input->>'component_type'=p_type
+     AND q.invalidated_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'LF_COMPONENT_REVOCATION_TARGET_INVALID'; END IF;
+  RETURN p_qualification;
+END $fn$;
+
+-- Component receipts can only be written by the functions above, each under
+-- the Train authority of the same exact revision. Other subject types keep
+-- their own guards unchanged.
+CREATE FUNCTION private.lf_component_qualification_guard_v1() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public, private AS $fn$
+DECLARE
+  old_component text;
+  new_component text;
+  passed text;
+BEGIN
+  IF TG_OP <> 'INSERT' THEN
+    old_component := private.lf_component_subject_type_v1(OLD.subject_type,OLD.subject_code,OLD.revision_sha256);
+  END IF;
+  IF TG_OP <> 'DELETE' THEN
+    new_component := private.lf_component_subject_type_v1(NEW.subject_type,NEW.subject_code,NEW.revision_sha256);
+  END IF;
+  IF TG_OP <> 'INSERT' AND old_component IS NULL
+     AND OLD.subject_type IN (SELECT qualification_subject_type FROM private.lf_component_types_v1) THEN
+    RAISE EXCEPTION 'LF_COMPONENT_QUALIFICATION_SUBJECT_UNKNOWN';
+  END IF;
+  IF TG_OP <> 'DELETE' AND new_component IS NULL
+     AND NEW.subject_type IN (SELECT qualification_subject_type FROM private.lf_component_types_v1) THEN
+    RAISE EXCEPTION 'LF_COMPONENT_QUALIFICATION_SUBJECT_UNKNOWN';
+  END IF;
+  IF old_component IS NULL AND new_component IS NULL THEN
+    RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
+  END IF;
+  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'LF_COMPONENT_QUALIFICATION_DELETE_FORBIDDEN'; END IF;
+  IF TG_OP='INSERT' THEN
+    IF NEW.qualification_authority IS DISTINCT FROM 'LF_COMPONENT_QUALIFICATION_V1'
+       OR NEW.qualified_at IS NOT NULL OR NEW.invalidated_at IS NOT NULL
+       OR NEW.created_by_execution_id IS DISTINCT FROM NEW.source_execution_id
+       OR NEW.qualification_input IS DISTINCT FROM jsonb_build_object('schema_version','LF_COMPONENT_QUALIFICATION_INPUT_V1',
+            'component_type',new_component,'component_code',NEW.subject_code,'revision_sha256',NEW.revision_sha256,
+            'contract_sha256',NEW.classification_fingerprint,'train_execution_id',NEW.created_by_execution_id)
+       OR NOT EXISTS (SELECT 1 FROM private.lf_component_revisions_v1 r WHERE r.component_type=new_component
+            AND r.component_code=NEW.subject_code AND r.revision_sha256=NEW.revision_sha256 AND r.contract_sha256=NEW.classification_fingerprint)
+       OR EXISTS (SELECT 1 FROM public.lf_qualification_receipts q WHERE q.created_by_execution_id=NEW.created_by_execution_id
+            AND q.qualification_authority='LF_COMPONENT_QUALIFICATION_V1')
+       OR NOT private.lf_component_train_authorized_v1(NEW.created_by_execution_id,'QUALIFY',new_component,NEW.revision_sha256) THEN
+      RAISE EXCEPTION 'LF_COMPONENT_QUALIFICATION_STAGE_INVALID';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF old_component IS DISTINCT FROM new_component
+     OR (to_jsonb(OLD) - ARRAY['lifecycle_state_code','qualified_at','invalidated_at','updated_at','updated_by_execution_id'])
+        IS DISTINCT FROM (to_jsonb(NEW) - ARRAY['lifecycle_state_code','qualified_at','invalidated_at','updated_at','updated_by_execution_id']) THEN
+    RAISE EXCEPTION 'LF_COMPONENT_QUALIFICATION_IMMUTABLE_BINDING';
+  END IF;
+  IF OLD.invalidated_at IS NOT NULL THEN RAISE EXCEPTION 'LF_COMPONENT_REVOCATION_IRREVERSIBLE'; END IF;
+  passed := public.lf_lifecycle_action_target_state_v1('QUALIFICATION_LIFECYCLE','PASS_QUALIFICATION');
+  IF NEW.invalidated_at IS NOT NULL THEN
+    IF NEW.lifecycle_state_code IS DISTINCT FROM public.lf_lifecycle_action_target_state_v1('QUALIFICATION_LIFECYCLE','INVALIDATE_QUALIFICATION')
+       OR NEW.updated_by_execution_id IS NOT DISTINCT FROM OLD.created_by_execution_id
+       OR EXISTS (SELECT 1 FROM public.lf_qualification_receipts q WHERE q.updated_by_execution_id=NEW.updated_by_execution_id
+            AND q.invalidated_at IS NOT NULL)
+       OR NOT private.lf_component_train_authorized_v1(NEW.updated_by_execution_id,'REVOKE',new_component,NEW.revision_sha256) THEN
+      RAISE EXCEPTION 'LF_COMPONENT_REVOCATION_AUTHORITY_REQUIRED';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF NEW.updated_by_execution_id IS DISTINCT FROM OLD.created_by_execution_id
+     OR NOT private.lf_component_train_authorized_v1(NEW.updated_by_execution_id,'QUALIFY',new_component,NEW.revision_sha256)
+     OR (NEW.lifecycle_state_code = passed) IS DISTINCT FROM (NEW.qualified_at IS NOT NULL)
+     OR (NEW.lifecycle_state_code = passed AND OLD.lifecycle_state_code <> passed
+         AND private.lf_component_proof_v1(NEW.subject_type,NEW.subject_code,NEW.revision_sha256,NEW.classification_fingerprint,NEW.suite_run_ids) IS NOT TRUE) THEN
+    RAISE EXCEPTION 'LF_COMPONENT_QUALIFICATION_TRANSITION_UNAUTHORIZED';
+  END IF;
+  RETURN NEW;
+END $fn$;
+CREATE TRIGGER lf_component_qualification_guard_v1
+  BEFORE INSERT OR UPDATE OR DELETE ON public.lf_qualification_receipts
+  FOR EACH ROW EXECUTE FUNCTION private.lf_component_qualification_guard_v1();
 
 -- A pin fixed by an execution stays valid while the pinned revision and its
 -- own qualification stand. Later contract or suite drift only affects new
@@ -351,7 +473,7 @@ LANGUAGE plpgsql SET search_path = pg_catalog, public, private AS $fn$
 DECLARE
   activation bigint;
 BEGIN
-  IF NOT private.lf_component_train_authorized_v1(p_train) THEN
+  IF NOT private.lf_component_train_authorized_v1(p_train,'ACTIVATE',p_type,p_revision) THEN
     RAISE EXCEPTION 'LF_COMPONENT_PROMOTION_AUTHORITY_REQUIRED';
   END IF;
   -- Serialize competing publications of the same component.
@@ -370,18 +492,45 @@ BEGIN
   RETURN activation;
 END $fn$;
 
+CREATE FUNCTION private.lf_component_activation_admit_v1() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, private AS $fn$
+BEGIN
+  IF NOT private.lf_component_train_authorized_v1(NEW.promotion_execution_id,'ACTIVATE',NEW.component_type,NEW.revision_sha256) THEN
+    RAISE EXCEPTION 'LF_COMPONENT_PROMOTION_AUTHORITY_REQUIRED';
+  END IF;
+  RETURN NEW;
+END $fn$;
+CREATE TRIGGER lf_component_activation_admit_v1
+  BEFORE INSERT ON private.lf_component_activations_v1
+  FOR EACH ROW EXECUTE FUNCTION private.lf_component_activation_admit_v1();
+
 -- New executions pin the latest current activation of each component in the
--- consumer scope. A non-current latest activation is not pinned: the consumer
--- keeps the definition frozen in its own revision for that component.
+-- consumer scope. If the latest activation was revoked, new executions fail
+-- closed: there is no automatic return to an earlier activation or to the
+-- consumer's own baseline. Only a new qualified and authorized activation
+-- (of any revision, including an earlier one) reopens the component.
+-- A latest activation that is no longer current because the live contract or
+-- the required suites drifted is not pinned; the consumer keeps the
+-- definition frozen in its own revision (owner decision, 2026-12-08).
 CREATE FUNCTION private.lf_component_capture_pins_v1(p_type text, p_scope text) RETURNS jsonb
-LANGUAGE sql STABLE SET search_path = pg_catalog, private AS $fn$
-  SELECT coalesce(jsonb_object_agg(component_code, activation_id), '{}'::jsonb)
-    FROM (SELECT DISTINCT ON (a.component_code) a.component_code, a.activation_id
-            FROM private.lf_component_activations_v1 a
-           WHERE a.component_type = p_type AND a.consumer_scope = p_scope
-           ORDER BY a.component_code, a.activation_id DESC) latest
-   WHERE private.lf_component_activation_current_v1(activation_id);
-$fn$;
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, private AS $fn$
+DECLARE
+  latest record;
+  pins jsonb := '{}'::jsonb;
+BEGIN
+  FOR latest IN SELECT DISTINCT ON (a.component_code) a.component_code, a.activation_id
+                  FROM private.lf_component_activations_v1 a
+                 WHERE a.component_type = p_type AND a.consumer_scope = p_scope
+                 ORDER BY a.component_code, a.activation_id DESC
+  LOOP
+    IF private.lf_component_activation_current_v1(latest.activation_id) THEN
+      pins := pins || jsonb_build_object(latest.component_code, latest.activation_id);
+    ELSIF NOT private.lf_component_pin_valid_v1(latest.activation_id) THEN
+      RAISE EXCEPTION 'LF_COMPONENT_ACTIVATION_REVOKED:%', latest.component_code;
+    END IF;
+  END LOOP;
+  RETURN pins;
+END $fn$;
 
 CREATE FUNCTION private.lf_component_resolve_pins_v1(p_type text, p_payload jsonb, p_pins jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, private AS $fn$
@@ -480,7 +629,9 @@ REVOKE ALL ON FUNCTION private.lf_component_digest_v1(jsonb), private.lf_compone
   private.lf_component_revision_digest_v1(text,text,jsonb,jsonb), private.lf_component_contract_v1(text,text),
   private.lf_component_scope_v1(text,text), private.lf_component_revision_admit_v1(),
   private.lf_component_compatibility_v1(text,text,text), private.lf_component_proof_v1(text,text,text,text,uuid[]),
-  private.lf_component_train_authorized_v1(text), private.lf_component_qualify_v1(text,text,text,uuid[],text),
+  private.lf_component_train_authorized_v1(text,text,text,text), private.lf_component_subject_type_v1(text,text,text),
+  private.lf_component_qualify_v1(text,text,text,uuid[],text), private.lf_component_revoke_v1(text,text,text,uuid,text),
+  private.lf_component_qualification_guard_v1(), private.lf_component_activation_admit_v1(),
   private.lf_component_pin_valid_v1(bigint), private.lf_component_activation_current_v1(bigint),
   private.lf_component_activate_v1(text,text,text,uuid,text), private.lf_component_capture_pins_v1(text,text),
   private.lf_component_resolve_pins_v1(text,jsonb,jsonb), private.lf_evaluator_contract_v1(text),
@@ -556,5 +707,79 @@ BEGIN
       'Antes de emitir la decisión, ordenar la traza ya exigida por obligación y caso, y revisar cada referencia antes de consolidar los hallazgos.'
     )));
 END $pilot$;
+
+-- Router handoff aliases per component. COMPONENTE hints match the component
+-- code exactly; any other target type matches a normalized phrase.
+CREATE TABLE private.lf_component_aliases_v1 (
+  business text NOT NULL,
+  channel text NOT NULL,
+  handoff_target_type text NOT NULL CHECK (handoff_target_type ~ '^[A-Z_]+$'),
+  alias text NOT NULL CHECK (alias = btrim(alias) AND alias <> ''),
+  component_type text NOT NULL REFERENCES private.lf_component_types_v1 (component_type),
+  component_code text NOT NULL,
+  PRIMARY KEY (business, channel, handoff_target_type, alias),
+  CHECK (handoff_target_type = 'COMPONENTE'
+         OR alias = lower(regexp_replace(alias,'[[:space:]]+',' ','g')))
+);
+ALTER TABLE private.lf_component_aliases_v1 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON private.lf_component_aliases_v1 FROM PUBLIC, anon, authenticated, service_role;
+CREATE TRIGGER lf_component_alias_immutable_v1
+  BEFORE UPDATE OR DELETE OR TRUNCATE ON private.lf_component_aliases_v1
+  FOR EACH STATEMENT EXECUTE FUNCTION private.lf_component_immutable_v1();
+
+CREATE FUNCTION private.lf_component_handoff_target_v1(h jsonb) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path = pg_catalog, private AS $fn$
+  SELECT jsonb_build_object('component_type', a.component_type, 'component_code', a.component_code)
+    FROM private.lf_component_aliases_v1 a
+   WHERE a.business = h->>'business' AND a.channel = h->>'channel'
+     AND a.handoff_target_type = h#>>'{scope,target_type}'
+     AND a.alias = CASE WHEN a.handoff_target_type = 'COMPONENTE' THEN h#>>'{scope,target_hint}'
+                        ELSE lower(regexp_replace(btrim(h#>>'{scope,target_hint}'),'[[:space:]]+',' ','g')) END;
+$fn$;
+
+CREATE FUNCTION private.lf_component_handoff_requested_v1(h jsonb) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, private AS $fn$
+  SELECT coalesce(private.lf_component_handoff_target_v1(h) IS NOT NULL, false);
+$fn$;
+
+REVOKE ALL ON FUNCTION private.lf_component_handoff_target_v1(jsonb), private.lf_component_handoff_requested_v1(jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+INSERT INTO private.lf_component_aliases_v1 (business, channel, handoff_target_type, alias, component_type, component_code)
+SELECT 'LF', 'PROGRAMACION', t, a, 'EVALUATOR', 'CREACION_PERFIL_LF/MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1'
+  FROM (VALUES
+    ('COMPONENTE', 'MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1'),
+    ('JUDGE', 'juez 18 del profile creator'),
+    ('JUDGE', 'juez número 18 del profile creator'),
+    ('JUDGE', 'juez 18 del profile creator de lf'),
+    ('JUDGE', 'juez número 18 del profile creator de lf')
+  ) v(t, a);
+
+-- Consumers. The handoff decision moves from lf_j18_scope_requested_v1 to the
+-- registry. lf_skill_invoke_v1 asks whether any registered component is the
+-- target; the trust validator's J18 repair-pilot branch asks for this exact
+-- component (it still verifies the historical J18 Train effect of in-flight
+-- runs; that evidence path retires in L6). Both are proven equivalent in PG17.
+DO $consumers$
+DECLARE
+  definition text;
+  anchor constant text := 'public.lf_j18_scope_requested_v1(';
+  trust_anchor constant text := 'public.lf_j18_scope_requested_v1(e.manifest->''router_profile_handoff'')';
+BEGIN
+  definition := pg_get_functiondef('public.lf_skill_invoke_v1(text,text,jsonb)'::regprocedure);
+  IF (length(definition) - length(replace(definition, anchor, ''))) / length(anchor) <> 3 THEN
+    RAISE EXCEPTION 'LF_COMPONENT_HANDOFF_ANCHOR_DRIFT:lf_skill_invoke_v1';
+  END IF;
+  EXECUTE replace(definition, anchor, 'private.lf_component_handoff_requested_v1(');
+
+  definition := pg_get_functiondef('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)'::regprocedure);
+  IF (length(definition) - length(replace(definition, anchor, ''))) / length(anchor) <> 1
+     OR strpos(definition, trust_anchor) = 0 THEN
+    RAISE EXCEPTION 'LF_COMPONENT_HANDOFF_ANCHOR_DRIFT:lf_profile_execution_trust_validation_v2';
+  END IF;
+  EXECUTE replace(definition, trust_anchor,
+    'private.lf_component_handoff_target_v1(e.manifest->''router_profile_handoff'') IS NOT DISTINCT FROM '
+    || '''{"component_type":"EVALUATOR","component_code":"CREACION_PERFIL_LF/MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1"}''::jsonb');
+END $consumers$;
 
 COMMIT;
