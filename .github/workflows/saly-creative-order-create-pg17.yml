@@ -3829,6 +3829,11 @@ jobs:
           node-version: '22.16.0'
       - name: Creator Edge reuse boundary (Node)
         run: node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/harness_reuse.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Creator native continuation reuse boundary (Deno)
+        run: deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
       - name: Replay shadow ledger migration in disposable PG17
         shell: bash
         run: |

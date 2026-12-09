@@ -1,4 +1,5 @@
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
+import {buildReuseEvidence,publicReuseView,withTransportTelemetry} from "../run-creacion-perfil-lf/harness_reuse.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
 // write authority. All substantive transitions use existing canonical RPCs.
@@ -1565,6 +1566,27 @@ async function recordSkillChildSteps(
      // judge derives and replaces this marker. Client verdicts stay forbidden.
      if((contract.required_evidence_keys as unknown[]).includes("step_result"))
        evidence.step_result="PENDING_SERVER_JUDGE";
+     // Adaptive Harness pilot, same module and database authority as run-creacion-perfil-lf: the database decides
+     // whether a candidate exists and re-verifies the claim before the write; a failed lookup never blocks the step.
+     // A reuse submission carries only the claim, this execution's judge evidence and optional telemetry; the build
+     // is re-read from the current candidate, and the recorder's judge runs exactly as for a fresh build.
+     if(directCreator){
+       const t0=Date.now();
+       const look=await rpc(config,fetchFn,"lf_harness_reuse_candidate_v1",{p_execution_id:childId,p_step_id:step.step_id});
+       const candidate=look.error?null:look.result;
+       let reused=false;
+       if(Object.prototype.hasOwnProperty.call(evidence,"harness_reuse_claim")){
+         const {harness_reuse_claim:claim,harness_telemetry:telemetry,...judge}=evidence;
+         const built=buildReuseEvidence(candidate,claim,judge);
+         if(!built.ok)return respond({outcome:"BLOCKED",code:built.code,execution_id:actorExecutionId,
+           child_execution_id:childId,failed_step:step.step_id,steps_recorded:completed,write_executed:false},409);
+         evidence=telemetry===undefined?built.evidence:{...built.evidence,harness_telemetry:telemetry};
+         reused=true;
+       }
+       if(publicReuseView(candidate).in_pilot_scope===true)
+         evidence=withTransportTelemetry(evidence,undefined,{request_body_bytes:new TextEncoder().encode(JSON.stringify(step)).length,
+           edge_ms:Date.now()-t0,edge_reads:1,reused}); // candidate lookup (the batch's execution and contract reads are shared)
+     }
      if(step.step_id==="pre_write_execution_binding_gate"){
        if(!Array.isArray(evidence.write_plan)||!evidence.write_plan.length||
          evidence.write_plan.some(x=>!x||typeof x!=="object"||!insideRoot((x as Payload).path)))
@@ -1696,6 +1718,13 @@ async function recordSkillChildSteps(
      }
    }
  }
+ // The judge reads the candidate artifact for the next step here, to evaluate it in context before submitting a claim.
+ let nextReuse:Payload|undefined;
+ if(directCreator&&nextStep&&/^[a-z][a-z0-9_]{0,95}$/.test(nextStep)){
+   const look=await rpc(config,fetchFn,"lf_harness_reuse_candidate_v1",{p_execution_id:childId,p_step_id:nextStep});
+   const view=publicReuseView(look.error?null:look.result);
+   if(view.in_pilot_scope===true)nextReuse=view;
+ }
  return respond({outcome:directCreator?"CREATOR_STEP_BATCH_RECORDED":"SKILL_CHILD_STEP_BATCH_RECORDED",
    execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
@@ -1703,6 +1732,7 @@ async function recordSkillChildSteps(
    ...(creationCursor?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
       cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    ...(sourceInput?{source_snapshot_input:sourceInput}:{}),
+   ...(nextReuse?{next_step_reuse_candidate:nextReuse}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }
 
