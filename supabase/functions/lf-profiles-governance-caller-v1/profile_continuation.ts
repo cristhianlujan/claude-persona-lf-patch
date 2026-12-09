@@ -1,6 +1,9 @@
 import {prepareCreatorReadback,readProfileComponents} from "./component_readback.mjs";
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 import {buildReuseEvidence,publicReuseView,withTransportTelemetry} from "../run-creacion-perfil-lf/harness_reuse.ts";
+import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typed.ts";
+import {readRecoveryView,staleRevisionRecovery} from "../run-creacion-perfil-lf/harness_recovery.ts";
+import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
 // write authority. All substantive transitions use existing canonical RPCs.
@@ -75,6 +78,12 @@ function respond(body: Payload, status = 200): Response {
     status,
     headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" },
   });
+}
+
+// Capability 5: the read-only recovery plan (dirty nodes only); absent when it cannot be read.
+async function recoveryField(call: (name: string, args: Payload) => Promise<unknown>, executionId: string): Promise<Payload> {
+  const view=await readRecoveryView(call,executionId);
+  return view?{recovery_plan:view}:{};
 }
 
 function blocked(code: string, status = 409): Response {
@@ -1511,6 +1520,9 @@ async function recordSkillChildSteps(
    if(typeof revision!=="string"||typeof qualified!=="boolean")
      return blocked("CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED",502);
    const failure=creatorContinuityBlockCode(child,grant,actor,identity,config.repository,revision,qualified);
+   // A stale pinned revision is recovered by the existing successor route; nothing is transferred to it.
+   if(failure==="CREATOR_CONTINUITY_QUALIFICATION_STALE")
+     return respond({outcome:"BLOCKED",code:failure,recovery:staleRevisionRecovery(child)},403);
    if(failure)return blocked(failure,403);
  }else if(child.execution_id!==childId||child.target_type!=="SKILL"||
    child.status!=="IN_PROGRESS"||child.target_repo!==config.repository||
@@ -1562,6 +1574,17 @@ async function recordSkillChildSteps(
  let creationClosed=false;
  let completed=0;
  const receipts:Payload[]=[];
+ // Adaptive Harness durable execution: one existing execution lease per Creator batch; every step goes through the
+ // leased recorder (single writer, no-progress stop) and the lease is always released or expires.
+ const harnessRpc=async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;};
+ let lease:CreatorLease|null=null;
+ if(directCreator){
+   const got=await acquireCreatorLease(harnessRpc,childId,creatorLeaseOwner("native-continuation",identity.run_id));
+   if(!got.ok)return respond({outcome:"BLOCKED",code:got.code,lease_holder:got.holder,execution_id:actorExecutionId,
+     child_execution_id:childId,steps_recorded:0,write_executed:false},409);
+   lease=got.lease;
+ }
+ try{
  for(const item of steps){
    const step=item as Payload;
    let recorded:{result?:Payload;error?:Response};
@@ -1626,7 +1649,9 @@ async function recordSkillChildSteps(
            return blocked("SKILL_CREATE_STEP_GITHUB_READBACK_MISMATCH");
        }
      }
-     recorded=await rpc(config,fetchFn,directCreator?"lf_record_creacion_perfil_step_v1":"lf_record_creacion_skill_step_v1",{
+     recorded=directCreator?await rpc(config,fetchFn,LEASED_RECORDER_RPC,
+       leasedRecorderArgs(childId,step.step_id as string,verifiedRef as string,evidence,actorExecutionId,lease!)):
+       await rpc(config,fetchFn,"lf_record_creacion_skill_step_v1",{
        p_execution_id:childId,p_step_id:step.step_id,p_evidence_ref:verifiedRef,
        p_evidence_payload:evidence,p_actor_execution_id:actorExecutionId,
      });
@@ -1641,6 +1666,11 @@ async function recordSkillChildSteps(
      execution_id:actorExecutionId,child_execution_id:childId,
      failed_step:step.step_id,steps_recorded:completed},502);
    const result=recorded.result;
+   // Adaptive Harness typed validation: decided by the leased admission against the contract fixed for the execution;
+   // a malformed submission returns to the worker with typed errors and nothing is recorded.
+   const typed=directCreator?typedRefusal(result):null;
+   if(typed)return respond({...typedRejection(String(step.step_id),typed.errors,typed.contractSource),execution_id:actorExecutionId,
+     child_execution_id:childId,operation_code:child.operation_code,steps_recorded:completed,child_completed:false,no_file_write:true},422);
    if(result?.outcome!=="STEP_RECORDED"||result.status!==cleanStatus||
      result.step_id!==step.step_id||
      (creating&&step.step_id==="close"&&result.execution_status!=="CONTROLLED_READ_ONLY_PASS")){
@@ -1654,7 +1684,8 @@ async function recordSkillChildSteps(
          failed_step:step.step_id,steps_recorded:completed,
          continuation_disposition:repairable?"RETURN_TO_WORKER_FOR_SELF_REPAIR":"BLOCKED",
          next_step:repairable?step.step_id:null,ledger_readback_required:true,
-         ...(directCreator?{repair_reason:result?.repair_reason??null,retry_allowed:result?.retry_allowed===true}:{}),
+         ...(directCreator?{repair_reason:result?.repair_reason??null,retry_allowed:result?.retry_allowed===true,...durableView(result),
+           ...await recoveryField(harnessRpc,childId)}:{}),
          child_completed:false,no_file_write:true},409);
      }
      return respond({outcome:"BLOCKED",code:result?.code??"SKILL_CHILD_STEP_NOT_CLEAN",
@@ -1664,6 +1695,9 @@ async function recordSkillChildSteps(
    completed++;
    creationClosed=creating&&step.step_id==="close"&&result.execution_status==="CONTROLLED_READ_ONLY_PASS";
    receipts.push({step_id:step.step_id,status:result.status,replay:result.replay===true});
+ }
+ }finally{
+   if(lease)await releaseCreatorLease(harnessRpc,childId,lease);
  }
  // Read back from the same canonical operation ledger rather than trusting
  // the RPC success body alone.
@@ -1748,6 +1782,7 @@ async function recordSkillChildSteps(
       cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    ...(sourceInput?{source_snapshot_input:sourceInput}:{}),
    ...(nextReuse?{next_step_reuse_candidate:nextReuse}:{}),
+   ...(directCreator&&!creationClosed?await recoveryField(async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;},childId):{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }
 
