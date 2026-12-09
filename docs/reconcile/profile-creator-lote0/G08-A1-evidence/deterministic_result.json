@@ -1,0 +1,123 @@
+{
+  "scope": "ISOLATED_FUNCTION_WITH_FIXTURE_TRANSPORTS_ONLY",
+  "source": "profile_continuation.ts lines 1127-1257",
+  "historical_fallback": {
+    "runs": 20,
+    "median_ms": 0.3629,
+    "ledger_calls": 1,
+    "github_calls": 6,
+    "total_calls": 7,
+    "output_sha256": "1be9393d8f4e3a676a6147bed231e223304e3da7a74a9846e864b5cb1e0547d3",
+    "output_bytes": 1284,
+    "call_trace": [
+      {
+        "source": "fixture_ledger",
+        "stepIds": [
+          "canonical_design",
+          "operational_evidence_pack_check"
+        ]
+      },
+      {
+        "source": "fixture_github",
+        "path": "/repos/fixture/diagnostic/git/commits/75f52fdf6862b63e6439aa49a2f526e1bbf11b49"
+      },
+      {
+        "source": "fixture_github",
+        "path": "/repos/fixture/diagnostic/git/trees/8a6e534e78465c8cacad3aaf810756c7e65e0e4a"
+      },
+      {
+        "source": "fixture_github",
+        "path": "/repos/fixture/diagnostic/git/trees/04e6166afd2407f5b003c75f90fed1c30fc1cea9"
+      },
+      {
+        "source": "fixture_github",
+        "path": "/repos/fixture/diagnostic/git/trees/6aceca80643de122093e2877773d97b92895432c?recursive=1"
+      },
+      {
+        "source": "fixture_github",
+        "path": "/repos/fixture/diagnostic/git/blobs/e59fb232769e7a22e3a0499c84c9278394e27591"
+      },
+      {
+        "source": "fixture_github",
+        "path": "/repos/fixture/diagnostic/git/blobs/bdda6f630fb9616e42cd7451ced545b28976ec8e"
+      }
+    ]
+  },
+  "current_sealed_core": {
+    "runs": 20,
+    "median_ms": 0.3331,
+    "ledger_calls": 1,
+    "github_calls": 0,
+    "total_calls": 1,
+    "output_sha256": "1be9393d8f4e3a676a6147bed231e223304e3da7a74a9846e864b5cb1e0547d3",
+    "output_bytes": 1284,
+    "call_trace": [
+      {
+        "source": "fixture_ledger",
+        "stepIds": [
+          "canonical_design",
+          "operational_evidence_pack_check"
+        ]
+      }
+    ]
+  },
+  "equal_evidence": true,
+  "positive": {
+    "expected": "EVIDENCE_PREPARED",
+    "observed": "EVIDENCE_PREPARED",
+    "evidence": {
+      "output_completeness": {
+        "candidate_tree": "6aceca80643de122093e2877773d97b92895432c",
+        "commit_sha": "75f52fdf6862b63e6439aa49a2f526e1bbf11b49",
+        "inventory_sha256": "09f15e1b596d30a9dd4f7d85e3bae21e0f6844bbddf55614a5bf63253ea07f7a",
+        "manifest_blob_sha": "e59fb232769e7a22e3a0499c84c9278394e27591",
+        "profile_pack_id": "G08_DIAGNOSTIC_ONLY",
+        "manifest_content": "{\"automatic_impact\":\"BLOQUEADO\",\"document_status\":\"CANDIDATO\",\"operation\":\"CREACION_PERFIL_LF\",\"operational_status\":\"READ_ONLY\",\"profile_pack_id\":\"G08_DIAGNOSTIC_ONLY\",\"required_files\":[\"SKILL.md\",\"README.md\",\"contracts/main_contract.md\",\"schemas/output.schema.json\",\"judges/score_rubric.md\",\"judges/mini_judge.md\",\"evals/eval_matrix.json\",\"handoffs/to_quality_pack.handoff.json\",\"examples/good_output.json\",\"examples/bad_output.json\",\"manifest.json\"],\"runtime\":\"NO_HABILITADO\"}",
+        "required_files": 11,
+        "present_files": 11,
+        "required_files_complete": true,
+        "required_output_fields": [
+          "status"
+        ],
+        "schema_content": "{\"additionalProperties\":false,\"properties\":{\"status\":{\"type\":\"string\"}},\"required\":[\"status\"],\"type\":\"object\"}"
+      },
+      "blocking_codes": []
+    },
+    "source_ref": "github://fixture/diagnostic@75f52fdf6862b63e6439aa49a2f526e1bbf11b49/profiles/diagnostic_fixture/manifest.json"
+  },
+  "negative_checks": {
+    "tampered_core": {
+      "expected": "REJECT",
+      "observed": "REJECT",
+      "ledger_calls": 1,
+      "github_calls": 0
+    },
+    "stale_execution": {
+      "expected": "REJECT",
+      "observed": "REJECT",
+      "ledger_calls": 1,
+      "github_calls": 0
+    },
+    "missing_required_file": {
+      "expected": "REJECT",
+      "observed": "REJECT",
+      "ledger_calls": 1,
+      "github_calls": 0
+    },
+    "partial_core": {
+      "expected": "REJECT",
+      "observed": "REJECT",
+      "ledger_calls": 1,
+      "github_calls": 0
+    },
+    "non_clean_prior": {
+      "expected": "REJECT",
+      "observed": "REJECT",
+      "ledger_calls": 1,
+      "github_calls": 0
+    }
+  },
+  "server_gate_verdict": "NOT_REQUESTED",
+  "authority": "NONE; no actual Supabase/GitHub network calls; fixture prior statuses are not real receipts",
+  "token_count": null
+}

@@ -1,0 +1,111 @@
+{
+  "scope": "LOCAL_FIXTURE_ONLY",
+  "discovery": {
+    "selected_capabilities": [
+      "TARGETED_EVIDENCE_ACQUISITION"
+    ],
+    "reasons": [
+      {
+        "code": "TYPED_SIGNAL_MATCH",
+        "signal_type": "evidence_need",
+        "capability_code": "TARGETED_EVIDENCE_ACQUISITION",
+        "rank": 1,
+        "ranking_effect": "ORDER_ONLY"
+      }
+    ],
+    "fallback_state": "CLEAR"
+  },
+  "contradictory": {
+    "selected_capabilities": [],
+    "reasons": [
+      {
+        "code": "CONFLICTING_TYPED_SIGNAL",
+        "signal_type": "evidence_need"
+      }
+    ],
+    "fallback_state": "CONTRADICTORY"
+  },
+  "source_snapshot": {
+    "baseline_direct_exact_reads": {
+      "git_commands": 6,
+      "blob_reads": 6,
+      "cache_hits": 0,
+      "source_bytes_returned": 972,
+      "median_ms": 8.551,
+      "runs": 12,
+      "commands": [
+        [
+          "cat-file",
+          "blob",
+          "ec485ebfb1ed11b7e0179c6976fda23239c483bd"
+        ],
+        [
+          "cat-file",
+          "blob",
+          "8c0c88c5130545c4106baaf270b63f5556ac441b"
+        ],
+        [
+          "cat-file",
+          "blob",
+          "bdda6f630fb9616e42cd7451ced545b28976ec8e"
+        ],
+        [
+          "cat-file",
+          "blob",
+          "ec485ebfb1ed11b7e0179c6976fda23239c483bd"
+        ],
+        [
+          "cat-file",
+          "blob",
+          "8c0c88c5130545c4106baaf270b63f5556ac441b"
+        ],
+        [
+          "cat-file",
+          "blob",
+          "bdda6f630fb9616e42cd7451ced545b28976ec8e"
+        ]
+      ]
+    },
+    "reuse_existing_snapshot": {
+      "git_commands": 4,
+      "blob_reads": 3,
+      "cache_hits": 9,
+      "source_bytes_returned": 972,
+      "median_ms": 5.649,
+      "runs": 12,
+      "commands": [
+        [
+          "cat-file",
+          "-e",
+          "75f52fdf6862b63e6439aa49a2f526e1bbf11b49^{commit}"
+        ],
+        [
+          "cat-file",
+          "--batch"
+        ],
+        [
+          "cat-file",
+          "-e",
+          "75f52fdf6862b63e6439aa49a2f526e1bbf11b49^{commit}"
+        ],
+        [
+          "cat-file",
+          "--batch"
+        ]
+      ]
+    },
+    "equal_selected_pages": true,
+    "worktree_change_preserved_frozen_bytes": true,
+    "negatives": {
+      "unknown_path": "CREATOR_SNAPSHOT_UNKNOWN_PATH:nonexistent.md",
+      "oversize_page": "CREATOR_SNAPSHOT_SELECTION_BOUNDS",
+      "duplicate_path": "CREATOR_SNAPSHOT_SELECTION_BOUNDS"
+    },
+    "context_selected_bytes": 972,
+    "full_inventory_bytes": 1354,
+    "context_token_count": null
+  },
+  "fixture_commit": "75f52fdf6862b63e6439aa49a2f526e1bbf11b49",
+  "fixture_tree": "6aceca80643de122093e2877773d97b92895432c",
+  "authority": "NONE; local-only; no recorder or binder invocation"
+}

@@ -1,0 +1,30 @@
+{
+  "status": "GENERATED_NOT_APPLIED",
+  "source_blob": "02f19cf1cafa7620636bcf1bc9bf302b82f553e6",
+  "target_profile": "PERFIL-DIAGNOSTIC-FIXTURE",
+  "source_fixture_commit": "75f52fdf6862b63e6439aa49a2f526e1bbf11b49",
+  "skill_blob": "e34ac062a942c4b9f1606b0b52e9dcae32f7559e",
+  "generated_sql_sha256": "0c706f55639bae8df7f7a10de4f8b8d71241a1e967d75969f41c47b68d5239d1",
+  "generated_sql_bytes": 2125,
+  "elapsed_ms": 828.008,
+  "guards_present": [
+    "SELECTOR_RESYNC_PRESTATE_DRIFT",
+    "SELECTOR_RESYNC_SOURCE_SHA_MISMATCH",
+    "SELECTOR_RESYNC_FAILED",
+    "SELECTOR_RESYNC_TARGET_NOT_CURRENT"
+  ],
+  "negative": {
+    "returncode": 3,
+    "result": {
+      "status": "EVIDENCE_NOT_LITERAL_IN_SKILL",
+      "missing": [
+        "description"
+      ],
+      "how": "reescribir el descriptor con textos copiados del SKILL.md actual"
+    },
+    "artifact_written": false
+  },
+  "db_calls": 0,
+  "authority": "NONE",
+  "limitation": "literal evidence and emitted guard text only; SQL not executed, not actual descriptor publication, no baseline time"
+}

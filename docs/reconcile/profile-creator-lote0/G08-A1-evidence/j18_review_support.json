@@ -1,0 +1,46 @@
+{
+  "scope": "NATIVE_REVIEW_SUPPORT_ONLY",
+  "independent_oracle_checks": {
+    "exact_manifest": true,
+    "exact_schema": true,
+    "expected_file_count": true,
+    "expected_fields": true,
+    "candidate_identity": true,
+    "manifest_git_blob": true,
+    "closed_authority": true
+  },
+  "declared_case_observations": [
+    {
+      "id": "valid_core",
+      "expected": "EVIDENCE_PREPARED",
+      "observed": "EVIDENCE_PREPARED",
+      "matches": true
+    },
+    {
+      "id": "tampered_core",
+      "expected": "REJECT",
+      "observed": "REJECT",
+      "matches": true
+    },
+    {
+      "id": "stale_execution",
+      "expected": "REJECT",
+      "observed": "REJECT",
+      "matches": true
+    },
+    {
+      "id": "missing_required_file",
+      "expected": "REJECT",
+      "observed": "REJECT",
+      "matches": true
+    }
+  ],
+  "additional_executed_cases": [
+    "non_clean_prior",
+    "partial_core"
+  ],
+  "matrix_missing_runner_input_assertion_refs": true,
+  "producer_raw_sha256": "7c058e8c118bacddc8db0e5d423605038239143513f7d265b8faccde55b1dcb9",
+  "fixture_raw_sha256": "f10208d832a421eca467cfd022bf07109482a65e3c50c12e3e750eeb09f9e128",
+  "server_gate_verdict": "NOT_REQUESTED"
+}

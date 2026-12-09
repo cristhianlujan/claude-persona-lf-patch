@@ -1,0 +1,37 @@
+{
+  "files": {
+    "SKILL.md": "Isolated diagnostic fixture only. SKILL.md\n",
+    "README.md": "Isolated diagnostic fixture only. README.md\n",
+    "contracts/main_contract.md": "Diagnostic obligations: require exact sealed manifest and schema; reject modified core, missing required files and stale execution identity. No write authority; no promotion.\n",
+    "schemas/output.schema.json": "{\"additionalProperties\":false,\"properties\":{\"status\":{\"type\":\"string\"}},\"required\":[\"status\"],\"type\":\"object\"}",
+    "judges/score_rubric.md": "Isolated diagnostic fixture only. judges/score_rubric.md\n",
+    "judges/mini_judge.md": "Isolated diagnostic fixture only. judges/mini_judge.md\n",
+    "evals/eval_matrix.json": "{\"cases\":[{\"expected\":\"EVIDENCE_PREPARED\",\"id\":\"valid_core\"},{\"expected\":\"REJECT\",\"id\":\"tampered_core\"},{\"expected\":\"REJECT\",\"id\":\"stale_execution\"},{\"expected\":\"REJECT\",\"id\":\"missing_required_file\"}]}",
+    "handoffs/to_quality_pack.handoff.json": "Isolated diagnostic fixture only. handoffs/to_quality_pack.handoff.json\n",
+    "examples/good_output.json": "Isolated diagnostic fixture only. examples/good_output.json\n",
+    "examples/bad_output.json": "Isolated diagnostic fixture only. examples/bad_output.json\n",
+    "manifest.json": "{\"automatic_impact\":\"BLOQUEADO\",\"document_status\":\"CANDIDATO\",\"operation\":\"CREACION_PERFIL_LF\",\"operational_status\":\"READ_ONLY\",\"profile_pack_id\":\"G08_DIAGNOSTIC_ONLY\",\"required_files\":[\"SKILL.md\",\"README.md\",\"contracts/main_contract.md\",\"schemas/output.schema.json\",\"judges/score_rubric.md\",\"judges/mini_judge.md\",\"evals/eval_matrix.json\",\"handoffs/to_quality_pack.handoff.json\",\"examples/good_output.json\",\"examples/bad_output.json\",\"manifest.json\"],\"runtime\":\"NO_HABILITADO\"}"
+  },
+  "entries": {
+    "SKILL.md": "e34ac062a942c4b9f1606b0b52e9dcae32f7559e",
+    "README.md": "9c2b87325d1589ff5abf889efc187fcfeba4b620",
+    "contracts/main_contract.md": "ec485ebfb1ed11b7e0179c6976fda23239c483bd",
+    "schemas/output.schema.json": "bdda6f630fb9616e42cd7451ced545b28976ec8e",
+    "judges/score_rubric.md": "aee82a3d56c4189bbe6b770c48ddbe4b4a6cbcf1",
+    "judges/mini_judge.md": "ee9cef049ed36dbadfb47c9595bffc7b9b9d9702",
+    "evals/eval_matrix.json": "8c0c88c5130545c4106baaf270b63f5556ac441b",
+    "handoffs/to_quality_pack.handoff.json": "1ba6f2fecb60310175ac45dbeaba78a8adb7de92",
+    "examples/good_output.json": "2f5a2bfe4f0ec73b15a6b651923efe48fe6119dd",
+    "examples/bad_output.json": "b2bcd27ea0e41f3715ffc60243882b2bf556e1c7",
+    "manifest.json": "e59fb232769e7a22e3a0499c84c9278394e27591"
+  },
+  "binding": {
+    "repository": "fixture/diagnostic",
+    "commit_sha": "75f52fdf6862b63e6439aa49a2f526e1bbf11b49",
+    "candidate_tree": "6aceca80643de122093e2877773d97b92895432c",
+    "target_path": "profiles/diagnostic_fixture"
+  },
+  "root": "8a6e534e78465c8cacad3aaf810756c7e65e0e4a",
+  "profiles_tree": "04e6166afd2407f5b003c75f90fed1c30fc1cea9",
+  "target_path": "profiles/diagnostic_fixture"
+}
