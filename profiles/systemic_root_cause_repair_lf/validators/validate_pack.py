@@ -127,6 +127,7 @@ for rel in [
     "evals/v06_control_ownership_cases.py",
     "evals/v06_quality_receipt_materialization_cases.py",
     "evals/sandbox_b/run_cases.py",
+    "evals/sandbox_construction_cases.py",
 ]:
     run_assurance(rel)
 

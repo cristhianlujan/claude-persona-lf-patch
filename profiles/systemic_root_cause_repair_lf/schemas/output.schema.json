@@ -4281,8 +4281,6 @@
       "required": [
         "objective",
         "run_id",
-        "scope_evidence_id",
-        "isolation_evidence_id",
         "source_evidence_ids",
         "components",
         "edges",
@@ -4290,7 +4288,8 @@
         "tests",
         "missing_requirements",
         "effect_boundary",
-        "quality_state"
+        "quality_state",
+        "execution_context"
       ],
       "properties": {
         "objective": {
@@ -4312,7 +4311,7 @@
         },
         "source_evidence_ids": {
           "type": "array",
-          "minItems": 1,
+          "minItems": 0,
           "uniqueItems": true,
           "items": {
             "type": "string",
@@ -4332,7 +4331,8 @@
               "implementation_ref",
               "contract_ref",
               "version",
-              "authority_evidence_id"
+              "authority_evidence_id",
+              "contract_evidence_id"
             ],
             "properties": {
               "id": {
@@ -4364,6 +4364,10 @@
                 "maxLength": 500
               },
               "authority_evidence_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+              },
+              "contract_evidence_id": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9._:-]{3,120}$"
               }
@@ -4503,6 +4507,12 @@
         },
         "quality_state": {
           "const": "QUALITY_PENDING"
+        },
+        "execution_context": {
+          "enum": [
+            "LOCAL_DIAGNOSTIC",
+            "GOVERNED_SANDBOX"
+          ]
         }
       }
     }
@@ -4771,6 +4781,8 @@
                 },
                 "sandbox_construction": {
                   "required": [
+                    "scope_evidence_id",
+                    "isolation_evidence_id",
                     "readback_evidence_id"
                   ],
                   "properties": {
@@ -4811,6 +4823,9 @@
                     },
                     "missing_requirements": {
                       "maxItems": 0
+                    },
+                    "source_evidence_ids": {
+                      "minItems": 1
                     }
                   }
                 }

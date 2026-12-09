@@ -3,6 +3,10 @@
 Status: SANDBOX_B_EXPERIMENT
 Purpose: make the existing semantic-judge stage a real independent closure/scope judge without adding a new agent, authority, table, or lifecycle layer.
 
+
+## Sandbox construction candidate
+For case_mode=SANDBOX_CONSTRUCTION, apply the same scope, evidence, reuse, contradiction, independent decision closure and falsifiability invariants. Interpret CAUSAL_CLOSURE as evidence-grounded correspondence of requested objective to real constructed graph and observed behavior; do not invent an incident or require a repair-only causal chain. Verify pre-producer authorization and actual isolation, exact reused implementations/contracts, typed producer/consumer wiring, positive and material negative execution, same-run artifact/receipt readback and no prohibited effects. Reconcile actual changes against the scope packet. A LOCAL_DIAGNOSTIC or producer review is never independent attestation or official admission. Structural SANDBOX_CANDIDATE_READY is only an input to review. If governed admission or independent review is absent, return to orchestration; never synthesize quality acceptance. Original repair invariants and result validator remain in force for other modes.
+
 ## Authority boundary
 This judge evaluates the exact candidate after deterministic validation. It MUST NOT accept the producer's own `handoff_ready`, `open_design_decisions`, `implementation_delta`, selected alternative, or research claims as proof of semantic closure.
 

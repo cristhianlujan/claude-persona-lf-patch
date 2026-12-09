@@ -964,6 +964,95 @@ def _text_integrity_errors(node, path="$", exempt=False, cands=None, root=None, 
     return errors
 
 
+def validate_sandbox_construction(payload, evidence_manifest=None):
+    """Structural floor for the existing step 50 output; never grants authority.
+
+    The evidence manifest comes from the existing source-first boundary.
+    LOCAL_DIAGNOSTIC is not a governed execution or semantic attestation.
+    """
+    import hashlib
+    import json
+    from pathlib import Path, PurePosixPath
+    from jsonschema import Draft7Validator
+    errors = []
+    schema = json.loads((Path(__file__).resolve().parents[1] / "schemas/output.schema.json").read_text(encoding="utf-8"))
+    for err in Draft7Validator(schema).iter_errors(payload):
+        errors.append(_error("SANDBOX_SCHEMA_INVALID", "$." + ".".join(map(str, err.path)), err.message))
+    if not errors and payload["status"] == "SANDBOX_CANDIDATE_READY":
+        work = payload["sandbox_construction"]
+        run = work["run_id"]
+        manifest = evidence_manifest if isinstance(evidence_manifest, dict) else {}
+        rows = manifest.get("evidence")
+        rows = rows if isinstance(rows, list) else []
+        by_id = {r.get("evidence_id"): r for r in rows if isinstance(r, dict) and isinstance(r.get("evidence_id"), str)}
+        material = {k: v for k, v in manifest.items() if k != "bundle_digest"}
+        digest = "sha256:" + hashlib.sha256(json.dumps(material, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+        producer = manifest.get("producer", {})
+        context = work["execution_context"]
+        if (manifest.get("manifest_version") != "SRCR_EVIDENCE_MANIFEST_V1"
+                or manifest.get("bundle_digest") != digest or len(by_id) != len(rows)
+                or not isinstance(producer, dict)
+                or producer.get("kind") not in {"GOVERNED_RUNTIME", "SOURCE_FIRST_RESOLVER", "TEST_FIXTURE"}
+                or (context == "GOVERNED_SANDBOX" and producer.get("kind") != "GOVERNED_RUNTIME")):
+            errors.append(_error("SANDBOX_EVIDENCE_MANIFEST_UNVERIFIED"))
+        def evidence(eid, subject=None, classes=None, sha=None, locator=None):
+            row = by_id.get(eid, {})
+            raw = str(row.get("digest", "")).removeprefix("sha256:")
+            if (row.get("state") != "CURRENT" or len(raw) != 64
+                    or any(ch not in "0123456789abcdef" for ch in raw)
+                    or not row.get("source_locator") or not row.get("revision_or_observed_at")
+                    or (subject is not None and row.get("subject") != subject)
+                    or (classes is not None and row.get("evidence_class") not in classes)
+                    or (sha is not None and raw != sha)
+                    or (locator is not None and row.get("source_locator") != locator)):
+                errors.append(_error("SANDBOX_EVIDENCE_BINDING_INVALID", "$.sandbox_construction", eid))
+        scope_classes = {"GOVERNED_RECEIPT"} if context == "GOVERNED_SANDBOX" else {"SOURCE_PROVENANCE", "OBSERVED_READBACK"}
+        evidence(work["scope_evidence_id"], "sandbox_scope:" + run, scope_classes)
+        evidence(work["isolation_evidence_id"], "sandbox_isolation:" + run, {"OBSERVED_READBACK", "OBSERVED_TEST"})
+        evidence(work["readback_evidence_id"], "sandbox_readback:" + run, {"OBSERVED_READBACK"})
+        for eid in work["source_evidence_ids"]:
+            evidence(eid, classes={"SOURCE_PROVENANCE", "OBSERVED_READBACK", "OBSERVED_LIVE"})
+        components = work["components"]
+        ids = {x["id"] for x in components}
+        if len(ids) != len(components):
+            errors.append(_error("SANDBOX_COMPONENT_ID_DUPLICATE"))
+        for item in components:
+            evidence(item["authority_evidence_id"], classes={"SOURCE_PROVENANCE", "OBSERVED_READBACK", "GOVERNED_RECEIPT"}, locator=item["implementation_ref"])
+            evidence(item["contract_evidence_id"], classes={"SOURCE_PROVENANCE", "OBSERVED_READBACK", "GOVERNED_RECEIPT"}, locator=item["contract_ref"])
+        for edge in work["edges"]:
+            if edge["producer"] not in ids or edge["consumer"] not in ids or edge["producer"] == edge["consumer"]:
+                errors.append(_error("SANDBOX_EDGE_UNBOUND"))
+        if len(ids) > 1:
+            connected = {components[0]["id"]}
+            for _ in components:
+                for edge in work["edges"]:
+                    if edge["producer"] in connected or edge["consumer"] in connected:
+                        connected.update((edge["producer"], edge["consumer"]))
+            if connected != ids:
+                errors.append(_error("SANDBOX_GRAPH_DISCONNECTED"))
+        seen = set()
+        for item in work["artifacts"]:
+            path = item["path"]
+            pp = PurePosixPath(path)
+            if (pp.is_absolute() or ".." in pp.parts or "\\" in path or ":" in path
+                    or path in seen or path != pp.as_posix() or path == "."):
+                errors.append(_error("SANDBOX_ARTIFACT_PATH_INVALID"))
+            seen.add(path)
+            evidence(item["evidence_id"], "sandbox_artifact:" + run + ":" + path, {"OBSERVED_READBACK"}, item["sha256"])
+        test_ids = set()
+        test_evidence = set()
+        for item in work["tests"]:
+            if item["id"] in test_ids or item["evidence_id"] in test_evidence or item["expected"] != item["observed"]:
+                errors.append(_error("SANDBOX_TEST_NOT_VERIFIED"))
+            test_ids.add(item["id"])
+            test_evidence.add(item["evidence_id"])
+            evidence(item["evidence_id"], "sandbox_test:" + run + ":" + item["id"], {"OBSERVED_TEST"})
+    return {"valid": not errors, "status": "PASS" if not errors else "FAIL",
+            "errors": errors, "blocking_codes": sorted({e["code"] for e in errors}),
+            "validation_role": "PRE_QUALITY_STRUCTURAL_FLOOR",
+            "canonical_quality_accepted": False, "official_admission_proven": False}
+
+
 def validate(payload, evidence_manifest=None):
     if evidence_manifest is None:
         candidate, embedded_manifest = unwrap_runtime_input(payload)
@@ -973,6 +1062,11 @@ def validate(payload, evidence_manifest=None):
     closure_summary = {"applies": False}
     if not isinstance(payload, dict):
         return {"valid": False, "status": "FAIL", "errors": [_error("NOT_OBJECT")], "blocking_codes": ["NOT_OBJECT"]}
+
+    if payload.get("case_mode") == "SANDBOX_CONSTRUCTION":
+        return validate_sandbox_construction(payload, evidence_manifest)
+    if "sandbox_construction" in payload:
+        return {"valid": False, "status": "FAIL", "errors": [_error("SANDBOX_MODE_MISMATCH")], "blocking_codes": ["SANDBOX_MODE_MISMATCH"]}
 
     status = payload.get("status")
     if status not in ALLOWED_STATUS:
