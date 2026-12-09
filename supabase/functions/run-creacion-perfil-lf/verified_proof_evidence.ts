@@ -153,10 +153,14 @@ export function verifyScopeExpansionDecision(input: {
       || route?.profile_execution_allowed !== true || route?.effect_authority !== false
       || route?.semantic_result?.decision !== "RESOLVED"
       || route?.semantic_result?.request_sha256 !== route?.request_sha256
+      || !Array.isArray(route?.semantic_result?.allowed_scope) || !route.semantic_result.allowed_scope.includes(target)
+      || route?.semantic_result?.excluded_target_refs?.includes(target)
       || receipt?.schema_version !== "LF_ROUTER_PROFILE_AUTHORIZATION_RECEIPT_V1"
       || receipt?.profile_code !== target || receipt?.request_sha256 !== route?.request_sha256
       || receipt?.profile_execution_allowed !== true || receipt?.effect_authority !== false
+      || receipt?.gate2_semantic_receipt_sha256 !== route?.semantic_result?.semantic_receipt_sha256
       || parent?.manifest?.executor_admission_receipt?.admitted !== true
+      || parent?.manifest?.executor_admission_receipt?.profile_code !== target
       || !SHA64.test(String(route?.request_sha256 ?? ""))
       || typeof route?.literal_request !== "string" || !route.literal_request.trim()
       || route?.semantic_request?.literal_request !== route.literal_request) {
@@ -245,12 +249,12 @@ export function verifyScopeExpansionDecision(input: {
  * between decision, candidate write binding, and technical qualification. */
 export async function readScopeExpansionSources(input: {
   gh: GitHubReader; baseSha: string; trustedMainSha: string; profileSlug: string;
-  caseId: string;
+  caseId: string; caseSha256: string; digestCase: (value: unknown) => Promise<string>;
 }): Promise<ProofVerified> {
-  const { gh, baseSha, trustedMainSha, profileSlug, caseId } = input;
+  const { gh, baseSha, trustedMainSha, profileSlug, caseId, caseSha256, digestCase } = input;
   const blocked = (code: string): ProofVerified => ({ ok: false, code });
   if (!SHA40.test(baseSha) || !SHA40.test(trustedMainSha) || !SLUG.test(profileSlug)
-      || !/^[A-Za-z0-9_-]{1,100}$/.test(caseId)) return blocked("SCOPE_EXPANSION_SOURCE_ID_INVALID");
+      || !/^[A-Za-z0-9_-]{1,100}$/.test(caseId) || !SHA64.test(caseSha256)) return blocked("SCOPE_EXPANSION_SOURCE_ID_INVALID");
   const tree = async (ref: string) => {
     const items = await gh("/contents/profiles?ref=" + ref);
     const matches = Array.isArray(items) ? items.filter((x: any) => x.name === profileSlug && x.type === "dir") : [];
@@ -263,8 +267,18 @@ export async function readScopeExpansionSources(input: {
   if (!SHA40.test(String(baseTree ?? "")) || baseTree !== currentTree) {
     return blocked("SCOPE_EXPANSION_BASELINE_PROFILE_CHANGED");
   }
-  if (file?.type !== "file" || !SHA40.test(String(file?.sha ?? ""))) {
+  if (file?.type !== "file" || !SHA40.test(String(file?.sha ?? ""))
+      || file?.encoding !== "base64" || typeof file.content !== "string" || file.content.length > 1500000) {
     return blocked("SCOPE_EXPANSION_CASE_SOURCE_MISSING");
+  }
+  try {
+    const bytes = Uint8Array.from(atob(file.content), c => c.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    if (parsed?.case_id !== caseId || parsed?.profile_slug !== profileSlug
+        || parsed?.schema_version !== "PROFILE_OPERATIONAL_CASE_V1"
+        || await digestCase(parsed) !== caseSha256) return blocked("SCOPE_EXPANSION_CASE_DIGEST_MISMATCH");
+  } catch {
+    return blocked("SCOPE_EXPANSION_CASE_DIGEST_MISMATCH");
   }
   return { ok: true, evidence: { baseline_profile_git_tree_sha: baseTree, case_git_blob_sha: file.sha } };
 }

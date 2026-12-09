@@ -428,7 +428,8 @@ Deno.serve(async (req: Request) => {
             const source = await readScopeExpansionSources({
               gh: (path: string) => githubJson(`https://api.github.com/repos/${REPOSITORY}${path}`, "GITHUB_SCOPE_SOURCE"),
               baseSha: scope.base_sha, trustedMainSha: String(evidence.bound_revision ?? ""),
-              profileSlug: scope.profile_slug, caseId: scope.case_id,
+              profileSlug: scope.profile_slug, caseId: scope.case_id, caseSha256: scope.case_sha256,
+              digestCase: (value: unknown) => sha256Hex(canonicalJson(value)),
             });
             if (!source.ok || source.evidence.case_git_blob_sha !== scope.case_git_blob_sha
                 || source.evidence.baseline_profile_git_tree_sha !== scope.baseline_profile_git_tree_sha) {
@@ -495,7 +496,8 @@ Deno.serve(async (req: Request) => {
                 supplement: supplement.evidence, review: given.scope_expansion_review });
               if (!verified.ok) return blocked(verified.code);
               const scope = verified.evidence.scope_expansion_context as any;
-              const source = await readScopeExpansionSources({ gh, baseSha: anchored, trustedMainSha: scope.trusted_main_sha, profileSlug: slug, caseId: scope.case_id });
+              const source = await readScopeExpansionSources({ gh, baseSha: anchored, trustedMainSha: scope.trusted_main_sha, profileSlug: slug, caseId: scope.case_id, caseSha256: scope.case_sha256,
+                digestCase: (value: unknown) => sha256Hex(canonicalJson(value)) });
               if (!source.ok) return blocked(source.code);
               evidence = { ...evidence, ...verified.evidence,
                 scope_expansion_context: { ...scope, ...source.evidence } };
@@ -521,7 +523,8 @@ Deno.serve(async (req: Request) => {
               if (!proof.ok) return blocked(proof.code);
               if (scope) {
                 if (!verifyScopeExpansionQualification(proof.evidence.proof, scope)) return blocked("SCOPE_EXPANSION_QUALIFICATION_INCOMPLETE");
-                const source = await readScopeExpansionSources({ gh, baseSha: scope.base_sha, trustedMainSha: (proof.evidence.server_trust_context as any).trusted_main_sha, profileSlug: slug, caseId: scope.case_id });
+                const source = await readScopeExpansionSources({ gh, baseSha: scope.base_sha, trustedMainSha: (proof.evidence.server_trust_context as any).trusted_main_sha, profileSlug: slug, caseId: scope.case_id, caseSha256: scope.case_sha256,
+                  digestCase: (value: unknown) => sha256Hex(canonicalJson(value)) });
                 if (!source.ok || source.evidence.case_git_blob_sha !== scope.case_git_blob_sha) return blocked("SCOPE_EXPANSION_SOURCE_DRIFT");
               }
               evidence = { ...given, ...proof.evidence, validator_result: "PASS", evolution_proof_verified: true,

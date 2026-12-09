@@ -116,7 +116,11 @@ def load_cases(operational_root: Path, slug: str) -> tuple[dict[str, dict], list
                 or not all(_valid_check(c) for c in checks)):
             problems.append(f"CASE_INVALID:{path.name}")
             continue
-        cases[case["case_id"]] = case
+        cid = case["case_id"]
+        if cid in cases or ("scope_expansion" in case and path.name != cid + ".case.json"):
+            problems.append(f"CASE_ID_AMBIGUOUS_OR_PATH_MISMATCH:{path.name}")
+            continue
+        cases[cid] = case
     return cases, problems
 
 
