@@ -446,6 +446,16 @@ class ReparadorDirectSandboxEvidence(unittest.TestCase):
                         "producer": {"kind": "TEST_FIXTURE", "resolver_ref": source_base + lineage + "/validators/trusted_ref_resolver.py"},
                         "evidence": rows}
             manifest["bundle_digest"] = "sha256:" + sha(canon(manifest).encode())
+            # Use the same pinned schema dependency as the trusted proof.
+            env = os.environ.copy()
+            try:
+                import jsonschema
+            except ImportError:
+                deps = tmp / "deps"
+                subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-input",
+                                "--target", str(deps), "jsonschema==4.26.0"], check=True, timeout=90)
+                sys.path.insert(0, str(deps))
+                env["PYTHONPATH"] = str(deps)
             # Run the exact candidate validator (not a reimplemented validator).
             spec = spec_from_file_location("srcr_direct", profile / "validators/runtime_validate.py")
             mod = module_from_spec(spec)
@@ -455,7 +465,7 @@ class ReparadorDirectSandboxEvidence(unittest.TestCase):
             self.assertFalse(validator["canonical_quality_accepted"])
             # Real legacy pack regressions with unchanged candidate.
             pack = subprocess.run([sys.executable, str(profile/"validators/validate_pack.py"), str(profile)],
-                                  cwd=tmp, capture_output=True, text=True, timeout=120)
+                                  cwd=tmp, env=env, capture_output=True, text=True, timeout=120)
             print("LF_DIRECT_PACK_RESULT=" + canon({"returncode": pack.returncode, "stdout": pack.stdout, "stderr": pack.stderr}), flush=True)
             self.assertEqual(pack.returncode, 0, pack.stdout + pack.stderr)
             case = json.loads(casepath.read_text(encoding="utf-8"))
