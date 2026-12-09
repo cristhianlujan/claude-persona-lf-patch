@@ -791,8 +791,17 @@ def native_post_steps(slug, base, commit, proof_run, proof, plan):
 
 def bind_native_candidate(gh, plan, slug, candidate_dir):
     pr = gh.api(f"pulls/{plan['pr_number']}")
-    if (pr.get("state") != "open" and not pr.get("merged")) or pr["base"]["ref"] != "main" or pr["head"]["ref"] != plan["branch"] or pr["head"]["sha"] != plan["commit_sha"] or pr["head"]["repo"]["full_name"] != gh.repo:
+    if (pr.get("state") != "open" and not pr.get("merged")) or pr["base"]["ref"] != "main" or pr["head"]["ref"] != plan["branch"] or pr["head"]["repo"]["full_name"] != gh.repo:
         raise Stop("NATIVE_UPDATE_PR_IDENTITY_MISMATCH")
+    if not pr.get("merged") and pr["head"]["sha"] != plan["commit_sha"]:
+        raise Stop("NATIVE_UPDATE_PR_HEAD_DRIFT")
+    if pr.get("merged"):
+        merge = pr.get("merge_commit_sha")
+        if not merge:
+            raise Stop("NATIVE_UPDATE_MERGE_RECEIPT_MISSING")
+        run(["git", "fetch", "-q", "origin", merge])
+        if run(["git", "ls-tree", "-r", merge, f"profiles/{slug}"]) != run(["git", "ls-tree", "-r", plan["commit_sha"], f"profiles/{slug}"]):
+            raise Stop("NATIVE_UPDATE_MERGED_TREE_DRIFT")
     run(["git", "fetch", "-q", "origin", plan["commit_sha"]])
     # Exact source tree, not merely the PR title or a candidate's claimed hash.
     with tempfile.TemporaryDirectory(prefix="lf_native_candidate_") as td:
@@ -856,7 +865,13 @@ def main(argv=None):
             if dry:
                 log.append("DRY_RUN native plan validation only; no gate, write or merge receipt")
             else:
-                bind_native_candidate(gh, native, slug, cand)
+                pr = bind_native_candidate(gh, native, slug, cand)
+                if pr.get("merged"):
+                    if st.get("merge_sha") not in (None, pr["merge_commit_sha"]):
+                        raise Stop("NATIVE_UPDATE_MERGE_RECEIPT_MISMATCH")
+                    st["merge_sha"] = pr["merge_commit_sha"]
+                elif st.get("merge_sha"):
+                    raise Stop("NATIVE_UPDATE_UNVERIFIED_MERGE_STATE")
             if not st.get("merge_sha"):
                 log.append("PREFLIGHT_OPERATIONAL " + json.dumps(preflight_operational(slug, cand, native)))
             st.update(execution_id=native["execution_id"], anchor=native["bound_revision"],
@@ -967,7 +982,8 @@ def main(argv=None):
         cp = st.get("compare") or {"operational": {}}
         # Advisory sidecar only: original Group 2 proof and governed gate remain unchanged.
         # This does not publish a canonical destination or attest the actual execution.
-        if "matrix_report_path" not in st and not dry and st.get("compare_run"):
+        if ("matrix_report_path" not in st and not dry and st.get("compare_run")
+                and not (native and (native["decision"].get("scope_expansion_review") is not None or st.get("merge_sha")))):
             report = project_operational_matrix(slug, cand, cp)
             report["official_proof_run_id"] = st["compare_run"]
             matrix_path = save_matrix_sidecar(sp, report)
