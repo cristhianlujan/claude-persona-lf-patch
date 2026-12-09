@@ -249,7 +249,7 @@ def submit(gh, title, body, state_log, exact_native=False):
                 if candidate.get("display_title") == title and candidate.get("head_branch") == "main":
                     return candidate
             elif body["action"] == "profile_update_record_batch":
-                if verify_native_run(gh, candidate["id"], body):
+                if native_run_request_matches(gh, candidate["id"], body):
                     return candidate
         return None
 
@@ -257,6 +257,8 @@ def submit(gh, title, body, state_log, exact_native=False):
     if r["conclusion"] != "success":
         info = gh.annotation(r["id"], "LF_PROFILE_UPDATE_BATCH")
         raise Stop(f"GOVERNED_RUN_FAILED:{body['action']}:run={r['id']}:{info}")
+    if exact_native and body["action"] == "profile_update_record_batch" and not verify_native_run(gh, r["id"], body):
+        raise Stop(f"NATIVE_UPDATE_RECEIPT_NOT_VERIFIED:{r['id']}")
     return r["id"]
 
 
@@ -603,7 +605,7 @@ def preflight_operational(slug, cand_dir, native_plan=None):
         expansion = pending_expansion[0]
     elif native_plan and native_plan["decision"].get("scope_expansion_review") is not None:
         raise Stop("NATIVE_SCOPE_EXPANSION_SOURCE_MISSING_OR_STALE")
-    if problems:
+    if native_plan and problems:
         raise Blocked("BLOCKED_OPERATIONAL_SOURCE_INVALID", "Trusted case or run files are invalid.",
                       problems, "Repair the exact evidence source; do not fabricate a run.")
     missing = plan_missing(slug, cases, runs, base_tree, cand_tree, expansion)
@@ -685,18 +687,29 @@ def validate_native_plan(data, slug, code):
     return {**data, "decision": decision}
 
 
-def native_batch_matches(log, run_id, body):
-    """Match the exact original request and the verified OIDC response, not the newest workflow."""
-    steps = body["steps"]
-    matched = False
-    response = None
+def native_batch_request_matches(log, body):
+    """The logged original execution and step array must both match exactly."""
+    execution_match = False
+    steps_match = False
     for line in log.splitlines():
+        if "EXECUTION_ID: " in line:
+            execution_match = execution_match or line.split("EXECUTION_ID: ", 1)[1].strip() == body["execution_id"]
         if "STEPS_JSON: " in line:
             try:
                 value, _ = json.JSONDecoder().raw_decode(line.split("STEPS_JSON: ", 1)[1].lstrip())
-                matched = matched or value == steps
+                steps_match = steps_match or value == body["steps"]
             except ValueError:
                 pass
+    return execution_match and steps_match
+
+
+def native_batch_matches(log, run_id, body):
+    """Match the exact original request and the verified OIDC response, not the newest workflow."""
+    if not native_batch_request_matches(log, body):
+        return False
+    steps = body["steps"]
+    response = None
+    for line in log.splitlines():
         marker = line.find('{"outcome":')
         if marker >= 0:
             try:
@@ -707,7 +720,7 @@ def native_batch_matches(log, run_id, body):
                     response = value
             except ValueError:
                 pass
-    if not matched or response is None:
+    if response is None:
         return False
     n = len(steps)
     if (response.get("outcome") not in ("BATCH_RECORDED", "BATCH_RECONCILED")
@@ -725,15 +738,26 @@ def native_batch_matches(log, run_id, body):
                     for r in receipts))
 
 
-def verify_native_run(gh, rid, body):
+def native_run_log(gh, rid, successful=False):
     if not str(rid).isdigit():
         raise Stop("NATIVE_UPDATE_RUN_ID_INVALID")
     info = gh.api(f"actions/runs/{rid}")
     if (info.get("event") != "workflow_dispatch" or info.get("head_branch") != "main"
-            or info.get("status") != "completed" or info.get("conclusion") != "success"
+            or info.get("status") != "completed"
+            or (successful and info.get("conclusion") != "success")
             or not str(info.get("path", "")).split("@")[0].endswith("/" + CALLER_WF)):
-        return False
-    return native_batch_matches(run(["gh", "run", "view", str(rid), "--repo", gh.repo, "--log"]), rid, body)
+        return None
+    return run(["gh", "run", "view", str(rid), "--repo", gh.repo, "--log"])
+
+
+def native_run_request_matches(gh, rid, body):
+    log = native_run_log(gh, rid)
+    return log is not None and native_batch_request_matches(log, body)
+
+
+def verify_native_run(gh, rid, body):
+    log = native_run_log(gh, rid, successful=True)
+    return log is not None and native_batch_matches(log, rid, body)
 
 
 def submit_native_batch(gh, execution_id, batch, title, log):
@@ -824,6 +848,11 @@ def main(argv=None):
             raise Stop("CANDIDATE_DIR_INVALID")
         target_path = f"profiles/{slug}/SKILL.md"
         if native:
+            # Refuse stale/unbound native state before any new effect.
+            if st and any(st.get(k) not in (None, v) for k, v in {
+                    "execution_id": native["execution_id"], "anchor": native["bound_revision"],
+                    "branch": native["branch"], "commit": native["commit_sha"], "pr": native["pr_number"]}.items()):
+                raise Stop("NATIVE_UPDATE_STATE_IDENTITY_MISMATCH")
             if dry:
                 log.append("DRY_RUN native plan validation only; no gate, write or merge receipt")
             else:
@@ -950,17 +979,28 @@ def main(argv=None):
             log.append("PROFILE_CONTROL_MATRIX " + json.dumps({
                 "path": matrix_path, "status": report["status"],
                 "summary": report["summary"]}, sort_keys=True))
-        if "post_steps" not in st:
-            if native:
-                if dry:
-                    log.append("DRY_RUN native proof and actual semantic/regression inputs would be sent through the existing recorder")
-                    ps = []
-                else:
-                    ps = native_post_steps(slug, base, commit, st["compare_run"], cp, native)
+        if native:
+            if dry:
+                log.append("DRY_RUN native proof and actual semantic/regression inputs would be sent through the existing recorder")
             else:
-                ps = build_post_steps(execution_id, slug, base, commit, st.get("compare_run", "0"), cp.get("operational") or {},
-                                      st.get("matrix_receipt"))
-            if dry or submit(gh, f"Record update steps {slug} (validation, judge, regression) {execution_id[-8:]}", steps_batch(execution_id, ps), log, exact_native=bool(native)):
+                # State is a pointer, not authority. Re-read the exact trusted
+                # proof annotation and the actual 90/100/110 receipt before any label.
+                ann = json.loads(gh.annotation(st["compare_run"], "LF_PROFILE_EVOLUTION_PROOF") or "{}")
+                if (ann.get("mode") != "compare" or ann.get("profile_slug") != slug
+                        or ann.get("base_sha") != base or ann.get("candidate_sha") != commit
+                        or not isinstance(ann.get("proof"), dict)):
+                    raise Stop("NATIVE_UPDATE_PROOF_IDENTITY_MISMATCH")
+                ps = native_post_steps(slug, base, commit, st["compare_run"], ann["proof"], native)
+                rid = submit_native_batch(gh, execution_id,
+                    {"steps": ps, "run_id": st.get("native_post_run")},
+                    f"Native {native['mode']} {slug} validation, judge, regression", log)
+                st["native_post_run"] = str(rid)
+                st["post_steps"] = True
+                save()
+        elif "post_steps" not in st:
+            ps = build_post_steps(execution_id, slug, base, commit, st.get("compare_run", "0"), cp.get("operational") or {},
+                                  st.get("matrix_receipt"))
+            if submit(gh, f"Record update steps {slug} (validation, judge, regression) {execution_id[-8:]}", steps_batch(execution_id, ps), log) or dry:
                 st["post_steps"] = True
                 save()
 
@@ -996,15 +1036,25 @@ def main(argv=None):
             save()
 
         # 7. read back from the new main, then close
-        if "closed" not in st and not dry:
+        if ("closed" not in st or native) and not dry:
             run(["git", "fetch", "-q", "origin", "main"])
             merge = st["merge_sha"]
+            if native:
+                merged_pr = gh.api(f"pulls/{st['pr']}")
+                if not merged_pr.get("merged") or merged_pr.get("merge_commit_sha") != merge:
+                    raise Stop("NATIVE_UPDATE_MERGE_RECEIPT_MISMATCH")
             if run(["git", "ls-tree", "-r", merge, f"profiles/{slug}"]) != run(["git", "ls-tree", "-r", commit, f"profiles/{slug}"]):
                 raise Stop("POST_MERGE_PROFILE_DIR_DIFFERS_FROM_CANDIDATE")
             manifest = json.loads(run(["git", "show", f"{merge}:profiles/{slug}/manifest.json"]))
             tree = {f["path"]: f["blob_sha"] for f in tree_files(merge, slug)}
             cs = build_close_steps(slug, merge, commit, st["compare_run"], tree.get(f"profiles/{slug}/manifest.json"), tree.get(f"profiles/{slug}/SKILL.md"), manifest.get("profile_pack_id"), manifest.get("runtime", "NO_HABILITADO"), st.get("matrix_receipt"), st.get("pr"))
-            submit(gh, f"Record update steps {slug} (post-merge, close, report) {execution_id[-8:]}", steps_batch(execution_id, cs), log, exact_native=bool(native))
+            if native:
+                rid = submit_native_batch(gh, execution_id,
+                    {"steps": cs, "run_id": st.get("native_close_run")},
+                    f"Native {native['mode']} {slug} reconcile, close, report", log)
+                st["native_close_run"] = str(rid)
+            else:
+                submit(gh, f"Record update steps {slug} (post-merge, close, report) {execution_id[-8:]}", steps_batch(execution_id, cs), log)
             st["closed"] = True
             save()
             run(["git", "checkout", "-q", "main"])
