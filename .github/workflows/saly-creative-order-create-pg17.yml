@@ -145,6 +145,37 @@ on:
 permissions:
   contents: read
 jobs:
+  lf-sandbox-construction-contract:
+    name: LF sandbox construction exact contracts
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-sandbox-construction-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate the candidate with the existing execution and review contracts
+        run: node --test sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/governed_candidate_test.mjs
+      - name: Exercise the existing receipt issuer and guard in hosted PG17
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pglite
+          (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
+          node sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/governed_issuer_pg17.mjs /tmp/pglite/node_modules/@electric-sql/pglite/dist "$RUNNER_TEMP/lf-sandbox-adoption.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lf-sandbox-adoption-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/lf-sandbox-adoption.json
+          if-no-files-found: error
+          retention-days: 30
+
   pg17-disposable:
     runs-on: ubuntu-latest
     timeout-minutes: 12
