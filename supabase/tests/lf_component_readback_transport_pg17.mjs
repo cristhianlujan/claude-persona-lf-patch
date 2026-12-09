@@ -110,8 +110,39 @@ try {
     SELECT $1,revision_sha256,evaluator_pins,fixture_context FROM public.lf_creator_execution_revision_pin_v1 WHERE execution_id='FIXTURE-OLD'`,
   [executionId]);
   await db.query('INSERT INTO public.fixture_successor_proof VALUES ($1,$2)', [executionId, revision]);
-  await db.exec(await readFile(url('supabase/migrations/' + readbackMigrationNames[0]), 'utf8'));
+  await db.exec(migrationSource(readbackMigrationNames[0]));
   await db.exec('COMMIT');
+  const capabilityMigrations = (await readdir(join(repo,'supabase/migrations')))
+    .filter((name) => /^\d{14}_lf_component_capability_projection_v1\.sql$/.test(name));
+  if (process.argv.includes('--capability-projection')) assert.equal(capabilityMigrations.length,1);
+  for (const migration of capabilityMigrations) {
+    await db.exec(await readFile(url('supabase/migrations/' + migration),'utf8'));
+    await db.exec(`UPDATE public.lf_capability_binding SET binding_state='PINNED'
+      WHERE execution_id='FIXTURE-OLD' AND capability_code='CAP_FIXTURE';
+      INSERT INTO public.lf_capability_registry VALUES ('CAP_DEP_FIXTURE','ACTIVE');
+      INSERT INTO public.lf_capability_version_registry VALUES ('CAP_DEP_FIXTURE','1.0.0',repeat('d',64),
+        'RELEASED','src/dep','docs/dep','test/dep','{"dependencies":{}}');
+      UPDATE public.lf_capability_version_registry SET manifest=jsonb_set(manifest,'{dependencies}',
+        jsonb_build_object('dep',jsonb_build_object('capability_code','CAP_DEP_FIXTURE',
+          'version','1.0.0','manifest_sha256',repeat('d',64)))) WHERE capability_code='CAP_FIXTURE' AND version='1.0.0'`);
+    const cap = {type:'CAPABILITY',code:'CAP_FIXTURE'};
+    const args = {mode:'PINNED',execution_id:'FIXTURE-OLD',keys:[{...cap,detail:true}],checks:[],
+      include:['DEPENDENCIES','EVIDENCE'],page:{size:20,after:[]},comparisons:[{
+        component:cap,base_revision_sha256:'1'.repeat(64),candidate_revision_sha256:'3'.repeat(64),
+      }]};
+    const { rows: [{ result }] } = await db.query('SELECT private.lf_component_readback_projection_v1($1::jsonb) result',[args]);
+    const [component] = result.components;
+    assert.equal(component.revision.manifest_sha256,'1'.repeat(64));
+    assert.equal(component.activation.state,'PINNED');
+    assert.equal(component.dependencies.items[0].declared_manifest_sha256,'d'.repeat(64));
+    const [impact] = result.comparisons;
+    assert.equal(impact.state,'INCOMPATIBLE');
+    assert.deepEqual(impact.consumer_evidence.map((item) => item.sources),
+      [['EXECUTION_BINDING'],['PROFILE_DECLARATION']]);
+    assert.equal(impact.consumer_evidence[0].active_bindings,1);
+    assert.ok(!JSON.stringify(impact).includes('FIXTURE-OLD'));
+    console.log('PASS_LF_CAPABILITY_PROJECTION_EXACT_BASE_PG17');
+  }
   const { rows: [acl] } = await db.query(`SELECT
       has_function_privilege('service_role','public.lf_component_readback_v1(text,jsonb,jsonb)','EXECUTE') AS bridge,
       has_function_privilege('anon','public.lf_component_readback_v1(text,jsonb,jsonb)','EXECUTE') AS anon,
