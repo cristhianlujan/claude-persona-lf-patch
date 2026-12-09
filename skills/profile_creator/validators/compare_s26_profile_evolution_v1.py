@@ -161,6 +161,11 @@ def compare(trusted_root: Path, slug: str, base_dir: Path, candidate_dir: Path,
         result["evolution_basis"] = basis
     else:
         result["verdict"] = "NO_DEMONSTRATED_IMPROVEMENT"
+    # A declared new obligation with no base run must have real candidate
+    # checks before technical qualification. This never asserts semantic PASS.
+    if any(item["status"] != "STRUCTURAL_CHECKS_MET" for item in operational.get("scope_expansion", [])):
+        result["blocking_codes"].append("SCOPE_EXPANSION_CANDIDATE_CHECKS_INCOMPLETE")
+        result["verdict"] = "BLOCKED"
     # Step 90 validates the existing required technical floor, not improvement.
     # Evolution metrics are diagnostic only; UNMEASURED is never a behavioral PASS.
     failed = sorted(d for d, v in cand["dimensions"].items() if not v["pass"])
@@ -195,7 +200,8 @@ def measure(trusted_root: Path, slug: str, profile_dir: Path, operational_root: 
         "failed_dimensions": sorted(d for d, v in ev["dimensions"].items() if not v["pass"]),
     })
     # Group 2: a structurally complete profile still needs an update while a trusted business-case check
-    # recorded for this exact tree is unmet. Without bound runs nothing changes.
+    # recorded for this exact tree is unmet. Missing measurements are not proof
+    # of no change, and a new-responsibility declaration is not write authority.
     operational = opc.unmet(operational_root or trusted_root / opc.OPERATIONAL_REL, slug, profile_dir)
     binding_check = runtime_validator_binding_check(profile_dir, slug)
     result["runtime_validator_binding"] = binding_check
@@ -212,6 +218,11 @@ def measure(trusted_root: Path, slug: str, profile_dir: Path, operational_root: 
             result["decision"] = "UPDATE_REQUIRED"
             result["update_basis"] = (["OPERATIONAL_COVERAGE"] if real_operational_unmet else []) + (
                 ["RUNTIME_VALIDATOR_BINDING"] if binding_check["status"] == "FAIL" else [])
+        if result["decision"] == "NO_UPDATE_REQUIRED":
+            if operational.get("scope_expansion_candidates"):
+                result["decision"] = "SCOPE_EXPANSION_REVIEW_REQUIRED"
+            elif operational.get("unmeasured_cases") or operational.get("problems"):
+                result["decision"] = "NEEDS_MORE_EVIDENCE"
     return _seal(result)
 
 

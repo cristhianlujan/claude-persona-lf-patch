@@ -201,13 +201,59 @@ def validator_schema_contradictions(runs: list[dict], tree_sha: str) -> list[str
     return sorted(bad)
 
 
+def scope_expansion_declaration(case: dict[str, Any], baseline_tree_sha256: str) -> dict[str, Any] | None:
+    """An explicit new-responsibility case from the trusted case root.
+
+    This checks declaration shape and exact baseline identity, not owner
+    authorization or architectural compatibility. Never use this as a write
+    receipt. Old cases or stale/malformed declarations cannot waive a base run.
+    """
+    scope = case.get("scope_expansion")
+    if not isinstance(scope, dict) or set(scope) != {
+        "baseline_tree_sha256", "parent_execution_id", "request_sha256", "target_code"
+    }:
+        return None
+    def is_sha(value):
+        return (isinstance(value, str) and len(value) == 64
+                and all(ch in "0123456789abcdef" for ch in value))
+    if (not is_sha(baseline_tree_sha256)
+            or scope["baseline_tree_sha256"] != baseline_tree_sha256
+            or not is_sha(scope["request_sha256"])
+            or not isinstance(scope["parent_execution_id"], str)
+            or not scope["parent_execution_id"].startswith("EXEC-")
+            or not isinstance(scope["target_code"], str)
+            or not scope["target_code"].strip()):
+        return None
+    return {**scope, "case_id": case["case_id"],
+            "case_sha256": canonical_sha256(case)}
+
+
 def evaluate(operational_root: Path, slug: str, base_dir: Path, candidate_dir: Path) -> dict[str, Any]:
     cases, problems = load_cases(operational_root, slug)
     if not cases:
         return {"status": "NOT_APPLICABLE", "problems": problems, "improved_checks": [], "regressed_checks": []}
     runs, rejected = load_runs(operational_root, slug, cases)
     base_sha, cand_sha = tree_sha256(base_dir), tree_sha256(candidate_dir)
-    result = compare(measure(cases, runs, base_sha), measure(cases, runs, cand_sha))
+    base_measured, candidate_measured = measure(cases, runs, base_sha), measure(cases, runs, cand_sha)
+    result = compare(base_measured, candidate_measured)
+    # New obligations are qualified on the candidate, never counted as a fake
+    # failed baseline or as paired operational improvement.
+    expansion = []
+    for cid, case in sorted(cases.items()):
+        declaration = scope_expansion_declaration(case, base_sha)
+        if declaration is None or base_measured[cid]["measured"]:
+            continue
+        observed = candidate_measured[cid]
+        checks = observed["checks"]
+        state = ("UNMEASURED" if not observed["measured"] else
+                 "STRUCTURAL_CHECKS_MET" if all(checks.values()) else "CHECKS_FAILED")
+        expansion.append({**declaration, "status": state,
+                          "checks_total": len(case["checks"]),
+                          "checks_passed": sum(checks.values()),
+                          "semantic_pending": len(case.get("semantic_pending", [])),
+                          "admission_required": True})
+    if expansion:
+        result["scope_expansion"] = expansion
     result.update({"status": "MEASURED" if result["checks_total"] else "UNMEASURED", "problems": problems + rejected,
                    "base_tree_sha256": base_sha, "candidate_tree_sha256": cand_sha,
                    "candidate_validator_schema_contradictions": validator_schema_contradictions(runs, cand_sha),
@@ -226,11 +272,18 @@ def unmet(operational_root: Path, slug: str, profile_dir: Path) -> dict[str, Any
     if not cases:
         return {"status": "NOT_APPLICABLE", "unmet_checks": [], "problems": problems}
     runs, rejected = load_runs(operational_root, slug, cases)
-    measured = measure(cases, runs, tree_sha256(profile_dir))
+    tree = tree_sha256(profile_dir)
+    measured = measure(cases, runs, tree)
     unmet_checks = sorted(f"{cid}:{chk}" for cid, m in measured.items() if m["measured"] for chk, ok in m["checks"].items() if not ok)
-    any_measured = any(m["measured"] for m in measured.values())
-    return {"status": "MEASURED" if any_measured else "UNMEASURED", "unmet_checks": unmet_checks, "problems": problems + rejected,
-            "profile_tree_sha256": tree_sha256(profile_dir)}
+    unmeasured_cases = sorted(cid for cid, m in measured.items() if not m["measured"])
+    scope_expansion = [d for cid in unmeasured_cases
+                       if (d := scope_expansion_declaration(cases[cid], tree)) is not None]
+    # Preserve legacy MEASURED/UNMEASURED values for consumers; completeness is
+    # separate, so a partially measured catalog cannot imply NO_CHANGE.
+    return {"status": "MEASURED" if len(unmeasured_cases) < len(cases) else "UNMEASURED",
+            "unmet_checks": unmet_checks, "unmeasured_cases": unmeasured_cases,
+            "scope_expansion_candidates": scope_expansion, "problems": problems + rejected,
+            "profile_tree_sha256": tree}
 
 
 MAX_PROBLEM_ROWS = 4
