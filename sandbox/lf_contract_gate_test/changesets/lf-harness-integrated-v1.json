@@ -8,6 +8,7 @@
     "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
     "supabase/migrations/20261209160000_lf_harness_durable_execution_v1.sql": "MIGRATION",
     "supabase/migrations/20261209170000_lf_harness_recovery_plan_v1.sql": "MIGRATION",
-    "sandbox/lf_contract_gate_test/changesets/lf-harness-integrated-v1.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-integrated-v1.json": "CHANGESET_MANIFEST",
+    "supabase/tests/lf_component_readback_transport_pg17.mjs": "RUNTIME_TESTING"
   }
 }
