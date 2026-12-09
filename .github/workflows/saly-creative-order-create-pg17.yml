@@ -1758,7 +1758,7 @@ jobs:
 
   lf-component-registry-pg17:
     name: LF component registry + J18 pilot PG17 (PGlite)
-    if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'draft/lf-component-registry-') }}
+    if: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'draft/lf-component-registry-') || github.head_ref == 'codex/lf-capability-projection-v1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1769,6 +1769,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Isolated PG17 registry, pilot and consumer tests
+        if: ${{ github.head_ref != 'codex/lf-capability-projection-v1' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1779,6 +1780,20 @@ jobs:
           node supabase/tests/lf_evaluator_independent_revision_pg17.mjs /tmp/pglite/node_modules/@electric-sql/pglite/dist \
             supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json | tee /tmp/component-registry.log
           grep -F 'PASS PG17' /tmp/component-registry.log
+
+      - name: Governed native readback and capability projection PG17
+        if: ${{ github.head_ref == 'codex/lf-capability-projection-v1' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Exact candidate capability projection and existing transport
+        if: ${{ github.head_ref == 'codex/lf-capability-projection-v1' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pglite
+          (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
+          node supabase/tests/lf_component_readback_transport_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist --capability-projection
 
   lf-creator-revision-pin-pg17:
     name: LF Creator revision pin exact SQL PG17
