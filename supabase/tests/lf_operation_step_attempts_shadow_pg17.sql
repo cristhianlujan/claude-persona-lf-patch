@@ -873,6 +873,54 @@ BEGIN
    FROM private.lf_operation_step_attempts_v1 WHERE execution_id IN ('EXEC-R1','EXEC-R2') AND step_id<>'init_execution' GROUP BY execution_id) q), round(cand_ms,2);
  RAISE NOTICE 'LF_HARNESS_REUSE_PILOT_PG17_PASS';
 END $t$;
+-- In the integrated candidate, context reads (19) run before the recovery plan executes EXEC-R4 to the end (18).
+\if :{?context_migration}
+-- 19. Capability 7: adaptive context. Index first, on-demand reads of earlier clean builds of the same execution, logged.
+DO $t$
+DECLARE p jsonb; x jsonb; n integer; ok boolean;
+BEGIN
+ IF NOT has_function_privilege('service_role','public.lf_harness_context_read_v1(text,text,text[],text[])','EXECUTE')
+  OR has_function_privilege('anon','public.lf_harness_context_index_v1(text,text)','EXECUTE')
+  OR has_function_privilege('authenticated','public.lf_harness_context_read_v1(text,text,text[],text[])','EXECUTE')
+  OR has_table_privilege('service_role','private.lf_harness_context_reads_v1','SELECT') THEN RAISE EXCEPTION 'CTX_GRANTS'; END IF;
+ p := public.lf_harness_context_index_v1('EXEC-R4','classification');
+ IF p->>'status'<>'OK' THEN RAISE EXCEPTION 'CTX_INDEX:%',p; END IF;
+ -- Every earlier clean step is listed once, without envelope keys, with the ledger's identity hash.
+ IF (SELECT count(*) FROM jsonb_array_elements(p->'entries'))<>(SELECT count(*) FROM public.lf_operation_execution_steps s JOIN public.lf_operation_steps st USING (step_id)
+   WHERE s.execution_id='EXEC-R4' AND s.status='STEP_CLEAN_PASS' AND st.execution_order<(SELECT execution_order FROM public.lf_operation_steps WHERE step_id='classification'))
+  THEN RAISE EXCEPTION 'CTX_INDEX_ENTRIES:%', p->'entries'; END IF;
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'entries') e, jsonb_array_elements(e->'keys') k
+   WHERE k->>'key' IN (SELECT key_name FROM private.lf_harness_normalization_keys_v1 WHERE reason IN ('JUDGE_ENVELOPE','RECORDER_ENVELOPE'))) THEN RAISE EXCEPTION 'CTX_INDEX_ENVELOPE'; END IF;
+ SELECT e INTO x FROM jsonb_array_elements(p->'entries') e WHERE e->>'step_id'='duplicate_check';
+ IF x->>'artifact_sha256' IS DISTINCT FROM (SELECT artifact_sha256 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R4' AND step_id='duplicate_check' ORDER BY attempt_id DESC LIMIT 1)
+  THEN RAISE EXCEPTION 'CTX_INDEX_HASH:%',x; END IF;
+ IF p->'suggested_reads' IS DISTINCT FROM coalesce((SELECT jsonb_agg(DISTINCT depends_on_step_id) FROM private.lf_harness_step_edges_v1 e JOIN private.lf_harness_shadow_scope_v1 s
+   ON s.operation_code=e.operation_code AND s.dependency_version=e.dependency_version WHERE e.step_id='classification' AND e.input_kind='STEP'),'[]') THEN RAISE EXCEPTION 'CTX_SUGGESTED:%',p->'suggested_reads'; END IF;
+ IF jsonb_array_length(p->'reads_logged')<>0 THEN RAISE EXCEPTION 'CTX_READS_BEFORE'; END IF;
+ -- Whole read and key-selected read; both logged with the hash of what was read.
+ p := public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['intake','duplicate_check']);
+ IF p->>'status'<>'OK' OR jsonb_array_length(p->'reads')<>2 OR NOT (p#>'{reads,0,content}') ? 'intake_minimo' OR (p#>'{reads,0,content}') ? 'assertions_checked'
+  THEN RAISE EXCEPTION 'CTX_READ:%',p; END IF;
+ p := public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['intake'],ARRAY['intake_minimo']);
+ IF (SELECT array_agg(k) FROM jsonb_object_keys(p#>'{reads,0,content}') k)<>ARRAY['intake_minimo'] THEN RAISE EXCEPTION 'CTX_READ_KEYS:%',p; END IF;
+ SELECT count(*) INTO n FROM private.lf_harness_context_reads_v1 WHERE execution_id='EXEC-R4' AND for_step_id='classification';
+ IF n<>3 OR EXISTS (SELECT 1 FROM private.lf_harness_context_reads_v1 r WHERE r.execution_id='EXEC-R4' AND r.source_step_id='intake' AND r.keys IS NOT NULL AND r.keys<>ARRAY['intake_minimo'])
+  THEN RAISE EXCEPTION 'CTX_LOG:%',n; END IF;
+ IF public.lf_harness_context_index_v1('EXEC-R4','classification')->'reads_logged'<>'["duplicate_check","intake"]' THEN RAISE EXCEPTION 'CTX_READS_LOGGED'; END IF;
+ -- Later, unbuilt or foreign builds are not readable; finished steps and closed executions get no context.
+ IF public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['canonical_design'])->>'code'<>'SOURCE_NOT_READABLE'
+  OR public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['no_such_step'])->>'code'<>'SOURCE_NOT_READABLE'
+  OR public.lf_harness_context_read_v1('EXEC-R4','intake',ARRAY['router'])->>'code'<>'STEP_ALREADY_CLEAN'
+  OR public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY[]::text[])->>'code'<>'SOURCE_STEPS_REQUIRED'
+  OR public.lf_harness_context_index_v1('EXEC-NOPE','intake')->>'code'<>'EXECUTION_NOT_FOUND' THEN RAISE EXCEPTION 'CTX_BOUNDS'; END IF;
+ UPDATE public.lf_operation_execution SET status='SUPERSEDED' WHERE execution_id='EXEC-R1';
+ IF public.lf_harness_context_index_v1('EXEC-R1','completeness')->>'code'<>'EXECUTION_NOT_IN_PROGRESS' THEN RAISE EXCEPTION 'CTX_CLOSED'; END IF;
+ IF (SELECT count(*) FROM private.lf_harness_context_reads_v1)<>3 THEN RAISE EXCEPTION 'CTX_BLOCKED_LOGGED'; END IF;
+ ok := false; BEGIN DELETE FROM private.lf_harness_context_reads_v1; EXCEPTION WHEN OTHERS THEN ok := SQLERRM LIKE 'LF_HARNESS_CONTEXT_READS_APPEND_ONLY%'; END;
+ IF NOT ok THEN RAISE EXCEPTION 'CTX_APPEND_ONLY'; END IF;
+ RAISE NOTICE 'LF_HARNESS_ADAPTIVE_CONTEXT_PG17_PASS';
+END $t$;
+\endif
 \if :{?recovery_migration}
 -- 18. Capability 5: recovery plan. Read-only; only dirty nodes are rebuilt; every offered build is re-judged.
 DO $t$
@@ -1055,52 +1103,79 @@ BEGIN
  RAISE NOTICE 'LF_HARNESS_DURABLE_EXECUTION_PG17_PASS';
 END $t$;
 \endif
+
+\if :{?durable_migration}
+\if :{?recovery_migration}
 \if :{?context_migration}
--- 19. Capability 7: adaptive context. Index first, on-demand reads of earlier clean builds of the same execution, logged.
+-- 20. Integrated candidate, end to end: an interrupted Creator execution resumes under a new lease, reads its context on
+-- demand, follows the recovery plan (reuse re-judged, the rest built) through the leased recorder, survives a malformed
+-- submission, a withheld criterion, an exact repeat and a judgment correction, and ends with every step clean.
 DO $t$
-DECLARE p jsonb; x jsonb; n integer; ok boolean;
+DECLARE l jsonb; fence bigint; own text := 'native-continuation:e2e:run-2'; st jsonb; p jsonb; x jsonb; c jsonb; ix jsonb; rd jsonb;
+ ev jsonb; art jsonb; r jsonb; step text; tree1 text := repeat('a',40); n_reuse integer := 0; prior_reuse bigint; n_build integer := 0; i integer; first boolean := true;
+ -- Up to the step after canonical_design: the reusable prefix plus a step that must be built.
+ upto integer := (SELECT execution_order FROM public.lf_operation_steps WHERE execution_order > (SELECT execution_order FROM public.lf_operation_steps WHERE step_id='canonical_design')
+   ORDER BY execution_order LIMIT 1);
 BEGIN
- IF NOT has_function_privilege('service_role','public.lf_harness_context_read_v1(text,text,text[],text[])','EXECUTE')
-  OR has_function_privilege('anon','public.lf_harness_context_index_v1(text,text)','EXECUTE')
-  OR has_function_privilege('authenticated','public.lf_harness_context_read_v1(text,text,text[],text[])','EXECUTE')
-  OR has_table_privilege('service_role','private.lf_harness_context_reads_v1','SELECT') THEN RAISE EXCEPTION 'CTX_GRANTS'; END IF;
- p := public.lf_harness_context_index_v1('EXEC-R4','classification');
- IF p->>'status'<>'OK' THEN RAISE EXCEPTION 'CTX_INDEX:%',p; END IF;
- -- Every earlier clean step is listed once, without envelope keys, with the ledger's identity hash.
- IF (SELECT count(*) FROM jsonb_array_elements(p->'entries'))<>(SELECT count(*) FROM public.lf_operation_execution_steps s JOIN public.lf_operation_steps st USING (step_id)
-   WHERE s.execution_id='EXEC-R4' AND s.status='STEP_CLEAN_PASS' AND st.execution_order<(SELECT execution_order FROM public.lf_operation_steps WHERE step_id='classification'))
-  THEN RAISE EXCEPTION 'CTX_INDEX_ENTRIES:%', p->'entries'; END IF;
- IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'entries') e, jsonb_array_elements(e->'keys') k
-   WHERE k->>'key' IN (SELECT key_name FROM private.lf_harness_normalization_keys_v1 WHERE reason IN ('JUDGE_ENVELOPE','RECORDER_ENVELOPE'))) THEN RAISE EXCEPTION 'CTX_INDEX_ENVELOPE'; END IF;
- SELECT e INTO x FROM jsonb_array_elements(p->'entries') e WHERE e->>'step_id'='duplicate_check';
- IF x->>'artifact_sha256' IS DISTINCT FROM (SELECT artifact_sha256 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R4' AND step_id='duplicate_check' ORDER BY attempt_id DESC LIMIT 1)
-  THEN RAISE EXCEPTION 'CTX_INDEX_HASH:%',x; END IF;
- IF p->'suggested_reads' IS DISTINCT FROM coalesce((SELECT jsonb_agg(DISTINCT depends_on_step_id) FROM private.lf_harness_step_edges_v1 e JOIN private.lf_harness_shadow_scope_v1 s
-   ON s.operation_code=e.operation_code AND s.dependency_version=e.dependency_version WHERE e.step_id='classification' AND e.input_kind='STEP'),'[]') THEN RAISE EXCEPTION 'CTX_SUGGESTED:%',p->'suggested_reads'; END IF;
- IF jsonb_array_length(p->'reads_logged')<>0 THEN RAISE EXCEPTION 'CTX_READS_BEFORE'; END IF;
- -- Whole read and key-selected read; both logged with the hash of what was read.
- p := public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['intake','duplicate_check']);
- IF p->>'status'<>'OK' OR jsonb_array_length(p->'reads')<>2 OR NOT (p#>'{reads,0,content}') ? 'intake_minimo' OR (p#>'{reads,0,content}') ? 'assertions_checked'
-  THEN RAISE EXCEPTION 'CTX_READ:%',p; END IF;
- p := public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['intake'],ARRAY['intake_minimo']);
- IF (SELECT array_agg(k) FROM jsonb_object_keys(p#>'{reads,0,content}') k)<>ARRAY['intake_minimo'] THEN RAISE EXCEPTION 'CTX_READ_KEYS:%',p; END IF;
- SELECT count(*) INTO n FROM private.lf_harness_context_reads_v1 WHERE execution_id='EXEC-R4' AND for_step_id='classification';
- IF n<>3 OR EXISTS (SELECT 1 FROM private.lf_harness_context_reads_v1 r WHERE r.execution_id='EXEC-R4' AND r.source_step_id='intake' AND r.keys IS NOT NULL AND r.keys<>ARRAY['intake_minimo'])
-  THEN RAISE EXCEPTION 'CTX_LOG:%',n; END IF;
- IF public.lf_harness_context_index_v1('EXEC-R4','classification')->'reads_logged'<>'["duplicate_check","intake"]' THEN RAISE EXCEPTION 'CTX_READS_LOGGED'; END IF;
- -- Later, unbuilt or foreign builds are not readable; finished steps and closed executions get no context.
- IF public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['canonical_design'])->>'code'<>'SOURCE_NOT_READABLE'
-  OR public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['no_such_step'])->>'code'<>'SOURCE_NOT_READABLE'
-  OR public.lf_harness_context_read_v1('EXEC-R4','intake',ARRAY['router'])->>'code'<>'STEP_ALREADY_CLEAN'
-  OR public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY[]::text[])->>'code'<>'SOURCE_STEPS_REQUIRED'
-  OR public.lf_harness_context_index_v1('EXEC-NOPE','intake')->>'code'<>'EXECUTION_NOT_FOUND' THEN RAISE EXCEPTION 'CTX_BOUNDS'; END IF;
- UPDATE public.lf_operation_execution SET status='SUPERSEDED' WHERE execution_id='EXEC-R1';
- IF public.lf_harness_context_index_v1('EXEC-R1','completeness')->>'code'<>'EXECUTION_NOT_IN_PROGRESS' THEN RAISE EXCEPTION 'CTX_CLOSED'; END IF;
- IF (SELECT count(*) FROM private.lf_harness_context_reads_v1)<>3 THEN RAISE EXCEPTION 'CTX_BLOCKED_LOGGED'; END IF;
- ok := false; BEGIN DELETE FROM private.lf_harness_context_reads_v1; EXCEPTION WHEN OTHERS THEN ok := SQLERRM LIKE 'LF_HARNESS_CONTEXT_READS_APPEND_ONLY%'; END;
- IF NOT ok THEN RAISE EXCEPTION 'CTX_APPEND_ONLY'; END IF;
- RAISE NOTICE 'LF_HARNESS_ADAPTIVE_CONTEXT_PG17_PASS';
+ -- An earlier run built up to duplicate_check and crashed holding the lease.
+ PERFORM pg_temp.rec_run('EXEC-E2E', tree1, true, 'duplicate_check');
+ UPDATE public.lf_operation_execution SET lease_owner='native-continuation:e2e:run-1', lease_fence=coalesce(lease_fence,0)+1,
+  lease_expires_at=clock_timestamp()-interval '1 second' WHERE execution_id='EXEC-E2E';
+ SELECT count(*) INTO prior_reuse FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-E2E' AND reuse_decision='REUSE_ARTIFACT_REJUDGE';
+ st := public.lf_harness_execution_state_v1('EXEC-E2E');
+ IF (st->>'resumable')::boolean IS NOT TRUE OR st->>'cursor_step'<>'classification' THEN RAISE EXCEPTION 'E2E_RESUMABLE:%',st; END IF;
+ l := public.fn_lf_operation_acquire_lease_v1('EXEC-E2E', own, 600, 'EXEC-E2E'); fence := (l->>'lease_fence')::bigint;
+ IF l->>'result'<>'LEASE_ACQUIRED' THEN RAISE EXCEPTION 'E2E_LEASE:%',l; END IF;
+ FOR i IN 1..60 LOOP
+  st := public.lf_harness_execution_state_v1('EXEC-E2E'); step := st->>'cursor_step';
+  EXIT WHEN step IS NULL OR (SELECT execution_order FROM public.lf_operation_steps WHERE step_id=step) > upto;
+  p := public.lf_harness_recovery_plan_v1('EXEC-E2E');
+  IF p->>'cursor' IS DISTINCT FROM step THEN RAISE EXCEPTION 'E2E_PLAN_CURSOR:%:%',p->>'cursor',step; END IF;
+  SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'=step;
+  -- Context on demand for the step: index first, then a logged read of what the index suggests.
+  ix := public.lf_harness_context_index_v1('EXEC-E2E', step);
+  IF ix->>'status'<>'OK' THEN RAISE EXCEPTION 'E2E_CTX_INDEX:%:%',step,ix; END IF;
+  IF jsonb_array_length(coalesce(ix->'suggested_reads','[]'))>0 THEN
+   rd := public.lf_harness_context_read_v1('EXEC-E2E', step, ARRAY(SELECT jsonb_array_elements_text(ix->'suggested_reads')), NULL);
+   IF rd->>'status'<>'OK' THEN RAISE EXCEPTION 'E2E_CTX_READ:%:%',step,rd; END IF;
+  END IF;
+  IF x->>'decision'='REUSE_READY' THEN
+   c := public.lf_harness_reuse_candidate_v1('EXEC-E2E', step);
+   IF c->'claim' IS DISTINCT FROM x->'reuse_claim' THEN RAISE EXCEPTION 'E2E_CLAIM:%',step; END IF;
+   art := c->'evidence_payload'; ev := art || jsonb_build_object('harness_reuse', x->'reuse_claim'); n_reuse := n_reuse + 1;
+  ELSE art := pg_temp.build(step, tree1, 'EXEC-E2E'); ev := art; n_build := n_build + 1; END IF;
+  IF first THEN
+   -- Malformed envelope: stopped by typed admission against the execution's contract, nothing recorded.
+   r := public.lf_creator_record_step_leased_v1('EXEC-E2E', step, 'fixture://e2e', ev || pg_temp.judge('EXEC-E2E', step, art) || '{"blocking_codes":[1]}', 'EXEC-E2E', own, fence);
+   IF r->>'code'<>'HARNESS_TYPED_EVIDENCE_INVALID' THEN RAISE EXCEPTION 'E2E_TYPED:%',r; END IF;
+   -- The judge withholds a criterion; the exact repeat is stopped; the corrected judgement passes below.
+   r := public.lf_creator_record_step_leased_v1('EXEC-E2E', step, 'fixture://e2e', ev || pg_temp.judge('EXEC-E2E', step, art, 'pass_condition_met'), 'EXEC-E2E', own, fence);
+   IF r->>'status'='STEP_CLEAN_PASS' OR r->>'code' LIKE 'LF_HARNESS_%' THEN RAISE EXCEPTION 'E2E_WITHHELD:%',r; END IF;
+   r := public.lf_creator_record_step_leased_v1('EXEC-E2E', step, 'fixture://e2e', ev || pg_temp.judge('EXEC-E2E', step, art, 'pass_condition_met'), 'EXEC-E2E', own, fence);
+   IF r->>'code'<>'LF_HARNESS_NO_PROGRESS_REPEATED_SUBMISSION' THEN RAISE EXCEPTION 'E2E_REPEAT:%',r; END IF;
+   first := false;
+  END IF;
+  r := public.lf_creator_record_step_leased_v1('EXEC-E2E', step, 'fixture://e2e/'||step, ev || pg_temp.judge('EXEC-E2E', step, art), 'EXEC-E2E', own, fence);
+  IF r->>'outcome'<>'STEP_RECORDED' OR r->>'status'<>'STEP_CLEAN_PASS' THEN RAISE EXCEPTION 'E2E_STEP:%:%:%',step,x->>'decision',r; END IF;
+ END LOOP;
+ PERFORM public.fn_lf_operation_release_lease_v1('EXEC-E2E', own, fence, 'EXEC-E2E');
+ p := public.lf_harness_recovery_plan_v1('EXEC-E2E');
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y JOIN public.lf_operation_steps s ON s.step_id=y->>'step_id'
+   WHERE s.execution_order<=upto AND y->>'decision'<>'DONE') THEN RAISE EXCEPTION 'E2E_NOT_DONE:%',p->'summary'; END IF;
+ IF n_reuse < 1 OR n_build < 1 OR (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-E2E' AND step_status='STEP_CLEAN_PASS'
+   AND reuse_decision='REUSE_ARTIFACT_REJUDGE') <> n_reuse + prior_reuse
+  THEN RAISE EXCEPTION 'E2E_REUSE:% % %',n_reuse,n_build,(SELECT jsonb_agg(jsonb_build_array(step_id,step_status,reuse_decision) ORDER BY attempt_id) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-E2E'); END IF;
+ IF (SELECT count(*) FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-E2E' GROUP BY execution_id) <> 3
+  OR (SELECT count(DISTINCT refused_by) FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-E2E') <> 3 THEN RAISE EXCEPTION 'E2E_REFUSALS'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM private.lf_harness_context_reads_v1 WHERE execution_id='EXEC-E2E') THEN RAISE EXCEPTION 'E2E_CTX_LOG'; END IF;
+ st := public.lf_harness_execution_state_v1('EXEC-E2E');
+ IF (st->>'resumable')::boolean IS NOT TRUE OR (st#>>'{lease,held}')::boolean THEN RAISE EXCEPTION 'E2E_FINAL_STATE:%',st; END IF;
+ RAISE NOTICE 'LF_HARNESS_INTEGRATED_E2E % ', jsonb_build_object('reused',n_reuse,'built',n_build,'summary',p->'summary',
+  'context_reads',(SELECT count(*) FROM private.lf_harness_context_reads_v1 WHERE execution_id='EXEC-E2E'),'cursor',st->>'cursor_step');
+ RAISE NOTICE 'LF_HARNESS_INTEGRATED_E2E_PG17_PASS';
 END $t$;
+\endif
+\endif
 \endif
 
 -- 15. History untouched, EKB present, exact trigger inventory.
