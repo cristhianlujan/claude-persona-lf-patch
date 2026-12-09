@@ -7,6 +7,9 @@ on:
       - 'supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json'
       - 'supabase/migrations/*_lf_profile_update_descriptor_close_guard_v1.sql'
       - 'supabase/tests/lf_profile_update_descriptor_close_pg17.sql'
+      - 'supabase/migrations/*_lf_profile_update_scope_expansion_guard_v1.sql'
+      - 'supabase/tests/lf_profile_update_scope_expansion_pg17.sql'
+      - 'supabase/functions/run-creacion-perfil-lf/verified_scope_expansion.test.mjs'
       - 'supabase/migrations/*_lf_operation_step_attempts_shadow_v1.sql'
       - 'supabase/migrations/*_lf_harness_reuse_pilot_v1.sql'
       - 'supabase/tests/lf_operation_step_attempts_shadow_pg17.sql'
@@ -3914,3 +3917,52 @@ jobs:
           assert not valid(candidate.replace('Never change ACL','REMOVED',1))
           print('PASS EARLY_EFFECT_SOURCE_BOUND_QA',len(required)+1,'negative mutations, exact baseline preserved')
           PY
+
+  lf-updater-scope-expansion-pg17:
+    name: LF Updater scope expansion PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/candidate/profile-updater-scope-expansion-20261209' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_updater_scope_expansion_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_updater_scope_expansion_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGDATABASE: lf_updater_scope_expansion_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Existing proof verifier and scope-review regression
+        run: |
+          node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/verified_proof_evidence.test.mjs supabase/functions/run-creacion-perfil-lf/verified_scope_expansion.test.mjs supabase/functions/run-creacion-perfil-lf/verified_proof_freshness.test.mjs
+          python3 -B skills/profile_creator/validators/test_profile_scope_expansion_v1.py
+      - name: Replay exact guard and recorder in disposable PG17
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = '127.0.0.1'
+          test "$PGDATABASE" = 'lf_updater_scope_expansion_sandbox'
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          shopt -s nullglob
+          migrations=(supabase/migrations/*_lf_profile_update_scope_expansion_guard_v1.sql)
+          test "${#migrations[@]}" = 1
+          sha256sum "${migrations[0]}" supabase/tests/lf_profile_update_scope_expansion_pg17.sql
+          psql -X -v ON_ERROR_STOP=1 -v migration="${migrations[0]}" -f supabase/tests/lf_profile_update_scope_expansion_pg17.sql 2>&1 | tee /tmp/lf_updater_scope_expansion.log
+          grep -F 'LF_PROFILE_UPDATE_SCOPE_EXPANSION_PG17_PASS' /tmp/lf_updater_scope_expansion.log
