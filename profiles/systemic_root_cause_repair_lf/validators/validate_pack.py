@@ -32,7 +32,26 @@ for rel in REQUIRED:
 schema = json.loads((root/"schemas/output.schema.json").read_text())
 if schema.get("additionalProperties") is not False:
     fail("SCHEMA_NOT_STRICT")
-required = set(schema.get("required", []))
+# Construction is a distinct, explicitly typed task. Inspect the original
+# repair obligations in their guarded branch, not the construction branch.
+# Keep the same required-key floor for legacy schemas.
+repair_schema = schema
+if "SANDBOX_CONSTRUCTION" in schema.get("properties", {}).get("case_mode", {}).get("enum", []):
+    repair_branches = [
+        rule["then"] for rule in schema.get("allOf", [])
+        if isinstance(rule, dict)
+        and isinstance(rule.get("then"), dict)
+        and any(
+            item.get("not", {}).get("properties", {}).get("case_mode", {}).get("const") == "SANDBOX_CONSTRUCTION"
+            and "case_mode" in item.get("not", {}).get("required", [])
+            for item in rule.get("if", {}).get("allOf", [])
+            if isinstance(item, dict)
+        )
+    ]
+    if len(repair_branches) != 1:
+        fail("SCHEMA_REPAIR_BRANCH_AMBIGUOUS_OR_MISSING")
+    repair_schema = repair_branches[0]
+required = set(schema.get("required", [])) | set(repair_schema.get("required", []))
 repair_statuses = {
     "SYSTEMIC_REPAIR_SPEC",
     "NEEDS_MORE_EVIDENCE",
@@ -40,7 +59,7 @@ repair_statuses = {
     "BLOCK_PIPELINE",
 }
 required_for_repair_paths = set()
-for rule in schema.get("allOf", []):
+for rule in repair_schema.get("allOf", []):
     if not isinstance(rule, dict):
         continue
     condition = rule.get("if", {})
