@@ -1,0 +1,20 @@
+{
+  "example_only": true,
+  "input": {
+    "predecessor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-004",
+    "candidate": {
+      "branch": "lf/candidate/example-abc",
+      "commit_sha": "1111111111111111111111111111111111111111",
+      "tree": "2222222222222222222222222222222222222222"
+    },
+    "reason": "Rebind pre-write candidate to a newly qualified revision."
+  },
+  "expected_opening": {
+    "status": "SUCCESSOR_OPENED_REPLAY_REQUIRED",
+    "predecessor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-004",
+    "successor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-005",
+    "candidate_tree": "2222222222222222222222222222222222222222",
+    "effect_verified": false,
+    "next_action": "REPLAY_EXISTING_CREATOR_STEPS_10_170"
+  }
+}
