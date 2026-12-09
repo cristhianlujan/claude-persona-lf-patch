@@ -19,7 +19,54 @@ CREATE SCHEMA extensions; CREATE SCHEMA private; CREATE SCHEMA transversal;
 CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
 CREATE TABLE public.lf_operation_execution(execution_id text PRIMARY KEY, operation_code text NOT NULL, target_type text NOT NULL,
  target_code text NOT NULL, target_repo text, target_path text, status text NOT NULL, manifest jsonb NOT NULL DEFAULT '{}',
- request_sha256 text, checkpoint_payload jsonb NOT NULL DEFAULT '{}');
+ request_sha256 text, checkpoint_payload jsonb NOT NULL DEFAULT '{}',
+ lease_owner text, lease_expires_at timestamptz, lease_fence bigint NOT NULL DEFAULT 0, checkpoint_seq bigint NOT NULL DEFAULT 0,
+ updated_by_execution_id text);
+-- Live lease functions (bodies as deployed, 2026-12-09), used by the durable-execution capability.
+CREATE FUNCTION public.fn_lf_operation_acquire_lease_v1(p_execution_id text, p_lease_owner text, p_ttl_seconds integer, p_actor_execution_id text)
+RETURNS jsonb LANGUAGE plpgsql AS $lease$
+declare
+  v_now timestamptz := clock_timestamp();
+  v_row public.lf_operation_execution%rowtype;
+begin
+  if btrim(coalesce(p_execution_id,''))='' then raise exception 'INVALID_EXECUTION_ID'; end if;
+  if btrim(coalesce(p_lease_owner,''))='' or length(p_lease_owner)>200 then raise exception 'INVALID_LEASE_OWNER'; end if;
+  if p_ttl_seconds is null or p_ttl_seconds < 5 or p_ttl_seconds > 3600 then raise exception 'INVALID_LEASE_TTL'; end if;
+  if btrim(coalesce(p_actor_execution_id,''))='' then raise exception 'INVALID_ACTOR_EXECUTION_ID'; end if;
+  update public.lf_operation_execution
+  set lease_fence = case
+        when lease_owner=p_lease_owner and lease_expires_at>v_now then lease_fence
+        else lease_fence+1
+      end,
+      lease_owner=p_lease_owner,
+      lease_expires_at=v_now+make_interval(secs=>p_ttl_seconds),
+      updated_by_execution_id=p_actor_execution_id
+  where execution_id=p_execution_id
+    and (lease_owner is null or lease_expires_at is null or lease_expires_at<=v_now or lease_owner=p_lease_owner)
+  returning * into v_row;
+  if v_row.execution_id is not null then
+    return jsonb_build_object('result','LEASE_ACQUIRED','execution_id',v_row.execution_id,
+      'lease_owner',v_row.lease_owner,'lease_fence',v_row.lease_fence,'lease_expires_at',v_row.lease_expires_at);
+  end if;
+  select * into v_row from public.lf_operation_execution where execution_id=p_execution_id;
+  if v_row.execution_id is null then raise exception 'EXECUTION_NOT_FOUND'; end if;
+  return jsonb_build_object('result','BLOCKED','code','LEASE_HELD','execution_id',v_row.execution_id,
+    'lease_owner',v_row.lease_owner,'lease_fence',v_row.lease_fence,'lease_expires_at',v_row.lease_expires_at);
+end;
+$lease$;
+CREATE FUNCTION public.fn_lf_operation_release_lease_v1(p_execution_id text, p_lease_owner text, p_lease_fence bigint, p_actor_execution_id text)
+RETURNS jsonb LANGUAGE plpgsql AS $lease$
+declare
+  v_row public.lf_operation_execution%rowtype;
+begin
+  update public.lf_operation_execution
+  set lease_owner=null,lease_expires_at=null,updated_by_execution_id=p_actor_execution_id
+  where execution_id=p_execution_id and lease_owner=p_lease_owner and lease_fence=p_lease_fence
+  returning * into v_row;
+  if v_row.execution_id is null then raise exception 'STALE_OR_MISSING_LEASE_FENCE'; end if;
+  return jsonb_build_object('result','LEASE_RELEASED','execution_id',v_row.execution_id,'lease_fence',v_row.lease_fence);
+end;
+$lease$;
 CREATE TABLE public.lf_operation_execution_steps(execution_id text NOT NULL, step_order integer NOT NULL, step_id text NOT NULL,
  status text NOT NULL, evidence_ref text, evidence_payload jsonb NOT NULL, observed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  notes text, created_by_execution_id text NOT NULL DEFAULT 'T', PRIMARY KEY(execution_id, step_order));
@@ -289,6 +336,21 @@ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_typ
 VALUES (concat('EXEC-DB-TRAIN-PR3-',left(:'selfref_migration_code',14),'-R3'),'ACTUALIZACION_DB_LF','MIGRATION',:'selfref_migration_code',
  'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'selfref_migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"3","train_run_id":"3"}');
 \i :selfref_migration
+\if :{?recovery_migration}
+-- 2d. Capability 5 (recovery plan): rollback without its own Train authority, then apply on top of Lote 3b.
+\set ON_ERROR_STOP off
+\i :recovery_migration
+\set ON_ERROR_STOP on
+ROLLBACK;
+DO $$ BEGIN
+ IF to_regprocedure('public.lf_harness_recovery_plan_v1(text)') IS NOT NULL THEN RAISE EXCEPTION 'RECOVERY_ROLLBACK_LEFT_OBJECTS'; END IF;
+ RAISE NOTICE 'RECOVERY_ROLLBACK_WITHOUT_AUTHORITY_OK';
+END $$;
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES (concat('EXEC-DB-TRAIN-PR5-',left(:'recovery_migration_code',14),'-R5'),'ACTUALIZACION_DB_LF','MIGRATION',:'recovery_migration_code',
+ 'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'recovery_migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"5","train_run_id":"5"}');
+\i :recovery_migration
+\endif
 \endif
 \endif
 CREATE TEMP TABLE jcs_vectors AS SELECT :'vectors'::jsonb AS doc;
@@ -795,6 +857,187 @@ BEGIN
     'capture_ms',round(sum(harness_overhead_ms),2)) x
    FROM private.lf_operation_step_attempts_v1 WHERE execution_id IN ('EXEC-R1','EXEC-R2') AND step_id<>'init_execution' GROUP BY execution_id) q), round(cand_ms,2);
  RAISE NOTICE 'LF_HARNESS_REUSE_PILOT_PG17_PASS';
+END $t$;
+\if :{?recovery_migration}
+-- 18. Capability 5: recovery plan. Read-only; only dirty nodes are rebuilt; every offered build is re-judged.
+DO $t$
+DECLARE p jsonb; x jsonb; res jsonb; n_steps bigint; n_att bigint; tree3 text := repeat('c',40);
+BEGIN
+ IF NOT has_function_privilege('service_role','public.lf_harness_recovery_plan_v1(text)','EXECUTE')
+  OR has_function_privilege('anon','public.lf_harness_recovery_plan_v1(text)','EXECUTE')
+  OR has_function_privilege('authenticated','public.lf_harness_recovery_plan_v1(text)','EXECUTE') THEN RAISE EXCEPTION 'RP_GRANTS'; END IF;
+ -- R4 stopped after duplicate_check: the next step has a verified prior build; later ones are expected to be offered.
+ p := public.lf_harness_recovery_plan_v1('EXEC-R4');
+ IF p->>'status'<>'PLANNED' OR p->>'recovery_action'<>'CONTINUE_SAME_EXECUTION' OR p->>'cursor'<>'classification' THEN RAISE EXCEPTION 'RP_R4:%', p - 'steps'; END IF;
+ SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'='classification';
+ IF x->>'decision'<>'REUSE_READY' OR x->>'source_execution_id'<>'EXEC-R3' OR (x->>'judge_required')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'RP_R4_CLASSIFICATION:%',x; END IF;
+ -- The plan is executable with the existing pieces: its claim is the candidate's, and the real recorder with this
+ -- execution's own judge accepts it (guard re-verifies at write time).
+ IF x->'reuse_claim' IS DISTINCT FROM public.lf_harness_reuse_candidate_v1('EXEC-R4','classification')->'claim' THEN RAISE EXCEPTION 'RP_CLAIM:%',x; END IF;
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y JOIN public.lf_operation_steps s ON s.step_id=y->>'step_id'
+   WHERE s.execution_order<=(SELECT execution_order FROM public.lf_operation_steps WHERE step_id='canonical_design')
+   AND y->>'decision' NOT IN ('DONE','REUSE_READY','REUSE_EXPECTED','RERUN_ALWAYS')) OR jsonb_array_length(p->'rebuild_steps')<>
+   (SELECT count(*) FROM jsonb_array_elements(p->'steps') y WHERE y->>'decision'='BUILD') THEN RAISE EXCEPTION 'RP_R4_DIRTY:%', p->'steps'; END IF;
+ IF (SELECT y->>'decision' FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'='duplicate_check')<>'DONE' THEN RAISE EXCEPTION 'RP_R4_DONE'; END IF;
+ -- A new candidate tree dirties only the steps that read it (and what depends on them).
+ PERFORM pg_temp.rec_run('EXEC-RP', tree3, true, 'duplicate_check');
+ SELECT count(*) INTO n_steps FROM public.lf_operation_execution_steps; SELECT count(*) INTO n_att FROM private.lf_operation_step_attempts_v1;
+ p := public.lf_harness_recovery_plan_v1('EXEC-RP');
+ SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'='canonical_design';
+ IF x->>'decision'<>'BUILD' OR NOT (x->'reasons') ? 'DIRTY_INPUT:candidate_tree' THEN RAISE EXCEPTION 'RP_TREE_NOT_DIRTY:%',x; END IF;
+ IF (SELECT y->>'decision' FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'='classification')<>'REUSE_READY' THEN RAISE EXCEPTION 'RP_TREE_OVERDIRTY:%', p->'steps'; END IF;
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y JOIN private.lf_operation_step_attempts_v1 a ON a.step_id=y->>'step_id' AND a.execution_id='EXEC-R2'
+   WHERE (a.build_inputs->'upstream') ? 'step:canonical_design' AND y->>'decision' IN ('REUSE_READY','REUSE_EXPECTED')) THEN RAISE EXCEPTION 'RP_PROPAGATION:%', p->'steps'; END IF;
+ -- A changed step contract dirties that step and its dependents.
+ UPDATE public.lf_operation_step_contracts SET purpose=purpose||' (rev)' WHERE operation_code='CREACION_PERFIL_LF' AND step_id='classification';
+ p := public.lf_harness_recovery_plan_v1('EXEC-R4');
+ SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'='classification';
+ IF x->>'decision'<>'BUILD' OR NOT (x->'reasons') ? 'DIRTY_CONTRACT' THEN RAISE EXCEPTION 'RP_CONTRACT_NOT_DIRTY:%',x; END IF;
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y JOIN private.lf_operation_step_attempts_v1 a ON a.step_id=y->>'step_id' AND a.execution_id='EXEC-R2'
+   WHERE (a.build_inputs->'upstream') ? 'step:classification' AND NOT (y->'reasons') ? 'DIRTY_UPSTREAM:classification') THEN RAISE EXCEPTION 'RP_CONTRACT_PROPAGATION:%', p->'steps'; END IF;
+ UPDATE public.lf_operation_step_contracts SET purpose=left(purpose,length(purpose)-6) WHERE operation_code='CREACION_PERFIL_LF' AND step_id='classification';
+ IF (SELECT y->>'decision' FROM jsonb_array_elements(public.lf_harness_recovery_plan_v1('EXEC-R4')->'steps') y WHERE y->>'step_id'='classification')<>'REUSE_READY' THEN RAISE EXCEPTION 'RP_CONTRACT_RESTORE'; END IF;
+ -- Unverifiable revision identity: rebuild; a pinned revision that no longer resolves goes to the existing successor route.
+ p := public.lf_harness_recovery_plan_v1('EXEC-P-REV');
+ IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y WHERE y->'reasons' ? 'REVISION_IDENTITY_UNVERIFIABLE') THEN RAISE EXCEPTION 'RP_UNVERIFIABLE:%', p; END IF;
+ UPDATE public.lf_operation_execution SET manifest=manifest||'{"operation_revision_sha256":"cccc"}', status='IN_PROGRESS' WHERE execution_id='EXEC-UNPINNED';
+ p := public.lf_harness_recovery_plan_v1('EXEC-UNPINNED');
+ IF p->>'revision_state'<>'STALE' OR p->>'recovery_action'<>'OPEN_SUCCESSOR_EXECUTION' OR p->>'recovery_route'<>'LF_SKILL_OPEN_SUCCESSOR_EXECUTION' THEN RAISE EXCEPTION 'RP_STALE:%', p - 'steps'; END IF;
+ IF public.lf_harness_recovery_plan_v1('EXEC-NOPE')->>'status'<>'NOT_FOUND' THEN RAISE EXCEPTION 'RP_NOT_FOUND'; END IF;
+ p := public.lf_harness_recovery_plan_v1('EXEC-B');
+ IF p->>'in_reuse_scope'<>'false' OR EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y WHERE y->>'decision' NOT IN ('DONE','BUILD')) THEN RAISE EXCEPTION 'RP_OUT_OF_SCOPE:%', p - 'steps'; END IF;
+ -- Read-only: the plans wrote nothing.
+ IF (SELECT count(*) FROM public.lf_operation_execution_steps)<>n_steps OR (SELECT count(*) FROM private.lf_operation_step_attempts_v1)<>n_att THEN RAISE EXCEPTION 'RP_NOT_READ_ONLY'; END IF;
+ -- Executing the plan with existing capabilities only: follow the cursor until no reusable step is ready. Each
+ -- REUSE_READY step is submitted with the plan's claim plus this execution's own judge, through the real recorder.
+ FOR i IN 1..10 LOOP
+  p := public.lf_harness_recovery_plan_v1('EXEC-R4');
+  SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'=p->>'cursor';
+  EXIT WHEN x->>'decision' IS DISTINCT FROM 'REUSE_READY';
+  res := public.lf_harness_reuse_candidate_v1('EXEC-R4', x->>'step_id');
+  res := public.lf_record_creacion_perfil_step_v1('EXEC-R4', x->>'step_id', 'fixture://EXEC-R4/'||(x->>'step_id'),
+    (res->'evidence_payload')||jsonb_build_object('harness_reuse',x->'reuse_claim')||pg_temp.judge('EXEC-R4',x->>'step_id',res->'evidence_payload'),'EXEC-R4');
+  IF res->>'status' IS DISTINCT FROM 'STEP_CLEAN_PASS' THEN RAISE EXCEPTION 'RP_EXECUTE:%:%', x->>'step_id', res; END IF;
+ END LOOP;
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R4' AND reuse_decision='REUSE_ARTIFACT_REJUDGE')<2
+  OR (SELECT y->>'decision' FROM jsonb_array_elements(public.lf_harness_recovery_plan_v1('EXEC-R4')->'steps') y WHERE y->>'step_id'='classification')<>'DONE'
+  THEN RAISE EXCEPTION 'RP_EXECUTE_NOT_ADVANCED:%', public.lf_harness_recovery_plan_v1('EXEC-R4')->'summary'; END IF;
+ RAISE NOTICE 'RECOVERY_EXECUTED %', public.lf_harness_recovery_plan_v1('EXEC-R4')->'summary';
+ RAISE NOTICE 'LF_HARNESS_RECOVERY_PLAN_PG17_PASS';
+END $t$;
+\endif
+\endif
+
+\if :{?durable_migration}
+-- 17a. Capability 4 (durable execution) applies on the live recorder: rollback without its own Train authority, then apply.
+\set ON_ERROR_STOP off
+\i :durable_migration
+\set ON_ERROR_STOP on
+ROLLBACK;
+DO $$ BEGIN
+ IF to_regclass('private.lf_harness_step_refusals_v1') IS NOT NULL OR EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_lf_harness_lease_guard_v1')
+ THEN RAISE EXCEPTION 'DURABLE_ROLLBACK_LEFT_OBJECTS'; END IF;
+ RAISE NOTICE 'DURABLE_ROLLBACK_WITHOUT_AUTHORITY_OK';
+END $$;
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES (concat('EXEC-DB-TRAIN-PR4-',left(:'durable_migration_code',14),'-R4'),'ACTUALIZACION_DB_LF','MIGRATION',:'durable_migration_code',
+ 'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'durable_migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"4","train_run_id":"4"}');
+\i :durable_migration
+-- 17. Capability 4: durable execution with the real recorder, the live contracts and the native judge of section 16.
+DO $t$
+DECLARE l jsonb; l2 jsonb; r jsonb; st jsonb; ev jsonb; step text; ok boolean; fence bigint; n integer;
+ tree1 text := repeat('a',40); own text := 'edge:test:run-1';
+BEGIN
+ IF has_function_privilege('anon','public.lf_creator_record_step_leased_v1(text,text,text,jsonb,text,text,bigint)','EXECUTE')
+  OR has_function_privilege('authenticated','public.lf_harness_execution_state_v1(text)','EXECUTE')
+  OR NOT has_function_privilege('service_role','public.lf_creator_record_step_leased_v1(text,text,text,jsonb,text,text,bigint)','EXECUTE')
+  THEN RAISE EXCEPTION 'D_GRANTS'; END IF;
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,request_sha256)
+ VALUES ('EXEC-D1','CREACION_PERFIL_LF','PERFIL','PERFIL-PROCESS-ARCHITECT-LF','cristhianlujan/claude-persona-lf-patch','profiles/process_architect','IN_PROGRESS',
+  jsonb_build_object('execution_mode','GPT_NATIVE','creator_continuity_binding',jsonb_build_object('candidate_tree',tree1)),repeat('9',64));
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload) VALUES ('EXEC-D1',0,'init_execution','STEP_CLEAN_PASS','{"result_for":"init_execution"}');
+ st := public.lf_harness_execution_state_v1('EXEC-D1');
+ IF st->>'state'<>'READY' OR (st->>'resumable')::boolean IS NOT TRUE OR st->>'cursor_step'<>'router' THEN RAISE EXCEPTION 'D_INITIAL_STATE:%',st; END IF;
+
+ -- Lease and single writer.
+ l := public.fn_lf_operation_acquire_lease_v1('EXEC-D1', own, 600, 'EXEC-D1'); fence := (l->>'lease_fence')::bigint;
+ IF l->>'result'<>'LEASE_ACQUIRED' THEN RAISE EXCEPTION 'D_LEASE:%',l; END IF;
+ step := 'router'; ev := pg_temp.build(step, tree1, 'EXEC-D1'); ev := ev || pg_temp.judge('EXEC-D1', step, ev);
+ r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://EXEC-D1/router', ev, 'EXEC-D1', own, fence);
+ IF r->>'outcome'<>'STEP_RECORDED' OR r->>'status'<>'STEP_CLEAN_PASS' OR r#>>'{execution_state,cursor_step}'='router'
+  OR (r#>>'{execution_state,lease,held}')::boolean IS NOT TRUE OR (r#>>'{execution_state,resumable}')::boolean THEN RAISE EXCEPTION 'D_LEASED_RECORD:%',r; END IF;
+ IF NOT EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-D1' AND step_id='router') THEN RAISE EXCEPTION 'D_LEDGER'; END IF;
+ step := r#>>'{execution_state,cursor_step}';
+ ev := pg_temp.build(step, tree1, 'EXEC-D1'); ev := ev || pg_temp.judge('EXEC-D1', step, ev);
+ ok := false;
+ BEGIN PERFORM public.lf_record_creacion_perfil_step_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1');
+ EXCEPTION WHEN OTHERS THEN ok := SQLERRM LIKE 'LF_HARNESS_LEASE_HELD:EXEC-D1:%'; END;
+ IF NOT ok THEN RAISE EXCEPTION 'D_UNLEASED_WRITER_ACCEPTED'; END IF;
+ r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence + 1);
+ IF r->>'code'<>'LF_HARNESS_STALE_OR_MISSING_LEASE' OR (r->>'write_executed')::boolean THEN RAISE EXCEPTION 'D_STALE_FENCE:%',r; END IF;
+ l2 := public.fn_lf_operation_acquire_lease_v1('EXEC-D1', 'edge:test:run-2', 600, 'EXEC-D1');
+ IF l2->>'code'<>'LEASE_HELD' THEN RAISE EXCEPTION 'D_SECOND_OWNER:%',l2; END IF;
+
+ -- Typed validation against the effective contract: a malformed envelope is stopped before the recorder.
+ ev := pg_temp.build(step, tree1, 'EXEC-D1'); ev := ev || pg_temp.judge('EXEC-D1', step, ev) || '{"blocking_codes":"none"}';
+ r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
+ IF r->>'code'<>'HARNESS_TYPED_EVIDENCE_INVALID' OR r#>>'{harness_durable,typed_check,errors,0,path}'<>'$.blocking_codes'
+  OR r#>>'{harness_durable,contract_source}'<>'PINNED_REVISION' OR (r->>'write_executed')::boolean THEN RAISE EXCEPTION 'D_TYPED:%',r; END IF;
+ -- No progress: the judge withholds a criterion; the exact same submission again is stopped before the judge.
+ ev := pg_temp.build(step, tree1, 'EXEC-D1'); ev := ev || pg_temp.judge('EXEC-D1', step, ev, 'build_reviewed');
+ r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
+ IF r->>'outcome'='STEP_RECORDED' AND r->>'status'='STEP_CLEAN_PASS' THEN RAISE EXCEPTION 'D_WITHHELD_PASSED:%',r; END IF;
+ IF r#>>'{execution_state,state}'<>'AWAITING_SELF_REPAIR' THEN RAISE EXCEPTION 'D_AWAITING:%',r->'execution_state'; END IF;
+ r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
+ IF r->>'code'<>'LF_HARNESS_NO_PROGRESS_REPEATED_SUBMISSION' THEN RAISE EXCEPTION 'D_REPEAT:%',r; END IF;
+ -- A materially different output is judged; the same block twice marks the step stalled but never closes it.
+ ev := pg_temp.build(step, tree1, 'EXEC-D1') || '{"repair_note":"attempt 2"}'; ev := ev || pg_temp.judge('EXEC-D1', step, ev, 'build_reviewed');
+ r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
+ IF r->>'code' LIKE 'LF_HARNESS_%' THEN RAISE EXCEPTION 'D_DIFFERENT_OUTPUT_NOT_JUDGED:%',r; END IF;
+ IF r#>>'{execution_state,state}'<>'STALLED_NO_PROGRESS' OR NOT (r#>'{execution_state,stall,admits}') ? 'JUDGMENT_CORRECTION' THEN RAISE EXCEPTION 'D_STALLED_STATE:%',r->'execution_state'; END IF;
+ r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
+ IF r->>'code'<>'LF_HARNESS_NO_PROGRESS_REPEATED_SUBMISSION' OR r#>>'{harness_durable,previous_refusal,code}' IS NULL THEN RAISE EXCEPTION 'D_REPEAT_2:%',r; END IF;
+ -- A change in the step contract is new input: the same submission is judged again.
+ UPDATE public.lf_operation_step_contracts SET notes=coalesce(notes,'')||' rev2' WHERE operation_code='CREACION_PERFIL_LF' AND step_id=step;
+ r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
+ IF r->>'code' LIKE 'LF_HARNESS_%' OR r->>'status'='STEP_CLEAN_PASS' THEN RAISE EXCEPTION 'D_CONTRACT_CHANGE:%',r; END IF;
+ SELECT count(*) INTO n FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-D1' AND step_id=step;
+ IF n<>6 OR (SELECT count(*) FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-D1' AND refused_by='RECORDER')<>3
+  OR (SELECT count(*) FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-D1' AND refused_by='HARNESS_TYPED')<>1 THEN RAISE EXCEPTION 'D_REFUSAL_LOG:%',n; END IF;
+ -- A corrected judgement of the same artifact is admitted while stalled, and the step passes.
+ ev := pg_temp.build(step, tree1, 'EXEC-D1') || '{"repair_note":"attempt 2"}'; ev := ev || pg_temp.judge('EXEC-D1', step, ev);
+ r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
+ IF r->>'outcome'<>'STEP_RECORDED' OR r->>'status'<>'STEP_CLEAN_PASS' OR r#>>'{execution_state,state}'<>'READY' THEN RAISE EXCEPTION 'D_JUDGMENT_CORRECTION:%',r; END IF;
+ -- Controls use the contract fixed for the execution: a pinned revision wins over the live row.
+ IF private.lf_harness_effective_step_contract_v1(jsonb_populate_record(NULL::public.lf_operation_execution,'{"execution_id":"EXEC-PIN","operation_code":"CREACION_PERFIL_LF"}'),'intake')#>>'{contract,purpose}'<>'pinned'
+  OR private.lf_harness_effective_step_contract_v1(jsonb_populate_record(NULL::public.lf_operation_execution,'{"execution_id":"EXEC-UNPINNED","operation_code":"CREACION_PERFIL_LF"}'),'intake')->>'source'<>'LIVE_CONTRACT'
+  OR private.lf_harness_step_contract_sha256_v1(jsonb_populate_record(NULL::public.lf_operation_execution,'{"execution_id":"EXEC-PIN","operation_code":"CREACION_PERFIL_LF"}'),'intake')
+   = private.lf_harness_step_contract_sha256_v1(jsonb_populate_record(NULL::public.lf_operation_execution,'{"execution_id":"EXEC-UNPINNED","operation_code":"CREACION_PERFIL_LF"}'),'intake')
+  THEN RAISE EXCEPTION 'D_PINNED_CONTRACT'; END IF;
+
+ -- Release: resumable again; without a live lease the existing writers are unchanged.
+ PERFORM public.fn_lf_operation_release_lease_v1('EXEC-D1', own, fence, 'EXEC-D1');
+ st := public.lf_harness_execution_state_v1('EXEC-D1');
+ IF (st->>'resumable')::boolean IS NOT TRUE OR (st#>>'{lease,held}')::boolean THEN RAISE EXCEPTION 'D_RELEASED:%',st; END IF;
+ step := st->>'cursor_step'; ev := pg_temp.build(step, tree1, 'EXEC-D1'); ev := ev || pg_temp.judge('EXEC-D1', step, ev);
+ r := public.lf_record_creacion_perfil_step_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1');
+ IF r->>'status'<>'STEP_CLEAN_PASS' THEN RAISE EXCEPTION 'D_BACK_COMPAT:%',r; END IF;
+ -- An expired lease no longer blocks, and a new owner takes over with a new fence.
+ UPDATE public.lf_operation_execution SET lease_owner='edge:test:crashed', lease_expires_at=clock_timestamp()-interval '1 second' WHERE execution_id='EXEC-D1';
+ l2 := public.fn_lf_operation_acquire_lease_v1('EXEC-D1', 'edge:test:run-3', 600, 'EXEC-D1');
+ IF l2->>'result'<>'LEASE_ACQUIRED' OR (l2->>'lease_fence')::bigint <= fence THEN RAISE EXCEPTION 'D_TAKEOVER:%',l2; END IF;
+ PERFORM public.fn_lf_operation_release_lease_v1('EXEC-D1', 'edge:test:run-3', (l2->>'lease_fence')::bigint, 'EXEC-D1');
+
+ -- Closed states: mapped statuses, unknown ones never resumable.
+ UPDATE public.lf_operation_execution SET status='SUPERSEDED' WHERE execution_id='EXEC-D1';
+ IF public.lf_harness_execution_state_v1('EXEC-D1')->>'state'<>'SUPERSEDED' OR (public.lf_harness_execution_state_v1('EXEC-D1')->>'resumable')::boolean THEN RAISE EXCEPTION 'D_SUPERSEDED'; END IF;
+ UPDATE public.lf_operation_execution SET status='SOMETHING_NEW' WHERE execution_id='EXEC-D1';
+ IF public.lf_harness_execution_state_v1('EXEC-D1')->>'state'<>'UNMAPPED' THEN RAISE EXCEPTION 'D_UNMAPPED'; END IF;
+ UPDATE public.lf_operation_execution SET status='IN_PROGRESS' WHERE execution_id='EXEC-D1';
+ ok := false;
+ BEGIN UPDATE private.lf_harness_step_refusals_v1 SET code='x'; EXCEPTION WHEN OTHERS THEN ok := SQLERRM='LF_HARNESS_REFUSALS_APPEND_ONLY'; END;
+ IF NOT ok THEN RAISE EXCEPTION 'D_APPEND_ONLY'; END IF;
+ RAISE NOTICE 'LF_HARNESS_DURABLE_EXECUTION_PG17_PASS';
 END $t$;
 \endif
 
