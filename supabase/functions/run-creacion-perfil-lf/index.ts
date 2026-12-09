@@ -5,7 +5,6 @@ import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansi
 import { RECONCILE_RESOLVER, verifyPostMergeReconcile } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
 import { buildReuseEvidence, publicReuseView, withTransportTelemetry } from "./harness_reuse.ts";
-import { readProfileComponents } from "./component_readback.mjs";
 
 const ENDPOINT_VERSION = "v22-profile-update-server-trust-context";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")?.trim() ?? "";
@@ -395,10 +394,6 @@ Deno.serve(async (req: Request) => {
     if (body.action === "next_profile_operation_step_v1") {
       const id = typeof body.execution_id === "string" ? body.execution_id.trim() : "";
       if (!id || id.length > 180) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "EXECUTION_ID_INVALID" }, 400);
-      if (Object.hasOwn(body, "component_readback")) {
-        const result = await readProfileComponents(body.component_readback, id, caller, rpc);
-        return json({ ...result, endpoint_version: ENDPOINT_VERSION }, result.outcome === "COMPONENT_READBACK_READY" ? 200 : 409);
-      }
       const ex = await execution(id);
       if (!ex || ex.target_type !== "PERFIL" || ex.target_repo !== REPOSITORY || !PROFILE_OPERATIONS.has(ex.operation_code)) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_EXECUTION_IDENTITY_MISMATCH" }, 409);
       const snapshot = await operationSnapshot(ex);

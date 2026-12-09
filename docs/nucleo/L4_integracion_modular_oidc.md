@@ -1,48 +1,46 @@
-# LF · Integración modular con Adaptive Harness
+# LF · Lectura modular por continuidad nativa de Creator
 
-El campo opcional `component_readback` amplía la acción existente `profile_operation_next_step_v1` del caller de Creator. El caller verifica la identidad GitHub OIDC y la entrega al runtime como hasta ahora. El runtime usa el RPC de proyección en la misma rama de lectura y omite el snapshot completo cuando se solicita la proyección. La solicitud convencional conserva su respuesta anterior.
+Adaptive Harness consulta LF desde el mismo Issue, workflow OIDC y caller Edge que ya usa para continuar Creator. La solicitud de pasos admite una variante de lectura con `component_readback`. La variante pasa por `creatorContinuityBlockCode` y termina antes de seleccionar o registrar pasos. El workflow, la acción del caller y sus permisos permanecen en la ruta existente.
 
-El RPC requiere el servidor que ya custodia `service_role`. Comprueba en el ledger que la ejecución corresponde a Creator, al repositorio, al método y al workflow autenticados. El identificador consultado y el identificador de autoridad deben coincidir. La proyección privada conserva su ACL. El RPC entrega únicamente la proyección compacta mediante una sentencia y una respuesta.
+## Autoridad y consultas
 
-Adaptive Harness envía sus claves y referencias con el esquema `LF_COMPONENT_READBACK_V1`. Conserva los cursores y los estados que devuelve LF. La integración no cambia su identidad de construcción, planificación, reutilización, recuperación ni evaluadores. La identidad y revisión de los componentes siguen en LF.
+La operación valida al actor y a la ejecución con el grant persistido de `CREACION_PERFIL_LF`. El RPC llama a `lf_profile_continuity_qualification_read_v1`, que verifica el pin y la calificación exactos, y usa la misma sentencia para proyectar la lectura. El servidor verifica el resultado de esa calificación con `creatorContinuityBlockCode` antes de devolver datos. La apertura del sucesor y los roles de las ejecuciones conservan sus mecanismos.
 
-## Intercambio en el caller existente
+El alcance `PREWRITE_EVIDENCE_ONLY` permite las referencias del Creator, sus evaluadores y pasos, y los checkpoints de la ejecución autenticada. El campo `component_readback` es excluyente con `steps`, `continuation_batches` y `phase4_checkpoint`. El servicio devuelve un cursor de lectura y referencias al ledger. El cliente conserva la lógica de planificación, construcción y recuperación.
+
+Cada solicitud autorizada hace **tres peticiones a Supabase**. Las lecturas de ejecución y actor ya están en la continuidad existente. El tercer viaje es **un RPC** que verifica la calificación fijada y usa la única proyección modular. La rama de lectura evita la consulta auxiliar del pin desde Edge, el snapshot de pasos y las llamadas a modelos.
+
+## Contrato compartido con Claude
+
+El cuerpo de la Issue mantiene el esquema de continuidad de Creator y el envelope de lectura pactado.
 
 ```json
 {
-  "action": "profile_operation_next_step_v1",
-  "execution_id": "EXEC-CREATOR-AUTORIZADO",
+  "schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+  "execution_id": "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-005",
   "component_readback": {
     "schema_version": "LF_COMPONENT_READBACK_V1",
-    "authority_execution_id": "EXEC-CREATOR-AUTORIZADO",
+    "authority_execution_id": "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-005",
     "query": {
       "mode": "PINNED",
-      "execution_id": "EXEC-CREATOR-AUTORIZADO",
+      "execution_id": "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-005",
       "components": [{"type": "OPERATION", "code": "CREACION_PERFIL_LF"}],
-      "include": ["PINNED_REVISION", "CHECKPOINT", "DEPENDENCIES", "EVIDENCE"]
+      "include": ["PINNED_REVISION", "EVIDENCE", "DEPENDENCIES", "CHECKPOINT"]
     }
   }
 }
 ```
 
-La respuesta modular viaja en `result.component_readback`. El contador de RPC y los bytes de contexto van en `result.transport`. `transport.runtime_requests` cuenta la invocación interna al runtime. La duración completa se mide en el cliente por solicitud, desde el envío al caller hasta la recepción del JSON. La rama no llama al modelo.
+Para consultar `CURRENT`, usar `mode: CURRENT` con las mismas claves y omitir `PINNED_REVISION`. El ledger devuelve `checkpoint.seq`. `payload_ref` aparece cuando la secuencia tiene un payload registrado. El artifact existente `profile-native-continuation.json` conserva el run y SHA del workflow, latencia de transporte, bytes enviados, respuestas de LF y contadores de RPC, bytes de contexto y modelos.
 
-## Verificación de integración adicional
+## Verificación focalizada
 
 ```sh
 node supabase/tests/lf_component_readback_transport_pg17.mjs . /ruta/a/pglite/dist
 ```
 
-La prueba usa los dos handlers del candidato por HTTP local, un token RSA de fixture y PostgreSQL 17.5 en una transacción de solo lectura. Comprueba CURRENT, PINNED, UNDETERMINED, continuación por checkpoint, ACL, identidad incorrecta y delegación de la acción convencional. Los JWT de prueba verifican el código y sus límites de autorización en local.
+El ensayo aislado en PG17.5 ejecuta el handler nativo y el SQL de calificación canónico con un sucesor de prueba. Comprueba los dos modos, referencia de checkpoint, ACL del RPC, rechazo fuera del alcance y de la ejecución autenticada, actor inválido y calificación revocada. También aprobaron cuatro casos del parser y transporte Python y dos regresiones existentes de continuidad nativa, incluida la ruta del batch original. El expediente de 005 conserva su grant `GOVERNED_SUCCESSOR_SKILL`, pin y secuencia observada. La prueba OIDC real y la instalación siguen la autorización del propietario y la ruta gobernada.
 
-| Caso, 20 muestras locales | p50 / p95 | Contexto LF | RPC | Modelos adicionales |
-|---|---:|---:|---:|---:|
-| CURRENT | 91,57 / 111,83 ms | 1.771 bytes | 1 | 0 |
-| PINNED | 78,18 / 83,54 ms | 2.374 bytes | 1 | 0 |
-| UNDETERMINED | 76,97 / 87,24 ms | 1.019 bytes | 1 | 0 |
+## Publicación pendiente
 
-## Verificación OIDC pendiente de publicación autorizada
-
-El workflow existente `lf-customer-profile-creator-governance-caller.yml` incorpora un modo manual de verificación en `main`. Recibe el lote `readback_queries_json` generado por el cliente Adaptive Harness y usa la misma identidad OIDC del caller. El artefacto `lf-component-readback-probe` registra el run, ref, SHA, identidad, revisión, dependencias, checkpoint, latencia, RPC y bytes observados. El modo usa la rama de lectura del caller.
-
-La verificación real requiere la autorización para hacer efectivo el candidato y una ejecución Creator vinculada a ese caller. La ejecución histórica 004 carece de los campos de vinculación a este workflow. Su pin sigue siendo referencia histórica y conserva su autoridad existente. La prueba de integración de esta propuesta no modifica producción.
+Validar el nuevo HEAD y disponibilidad del Train. Tras autorización explícita, aplicar por Merge Train, verificar paridad y readback, desplegar el caller nativo desde el merge exacto con `lf-edge-deploy-credential-readback.yml` y ejecutar las dos consultas desde el cliente de Claude mediante la Issue gobernada. Conservar los artifacts de ambos modos y contrastar el pin, la referencia de checkpoint, la latencia real, los bytes, las consultas y las llamadas a modelos. Producción y las ejecuciones históricas permanecen intactas durante la preparación.

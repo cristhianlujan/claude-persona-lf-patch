@@ -78,7 +78,12 @@ def transport_preflight_fault(payload):
         return "$"
     if empty(payload.get("action")):
         return "action"
-    for field in _LF_REQUIRED_BY_ACTION.get(payload["action"], ()):
+    required = _LF_REQUIRED_BY_ACTION.get(payload["action"], ())
+    if payload["action"] == "profile_native_creator_step_batch_v1" and "component_readback" in payload:
+        if set(payload) != {"action", "execution_id", "component_readback"}:
+            return "component_readback"
+        required = ("execution_id", "component_readback")
+    for field in required:
         if empty(payload.get(field)):
             return field
 
@@ -352,6 +357,14 @@ def governed_request():
             raise ValueError("CREATOR_PHASE4_CHECKPOINT_INPUT_INVALID")
         return {"kind": "CREATOR_PHASE4_CHECKPOINT", "execution_id": execution_id, "checkpoint": checkpoint}
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1":
+        if "component_readback" in data:
+            execution_id, readback = data.get("execution_id"), data["component_readback"]
+            if (set(data) != {"schema_version", "execution_id", "component_readback"}
+                    or not isinstance(execution_id, str) or not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{10,123}", execution_id)
+                    or not isinstance(readback, dict) or not readback
+                    or len(json.dumps(readback, ensure_ascii=False).encode("utf-8")) > 52000):
+                raise ValueError("CREATOR_COMPONENT_READBACK_INPUT_INVALID")
+            return {"kind": "CREATOR_COMPONENT_READBACK", "execution_id": execution_id, "component_readback": readback}
         required = {"schema_version", "execution_id", "steps"}
         if not required <= set(data) or set(data) - required - {"continuation_batches"}:
             raise ValueError("CREATOR_STEP_BATCH_SCHEMA_INVALID")
@@ -1512,6 +1525,7 @@ def main(request=None, parent_handoff=None):
                 or not code.startswith(("PROFILE_GOVERNED_ISSUE_BODY_",
                                         "LF_PROFILE_NATIVE_BEGIN_",
                                         "PROFILE_DIRECT_GATE2_CONTRACT_INVALID",
+                                        "CREATOR_COMPONENT_READBACK_",
                                         "PROFILE_NATIVE_BEGIN_"))):
                 raise
             receipt = {"phase": "PROFILE_TRANSPORT_PREFLIGHT", "status": "BLOCKED",
@@ -1523,6 +1537,29 @@ def main(request=None, parent_handoff=None):
             return 1
     token = oidc()
     headers = {"authorization": f"Bearer {token}"}
+    if isinstance(request, dict) and request.get("kind") == "CREATOR_COMPONENT_READBACK":
+        payload = {"action": "profile_native_creator_step_batch_v1",
+                   "execution_id": request["execution_id"], "component_readback": request["component_readback"]}
+        started = time.perf_counter()
+        code, reply = call_json(EDGE_URL, payload, headers)
+        elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+        result = reply if isinstance(reply, dict) else {}
+        transport = result.get("transport")
+        valid = (code == 200 and result.get("outcome") == "COMPONENT_READBACK_READY"
+                 and result.get("execution_id") == request["execution_id"]
+                 and result.get("write_executed") is False
+                 and isinstance(result.get("component_readback"), dict)
+                 and isinstance(transport, dict) and transport.get("database_queries") == 3
+                 and transport.get("projection_rpcs") == 1 and transport.get("additional_model_calls") == 0)
+        receipt = {"phase": "CREATOR_COMPONENT_READBACK", "http_status": code,
+                   "execution_id": request["execution_id"], "verified": valid,
+                   "workflow_run_id": os.environ.get("GITHUB_RUN_ID"), "workflow_sha": os.environ.get("GITHUB_SHA"),
+                   "request_bytes": len(json.dumps(payload).encode("utf-8")), "transport_ms": elapsed_ms,
+                   "reply": result}
+        (Path.cwd() / "profile-native-continuation.json").write_text(
+            json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps({k: v for k, v in receipt.items() if k != "reply"}))
+        return 0 if valid else 1
     if isinstance(request, dict) and request.get("kind") == "CREATOR_PHASE4_CHECKPOINT":
         code, reply = call_json(EDGE_URL, {"action": "profile_native_creator_step_batch_v1",
              "execution_id": request["execution_id"], "phase4_checkpoint": request["checkpoint"]}, headers)

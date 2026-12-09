@@ -17,7 +17,7 @@ on:
         description: "Governed Profile operation action"
         required: true
         type: choice
-        options: [source_canary_only, profile_update_init, profile_update_record_batch, saly_profile_create_init, process_architect_documentary_preflight, component_readback]
+        options: [source_canary_only, profile_update_init, profile_update_record_batch, saly_profile_create_init, process_architect_documentary_preflight]
       target_code:
         description: "Exact existing profile code for profile_update_init"
         required: false
@@ -54,10 +54,6 @@ on:
         type: string
       steps_json:
         description: "JSON array of ordered governed step evidence for profile_update_record_batch"
-        required: false
-        type: string
-      readback_queries_json:
-        description: "Client-generated LF component queries for an already bound Creator execution"
         required: false
         type: string
 
@@ -174,7 +170,7 @@ jobs:
           print(f'GOVERNED_BATCH_REQUEST_PREFLIGHT=PASS:{len(steps)}')
           PY
       - name: Obtain exact GitHub OIDC identity
-        if: (github.event_name == 'push' && (steps.target.outputs.code != '' || steps.record.outputs.single == 'true' || steps.record.outputs.batch == 'true')) || (github.event_name == 'workflow_dispatch' && (inputs.action == 'profile_update_init' || inputs.action == 'profile_update_record_batch' || inputs.action == 'saly_profile_create_init' || inputs.action == 'process_architect_documentary_preflight' || (inputs.action == 'component_readback' && github.ref == 'refs/heads/main')))
+        if: (github.event_name == 'push' && (steps.target.outputs.code != '' || steps.record.outputs.single == 'true' || steps.record.outputs.batch == 'true')) || (github.event_name == 'workflow_dispatch' && (inputs.action == 'profile_update_init' || inputs.action == 'profile_update_record_batch' || inputs.action == 'saly_profile_create_init' || inputs.action == 'process_architect_documentary_preflight'))
         id: oidc
         uses: actions/github-script@v7
         with:
@@ -182,19 +178,6 @@ jobs:
             const token = await core.getIDToken('lf-profile-creator-governance-caller-v1');
             core.setSecret(token);
             core.setOutput('token', token);
-      - name: Verify LF component readback through the existing caller
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action == 'component_readback'
-        env:
-          OIDC_TOKEN: ${{ steps.oidc.outputs.token }}
-          READBACK_QUERIES_JSON: ${{ inputs.readback_queries_json }}
-        run: python3 scripts/lf_component_readback_probe_v1.py
-      - name: Preserve modular readback metrics and evidence
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action == 'component_readback'
-        uses: actions/upload-artifact@v4
-        with:
-          name: lf-component-readback-probe
-          path: lf-component-readback-probe.json
-          if-no-files-found: error
       - name: Confirm source-only authority boundary
         if: github.event_name == 'workflow_dispatch' && inputs.action == 'source_canary_only'
         run: |

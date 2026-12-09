@@ -1,247 +1,203 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign, verify } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { stripTypeScriptTypes } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { runInNewContext } from 'node:vm';
 
-const [candidate, pgliteDirectory] = process.argv.slice(2);
-const dist = pathToFileURL(resolve(pgliteDirectory) + '/');
-const { PGlite } = await import(new URL('index.js', dist));
-const { pgcrypto } = await import(new URL('contrib/pgcrypto.js', dist));
-const localFixtures = new URL('./fixtures/', import.meta.url);
-const migrationDir = join(candidate, 'supabase/migrations');
-const migrationNames = (await readdir(migrationDir)).filter((name) => /^\d{14}_lf_component_readback_v1\.sql$/.test(name));
-assert.equal(migrationNames.length, 1, 'exactly one readback migration');
-const migration = join('supabase/migrations', migrationNames[0]);
-const runtimeDirectory = join(candidate, 'supabase/functions/run-creacion-perfil-lf');
-const gatewayDirectory = join(candidate, 'supabase/functions/lf-profile-creator-governance-caller-v1');
-const { readProfileComponents } = await import(pathToFileURL(join(runtimeDirectory, 'component_readback.mjs')));
-const repo = 'cristhianlujan/claude-persona-lf-patch';
-const method = 'GITHUB_ACTIONS_OIDC_EXACT_PROFILE_UPDATE_V1';
-const workflow = `${repo}/.github/workflows/lf-customer-profile-creator-governance-caller.yml@refs/heads/main`;
-const audience = 'lf-profile-creator-governance-caller-v1';
-const fixtureSecret = 'local-service-role-fixture';
-const authority = 'FIXTURE-OLD';
-const judge = { type: 'EVALUATOR', code: 'CREACION_PERFIL_LF/MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1' };
-const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
-const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
+const [repoPath, distribution] = process.argv.slice(2);
+const repo = resolve(repoPath);
+const url = (path) => pathToFileURL(join(repo, path));
+const { PGlite } = await import(pathToFileURL(join(distribution, 'index.js')));
+const { pgcrypto } = await import(pathToFileURL(join(distribution, 'contrib', 'pgcrypto.js')));
+const { handleProfileContinuation, PROFILE_CREATOR_STEP_BATCH_ACTION } = await import(
+  url('supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts'));
+const fixturePath = 'supabase/tests/fixtures/';
+const creatorFixture = JSON.parse(await readFile(url(fixturePath + 'lf_evaluator_creator_fixture_v1.json'), 'utf8'));
+const readbackMigrationNames = (await readdir(join(repo, 'supabase/migrations'))).filter(
+  (name) => /^\d{14}_lf_component_readback_v1\.sql$/.test(name));
+assert.equal(readbackMigrationNames.length, 1);
+const migrationSource = (name) => execFileSync('git', ['-C', repo, 'show', 'HEAD:supabase/migrations/' + name], { encoding: 'utf8' });
+const continuity = migrationSource('20261208122030_lf_profile_creation_phase4_judges_v1.sql');
+const continuationMigration = migrationSource('20261209102500_lf_open_successor_execution_v1.sql');
+const qualificationPreimage = continuity.match(
+  /CREATE OR REPLACE FUNCTION public\.lf_profile_continuity_qualification_read_v1\b[\s\S]*?\bAS\s+(\$[A-Za-z_]*\$)[\s\S]*?\1;/i);
+const qualificationPatch = continuationMigration.match(
+  /after_def:=replace\(after_def,\$old\$( SELECT \* INTO a FROM public\.lf_operation_execution WHERE execution_id=b->>'bound_by_execution_id';)\$old\$,\$new\$([\s\S]*?)\$new\$\);/);
+assert.ok(qualificationPreimage && qualificationPatch, 'read the canonical continuity qualification and successor overlay');
+assert.equal(qualificationPreimage[0].split(qualificationPatch[1]).length, 2);
+const actualQualification = qualificationPreimage[0].replace(qualificationPatch[1], () => qualificationPatch[2]);
+
+const repository = 'cristhianlujan/claude-persona-lf-patch';
+const identity = {
+  method: 'GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1',
+  repository,
+  workflow_ref: `${repository}/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main`,
+  run_id: '12001',
+  workflow_sha: 'a'.repeat(40),
+};
+const executionId = 'EXEC-NATIVE-CREATOR-FIXTURE-005';
+const predecessor = 'EXEC-NATIVE-CREATOR-FIXTURE-004';
+const actorId = 'EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA';
+const skillRun = 'RUN-ABCDEF1234567890';
+const revision = 'f'.repeat(64);
+const tree = 'a'.repeat(40);
+const ledger = 'b'.repeat(64);
+const flags = { production_authorized: false, runtime_enabled: false, promotion_authorized: false, github_write_executed: false };
+const child = {
+  execution_id: executionId, operation_code: 'CREACION_PERFIL_LF', target_code: 'PERFIL-PROCESS-ARCHITECT-LF',
+  target_type: 'PERFIL', target_path: 'profiles/process_architect_lf', target_repo: repository,
+  status: 'IN_PROGRESS', created_by_execution_id: actorId,
+  manifest: {
+    ...flags, documentary_preflight: { candidate_source_tree_sha: tree }, supersedes_execution: predecessor,
+    predecessor_ledger_sha256: ledger, historical_step_approvals_transfer: false,
+    profile_handoff: { source_execution_id: actorId, skill_run_id: skillRun },
+    creator_continuity_binding: {
+      schema_version: 'LF_CREATOR_CONTINUITY_BINDING_V1', source_kind: 'GOVERNED_SUCCESSOR_SKILL',
+      execution_id: executionId, operation_code: 'CREACION_PERFIL_LF', target_code: 'PERFIL-PROCESS-ARCHITECT-LF',
+      target_path: 'profiles/process_architect_lf', repository, historical_parent_execution_id: actorId,
+      bound_by_execution_id: actorId, caller_method: identity.method, workflow_ref: identity.workflow_ref,
+      scope: 'PREWRITE_EVIDENCE_ONLY', production_authorized: false, promotion_authorized: false,
+      github_write_allowed: false, candidate_tree: tree, operation_revision_sha256: revision,
+      predecessor_execution_id: predecessor, historical_step_approvals_transfer: false,
+      predecessor_ledger_sha256: ledger, skill_run_id: skillRun,
+    },
+  },
+};
+const actor = {
+  execution_id: actorId, operation_code: 'EJECUCION_PERFIL_LF', target_type: 'PERFIL',
+  target_code: 'PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF', status: 'IN_PROGRESS',
+  manifest: {
+    read_only: true, no_write: true, governed_repair_write: false, promotion_allowed: false,
+    router_profile_handoff: {
+      profile_code: 'PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF', channel: 'PROGRAMACION', business: 'LF',
+      router_authorization_receipt: { profile_execution_allowed: true, effect_authority: false },
+    },
+  },
+};
 const db = new PGlite({ extensions: { pgcrypto } });
-const counts = { gateway: 0, runtime: 0, database: 0, legacyReads: 0, unexpected: 0 };
-const claims = {
-  iss: 'https://token.actions.githubusercontent.com', aud: audience, repository: repo,
-  repository_id: '1244397752', workflow: 'LF Customer Profile Creator Governance Caller',
-  ref: 'refs/heads/main', workflow_ref: workflow, event_name: 'workflow_dispatch',
-  run_id: '10001', workflow_sha: 'a'.repeat(40), exp: Math.floor(Date.now() / 1000) + 600,
+const config = { supabaseUrl: 'https://readback-fixture.invalid', serviceRoleKey: 'fixture-role', repository };
+const judge = { type: 'EVALUATOR', code: 'CREACION_PERFIL_LF/MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1' };
+const current = {
+  mode: 'CURRENT', components: [judge], include: ['EVIDENCE','DEPENDENCIES'],
+  dependency_checks: [{ from: judge, relation: 'CONSUMED_BY', to: { type: 'OPERATION_STEP', code: 'CREACION_PERFIL_LF/j18' } }],
+};
+const pinned = {
+  mode: 'PINNED', execution_id: executionId, components: [judge],
+  include: ['PINNED_REVISION','CHECKPOINT','EVIDENCE'],
 };
 
-function signedToken(overrides = {}) {
-  const unsigned = `${encode({ alg: 'RS256', kid: 'local-test' })}.${encode({ ...claims, ...overrides })}`;
-  return `${unsigned}.${sign('RSA-SHA256', Buffer.from(unsigned), privateKey).toString('base64url')}`;
-}
-
-async function fixtureJwtVerify(token, _keyset, options) {
-  const [header, payload, signature] = token.split('.');
-  const protectedHeader = JSON.parse(Buffer.from(header, 'base64url'));
-  const decoded = JSON.parse(Buffer.from(payload, 'base64url'));
-  assert.ok(options.algorithms.includes(protectedHeader.alg));
-  assert.ok(verify('RSA-SHA256', Buffer.from(`${header}.${payload}`), publicKey, Buffer.from(signature, 'base64url')));
-  assert.equal(decoded.iss, options.issuer);
-  assert.equal(decoded.aud, options.audience);
-  assert.ok(decoded.exp > Date.now() / 1000);
-  return { payload: decoded };
-}
-
-async function loadEdge(directory, globals, url) {
-  const typescript = await readFile(join(directory, 'index.ts'), 'utf8');
-  // Keep the actual handlers and their caller checks. This local fixture
-  // supplies JWKS/clock-independent credentials and hooks unused imports.
-  const code = typescript.replace(/^import .*;\r?$/gm, '');
-  let handler;
-  runInNewContext(stripTypeScriptTypes(code, { mode: 'transform' }), {
-    Request, Response, Headers, TextEncoder, URL, AbortSignal, performance, crypto, fetch, console,
-    Deno: {
-      env: { get: (key) => ({ SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: fixtureSecret })[key] },
-      serve: (callback) => { handler = callback; },
-    },
-    ...globals,
-  });
-  assert.equal(typeof handler, 'function');
-  return handler;
-}
-
-let gateway;
-let runtime;
-let lastRpc;
-const server = createServer(async (incoming, outgoing) => {
-  try {
-    const chunks = [];
-    for await (const chunk of incoming) chunks.push(chunk);
-    const request = new Request(`${baseUrl}${incoming.url}`, {
-      method: incoming.method, headers: incoming.headers,
-      body: chunks.length ? Buffer.concat(chunks) : undefined,
-    });
-    let result;
-    switch (new URL(request.url).pathname) {
-      case '/functions/v1/lf-profile-creator-governance-caller-v1':
-        counts.gateway++;
-        result = await gateway(request);
-        break;
-      case '/functions/v1/run-creacion-perfil-lf':
-        counts.runtime++;
-        result = await runtime(request);
-        break;
-      case '/rest/v1/rpc/lf_component_readback_v1': {
-        counts.database++;
-        assert.equal(request.headers.get('authorization'), `Bearer ${fixtureSecret}`);
-        lastRpc = await request.json();
-        const { p_authority_execution_id, p_caller, p_query } = lastRpc;
-        const { rows: [row] } = await db.query(
-          'SELECT public.lf_component_readback_v1($1,$2::jsonb,$3::jsonb) result',
-          [p_authority_execution_id, p_caller, p_query],
-        );
-        result = Response.json(row.result);
-        break;
-      }
-      case '/rest/v1/lf_operation_execution':
-        counts.legacyReads++;
-        result = Response.json([]);
-        break;
-      default:
-        counts.unexpected++;
-        result = Response.json({ error: 'unexpected fixture request' }, { status: 404 });
-    }
-    outgoing.writeHead(result.status, Object.fromEntries(result.headers));
-    outgoing.end(Buffer.from(await result.arrayBuffer()));
-  } catch (error) {
-    outgoing.writeHead(500);
-    outgoing.end(error.message);
-  }
-});
-
-async function call(query, { id = authority, token = signedToken(), body = {} } = {}) {
-  const payload = {
-    action: 'profile_operation_next_step_v1', execution_id: id, ...body,
-    ...(query && { component_readback: { schema_version: 'LF_COMPONENT_READBACK_V1', authority_execution_id: id, query } }),
-  };
-  const t0 = performance.now();
-  const response = await fetch(`${baseUrl}/functions/v1/lf-profile-creator-governance-caller-v1`, {
-    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const result = await response.json();
-  return { status: response.status, elapsed_ms: performance.now() - t0, request_bytes: bytes(payload), response_bytes: bytes(result), result };
-}
-
-await new Promise((resolveListen, reject) => {
-  server.once('error', reject);
-  server.listen(0, '127.0.0.1', resolveListen);
-});
-const baseUrl = `http://127.0.0.1:${server.address().port}`;
 try {
   const { rows: [engine] } = await db.query('SHOW server_version');
   assert.match(engine.server_version, /^17\./);
-  const prior = JSON.parse(await readFile(new URL('lf_evaluator_creator_fixture_v1.json', localFixtures), 'utf8'));
-  await db.exec(prior.setup);
+  await db.exec(creatorFixture.setup);
   await db.exec('CREATE SCHEMA private; CREATE ROLE supabase_read_only_user;');
-  await db.exec(await readFile(new URL('lf_component_readback_transport_fixture_v1.sql', localFixtures), 'utf8'));
-  await db.query(`UPDATE public.lf_operation_execution
-    SET target_type='PERFIL',target_repo=$1,
-      manifest=jsonb_build_object('caller_repository',$1::text,'governed_caller_method',$2::text,'caller_workflow_ref',$3::text)
-    WHERE execution_id IN ('FIXTURE-OLD','FIXTURE-UNPINNED')`, [repo, method, workflow]);
-  await db.exec(`INSERT INTO public.lf_creator_execution_revision_pin_v1(execution_id,revision_sha256,fixture_context)
-    VALUES ('FIXTURE-UNPINNED',repeat('f',64),NULL)`);
-  await db.exec(await readFile(join(candidate, migration), 'utf8'));
+  await db.exec(await readFile(url(fixturePath + 'lf_component_readback_transport_fixture_v1.sql'), 'utf8'));
+  await db.exec(`CREATE TABLE public.fixture_successor_proof (execution_id text PRIMARY KEY, revision_sha256 text);
+    CREATE FUNCTION public.lf_open_successor_binding_valid_v1(text,text) RETURNS boolean LANGUAGE sql STABLE AS $$
+      SELECT EXISTS(SELECT FROM public.fixture_successor_proof WHERE execution_id=$1 AND revision_sha256=$2)
+    $$;
+    CREATE FUNCTION public.lf_creator_pinned_revision_read_v1(text) RETURNS text LANGUAGE sql STABLE AS $$
+      SELECT public.lf_creator_pinned_context_v1($1)->>'revision_sha256'
+    $$;`);
+  await db.exec(actualQualification);
+  await db.query(`INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_code,target_type,
+      target_repo,target_path,status,created_by_execution_id,manifest,checkpoint_seq,checkpoint_payload)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,3,'{"plan":"isolated"}')`, [
+    executionId, child.operation_code, child.target_code, child.target_type, repository, child.target_path,
+    child.status, actorId, child.manifest,
+  ]);
+  await db.query(`INSERT INTO public.lf_creator_execution_revision_pin_v1(execution_id,revision_sha256,evaluator_pins,fixture_context)
+    SELECT $1,revision_sha256,evaluator_pins,fixture_context FROM public.lf_creator_execution_revision_pin_v1 WHERE execution_id='FIXTURE-OLD'`,
+  [executionId]);
+  await db.query('INSERT INTO public.fixture_successor_proof VALUES ($1,$2)', [executionId, revision]);
+  await db.exec(await readFile(url('supabase/migrations/' + readbackMigrationNames[0]), 'utf8'));
   await db.exec('COMMIT');
   const { rows: [acl] } = await db.query(`SELECT
-    has_function_privilege('service_role','public.lf_component_readback_v1(text,jsonb,jsonb)','EXECUTE') AS bridge,
-    has_function_privilege('anon','public.lf_component_readback_v1(text,jsonb,jsonb)','EXECUTE') AS anon,
-    has_function_privilege('authenticated','public.lf_component_readback_v1(text,jsonb,jsonb)','EXECUTE') AS authenticated,
-    has_function_privilege('supabase_read_only_user','public.lf_component_readback_v1(text,jsonb,jsonb)','EXECUTE') AS ro,
-    has_function_privilege('service_role','private.lf_component_readback_projection_v1(jsonb)','EXECUTE') AS private`);
-  assert.deepEqual(acl, { bridge: true, anon: false, authenticated: false, ro: false, private: false });
+      has_function_privilege('service_role','public.lf_component_readback_v1(text,jsonb,jsonb)','EXECUTE') AS bridge,
+      has_function_privilege('anon','public.lf_component_readback_v1(text,jsonb,jsonb)','EXECUTE') AS anon,
+      has_function_privilege('authenticated','public.lf_component_readback_v1(text,jsonb,jsonb)','EXECUTE') AS authenticated,
+      has_function_privilege('supabase_read_only_user','public.lf_component_readback_v1(text,jsonb,jsonb)','EXECUTE') AS ro,
+      has_function_privilege('service_role','private.lf_component_readback_projection_v1(jsonb)','EXECUTE') AS internal`);
+  assert.deepEqual(acl, { bridge: true, anon: false, authenticated: false, ro: false, internal: false });
   await db.exec('BEGIN READ ONLY; SET LOCAL ROLE service_role');
-  gateway = await loadEdge(gatewayDirectory, {
-    // Signed fixture tokens exercise the unchanged repository/ref/event gate.
-    createRemoteJWKSet: () => publicKey, jwtVerify: fixtureJwtVerify,
-  }, baseUrl);
-  runtime = await loadEdge(runtimeDirectory, { readProfileComponents }, baseUrl);
 
-  const current = {
-    mode: 'CURRENT', components: [judge], include: ['EVIDENCE','DEPENDENCIES'],
-    dependency_checks: [{ from: judge, relation: 'CONSUMED_BY', to: { type: 'OPERATION_STEP', code: 'CREACION_PERFIL_LF/j18' } }],
+  const calls = [];
+  let actorReply = actor;
+  let lastRpc;
+  const fetchFn = async (address, init) => {
+    const path = new URL(address);
+    calls.push([init.method, path.pathname, path.searchParams.get('execution_id')]);
+    assert.equal(init.headers.authorization, 'Bearer fixture-role');
+    if (path.pathname === '/rest/v1/lf_operation_execution') {
+      const id = path.searchParams.get('execution_id');
+      assert.ok([executionId, actorId].map((value) => 'eq.' + value).includes(id));
+      return Response.json([id === 'eq.' + executionId ? child : actorReply]);
+    }
+    assert.equal(path.pathname, '/rest/v1/rpc/lf_component_readback_v1');
+    lastRpc = JSON.parse(init.body);
+    const { p_authority_execution_id, p_caller, p_query } = lastRpc;
+    const { rows: [row] } = await db.query('SELECT public.lf_component_readback_v1($1,$2::jsonb,$3::jsonb) result',
+      [p_authority_execution_id, p_caller, p_query]);
+    return Response.json(row.result);
   };
-  const pinned = {
-    mode: 'PINNED', execution_id: authority, components: [judge], page: { size: 1 },
-    include: ['PINNED_REVISION','EVIDENCE','DEPENDENCIES','CHECKPOINT'],
+  const call = async (query, extra = {}, caller = identity) => {
+    const response = await handleProfileContinuation(PROFILE_CREATOR_STEP_BATCH_ACTION, {
+      action: PROFILE_CREATOR_STEP_BATCH_ACTION, execution_id: executionId,
+      component_readback: { schema_version: 'LF_COMPONENT_READBACK_V1', authority_execution_id: executionId, query },
+      ...extra,
+    }, config, fetchFn, identity.workflow_sha, caller);
+    return { status: response.status, result: await response.json() };
   };
-  const unknown = { ...pinned, execution_id: 'FIXTURE-UNPINNED' };
   const ready = ({ status, result }) => {
     assert.equal(status, 200, JSON.stringify(result));
     assert.equal(result.outcome, 'COMPONENT_READBACK_READY');
-    assert.equal(result.transport.runtime_requests, 1);
-    assert.equal(result.result.transport.database_queries, 1);
-    assert.equal(result.result.transport.additional_model_calls, 0);
-    assert.equal(result.result.write_executed, false);
-    return result.result.component_readback;
+    assert.equal(result.transport.database_queries, 3);
+    assert.equal(result.transport.projection_rpcs, 1);
+    assert.equal(result.transport.additional_model_calls, 0);
+    assert.equal(result.write_executed, false);
+    return result.component_readback;
   };
-  const now = ready(await call(current, { body: { caller: { method: 'forged' } } }));
-  assert.equal(lastRpc.p_caller.method, method);
-  assert.equal(now.components[0].evidence.effective_judge.judge_sha, 'b'.repeat(64));
-  assert.equal(now.dependency_checks[0].state, 'PRESENT');
+
+  const first = ready(await call(current));
+  assert.equal(first.components[0].evidence.effective_judge.judge_sha, 'b'.repeat(64));
+  assert.equal(first.dependency_checks[0].state, 'PRESENT');
+  assert.deepEqual(lastRpc.p_caller, identity);
+  assert.deepEqual(calls.map(([method,path]) => [method,path]), [
+    ['GET','/rest/v1/lf_operation_execution'],['GET','/rest/v1/lf_operation_execution'],
+    ['POST','/rest/v1/rpc/lf_component_readback_v1'],
+  ]);
   const history = ready(await call(pinned));
   assert.equal(history.components[0].revision.sha256, 'a'.repeat(64));
-  assert.equal(history.pinned_revision.state, 'PRESENT');
-  assert.equal(history.checkpoint.seq, '3');
-  const more = ready(await call({ ...pinned, page: { size: 1, after: [
-    { section: 'EFFECTS', cursor: history.checkpoint.next_cursor },
-  ] } }));
-  assert.equal(more.checkpoint.seq, history.checkpoint.seq);
-  assert.notEqual(more.checkpoint.effects[0].scope, history.checkpoint.effects[0].scope);
-  const indeterminate = ready(await call(unknown, { id: 'FIXTURE-UNPINNED' }));
-  assert.equal(indeterminate.pinned_revision.state, 'UNDETERMINED');
-  assert.equal(indeterminate.components[0].revision.state, 'UNDETERMINED');
-
-  const beforeDenied = { ...counts };
-  for (const token of [signedToken({ aud: 'wrong-audience' }), signedToken({ ref: 'refs/heads/codex/draft' }),
-    signedToken({ event_name: 'pull_request' }), 'invalid-signature']) {
-    assert.equal((await call(current, { token })).status, 401);
-  }
-  const cross = await call({ ...pinned, execution_id: 'FIXTURE-UNPINNED' });
-  assert.equal(cross.status, 409);
-  assert.equal(cross.result.result.code, 'READBACK_SCOPE_REQUIRED');
-  assert.equal(counts.runtime - beforeDenied.runtime, 1);
-  assert.equal(counts.database - beforeDenied.database, 0);
-  const denied = await call(current, { id: 'FIXTURE-LEGACY' });
-  assert.equal(denied.result.result.code, 'READBACK_SCOPE_REQUIRED');
-  assert.equal(counts.database - beforeDenied.database, 1);
-  assert.equal(counts.legacyReads, 0);
-  assert.equal((await call(null)).status, 409);
-  assert.equal(counts.legacyReads, 1);
-  assert.equal(counts.unexpected, 0);
-
-  const measurements = {};
-  for (const [label, query, id] of [['CURRENT',current,authority], ['PINNED',pinned,authority], ['UNDETERMINED',unknown,'FIXTURE-UNPINNED']]) {
-    const samples = [];
-    const before = counts.database;
-    for (let i = 0;i < 20;i++) {
-      const measured = await call(query, { id });
-      ready(measured);
-      samples.push(measured);
-    }
-    const ms = samples.map((sample) => sample.elapsed_ms).sort((a,b) => a-b);
-    measurements[label] = {
-      n: samples.length, p50_ms: +ms[9].toFixed(2), p95_ms: +ms[18].toFixed(2),
-      request_bytes: samples[0].request_bytes, response_bytes: samples[0].response_bytes,
-      context_bytes: samples[0].result.result.transport.context_bytes,
-      db_queries_per_request: (counts.database-before)/samples.length, additional_model_calls: 0,
-    };
-  }
-  console.log(JSON.stringify({ pg:engine.server_version, workload:'SIGNED_OIDC_FIXTURE', measurements }, null, 2));
+  assert.equal(history.pinned_revision.sha256, revision);
+  assert.deepEqual(history.checkpoint.payload_ref, { execution_id: executionId, seq: '3' });
+  assert.equal(calls.length, 6);
+  const beforeMixed = calls.length;
+  assert.equal((await call(current, { steps: [] })).status, 400);
+  assert.equal((await call(current, { phase4_checkpoint: {} })).status, 400);
+  assert.equal((await call({ ...pinned, execution_id: predecessor })).status, 403);
+  assert.equal(calls.length, beforeMixed);
+  const unrelated = await call({ ...current, components: [{type:'OPERATION',code:'ACTUALIZACION_PERFIL_LF'}] });
+  assert.equal(unrelated.result.code, 'READBACK_SCOPE_REQUIRED');
+  assert.ok(!unrelated.result.component_readback);
+  const otherCaller = await call(current, {}, { ...identity, workflow_ref: identity.workflow_ref + '-other' });
+  assert.equal(otherCaller.result.code, 'READBACK_SCOPE_REQUIRED');
+  actorReply = { ...actor, status: 'COMPLETED' };
+  const invalidActor = await call(current);
+  assert.equal(invalidActor.result.code, 'CREATOR_CONTINUITY_SUCCESSOR_RECEIPT_INVALID');
+  assert.ok(!invalidActor.result.component_readback);
+  actorReply = actor;
+  await db.exec('ROLLBACK');
+  await db.exec('DELETE FROM public.fixture_successor_proof');
+  await db.exec('BEGIN READ ONLY; SET LOCAL ROLE service_role');
+  const stale = await call(pinned);
+  assert.equal(stale.result.code, 'CREATOR_CONTINUITY_QUALIFICATION_STALE');
+  assert.ok(!stale.result.component_readback);
+  console.log(JSON.stringify({
+    result:'PASS_NATIVE_CREATOR_READBACK_PG17', pg:engine.server_version,
+    authority:'governed successor fixture and canonical SQL qualification',
+    cases:['CURRENT','PINNED','checkpoint ref','mixed payload','execution mismatch','scope','caller','actor','stale qualification','ACL'],
+    authorized_request:{database_queries:3,projection_rpcs:1,additional_model_calls:0},
+  }));
 } finally {
-  await new Promise((resolveClose) => server.close(resolveClose));
   await db.close();
 }

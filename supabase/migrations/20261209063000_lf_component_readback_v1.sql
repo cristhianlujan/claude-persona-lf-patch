@@ -585,9 +585,8 @@ $projection$;
 REVOKE ALL ON FUNCTION private.lf_component_readback_projection_v1(jsonb)
   FROM PUBLIC, anon, authenticated, service_role, supabase_read_only_user;
 
--- Only the existing service-role bridge can call this projection. The caller
--- identity was verified by the existing OIDC Edge and is bound again to the
--- persisted Creator execution before any component or checkpoint is selected.
+-- Native Creator readback: the existing continuity qualification owns the
+-- grant and exact pin check. Both proof and projection share one SQL snapshot.
 CREATE FUNCTION public.lf_component_readback_v1(
   p_authority_execution_id text, p_caller jsonb, p_query jsonb
 ) RETURNS jsonb
@@ -611,25 +610,52 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, priva
         AND (p_query->>'mode'<>'PINNED' AND NOT (p_query->'include' ? 'CHECKPOINT')
           OR p_query->>'execution_id'=p_authority_execution_id)
       ELSE false END IS TRUE AS valid
+  ), creator_keys AS MATERIALIZED (
+    SELECT key
+    FROM valid_input v
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN v.valid THEN p_query->'keys' END) AS k(key)
+    UNION ALL
+    SELECT comparison->'component'
+    FROM valid_input v
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN v.valid THEN p_query->'comparisons' END) AS c(comparison)
+  ), bound AS MATERIALIZED (
+    SELECT b.binding->>'operation_revision_sha256' AS revision
+    FROM valid_input v
+    JOIN public.lf_operation_execution e ON e.execution_id=p_authority_execution_id
+    CROSS JOIN LATERAL (SELECT e.manifest->'creator_continuity_binding' AS binding) b
+    WHERE v.valid
+      AND e.target_repo=p_caller->>'repository'
+      AND b.binding->>'caller_method'=p_caller->>'method'
+      AND b.binding->>'workflow_ref'=p_caller->>'workflow_ref'
+      AND b.binding->>'scope'='PREWRITE_EVIDENCE_ONLY'
+      AND p_caller->>'run_id' ~ '^[1-9][0-9]{4,19}$'
+      AND p_caller->>'workflow_sha' ~ '^[0-9a-f]{40}$'
+      AND NOT EXISTS (
+        SELECT FROM creator_keys k WHERE (
+          (k.key->>'type'='OPERATION' AND k.key->>'code'='CREACION_PERFIL_LF')
+          OR (k.key->>'type'='EVALUATOR' AND k.key->>'code' ~ '^CREACION_PERFIL_LF/[^/]+$')
+        ) IS NOT TRUE
+      )
+      AND NOT EXISTS (
+        SELECT FROM jsonb_array_elements(CASE WHEN v.valid THEN p_query->'checks' END) c WHERE (
+          c#>>'{to,type}'='OPERATION_STEP' AND c#>>'{to,code}' ~ '^CREACION_PERFIL_LF/[^/]+$'
+        ) IS NOT TRUE
+      )
+  ), verified AS MATERIALIZED (
+    SELECT revision,public.lf_profile_continuity_qualification_read_v1(
+      p_authority_execution_id,revision) IS TRUE AS qualified
+    FROM bound
   )
   SELECT CASE
     WHEN NOT v.valid THEN jsonb_build_object('outcome','BLOCKED','code','READBACK_QUERY_INVALID')
-    WHEN NOT EXISTS (
-      SELECT FROM public.lf_operation_execution e
-      WHERE e.execution_id=p_authority_execution_id
-        AND e.operation_code='CREACION_PERFIL_LF' AND e.target_type='PERFIL'
-        AND e.status IN ('IN_PROGRESS','CONTROLLED_READ_ONLY_PASS')
-        AND e.target_repo=p_caller->>'repository'
-        AND e.manifest->>'caller_repository'=p_caller->>'repository'
-        AND e.manifest->>'governed_caller_method'=p_caller->>'method'
-        AND e.manifest->>'caller_workflow_ref'=p_caller->>'workflow_ref'
-        AND p_caller->>'run_id' ~ '^[0-9]+$'
-        AND p_caller->>'workflow_sha' ~ '^[0-9a-f]{40}$'
-    ) THEN jsonb_build_object('outcome','BLOCKED','code','READBACK_SCOPE_REQUIRED')
+    WHEN q.revision IS NULL THEN jsonb_build_object('outcome','BLOCKED','code','READBACK_SCOPE_REQUIRED')
+    WHEN NOT q.qualified THEN jsonb_build_object('outcome','COMPONENT_READBACK_PROOF',
+      'revision_sha256',q.revision,'qualification_valid',false)
     ELSE jsonb_build_object('outcome','COMPONENT_READBACK_READY',
+      'revision_sha256',q.revision,'qualification_valid',true,
       'projection',private.lf_component_readback_projection_v1(p_query))
   END
-  FROM valid_input v;
+  FROM valid_input v LEFT JOIN verified q ON true;
 $readback$;
 
 REVOKE ALL ON FUNCTION public.lf_component_readback_v1(text,jsonb,jsonb)
