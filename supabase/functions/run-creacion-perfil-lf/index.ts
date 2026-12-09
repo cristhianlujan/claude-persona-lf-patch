@@ -5,6 +5,7 @@ import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansi
 import { RECONCILE_RESOLVER, verifyPostMergeReconcile } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
 import { buildReuseEvidence, publicReuseView, withTransportTelemetry } from "./harness_reuse.ts";
+import { typedRefusal, typedRejection } from "./harness_typed.ts";
 import { parseContextRead, readContext, readContextIndex } from "./harness_context.ts";
 import { acquireCreatorLease, creatorLeaseOwner, durableView, leasedRecorderArgs, LEASED_RECORDER_RPC, releaseCreatorLease } from "./harness_durable.ts";
 
@@ -587,6 +588,9 @@ Deno.serve(async (req: Request) => {
         if (!got.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: got.code, lease_holder: got.holder, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
         try { result = await rpc(LEASED_RECORDER_RPC, leasedRecorderArgs(id, stepId, evidenceRef, evidence, id, got.lease)); }
         finally { await releaseCreatorLease(rpc, id, got.lease); }
+        // Adaptive Harness typed validation: decided in the leased admission against the contract fixed for the execution.
+        const typed = typedRefusal(result);
+        if (typed) return json({ ...typedRejection(stepId, typed.errors, typed.contractSource), endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId }, 422);
       } else {
         result = await rpc("lf_record_creacion_perfil_step_v1", { p_execution_id: id, p_step_id: stepId, p_evidence_ref: evidenceRef, p_evidence_payload: evidence, p_actor_execution_id: id });
       }
