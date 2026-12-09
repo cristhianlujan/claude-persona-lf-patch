@@ -203,6 +203,21 @@ def transport_parse(repo, body):
         os.unlink(fh.name)
 
 
+def validate_rebound_request(request, from_execution, source_tree, candidate_tree, publish_receipt, number):
+    """Check current bindings without rejecting the exact generated historical receipt."""
+    checked = copy.deepcopy(request)
+    for step in all_steps(checked):
+        payload = step["evidence_payload"]
+        for key, field in (("design_complete", "candidate_source_ref"),
+                           ("pack_evidence_check", "repair_proof")):
+            container = payload.get(key)
+            if isinstance(container, dict) and container.get(field) == publish_receipt:
+                container[field].pop("previous_candidate_tree", None)
+    text = json.dumps(checked, ensure_ascii=False, separators=(",", ":"))
+    if (source_tree != candidate_tree and source_tree in text) or from_execution in text:
+        raise SystemExit(f"REPLAY_STALE_REFERENCE_LEFT:{number}")
+
+
 def build(args):
     root = args.target_path
     tree = run("git", "rev-parse", f"{args.candidate_commit}:{root}").strip()
@@ -259,8 +274,8 @@ def build(args):
         parsed = transport_parse(args.repo, text)
         if not isinstance(parsed, dict) or parsed.get("kind") != "CREATOR_STEP_BATCH":
             raise SystemExit(f"REPLAY_TRANSPORT_PARSE_UNEXPECTED:{number}")
-        if (not same_tree and args.source_tree in text) or args.from_execution in text:
-            raise SystemExit(f"REPLAY_STALE_REFERENCE_LEFT:{number}")
+        validate_rebound_request(request, args.from_execution, args.source_tree,
+                                 args.candidate_tree, publish_receipt, number)
         path = out / f"replay_{number}.json"
         path.write_text(text, encoding="utf-8")
         report.append({"issue": number, "file": str(path), "steps": [s["step_id"] for s in all_steps(request)],
