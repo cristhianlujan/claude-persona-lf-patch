@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-profile-proof-bounded-annotation-v1",
+  "paths": {
+    ".github/workflows/lf-profile-evolution-proof.yml": "WORKFLOW",
+    "skills/profile_creator/validators/profile_evolution_annotation_v1.py": "RUNTIME_TESTING",
+    "skills/profile_creator/validators/test_profile_evolution_annotation_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-proof-bounded-annotation-v1.json": "CHANGESET_MANIFEST"
+  }
+}
