@@ -1,5 +1,5 @@
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
-import {verifyEffectSkillSourceQa,creatorContinuityBlockCode,creatorRequiredFilesComplete,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
+import {deriveSuccessorId,trustedSuccessorContext,verifyEffectSkillSourceQa,creatorContinuityBlockCode,creatorRequiredFilesComplete,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
 
 function eq(a:unknown,b:unknown){if(JSON.stringify(a)!==JSON.stringify(b))throw Error("EXPECTED "+JSON.stringify(b)+" GOT "+JSON.stringify(a))}
 const repo="test/lf";
@@ -1880,5 +1880,73 @@ Deno.test("effect skill QA: trusted exact workflow, target/hash, job and complet
    };
    eq(await verifyEffectSkillSourceQa(fetchFn,repo,1002,run,target,expected),fault==="none");
   }
+ }
+});
+
+Deno.test("successor: deterministic identity and overflow",()=>{
+ eq(deriveSuccessorId("EXEC-FIXTURE-ALPHA-004"),"EXEC-FIXTURE-ALPHA-005");
+ eq(deriveSuccessorId("EXEC-SKILL-AAAAAAAAAAAAAAAA"),"EXEC-SKILL-AAAAAAAAAAAAAAAA-001");
+ eq(deriveSuccessorId("EXEC-FIXTURE-999"),null);
+ eq(deriveSuccessorId("EXEC-BAD"),null);
+});
+Deno.test("successor: exact candidate and predecessor-bound main proof, fail closed",async()=>{
+ const p="EXEC-FIXTURE-ALPHA-004",branch="lf/candidate/fixture";
+ const input={predecessor_execution_id:p,candidate:{branch,commit_sha:"1".repeat(40),tree:"2".repeat(40)},reason:"fixture"};
+ const identity={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:repo,workflow_ref:oidc.workflow_ref,run_id:"12345",workflow_sha:sha};
+ for(const mode of ["positive","superseded","wrong-tree","truncated","wrong-main","drift","bad-parent","bad-identity","forged-input"]){
+  let refReads=0, calls=0;
+  const h=(x:string)=>x.repeat(40);
+  const tree=(id:string,entries:unknown[])=>({sha:h(id),truncated:mode==="truncated"&&id==="5",tree:entries});
+  const ent=(name:string,id:string)=>({path:name,mode:"040000",type:"tree",sha:h(id)});
+  const fetchFn=async(url:string|URL|Request)=>{
+   calls++;const u=String(url);let data:unknown;
+   if(u.includes("/rest/v1/lf_operation_execution?"))data=[{execution_id:p,operation_code:"CREACION_PERFIL_LF",status:mode==="superseded"?"SUPERSEDED":"IN_PROGRESS",target_type:"PERFIL",target_code:"PERFIL-FIXTURE-ALPHA-LF",target_repo:repo,target_path:"profiles/alpha",manifest:{production_authorized:false,runtime_enabled:false,promotion_authorized:false,github_write_executed:mode==="bad-parent",runtime_write_executed:false,automatic_impact_authorized:false,documentary_preflight:{profile_source_tree_sha:h("9")}}}];
+   else if(u.endsWith("/git/ref/heads/main"))data={ref:"refs/heads/main",object:{type:"commit",sha:mode==="drift"&&refReads++>0?h("a"):h("3")}};
+   else if(u.endsWith("/git/ref/heads/"+branch))data={ref:"refs/heads/"+branch,object:{type:"commit",sha:h("1")}};
+   else if(u.endsWith("/git/commits/"+h("1")))data={sha:h("1"),tree:{sha:h("5")}};
+   else if(u.endsWith("/git/commits/"+h("3")))data={sha:h("3"),tree:{sha:h("7")}};
+   else if(u.endsWith("/git/trees/"+h("5")))data=tree("5",[ent("profiles","6")]);
+   else if(u.endsWith("/git/trees/"+h("6")))data=tree("6",[ent("alpha",mode==="wrong-tree"?"f":"2")]);
+   else if(u.endsWith("/git/trees/"+h("7")))data=tree("7",[ent("profiles","8")]);
+   else if(u.endsWith("/git/trees/"+h("8")))data=tree("8",[ent("alpha",mode==="wrong-main"?"f":"9")]);
+   else throw Error("UNEXPECTED_URL "+u);
+   return new Response(JSON.stringify(data),{status:200});
+  };
+  const r=await trustedSuccessorContext(config,fetchFn,mode==="forged-input"?{...input,_trusted:{}}:input,mode==="bad-identity"?undefined:identity);
+  if(mode==="positive"||mode==="superseded"){eq(r.error,undefined);eq(r.context?.target_path,"profiles/alpha");eq((r.context?.candidate_proof as Record<string,unknown>)?.tree,h("2"));}
+  else {eq(!!r.error,true);eq(r.context,undefined);if(["bad-identity","forged-input"].includes(mode))eq(calls,0);}
+ }
+});
+
+Deno.test("successor replay: governed Reparador binding reaches real recorder; legacy Train path unchanged",async()=>{
+ const parent="EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA",prior="EXEC-FIXTURE-ALPHA-004",childId="EXEC-FIXTURE-ALPHA-005";
+ const rev="b".repeat(64),tree="a".repeat(40),ledger="d".repeat(64),run="RUN-AAAAAAAAAAAAAAAAAAAA";
+ const actor={execution_id:parent,status:"IN_PROGRESS",operation_code:"EJECUCION_PERFIL_LF",target_type:"PERFIL",target_code:"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",manifest:{read_only:true,no_write:true,governed_repair_write:false,promotion_allowed:false,router_profile_handoff:{profile_code:"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",channel:"PROGRAMACION",business:"LF",router_authorization_receipt:{profile_execution_allowed:true,effect_authority:false}}}};
+ const grant={schema_version:"LF_CREATOR_CONTINUITY_BINDING_V1",source_kind:"GOVERNED_SUCCESSOR_SKILL",execution_id:childId,operation_code:"CREACION_PERFIL_LF",target_code:"PERFIL-FIXTURE-ALPHA-LF",target_path:"profiles/alpha",repository:repo,historical_parent_execution_id:parent,bound_by_execution_id:parent,caller_method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",workflow_ref:oidc.workflow_ref,scope:"PREWRITE_EVIDENCE_ONLY",production_authorized:false,promotion_authorized:false,github_write_allowed:false,candidate_tree:tree,operation_revision_sha256:rev,predecessor_execution_id:prior,predecessor_ledger_sha256:ledger,historical_step_approvals_transfer:false,skill_run_id:run};
+ const child={execution_id:childId,operation_code:"CREACION_PERFIL_LF",target_type:"PERFIL",target_code:grant.target_code,target_path:grant.target_path,target_repo:repo,status:"IN_PROGRESS",created_by_execution_id:parent,manifest:{production_authorized:false,runtime_enabled:false,promotion_authorized:false,github_write_executed:false,documentary_preflight:{candidate_source_tree_sha:tree},supersedes_execution:prior,predecessor_ledger_sha256:ledger,historical_step_approvals_transfer:false,profile_handoff:{source_execution_id:parent,skill_run_id:run},creator_continuity_binding:grant}};
+ const identity={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:repo,workflow_ref:oidc.workflow_ref,run_id:"12345",workflow_sha:sha};
+ const contracts=[{step_id:"init_execution",step_order:0,execution_order:null,required_evidence_keys:[]},{step_id:"operational_evidence_pack_check",step_order:16,execution_order:160,required_evidence_keys:["required_files"]},{step_id:"pre_write_execution_binding_gate",step_order:30,execution_order:320,required_evidence_keys:[]},{step_id:"github_write",step_order:24,execution_order:330,required_evidence_keys:[]},{step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},{step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}];
+ for(const mode of ["valid","wrong-actor","wrong-business","transfer","stale","write"]){
+   let actorRead=false,recorded=false;
+   const testedActor=mode==="wrong-actor"?{...actor,operation_code:"ACTUALIZACION_DB_LF"}:mode==="wrong-business"?{...actor,manifest:{...actor.manifest,router_profile_handoff:{...actor.manifest.router_profile_handoff,business:"SALY"}}}:actor;
+   const testedChild=mode==="transfer"?{...child,manifest:{...child.manifest,historical_step_approvals_transfer:true}}:child;
+   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+     const url=String(input);let out:unknown;
+     if(url.includes("lf_operation_execution?")){
+       if(url.includes(parent)){actorRead=true;out=[testedActor];}else out=[testedChild];
+     }else if(url.endsWith("/lf_creator_pinned_revision_read_v1"))out=rev;
+     else if(url.endsWith("/lf_profile_continuity_qualification_read_v1"))out=mode!=="stale";
+     else if(url.includes("lf_operation_step_contracts?"))out=contracts;
+     else if(url.endsWith("/lf_record_creacion_perfil_step_v1")){
+       const p=JSON.parse(String(init?.body));eq(p.p_execution_id,childId);eq(p.p_actor_execution_id,childId);eq(p.p_step_id,"operational_evidence_pack_check");
+       recorded=true;out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:p.p_step_id};
+     }else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
+     else throw Error("UNEXPECTED_URL "+url);
+     return new Response(JSON.stringify(out),{status:200});
+   };
+   const response=await handleProfileContinuation("profile_native_creator_step_batch_v1",{execution_id:childId,steps:[{step_id:mode==="write"?"pre_write_execution_binding_gate":"operational_evidence_pack_check",evidence_ref:"fixture://only",evidence_payload:{required_files:["fixture.md"]}}]},config,fetchFn,sha,identity);
+   const out=await response.json();eq(actorRead,true);
+   if(mode==="valid"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(recorded,true);}
+   else{eq(response.status,403);eq(recorded,false);eq(out.code,mode==="stale"?"CREATOR_CONTINUITY_QUALIFICATION_STALE":mode==="write"?"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED":"CREATOR_CONTINUITY_SUCCESSOR_RECEIPT_INVALID");}
  }
 });

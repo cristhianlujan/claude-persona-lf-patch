@@ -3966,3 +3966,42 @@ jobs:
           sha256sum "${migrations[0]}" supabase/tests/lf_profile_update_scope_expansion_pg17.sql
           psql -X -v ON_ERROR_STOP=1 -v migration="${migrations[0]}" -f supabase/tests/lf_profile_update_scope_expansion_pg17.sql 2>&1 | tee /tmp/lf_updater_scope_expansion.log
           grep -F 'LF_PROFILE_UPDATE_SCOPE_EXPANSION_PG17_PASS' /tmp/lf_updater_scope_expansion.log
+
+  lf-open-successor-pg17:
+    if: github.head_ref == 'lf/candidate/open-successor-integration-5530'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_open_successor_sandbox
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_open_successor_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGDATABASE: lf_open_successor_sandbox
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact candidate package and PG17 isolated integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 skills/lf_skill_open_successor_execution/validators/validate_pack.py
+          python3 skills/lf_skill_open_successor_execution/evals/evaluate.py
+          test "$PGHOST" = '127.0.0.1'
+          expected_server_addr="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${{ job.services.postgres.id }}")"
+          test -n "$expected_server_addr"
+          python3 -c 'from pathlib import Path; p=Path("supabase/migrations/20261209102500_lf_open_successor_execution_v1.sql"); s=p.read_text(); assert s.count("\nBEGIN;\n")==1 and s.endswith("COMMIT;\n"); Path("sandbox/lf_contract_gate_test/profile_execution_runtime/open_successor_integration/migration_body.sql").write_text(s.split("\nBEGIN;\n",1)[1][:-len("COMMIT;\n")])'
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f sandbox/lf_contract_gate_test/profile_execution_runtime/open_successor_integration/pg17_fixture.sql
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Existing Edge continuation regressions
+        run: deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
