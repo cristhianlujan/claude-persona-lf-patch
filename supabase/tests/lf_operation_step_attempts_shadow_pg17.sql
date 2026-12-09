@@ -1,0 +1,403 @@
+\set ON_ERROR_STOP on
+-- Isolated disposable replay for 20261209020000_lf_operation_step_attempts_shadow_v1.
+-- Stubs are minimal projections; the two PRE_EKB step triggers are the exact live definitions (md5 checked).
+-- The Train authority validator is a test double ONLY; no live authority is created.
+SELECT current_database()='lf_step_attempts_shadow_sandbox' AND current_setting('server_version_num')::integer >= 160000
+ AND to_regclass('public.lf_operation_execution') IS NULL AS safe_target \gset
+\if :safe_target
+\else
+ SELECT 1/0;
+\endif
+\set vectors `cat sandbox/lf_contract_gate_test/adaptive_harness/lf_jcs_vectors_v1.json`
+DO $r$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+END $r$;
+CREATE SCHEMA extensions; CREATE SCHEMA private; CREATE SCHEMA transversal;
+CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
+CREATE TABLE public.lf_operation_execution(execution_id text PRIMARY KEY, operation_code text NOT NULL, target_type text NOT NULL,
+ target_code text NOT NULL, target_repo text, target_path text, status text NOT NULL, manifest jsonb NOT NULL DEFAULT '{}',
+ request_sha256 text, checkpoint_payload jsonb NOT NULL DEFAULT '{}');
+CREATE TABLE public.lf_operation_execution_steps(execution_id text NOT NULL, step_order integer NOT NULL, step_id text NOT NULL,
+ status text NOT NULL, evidence_ref text, evidence_payload jsonb NOT NULL, observed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ notes text, created_by_execution_id text NOT NULL DEFAULT 'T', PRIMARY KEY(execution_id, step_order));
+CREATE TABLE public.lf_operation_steps(operation_code text,step_id text,step_order int,execution_order int,required boolean,active boolean);
+INSERT INTO public.lf_operation_steps SELECT * FROM jsonb_populate_recordset(NULL::public.lf_operation_steps,$snapshot$[{"active":true,"step_id":"evals_depth_validation","required":true,"step_order":34,"operation_code":"CREACION_PERFIL_LF","execution_order":200},{"active":true,"step_id":"judge_depth_validation","required":true,"step_order":35,"operation_code":"CREACION_PERFIL_LF","execution_order":210},{"active":true,"step_id":"pre_write_execution_binding_gate","required":true,"step_order":30,"operation_code":"CREACION_PERFIL_LF","execution_order":320},{"active":true,"step_id":"schema_depth_validation","required":true,"step_order":36,"operation_code":"CREACION_PERFIL_LF","execution_order":220},{"active":true,"step_id":"output_modes_validation","required":true,"step_order":37,"operation_code":"CREACION_PERFIL_LF","execution_order":230},{"active":true,"step_id":"blocking_overrides_validation","required":true,"step_order":38,"operation_code":"CREACION_PERFIL_LF","execution_order":240},{"active":true,"step_id":"router","required":true,"step_order":1,"operation_code":"CREACION_PERFIL_LF","execution_order":10},{"active":true,"step_id":"operational_source","required":true,"step_order":2,"operation_code":"CREACION_PERFIL_LF","execution_order":20},{"active":true,"step_id":"repo_matrix_read","required":true,"step_order":3,"operation_code":"CREACION_PERFIL_LF","execution_order":40},{"active":true,"step_id":"contract_read","required":true,"step_order":4,"operation_code":"CREACION_PERFIL_LF","execution_order":50},{"active":true,"step_id":"repo_inventory_full","required":true,"step_order":5,"operation_code":"CREACION_PERFIL_LF","execution_order":60},{"active":true,"step_id":"destination_validate","required":true,"step_order":6,"operation_code":"CREACION_PERFIL_LF","execution_order":70},{"active":true,"step_id":"creator_asset","required":true,"step_order":7,"operation_code":"CREACION_PERFIL_LF","execution_order":30},{"active":true,"step_id":"intake","required":true,"step_order":8,"operation_code":"CREACION_PERFIL_LF","execution_order":80},{"active":true,"step_id":"duplicate_check","required":true,"step_order":9,"operation_code":"CREACION_PERFIL_LF","execution_order":90},{"active":true,"step_id":"classification","required":true,"step_order":10,"operation_code":"CREACION_PERFIL_LF","execution_order":100},{"active":true,"step_id":"generic_vs_specific","required":true,"step_order":11,"operation_code":"CREACION_PERFIL_LF","execution_order":110},{"active":true,"step_id":"research_pack","required":true,"step_order":12,"operation_code":"CREACION_PERFIL_LF","execution_order":120},{"active":true,"step_id":"research_to_rules_matrix","required":true,"step_order":13,"operation_code":"CREACION_PERFIL_LF","execution_order":130},{"active":true,"step_id":"decision_matrix","required":true,"step_order":14,"operation_code":"CREACION_PERFIL_LF","execution_order":140},{"active":true,"step_id":"canonical_design","required":true,"step_order":15,"operation_code":"CREACION_PERFIL_LF","execution_order":150},{"active":true,"step_id":"operational_evidence_pack_check","required":true,"step_order":16,"operation_code":"CREACION_PERFIL_LF","execution_order":160},{"active":true,"step_id":"completeness","required":true,"step_order":17,"operation_code":"CREACION_PERFIL_LF","execution_order":250},{"active":true,"step_id":"compatibility","required":true,"step_order":18,"operation_code":"CREACION_PERFIL_LF","execution_order":260},{"active":true,"step_id":"rubric","required":true,"step_order":19,"operation_code":"CREACION_PERFIL_LF","execution_order":270},{"active":true,"step_id":"sandbox","required":true,"step_order":20,"operation_code":"CREACION_PERFIL_LF","execution_order":280},{"active":true,"step_id":"manifest","required":true,"step_order":21,"operation_code":"CREACION_PERFIL_LF","execution_order":290},{"active":true,"step_id":"rule_trace","required":true,"step_order":22,"operation_code":"CREACION_PERFIL_LF","execution_order":300},{"active":true,"step_id":"partial_scope_guard","required":true,"step_order":23,"operation_code":"CREACION_PERFIL_LF","execution_order":310},{"active":true,"step_id":"github_write","required":true,"step_order":24,"operation_code":"CREACION_PERFIL_LF","execution_order":330},{"active":true,"step_id":"github_readback","required":true,"step_order":25,"operation_code":"CREACION_PERFIL_LF","execution_order":340},{"active":true,"step_id":"evidence_log","required":false,"step_order":26,"operation_code":"CREACION_PERFIL_LF","execution_order":350},{"active":true,"step_id":"contract_judge","required":true,"step_order":27,"operation_code":"CREACION_PERFIL_LF","execution_order":360},{"active":true,"step_id":"close","required":true,"step_order":28,"operation_code":"CREACION_PERFIL_LF","execution_order":370},{"active":true,"step_id":"report_output","required":false,"step_order":29,"operation_code":"CREACION_PERFIL_LF","execution_order":380},{"active":true,"step_id":"step_depth_validation","required":true,"step_order":31,"operation_code":"CREACION_PERFIL_LF","execution_order":170},{"active":true,"step_id":"pack_internal_depth_validation","required":true,"step_order":32,"operation_code":"CREACION_PERFIL_LF","execution_order":180},{"active":true,"step_id":"examples_depth_validation","required":true,"step_order":33,"operation_code":"CREACION_PERFIL_LF","execution_order":190},{"active":true,"step_id":"pre_destination_resolution_gate","required":true,"step_order":39,"operation_code":"CREACION_PERFIL_LF","execution_order":315},{"active":true,"step_id":"init_execution","required":true,"step_order":0,"operation_code":"CREACION_PERFIL_LF","execution_order":null}]$snapshot$::jsonb);
+CREATE TABLE public.lf_operation_step_contracts(operation_code text, step_id text, step_order int, execution_order int, contract_code text,
+ purpose text, input_required jsonb, resolver_ref text, output_payload jsonb, pass_condition jsonb, block_condition jsonb, blocking_code text,
+ mini_judge_code text, required_evidence_keys jsonb, next_if_pass text, next_if_blocked text, status text, notes text, execution_sql text, fail_condition jsonb);
+INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,purpose,input_required,output_payload,pass_condition,
+ block_condition,blocking_code,mini_judge_code,required_evidence_keys,status)
+SELECT operation_code,step_id,step_order,execution_order,'Purpose of '||step_id,'["profile_request_packet"]','{"k":"v"}','{"ok":true}','{"bad":true}',
+ 'BLOCKED_'||upper(step_id)||'_NOT_CLEAN','MINI_JUDGE_CREACION_PERFIL_LF_'||upper(step_id)||'_V1','["step_result"]','ACTIVE'
+FROM public.lf_operation_steps;
+CREATE TABLE public.lf_operation_step_judge_bindings(operation_code text, step_order int, step_id text, judge_code text, clean_result_value text,
+ blocked_result_value text, return_result_value text, required_evidence_keys jsonb, status text);
+INSERT INTO public.lf_operation_step_judge_bindings
+SELECT operation_code,step_order,step_id,mini_judge_code,'STEP_CLEAN_PASS',blocking_code,'RETURN_TO_WORKER_FOR_SELF_REPAIR','["step_result"]','ACTIVE_ENFORCEMENT'
+FROM public.lf_operation_step_contracts;
+CREATE TABLE public.lf_operation_judges(operation_code text, judge_code text, judge_path text, judge_sha text, pass_if jsonb, fail_if jsonb, result_values jsonb, status text);
+INSERT INTO public.lf_operation_judges SELECT operation_code,mini_judge_code,NULL,md5(mini_judge_code),'["pass"]','["fail"]','["STEP_CLEAN_PASS"]','ACTIVE'
+FROM public.lf_operation_step_contracts;
+-- Existing context resolver projection: pinned only for EXEC-PIN; raises for EXEC-RESOLVER-ERR.
+CREATE FUNCTION public.lf_creator_pinned_context_v1(p_execution_id text) RETURNS jsonb LANGUAGE plpgsql STABLE AS $f$
+BEGIN
+ IF p_execution_id='EXEC-RESOLVER-ERR' THEN RAISE EXCEPTION 'RESOLVER_TEST_FAILURE'; END IF;
+ IF p_execution_id<>'EXEC-PIN' THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('revision_sha256',repeat('a',64),'revision_payload',jsonb_build_object(
+  'steps',(SELECT jsonb_agg(to_jsonb(c)||'{"purpose":"pinned"}') FROM public.lf_operation_step_contracts c),
+  'judges',(SELECT jsonb_agg(to_jsonb(j)) FROM public.lf_operation_judges j)));
+END $f$;
+CREATE FUNCTION public.lf_router_downstream_authority_validate_v1(p text) RETURNS jsonb LANGUAGE sql AS $f$
+ SELECT jsonb_build_object('code','ROUTER_DOWNSTREAM_AUTHORITY_VALID') $f$;
+CREATE TABLE transversal.error_knowledge(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), codigo text UNIQUE, categoria text NOT NULL, titulo text NOT NULL,
+ descripcion text, causa_raiz text, patron text, prevencion text, validacion text, severidad text, frecuencia integer NOT NULL DEFAULT 1,
+ primera_vez timestamptz NOT NULL DEFAULT now(), ultima_vez timestamptz NOT NULL DEFAULT now(), lote_origen text, pr text, estado text NOT NULL DEFAULT 'activo',
+ evidencia text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+ lifecycle_phase text NOT NULL DEFAULT 'construction', consumer_role text[] NOT NULL DEFAULT ARRAY['Architect'], root_cause_family text
+ CHECK (root_cause_family IS NULL OR root_cause_family IN ('R1_NO_SABE','R2_NO_VE','R3_NO_PRIORIZA','R4_NO_CUESTIONA','R5_EROSION_PROCESO','UNCLASSIFIED_WITH_REASON')),
+ detectability text CHECK (detectability IS NULL OR detectability IN ('LOUD_EARLY','LOUD_LATE','SILENT','PROCESS_DEPENDENT')), source_context text, source_ref text);
+CREATE VIEW public.lf_error_knowledge AS SELECT id,codigo,categoria,titulo,descripcion,causa_raiz,patron,prevencion,validacion,severidad,frecuencia,primera_vez,
+ ultima_vez,lote_origen,pr,estado,evidencia,created_at,updated_at,lifecycle_phase,consumer_role,root_cause_family,detectability,source_context,source_ref
+ FROM transversal.error_knowledge;
+-- Dependencies of the exact PRE_EKB triggers (projection). Consumer forced true for the Creator to exercise both live paths.
+CREATE FUNCTION public.lf_pre_ekb_gate_consumer_v1(p text) RETURNS boolean LANGUAGE sql AS $f$ SELECT p='CREACION_PERFIL_LF' $f$;
+CREATE TABLE public.lf_operation_gate_check_results(id bigserial PRIMARY KEY, execution_id text, check_status text);
+CREATE TABLE public.lf_eventos(id bigserial PRIMARY KEY, evento_tipo text, entidad_tipo text, entidad_codigo text, descripcion text, severidad text,
+ payload jsonb, origen text, created_by_execution_id text);
+CREATE FUNCTION public.lf_pre_ekb_step_failure_dispatch_v1(text,text) RETURNS jsonb LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'DISPATCH_UNAVAILABLE_IN_SANDBOX'; END $f$;
+CREATE OR REPLACE FUNCTION private.fn_lf_pre_ekb_clean_retry_guard_v1()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'private', 'extensions'
+AS $function$
+declare
+  v_operation text;
+  v_evidence_sha text;
+  v_missing_gate bigint;
+begin
+  if new.status<>'PASS_CLEAN' then
+    return new;
+  end if;
+
+  select operation_code into v_operation
+  from public.lf_operation_execution
+  where execution_id=new.execution_id;
+
+  if not public.lf_pre_ekb_gate_consumer_v1(v_operation) then
+    return new;
+  end if;
+
+  select r.id into v_missing_gate
+  from public.lf_operation_gate_check_results r
+  where r.execution_id=new.execution_id
+    and r.check_status in ('FAIL','BLOCKED')
+    and not exists (
+      select 1
+      from public.lf_eventos e
+      where e.evento_tipo='REMEDIACION_GOBERNANZA'
+        and e.created_by_execution_id=r.execution_id
+        and e.origen='LF_PRE_EKB_GATE_AUTOPERSIST_V1'
+        and e.payload->>'persistence_result'='EKB_PERSISTED'
+        and (e.payload->>'gate_check_result_id')::bigint=r.id
+    )
+  order by r.id
+  limit 1;
+
+  if v_missing_gate is not null then
+    raise exception 'BLOCKED_EKB_PERSISTENCE:GATE_CHECK_RESULT:%',v_missing_gate;
+  end if;
+
+  if tg_op='UPDATE'
+     and (
+       upper(old.status) like 'BLOCK%'
+       or upper(old.status) like 'FAIL%'
+       or upper(old.status) like 'RETURN%'
+     ) then
+    v_evidence_sha:=encode(
+      extensions.digest(convert_to(coalesce(old.evidence_payload,'{}'::jsonb)::text,'UTF8'),'sha256'),
+      'hex'
+    );
+
+    if not exists (
+      select 1
+      from public.lf_eventos e
+      where e.evento_tipo='REMEDIACION_GOBERNANZA'
+        and e.created_by_execution_id=new.execution_id
+        and e.origen='LF_PRE_EKB_GATE_AUTOPERSIST_V1'
+        and e.payload->>'persistence_result'='EKB_PERSISTED'
+        and e.payload->'writer_receipt' is not null
+        and exists (
+          select 1
+          from public.lf_operation_execution c
+          where c.execution_id=e.payload->>'child_execution_id'
+            and c.checkpoint_payload->>'finding_fingerprint'=e.payload->>'finding_fingerprint'
+        )
+        and e.payload->>'finding_fingerprint'=encode(
+          extensions.digest(
+            convert_to(new.execution_id||'|'||new.step_id||'|'||old.status||'|'||
+              coalesce(
+                nullif(old.evidence_payload->>'blocked_reason_code',''),
+                nullif(old.evidence_payload->'blocking_codes'->>0,''),
+                nullif(old.evidence_payload->'blocking_findings'->>0,''),
+                old.status
+              )||'|'||v_evidence_sha,'UTF8'
+            ),
+            'sha256'
+          ),
+          'hex'
+        )
+    ) then
+      raise exception 'BLOCKED_EKB_PERSISTENCE:STEP_FAILURE:%',new.step_id;
+    end if;
+  end if;
+
+  return new;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION private.fn_lf_pre_ekb_step_failure_autopersist_v1()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'private'
+AS $function$
+declare
+  v_operation text;
+  v_receipt jsonb;
+  v_err text;
+begin
+  select operation_code into v_operation
+  from public.lf_operation_execution
+  where execution_id=new.execution_id;
+
+  if not public.lf_pre_ekb_gate_consumer_v1(v_operation)
+     or not (
+       upper(new.status) like 'BLOCK%'
+       or upper(new.status) like 'FAIL%'
+       or upper(new.status) like 'RETURN%'
+     ) then
+    return new;
+  end if;
+
+  begin
+    v_receipt:=public.lf_pre_ekb_step_failure_dispatch_v1(new.execution_id,new.step_id);
+  exception when others then
+    v_err:=sqlstate||':'||sqlerrm;
+
+    insert into public.lf_eventos(
+      evento_tipo,entidad_tipo,entidad_codigo,descripcion,severidad,payload,origen,created_by_execution_id
+    ) values (
+      'REMEDIACION_GOBERNANZA','LF_PRE_EKB_AUTOPERSIST','BLOCKED_EKB_PERSISTENCE',
+      'Step failure is durable but EKB autopersistence failed; clean retry remains blocked',
+      'WARN',
+      jsonb_build_object(
+        'evidence_schema_version','operational-event/v2',
+        'execution_id',new.execution_id,
+        'producer','LF_PRE_EKB_GATE_AUTOPERSIST_V1',
+        'purpose','Persist fail-closed evidence that a durable non-pass step could not yet be written to EKB',
+        'occurred_at',clock_timestamp(),
+        'acceptance_declared',false,
+        'persistence_result','BLOCKED_EKB_PERSISTENCE',
+        'operation_code',v_operation,
+        'step_id',new.step_id,
+        'status',new.status,
+        'evidence_ref',new.evidence_ref,
+        'error',v_err
+      ),
+      'LF_PRE_EKB_GATE_AUTOPERSIST_V1',
+      new.execution_id
+    );
+
+    return new;
+  end;
+
+  return new;
+end;
+$function$
+;
+DO $$ BEGIN
+ IF md5(pg_get_functiondef('private.fn_lf_pre_ekb_clean_retry_guard_v1()'::regprocedure))<>'c8bb54253f0c55d240d4c1471313e81b'
+ OR md5(pg_get_functiondef('private.fn_lf_pre_ekb_step_failure_autopersist_v1()'::regprocedure))<>'d4bcd623c0a89d1cbb3f45226fcf0af5'
+ THEN RAISE EXCEPTION 'PRE_EKB_PREIMAGE_MISMATCH'; END IF; END $$;
+CREATE TRIGGER trg_lf_pre_ekb_clean_retry_guard_v1 BEFORE INSERT OR UPDATE OF status ON public.lf_operation_execution_steps
+ FOR EACH ROW EXECUTE FUNCTION private.fn_lf_pre_ekb_clean_retry_guard_v1();
+CREATE TRIGGER trg_lf_pre_ekb_step_failure_autopersist_v1 AFTER INSERT OR UPDATE OF status ON public.lf_operation_execution_steps
+ FOR EACH ROW EXECUTE FUNCTION private.fn_lf_pre_ekb_step_failure_autopersist_v1();
+-- Stand-in for the BEFORE authority guards: rejects one sentinel status.
+CREATE FUNCTION public.lf_test_before_guard() RETURNS trigger LANGUAGE plpgsql AS $f$
+BEGIN IF NEW.status='GUARD_REJECT_TEST' THEN RAISE EXCEPTION 'GUARD_REJECTED'; END IF; RETURN NEW; END $f$;
+CREATE TRIGGER trg_lf_db_operation_step_authority_guard_v1 BEFORE INSERT OR UPDATE OF status, evidence_payload ON public.lf_operation_execution_steps
+ FOR EACH ROW EXECUTE FUNCTION public.lf_test_before_guard();
+-- Pre-existing history whose rows and hashes must not change.
+INSERT INTO public.lf_operation_execution VALUES ('EXEC-HIST','CREACION_PERFIL_LF','PERFIL','PERFIL-X',NULL,NULL,'COMPLETED','{}',repeat('1',64),'{}');
+INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload) VALUES ('EXEC-HIST',1,'router','STEP_CLEAN_PASS','{"x":1.50}');
+CREATE TABLE public.test_hist AS SELECT md5(string_agg(t::text, '|' ORDER BY execution_id, step_order)) AS h FROM public.lf_operation_execution_steps t;
+
+-- 1. Rollback: without Train authority the migration must fail and leave nothing behind.
+\set ON_ERROR_STOP off
+\i :migration
+\set ON_ERROR_STOP on
+ROLLBACK;
+DO $$ BEGIN
+ IF to_regclass('private.lf_operation_step_attempts_v1') IS NOT NULL OR to_regprocedure('private.lf_canonical_json_jcs_v1(jsonb)') IS NOT NULL
+ OR EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_lf_step_attempt_shadow_capture_v1')
+ OR EXISTS (SELECT 1 FROM public.lf_error_knowledge) THEN RAISE EXCEPTION 'ROLLBACK_LEFT_OBJECTS'; END IF;
+ RAISE NOTICE 'ROLLBACK_WITHOUT_AUTHORITY_OK';
+END $$;
+
+-- 2. Apply with Train authority.
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES (concat('EXEC-DB-TRAIN-PR1-',left(:'migration_code',14),'-R1'),'ACTUALIZACION_DB_LF','MIGRATION',:'migration_code',
+ 'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"1","train_run_id":"1"}');
+\i :migration
+CREATE TEMP TABLE jcs_vectors AS SELECT :'vectors'::jsonb AS doc;
+
+DO $t$
+DECLARE v jsonb; got text; failed boolean;
+BEGIN
+ -- 3. Shared RFC 8785 vectors (same file as the Python twin).
+ FOR v IN SELECT jsonb_array_elements(doc->'vectors') FROM jcs_vectors LOOP
+  IF (v->>'error')::boolean IS TRUE THEN
+   failed := false;
+   BEGIN PERFORM private.lf_canonical_json_jcs_v1((v->>'input')::jsonb); EXCEPTION WHEN OTHERS THEN failed := true; END;
+   IF NOT failed THEN RAISE EXCEPTION 'JCS_VECTOR_NOT_REJECTED:%', v->>'name'; END IF;
+  ELSE
+   got := private.lf_canonical_json_jcs_v1((v->>'input')::jsonb);
+   IF got IS DISTINCT FROM v->>'expected' THEN RAISE EXCEPTION 'JCS_VECTOR_FAIL:% got=% expected=%', v->>'name', got, v->>'expected'; END IF;
+  END IF;
+ END LOOP;
+ IF private.lf_canonical_sha256_v1('{"a":1.0}') <> encode(extensions.digest('{"a":1}','sha256'),'hex') THEN RAISE EXCEPTION 'JCS_SHA'; END IF;
+ RAISE NOTICE 'JCS_VECTORS_OK:%', (SELECT jsonb_array_length(doc->'vectors') FROM jcs_vectors);
+END $t$;
+
+-- Helper: run a full 40-step Creator execution in execution order.
+CREATE FUNCTION pg_temp.run_exec(p_exec text, p_tree text, p_extra jsonb DEFAULT '{}') RETURNS void LANGUAGE plpgsql AS $f$
+DECLARE s record;
+BEGIN
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,manifest,request_sha256)
+ VALUES (p_exec,'CREACION_PERFIL_LF','PERFIL','PERFIL-T','IN_PROGRESS',
+  jsonb_build_object('execution_mode','GPT_NATIVE','creator_continuity_binding',jsonb_build_object('candidate_tree',p_tree)),repeat('9',64));
+ FOR s IN SELECT step_id, step_order FROM public.lf_operation_steps ORDER BY coalesce(execution_order,-1) LOOP
+  INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload)
+  VALUES (p_exec, s.step_order, s.step_id, 'STEP_CLEAN_PASS',
+   jsonb_build_object('result_for', s.step_id, 'score', 1.50, 'execution_id', p_exec,
+    'attempt_history', jsonb_build_array(p_exec), 'mini_judge_result','STEP_CLEAN_PASS') || coalesce(p_extra->s.step_id,'{}'));
+ END LOOP;
+END $f$;
+
+DO $t$
+DECLARE n integer; r record; t0 timestamptz; with_ms numeric; without_ms numeric;
+BEGIN
+ -- 4. First execution: 40 attempts, three identities, nothing reusable yet.
+ PERFORM pg_temp.run_exec('EXEC-A','tree-1');
+ SELECT count(*) INTO n FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A';
+ IF n<>40 THEN RAISE EXCEPTION 'A_ATTEMPTS:%',n; END IF;
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND reuse_decision<>'FULL_BUILD_AND_JUDGE') THEN RAISE EXCEPTION 'A_REUSE'; END IF;
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND build_inputs_complete AND effect_class='COGNITIVE_RESULT')<>(SELECT count(*) FROM private.lf_harness_step_class_v1 WHERE effect_class='COGNITIVE_RESULT') THEN
+  RAISE EXCEPTION 'A_INPUTS_INCOMPLETE:%', (SELECT jsonb_agg(jsonb_build_object(step_id,missing_inputs)) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND NOT build_inputs_complete AND effect_class='COGNITIVE_RESULT'); END IF;
+
+ -- 5. Same request/candidate in a new execution: cognitive steps would be reused (artifact equal), judge still required;
+ --    effects/authorizations/reads never; repeated effects detected by idempotency key; report_output never.
+ PERFORM pg_temp.run_exec('EXEC-B','tree-1');
+ SELECT count(*) INTO n FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-B' AND reuse_decision='WOULD_REUSE_SHADOW' AND artifact_equal_to_reuse_source;
+ IF n<>(SELECT count(*)-1 FROM private.lf_harness_step_class_v1 WHERE effect_class='COGNITIVE_RESULT') THEN RAISE EXCEPTION 'B_WOULD_REUSE:%',n; END IF;
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-B' AND effect_class IN ('EFFECT','AUTHORIZATION','DETERMINISTIC_READ') AND reuse_decision<>'FULL_BUILD_AND_JUDGE') THEN RAISE EXCEPTION 'B_EFFECT_TRANSFERRED'; END IF;
+ IF (SELECT reuse_reason FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-B' AND step_id='report_output')<>'STEP_NEVER_REUSED' THEN RAISE EXCEPTION 'B_REPORT'; END IF;
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-B' AND effect_class='EFFECT' AND effect_repeat_of_attempt_id IS NOT NULL)<>4 THEN RAISE EXCEPTION 'B_EFFECT_REPEAT'; END IF;
+ IF (SELECT count(DISTINCT artifact_sha256) FROM private.lf_operation_step_attempts_v1 WHERE step_id='intake')<>1 THEN RAISE EXCEPTION 'NORMALIZATION_IGNORED_EXECUTION_ID'; END IF;
+
+ -- 6. Candidate tree changes: only steps whose inputs reach the candidate are rebuilt.
+ PERFORM pg_temp.run_exec('EXEC-C','tree-2');
+ IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-C' AND step_id='classification')<>'WOULD_REUSE_SHADOW' THEN RAISE EXCEPTION 'C_CLASSIFICATION'; END IF;
+ IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-C' AND step_id='canonical_design')<>'FULL_BUILD_AND_JUDGE' THEN RAISE EXCEPTION 'C_CANONICAL'; END IF;
+ IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-C' AND step_id='rule_trace')<>'WOULD_REUSE_SHADOW' THEN RAISE EXCEPTION 'C_RULE_TRACE_SHOULD_FOLLOW_UPSTREAM_ARTIFACT'; END IF;
+ RAISE NOTICE 'C_GRANULAR: rebuilt=% would_reuse=%',
+  (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-C' AND effect_class='COGNITIVE_RESULT' AND reuse_decision='FULL_BUILD_AND_JUDGE'),
+  (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-C' AND reuse_decision='WOULD_REUSE_SHADOW');
+
+ -- 7. Sandbox dependencies: observed consumption vs fallback; duplicate_check lookup facet always re-runs.
+ PERFORM pg_temp.run_exec('EXEC-D','tree-1','{"sandbox":{"consumed_refs":["evals_depth_validation",{"step_id":"canonical_design"}]},"canonical_design":{"standard_refs":["https://` www.omg.org/spec/"]}}');
+ SELECT * INTO r FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-D' AND step_id='sandbox';
+ IF r.dependency_source<>'OBSERVED_CONSUMPTION' OR (SELECT count(*) FROM jsonb_object_keys(r.build_inputs->'upstream'))<>2 THEN RAISE EXCEPTION 'D_SANDBOX:%',r.build_inputs; END IF;
+ IF (SELECT dependency_source FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND step_id='sandbox')<>'FALLBACK_ALL_PRIOR' THEN RAISE EXCEPTION 'A_SANDBOX'; END IF;
+ IF (SELECT rerun_required_facets FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-D' AND step_id='duplicate_check')<>'["duplicate_lookup"]' THEN RAISE EXCEPTION 'D_FACETS'; END IF;
+ IF (SELECT evidence_integrity_findings->0->>'occurrences' FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-D' AND step_id='canonical_design')<>'1' THEN RAISE EXCEPTION 'D_INTEGRITY'; END IF;
+
+ -- 8. Retry overwrite on the same row: both attempts are kept (attempt_no 1 and 2) and the exact PRE_EKB autopersist path still runs.
+ UPDATE public.lf_operation_execution_steps SET status='RETURN_TO_WORKER_FOR_SELF_REPAIR', evidence_payload=evidence_payload||'{"v":2}' WHERE execution_id='EXEC-D' AND step_id='rubric';
+ UPDATE public.lf_operation_execution_steps SET status='STEP_CLEAN_PASS', evidence_payload=evidence_payload||'{"v":3}' WHERE execution_id='EXEC-D' AND step_id='rubric';
+ IF (SELECT array_agg(attempt_no ORDER BY attempt_id)::text FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-D' AND step_id='rubric')<>'{1,2,3}' THEN RAISE EXCEPTION 'D_RETRY_ATTEMPTS'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM public.lf_eventos WHERE created_by_execution_id='EXEC-D' AND payload->>'step_id'='rubric') THEN RAISE EXCEPTION 'PRE_EKB_AUTOPERSIST_NOT_RUN'; END IF;
+ -- A notes-only update is not a new attempt.
+ UPDATE public.lf_operation_execution_steps SET notes='x' WHERE execution_id='EXEC-D' AND step_id='rubric';
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-D' AND step_id='rubric')<>3 THEN RAISE EXCEPTION 'NOTES_ONLY_CAPTURED'; END IF;
+
+ -- 9. Shadow never blocks: a capture error (number outside double range) leaves the step write intact and no ledger row.
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload)
+ VALUES ('EXEC-A',1000,'intake','STEP_CLEAN_PASS','{"n":1e400}');
+ IF NOT EXISTS (SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-A' AND step_order=1000) THEN RAISE EXCEPTION 'SHADOW_BLOCKED_WRITE'; END IF;
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND step_order=1000) THEN RAISE EXCEPTION 'FAILED_CAPTURE_IN_LEDGER'; END IF;
+
+ -- 10. Rejected writes leave no attempt: a BEFORE guard rejection and the exact PRE_EKB clean-retry guard.
+ n := (SELECT count(*) FROM private.lf_operation_step_attempts_v1);
+ BEGIN
+  UPDATE public.lf_operation_execution_steps SET status='GUARD_REJECT_TEST' WHERE execution_id='EXEC-A' AND step_id='intake' AND step_order<>1000;
+ EXCEPTION WHEN OTHERS THEN NULL; END;
+ BEGIN
+  UPDATE public.lf_operation_execution_steps SET status='PASS_CLEAN' WHERE execution_id='EXEC-D' AND step_id='compatibility';
+  UPDATE public.lf_operation_execution_steps SET status='RETURN_TO_WORKER_FOR_SELF_REPAIR' WHERE execution_id='EXEC-D' AND step_id='compatibility';
+  UPDATE public.lf_operation_execution_steps SET status='PASS_CLEAN' WHERE execution_id='EXEC-D' AND step_id='compatibility';
+  RAISE EXCEPTION 'CLEAN_RETRY_GUARD_DID_NOT_FIRE';
+ EXCEPTION WHEN OTHERS THEN
+  IF SQLERRM NOT LIKE 'BLOCKED_EKB_PERSISTENCE:STEP_FAILURE:%' THEN RAISE; END IF;
+ END;
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1)<>n THEN RAISE EXCEPTION 'REJECTED_WRITE_LEFT_ATTEMPT'; END IF;
+
+ -- 11. Context resolver: pinned revision, and fallback when the resolver itself fails.
+ PERFORM pg_temp.run_exec('EXEC-PIN','tree-1');
+ PERFORM pg_temp.run_exec('EXEC-RESOLVER-ERR','tree-1');
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-PIN' AND (contract_source<>'PINNED_REVISION' OR operation_revision_sha256<>repeat('a',64))) THEN RAISE EXCEPTION 'PIN_SOURCE'; END IF;
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-RESOLVER-ERR' AND contract_source<>'LIVE_CONTRACT_RESOLVER_FAILED') THEN RAISE EXCEPTION 'RESOLVER_FALLBACK'; END IF;
+ IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-PIN' AND step_id='intake')<>'FULL_BUILD_AND_JUDGE' THEN RAISE EXCEPTION 'PINNED_CONTRACT_CHANGE_NOT_SEEN'; END IF;
+
+ -- 12. Out-of-scope operations are not captured.
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status) VALUES ('EXEC-OTHER','OTRA_OPERACION','X','X','IN_PROGRESS');
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload) VALUES ('EXEC-OTHER',1,'router','STEP_CLEAN_PASS','{}');
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-OTHER') THEN RAISE EXCEPTION 'OUT_OF_SCOPE_CAPTURED'; END IF;
+
+ -- 13. Append-only.
+ BEGIN UPDATE private.lf_operation_step_attempts_v1 SET step_status='X'; RAISE EXCEPTION 'UPDATE_ALLOWED'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'LF_HARNESS_APPEND_ONLY%' THEN RAISE; END IF; END;
+ BEGIN DELETE FROM private.lf_operation_step_attempts_v1; RAISE EXCEPTION 'DELETE_ALLOWED'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'LF_HARNESS_APPEND_ONLY%' THEN RAISE; END IF; END;
+ BEGIN TRUNCATE private.lf_operation_step_attempts_v1; RAISE EXCEPTION 'TRUNCATE_ALLOWED'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'LF_HARNESS_APPEND_ONLY%' THEN RAISE; END IF; END;
+ BEGIN DELETE FROM private.lf_harness_step_class_v1; RAISE EXCEPTION 'CLASS_DELETE_ALLOWED'; EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'LF_HARNESS_APPEND_ONLY%' THEN RAISE; END IF; END;
+
+ -- 14. Overhead: in-trigger self-measurement plus end-to-end delta for 40 step writes with and without the trigger.
+ t0 := clock_timestamp(); PERFORM pg_temp.run_exec('EXEC-T1','tree-1'); with_ms := extract(epoch FROM clock_timestamp()-t0)*1000;
+ ALTER TABLE public.lf_operation_execution_steps DISABLE TRIGGER trg_lf_step_attempt_shadow_capture_v1;
+ t0 := clock_timestamp(); PERFORM pg_temp.run_exec('EXEC-T2','tree-1'); without_ms := extract(epoch FROM clock_timestamp()-t0)*1000;
+ ALTER TABLE public.lf_operation_execution_steps ENABLE TRIGGER trg_lf_step_attempt_shadow_capture_v1;
+ -- Largest live Creator evidence is ~20 KB per step (2026-12-09 read): measure at that size too.
+ PERFORM pg_temp.run_exec('EXEC-T3','tree-1', (SELECT jsonb_object_agg(step_id, jsonb_build_object('blob',
+   (SELECT jsonb_agg(jsonb_build_object('id', i, 'ref', 'https://example.org/'||i, 'score', i/7.0, 'text', repeat('x', 30))) FROM generate_series(1,230) i)))
+   FROM public.lf_operation_steps));
+ RAISE NOTICE 'OVERHEAD 40 steps: with=%ms without=%ms delta_per_step=%ms self_measured avg=%ms p95=%ms max=%ms',
+  round(with_ms,1), round(without_ms,1), round((with_ms-without_ms)/40,2),
+  (SELECT round(avg(harness_overhead_ms),2) FROM private.lf_operation_step_attempts_v1),
+  (SELECT round(percentile_cont(0.95) WITHIN GROUP (ORDER BY harness_overhead_ms)::numeric,2) FROM private.lf_operation_step_attempts_v1),
+  (SELECT max(harness_overhead_ms) FROM private.lf_operation_step_attempts_v1);
+ RAISE NOTICE 'OVERHEAD 20KB evidence: avg=%ms max=%ms artifact_bytes_avg=%',
+  (SELECT round(avg(harness_overhead_ms),2) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-T3'),
+  (SELECT max(harness_overhead_ms) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-T3'),
+  (SELECT round(avg(artifact_bytes)) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-T3');
+END $t$;
+
+-- 15. History untouched, EKB present, exact trigger inventory.
+DO $t$ BEGIN
+ IF (SELECT h FROM public.test_hist) IS DISTINCT FROM (SELECT md5(string_agg(t::text, '|' ORDER BY execution_id, step_order)) FROM public.lf_operation_execution_steps t WHERE execution_id='EXEC-HIST') THEN RAISE EXCEPTION 'HISTORY_CHANGED'; END IF;
+ IF (SELECT count(*) FROM public.lf_error_knowledge WHERE codigo='EVID-HOST-BACKTICK-URL-CORRUPTION-001' AND detectability='SILENT')<>1 THEN RAISE EXCEPTION 'EKB'; END IF;
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-HIST')<>0 THEN RAISE EXCEPTION 'HISTORY_BACKFILLED'; END IF;
+ RAISE NOTICE 'LF_OPERATION_STEP_ATTEMPTS_SHADOW_PG17_PASS';
+END $t$;
