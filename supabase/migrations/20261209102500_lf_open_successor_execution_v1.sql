@@ -109,7 +109,7 @@ BEGIN
  THEN RAISE EXCEPTION 'SUCCESSOR_PARENT_NOT_AUTHORIZED'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.lf_skill_invocation_v1 i WHERE i.skill_run_id=p_run AND i.skill_code=skill
   AND i.parent_execution_id=p_parent AND i.child_execution_id=p_child AND i.profile_code=repairer AND i.status='COMPLETED'
-  AND i.input_sha256=encode(extensions.digest(convert_to((p_input-'_trusted')::text,'UTF8'),'sha256'),'hex')
+  AND i.input_sha256=encode(extensions.digest(convert_to('LF_SUCCESSOR_LOGICAL_V1:'||(p_input-'_trusted')::text,'UTF8'),'sha256'),'hex')
   AND i.output=proposal AND i.evidence_ref='SKILLRUN:'||p_run||':'||encode(extensions.digest(convert_to(i.output::text,'UTF8'),'sha256'),'hex'))
  THEN RAISE EXCEPTION 'SUCCESSOR_INVOCATION_UNBOUND'; END IF;
  SELECT d.source_revision,d.source_ref INTO descriptor_revision,src_ref
@@ -223,7 +223,7 @@ BEGIN
  'qualification_revalidated',true,'historical_provenance_preserved',true,'historical_step_approvals_transfer',false,
  'predecessor_execution_id',prior.execution_id,'predecessor_ledger_sha256',old_hash,'skill_run_id',p_run,
  'skill_source_revision',descriptor_revision,'invoker_request_sha256',p_request_sha,'predecessor_request_sha256',prior.request_sha256,
- 'input_sha256',encode(extensions.digest(convert_to((p_input-'_trusted')::text,'UTF8'),'sha256'),'hex'));
+ 'input_sha256',encode(extensions.digest(convert_to('LF_SUCCESSOR_LOGICAL_V1:'||(p_input-'_trusted')::text,'UTF8'),'sha256'),'hex'));
  UPDATE public.lf_operation_execution SET manifest=manifest||jsonb_build_object('creator_continuity_binding',binding),
  updated_by_execution_id=p_parent,updated_at=clock_timestamp() WHERE execution_id=p_child AND status='IN_PROGRESS';
  IF NOT FOUND THEN RAISE EXCEPTION 'SUCCESSOR_BIND_FAILED'; END IF;
@@ -336,7 +336,33 @@ BEGIN
  IF md5(before_def) IS DISTINCT FROM '3e8527385d90e0b42e09179f3f181ae6' THEN RAISE EXCEPTION 'SUCCESSOR_PREIMAGE_DRIFT:lf_skill_invoke_v1'; END IF;
  after_def:=before_def;
  IF length(after_def)-length(replace(after_def,$old$v_in := encode(extensions.digest(convert_to(coalesce(p_input,'{}'::jsonb)::text,'UTF8'),'sha256'),'hex');$old$,''))<>length($old$v_in := encode(extensions.digest(convert_to(coalesce(p_input,'{}'::jsonb)::text,'UTF8'),'sha256'),'hex');$old$) THEN RAISE EXCEPTION 'SUCCESSOR_INPUT_HASH_ANCHOR_DRIFT'; END IF;
- after_def:=replace(after_def,$old$v_in := encode(extensions.digest(convert_to(coalesce(p_input,'{}'::jsonb)::text,'UTF8'),'sha256'),'hex');$old$,$new$v_in := encode(extensions.digest(convert_to((CASE WHEN p_skill='LF_SKILL_OPEN_SUCCESSOR_EXECUTION' THEN coalesce(p_input,'{}'::jsonb)-'_trusted' ELSE coalesce(p_input,'{}'::jsonb) END)::text,'UTF8'),'sha256'),'hex');$new$);
+ after_def:=replace(after_def,$old$v_in := encode(extensions.digest(convert_to(coalesce(p_input,'{}'::jsonb)::text,'UTF8'),'sha256'),'hex');$old$,$new$v_in := encode(extensions.digest(convert_to(coalesce(p_input,'{}'::jsonb)::text,'UTF8'),'sha256'),'hex');
+  v_attempt_sha := v_in;
+  IF p_skill='LF_SKILL_OPEN_SUCCESSOR_EXECUTION' THEN
+    v_in := encode(extensions.digest(convert_to('LF_SUCCESSOR_LOGICAL_V1:'||(coalesce(p_input,'{}'::jsonb)-'_trusted')::text,'UTF8'),'sha256'),'hex');
+  END IF;$new$);
+ IF length(after_def)-length(replace(after_def,$old$v_prior_count integer; v_rule_receipt jsonb;$old$,''))<>1*length($old$v_prior_count integer; v_rule_receipt jsonb;$old$) THEN RAISE EXCEPTION 'SUCCESSOR_RETRY_ANCHOR_DRIFT'; END IF;
+ after_def:=replace(after_def,$old$v_prior_count integer; v_rule_receipt jsonb;$old$,$new$v_prior_count integer; v_rule_receipt jsonb; v_attempt_sha text; v_lookup_sha text;$new$);
+ IF length(after_def)-length(replace(after_def,$old$        select count(*) into v_prior_count$old$,''))<>1*length($old$        select count(*) into v_prior_count$old$) THEN RAISE EXCEPTION 'SUCCESSOR_RETRY_ANCHOR_DRIFT'; END IF;
+ after_def:=replace(after_def,$old$        select count(*) into v_prior_count$old$,$new$        -- Serialize on the logical request. A completed reservation is replayed
+        -- across OIDC runs; rejected proof attempts keep their exact input hash.
+        v_lookup_sha:=v_in;
+        IF p_skill='LF_SKILL_OPEN_SUCCESSOR_EXECUTION' AND NOT EXISTS(
+          SELECT 1 FROM public.lf_skill_invocation_v1 i WHERE i.parent_execution_id=p_execution_id AND i.skill_code=p_skill AND i.input_sha256=v_in
+        ) THEN v_lookup_sha:=v_attempt_sha; END IF;
+        select count(*) into v_prior_count$new$);
+ IF length(after_def)-length(replace(after_def,$old$and i.input_sha256=v_in;$old$,''))<>2*length($old$and i.input_sha256=v_in;$old$) THEN RAISE EXCEPTION 'SUCCESSOR_RETRY_ANCHOR_DRIFT'; END IF;
+ after_def:=replace(after_def,$old$and i.input_sha256=v_in;$old$,$new$and i.input_sha256=v_lookup_sha;$new$);
+ IF length(after_def)-length(replace(after_def,$old$v_in,v_out,v_ev);
+    RETURN jsonb_build_object('status','BLOCKED'$old$,''))<>1*length($old$v_in,v_out,v_ev);
+    RETURN jsonb_build_object('status','BLOCKED'$old$) THEN RAISE EXCEPTION 'SUCCESSOR_RETRY_ANCHOR_DRIFT'; END IF;
+ after_def:=replace(after_def,$old$v_in,v_out,v_ev);
+    RETURN jsonb_build_object('status','BLOCKED'$old$,$new$v_attempt_sha,v_out,v_ev);
+    RETURN jsonb_build_object('status','BLOCKED'$new$);
+ IF length(after_def)-length(replace(after_def,$old$set status='BLOCKED', blocking_code=v_code, child_execution_id=null where skill_run_id=v_run;$old$,''))<>1*length($old$set status='BLOCKED', blocking_code=v_code, child_execution_id=null where skill_run_id=v_run;$old$) THEN RAISE EXCEPTION 'SUCCESSOR_RETRY_ANCHOR_DRIFT'; END IF;
+ after_def:=replace(after_def,$old$set status='BLOCKED', blocking_code=v_code, child_execution_id=null where skill_run_id=v_run;$old$,$new$set status='BLOCKED', blocking_code=v_code, child_execution_id=null, input_sha256=v_attempt_sha where skill_run_id=v_run;$new$);
+ IF length(after_def)-length(replace(after_def,$old$values(v_run,p_skill,p_execution_id,v_prof,v_status,v_code,v_in);$old$,''))<>1*length($old$values(v_run,p_skill,p_execution_id,v_prof,v_status,v_code,v_in);$old$) THEN RAISE EXCEPTION 'SUCCESSOR_RETRY_ANCHOR_DRIFT'; END IF;
+ after_def:=replace(after_def,$old$values(v_run,p_skill,p_execution_id,v_prof,v_status,v_code,v_in);$old$,$new$values(v_run,p_skill,p_execution_id,v_prof,v_status,v_code,v_attempt_sha);$new$);
  IF length(after_def)-length(replace(after_def,$old$v_child := 'EXEC-SKILL-'||substr(v_run,5,16);$old$,''))<>length($old$v_child := 'EXEC-SKILL-'||substr(v_run,5,16);$old$) THEN RAISE EXCEPTION 'SUCCESSOR_PATCH_ANCHOR_DRIFT:lf_skill_invoke_v1'; END IF;
  after_def:=replace(after_def,$old$v_child := 'EXEC-SKILL-'||substr(v_run,5,16);$old$,$new$v_child := CASE WHEN p_skill='LF_SKILL_OPEN_SUCCESSOR_EXECUTION' THEN v_out->>'successor_execution_id' ELSE 'EXEC-SKILL-'||substr(v_run,5,16) END;$new$);
  EXECUTE after_def;
