@@ -795,7 +795,8 @@ def main():
                 native_trial = psql(name, native_source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
                 print(native_trial.stdout + native_trial.stderr, flush=True)
                 if (native_trial.returncode or "NATIVE_PROPOSAL_PASS 22/22" not in native_trial.stderr
-                        or "NATIVE_PACKAGE_HASH " not in native_trial.stderr):
+                        or "NATIVE_PACKAGE_HASH 13930165c23ad66117b868232c2ff5012589d75bbeb97ceb910c41a3967401f5" not in native_trial.stderr
+                        or "NATIVE_PROMOTION_PASS " not in native_trial.stderr):
                     raise RuntimeError("NATIVE_ROLLBACK_TRIAL_FAILED")
                 if psql(name, "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='NATIVE_EXECUTOR_PROVENANCE') AND EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='ZERO_COST_ONLY' AND estado='VIGENTE');").stdout.strip() != "t":
                     raise RuntimeError("NATIVE_ROLLBACK_RESIDUE")
