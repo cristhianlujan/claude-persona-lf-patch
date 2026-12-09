@@ -3944,7 +3944,10 @@ jobs:
           set -euo pipefail
           python3 sandbox/lf_contract_gate_test/profile_execution_runtime/open_successor_skill_candidate/validators/validate_pack.py
           python3 sandbox/lf_contract_gate_test/profile_execution_runtime/open_successor_skill_candidate/evals/evaluate.py
-          psql -X -v ON_ERROR_STOP=1 -f sandbox/lf_contract_gate_test/profile_execution_runtime/open_successor_skill_candidate/pg17_fixture.sql
+          test "$PGHOST" = '127.0.0.1'
+          expected_server_addr="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${{ job.services.postgres.id }}")"
+          test -n "$expected_server_addr"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f sandbox/lf_contract_gate_test/profile_execution_runtime/open_successor_skill_candidate/pg17_fixture.sql
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
