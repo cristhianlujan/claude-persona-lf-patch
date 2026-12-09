@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-sandbox-construction-v1",
+  "paths": {
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/sandbox_construction_candidate.mjs": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/sandbox_construction_candidate.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/governed_candidate_test.mjs": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-sandbox-construction-v1.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/README.md": "TRANSVERSAL_ASSETS"
+  }
+}

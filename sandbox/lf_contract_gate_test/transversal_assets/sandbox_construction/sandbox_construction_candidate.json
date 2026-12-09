@@ -1,0 +1,68 @@
+{
+  "schema_version": "LF_CAPABILITY_MANIFEST_V1",
+  "capability_code": "SANDBOX_CONSTRUCTION",
+  "version": "1.0.0",
+  "contract": {
+    "schema_version": "LF_SANDBOX_CONSTRUCTION_V1",
+    "input": {
+      "scope": "SANDBOX_ONLY",
+      "operation": "EVIDENCE_READBACK",
+      "expected_source_sha256": "SHA256"
+    },
+    "output": {
+      "ready": "SANDBOX_CANDIDATE_READY",
+      "block": "BLOCK",
+      "quality": "QUALITY_PENDING"
+    },
+    "scope": "SANDBOX_ONLY",
+    "authorization": "ORCHESTRATOR_EXECUTION_GUARD_V1"
+  },
+  "delivery": {
+    "mode": "ISOLATED_CANDIDATE",
+    "implementation_ref": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/sandbox_construction_candidate.mjs",
+    "implementation_sha256": "ced9f3238ee2794b4b67ecd73bdfd1c45ec60b87bb0e1dcf67e0c351744cb013",
+    "reference_commit": "80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7",
+    "reference_contract": "profiles/systemic_root_cause_repair_lf/contracts/main_contract.md",
+    "reference_validator": "profiles/systemic_root_cause_repair_lf/validators/runtime_validate.py"
+  },
+  "installation": {
+    "required": false
+  },
+  "dependencies": {
+    "selector": {
+      "capability_code": "CAPABILITY_SELECTOR",
+      "version": "1.0.0",
+      "manifest_sha256": "fd4d6b41303dad446873c9d9d9ad1e3a87461f880f458b68debfcacacb4c1ff3"
+    },
+    "admission": {
+      "capability_code": "CONSUMER_ADMISSION",
+      "version": "1.0.0",
+      "manifest_sha256": "aac7876af1740b7828bb607eba448f9540ae3998a51fad6d5b21670d2f803135"
+    },
+    "governance": [
+      "ORCHESTRATOR_EXECUTION_GUARD_V1"
+    ],
+    "packages": [
+      "Node.js"
+    ]
+  },
+  "compatibility": {
+    "contract_authority": "EXACT_CONTRACT",
+    "version_authority": "LF_CAPABILITY_REGISTRY"
+  },
+  "migration": {
+    "mode": "CANDIDATE_ONLY"
+  },
+  "rollback": {
+    "mode": "EXISTING_POINTER_AND_RETIREMENT_GOVERNANCE"
+  },
+  "usage": {
+    "effect": "SANDBOX_ONLY",
+    "operation": "EVIDENCE_READBACK",
+    "coverage": "ISOLATED_LOCAL",
+    "validator_ref": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/governed_candidate_test.mjs"
+  },
+  "currentness": {
+    "basis": "EXACT_REGISTERED_VERSION_AND_SOURCE"
+  }
+}
