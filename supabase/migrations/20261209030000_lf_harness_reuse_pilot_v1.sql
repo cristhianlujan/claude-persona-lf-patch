@@ -3,6 +3,10 @@
 -- CLEAN, verifiable, still-latest prior attempt of the same operation/target/step. The judge always runs
 -- (the recorder is unchanged). Effects, authorizations and deterministic reads are never reused.
 -- A declared reuse that cannot be verified is rejected before the step is written.
+-- Only the build is reused: judge evidence (assertions, findings, derived result) is normalized out of the artifact
+-- and must be produced again for the new execution. Steps with an always-rerun deterministic facet are rebuilt.
+-- The source row and the current execution's upstream rows are re-read and must still be CLEAN with the recorded
+-- artifact; the ledger alone is never trusted. Worker and judge consumption are recorded separately.
 -- Generic: configuration rows only, no per-step or per-operation functions. Historical rows untouched.
 BEGIN;
 DO $authority$
@@ -39,10 +43,18 @@ ALTER TABLE private.lf_harness_shadow_scope_v1 ADD COLUMN reuse_targets text[] N
 ALTER TABLE private.lf_harness_shadow_scope_v1 ADD CONSTRAINT lf_harness_shadow_scope_v1_pilot_targets_check
  CHECK (mode = 'SHADOW' OR cardinality(reuse_targets) BETWEEN 1 AND 1);
 
+-- 1b. Judge consumption separate from worker consumption (ledger columns; tokens_in/tokens_out/model_calls stay worker).
+ALTER TABLE private.lf_operation_step_attempts_v1
+ ADD COLUMN judge_tokens_in integer, ADD COLUMN judge_tokens_out integer, ADD COLUMN judge_model_calls integer;
+
 -- 2. Normalization v2 = v1 + the reuse claim envelope (so a reused artifact hashes like its source).
 INSERT INTO private.lf_harness_normalization_keys_v1 (normalization_version,key_name,reason)
 SELECT 2,key_name,reason FROM private.lf_harness_normalization_keys_v1 WHERE normalization_version=1
-UNION ALL SELECT 2,'harness_reuse','RECORDER_ENVELOPE';
+UNION ALL SELECT 2,'harness_reuse','RECORDER_ENVELOPE'
+-- Per-execution envelopes injected by the live Creator recorder (they embed execution_id); their source identity
+-- (commit, candidate tree, blobs) stays in the build identity through the worker's own fields and upstream artifacts.
+UNION ALL SELECT 2,'baseline_source','RECORDER_ENVELOPE'
+UNION ALL SELECT 2,'snapshot_source','RECORDER_ENVELOPE';
 
 -- 3. Single build-identity computation, shared by the ledger trigger, the candidate query and the claim guard.
 CREATE FUNCTION private.lf_harness_build_identity_v1(p_exec public.lf_operation_execution, p_scope private.lf_harness_shadow_scope_v1,
@@ -159,6 +171,7 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE
  v_exec public.lf_operation_execution%ROWTYPE; v_scope private.lf_harness_shadow_scope_v1%ROWTYPE;
  v_id jsonb; v_src private.lf_operation_step_attempts_v1%ROWTYPE; v_row jsonb; v_drop text[]; v_art jsonb;
+ v_status text; v_clean text; v_up record; v_up_row public.lf_operation_execution_steps%ROWTYPE;
 BEGIN
  SELECT * INTO v_exec FROM public.lf_operation_execution WHERE execution_id = p_execution_id;
  SELECT * INTO v_scope FROM private.lf_harness_shadow_scope_v1
@@ -167,6 +180,10 @@ BEGIN
  v_id := private.lf_harness_build_identity_v1(v_exec, v_scope, p_step_id, '{}'::jsonb);
  IF v_id->>'effect_class' <> 'COGNITIVE_RESULT' OR (v_id->>'never_reuse')::boolean THEN
   RETURN jsonb_build_object('status','NO_CANDIDATE','reason','STEP_NOT_REUSABLE','effect_class',v_id->'effect_class'); END IF;
+ -- A step with an always-rerun deterministic facet (e.g. duplicate_check's lookup) is rebuilt so that read runs again.
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_id->'facets') f WHERE (f->>'always_rerun')::boolean) THEN
+  RETURN jsonb_build_object('status','NO_CANDIDATE','reason','FACET_RERUN_REQUIRED',
+   'facets',(SELECT jsonb_agg(f->'facet') FROM jsonb_array_elements(v_id->'facets') f WHERE (f->>'always_rerun')::boolean)); END IF;
  IF NOT (v_id->>'identity_verifiable')::boolean THEN
   RETURN jsonb_build_object('status','NO_CANDIDATE','reason','REVISION_IDENTITY_UNVERIFIABLE'); END IF;
  IF NOT (v_id->>'complete')::boolean THEN
@@ -179,13 +196,26 @@ BEGIN
       WHERE l.execution_id = a.execution_id AND l.step_id = a.step_id AND l.attempt_id > a.attempt_id)
   ORDER BY a.attempt_id DESC LIMIT 1;
  IF NOT FOUND THEN RETURN jsonb_build_object('status','NO_CANDIDATE','reason','NO_PRIOR_CLEAN_BUILD_WITH_SAME_IDENTITY'); END IF;
- -- The source row must still hold exactly the artifact the ledger recorded.
- SELECT s.evidence_payload INTO v_row FROM public.lf_operation_execution_steps s
-  WHERE s.execution_id = v_src.execution_id AND s.step_order = v_src.step_order AND s.step_id = p_step_id;
  SELECT array_agg(k.key_name) INTO v_drop FROM private.lf_harness_normalization_keys_v1 k WHERE k.normalization_version = v_scope.normalization_version;
+ -- The ledger is not trusted alone (a capture can fail): the source row itself must still be CLEAN and hold exactly
+ -- the recorded artifact, read now.
+ SELECT s.evidence_payload, s.status INTO v_row, v_status FROM public.lf_operation_execution_steps s
+  WHERE s.execution_id = v_src.execution_id AND s.step_order = v_src.step_order AND s.step_id = p_step_id;
+ SELECT b.clean_result_value INTO v_clean FROM public.lf_operation_step_judge_bindings b
+  WHERE b.operation_code = v_exec.operation_code AND b.step_id = p_step_id AND b.status = 'ACTIVE_ENFORCEMENT';
  v_art := v_row - coalesce(v_drop, ARRAY[]::text[]);
- IF v_row IS NULL OR private.lf_canonical_sha256_v1(v_art) IS DISTINCT FROM v_src.artifact_sha256 THEN
+ IF v_row IS NULL OR v_clean IS NULL OR v_status IS DISTINCT FROM v_clean
+  OR private.lf_canonical_sha256_v1(v_art) IS DISTINCT FROM v_src.artifact_sha256 THEN
   RETURN jsonb_build_object('status','NO_CANDIDATE','reason','SOURCE_ARTIFACT_NOT_VERIFIABLE'); END IF;
+ -- The same holds for every upstream step of the current execution that entered the build identity.
+ FOR v_up IN SELECT substr(u.key, 6) AS step_id, u.value #>> '{}' AS sha FROM jsonb_each(v_id #> '{build_inputs,upstream}') u WHERE u.key LIKE 'step:%' LOOP
+  SELECT s.* INTO v_up_row FROM public.lf_operation_execution_steps s
+   WHERE s.execution_id = p_execution_id AND s.step_id = v_up.step_id ORDER BY s.observed_at DESC LIMIT 1;
+  IF NOT FOUND OR v_up_row.status IS DISTINCT FROM (SELECT b.clean_result_value FROM public.lf_operation_step_judge_bindings b
+      WHERE b.operation_code = v_exec.operation_code AND b.step_id = v_up.step_id AND b.status = 'ACTIVE_ENFORCEMENT')
+   OR private.lf_canonical_sha256_v1(v_up_row.evidence_payload - coalesce(v_drop, ARRAY[]::text[])) IS DISTINCT FROM v_up.sha THEN
+   RETURN jsonb_build_object('status','NO_CANDIDATE','reason','UPSTREAM_ROW_NOT_VERIFIABLE','step',v_up.step_id); END IF;
+ END LOOP;
  RETURN jsonb_build_object('status','CANDIDATE','judge_required',true,
   'claim', jsonb_build_object('source_attempt_id', v_src.attempt_id, 'build_sha256', v_src.build_sha256, 'artifact_sha256', v_src.artifact_sha256),
   'source_execution_id', v_src.execution_id, 'evidence_payload', v_art);
@@ -230,7 +260,7 @@ DECLARE
  v_id jsonb; v_attempt_no integer; v_binding jsonb; v_drop text[];
  v_artifact_jcs text; v_artifact_sha text; v_eval_sha text; v_build_sha text; v_complete boolean; v_verifiable boolean;
  v_outcome text; v_decision text; v_reason text; v_from bigint; v_from_artifact text; v_effect_key text; v_effect_repeat bigint;
- v_claim jsonb; v_tel jsonb; v_source text; v_prev timestamptz; v_findings jsonb; v_tokens_out integer;
+ v_claim jsonb; v_tel jsonb; v_wtel jsonb; v_jtel jsonb; v_source text; v_prev timestamptz; v_findings jsonb; v_tokens_out integer; v_model_calls integer;
 BEGIN
  IF TG_OP = 'UPDATE' AND NEW.status IS NOT DISTINCT FROM OLD.status
     AND NEW.evidence_payload IS NOT DISTINCT FROM OLD.evidence_payload THEN
@@ -280,6 +310,7 @@ BEGIN
   ELSIF (v_id->>'never_reuse')::boolean THEN v_reason := 'STEP_NEVER_REUSED';
   ELSIF NOT v_verifiable THEN v_reason := 'REVISION_IDENTITY_UNVERIFIABLE';
   ELSIF NOT v_complete THEN v_reason := 'BUILD_INPUTS_UNRESOLVED';
+  ELSIF EXISTS (SELECT 1 FROM jsonb_array_elements(v_id->'facets') f WHERE (f->>'always_rerun')::boolean) THEN v_reason := 'FACET_RERUN_REQUIRED';
   ELSE
    SELECT a.attempt_id, a.artifact_sha256 INTO v_from, v_from_artifact FROM private.lf_operation_step_attempts_v1 a
     WHERE a.operation_code = v_exec.operation_code AND a.target_code = v_exec.target_code AND a.step_id = NEW.step_id
@@ -294,10 +325,16 @@ BEGIN
    ELSE v_reason := 'NO_PRIOR_CLEAN_BUILD_WITH_SAME_IDENTITY'; END IF;
   END IF;
 
+  -- Worker (build) and judge (evaluation) consumption are kept apart. Flat legacy keys count as worker.
   v_tel := CASE WHEN jsonb_typeof(NEW.evidence_payload->'harness_telemetry') = 'object' THEN NEW.evidence_payload->'harness_telemetry' END;
-  v_source := CASE WHEN v_tel ? 'tokens_out' THEN 'MEASURED' ELSE 'ESTIMATED' END;
-  v_tokens_out := CASE WHEN v_decision = 'REUSE_ARTIFACT_REJUDGE' AND NOT coalesce(v_tel ? 'tokens_out', false) THEN 0
-   ELSE coalesce((v_tel->>'tokens_out')::integer, ceil(octet_length(v_artifact_jcs) / 4.0)::integer) END;
+  v_wtel := CASE WHEN jsonb_typeof(v_tel->'worker') = 'object' THEN v_tel->'worker' ELSE v_tel END;
+  v_jtel := CASE WHEN jsonb_typeof(v_tel->'judge') = 'object' THEN v_tel->'judge' END;
+  v_source := CASE WHEN coalesce(v_wtel ? 'tokens_out', false) THEN 'MEASURED' ELSE 'ESTIMATED' END;
+  -- A reused build made no worker call; the judge's consumption is never inferred.
+  v_tokens_out := CASE WHEN v_decision = 'REUSE_ARTIFACT_REJUDGE' AND NOT coalesce(v_wtel ? 'tokens_out', false) THEN 0
+   ELSE coalesce((v_wtel->>'tokens_out')::integer, ceil(octet_length(v_artifact_jcs) / 4.0)::integer) END;
+  v_model_calls := CASE WHEN v_decision = 'REUSE_ARTIFACT_REJUDGE' AND NOT coalesce(v_wtel ? 'model_calls', false) THEN 0
+   ELSE (v_wtel->>'model_calls')::integer END;
   SELECT max(a.step_observed_at) INTO v_prev FROM private.lf_operation_step_attempts_v1 a WHERE a.execution_id = NEW.execution_id;
   SELECT coalesce(jsonb_agg(jsonb_build_object('code', p.code, 'occurrences', n.c)) FILTER (WHERE n.c > 0), '[]'::jsonb) INTO v_findings
    FROM private.lf_harness_evidence_integrity_patterns_v1 p
@@ -311,7 +348,7 @@ BEGIN
    reuse_decision, reuse_reason, would_reuse_from_attempt_id, artifact_equal_to_reuse_source,
    effect_idempotency_key, effect_repeat_of_attempt_id, rerun_required_facets, artifact_bytes,
    tokens_in, tokens_out, model_calls, worker_ms, judge_ms, telemetry_source, wall_ms_since_previous_attempt,
-   harness_overhead_ms, evidence_integrity_findings)
+   harness_overhead_ms, evidence_integrity_findings, judge_tokens_in, judge_tokens_out, judge_model_calls)
   VALUES (NEW.execution_id, NEW.step_id, NEW.step_order, v_attempt_no, TG_OP, NEW.status, NEW.observed_at,
    v_exec.operation_code, v_exec.target_code, v_id->>'operation_revision_sha256', v_id->>'contract_source', v_verifiable,
    v_id #>> '{build_inputs,execution_mode}', v_id #>> '{build_inputs,model_id}',
@@ -321,10 +358,12 @@ BEGIN
    v_effect_key, v_effect_repeat,
    (SELECT jsonb_agg(f->'facet') FROM jsonb_array_elements(v_id->'facets') f WHERE (f->>'always_rerun')::boolean),
    octet_length(v_artifact_jcs),
-   (v_tel->>'tokens_in')::integer, v_tokens_out,
-   (v_tel->>'model_calls')::integer, (v_tel->>'worker_ms')::integer, (v_tel->>'judge_ms')::integer, v_source,
+   (v_wtel->>'tokens_in')::integer, v_tokens_out,
+   v_model_calls, coalesce((v_wtel->>'ms')::integer, (v_wtel->>'worker_ms')::integer),
+   coalesce((v_jtel->>'ms')::integer, (v_tel->>'judge_ms')::integer), v_source,
    CASE WHEN v_prev IS NOT NULL THEN round((extract(epoch FROM NEW.observed_at - v_prev) * 1000)::numeric, 3) END,
-   round((extract(epoch FROM clock_timestamp() - t0) * 1000)::numeric, 3), v_findings);
+   round((extract(epoch FROM clock_timestamp() - t0) * 1000)::numeric, 3), v_findings,
+   (v_jtel->>'tokens_in')::integer, (v_jtel->>'tokens_out')::integer, (v_jtel->>'model_calls')::integer);
  EXCEPTION WHEN OTHERS THEN
   RAISE WARNING 'LF_STEP_ATTEMPT_SHADOW_CAPTURE_FAILED %', jsonb_build_object('execution_id', NEW.execution_id,
    'step_id', NEW.step_id, 'status', NEW.status, 'tg_op', TG_OP, 'sqlstate', SQLSTATE, 'error', left(SQLERRM, 300),
@@ -347,7 +386,7 @@ UPDATE private.lf_harness_shadow_scope_v1
 
 DO $post$
 BEGIN
- IF (SELECT count(*) FROM private.lf_harness_normalization_keys_v1 WHERE normalization_version = 2) <> 24 THEN RAISE EXCEPTION 'HARNESS_REUSE_PILOT_POSTFLIGHT_NORM'; END IF;
+ IF (SELECT count(*) FROM private.lf_harness_normalization_keys_v1 WHERE normalization_version = 2) <> 26 THEN RAISE EXCEPTION 'HARNESS_REUSE_PILOT_POSTFLIGHT_NORM'; END IF;
  IF (SELECT mode || ':' || array_to_string(reuse_targets, ',') || ':' || normalization_version FROM private.lf_harness_shadow_scope_v1
      WHERE operation_code = 'CREACION_PERFIL_LF') <> 'REUSE_PILOT:PERFIL-PROCESS-ARCHITECT-LF:2' THEN RAISE EXCEPTION 'HARNESS_REUSE_PILOT_POSTFLIGHT_SCOPE'; END IF;
  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_lf_harness_reuse_claim_guard_v1' AND tgenabled = 'O')
