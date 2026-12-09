@@ -1838,6 +1838,7 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
     out={schema_version:"LF_HARNESS_RECOVERY_PLAN_V1",execution_id:JSON.parse(String(init?.body)).p_execution_id,status:"PLANNED",
      recovery_action:"CONTINUE_SAME_EXECUTION",revision_state:"CURRENT",cursor:"duplicate_check",summary:{DONE:1,RERUN_ALWAYS:1},rebuild_steps:[],
      steps:[{step_id:"intake",decision:"DONE"},{step_id:"duplicate_check",decision:"RERUN_ALWAYS",reasons:["FACET_RERUN_REQUIRED"],source_execution_id:"EXEC-PRIOR"}]};
+   }
    else if(url.endsWith("/lf_harness_context_index_v1")){
     if(mode==="lookup-down")return new Response("{}",{status:500});
     const q=JSON.parse(String(init?.body));
