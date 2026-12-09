@@ -15,6 +15,7 @@ on:
       - 'sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_update_interrupted_batch.py'
       - 'supabase/migrations/*_lf_operation_step_attempts_shadow_v1.sql'
       - 'supabase/migrations/*_lf_harness_reuse_pilot_v1.sql'
+      - 'supabase/migrations/*_lf_harness_self_reference_normalization_v1.sql'
       - 'supabase/tests/lf_operation_step_attempts_shadow_pg17.sql'
       - 'supabase/tests/fixtures/lf_creator_recorder_live_v1.sql'
       - 'sandbox/lf_contract_gate_test/adaptive_harness/**'
@@ -3854,11 +3855,21 @@ jobs:
           if [ "${#reuse[@]}" -eq 0 ]; then exit 0; fi
           test "${#reuse[@]}" = 1
           sha256sum "${reuse[0]}" supabase/tests/fixtures/lf_creator_recorder_live_v1.sql
+          # Lote 3b (normalization v3, self-references) applies on top of Lote 3 when present.
+          selfref=(supabase/migrations/*_lf_harness_self_reference_normalization_v1.sql)
+          selfref_args=()
+          if [ "${#selfref[@]}" -gt 0 ]; then
+            test "${#selfref[@]}" = 1
+            sha256sum "${selfref[0]}"
+            selfref_args=(-v selfref_migration="${selfref[0]}" -v selfref_migration_code="$(basename "${selfref[0]}" .sql)")
+          fi
           psql -X -v ON_ERROR_STOP=1 -d postgres -c 'DROP DATABASE lf_step_attempts_shadow_sandbox' -c 'CREATE DATABASE lf_step_attempts_shadow_sandbox'
           psql -X -v ON_ERROR_STOP=1 -v migration="${migrations[0]}" -v migration_code="$(basename "${migrations[0]}" .sql)" \
             -v reuse_migration="${reuse[0]}" -v reuse_migration_code="$(basename "${reuse[0]}" .sql)" \
+            "${selfref_args[@]}" \
             -f supabase/tests/lf_operation_step_attempts_shadow_pg17.sql 2>&1 | tee /tmp/lf_harness_reuse_pilot.log
           grep -F 'LF_HARNESS_REUSE_PILOT_PG17_PASS' /tmp/lf_harness_reuse_pilot.log
+          if [ "${#selfref[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_SELF_REFERENCE_V3_PASS' /tmp/lf_harness_reuse_pilot.log; fi
           grep -F 'LF_OPERATION_STEP_ATTEMPTS_SHADOW_PG17_PASS' /tmp/lf_harness_reuse_pilot.log
           grep -E 'OVERHEAD|REUSE_COST|P3_INCREMENTAL' /tmp/lf_harness_reuse_pilot.log
 
