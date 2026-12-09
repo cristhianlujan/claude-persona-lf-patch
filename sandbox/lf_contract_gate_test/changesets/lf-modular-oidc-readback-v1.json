@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-modular-oidc-readback-v1",
+  "paths": {
+    "scripts/lf_component_readback_probe_v1.py": "RUNTIME_TESTING",
+    "supabase/tests/fixtures/lf_component_readback_transport_fixture_v1.sql": "RUNTIME_TESTING",
+    "supabase/tests/lf_component_readback_transport_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-modular-oidc-readback-v1.json": "CHANGESET_MANIFEST"
+  }
+}

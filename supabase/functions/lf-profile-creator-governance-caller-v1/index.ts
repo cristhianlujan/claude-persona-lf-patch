@@ -256,6 +256,18 @@ Deno.serve(async (req: Request) => {
     if (body.action === "profile_operation_next_step_v1") {
       const executionId = typeof body.execution_id === "string" ? body.execution_id.trim() : "";
       if (!executionId) return json({ outcome: "BLOCKED", code: "PROFILE_OPERATION_EXECUTION_ID_INVALID", caller }, 400);
+      if (Object.hasOwn(body, "component_readback")) {
+        const start = performance.now();
+        const result = await callRuntime({
+          action: "next_profile_operation_step_v1", execution_id: executionId, caller,
+          component_readback: body.component_readback,
+        }, true);
+        const ok = result.outcome === "COMPONENT_READBACK_READY";
+        return json({
+          outcome: result.outcome ?? "BLOCKED", caller, result,
+          transport: { runtime_requests: 1, gateway_ms: Math.round((performance.now() - start) * 100) / 100 },
+        }, ok ? 200 : 409);
+      }
       const result = await callRuntime({ action: "next_profile_operation_step_v1", execution_id: executionId, caller });
       return json({ outcome: result.outcome ?? "BLOCKED", caller, result }, 200);
     }
