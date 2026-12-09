@@ -4037,14 +4037,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'e94128ede701afb3b3fa9956c0485b337c7bb635'
+          ref: 'b14d8e12b99a456c34cb4998085b545e21c9f290'
           fetch-depth: 1
       - name: Execute exact published replay and offline regressions
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD:scripts/lf_profile_creator_replay.py)" = 530ea1488c7bc97b37b09229ab1e4aeccaf27743
+          test "$(git rev-parse HEAD:scripts/lf_profile_creator_replay.py)" = 0b405b4dc56259cba6f40fe4a6be6e01398a1b18
           python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_creator_replay_v1.py
           git fetch --no-tags --depth=1 origin refs/heads/lf/candidate/process-architect-cf2d68f8cf85
           test "$(git rev-parse FETCH_HEAD)" = 71227e2f03cba6f6574234a761f3a59eafd6871f
