@@ -42,6 +42,17 @@ def gh_json(path, *extra):
     return json.loads(run("gh", "api", path, *extra))
 
 
+def read_historical_issue_body(raw):
+    """Reuse the canonical transport parser for historical source issue bodies."""
+    import os
+    os.environ.setdefault("LF_PROFILE_EDGE_URL", "https://offline.invalid")
+    from lf_profile_native_resume import parse_issue_body
+    data = parse_issue_body(raw)
+    if not isinstance(data, dict):
+        raise ValueError("REPLAY_HISTORICAL_REQUEST_NOT_OBJECT")
+    return data
+
+
 def candidate_blobs(commit, root):
     out = run("git", "ls-tree", "-r", f"{commit}:{root}")
     blobs = {}
@@ -214,7 +225,7 @@ def build(args):
     report = []
     for number in args.issues:
         raw = run("gh", "api", f"repos/{args.repo}/issues/{number}", "--jq", ".body")
-        request = json.loads(raw)
+        request = read_historical_issue_body(raw)
         if request.get("execution_id") != args.from_execution:
             raise SystemExit(f"REPLAY_SOURCE_EXECUTION_MISMATCH:{number}")
         if any(s["step_id"] == "step_depth_validation" for s in all_steps(request)):
@@ -269,7 +280,7 @@ def resolve(value, path):
 def build_170(args):
     """Step 170 re-derives each row from the successor's REAL ledger (read-only readback)."""
     raw = run("gh", "api", f"repos/{args.repo}/issues/{args.source_issue}", "--jq", ".body")
-    request = json.loads(raw)
+    request = read_historical_issue_body(raw)
     step = request["steps"][0]
     matrix = step["evidence_payload"]["step_has_depth_evidence_payload"]
     ledger = json.loads(Path(args.ledger_json).read_text())
