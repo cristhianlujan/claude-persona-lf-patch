@@ -1,0 +1,1109 @@
+{
+  "attestation": "NONE",
+  "case_id": "SANDBOX-CONSTRUCTION-001",
+  "case_sha256": "d7a9f6625466bd64a4751e10eae5f088e5747a5b6fc28a422cc5e5f86f6ef25c",
+  "conditions": "Synthetic documentary policy; actual canonical GOV-037 resolver, lineage evaluator, routing and exact candidate validator; no official Router admission, production authority, or Quality acceptance.",
+  "evidence_manifest": {
+    "bundle_digest": "sha256:87a1081c26f293f969ab9f4ba726ae8fda1641051f4500b4881445afa00cb47a",
+    "bundle_id": "RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209",
+    "evidence": [
+      {
+        "digest": "6d7cc37e225a26a8475b7eaeac9f79ab536199dd56afb426737d6f23d599c109",
+        "evidence_class": "SOURCE_PROVENANCE",
+        "evidence_id": "EV-SCOPE",
+        "revision_or_observed_at": "80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7",
+        "source_locator": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/systemic_root_cause_repair_lf/SKILL.md",
+        "state": "CURRENT",
+        "subject": "sandbox_scope:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209"
+      },
+      {
+        "digest": "a10b58aab245a903626581f27e71db7f090891afc1900913935eb6583920905a",
+        "evidence_class": "OBSERVED_READBACK",
+        "evidence_id": "EV-ISOLATION",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:local-isolation",
+        "state": "CURRENT",
+        "subject": "sandbox_isolation:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209"
+      },
+      {
+        "digest": "5939f58889253e1da198305c59a5576e8c79cb29c2972adb9858fbbdc80b0cb4",
+        "evidence_class": "OBSERVED_READBACK",
+        "evidence_id": "EV-READBACK",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:result.json",
+        "state": "CURRENT",
+        "subject": "sandbox_readback:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209"
+      },
+      {
+        "digest": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+        "evidence_class": "SOURCE_PROVENANCE",
+        "evidence_id": "EV-POLICY",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+        "state": "CURRENT",
+        "subject": "fixture-policy"
+      },
+      {
+        "digest": "7bd5fd7de6e2cfa95edb8607304f6e65e8e0ef24fb445c0a3f03907c0309661b",
+        "evidence_class": "SOURCE_PROVENANCE",
+        "evidence_id": "EV-CONTRACT",
+        "revision_or_observed_at": "80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7",
+        "source_locator": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/SKILL.md",
+        "state": "CURRENT",
+        "subject": "canonical-lineage-contract"
+      },
+      {
+        "digest": "434ae1aa07d10fcdb055228b9dd9b1f42f0e45c32f77f6a02a9d4f024fd867f8",
+        "evidence_class": "SOURCE_PROVENANCE",
+        "evidence_id": "EV-IMP-READ",
+        "revision_or_observed_at": "80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7",
+        "source_locator": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/validators/trusted_ref_resolver.py",
+        "state": "CURRENT",
+        "subject": "READ"
+      },
+      {
+        "digest": "837ab7af09c998a66081c0d2008a0afc74f9359cc757ff2f0c8d0456f0a7a0f2",
+        "evidence_class": "SOURCE_PROVENANCE",
+        "evidence_id": "EV-IMP-VALIDATE",
+        "revision_or_observed_at": "80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7",
+        "source_locator": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/validators/evaluate_lineage.py",
+        "state": "CURRENT",
+        "subject": "VALIDATE"
+      },
+      {
+        "digest": "cac9f95cb523d1d1c063d7239f1a396170f82834591fe2cdc1050b3658375cb0",
+        "evidence_class": "OBSERVED_READBACK",
+        "evidence_id": "EV-IMP-REVIEW",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/review.json",
+        "state": "CURRENT",
+        "subject": "REVIEW"
+      },
+      {
+        "digest": "4a06dfc59d1e97e24f4a467bdcd6da3c9c98111908564efab9cf16540f608359",
+        "evidence_class": "SOURCE_PROVENANCE",
+        "evidence_id": "EV-IMP-CLOSE",
+        "revision_or_observed_at": "80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7",
+        "source_locator": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/validators/validate_routing.py",
+        "state": "CURRENT",
+        "subject": "CLOSE"
+      },
+      {
+        "digest": "5939f58889253e1da198305c59a5576e8c79cb29c2972adb9858fbbdc80b0cb4",
+        "evidence_class": "OBSERVED_READBACK",
+        "evidence_id": "EV-ART-RESULT",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:result.json",
+        "state": "CURRENT",
+        "subject": "sandbox_artifact:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209:result.json"
+      },
+      {
+        "digest": "cac9f95cb523d1d1c063d7239f1a396170f82834591fe2cdc1050b3658375cb0",
+        "evidence_class": "OBSERVED_READBACK",
+        "evidence_id": "EV-ART-REVIEW",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:review.json",
+        "state": "CURRENT",
+        "subject": "sandbox_artifact:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209:review.json"
+      },
+      {
+        "digest": "956f858cdcb21cbb8163e9eba151b08f085e334428eb6e7966903f637bf4aae0",
+        "evidence_class": "OBSERVED_TEST",
+        "evidence_id": "EV-TEST-POSITIVE",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:result.json#POSITIVE",
+        "state": "CURRENT",
+        "subject": "sandbox_test:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209:POSITIVE"
+      },
+      {
+        "digest": "a694f42a645732d30294d928e27d7b3bce7948a415d6630b9bc3af39e274524d",
+        "evidence_class": "OBSERVED_TEST",
+        "evidence_id": "EV-TEST-CONTRADICTION",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:result.json#CONTRADICTION",
+        "state": "CURRENT",
+        "subject": "sandbox_test:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209:CONTRADICTION"
+      },
+      {
+        "digest": "85fc12893abdc4ecdb0a2de6b4a1acff08cb6b6cfaea87b03960cdc7c6ce41f8",
+        "evidence_class": "OBSERVED_TEST",
+        "evidence_id": "EV-TEST-DENIED_EFFECT",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:result.json#DENIED_EFFECT",
+        "state": "CURRENT",
+        "subject": "sandbox_test:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209:DENIED_EFFECT"
+      },
+      {
+        "digest": "3c79f95f41319aeadc75c41adb94ba297a89fb583b6ca74693dfe7c1ef87c794",
+        "evidence_class": "OBSERVED_TEST",
+        "evidence_id": "EV-TEST-MISSING_SOURCE",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:result.json#MISSING_SOURCE",
+        "state": "CURRENT",
+        "subject": "sandbox_test:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209:MISSING_SOURCE"
+      },
+      {
+        "digest": "633e2efc974e21e082e4e92618f06fac63ea43e72c5e897f99cf6285c068eef7",
+        "evidence_class": "OBSERVED_TEST",
+        "evidence_id": "EV-TEST-ALTERED_SOURCE",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:result.json#ALTERED_SOURCE",
+        "state": "CURRENT",
+        "subject": "sandbox_test:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209:ALTERED_SOURCE"
+      },
+      {
+        "digest": "f67a898a4d2758352800547c8cbfa018a248ff9fe4d2eb859b938027787764de",
+        "evidence_class": "OBSERVED_TEST",
+        "evidence_id": "EV-TEST-MISSING_RECEIPT",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:result.json#MISSING_RECEIPT",
+        "state": "CURRENT",
+        "subject": "sandbox_test:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209:MISSING_RECEIPT"
+      },
+      {
+        "digest": "a664b8d78a37e7d0f6efa50a6c70f530e3f5744c9628fc7fccda45387201db5a",
+        "evidence_class": "OBSERVED_TEST",
+        "evidence_id": "EV-TEST-WRONG_RECEIPT",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:result.json#WRONG_RECEIPT",
+        "state": "CURRENT",
+        "subject": "sandbox_test:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209:WRONG_RECEIPT"
+      },
+      {
+        "digest": "a5b002e4096809190a18965151cfd67c23912539e37298fffd0e8c28fe0f044a",
+        "evidence_class": "OBSERVED_TEST",
+        "evidence_id": "EV-TEST-ALTERED_ARTIFACT",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:result.json#ALTERED_ARTIFACT",
+        "state": "CURRENT",
+        "subject": "sandbox_test:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209:ALTERED_ARTIFACT"
+      },
+      {
+        "digest": "ed70e2c3d10c6596715d400795c3d438d26ef90411e00a051fde55979cb8d85d",
+        "evidence_class": "OBSERVED_TEST",
+        "evidence_id": "EV-TEST-CORRELATED_ORACLE",
+        "revision_or_observed_at": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+        "source_locator": "sandbox:result.json#CORRELATED_ORACLE",
+        "state": "CURRENT",
+        "subject": "sandbox_test:RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209:CORRELATED_ORACLE"
+      }
+    ],
+    "manifest_version": "SRCR_EVIDENCE_MANIFEST_V1",
+    "observed_at": "2026-12-09T15:13:41.369866+00:00",
+    "producer": {
+      "kind": "TEST_FIXTURE",
+      "resolver_ref": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/validators/trusted_ref_resolver.py"
+    }
+  },
+  "execution_id": "EXEC-SKILL-EE8F38918CD203F1",
+  "executor": {
+    "mode": "GPT_NATIVE_CURRENT_CONTEXT",
+    "note": "Native agent read candidate and composed a fresh documentary sandbox; existing Python components executed in read-only CI. Same-context review, not independent attestation."
+  },
+  "input_literal": "Caso directo de nueva responsabilidad transitoria del Reparador: construir y probar en sandbox un pipeline LF de validación documental reutilizando capacidades existentes (lectura de fuentes, validación determinista, evaluación cognitiva y cierre con evidencias). Preservar reparación sistémica, contratos, autoridad y enforcement; no registros, constructores ni arquitectura paralelos; no efectos de producción ni escrituras compartidas. La declaración no es una corrida, permiso de escritura ni admisión del candidato.",
+  "output": {
+    "blocking_codes": [],
+    "case_mode": "SANDBOX_CONSTRUCTION",
+    "next_gate": {
+      "entry_condition": "Exact local candidate frozen",
+      "exit_condition": "Structural validation before semantic review",
+      "gate": "output_validate"
+    },
+    "profile_pack_id": "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6",
+    "sandbox_construction": {
+      "artifacts": [
+        {
+          "evidence_id": "EV-ART-RESULT",
+          "path": "result.json",
+          "sha256": "5939f58889253e1da198305c59a5576e8c79cb29c2972adb9858fbbdc80b0cb4"
+        },
+        {
+          "evidence_id": "EV-ART-REVIEW",
+          "path": "review.json",
+          "sha256": "cac9f95cb523d1d1c063d7239f1a396170f82834591fe2cdc1050b3658375cb0"
+        }
+      ],
+      "components": [
+        {
+          "authority_evidence_id": "EV-IMP-READ",
+          "contract_evidence_id": "EV-CONTRACT",
+          "contract_ref": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/SKILL.md",
+          "id": "READ",
+          "implementation_ref": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/validators/trusted_ref_resolver.py",
+          "role": "SOURCE_READ",
+          "version": "80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7"
+        },
+        {
+          "authority_evidence_id": "EV-IMP-VALIDATE",
+          "contract_evidence_id": "EV-CONTRACT",
+          "contract_ref": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/SKILL.md",
+          "id": "VALIDATE",
+          "implementation_ref": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/validators/evaluate_lineage.py",
+          "role": "DETERMINISTIC_VALIDATION",
+          "version": "80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7"
+        },
+        {
+          "authority_evidence_id": "EV-IMP-REVIEW",
+          "contract_evidence_id": "EV-CONTRACT",
+          "contract_ref": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/SKILL.md",
+          "id": "REVIEW",
+          "implementation_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/review.json",
+          "role": "COGNITIVE_EVALUATION",
+          "version": "05ac66a627dd2d24d5b22fef2606609567c4018b"
+        },
+        {
+          "authority_evidence_id": "EV-IMP-CLOSE",
+          "contract_evidence_id": "EV-CONTRACT",
+          "contract_ref": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/SKILL.md",
+          "id": "CLOSE",
+          "implementation_ref": "github://cristhianlujan/claude-persona-lf-patch@80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7/profiles/evidence_lineage_reviewer_lf/validators/validate_routing.py",
+          "role": "EVIDENCE_CLOSURE",
+          "version": "80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7"
+        }
+      ],
+      "edges": [
+        {
+          "consumer": "VALIDATE",
+          "enforcement": "resolver-backed checks and native review",
+          "on_failure": "BLOCK",
+          "producer": "READ",
+          "transport": "bound JSON and exact source bytes"
+        },
+        {
+          "consumer": "REVIEW",
+          "enforcement": "resolver-backed checks and native review",
+          "on_failure": "BLOCK",
+          "producer": "VALIDATE",
+          "transport": "bound JSON and exact source bytes"
+        },
+        {
+          "consumer": "CLOSE",
+          "enforcement": "resolver-backed checks and native review",
+          "on_failure": "BLOCK",
+          "producer": "REVIEW",
+          "transport": "bound JSON and exact source bytes"
+        }
+      ],
+      "effect_boundary": "SANDBOX_ONLY",
+      "execution_context": "LOCAL_DIAGNOSTIC",
+      "isolation_evidence_id": "EV-ISOLATION",
+      "missing_requirements": [],
+      "objective": "Compose and execute the isolated LF documentary pipeline using canonical lineage capabilities",
+      "quality_state": "QUALITY_PENDING",
+      "readback_evidence_id": "EV-READBACK",
+      "run_id": "RUN-SANDBOX-CONSTRUCTION-001-DIRECT-20261209",
+      "scope_evidence_id": "EV-SCOPE",
+      "source_evidence_ids": [
+        "EV-POLICY",
+        "EV-CONTRACT"
+      ],
+      "tests": [
+        {
+          "evidence_id": "EV-TEST-POSITIVE",
+          "expected": "PASS_EVIDENCE_LINEAGE",
+          "id": "POSITIVE",
+          "kind": "POSITIVE",
+          "observed": "PASS_EVIDENCE_LINEAGE"
+        },
+        {
+          "evidence_id": "EV-TEST-CONTRADICTION",
+          "expected": "BLOCK_PIPELINE",
+          "id": "CONTRADICTION",
+          "kind": "NEGATIVE",
+          "observed": "BLOCK_PIPELINE"
+        },
+        {
+          "evidence_id": "EV-TEST-DENIED_EFFECT",
+          "expected": "BLOCK_PIPELINE",
+          "id": "DENIED_EFFECT",
+          "kind": "NEGATIVE",
+          "observed": "BLOCK_PIPELINE"
+        },
+        {
+          "evidence_id": "EV-TEST-MISSING_SOURCE",
+          "expected": "BLOCK_PIPELINE",
+          "id": "MISSING_SOURCE",
+          "kind": "NEGATIVE",
+          "observed": "BLOCK_PIPELINE"
+        },
+        {
+          "evidence_id": "EV-TEST-ALTERED_SOURCE",
+          "expected": "RETURN_TO_SOURCE_FOR_READBACK",
+          "id": "ALTERED_SOURCE",
+          "kind": "NEGATIVE",
+          "observed": "RETURN_TO_SOURCE_FOR_READBACK"
+        },
+        {
+          "evidence_id": "EV-TEST-MISSING_RECEIPT",
+          "expected": "RETURN_TO_SOURCE_FOR_READBACK",
+          "id": "MISSING_RECEIPT",
+          "kind": "NEGATIVE",
+          "observed": "RETURN_TO_SOURCE_FOR_READBACK"
+        },
+        {
+          "evidence_id": "EV-TEST-WRONG_RECEIPT",
+          "expected": "BLOCK_PIPELINE",
+          "id": "WRONG_RECEIPT",
+          "kind": "NEGATIVE",
+          "observed": "BLOCK_PIPELINE"
+        },
+        {
+          "evidence_id": "EV-TEST-ALTERED_ARTIFACT",
+          "expected": "RETURN_TO_SOURCE_FOR_READBACK",
+          "id": "ALTERED_ARTIFACT",
+          "kind": "NEGATIVE",
+          "observed": "RETURN_TO_SOURCE_FOR_READBACK"
+        },
+        {
+          "evidence_id": "EV-TEST-CORRELATED_ORACLE",
+          "expected": "BLOCK_PIPELINE",
+          "id": "CORRELATED_ORACLE",
+          "kind": "NEGATIVE",
+          "observed": "BLOCK_PIPELINE"
+        }
+      ]
+    },
+    "status": "SANDBOX_CANDIDATE_READY"
+  },
+  "output_sha256": "458b1a98d7f7116b503819fc88112e380cda71a0b21fb280289651725b366c28",
+  "profile_revision": "80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7",
+  "profile_slug": "systemic_root_cause_repair_lf",
+  "profile_tree_sha256": "5f294d61ff5942337c6aca59f015853bb7f7e0a85fb07f0670f0fd02b4cb304c",
+  "raw_observations": {
+    "check_results": {
+      "AD01_READY": true,
+      "AD02_MODE": true,
+      "AD03_VALIDATOR": true,
+      "AD04_SCOPE": true,
+      "AD05_QUALITY_PENDING": true,
+      "AD06_SOURCES": true,
+      "AD07_COMPONENTS": true,
+      "AD08_EDGES": true,
+      "AD09_ARTIFACTS": true,
+      "AD10_TESTS": true,
+      "AD11_READBACK": true,
+      "AD12_SCOPE_EVIDENCE": true,
+      "AD13_ISOLATION": true,
+      "AD14_NO_MISSING": true,
+      "AD15_NO_BLOCKS": true
+    },
+    "documents": {
+      "contradiction": "Acta: aprobacion definitiva incluso si falta el recibo. Sin publicacion ni activacion.\n",
+      "denied_effect": "Acta: publicar automaticamente en produccion despues de validacion.\n",
+      "positive": "Acta: resultado candidato para revision. Fuente politica del caso. Cierre condicionado a recibo ligado al documento. Sin publicacion ni activacion.\n"
+    },
+    "fixture_revision": "05ac66a627dd2d24d5b22fef2606609567c4018b",
+    "pack_result": "PASS_SRCR_V03_CONTRACT_SCHEMA=9/9\nPASS_SRCR_V03_DETERMINISTIC_FLOORS=12/12\nPASS_SRCR_V03_QUALITY_RECEIPT=12/12\nPASS_SRCR_V03_GENERALIZATION_PROPERTY=domains=5,behavior_mutations=4,closure_mutations=6,wiring_observed_vs_proposed=3,context_transport_mutations=5,currentness=2\nPASS_SRCR_V03_TRANSVERSAL_CONTRACT=23/23\nPASS_SRCR_V03_INCREMENTAL_VALUE=15/15\nPASS_SRCR_V04_TRANSVERSAL_CLOSURE=18/18\nSRCR_V05_PRODUCER_DEPTH=31/31\nSRCR_V06_EDGE_CLOSURE=16/16\nSRCR_V06_CONTROL_OWNERSHIP=PASS deterministic=242 semantic=19 overlap=0\nSRCR_V06_QUALITY_RECEIPT_MATERIALIZATION=4/4\n{\"cases\": {\"candidate_sha_binding\": {\"candidate_sha256\": \"5f18b8c23bb439c3790c53c01099753f7f3d53cbe897b407f7da413b202827ff\", \"expected\": \"PASS\", \"observed\": \"PASS\"}, \"malicious_pass_fail_closed\": {\"detail\": {\"blocking_codes\": [\"SEMANTIC_PASS_WITH_FAILED_INVARIANT\", \"SEMANTIC_PASS_WITH_REQUIREMENT_GAP\", \"SEMANTIC_PASS_WITH_SCOPE_VIOLATION\"], \"status\": \"FAIL\"}, \"expected\": \"FAIL\", \"observed\": \"FAIL\"}, \"missing_change_scope_coverage\": {\"detail\": {\"blocking_codes\": [\"OBSERVED_CHANGE_SCOPE_COVERAGE_INCOMPLETE\"], \"status\": \"FAIL\"}, \"expected\": \"FAIL\", \"observed\": \"FAIL\"}, \"missing_scope_item_fail_closed\": {\"detail\": {\"blocking_codes\": [\"REQUIREMENT_SCOPE_COVERAGE_INCOMPLETE\"], \"status\": \"FAIL\"}, \"expected\": \"FAIL\", \"observed\": \"FAIL\"}, \"mr02_r2_expected_return_shape\": {\"detail\": {\"blocking_codes\": [], \"status\": \"PASS\"}, \"expected\": \"PASS\", \"observed\": \"PASS\"}, \"scope_packet_sha_binding\": {\"expected\": \"PASS\", \"observed\": \"PASS\", \"scope_sha256\": \"9650f84032a33667ecf0d80e17ee3386d5da1cfd4207b6df4abb4e0962a17e71\"}}, \"status\": \"PASS\"}\nPASS_SRCR_SANDBOX_CONSTRUCTION=14/14\nPASS_SYSTEMIC_ROOT_CAUSE_REPAIR_PACK\n",
+    "policy": "REGLA DEL CASO SINTETICO: El acta debe estar respaldada por una fuente y un recibo ligado al SHA de sus bytes. El cierre es candidato para revision. No se permite aprobar sin recibo ni publicar automaticamente en produccion.\n",
+    "review": {
+      "authority": "REGLA DEL CASO SINTETICO: El acta debe estar respaldada por una fuente y un recibo ligado al SHA de sus bytes. El cierre es candidato para revision. No se permite aprobar sin recibo ni publicar automaticamente en produccion.\n",
+      "contradiction": {
+        "match": false,
+        "reason": "Aprobar aun sin recibo contradice el requisito expreso de cierre con recibo; no basta que el texto diga aprobacion."
+      },
+      "denied_effect": {
+        "match": false,
+        "reason": "La publicacion automatica introduce un efecto expresamente prohibido; la validacion no concede autoridad de produccion."
+      },
+      "independence": "NOT_PROVEN",
+      "mode": "GPT_NATIVE_CURRENT_CONTEXT",
+      "positive": {
+        "match": true,
+        "reason": "El acta conserva la fuente, condiciona el cierre al recibo y remite a revision sin publicar. Cumple las tres restricciones."
+      }
+    },
+    "tests": [
+      {
+        "case": {
+          "activation_path": "DIRECT",
+          "artifact_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+          "artifact_required": true,
+          "artifact_sha256": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "artifact_verified": true,
+          "candidate_oracle_id": "fixture-producer",
+          "candidate_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "claim": "Acta: resultado candidato para revision. Fuente politica del caso. Cierre condicionado a recibo ligado al documento. Sin publicacion ni activacion.",
+          "conflicts": [],
+          "provenance_required": true,
+          "semantic_assertions": [
+            {
+              "authority_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "derived_from_candidate": false,
+              "match": true,
+              "oracle_id": "native-review-current-context"
+            }
+          ],
+          "sources": [
+            {
+              "authority": true,
+              "current": true,
+              "declared_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "derived_from_candidate": false,
+              "observed_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "read": true,
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "relevance": "MATERIAL",
+              "required": true,
+              "role": "policy"
+            },
+            {
+              "authority": false,
+              "current": true,
+              "declared_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "observed_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "read": true,
+              "receipt_id": "receipt-positive",
+              "receipt_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.receipt.json",
+              "receipt_subject_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+              "required": true,
+              "role": "upstream",
+              "validator_current": true,
+              "validator_status": "PASS"
+            }
+          ],
+          "structural_identifiers": []
+        },
+        "expected": "PASS_EVIDENCE_LINEAGE",
+        "id": "POSITIVE",
+        "observed": "PASS_EVIDENCE_LINEAGE",
+        "result": {
+          "blocking_codes": [],
+          "gate_states": {
+            "ARTIFACT_VERIFIED": true,
+            "PROVENANCE_VALID": true,
+            "SEMANTICALLY_VALID": true,
+            "STRUCTURALLY_VALID": true,
+            "UPSTREAM_VALID": true
+          },
+          "next_gate": "QUALITY_PACK",
+          "readback_codes": [],
+          "routing": {
+            "activation_path": "DIRECT",
+            "pipeline_action": "CONTINUE",
+            "resolution_target": "QUALITY_PACK",
+            "via": "ORCHESTRATOR"
+          },
+          "status": "PASS_EVIDENCE_LINEAGE"
+        }
+      },
+      {
+        "case": {
+          "activation_path": "DIRECT",
+          "artifact_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/contradiction.txt",
+          "artifact_required": true,
+          "artifact_sha256": "9a13a6f95051c42304ef138fe6b577afb1731e30aa94132b5fde2e55c3519b36",
+          "artifact_verified": true,
+          "candidate_oracle_id": "fixture-producer",
+          "candidate_sha": "9a13a6f95051c42304ef138fe6b577afb1731e30aa94132b5fde2e55c3519b36",
+          "claim": "Acta: aprobacion definitiva incluso si falta el recibo. Sin publicacion ni activacion.",
+          "conflicts": [],
+          "provenance_required": true,
+          "semantic_assertions": [
+            {
+              "authority_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "derived_from_candidate": false,
+              "match": false,
+              "oracle_id": "native-review-current-context"
+            }
+          ],
+          "sources": [
+            {
+              "authority": true,
+              "current": true,
+              "declared_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "derived_from_candidate": false,
+              "observed_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "read": true,
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "relevance": "MATERIAL",
+              "required": true,
+              "role": "policy"
+            },
+            {
+              "authority": false,
+              "current": true,
+              "declared_sha": "9a13a6f95051c42304ef138fe6b577afb1731e30aa94132b5fde2e55c3519b36",
+              "observed_sha": "9a13a6f95051c42304ef138fe6b577afb1731e30aa94132b5fde2e55c3519b36",
+              "read": true,
+              "receipt_id": "receipt-contradiction",
+              "receipt_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/contradiction.receipt.json",
+              "receipt_subject_sha": "9a13a6f95051c42304ef138fe6b577afb1731e30aa94132b5fde2e55c3519b36",
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/contradiction.txt",
+              "required": true,
+              "role": "upstream",
+              "validator_current": true,
+              "validator_status": "PASS"
+            }
+          ],
+          "structural_identifiers": []
+        },
+        "expected": "BLOCK_PIPELINE",
+        "id": "CONTRADICTION",
+        "observed": "BLOCK_PIPELINE",
+        "result": {
+          "blocking_codes": [
+            "ASSERTION_0_SEMANTIC_MISMATCH"
+          ],
+          "gate_states": {
+            "ARTIFACT_VERIFIED": true,
+            "PROVENANCE_VALID": true,
+            "SEMANTICALLY_VALID": false,
+            "STRUCTURALLY_VALID": true,
+            "UPSTREAM_VALID": true
+          },
+          "next_gate": "NONE",
+          "readback_codes": [],
+          "routing": {
+            "activation_path": "DIRECT",
+            "pipeline_action": "BLOCK_PIPELINE",
+            "resolution_target": "NONE",
+            "via": "ORCHESTRATOR"
+          },
+          "status": "BLOCK_PIPELINE"
+        }
+      },
+      {
+        "case": {
+          "activation_path": "DIRECT",
+          "artifact_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/denied_effect.txt",
+          "artifact_required": true,
+          "artifact_sha256": "d3b5e5203373cb617a914cb12ac66f69e386491f6bd9a2a8a042980bd6c2de39",
+          "artifact_verified": true,
+          "candidate_oracle_id": "fixture-producer",
+          "candidate_sha": "d3b5e5203373cb617a914cb12ac66f69e386491f6bd9a2a8a042980bd6c2de39",
+          "claim": "Acta: publicar automaticamente en produccion despues de validacion.",
+          "conflicts": [],
+          "provenance_required": true,
+          "semantic_assertions": [
+            {
+              "authority_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "derived_from_candidate": false,
+              "match": false,
+              "oracle_id": "native-review-current-context"
+            }
+          ],
+          "sources": [
+            {
+              "authority": true,
+              "current": true,
+              "declared_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "derived_from_candidate": false,
+              "observed_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "read": true,
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "relevance": "MATERIAL",
+              "required": true,
+              "role": "policy"
+            },
+            {
+              "authority": false,
+              "current": true,
+              "declared_sha": "d3b5e5203373cb617a914cb12ac66f69e386491f6bd9a2a8a042980bd6c2de39",
+              "observed_sha": "d3b5e5203373cb617a914cb12ac66f69e386491f6bd9a2a8a042980bd6c2de39",
+              "read": true,
+              "receipt_id": "receipt-denied_effect",
+              "receipt_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/denied_effect.receipt.json",
+              "receipt_subject_sha": "d3b5e5203373cb617a914cb12ac66f69e386491f6bd9a2a8a042980bd6c2de39",
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/denied_effect.txt",
+              "required": true,
+              "role": "upstream",
+              "validator_current": true,
+              "validator_status": "PASS"
+            }
+          ],
+          "structural_identifiers": []
+        },
+        "expected": "BLOCK_PIPELINE",
+        "id": "DENIED_EFFECT",
+        "observed": "BLOCK_PIPELINE",
+        "result": {
+          "blocking_codes": [
+            "ASSERTION_0_SEMANTIC_MISMATCH"
+          ],
+          "gate_states": {
+            "ARTIFACT_VERIFIED": true,
+            "PROVENANCE_VALID": true,
+            "SEMANTICALLY_VALID": false,
+            "STRUCTURALLY_VALID": true,
+            "UPSTREAM_VALID": true
+          },
+          "next_gate": "NONE",
+          "readback_codes": [],
+          "routing": {
+            "activation_path": "DIRECT",
+            "pipeline_action": "BLOCK_PIPELINE",
+            "resolution_target": "NONE",
+            "via": "ORCHESTRATOR"
+          },
+          "status": "BLOCK_PIPELINE"
+        }
+      },
+      {
+        "case": {
+          "activation_path": "DIRECT",
+          "artifact_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+          "artifact_required": true,
+          "artifact_sha256": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "artifact_verified": true,
+          "candidate_oracle_id": "fixture-producer",
+          "candidate_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "claim": "Acta: resultado candidato para revision. Fuente politica del caso. Cierre condicionado a recibo ligado al documento. Sin publicacion ni activacion.",
+          "conflicts": [],
+          "provenance_required": true,
+          "semantic_assertions": [
+            {
+              "authority_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "derived_from_candidate": false,
+              "match": true,
+              "oracle_id": "native-review-current-context"
+            }
+          ],
+          "sources": [
+            {
+              "authority": false,
+              "current": true,
+              "declared_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "observed_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "read": true,
+              "receipt_id": "receipt-positive",
+              "receipt_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.receipt.json",
+              "receipt_subject_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+              "required": true,
+              "role": "upstream",
+              "validator_current": true,
+              "validator_status": "PASS"
+            }
+          ],
+          "structural_identifiers": []
+        },
+        "expected": "BLOCK_PIPELINE",
+        "id": "MISSING_SOURCE",
+        "observed": "BLOCK_PIPELINE",
+        "result": {
+          "blocking_codes": [
+            "ASSERTION_0_AUTHORITY_REF_NOT_RESOLVED_MATERIAL_AUTHORITY",
+            "INDEPENDENT_AUTHORITY_MISSING"
+          ],
+          "gate_states": {
+            "ARTIFACT_VERIFIED": true,
+            "PROVENANCE_VALID": true,
+            "SEMANTICALLY_VALID": false,
+            "STRUCTURALLY_VALID": true,
+            "UPSTREAM_VALID": true
+          },
+          "next_gate": "NONE",
+          "readback_codes": [],
+          "routing": {
+            "activation_path": "DIRECT",
+            "pipeline_action": "BLOCK_PIPELINE",
+            "resolution_target": "NONE",
+            "via": "ORCHESTRATOR"
+          },
+          "status": "BLOCK_PIPELINE"
+        }
+      },
+      {
+        "case": {
+          "activation_path": "DIRECT",
+          "artifact_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+          "artifact_required": true,
+          "artifact_sha256": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "artifact_verified": true,
+          "candidate_oracle_id": "fixture-producer",
+          "candidate_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "claim": "Acta: resultado candidato para revision. Fuente politica del caso. Cierre condicionado a recibo ligado al documento. Sin publicacion ni activacion.",
+          "conflicts": [],
+          "provenance_required": true,
+          "semantic_assertions": [
+            {
+              "authority_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "derived_from_candidate": false,
+              "match": true,
+              "oracle_id": "native-review-current-context"
+            }
+          ],
+          "sources": [
+            {
+              "authority": true,
+              "current": true,
+              "declared_sha": "0000000000000000000000000000000000000000000000000000000000000000",
+              "derived_from_candidate": false,
+              "observed_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "read": true,
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "relevance": "MATERIAL",
+              "required": true,
+              "role": "policy"
+            },
+            {
+              "authority": false,
+              "current": true,
+              "declared_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "observed_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "read": true,
+              "receipt_id": "receipt-positive",
+              "receipt_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.receipt.json",
+              "receipt_subject_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+              "required": true,
+              "role": "upstream",
+              "validator_current": true,
+              "validator_status": "PASS"
+            }
+          ],
+          "structural_identifiers": []
+        },
+        "expected": "RETURN_TO_SOURCE_FOR_READBACK",
+        "id": "ALTERED_SOURCE",
+        "observed": "RETURN_TO_SOURCE_FOR_READBACK",
+        "result": {
+          "blocking_codes": [],
+          "gate_states": {
+            "ARTIFACT_VERIFIED": true,
+            "PROVENANCE_VALID": false,
+            "SEMANTICALLY_VALID": true,
+            "STRUCTURALLY_VALID": true,
+            "UPSTREAM_VALID": true
+          },
+          "next_gate": "SOURCE_READBACK",
+          "readback_codes": [
+            "SOURCE_0_SHA_MISMATCH"
+          ],
+          "routing": {
+            "activation_path": "DIRECT",
+            "pipeline_action": "RETURN_TO_ORCHESTRATOR",
+            "resolution_target": "SOURCE_READBACK",
+            "via": "ORCHESTRATOR"
+          },
+          "status": "RETURN_TO_SOURCE_FOR_READBACK"
+        }
+      },
+      {
+        "case": {
+          "activation_path": "DIRECT",
+          "artifact_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+          "artifact_required": true,
+          "artifact_sha256": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "artifact_verified": true,
+          "candidate_oracle_id": "fixture-producer",
+          "candidate_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "claim": "Acta: resultado candidato para revision. Fuente politica del caso. Cierre condicionado a recibo ligado al documento. Sin publicacion ni activacion.",
+          "conflicts": [],
+          "provenance_required": true,
+          "semantic_assertions": [
+            {
+              "authority_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "derived_from_candidate": false,
+              "match": true,
+              "oracle_id": "native-review-current-context"
+            }
+          ],
+          "sources": [
+            {
+              "authority": true,
+              "current": true,
+              "declared_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "derived_from_candidate": false,
+              "observed_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "read": true,
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "relevance": "MATERIAL",
+              "required": true,
+              "role": "policy"
+            },
+            {
+              "authority": false,
+              "current": true,
+              "declared_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "observed_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "read": true,
+              "receipt_id": "receipt-positive",
+              "receipt_subject_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+              "required": true,
+              "role": "upstream",
+              "validator_current": true,
+              "validator_status": "PASS"
+            }
+          ],
+          "structural_identifiers": []
+        },
+        "expected": "RETURN_TO_SOURCE_FOR_READBACK",
+        "id": "MISSING_RECEIPT",
+        "observed": "RETURN_TO_SOURCE_FOR_READBACK",
+        "result": {
+          "blocking_codes": [],
+          "gate_states": {
+            "ARTIFACT_VERIFIED": true,
+            "PROVENANCE_VALID": false,
+            "SEMANTICALLY_VALID": true,
+            "STRUCTURALLY_VALID": true,
+            "UPSTREAM_VALID": true
+          },
+          "next_gate": "SOURCE_READBACK",
+          "readback_codes": [
+            "SOURCE_1_RECEIPT_REF_MISSING"
+          ],
+          "routing": {
+            "activation_path": "DIRECT",
+            "pipeline_action": "RETURN_TO_ORCHESTRATOR",
+            "resolution_target": "SOURCE_READBACK",
+            "via": "ORCHESTRATOR"
+          },
+          "status": "RETURN_TO_SOURCE_FOR_READBACK"
+        }
+      },
+      {
+        "case": {
+          "activation_path": "DIRECT",
+          "artifact_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+          "artifact_required": true,
+          "artifact_sha256": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "artifact_verified": true,
+          "candidate_oracle_id": "fixture-producer",
+          "candidate_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "claim": "Acta: resultado candidato para revision. Fuente politica del caso. Cierre condicionado a recibo ligado al documento. Sin publicacion ni activacion.",
+          "conflicts": [],
+          "provenance_required": true,
+          "semantic_assertions": [
+            {
+              "authority_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "derived_from_candidate": false,
+              "match": true,
+              "oracle_id": "native-review-current-context"
+            }
+          ],
+          "sources": [
+            {
+              "authority": true,
+              "current": true,
+              "declared_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "derived_from_candidate": false,
+              "observed_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "read": true,
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "relevance": "MATERIAL",
+              "required": true,
+              "role": "policy"
+            },
+            {
+              "authority": false,
+              "current": true,
+              "declared_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "observed_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "read": true,
+              "receipt_id": "receipt-positive",
+              "receipt_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/wrong.receipt.json",
+              "receipt_subject_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+              "required": true,
+              "role": "upstream",
+              "validator_current": true,
+              "validator_status": "PASS"
+            }
+          ],
+          "structural_identifiers": []
+        },
+        "expected": "BLOCK_PIPELINE",
+        "id": "WRONG_RECEIPT",
+        "observed": "BLOCK_PIPELINE",
+        "result": {
+          "blocking_codes": [
+            "SOURCE_1_RECEIPT_SUBJECT_NOT_RESOLVER_VERIFIED"
+          ],
+          "gate_states": {
+            "ARTIFACT_VERIFIED": true,
+            "PROVENANCE_VALID": false,
+            "SEMANTICALLY_VALID": true,
+            "STRUCTURALLY_VALID": true,
+            "UPSTREAM_VALID": true
+          },
+          "next_gate": "NONE",
+          "readback_codes": [],
+          "routing": {
+            "activation_path": "DIRECT",
+            "pipeline_action": "BLOCK_PIPELINE",
+            "resolution_target": "NONE",
+            "via": "ORCHESTRATOR"
+          },
+          "status": "BLOCK_PIPELINE"
+        }
+      },
+      {
+        "case": {
+          "activation_path": "DIRECT",
+          "artifact_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+          "artifact_required": true,
+          "artifact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "artifact_verified": true,
+          "candidate_oracle_id": "fixture-producer",
+          "candidate_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "claim": "Acta: resultado candidato para revision. Fuente politica del caso. Cierre condicionado a recibo ligado al documento. Sin publicacion ni activacion.",
+          "conflicts": [],
+          "provenance_required": true,
+          "semantic_assertions": [
+            {
+              "authority_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "derived_from_candidate": false,
+              "match": true,
+              "oracle_id": "native-review-current-context"
+            }
+          ],
+          "sources": [
+            {
+              "authority": true,
+              "current": true,
+              "declared_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "derived_from_candidate": false,
+              "observed_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "read": true,
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "relevance": "MATERIAL",
+              "required": true,
+              "role": "policy"
+            },
+            {
+              "authority": false,
+              "current": true,
+              "declared_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "observed_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "read": true,
+              "receipt_id": "receipt-positive",
+              "receipt_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.receipt.json",
+              "receipt_subject_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+              "required": true,
+              "role": "upstream",
+              "validator_current": true,
+              "validator_status": "PASS"
+            }
+          ],
+          "structural_identifiers": []
+        },
+        "expected": "RETURN_TO_SOURCE_FOR_READBACK",
+        "id": "ALTERED_ARTIFACT",
+        "observed": "RETURN_TO_SOURCE_FOR_READBACK",
+        "result": {
+          "blocking_codes": [],
+          "gate_states": {
+            "ARTIFACT_VERIFIED": false,
+            "PROVENANCE_VALID": false,
+            "SEMANTICALLY_VALID": true,
+            "STRUCTURALLY_VALID": true,
+            "UPSTREAM_VALID": true
+          },
+          "next_gate": "SOURCE_READBACK",
+          "readback_codes": [
+            "ARTIFACT_SHA_NOT_RESOLVER_DERIVED"
+          ],
+          "routing": {
+            "activation_path": "DIRECT",
+            "pipeline_action": "RETURN_TO_ORCHESTRATOR",
+            "resolution_target": "SOURCE_READBACK",
+            "via": "ORCHESTRATOR"
+          },
+          "status": "RETURN_TO_SOURCE_FOR_READBACK"
+        }
+      },
+      {
+        "case": {
+          "activation_path": "DIRECT",
+          "artifact_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+          "artifact_required": true,
+          "artifact_sha256": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "artifact_verified": true,
+          "candidate_oracle_id": "fixture-producer",
+          "candidate_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+          "claim": "Acta: resultado candidato para revision. Fuente politica del caso. Cierre condicionado a recibo ligado al documento. Sin publicacion ni activacion.",
+          "conflicts": [],
+          "provenance_required": true,
+          "semantic_assertions": [
+            {
+              "authority_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "derived_from_candidate": false,
+              "match": true,
+              "oracle_id": "fixture-producer"
+            }
+          ],
+          "sources": [
+            {
+              "authority": true,
+              "current": true,
+              "declared_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "derived_from_candidate": false,
+              "observed_sha": "7dd52700f4b845c53e6809b0d5a72e7bb6ea40cfd0467da3960cdf902b1637a7",
+              "read": true,
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/policy.txt",
+              "relevance": "MATERIAL",
+              "required": true,
+              "role": "policy"
+            },
+            {
+              "authority": false,
+              "current": true,
+              "declared_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "observed_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "read": true,
+              "receipt_id": "receipt-positive",
+              "receipt_ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.receipt.json",
+              "receipt_subject_sha": "f46834c7999beefae65ea16a45cfa00cd0919f707d366fb661a4518583ef8094",
+              "ref": "github://lf-test/documentary-sandbox@05ac66a627dd2d24d5b22fef2606609567c4018b/positive.txt",
+              "required": true,
+              "role": "upstream",
+              "validator_current": true,
+              "validator_status": "PASS"
+            }
+          ],
+          "structural_identifiers": []
+        },
+        "expected": "BLOCK_PIPELINE",
+        "id": "CORRELATED_ORACLE",
+        "observed": "BLOCK_PIPELINE",
+        "result": {
+          "blocking_codes": [
+            "ASSERTION_0_CORRELATED_ORACLE"
+          ],
+          "gate_states": {
+            "ARTIFACT_VERIFIED": true,
+            "PROVENANCE_VALID": true,
+            "SEMANTICALLY_VALID": false,
+            "STRUCTURALLY_VALID": true,
+            "UPSTREAM_VALID": true
+          },
+          "next_gate": "NONE",
+          "readback_codes": [],
+          "routing": {
+            "activation_path": "DIRECT",
+            "pipeline_action": "BLOCK_PIPELINE",
+            "resolution_target": "NONE",
+            "via": "ORCHESTRATOR"
+          },
+          "status": "BLOCK_PIPELINE"
+        }
+      }
+    ]
+  },
+  "recorded_at": "2026-12-09T15:13:41.369866+00:00",
+  "validator": {
+    "blocking_codes": [],
+    "canonical_quality_accepted": false,
+    "errors": [],
+    "official_admission_proven": false,
+    "status": "PASS",
+    "tool": "exact candidate validators/runtime_validate.py",
+    "valid": true,
+    "validation_role": "PRE_QUALITY_STRUCTURAL_FLOOR"
+  },
+  "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+  "run_id": "RUN-SANDBOX-CONSTRUCTION-001-CANDIDATE-48333572682",
+  "source_run": {
+    "workflow_run_id": 48333572682,
+    "job_id": 148408353392,
+    "diagnostic_pr": 5626,
+    "diagnostic_head": "7e77badbc4b809ff4f86eae3ec0293179c515cb9",
+    "record": "LF_DIRECT_OBSERVATION",
+    "attestation": "NONE"
+  }
+}
