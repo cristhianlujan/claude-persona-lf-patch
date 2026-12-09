@@ -801,6 +801,19 @@ def main():
                 if psql(name, "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='NATIVE_EXECUTOR_PROVENANCE') AND EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='ZERO_COST_ONLY' AND estado='VIGENTE');").stdout.strip() != "t":
                     raise RuntimeError("NATIVE_ROLLBACK_RESIDUE")
                 print("NATIVE_OUTER_ROLLBACK_PASS", flush=True)
+            if "_lf_nucleo_plataforma_source_resolution_v1.sql" in path.name:
+                source_resolution = path.read_text().rstrip()
+                if not source_resolution.endswith("\nCOMMIT;"):
+                    raise RuntimeError("SOURCE_TRANSACTION_BOUNDARY")
+                source_trial = psql(name, source_resolution[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(source_trial.stdout + source_trial.stderr, flush=True)
+                if (source_trial.returncode or "SOURCE_PROPOSAL_PASS SOURCE_AUTHORITY_RESOLUTION 16/16" not in source_trial.stderr
+                        or "SOURCE_PROPOSAL_PASS NO_ZIP_MIGRATIONS 17/17" not in source_trial.stderr
+                        or source_trial.stderr.count("SOURCE_PACKAGE_HASH ") != 2):
+                    raise RuntimeError("SOURCE_ROLLBACK_TRIAL_FAILED")
+                if psql(name, "SELECT count(*)=0 FROM plataforma.nucleo_reglas WHERE codigo IN ('SOURCE_AUTHORITY_RESOLUTION','NO_ZIP_MIGRATIONS');").stdout.strip() != "t":
+                    raise RuntimeError("SOURCE_ROLLBACK_RESIDUE")
+                print("SOURCE_OUTER_ROLLBACK_PASS", flush=True)
             replay = psql(name, path.read_text())
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
