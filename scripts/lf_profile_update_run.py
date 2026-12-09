@@ -12,6 +12,8 @@ State is kept in --state so a stopped run resumes at the first unfinished phase.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import re
 import io
 import json
 import runpy
@@ -351,7 +353,7 @@ def plan_missing(slug, cases, runs, base_tree, cand_tree, expansion=None):
             required = (("BASE", base_tree), ("CANDIDATE", cand_tree))
         for label, tree in required:
             if not any(r["case_id"] == case_id and r["profile_tree_sha256"] == tree for r in runs):
-                missing.append({"what": f"{label} run of case {case_id}", "where": f"{OP_REL}/{slug}/runs/RUN-{case_id}-{label}-<yyyymmdd>.json",
+                missing.append({"case_id": case_id, "side": label, "what": f"{label} run of case {case_id}", "where": f"{OP_REL}/{slug}/runs/RUN-{case_id}-{label}-<yyyymmdd>.json",
                                 "bind_to": {"profile_tree_sha256": tree}, "required_fields": RUN_FIELDS})
     return missing
 
@@ -575,7 +577,7 @@ def save_matrix_sidecar(state_path, report):
     return str(dest)
 
 
-def preflight_operational(slug, cand_dir, native_plan=None):
+def preflight_operational(slug, cand_dir, native_plan=None, capture_pending=False):
     cases, runs, base_tree, cand_tree, problems = gather_operational(slug, cand_dir)
     if cand_tree == base_tree:
         raise Blocked("BLOCKED_CANDIDATE_EQUALS_CURRENT_PROFILE", "The candidate does not change the profile on main, so there is nothing to update.",
@@ -609,13 +611,13 @@ def preflight_operational(slug, cand_dir, native_plan=None):
         raise Blocked("BLOCKED_OPERATIONAL_SOURCE_INVALID", "Trusted case or run files are invalid.",
                       problems, "Repair the exact evidence source; do not fabricate a run.")
     missing = plan_missing(slug, cases, runs, base_tree, cand_tree, expansion)
-    if missing:
+    if missing and not capture_pending:
         raise Blocked("BLOCKED_MISSING_OPERATIONAL_RUNS",
                       "The profile has operational cases, so every case needs a real run of the base profile and of the candidate bound to their exact tree hashes. Without them the improvement cannot be proven and nothing was opened or written.",
                       missing + ([{"what": "invalid case/run files on main", "where": f"{OP_REL}/{slug}/", "detail": problems}] if problems else []),
                       "Run the profile (base tree and candidate tree) on each case with a model, validate with the profile validator, record the result as a PROFILE_OPERATIONAL_RUN_V1 file at the given path, and merge it to main through the Merge Train (trusted root). Then rerun this command.")
     return {"operational_cases": len(cases), "base_tree": base_tree, "candidate_tree": cand_tree,
-            "scope_expansion": expansion}
+            "scope_expansion": expansion, **({"missing_runs": missing} if capture_pending else {})}
 
 
 
@@ -624,6 +626,204 @@ def preflight_operational(slug, cand_dir, native_plan=None):
 # semantic PASS or a base run for a new responsibility. The same server owns
 # admission, continuity, source/currentness and all effects.
 NATIVE_MODES = {"PATCH", "SPECIALIZE", "ADAPT", "REARCHITECT", "OPTIMIZE"}
+
+
+
+def native_operational_run(plan, obligation, case, observed):
+    """Seal an already executed native result, without manufacturing a model or validator verdict.
+
+    The existing case/run contract and its non-attested evidence ceiling are unchanged.
+    Neither this function nor a source PR grants a profile write or a quality PASS.
+    """
+    case_id, side = obligation["case_id"], obligation["side"]
+    revision = plan["commit_sha"] if side == "CANDIDATE" else plan["bound_revision"]
+    tree = obligation["bind_to"]["profile_tree_sha256"]
+    case_digest = OPERATIONAL["canonical_sha256"](case)
+    if (not isinstance(observed, dict) or observed.get("case_id") != case_id
+            or observed.get("profile_slug") != plan["profile_slug"]
+            or observed.get("execution_id") != plan["execution_id"]
+            or observed.get("profile_revision") != revision
+            or observed.get("profile_tree_sha256") != tree
+            or observed.get("case_sha256") != case_digest
+            or observed.get("attestation", "NONE") != "NONE"):
+        raise Stop("NATIVE_OPERATIONAL_OBSERVATION_BINDING_INVALID")
+    executor = observed.get("executor")
+    validator = observed.get("validator")
+    if (not isinstance(executor, dict)
+            or executor.get("mode") not in {"GPT_NATIVE", "GPT_NATIVE_CURRENT_CONTEXT", "CLAUDE_NATIVE", "CLAUDE_NATIVE_ISOLATED_SUBAGENT"}
+            or not str(executor.get("note", "")).strip()
+            or not isinstance(validator, dict) or not str(validator.get("tool", "")).strip()
+            or type(validator.get("valid")) is not bool or not isinstance(validator.get("errors"), list)
+            or (validator["valid"] and validator["errors"])
+            or not isinstance(observed.get("output"), dict)
+            or not isinstance(observed.get("input_literal"), str) or not observed["input_literal"].strip()
+            or not isinstance(observed.get("conditions"), str) or not observed["conditions"].strip()):
+        raise Stop("NATIVE_OPERATIONAL_OBSERVATION_INCOMPLETE")
+    try:
+        timestamp = datetime.fromisoformat(observed["recorded_at"].replace("Z", "+00:00"))
+        if timestamp.tzinfo is None:
+            raise ValueError("timezone")
+    except (KeyError, AttributeError, TypeError, ValueError):
+        raise Stop("NATIVE_OPERATIONAL_OBSERVATION_TIME_INVALID")
+    output_digest = OPERATIONAL["canonical_sha256"](observed["output"])
+    if observed.get("output_sha256", output_digest) != output_digest:
+        raise Stop("NATIVE_OPERATIONAL_OBSERVATION_OUTPUT_MISMATCH")
+    # Keep the native observations, including failure results and optional raw
+    # receipts/manifest. Compute all identities instead of trusting a claimed RUN id.
+    row = {**observed, "schema_version": "PROFILE_OPERATIONAL_RUN_V1", "attestation": "NONE",
+           "output_sha256": output_digest,
+           "input_sha256": hashlib.sha256(observed["input_literal"].encode()).hexdigest()}
+    row.pop("run_id", None)
+    identity = OPERATIONAL["canonical_sha256"](row)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", case_id):
+        raise Stop("NATIVE_OPERATIONAL_CASE_ID_INVALID")
+    row["run_id"] = f"RUN-{case_id}-{side}-{identity[:20]}"
+    path = f"{OP_REL}/{plan['profile_slug']}/runs/{row['run_id']}.json"
+    return path, row
+
+
+def prepare_native_operational_capture(plan, obligations, cases):
+    """Only missing, applicable exact-tree runs are captured; reuse all existing runs."""
+    observed = plan.get("operational_runs", [])
+    if not isinstance(observed, list) or any(not isinstance(x, dict) for x in observed):
+        raise Stop("NATIVE_OPERATIONAL_OBSERVATIONS_INVALID")
+    files = {}
+    remaining = []
+    for item in obligations:
+        cid, side = item["case_id"], item["side"]
+        revision = plan["commit_sha"] if side == "CANDIDATE" else plan["bound_revision"]
+        found = [x for x in observed if x.get("case_id") == cid and x.get("profile_revision") == revision]
+        if not found:
+            remaining.append(item)
+            continue
+        if len(found) != 1 or cid not in cases:
+            raise Stop("NATIVE_OPERATIONAL_OBSERVATION_AMBIGUOUS")
+        path, row = native_operational_run(plan, item, cases[cid], found[0])
+        files[path] = json.dumps(row, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+    return files, remaining
+
+
+def publish_native_operational_capture(gh, plan, files, state, save, log):
+    """One deterministic, evidence-only source PR via the same Merge Train.
+
+    Reconcile by branch/PR on retries. No direct main/DB write and no candidate
+    branch modification. The publication itself does not prove model behavior.
+    """
+    if not files:
+        return
+    digest = OPERATIONAL["canonical_sha256"](files)
+    solution = "profile-operational-capture-" + digest[:20]
+    branch = "lf/evidence/" + solution
+    manifest = f"sandbox/lf_contract_gate_test/changesets/{solution}.json"
+    files = {**files, manifest: json.dumps({"solution_ref": solution,
+              "paths": {**{p: "RUNTIME_TESTING" for p in files}, manifest: "CHANGESET_MANIFEST"}},
+              indent=2, sort_keys=True) + "\n"}
+    if gh.dry:
+        log.append("DRY_RUN would capture " + str(len(files) - 1) + " actual operational run(s)")
+        return
+    def exact_content(ref):
+        import base64
+        for path, expected in files.items():
+            result = gh.api(f"contents/{path}?ref={ref}")
+            if base64.b64decode(result["content"]).decode("utf-8") != expected:
+                raise Stop("NATIVE_OPERATIONAL_CAPTURE_CONTENT_DRIFT:" + path)
+    owner = gh.repo.split("/", 1)[0]
+    prs = gh.api(f"pulls?state=all&head={owner}:{branch}&base=main&per_page=20")
+    if len(prs) > 1:
+        raise Stop("NATIVE_OPERATIONAL_CAPTURE_PR_AMBIGUOUS")
+    if prs:
+        pr = prs[0]
+    else:
+        # GitHub ref/commit APIs use the existing authenticated source writer.
+        # A deterministic branch lets a crash after push resume without another PR.
+        existing = run(["git", "ls-remote", "--heads", "origin", f"refs/heads/{branch}"])
+        if existing:
+            head = existing.split()[0]
+            exact_content(head)
+        else:
+            current = gh.api("git/ref/heads/main")["object"]["sha"]
+            parent = gh.api(f"git/commits/{current}")
+            tree = gh.api("git/trees", "POST", {"base_tree": parent["tree"]["sha"], "tree": [
+                {"path": path, "mode": "100644", "type": "blob", "content": content}
+                for path, content in sorted(files.items())]})["sha"]
+            head = gh.api("git/commits", "POST", {"message": f"Record native operational evidence {solution}",
+                          "tree": tree, "parents": [current]})["sha"]
+            gh.api("git/refs", "POST", {"ref": f"refs/heads/{branch}", "sha": head})
+            exact_content(head)
+        pr = gh.api("pulls", "POST", {"title": f"LF operational evidence: {plan['profile_slug']}",
+                    "head": branch, "base": "main", "body":
+                    f"Existing execution {plan['execution_id']}, mode {plan['mode']}. Actual native runs; attestation NONE. Evidence only; no profile or runtime effect."})
+    number = pr["number"]
+    state.setdefault("operational_capture_prs", {})[digest] = number
+    save()
+    if pr.get("state") == "closed" and not pr.get("merged"):
+        raise Stop("NATIVE_OPERATIONAL_CAPTURE_PR_CLOSED")
+    changed = gh.api(f"pulls/{number}/files?per_page=100")
+    if {x["filename"] for x in changed} != set(files) or any(x.get("status") != "added" for x in changed):
+        raise Stop("NATIVE_OPERATIONAL_CAPTURE_PR_SCOPE_MISMATCH")
+    head = pr["head"]["sha"]
+    exact_content(head)
+    if not pr.get("merged"):
+        def checks_ok():
+            live = gh.api(f"pulls/{number}")
+            if live.get("merged"):
+                return True
+            if live["head"]["sha"] != head:
+                raise Stop("NATIVE_OPERATIONAL_CAPTURE_HEAD_DRIFT")
+            checks = gh.api(f"commits/{head}/check-runs?per_page=100")["check_runs"]
+            latest = {}
+            for check in sorted(checks, key=lambda x: x.get("id", 0)):
+                latest[check["name"]] = check
+            bad = [name for name in REQUIRED_CHECKS if latest.get(name, {}).get("status") == "completed"
+                   and latest[name].get("conclusion") != "success"]
+            if bad:
+                raise Stop("NATIVE_OPERATIONAL_CAPTURE_CHECK_FAILED:" + ",".join(sorted(bad)))
+            return all(latest.get(name, {}).get("conclusion") == "success" for name in REQUIRED_CHECKS)
+        gh.wait(checks_ok, "operational evidence exact-head checks", timeout=1200)
+        if not gh.api(f"pulls/{number}").get("merged"):
+            def train_free():
+                queued = json.loads(run(["gh", "pr", "list", "--repo", gh.repo, "--state", "open",
+                                         "--label", "ready-to-merge", "--json", "number"]))
+                return all(x["number"] == number for x in queued)
+            gh.wait(train_free, "Merge Train queue", timeout=1800)
+            live = gh.api(f"pulls/{number}")
+            if not live.get("merged"):
+                if live["head"]["sha"] != head:
+                    raise Stop("NATIVE_OPERATIONAL_CAPTURE_HEAD_DRIFT")
+                if not any(x.get("name") == "ready-to-merge" for x in live.get("labels", [])):
+                    gh.api(f"issues/{number}/labels", "POST", {"labels": ["ready-to-merge"]})
+        def merged():
+            live = gh.api(f"pulls/{number}")
+            if live.get("state") == "closed" and not live.get("merged"):
+                raise Stop("NATIVE_OPERATIONAL_CAPTURE_PR_CLOSED")
+            return live.get("merge_commit_sha") if live.get("merged") else None
+        gh.wait(merged, "operational evidence Merge Train", timeout=1800, every=30)
+    # Never infer availability from a green workflow: read the exact bytes on main.
+    exact_content("main")
+    run(["git", "fetch", "-q", "origin", "main"])
+    log.append(f"OPERATIONAL_EVIDENCE_CAPTURED_AND_VERIFIED PR#{number}")
+
+
+def ensure_native_operational_evidence(gh, plan, candidate, state, save, log):
+    """Inside the existing update, after verified 70/80 and before proof 90."""
+    pre = preflight_operational(plan["profile_slug"], candidate, plan, capture_pending=True)
+    missing = pre.get("missing_runs", [])
+    if not missing:
+        return pre
+    cases, _, _, _, problems = gather_operational(plan["profile_slug"], candidate)
+    if problems:
+        raise Stop("NATIVE_OPERATIONAL_CAPTURE_SOURCE_INVALID")
+    files, remaining = prepare_native_operational_capture(plan, missing, cases)
+    publish_native_operational_capture(gh, plan, files, state, save, log)
+    if remaining:
+        # Native agent continues here in the same task with the applicable case
+        # and exact profile tree. No owner approval, ZIP recovery, or new execution.
+        raise Blocked("NATIVE_EXECUTE_APPLICABLE_CASES_REQUIRED",
+                      "The existing updater needs actual native execution outcomes, not a supplied PASS.",
+                      remaining, "Execute only these cases with the bound profile in the current native context; pass actual observed runs in the existing native plan and resume the same state.")
+    if gh.dry:
+        return pre
+    return preflight_operational(plan["profile_slug"], candidate, plan)
 
 
 def validate_native_plan(data, slug, code):
@@ -844,7 +1044,7 @@ def main(argv=None):
     try:
         if a.native_plan:
             native = validate_native_plan(json.loads(Path(a.native_plan).read_text()), slug, code)
-            plan_digest = OPERATIONAL["canonical_sha256"](native)
+            plan_digest = OPERATIONAL["canonical_sha256"]({k: v for k, v in native.items() if k != "operational_runs"})
             if st and st.get("native_plan_sha256") != plan_digest:
                 raise Stop("NATIVE_UPDATE_STATE_PLAN_MISMATCH")
         run(["git", "fetch", "-q", "origin", "main"])
@@ -872,8 +1072,6 @@ def main(argv=None):
                     st["merge_sha"] = pr["merge_commit_sha"]
                 elif st.get("merge_sha"):
                     raise Stop("NATIVE_UPDATE_UNVERIFIED_MERGE_STATE")
-            if not st.get("merge_sha"):
-                log.append("PREFLIGHT_OPERATIONAL " + json.dumps(preflight_operational(slug, cand, native)))
             st.update(execution_id=native["execution_id"], anchor=native["bound_revision"],
                       branch=native["branch"], commit=native["commit_sha"], pr=native["pr_number"],
                       native_plan_sha256=plan_digest)
@@ -893,6 +1091,8 @@ def main(argv=None):
                     save()
             st["pre_steps"] = True
             save()
+            if not st.get("merge_sha"):
+                log.append("PREFLIGHT_OPERATIONAL " + json.dumps(ensure_native_operational_evidence(gh, native, cand, st, save, log)))
         elif "execution_id" not in st:
             log.append("PREFLIGHT_OPERATIONAL " + json.dumps(preflight_operational(slug, cand)))
 
