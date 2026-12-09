@@ -781,7 +781,7 @@ def main():
                     raise RuntimeError("ZERO_COST_TRANSACTION_BOUNDARY")
                 trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
                 print(trial.stdout + trial.stderr, flush=True)
-                if trial.returncode or "ZERO_COST_PROPOSAL_PASS 7/7" not in trial.stderr or "ZERO_COST_PACKAGE_HASH " not in trial.stderr:
+                if trial.returncode or "ZERO_COST_PROPOSAL_PASS 14/14" not in trial.stderr or "ZERO_COST_PACKAGE_HASH " not in trial.stderr:
                     raise RuntimeError("ZERO_COST_ROLLBACK_TRIAL_FAILED")
                 if psql(name, "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='ZERO_COST_ONLY');").stdout.strip() != "t":
                     raise RuntimeError("ZERO_COST_ROLLBACK_RESIDUE")
