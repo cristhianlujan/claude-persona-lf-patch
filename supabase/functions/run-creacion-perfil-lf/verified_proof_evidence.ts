@@ -150,7 +150,9 @@ export function verifyScopeExpansionDecision(input: {
       || parent?.execution_id !== handoff?.source_execution_id
       || parent?.operation_code !== "EJECUCION_PERFIL_LF" || parent?.status !== "IN_PROGRESS"
       || parent?.target_code !== target || route?.profile_code !== target
-      || parent?.manifest?.read_only !== true || parent?.manifest?.no_promotion !== true
+      || parent?.manifest?.read_only !== true || parent?.manifest?.no_write !== true
+      || parent?.manifest?.promotion_allowed !== false || parent?.manifest?.automatic_impact !== false
+      || parent?.manifest?.governed_repair_write !== false
       || route?.profile_execution_allowed !== true || route?.effect_authority !== false
       || route?.semantic_result?.decision !== "RESOLVED"
       || route?.semantic_result?.request_sha256 !== route?.request_sha256

@@ -11,7 +11,7 @@ function fixture() {
   const literal = 'Extend the existing profile in an isolated sandbox.';
   return {
     child:{execution_id:childId,operation_code:'ACTUALIZACION_PERFIL_LF',status:'IN_PROGRESS',target_code:target,target_path:`profiles/${slug}/SKILL.md`,manifest:{production_authorized:false,initial_main_revision:base,profile_handoff:{via:'SKILL_INVOKER',source_execution_id:routeId,skill_run_id:run}}},
-    parent:{execution_id:routeId,operation_code:'EJECUCION_PERFIL_LF',status:'IN_PROGRESS',target_code:target,manifest:{read_only:true,no_promotion:true,executor_admission_receipt:{admitted:true,profile_code:target},router_profile_handoff:{profile_code:target,request_sha256:req,literal_request:literal,profile_execution_allowed:true,effect_authority:false,semantic_request:{literal_request:literal},semantic_result:{decision:'RESOLVED',request_sha256:req,allowed_scope:[target],excluded_target_refs:[],semantic_receipt_sha256:digest},router_authorization_receipt:{schema_version:'LF_ROUTER_PROFILE_AUTHORIZATION_RECEIPT_V1',profile_code:target,request_sha256:req,profile_execution_allowed:true,effect_authority:false,gate2_semantic_receipt_sha256:digest}}}},
+    parent:{execution_id:routeId,operation_code:'EJECUCION_PERFIL_LF',status:'IN_PROGRESS',target_code:target,manifest:{read_only:true,no_write:true,promotion_allowed:false,automatic_impact:false,governed_repair_write:false,no_promotion:false,executor_admission_receipt:{admitted:true,profile_code:target},router_profile_handoff:{profile_code:target,request_sha256:req,literal_request:literal,profile_execution_allowed:true,effect_authority:false,semantic_request:{literal_request:literal},semantic_result:{decision:'RESOLVED',request_sha256:req,allowed_scope:[target],excluded_target_refs:[],semantic_receipt_sha256:digest},router_authorization_receipt:{schema_version:'LF_ROUTER_PROFILE_AUTHORIZATION_RECEIPT_V1',profile_code:target,request_sha256:req,profile_execution_allowed:true,effect_authority:false,gate2_semantic_receipt_sha256:digest}}}},
     invocation:{skill_run_id:run,skill_code:'PROFILE_UPDATE_APPLY',status:'COMPLETED',parent_execution_id:routeId,child_execution_id:childId,profile_code:target},
     authority:{profile_code:target,operation_code:'ACTUALIZACION_PERFIL_LF',status:'ACTIVE',self_update_allowed:true},
     selection:{status:'STEP_PASS_WITH_EVIDENCE',evidence_payload:{recorded_by_rpc:'lf_record_profile_operation_step_v1',mini_judge_result:'STEP_PASS_WITH_EVIDENCE',source_head_sha:base,profile_assessment_sha256:digest,profile_assessment_receipt_id:'123',proof:{decision:'NO_UPDATE_REQUIRED',operational:{status:'UNMEASURED',profile_tree_sha256:tree}}}},
@@ -33,6 +33,8 @@ for (const [name,change] of [
   ['closed parent',f=>f.parent.status='COMPLETED'],
   ['production requested',f=>f.child.manifest.production_authorized=true],
   ['Router denies',f=>f.parent.manifest.router_profile_handoff.profile_execution_allowed=false],
+  ['parent promotion enabled',f=>f.parent.manifest.promotion_allowed=true],
+  ['parent write enabled',f=>f.parent.manifest.no_write=false],
   ['target excluded',f=>f.parent.manifest.router_profile_handoff.semantic_result.excluded_target_refs=[target]],
   ['receipt mismatch',f=>f.parent.manifest.router_profile_handoff.router_authorization_receipt.gate2_semantic_receipt_sha256=proofSha],
   ['admission missing',f=>delete f.parent.manifest.executor_admission_receipt],
