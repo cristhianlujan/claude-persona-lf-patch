@@ -10,6 +10,9 @@ on:
       - 'supabase/migrations/*_lf_profile_update_scope_expansion_guard_v1.sql'
       - 'supabase/tests/lf_profile_update_scope_expansion_pg17.sql'
       - 'supabase/functions/run-creacion-perfil-lf/verified_scope_expansion.test.mjs'
+      - 'scripts/lf_profile_update_run.py'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_update_native_plan.py'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_update_interrupted_batch.py'
       - 'supabase/migrations/*_lf_operation_step_attempts_shadow_v1.sql'
       - 'supabase/migrations/*_lf_harness_reuse_pilot_v1.sql'
       - 'supabase/tests/lf_operation_step_attempts_shadow_pg17.sql'
@@ -4005,3 +4008,21 @@ jobs:
           deno-version: v2.x
       - name: Existing Edge continuation regressions
         run: deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+
+  lf-updater-native-continuation:
+    name: LF Updater conditional native continuation
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Conditional modes and interrupted batch regressions (no effects)
+        run: |
+          python3 -B -m py_compile scripts/lf_profile_update_run.py
+          python3 -B -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p 'test_profile_update_native_plan.py'
+          python3 -B -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p 'test_profile_update_interrupted_batch.py'
