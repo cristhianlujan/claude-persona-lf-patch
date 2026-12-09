@@ -27,7 +27,7 @@ END $authority$;
 DO $preflight$
 BEGIN
  IF to_regprocedure('private.lf_harness_artifact_v1(jsonb,text,integer)') IS NULL
-  OR to_regprocedure('private.lf_canonical_json_jcs_v1(jsonb)') IS NULL
+  OR to_regprocedure('private.lf_canonical_sha256_v1(jsonb)') IS NULL
   OR to_regprocedure('public.fn_lf_operation_acquire_lease_v1(text,text,integer,text)') IS NULL
   OR to_regprocedure('public.fn_lf_operation_release_lease_v1(text,text,bigint,text)') IS NULL
   OR to_regprocedure('public.lf_record_creacion_perfil_step_v1(text,text,text,jsonb,text)') IS NULL
@@ -80,14 +80,11 @@ CREATE TRIGGER trg_lf_harness_step_refusals_v1_no_truncate BEFORE TRUNCATE ON pr
  FOR EACH STATEMENT EXECUTE FUNCTION private.fn_lf_harness_step_refusals_append_only_v1();
 REVOKE ALL ON private.lf_harness_step_refusals_v1, private.lf_harness_execution_status_map_v1 FROM PUBLIC, anon, authenticated, service_role;
 
-CREATE FUNCTION private.lf_harness_sha256_v1(p jsonb) RETURNS text LANGUAGE sql IMMUTABLE AS $fn$
- SELECT encode(sha256(convert_to(private.lf_canonical_json_jcs_v1(p), 'UTF8')), 'hex') $fn$;
-
 -- Identity of what decides a step: its active contract, its judge binding and the current judge. A change in any of
 -- them is new input, so an earlier "no progress" stop no longer applies.
 CREATE FUNCTION private.lf_harness_step_contract_sha256_v1(p_operation_code text, p_step_id text) RETURNS text
 LANGUAGE sql STABLE SET search_path = pg_catalog, public, private AS $fn$
- SELECT private.lf_harness_sha256_v1(jsonb_build_object(
+ SELECT private.lf_canonical_sha256_v1(jsonb_build_object(
   'contract', (SELECT to_jsonb(c) - 'created_at' - 'updated_at' - 'created_by_execution_id' - 'updated_by_execution_id'
      FROM public.lf_operation_step_contracts c WHERE c.operation_code = p_operation_code AND c.step_id = p_step_id AND c.status = 'ACTIVE'),
   'binding', (SELECT to_jsonb(b) - 'created_at' - 'updated_at' FROM public.lf_operation_step_judge_bindings b
@@ -154,7 +151,7 @@ BEGIN
   OR ex.lease_expires_at IS NULL OR ex.lease_expires_at <= clock_timestamp() THEN
   RETURN jsonb_build_object('admitted',false,'code','LF_HARNESS_STALE_OR_MISSING_LEASE','lease_owner',ex.lease_owner,'lease_fence',ex.lease_fence); END IF;
  SELECT normalization_version INTO v_norm FROM private.lf_harness_shadow_scope_v1 WHERE operation_code = ex.operation_code;
- v_out := private.lf_harness_sha256_v1(private.lf_harness_artifact_v1(coalesce(p_evidence,'{}'::jsonb), p_execution_id, coalesce(v_norm, 3)));
+ v_out := private.lf_canonical_sha256_v1(private.lf_harness_artifact_v1(coalesce(p_evidence,'{}'::jsonb), p_execution_id, coalesce(v_norm, 3)));
  v_contract := private.lf_harness_step_contract_sha256_v1(ex.operation_code, p_step_id);
  SELECT * INTO v_last FROM private.lf_harness_step_refusals_v1 r WHERE r.execution_id = p_execution_id AND r.step_id = p_step_id AND r.refused_by = 'RECORDER' ORDER BY refusal_id DESC LIMIT 1;
  SELECT * INTO v_prev FROM private.lf_harness_step_refusals_v1 r WHERE r.execution_id = p_execution_id AND r.step_id = p_step_id AND r.refused_by = 'RECORDER' AND r.refusal_id < v_last.refusal_id ORDER BY refusal_id DESC LIMIT 1;
@@ -181,7 +178,7 @@ CREATE FUNCTION private.lf_harness_durable_refusal_v1(p_execution_id text, p_ste
  INSERT INTO private.lf_harness_step_refusals_v1 (execution_id, step_id, lease_owner, lease_fence, refused_by, code, output_sha256, block_sha256, step_contract_sha256, result)
  VALUES (p_execution_id, p_step_id, p_lease_owner, p_lease_fence, 'RECORDER', coalesce(p_result->>'code', p_result->>'status', p_result->>'outcome'),
   p_admit->>'output_sha256',
-  private.lf_harness_sha256_v1(jsonb_strip_nulls(jsonb_build_object('outcome',p_result->'outcome','status',p_result->'status','code',p_result->'code',
+  private.lf_canonical_sha256_v1(jsonb_strip_nulls(jsonb_build_object('outcome',p_result->'outcome','status',p_result->'status','code',p_result->'code',
    'blocking_codes',p_result->'blocking_codes','return_to_worker_reasons',p_result->'return_to_worker_reasons',
    'missing_pass_items',p_result->'missing_pass_items','triggered_fail_items',p_result->'triggered_fail_items','missing',p_result->'missing'))),
   p_admit->>'step_contract_sha256', p_result) $fn$;
@@ -224,7 +221,7 @@ END $fn$;
 CREATE TRIGGER trg_lf_harness_lease_guard_v1 BEFORE INSERT OR UPDATE ON public.lf_operation_execution_steps
  FOR EACH ROW EXECUTE FUNCTION private.fn_lf_harness_lease_guard_v1();
 
-REVOKE ALL ON FUNCTION private.lf_harness_sha256_v1(jsonb), private.lf_harness_step_contract_sha256_v1(text,text),
+REVOKE ALL ON FUNCTION private.lf_harness_step_contract_sha256_v1(text,text),
  private.lf_harness_durable_admit_v1(text,text,jsonb,text,bigint), private.lf_harness_durable_refusal_v1(text,text,text,bigint,jsonb,jsonb),
  private.fn_lf_harness_lease_guard_v1(), private.fn_lf_harness_step_refusals_append_only_v1() FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION private.lf_harness_durable_admit_v1(text,text,jsonb,text,bigint),
