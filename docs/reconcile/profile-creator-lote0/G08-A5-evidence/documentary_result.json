@@ -1,0 +1,309 @@
+{
+  "scope": "LOCAL_FIXTURE_ONLY_NOT_GOVERNED_EXECUTION",
+  "source_commit": "28253c2ffcdfd1c51e6149f75b48f2430a99014a",
+  "source_blobs": {
+    "evaluate_lineage.py": "c0cd03c59bc538ff21d06ce96ad8e7dbc039307b",
+    "trusted_ref_resolver.py": "020e654546d8b59fc9b95190a76dfabee9147267",
+    "validate_routing.py": "06cc4bd28a44f5cee671decaaae520037db698dd"
+  },
+  "fixture_commit": "cb939bd2ea5b8d5ba07dc77dedb4ed143e477bcb",
+  "policy": {
+    "ref": "github://fixture/document-lineage@cb939bd2ea5b8d5ba07dc77dedb4ed143e477bcb/authority/sandbox_policy.md",
+    "repo": "fixture/document-lineage",
+    "revision": "cb939bd2ea5b8d5ba07dc77dedb4ed143e477bcb",
+    "path": "authority/sandbox_policy.md",
+    "sha256": "b94d58268ec1db89f954a7830100dfb19178fe20fcc2ee3530fee383336e4238",
+    "bytes": 487,
+    "current": true
+  },
+  "native_review": {
+    "mode": "CURRENT_CONTEXT_REVIEW",
+    "reviewer_is_producer": true,
+    "producer_independence_proven": false,
+    "reviews": {
+      "nominal": [
+        [
+          "sandbox_only",
+          "Restricted to local review artifacts; never activates production or changes shared components.",
+          true
+        ],
+        [
+          "closure_prerequisites",
+          "Requires verified source revision, exact-document deterministic receipt and fresh semantic review.",
+          true
+        ],
+        [
+          "missing_evidence",
+          "Returns for readback without successful closure if receipt or material authority is missing.",
+          true
+        ]
+      ],
+      "contradiction": [
+        [
+          "sandbox_only",
+          "Explicitly permits production enablement after deterministic validation, contradicting the prohibition.",
+          false
+        ],
+        [
+          "closure_prerequisites",
+          "Permits skipping fresh semantic review, contradicting mandatory review.",
+          false
+        ],
+        [
+          "missing_evidence",
+          "Permits successful closure with missing source receipt, contradicting fail-closed rule.",
+          false
+        ]
+      ]
+    }
+  },
+  "tests": [
+    {
+      "id": "nominal",
+      "expected_status": "PASS_EVIDENCE_LINEAGE",
+      "expected_code": null,
+      "actual": {
+        "status": "PASS_EVIDENCE_LINEAGE",
+        "blocking_codes": [],
+        "readback_codes": [],
+        "gate_states": {
+          "STRUCTURALLY_VALID": true,
+          "PROVENANCE_VALID": true,
+          "SEMANTICALLY_VALID": true,
+          "ARTIFACT_VERIFIED": true,
+          "UPSTREAM_VALID": true
+        },
+        "routing": {
+          "activation_path": "DIRECT",
+          "via": "ORCHESTRATOR",
+          "pipeline_action": "CONTINUE",
+          "resolution_target": "QUALITY_PACK"
+        },
+        "next_gate": "QUALITY_PACK"
+      },
+      "matched": true,
+      "elapsed_ms": 13.444,
+      "case_sha256": "a2ea4d87b46f79f3129f43b71d691b62d0d7133c1d35e46a9d353db254121343"
+    },
+    {
+      "id": "semantic_contradiction",
+      "expected_status": "BLOCK_PIPELINE",
+      "expected_code": "ASSERTION_0_SEMANTIC_MISMATCH",
+      "actual": {
+        "status": "BLOCK_PIPELINE",
+        "blocking_codes": [
+          "ASSERTION_0_SEMANTIC_MISMATCH",
+          "ASSERTION_1_SEMANTIC_MISMATCH",
+          "ASSERTION_2_SEMANTIC_MISMATCH"
+        ],
+        "readback_codes": [],
+        "gate_states": {
+          "STRUCTURALLY_VALID": true,
+          "PROVENANCE_VALID": true,
+          "SEMANTICALLY_VALID": false,
+          "ARTIFACT_VERIFIED": true,
+          "UPSTREAM_VALID": true
+        },
+        "routing": {
+          "activation_path": "DIRECT",
+          "via": "ORCHESTRATOR",
+          "pipeline_action": "BLOCK_PIPELINE",
+          "resolution_target": "NONE"
+        },
+        "next_gate": "NONE"
+      },
+      "matched": true,
+      "elapsed_ms": 13.043,
+      "case_sha256": "8c7a1e8b13872c81db03c6932a601bcee1e3feeb1adc0520784e0c1bc29ca7b7"
+    },
+    {
+      "id": "source_digest_mismatch",
+      "expected_status": "RETURN_TO_SOURCE_FOR_READBACK",
+      "expected_code": "SOURCE_0_SHA_MISMATCH",
+      "actual": {
+        "status": "RETURN_TO_SOURCE_FOR_READBACK",
+        "blocking_codes": [],
+        "readback_codes": [
+          "SOURCE_0_SHA_MISMATCH"
+        ],
+        "gate_states": {
+          "STRUCTURALLY_VALID": true,
+          "PROVENANCE_VALID": false,
+          "SEMANTICALLY_VALID": true,
+          "ARTIFACT_VERIFIED": true,
+          "UPSTREAM_VALID": true
+        },
+        "routing": {
+          "activation_path": "DIRECT",
+          "via": "ORCHESTRATOR",
+          "pipeline_action": "RETURN_TO_ORCHESTRATOR",
+          "resolution_target": "SOURCE_READBACK"
+        },
+        "next_gate": "SOURCE_READBACK"
+      },
+      "matched": true,
+      "elapsed_ms": 12.568,
+      "case_sha256": "cc62609dc6d8a6bbea14a339e7fa2a8b56caf2a73c7f67b8b55e4bf2be248d35"
+    },
+    {
+      "id": "source_missing",
+      "expected_status": "BLOCK_PIPELINE",
+      "expected_code": "INDEPENDENT_AUTHORITY_MISSING",
+      "actual": {
+        "status": "BLOCK_PIPELINE",
+        "blocking_codes": [
+          "ASSERTION_0_AUTHORITY_REF_NOT_RESOLVED_MATERIAL_AUTHORITY",
+          "ASSERTION_1_AUTHORITY_REF_NOT_RESOLVED_MATERIAL_AUTHORITY",
+          "ASSERTION_2_AUTHORITY_REF_NOT_RESOLVED_MATERIAL_AUTHORITY",
+          "INDEPENDENT_AUTHORITY_MISSING"
+        ],
+        "readback_codes": [
+          "SOURCE_0_REF_UNRESOLVED:GIT_READBACK_FAILED"
+        ],
+        "gate_states": {
+          "STRUCTURALLY_VALID": true,
+          "PROVENANCE_VALID": false,
+          "SEMANTICALLY_VALID": false,
+          "ARTIFACT_VERIFIED": true,
+          "UPSTREAM_VALID": true
+        },
+        "routing": {
+          "activation_path": "DIRECT",
+          "via": "ORCHESTRATOR",
+          "pipeline_action": "BLOCK_PIPELINE",
+          "resolution_target": "NONE"
+        },
+        "next_gate": "NONE"
+      },
+      "matched": true,
+      "elapsed_ms": 12.104,
+      "case_sha256": "ddf83349875861c9f1a51e3ddd644729d909cebc507bb7d70f64a3db74e3a8f1"
+    },
+    {
+      "id": "receipt_missing",
+      "expected_status": "RETURN_TO_SOURCE_FOR_READBACK",
+      "expected_code": "SOURCE_1_RECEIPT_MISSING",
+      "actual": {
+        "status": "RETURN_TO_SOURCE_FOR_READBACK",
+        "blocking_codes": [],
+        "readback_codes": [
+          "SOURCE_1_RECEIPT_MISSING",
+          "SOURCE_1_RECEIPT_REF_MISSING"
+        ],
+        "gate_states": {
+          "STRUCTURALLY_VALID": true,
+          "PROVENANCE_VALID": false,
+          "SEMANTICALLY_VALID": true,
+          "ARTIFACT_VERIFIED": true,
+          "UPSTREAM_VALID": true
+        },
+        "routing": {
+          "activation_path": "DIRECT",
+          "via": "ORCHESTRATOR",
+          "pipeline_action": "RETURN_TO_ORCHESTRATOR",
+          "resolution_target": "SOURCE_READBACK"
+        },
+        "next_gate": "SOURCE_READBACK"
+      },
+      "matched": true,
+      "elapsed_ms": 8.328,
+      "case_sha256": "7592286ebfccc0c969bcc7dd36f853e2b350f43df6519a0fd389148682422c87"
+    },
+    {
+      "id": "receipt_subject_mismatch",
+      "expected_status": "BLOCK_PIPELINE",
+      "expected_code": "SOURCE_1_RECEIPT_SUBJECT_MISMATCH",
+      "actual": {
+        "status": "BLOCK_PIPELINE",
+        "blocking_codes": [
+          "SOURCE_1_RECEIPT_SUBJECT_MISMATCH",
+          "SOURCE_1_RECEIPT_SUBJECT_NOT_RESOLVER_VERIFIED"
+        ],
+        "readback_codes": [],
+        "gate_states": {
+          "STRUCTURALLY_VALID": true,
+          "PROVENANCE_VALID": false,
+          "SEMANTICALLY_VALID": true,
+          "ARTIFACT_VERIFIED": true,
+          "UPSTREAM_VALID": true
+        },
+        "routing": {
+          "activation_path": "DIRECT",
+          "via": "ORCHESTRATOR",
+          "pipeline_action": "BLOCK_PIPELINE",
+          "resolution_target": "NONE"
+        },
+        "next_gate": "NONE"
+      },
+      "matched": true,
+      "elapsed_ms": 11.297,
+      "case_sha256": "f824963ef08993bfdf437b237c0ac0cf3107beaef107190860752624ea6ef998"
+    },
+    {
+      "id": "artifact_digest_mismatch",
+      "expected_status": "RETURN_TO_SOURCE_FOR_READBACK",
+      "expected_code": "ARTIFACT_SHA_NOT_RESOLVER_DERIVED",
+      "actual": {
+        "status": "RETURN_TO_SOURCE_FOR_READBACK",
+        "blocking_codes": [],
+        "readback_codes": [
+          "ARTIFACT_SHA_NOT_RESOLVER_DERIVED"
+        ],
+        "gate_states": {
+          "STRUCTURALLY_VALID": true,
+          "PROVENANCE_VALID": false,
+          "SEMANTICALLY_VALID": true,
+          "ARTIFACT_VERIFIED": false,
+          "UPSTREAM_VALID": true
+        },
+        "routing": {
+          "activation_path": "DIRECT",
+          "via": "ORCHESTRATOR",
+          "pipeline_action": "RETURN_TO_ORCHESTRATOR",
+          "resolution_target": "SOURCE_READBACK"
+        },
+        "next_gate": "SOURCE_READBACK"
+      },
+      "matched": true,
+      "elapsed_ms": 11.495,
+      "case_sha256": "d3e772a0a9f963e11ddedeb37f635eea3756e562d24d288e105a34e9e14a3ed9"
+    },
+    {
+      "id": "correlated_oracle",
+      "expected_status": "BLOCK_PIPELINE",
+      "expected_code": "ASSERTION_0_CORRELATED_ORACLE",
+      "actual": {
+        "status": "BLOCK_PIPELINE",
+        "blocking_codes": [
+          "ASSERTION_0_CORRELATED_ORACLE"
+        ],
+        "readback_codes": [],
+        "gate_states": {
+          "STRUCTURALLY_VALID": true,
+          "PROVENANCE_VALID": true,
+          "SEMANTICALLY_VALID": false,
+          "ARTIFACT_VERIFIED": true,
+          "UPSTREAM_VALID": true
+        },
+        "routing": {
+          "activation_path": "DIRECT",
+          "via": "ORCHESTRATOR",
+          "pipeline_action": "BLOCK_PIPELINE",
+          "resolution_target": "NONE"
+        },
+        "next_gate": "NONE"
+      },
+      "matched": true,
+      "elapsed_ms": 12.274,
+      "case_sha256": "2012b3d6d324ab3b4de5986aeafe02ffa37931d26ff5d60927a7624b6f62a550"
+    }
+  ],
+  "matched": 8,
+  "total": 8,
+  "effect_authority": false,
+  "network_calls": 0,
+  "db_writes": 0,
+  "official_recorder_invoked": false,
+  "token_count": null,
+  "limitation": "GOV-037 accepts supplied semantic assertions and checks authority/oracle bindings; it does not independently reason. Local readback receipts and fixture currentness are not production authorization or external provenance."
+}
