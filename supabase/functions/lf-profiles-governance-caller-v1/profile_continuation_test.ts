@@ -1860,7 +1860,8 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
    eq(ev.harness_telemetry.telemetry_source,"AGENT_REPORTED_AND_EDGE_OBSERVED");
    eq(out.next_step_reuse_candidate,{status:"NO_CANDIDATE",reason:"STEP_NEVER_REUSED",in_pilot_scope:true});
    // Capability 5: the compact recovery plan tells the agent where to resume; prior executions are not exposed.
-   eq(out.recovery_plan.cursor,"duplicate_check");eq(out.recovery_plan.pending_steps,[{step_id:"duplicate_check",decision:"RERUN_ALWAYS",reasons:["FACET_RERUN_REQUIRED"]}]);
+   eq(out.recovery_plan.cursor,"duplicate_check");eq(out.recovery_plan.pending_steps,[{step_id:"duplicate_check",decision:"RERUN_ALWAYS",reasons:["FACET_RERUN_REQUIRED"],
+     execute:{action:"profile_native_creator_step_batch_v1",mode:"RERUN_AND_SUBMIT",step_id:"duplicate_check",judge_evidence_required:true}}]);
    eq(JSON.stringify(out.recovery_plan).includes("EXEC-PRIOR"),false);eq(out.recovery_plan.approvals_transferred,false);
   }else if(mode==="fresh"){
    eq(ev.harness_reuse,undefined);eq(ev.harness_telemetry.reused,false);eq(ev.harness_telemetry.worker,{tokens_out:900,model_calls:1});

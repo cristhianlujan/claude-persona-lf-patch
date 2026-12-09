@@ -16,6 +16,24 @@ function obj(value: unknown): Record<string, unknown> | null {
 
 const DECISIONS = new Set(["DONE", "REUSE_READY", "REUSE_EXPECTED", "BUILD", "RERUN_ALWAYS"]);
 
+export const CREATOR_BATCH_ACTION = "profile_native_creator_step_batch_v1";
+
+/**
+ * How the cursor step is executed with the existing continuation (no new route): a ready reuse is submitted as
+ * harness_reuse_claim plus this execution's own judge evidence; anything else is built (or rerun) and submitted as
+ * evidence. The continuation re-verifies the claim and the recorder's judge decides in both cases.
+ */
+function executeHint(stepId: string, decision: string, claim: Record<string, unknown> | null): Record<string, unknown> {
+  if (decision === "REUSE_READY" && claim && Number.isSafeInteger(claim.source_attempt_id)
+    && typeof claim.build_sha256 === "string" && typeof claim.artifact_sha256 === "string") {
+    return { action: CREATOR_BATCH_ACTION, mode: "SUBMIT_REUSE_CLAIM", step_id: stepId,
+      harness_reuse_claim: { source_attempt_id: claim.source_attempt_id, build_sha256: claim.build_sha256, artifact_sha256: claim.artifact_sha256 },
+      judge_evidence_required: true };
+  }
+  return { action: CREATOR_BATCH_ACTION, mode: decision === "RERUN_ALWAYS" ? "RERUN_AND_SUBMIT" : "BUILD_AND_SUBMIT", step_id: stepId,
+    judge_evidence_required: true };
+}
+
 /** Compact, closed view of LF_HARNESS_RECOVERY_PLAN_V1; null when the payload is not a valid plan. */
 export function recoveryView(raw: unknown, executionId: string): Record<string, unknown> | null {
   const p = obj(raw);
@@ -26,8 +44,10 @@ export function recoveryView(raw: unknown, executionId: string): Record<string, 
     const s = obj(item);
     if (!s || typeof s.step_id !== "string" || !DECISIONS.has(String(s.decision))) return null;
     if (s.decision === "DONE") continue;
+    const claim = obj(s.reuse_claim);
     pending.push({ step_id: s.step_id, decision: s.decision,
-      ...(Array.isArray(s.reasons) ? { reasons: s.reasons.filter((r) => typeof r === "string") } : {}) });
+      ...(Array.isArray(s.reasons) ? { reasons: s.reasons.filter((r) => typeof r === "string") } : {}),
+      ...(s.step_id === p.cursor ? { execute: executeHint(s.step_id, String(s.decision), claim) } : {}) });
   }
   return {
     schema_version: "LF_HARNESS_RECOVERY_VIEW_V1",
