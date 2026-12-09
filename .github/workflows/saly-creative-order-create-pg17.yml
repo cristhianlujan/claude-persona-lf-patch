@@ -27,6 +27,8 @@ on:
       - 'supabase/migrations/*_lf_skill_creator_close_report_atomic_v1.sql'
       - 'supabase/migrations/*_lf_skill_first_update_ownership_v1.sql'
       - 'supabase/migrations/*_lf_skill_creator_a08_terminal_effect_v1.sql'
+      - 'supabase/migrations/*_lf_skill_creator_early_terminal_effect_v1.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_early_terminal_effect_pg17.sql'
       - 'supabase/migrations/*_lf_j18_governed_effect_binding_v1.sql'
       - 'supabase/migrations/*_lf_j18_effect_continuation_a08_v1.sql'
       - 'sandbox/lf_contract_gate_test/profile_execution_runtime/j18_effect_continuation_a08_pg17.sql'
@@ -58,6 +60,10 @@ on:
       - 'supabase/tests/skill_creator_sc08_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_business_scope_guard_v1.sql'
       - 'supabase/tests/skill_creator_sc07_pg17_rollback.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_current_invoker_overlay.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_scoped_qualification_candidate.sql'
+      - 'supabase/migrations/*_lf_skill_creator_scoped_requalification_v1.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_scoped_qualification_fixture.sql'
       - 'supabase/tests/skill_creator_sc12_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_creation_sc12_naming_v1.sql'
       - 'supabase/migrations/*_lf_creation_skill_contract_v08.sql'
@@ -1153,7 +1159,7 @@ jobs:
 
   skill-creator-sc07-pg17:
     name: Skill Creator SC-07 PG17 rollback
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/skill-creator-sc07-r02-r03' }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/skill-creator-sc07-r02-r03' || github.head_ref == 'lf/skill-creator-current-requalification-5551') }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -1203,7 +1209,25 @@ jobs:
           test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
           expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
           test -n "$expected_server_addr"
-          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$code" -f supabase/tests/skill_creator_sc07_pg17_rollback.sql 2>&1 | tee .lf_ci/skill_creator_sc07_pg17/replay.log
+          fixture=supabase/tests/skill_creator_sc07_pg17_rollback.sql
+          if [[ "$GITHUB_HEAD_REF" == "lf/skill-creator-current-requalification-5551" ]]; then
+            test "$(git hash-object "$fixture")" = 6985848d3fa5dabefdf541fc4082f331759a1db1
+            sha256sum sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_current_invoker_overlay.sql | tee -a .lf_ci/skill_creator_sc07_pg17/sources.sha256
+            python3 - <<'PY'
+          from pathlib import Path
+          fixture=Path('supabase/tests/skill_creator_sc07_pg17_rollback.sql').read_text()
+          overlay=Path('sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_current_invoker_overlay.sql').read_text()
+          anchor="\\i :migration_path\n"
+          assert fixture.count(anchor)==2
+          index=fixture.rindex(anchor)+len(anchor)
+          Path('.lf_ci/skill_creator_sc07_pg17/current_invoker_replay.sql').write_text(fixture[:index]+overlay+'\n'+fixture[index:])
+          PY
+            fixture=.lf_ci/skill_creator_sc07_pg17/current_invoker_replay.sql
+          fi
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$code" -f "$fixture" 2>&1 | tee .lf_ci/skill_creator_sc07_pg17/replay.log
+          if [[ "$GITHUB_HEAD_REF" == "lf/skill-creator-current-requalification-5551" ]]; then
+            grep -F 'PASS SC_REQUAL_EXACT_INVOKER_3e8527385d90e0b42e09179f3f181ae6' .lf_ci/skill_creator_sc07_pg17/replay.log
+          fi
           grep -F 'ERROR:  SC07_TRAIN_RECEIPT_REQUIRED' .lf_ci/skill_creator_sc07_pg17/replay.log
           grep -F 'PASS SC07_PROVENANCE_NEGATIVE' .lf_ci/skill_creator_sc07_pg17/replay.log
           test "$(grep -c 'NOTICE:  PASS fixture case ' .lf_ci/skill_creator_sc07_pg17/replay.log)" = 20
@@ -1215,6 +1239,40 @@ jobs:
           test "$(grep -c 'NOTICE:  PASS live association ' .lf_ci/skill_creator_sc07_pg17/replay.log)" = 66
           grep -F 'PASS REPARADOR_TRUSTED_FIXTURE_CHILD_INIT_ONLY' .lf_ci/skill_creator_sc07_pg17/replay.log
           grep -F 'SC07_PG17_FIXTURE_PASS' .lf_ci/skill_creator_sc07_pg17/replay.log
+          if [[ "$GITHUB_HEAD_REF" == "lf/skill-creator-current-requalification-5551" ]]; then
+            test "$(git hash-object supabase/tests/skill_creator_sc15_requalification_pg17_rollback.sql)" = e2f3020875a75bee5e1082d6ee8138fe85569944
+            createdb --template=template0 --locale-provider=icu --icu-locale=en-US lf_sc15_requal_sandbox
+            python3 - <<'PY'
+          from pathlib import Path
+          s=Path('supabase/tests/skill_creator_sc15_requalification_pg17_rollback.sql').read_text()
+          anchor='SET LOCAL check_function_bodies=on;'
+          assert s.count(anchor)==1
+          fixture=Path('sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_scoped_qualification_fixture.sql').read_text()
+          Path('.lf_ci/skill_creator_sc07_pg17/scope_replay.sql').write_text(s.split(anchor)[0]+fixture)
+          PY
+            PGDATABASE=lf_sc15_requal_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f .lf_ci/skill_creator_sc07_pg17/scope_replay.sql 2>&1 | tee .lf_ci/skill_creator_sc07_pg17/scope.log
+            grep -F 'PASS SC_SCOPE_BASELINE_13_OF_20' .lf_ci/skill_creator_sc07_pg17/scope.log
+            test "$(grep -c 'NOTICE:  PASS SC_SCOPE_CURRENT_CASE ' .lf_ci/skill_creator_sc07_pg17/scope.log)" = 20
+            grep -F 'PASS SC_SCOPE_PROFILE_FINGERPRINT_IDENTICAL' .lf_ci/skill_creator_sc07_pg17/scope.log
+            grep -F 'PASS SC_SCOPE_HELPER_DRIFT_ONLY_CONSUMER' .lf_ci/skill_creator_sc07_pg17/scope.log
+            grep -F 'PASS SC_SCOPE_SHARED_DRIFT_NOT_HIDDEN' .lf_ci/skill_creator_sc07_pg17/scope.log
+            grep -F 'PASS SC_SCOPE_MISSING_EVIDENCE_FAIL_CLOSED' .lf_ci/skill_creator_sc07_pg17/scope.log
+            grep -F 'SC_SCOPE_PG17_ROLLBACK_PASS' .lf_ci/skill_creator_sc07_pg17/scope.log
+            python3 - <<'PY'
+          from pathlib import Path
+          paths=list(Path('supabase/migrations').glob('*_lf_skill_creator_scoped_requalification_v1.sql'))
+          assert len(paths)==1
+          migration=paths[0].read_text()
+          candidate=Path('sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_scoped_qualification_candidate.sql').read_text()
+          functions=candidate[candidate.index('CREATE OR REPLACE FUNCTION public.lf_skill_factory_acceptance_probe_v1('):candidate.index('DO $rebind$')]
+          actual=migration.split('-- SC_SCOPE_EXACT_TESTED_FUNCTIONS_BEGIN\n')[1].split('-- SC_SCOPE_EXACT_TESTED_FUNCTIONS_END')[0]
+          assert actual==functions, 'migration function bodies differ from PG17-tested candidate'
+          rebind=candidate[candidate.index('DO $rebind$'):]
+          expected=rebind.replace('DO $rebind$ DECLARE n int; BEGIN','DO $rebind$ DECLARE n int; actor text; BEGIN\n SELECT execution_id INTO STRICT actor FROM pg_temp.sc_scope_train_5551;').replace("WHERE suite_code='TS-SKILL-OP-CREATE-V1'"," ,updated_by_execution_id=actor,updated_at=clock_timestamp()\nWHERE suite_code='TS-SKILL-OP-CREATE-V1'")
+          assert migration.split('-- SC_SCOPE_REBIND_BEGIN\n')[1].split('-- SC_SCOPE_REBIND_END')[0]==expected
+          print('PASS SC_SCOPE_MIGRATION_EXACT_TESTED_BODIES_AND_REBIND')
+          PY
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -2902,6 +2960,61 @@ jobs:
             grep -F "$marker" .lf_ci/skill_creator_a08_terminal_effect/replay.log
           done
 
+  skill-creator-early-terminal-effect-pg17:
+    name: Skill Creator early terminal effect PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-skill-creator-early-effect-guard-5530' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_skill_early_effect_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_skill_early_effect_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_skill_early_effect_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Test early intake and classification guard in disposable PG17
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_skill_creator_early_terminal_effect_v1.sql)
+          test "${#candidates[@]}" = 1
+          migration="${candidates[0]}"
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_skill_early_effect_sandbox
+          test "$(git rev-parse HEAD)" = '${{ github.event.pull_request.head.sha }}'
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          mkdir -p .lf_ci/skill_creator_early_terminal_effect
+          sha256sum "$migration" sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_early_terminal_effect_pg17.sql | tee .lf_ci/skill_creator_early_terminal_effect/sources.sha256
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$(basename "$migration" .sql)" -f sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_early_terminal_effect_pg17.sql 2>&1 | tee .lf_ci/skill_creator_early_terminal_effect/replay.log
+          for marker in PASS\ EARLY_EFFECT_CASE PASS\ EARLY_EFFECT_UPDATE_REJECTED SKILL_CREATOR_EARLY_TERMINAL_EFFECT_PG17_PASS; do
+            grep -F "$marker" .lf_ci/skill_creator_early_terminal_effect/replay.log
+          done
+
   j18-governed-effect-binding-pg17:
     name: J18 governed effect binding PG17
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-j18-governed-effect-binding-v1' }}
@@ -3740,6 +3853,70 @@ jobs:
           grep -F 'LF_HARNESS_REUSE_PILOT_PG17_PASS' /tmp/lf_harness_reuse_pilot.log
           grep -F 'LF_OPERATION_STEP_ATTEMPTS_SHADOW_PG17_PASS' /tmp/lf_harness_reuse_pilot.log
           grep -E 'OVERHEAD|REUSE_COST|P3_INCREMENTAL' /tmp/lf_harness_reuse_pilot.log
+
+  lf-effect-skill-early-contract-source-qa:
+    name: LF effect SKILL QA ACT-0043 8ee7badb408588f0709e5e9f856552edd9cf25c39248cf981970d3511f10ad5d
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'fix/lf-effect-skills-early-contract-source-qa-5530' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify frozen skill source and baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          target=skills/skill_creator/SKILL.md
+          candidate=2849a84121e7a01c00ba1abfd3db3079d65418b2
+          baseline=498f70bb55b6dce6d353eccef44a46292e9e4fe6
+          test "$(git rev-parse "$candidate:$target")" = 81230f2124c3cbe6d37f566c0e5fd4ba835194c2
+          test "$(git rev-parse "$baseline:$target")" = f51c7c7ced94d0f77527dd71db566b38eb35b1ae
+          test "$(git diff --name-only "$baseline" "$candidate")" = "$target"
+          git show "$candidate:$target" > /tmp/early_effect_candidate.md
+          git show "$baseline:$target" > /tmp/early_effect_baseline.md
+          test "$(sha256sum /tmp/early_effect_candidate.md | cut -d' ' -f1)" = 8ee7badb408588f0709e5e9f856552edd9cf25c39248cf981970d3511f10ad5d
+      - name: Exercise source-bound effect regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          before=Path('/tmp/early_effect_baseline.md').read_text()
+          candidate=Path('/tmp/early_effect_candidate.md').read_text()
+          anchor='A later design or handler may not silently downgrade the required outcome.'
+          begin=anchor+'\n\n'
+          end='\n\nFor GOVERNED_EFFECT_REQUIRED,'
+          required=['Before requesting `intake` CLEAN_PASS', 'evidence_payload.terminal_effect_contract',
+                    'LF_SKILL_TERMINAL_EFFECT_CONTRACT_V1','request_sha256','target_code','target_path',
+                    'authorized_scope','validated parent handoff','intended_outcome','grounded rationale',
+                    'expected_effect','operation_code, target_type, target_code and target_path',
+                    'Before requesting `classification` CLEAN_PASS','evidence_payload.terminal_effect_contract_sha256',
+                    'canonical PostgreSQL JSONB text','must block at the corresponding step',
+                    'not be deferred to A08','Do not fabricate or amend an already clean historical receipt']
+          def valid(src):
+              if src.count(begin)!=1 or src.count(end)!=1:
+                  return False
+              i=src.index(begin)+len(anchor)
+              j=src.index(end,i)
+              if src[:i]+src[j:]!=before:
+                  return False
+              delta=src[i:j]
+              return all(token in delta for token in required)
+          assert not valid(before)
+          assert valid(candidate)
+          i=candidate.index(begin)+len(anchor)
+          j=candidate.index(end,i)
+          delta=candidate[i:j]
+          for token in required:
+              assert not valid(candidate[:i]+delta.replace(token,'REMOVED')+candidate[j:]), token
+          assert not valid(candidate.replace('Never change ACL','REMOVED',1))
+          print('PASS EARLY_EFFECT_SOURCE_BOUND_QA',len(required)+1,'negative mutations, exact baseline preserved')
+          PY
 
   lf-updater-scope-expansion-pg17:
     name: LF Updater scope expansion PG17
