@@ -10,6 +10,7 @@ on:
       - 'supabase/migrations/*_lf_operation_step_attempts_shadow_v1.sql'
       - 'supabase/tests/lf_operation_step_attempts_shadow_pg17.sql'
       - 'sandbox/lf_contract_gate_test/adaptive_harness/**'
+      - 'supabase/functions/run-creacion-perfil-lf/harness_reuse*'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
       - 'supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
@@ -3701,6 +3702,11 @@ jobs:
           persist-credentials: false
       - name: JCS twin and shared vectors (Python)
         run: python3 -B sandbox/lf_contract_gate_test/adaptive_harness/test_lf_jcs_v1.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Creator Edge reuse boundary (Node)
+        run: node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/harness_reuse.test.mjs
       - name: Replay shadow ledger migration in disposable PG17
         shell: bash
         run: |
