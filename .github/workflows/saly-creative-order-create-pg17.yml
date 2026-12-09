@@ -4026,3 +4026,49 @@ jobs:
           python3 -B -m py_compile scripts/lf_profile_update_run.py
           python3 -B -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p 'test_profile_update_native_plan.py'
           python3 -B -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p 'test_profile_update_interrupted_batch.py'
+
+  lf-replay-005-readonly-build:
+    if: github.event.pull_request.head.ref == 'sandbox/lf-replay-005-build-5530'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'e94128ede701afb3b3fa9956c0485b337c7bb635'
+          fetch-depth: 1
+      - name: Execute exact published replay and offline regressions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:scripts/lf_profile_creator_replay.py)" = 530ea1488c7bc97b37b09229ab1e4aeccaf27743
+          python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_creator_replay_v1.py
+          git fetch --no-tags --depth=1 origin refs/heads/lf/candidate/process-architect-cf2d68f8cf85
+          test "$(git rev-parse FETCH_HEAD)" = 71227e2f03cba6f6574234a761f3a59eafd6871f
+          cat >/tmp/successor-manifest.json <<'EOF'
+          {"documentary_preflight":{"run_id":"48282956234","run_url":"https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48282956234","workflow_sha":"51e4dff550c8829c13b069a83ed1d71839f44dbc","main_revision":"51e4dff550c8829c13b069a83ed1d71839f44dbc","profile_source_phase":"BASELINE_PREPARATION","profile_source_tree_sha":"4dc4f9014895a5a29c61a9d1f44ceb65bc156767","semantic_receipt_sha256":"48dfcd194934f112fe7a1595d6a4ebfb6714e7d3fa1817f97770cb1f7a9c4574","candidate_source_tree_sha":"cf2d68f8cf85909c01f075ee0daa007625c2b1ad","downstream_execution_allowed":false}}
+          EOF
+          python3 scripts/lf_profile_creator_replay.py build --issues 5464 5478 5479 5480 5481 5482 --from-execution EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-004 --to-execution EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-005 --target-path profiles/process_architect --candidate-branch lf/candidate/process-architect-cf2d68f8cf85 --candidate-commit 71227e2f03cba6f6574234a761f3a59eafd6871f --candidate-tree cf2d68f8cf85909c01f075ee0daa007625c2b1ad --previous-tree cf869d8f86129ae8cbe30d6ca77573e81edc8100 --source-tree cf869d8f86129ae8cbe30d6ca77573e81edc8100 --manifest-json /tmp/successor-manifest.json --out /tmp/replay
+          python3 - <<'PY'
+          import json, pathlib, sys
+          sys.path.insert(0, "scripts")
+          import lf_profile_creator_replay as r
+          seen = set()
+          for n in (5464,5478,5479,5480,5481):
+              p=pathlib.Path(f"/tmp/replay/replay_{n}.json")
+              d=json.loads(p.read_text())
+              if n==5480:
+                  assert [s["step_id"] for s in r.all_steps(d)]==["canonical_design","operational_evidence_pack_check"]
+                  d["steps"]=[s for s in d["steps"] if s["step_id"]=="canonical_design"]
+              names=[s["step_id"] for s in r.all_steps(d)]
+              assert not (seen & set(names)), names
+              seen.update(names)
+              body=r.issue_body(json.dumps(d,ensure_ascii=False,separators=(",",":")),d)
+              assert r.transport_parse("cristhianlujan/claude-persona-lf-patch",body)["kind"]=="CREATOR_STEP_BATCH"
+              print(f"REPLAY_BODY_{n}="+body)
+          assert len(seen)==16, seen
+          print("REPLAY_10_160_BUILD_VERIFIED")
+          PY
