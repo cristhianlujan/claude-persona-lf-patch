@@ -150,6 +150,7 @@ export function verifyScopeExpansionDecision(input: {
       || parent?.execution_id !== handoff?.source_execution_id
       || parent?.operation_code !== "EJECUCION_PERFIL_LF" || parent?.status !== "IN_PROGRESS"
       || parent?.target_code !== target || route?.profile_code !== target
+      || parent?.manifest?.read_only !== true || parent?.manifest?.no_promotion !== true
       || route?.profile_execution_allowed !== true || route?.effect_authority !== false
       || route?.semantic_result?.decision !== "RESOLVED"
       || route?.semantic_result?.request_sha256 !== route?.request_sha256
@@ -219,7 +220,12 @@ export function verifyScopeExpansionDecision(input: {
       || review?.mode !== "GPT_NATIVE_CURRENT_CONTEXT"
       || !text(review?.necessity) || !text(review?.architecture_fit)
       || !strings(review?.preserved_constraints) || !strings(review?.acceptance_checks)
-      || !strings(review?.source_refs)) {
+      || !strings(review?.source_refs)
+      || ![
+        "router:request:" + route.request_sha256,
+        "git:" + base + ":profiles/" + slug + "/SKILL.md",
+        "git:" + context.trusted_main_sha + ":skills/profile_creator/operational_cases/" + slug + "/" + item.case_id + ".case.json",
+      ].every(ref => review.source_refs.includes(ref))) {
     return blocked("SCOPE_EXPANSION_REVIEW_INCOMPLETE");
   }
   return { ok: true, evidence: {
