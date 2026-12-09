@@ -54,6 +54,16 @@
         "Mutar escenario nominal a EXECUTED sin recibo; no admitir ejecución inventada.",
         "En la evaluación nativa, rechazar también una ejecución afirmada con recibo presente pero no verificable."
       ]
+    },
+    {
+      "id": "generic_evidence_traceability",
+      "fixture": "examples/good_output.json",
+      "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "assertions": [
+        "Rechazar evidencia y rule_ref genéricos aunque sean iguales y no vacíos.",
+        "Rechazar soportes o fuentes no resolubles, incluso cuando su forma es válida.",
+        "Preservar ejemplos legítimos y exigir contexto autoritativo resuelto para referencias externas, sin certificar su autoridad por el validador."
+      ]
     }
   ],
   "local_regression_contract": {
@@ -87,6 +97,14 @@
       "unsubstantiated_simulation_execution": [
         "executed_without_receipt",
         "executed_without_receipt_non_ready"
+      ],
+      "generic_evidence_traceability": [
+        "generic_evidence_rejected",
+        "generic_support_rejected",
+        "unresolved_source_rejected",
+        "unresolved_support_rejected",
+        "generic_evidence_non_ready_rejected",
+        "external_source_resolution_required"
       ]
     },
     "check_properties": {
@@ -153,6 +171,30 @@
       "executed_without_receipt_non_ready": {
         "assertion": "Con estado RETURN_TO_ORCHESTRATOR, RETURN_TO_WORKER_FOR_SELF_REPAIR o BLOCK_PIPELINE, nominal EXECUTED sin receipt_refs también produce SIMULATION_RECEIPT_MISSING:nominal.",
         "runner_anchor": "\"SIMULATION_RECEIPT_MISSING:nominal\" in validate(item) for item in non_ready_without_receipt"
+      },
+      "generic_evidence_rejected": {
+        "assertion": "Mutar el ejemplo positivo a source_ref y rule_ref 'ok' y supports ['ok']; ambos campos de referencia fallan el patrón.",
+        "runner_anchor": "\"generic_evidence_rejected\": \"INVALID_PATTERN:$.evidence_map[0].source_ref\" in validate(generic)"
+      },
+      "generic_support_rejected": {
+        "assertion": "Mantener fuente válida y mutar solo el soporte a 'ok'; rechazar el destino genérico.",
+        "runner_anchor": "\"generic_support_rejected\": \"INVALID_PATTERN:$.evidence_map[0].supports[0]\" in validate(evidence_mutation(supports=[\"ok\"]))"
+      },
+      "unresolved_source_rejected": {
+        "assertion": "Mantener forma válida, mutar la referencia del fixture y su rule_ref a un puntero inexistente; rechazar fuente no resoluble.",
+        "runner_anchor": "\"unresolved_source_rejected\": \"EVIDENCE_SOURCE_UNRESOLVED:0\" in validate(evidence_mutation(\"fixtures/happy_path/input.json#/facts/ABSENT\"))"
+      },
+      "unresolved_support_rejected": {
+        "assertion": "Mantener fuente válida y mutar soporte a una ruta de salida inexistente; rechazar destino no resoluble.",
+        "runner_anchor": "\"unresolved_support_rejected\": \"EVIDENCE_SUPPORT_UNRESOLVED:0:process.absent\" in validate(evidence_mutation(supports=[\"process.absent\"]))"
+      },
+      "generic_evidence_non_ready_rejected": {
+        "assertion": "La evidencia genérica también se rechaza en los tres estados no READY.",
+        "runner_anchor": "\"generic_evidence_non_ready_rejected\": all("
+      },
+      "external_source_resolution_required": {
+        "assertion": "Una referencia externa sintética de forma válida se rechaza sin contexto exacto; se admite estructuralmente con su referencia resuelta, sin certificar autoridad real.",
+        "runner_anchor": "\"external_source_resolution_required\": \"EVIDENCE_SOURCE_UNRESOLVED:0\" in validate(external)"
       }
     },
     "artifact_assertions": [

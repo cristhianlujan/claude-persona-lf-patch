@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +33,8 @@ def check_shape(schema, value, path, errors):
             check_shape(schema["items"], child, f"{path}[{index}]", errors)
     elif not any(character.isalnum() for character in value):
         errors.append(f"EMPTY_TEXT:{path}")
+    elif "pattern" in schema and not re.fullmatch(schema["pattern"], value):
+        errors.append(f"INVALID_PATTERN:{path}")
 
 
 def reachable(start, edges):
@@ -85,11 +88,55 @@ def validate_graph(process, evidence, errors):
                 errors.append(f"AI_WITHOUT_HUMAN_CONTROL:{key}")
 
 
-def validate(data):
+def resolve_path(value, parts):
+    for part in parts:
+        if isinstance(value, dict) and part in value:
+            value = value[part]
+        elif isinstance(value, list) and part.isdecimal() and int(part) < len(value):
+            value = value[int(part)]
+        else:
+            return None
+    return value
+
+
+def source_ref_resolved(ref, resolved_source_refs):
+    # Only resolve local, versioned JSON fixtures here; other exact references
+    # must come from the already resolved authoritative input context.
+    if "://" in ref:
+        return ref in resolved_source_refs
+    filename, separator, fragment = ref.partition("#")
+    source = (ROOT / filename).resolve()
+    if not source.is_relative_to(ROOT):
+        return False
+    if not source.is_file() or source.suffix != ".json":
+        return ref in resolved_source_refs
+    try:
+        document = read_json(source)
+    except (OSError, ValueError):
+        return False
+    if not isinstance(document, dict) or not document.get("source_revision"):
+        return ref in resolved_source_refs
+    if not separator:
+        return bool(document)
+    if not fragment.startswith("/") or re.search(r"~(?![01])", fragment):
+        return False
+    parts = [part.replace("~1", "/").replace("~0", "~") for part in fragment[1:].split("/")]
+    return bool(resolve_path(document, parts))
+
+
+def validate(data, resolved_source_refs=()):
     errors = []
     check_shape(read_json(ROOT / "schemas/output.schema.json"), data, "$", errors)
     if errors:
         return errors
+    # Structural traceability is checked in every output mode, without treating
+    # a caller-supplied reference as independent proof of business authority.
+    for index, item in enumerate(data["evidence_map"]):
+        if not source_ref_resolved(item["source_ref"], resolved_source_refs):
+            errors.append(f"EVIDENCE_SOURCE_UNRESOLVED:{index}")
+        for support in item["supports"]:
+            if not resolve_path(data, support.split(".")):
+                errors.append(f"EVIDENCE_SUPPORT_UNRESOLVED:{index}:{support}")
     # A simulation declared EXECUTED needs a receipt in every status, not only READY_FOR_REVIEW.
     for scenario in data["scenarios"]:
         if scenario["status"] == "EXECUTED" and not scenario["receipt_refs"]:
@@ -151,6 +198,24 @@ def local_checks():
                 and process["as_is"] == "No proporcionado" and process["reuse_assessment"].startswith("No evaluada")
                 and not data["handoffs"] and not data["evidence_map"] and not validate(data))
 
+    def evidence_mutation(ref=None, supports=None):
+        mutated = deepcopy(good)
+        if ref is not None:
+            mutated["evidence_map"][0]["source_ref"] = ref
+            mutated["process"]["decisions"][0]["rule_ref"] = ref
+        if supports is not None:
+            mutated["evidence_map"][0]["supports"] = supports
+        return mutated
+
+    generic = evidence_mutation("ok", ["ok"])
+    generic["evidence_map"] = generic["evidence_map"][:1]
+    external_ref = "github://example/source@0123456789abcdef0123456789abcdef01234567/rules.json#/RULE"
+    external = evidence_mutation(external_ref)
+    generic_non_ready = []
+    for status in ("RETURN_TO_ORCHESTRATOR", "RETURN_TO_WORKER_FOR_SELF_REPAIR", "BLOCK_PIPELINE"):
+        mutated = deepcopy(generic)
+        mutated.update(status=status, handoffs=[])
+        generic_non_ready.append(mutated)
     bad_errors = validate(bad)
     results = {
         "positive_shape": not validate(good),
@@ -164,6 +229,15 @@ def local_checks():
         "executed_without_receipt": "SIMULATION_RECEIPT_MISSING:nominal" in validate(without_receipt),
         "executed_without_receipt_non_ready": all(
             "SIMULATION_RECEIPT_MISSING:nominal" in validate(item) for item in non_ready_without_receipt),
+        "generic_evidence_rejected": "INVALID_PATTERN:$.evidence_map[0].source_ref" in validate(generic)
+        and "INVALID_PATTERN:$.process.decisions[0].rule_ref" in validate(generic),
+        "generic_support_rejected": "INVALID_PATTERN:$.evidence_map[0].supports[0]" in validate(evidence_mutation(supports=["ok"])),
+        "unresolved_source_rejected": "EVIDENCE_SOURCE_UNRESOLVED:0" in validate(evidence_mutation("fixtures/happy_path/input.json#/facts/ABSENT")),
+        "unresolved_support_rejected": "EVIDENCE_SUPPORT_UNRESOLVED:0:process.absent" in validate(evidence_mutation(supports=["process.absent"])),
+        "generic_evidence_non_ready_rejected": all(
+            "INVALID_PATTERN:$.evidence_map[0].source_ref" in validate(item) for item in generic_non_ready),
+        "external_source_resolution_required": "EVIDENCE_SOURCE_UNRESOLVED:0" in validate(external)
+        and not validate(external, resolved_source_refs=[external_ref]),
     }
     vectors = read_json(ROOT / "fixtures/continuity/input.json")["local_reference_vectors"]
     for vector in vectors:
@@ -203,9 +277,11 @@ def check_pack():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=Path)
+    parser.add_argument("--resolved-source-ref", action="append", default=[],
+                        help="Exact reference from the authoritative input context; not an independent authority proof.")
     args = parser.parse_args()
     try:
-        errors = validate(read_json(args.output)) if args.output else check_pack()
+        errors = validate(read_json(args.output), args.resolved_source_ref) if args.output else check_pack()
     except (OSError, ValueError, KeyError, TypeError) as exc:
         errors = [f"PACK_OR_OUTPUT_UNREADABLE:{type(exc).__name__}"]
     print(json.dumps({"status": "FAIL" if errors else "PASS", "errors": errors}))
