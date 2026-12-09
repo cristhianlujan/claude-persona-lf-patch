@@ -241,8 +241,19 @@ try {
     contract:{ref:'fixture:'+cap,sha256:qualification.contract_sha256},
   });
   assert.equal(output.outcome,'SANDBOX_CANDIDATE_READY');
+  const qualificationCases = {
+    schema_version:'LF_COMPONENT_QUALIFICATION_CASES_V1',subject_code:cap,
+    revision_sha256:deployed.manifest_sha256,contract_sha256:qualification.contract_sha256,server_version:engine,
+    cases:[
+      {test_code:'exact-carrier',status:'PASS',observed:{
+        decision:output.outcome,issuer:issued.decision,admission:admission.code,
+        entry_guard:bound.entry_guard.decision,carrier_scope:carrier.scope}},
+      {test_code:'crossed-manifest',status:'PASS',observed:{
+        decision:crossed.binding.decision,ready:crossed.ready}},
+    ],
+  };
   const evidence = {scope:'PG17_ISOLATED',engine,source_sha:repoHead,profile:reviewer,
-    runner:jobSource.kind,carrier:carrierBinding,carrier_receipt_id:issued.receipt_id,qualification,
+    runner:jobSource.kind,carrier:carrierBinding,carrier_receipt_id:issued.receipt_id,qualification,qualification_cases:qualificationCases,
     cost_policy:'ZERO_COST_ONLY',
     candidate_manifest_sha256:deployed.manifest_sha256,issuer:issued.decision,replay:replay.decision,
     receipt_sha256:issued.receipt_sha256,admission:admission.code,entry_guard:bound.entry_guard.decision,
