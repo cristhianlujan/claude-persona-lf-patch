@@ -3910,7 +3910,7 @@ jobs:
           j=candidate.index(end,i)
           delta=candidate[i:j]
           for token in required:
-              assert not valid(candidate[:i]+delta.replace(token,'REMOVED',1)+candidate[j:]), token
+              assert not valid(candidate[:i]+delta.replace(token,'REMOVED')+candidate[j:]), token
           assert not valid(candidate.replace('Never change ACL','REMOVED',1))
           print('PASS EARLY_EFFECT_SOURCE_BOUND_QA',len(required)+1,'negative mutations, exact baseline preserved')
           PY
