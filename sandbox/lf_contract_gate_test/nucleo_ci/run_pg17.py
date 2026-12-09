@@ -801,6 +801,18 @@ def main():
                 if psql(name, "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='NATIVE_EXECUTOR_PROVENANCE') AND EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='ZERO_COST_ONLY' AND estado='VIGENTE');").stdout.strip() != "t":
                     raise RuntimeError("NATIVE_ROLLBACK_RESIDUE")
                 print("NATIVE_OUTER_ROLLBACK_PASS", flush=True)
+            if "_lf_nucleo_plataforma_execution_governance_v1.sql" in path.name:
+                execution_sql = path.read_text().rstrip()
+                if not execution_sql.endswith("\nCOMMIT;"):
+                    raise RuntimeError("EXEC_RULE_TRANSACTION_BOUNDARY")
+                execution_trial = psql(name, execution_sql[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(execution_trial.stdout + execution_trial.stderr, flush=True)
+                if (execution_trial.returncode or execution_trial.stderr.count("EXEC_RULE_PACKAGE_HASH ") != 11
+                        or execution_trial.stderr.count("EXEC_RULE_PROPOSAL_PASS ") != 11):
+                    raise RuntimeError("EXEC_RULE_ROLLBACK_TRIAL_FAILED")
+                if psql(name, "SELECT count(*)=0 FROM plataforma.nucleo_reglas WHERE codigo IN ('CONTINUOUS_EXECUTION_ENFORCEMENT','CONTEXT_BUDGET_JIT','LOTIZATION_DURABLE_HANDOFF','PARENT_CHILD_RETURN_JOIN','DURABLE_RECOVERY_SINGLE_WRITER','STAGE_APPROPRIATE_GENERIC_CONTRACT','INCREMENTAL_REUSE_FOCUSED_REPAIR','GROUNDED_JUDGMENT_EVIDENCE','EKB_PREVENTION_CLOSURE','DURABLE_GIT_SUPABASE_PERSISTENCE','OPERATION_TERMINAL_READBACK');").stdout.strip() != "t":
+                    raise RuntimeError("EXEC_RULE_ROLLBACK_RESIDUE")
+                print("EXEC_RULE_OUTER_ROLLBACK_PASS", flush=True)
             replay = psql(name, path.read_text())
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
