@@ -351,6 +351,21 @@ VALUES (concat('EXEC-DB-TRAIN-PR5-',left(:'recovery_migration_code',14),'-R5'),'
  'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'recovery_migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"5","train_run_id":"5"}');
 \i :recovery_migration
 \endif
+\if :{?context_migration}
+-- 2e. Capability 7 (adaptive context): rollback without its own Train authority, then apply on top of Lote 3b.
+\set ON_ERROR_STOP off
+\i :context_migration
+\set ON_ERROR_STOP on
+ROLLBACK;
+DO $$ BEGIN
+ IF to_regclass('private.lf_harness_context_reads_v1') IS NOT NULL OR to_regprocedure('public.lf_harness_context_index_v1(text,text)') IS NOT NULL THEN RAISE EXCEPTION 'CONTEXT_ROLLBACK_LEFT_OBJECTS'; END IF;
+ RAISE NOTICE 'CONTEXT_ROLLBACK_WITHOUT_AUTHORITY_OK';
+END $$;
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES (concat('EXEC-DB-TRAIN-PR7-',left(:'context_migration_code',14),'-R7'),'ACTUALIZACION_DB_LF','MIGRATION',:'context_migration_code',
+ 'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'context_migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"7","train_run_id":"7"}');
+\i :context_migration
+\endif
 \endif
 \endif
 CREATE TEMP TABLE jcs_vectors AS SELECT :'vectors'::jsonb AS doc;
@@ -1038,6 +1053,53 @@ BEGIN
  BEGIN UPDATE private.lf_harness_step_refusals_v1 SET code='x'; EXCEPTION WHEN OTHERS THEN ok := SQLERRM='LF_HARNESS_REFUSALS_APPEND_ONLY'; END;
  IF NOT ok THEN RAISE EXCEPTION 'D_APPEND_ONLY'; END IF;
  RAISE NOTICE 'LF_HARNESS_DURABLE_EXECUTION_PG17_PASS';
+END $t$;
+\endif
+\if :{?context_migration}
+-- 19. Capability 7: adaptive context. Index first, on-demand reads of earlier clean builds of the same execution, logged.
+DO $t$
+DECLARE p jsonb; x jsonb; n integer; ok boolean;
+BEGIN
+ IF NOT has_function_privilege('service_role','public.lf_harness_context_read_v1(text,text,text[],text[])','EXECUTE')
+  OR has_function_privilege('anon','public.lf_harness_context_index_v1(text,text)','EXECUTE')
+  OR has_function_privilege('authenticated','public.lf_harness_context_read_v1(text,text,text[],text[])','EXECUTE')
+  OR has_table_privilege('service_role','private.lf_harness_context_reads_v1','SELECT') THEN RAISE EXCEPTION 'CTX_GRANTS'; END IF;
+ p := public.lf_harness_context_index_v1('EXEC-R4','classification');
+ IF p->>'status'<>'OK' THEN RAISE EXCEPTION 'CTX_INDEX:%',p; END IF;
+ -- Every earlier clean step is listed once, without envelope keys, with the ledger's identity hash.
+ IF (SELECT count(*) FROM jsonb_array_elements(p->'entries'))<>(SELECT count(*) FROM public.lf_operation_execution_steps s JOIN public.lf_operation_steps st USING (step_id)
+   WHERE s.execution_id='EXEC-R4' AND s.status='STEP_CLEAN_PASS' AND st.execution_order<(SELECT execution_order FROM public.lf_operation_steps WHERE step_id='classification'))
+  THEN RAISE EXCEPTION 'CTX_INDEX_ENTRIES:%', p->'entries'; END IF;
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'entries') e, jsonb_array_elements(e->'keys') k
+   WHERE k->>'key' IN (SELECT key_name FROM private.lf_harness_normalization_keys_v1 WHERE reason IN ('JUDGE_ENVELOPE','RECORDER_ENVELOPE'))) THEN RAISE EXCEPTION 'CTX_INDEX_ENVELOPE'; END IF;
+ SELECT e INTO x FROM jsonb_array_elements(p->'entries') e WHERE e->>'step_id'='duplicate_check';
+ IF x->>'artifact_sha256' IS DISTINCT FROM (SELECT artifact_sha256 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R4' AND step_id='duplicate_check' ORDER BY attempt_id DESC LIMIT 1)
+  THEN RAISE EXCEPTION 'CTX_INDEX_HASH:%',x; END IF;
+ IF p->'suggested_reads' IS DISTINCT FROM coalesce((SELECT jsonb_agg(DISTINCT depends_on_step_id) FROM private.lf_harness_step_edges_v1 e JOIN private.lf_harness_shadow_scope_v1 s
+   ON s.operation_code=e.operation_code AND s.dependency_version=e.dependency_version WHERE e.step_id='classification' AND e.input_kind='STEP'),'[]') THEN RAISE EXCEPTION 'CTX_SUGGESTED:%',p->'suggested_reads'; END IF;
+ IF jsonb_array_length(p->'reads_logged')<>0 THEN RAISE EXCEPTION 'CTX_READS_BEFORE'; END IF;
+ -- Whole read and key-selected read; both logged with the hash of what was read.
+ p := public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['intake','duplicate_check']);
+ IF p->>'status'<>'OK' OR jsonb_array_length(p->'reads')<>2 OR NOT (p#>'{reads,0,content}') ? 'intake_minimo' OR (p#>'{reads,0,content}') ? 'assertions_checked'
+  THEN RAISE EXCEPTION 'CTX_READ:%',p; END IF;
+ p := public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['intake'],ARRAY['intake_minimo']);
+ IF (SELECT array_agg(k) FROM jsonb_object_keys(p#>'{reads,0,content}') k)<>ARRAY['intake_minimo'] THEN RAISE EXCEPTION 'CTX_READ_KEYS:%',p; END IF;
+ SELECT count(*) INTO n FROM private.lf_harness_context_reads_v1 WHERE execution_id='EXEC-R4' AND for_step_id='classification';
+ IF n<>3 OR EXISTS (SELECT 1 FROM private.lf_harness_context_reads_v1 r WHERE r.execution_id='EXEC-R4' AND r.source_step_id='intake' AND r.keys IS NOT NULL AND r.keys<>ARRAY['intake_minimo'])
+  THEN RAISE EXCEPTION 'CTX_LOG:%',n; END IF;
+ IF public.lf_harness_context_index_v1('EXEC-R4','classification')->'reads_logged'<>'["duplicate_check","intake"]' THEN RAISE EXCEPTION 'CTX_READS_LOGGED'; END IF;
+ -- Later, unbuilt or foreign builds are not readable; finished steps and closed executions get no context.
+ IF public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['canonical_design'])->>'code'<>'SOURCE_NOT_READABLE'
+  OR public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY['no_such_step'])->>'code'<>'SOURCE_NOT_READABLE'
+  OR public.lf_harness_context_read_v1('EXEC-R4','intake',ARRAY['router'])->>'code'<>'STEP_ALREADY_CLEAN'
+  OR public.lf_harness_context_read_v1('EXEC-R4','classification',ARRAY[]::text[])->>'code'<>'SOURCE_STEPS_REQUIRED'
+  OR public.lf_harness_context_index_v1('EXEC-NOPE','intake')->>'code'<>'EXECUTION_NOT_FOUND' THEN RAISE EXCEPTION 'CTX_BOUNDS'; END IF;
+ UPDATE public.lf_operation_execution SET status='SUPERSEDED' WHERE execution_id='EXEC-R1';
+ IF public.lf_harness_context_index_v1('EXEC-R1','completeness')->>'code'<>'EXECUTION_NOT_IN_PROGRESS' THEN RAISE EXCEPTION 'CTX_CLOSED'; END IF;
+ IF (SELECT count(*) FROM private.lf_harness_context_reads_v1)<>3 THEN RAISE EXCEPTION 'CTX_BLOCKED_LOGGED'; END IF;
+ ok := false; BEGIN DELETE FROM private.lf_harness_context_reads_v1; EXCEPTION WHEN OTHERS THEN ok := SQLERRM LIKE 'LF_HARNESS_CONTEXT_READS_APPEND_ONLY%'; END;
+ IF NOT ok THEN RAISE EXCEPTION 'CTX_APPEND_ONLY'; END IF;
+ RAISE NOTICE 'LF_HARNESS_ADAPTIVE_CONTEXT_PG17_PASS';
 END $t$;
 \endif
 
