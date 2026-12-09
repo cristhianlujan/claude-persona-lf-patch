@@ -1,4 +1,5 @@
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
+import {buildReuseEvidence,publicReuseView,withTransportTelemetry} from "../run-creacion-perfil-lf/harness_reuse.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
 // write authority. All substantive transitions use existing canonical RPCs.
@@ -457,6 +458,89 @@ async function trustedCreationContext(config: Config, fetchFn: Fetcher, targetCo
     github_target_absence:{target_code:targetCode,root_path:targetPath,main_sha:mainSha,root_tree_sha:rootSha,[directory+"_tree_sha"]:targetTreeSha,target_absent:true,tree_truncated:false}}};
 }
 
+// #5530: use the existing native caller and invoker; verify the dynamic predecessor and published candidate.
+export function deriveSuccessorId(id: unknown): string | null {
+  if (typeof id!=="string" || id.length>180) return null;
+  if (/^EXEC-SKILL-[A-Z0-9]{16}$/.test(id)) return id+"-001";
+  if (!/^EXEC-[A-Z0-9-]+-[0-9]{3}$/.test(id) || Number(id.slice(-3))>=999) return null;
+  return id.slice(0,-3)+String(Number(id.slice(-3))+1).padStart(3,"0");
+}
+export async function trustedSuccessorContext(config:Config,fetchFn:Fetcher,input:Payload,identity:CallerIdentity|undefined):Promise<{context?:Payload;error?:Response}> {
+  const id=input.predecessor_execution_id, c=input.candidate as Payload|undefined;
+  if (Object.keys(input).sort().join(",")!=="candidate,predecessor_execution_id,reason" ||
+      !deriveSuccessorId(id) || typeof input.reason!=="string" || !input.reason.trim() || input.reason.length>1000 ||
+      !c || typeof c!=="object" || Array.isArray(c) || Object.keys(c).sort().join(",")!=="branch,commit_sha,tree" ||
+      typeof c.branch!=="string" || !/^lf\/candidate\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(c.branch) ||
+      typeof c.commit_sha!=="string" || !SHA40_RE.test(c.commit_sha) || typeof c.tree!=="string" || !SHA40_RE.test(c.tree))
+    return {error:blocked("SUCCESSOR_INPUT_INVALID",400)};
+  if (!identity || identity.method!=="GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1" ||
+      identity.repository!==config.repository ||
+      identity.workflow_ref!==config.repository+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main" ||
+      !/^[1-9][0-9]{4,19}$/.test(identity.run_id) || !SHA40_RE.test(identity.workflow_sha))
+    return {error:blocked("SUCCESSOR_OIDC_IDENTITY_INVALID",403)};
+  let rows:unknown;
+  try {
+    const response=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution?execution_id=eq."+encodeURIComponent(String(id))+
+      "&select=execution_id,operation_code,status,target_type,target_code,target_repo,target_path,manifest",
+      {headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey},signal:AbortSignal.timeout(15000)});
+    if(!response.ok)return {error:blocked("SUCCESSOR_PREDECESSOR_READ_FAILED",502)};
+    rows=await response.json();
+  } catch {return {error:blocked("SUCCESSOR_PREDECESSOR_READ_FAILED",502)};}
+  if(!Array.isArray(rows)||rows.length!==1)return {error:blocked("SUCCESSOR_PREDECESSOR_NOT_FOUND")};
+  const p=rows[0] as Execution,m=p.manifest;
+  if(p.execution_id!==id || p.operation_code!=="CREACION_PERFIL_LF" || !["IN_PROGRESS","SUPERSEDED"].includes(p.status) ||
+    p.target_type!=="PERFIL" || p.target_repo!==config.repository || !/^PERFIL-[A-Z0-9-]+-LF$/.test(p.target_code) ||
+    !/^profiles\/[a-z0-9][a-z0-9_-]*$/.test(p.target_path) || !m ||
+    ["production_authorized","runtime_enabled","promotion_authorized","github_write_executed","runtime_write_executed","automatic_impact_authorized"].some(k=>m[k]!==false))
+    return {error:blocked("SUCCESSOR_PREDECESSOR_SCOPE_INVALID")};
+  const slug=p.target_path.split("/")[1],api="/repos/"+config.repository;
+  const refPath=(branch:string)=>api+"/git/ref/heads/"+branch.split("/").map(encodeURIComponent).join("/");
+  const readRef=async(branch:string):Promise<string>=>{
+    const r=await githubGet(fetchFn,refPath(branch)), d=r.data as Payload|null, o=d?.object as Payload|undefined;
+    if(!r.ok || d?.ref!=="refs/heads/"+branch || o?.type!=="commit" || !SHA40_RE.test(String(o.sha??"")))throw Error("REF_INVALID");
+    return String(o.sha);
+  };
+  const entries=async(sha:string):Promise<Payload[]>=>{
+    const r=await githubGet(fetchFn,api+"/git/trees/"+sha),d=r.data as Payload|null;
+    if(!r.ok || d?.sha!==sha || d?.truncated!==false || !Array.isArray(d?.tree) ||
+      d.tree.some(x=>!x || typeof x!=="object" || typeof x.path!=="string" || !SHA40_RE.test(String(x.sha??""))) ||
+      new Set(d.tree.map(x=>x.path)).size!==d.tree.length)throw Error("TREE_INVALID");
+    return d.tree as Payload[];
+  };
+  const childTree=async(sha:string,name:string,allowAbsent:boolean):Promise<string|null>=>{
+    const list=await entries(sha),matches=list.filter(x=>String(x.path).toLowerCase()===name.toLowerCase());
+    if(matches.length===0 && allowAbsent)return null;
+    if(matches.length!==1 || matches[0].path!==name || matches[0].type!=="tree" || matches[0].mode!=="040000")throw Error("PATH_INVALID");
+    return String(matches[0].sha);
+  };
+  const treeProof=async(commit:string,allowAbsent:boolean):Promise<Payload>=>{
+    const r=await githubGet(fetchFn,api+"/git/commits/"+commit),d=r.data as Payload|null;
+    const root=String((d?.tree as Payload|undefined)?.sha??"");
+    if(!r.ok || d?.sha!==commit || !SHA40_RE.test(root))throw Error("COMMIT_INVALID");
+    const profiles=await childTree(root,"profiles",false);
+    if(!profiles)throw Error("PROFILES_ROOT_INVALID");
+    const tree=await childTree(profiles,slug,allowAbsent);
+    return {root_tree_sha:root,profiles_tree_sha:profiles,profile_tree_sha:tree,target_path:p.target_path,tree_truncated:false};
+  };
+  try {
+    const main=await readRef("main"), candidate=await readRef(c.branch);
+    if(candidate!==c.commit_sha)return {error:blocked("SUCCESSOR_CANDIDATE_BRANCH_DRIFT")};
+    const [mp,cp]=await Promise.all([treeProof(main,true),treeProof(candidate,false)]);
+    if(cp.profile_tree_sha!==c.tree)return {error:blocked("SUCCESSOR_CANDIDATE_TREE_MISMATCH")};
+    const dp=m.documentary_preflight as Payload|undefined, priorAbsence=m.github_target_absence as Payload|undefined;
+    if(typeof dp?.profile_source_tree_sha==="string" ?
+       mp.profile_tree_sha!==dp.profile_source_tree_sha :
+       !(priorAbsence?.target_absent===true || dp?.profile_source_phase==="TARGET_ABSENT") || mp.profile_tree_sha!==null)
+      return {error:blocked("SUCCESSOR_MAIN_BASELINE_DRIFT")};
+    if(await readRef("main")!==main || await readRef(c.branch)!==candidate)
+      return {error:blocked("SUCCESSOR_GITHUB_REF_DRIFT")};
+    return {context:{predecessor_execution_id:id,target_code:p.target_code,target_path:p.target_path,main_sha:main,
+      caller:{...identity,native_method:identity.method,method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1"},
+      main_proof:{...mp,main_sha:main,ref_stable:true},
+      candidate_proof:{...cp,branch:c.branch,commit_sha:candidate,tree:c.tree,ref_stable:true}}};
+  } catch {return {error:blocked("SUCCESSOR_GITHUB_PROOF_UNRESOLVED",502)};}
+}
+
 async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn: Fetcher, callerIdentity?: CallerIdentity): Promise<Response> {
   const skill = body.skill_code;
   const input = body.input;
@@ -468,10 +552,11 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   const { _trusted: _discarded, ...cleanInput } = input as Payload;
   let skillInput: Payload = cleanInput;
   const profileCreate = skill === "PROFILE_CREATE_APPLY";
+  const governedSuccessor = skill === "LF_SKILL_OPEN_SUCCESSOR_EXECUTION";
   const governedCreate = skill === "SKILL_CREATE_APPLY" || profileCreate;
   const governedUpdate = skill === "SKILL_UPDATE_APPLY";
   const governedProfileUpdate = skill === "PROFILE_UPDATE_APPLY";
-  const governedSkill = governedCreate || governedUpdate || governedProfileUpdate;
+  const governedSkill = governedCreate || governedUpdate || governedProfileUpdate || governedSuccessor;
   // Governed mutation openers are not Step40 READ_ONLY selections. The existing
   // SQL invoker verifies policy, operation authority, target and self-update approval.
   if ((governedUpdate || governedProfileUpdate) && (body.skill_selection_decision != null || body.skill_semantic_decision != null)) {
@@ -480,7 +565,17 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
   if ((governedUpdate || governedProfileUpdate) && typeof cleanInput.target_path !== "string") {
     return blocked("PROFILE_SKILL_TARGET_PATH_INVALID", 400);
   }
-  if (governedCreate) {
+  if (governedSuccessor) {
+    const handoff=e.manifest?.router_profile_handoff as Payload|undefined;
+    if(e.target_code!=="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF" || handoff?.channel!=="PROGRAMACION" ||
+       handoff.business!=="LF" || e.manifest.promotion_allowed!==false)
+      return blocked("SUCCESSOR_PROFILE_POLICY_NOT_AUTHORIZED",403);
+    if(body.skill_selection_decision!=null || body.skill_semantic_decision!=null)
+      return blocked("SUCCESSOR_NO_SEMANTIC_WRITE_SELECTION",400);
+    const resolved=await trustedSuccessorContext(config,fetchFn,cleanInput,callerIdentity);
+    if(resolved.error)return resolved.error;
+    skillInput={...cleanInput,_trusted:resolved.context};
+  } else if (governedCreate) {
     const createPrefix = profileCreate ? "PROFILE_CREATE" : "SKILL_CREATE";
     if (typeof cleanInput.target_path !== "string") return blocked(createPrefix + "_TARGET_INVALID",400);
     const handoff=e.manifest?.router_profile_handoff as Payload|undefined;
@@ -539,9 +634,9 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
       skill_code:skill,execution_id:e.execution_id},409);
   }
   if(governedSkill && (data.status!=="COMPLETED" || typeof data.skill_run_id!=="string" ||
-      !/^RUN-[A-Z0-9]{16,24}$/.test(data.skill_run_id) || data.child_execution_id!=="EXEC-SKILL-"+data.skill_run_id.slice(4,20) ||
+      !/^RUN-[A-Z0-9]{16,24}$/.test(data.skill_run_id) || data.child_execution_id!==(governedSuccessor ? deriveSuccessorId(cleanInput.predecessor_execution_id) : "EXEC-SKILL-"+data.skill_run_id.slice(4,20)) ||
       data.effect_verified!==false || data.next_action!=="VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE"))
-    return blocked(profileCreate ? "PROFILE_CREATE_CHILD_READBACK_INVALID" :
+    return blocked(governedSuccessor ? "SUCCESSOR_CHILD_READBACK_INVALID" : profileCreate ? "PROFILE_CREATE_CHILD_READBACK_INVALID" :
       governedCreate ? "SKILL_CREATE_CHILD_READBACK_INVALID" : governedProfileUpdate ? "PROFILE_UPDATE_CHILD_READBACK_INVALID" : "SKILL_UPDATE_CHILD_READBACK_INVALID", 409);
   return respond({ outcome: "SKILL_INVOKED", skill_code: skill, execution_id: e.execution_id, profile_code: e.target_code, result: data });
 }
@@ -938,6 +1033,31 @@ export function creatorContinuityBlockCode(child: any, grant: any, actor: any, i
     grant.candidate_tree!==child.manifest?.documentary_preflight?.candidate_source_tree_sha||
     !/^[0-9a-f]{64}$/.test(String(grant.operation_revision_sha256??"")))
    return "CREATOR_CONTINUITY_BINDING_REQUIRED";
+ // A governed successor has a server-owned invoker binding, not a Train actor.
+ // The existing SQL qualification RPC verifies the invocation, preserved ledger,
+ // predecessor disposition and reconciliation event before returning true.
+ if(grant.source_kind==="GOVERNED_SUCCESSOR_SKILL"){
+   const ph=actor?.manifest?.router_profile_handoff;
+   if(!actor||actor.execution_id!==grant.bound_by_execution_id||
+      actor.execution_id!==child.created_by_execution_id||actor.status!=="IN_PROGRESS"||
+      actor.operation_code!=="EJECUCION_PERFIL_LF"||actor.target_type!=="PERFIL"||
+      actor.target_code!=="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF"||
+      actor.manifest?.read_only!==true||actor.manifest?.no_write!==true||
+      actor.manifest?.governed_repair_write!==false||actor.manifest?.promotion_allowed!==false||
+      ph?.profile_code!==actor.target_code||ph?.channel!=="PROGRAMACION"||ph?.business!=="LF"||
+      ph?.router_authorization_receipt?.profile_execution_allowed!==true||
+      ph?.router_authorization_receipt?.effect_authority!==false||
+      grant.predecessor_execution_id!==child.manifest?.supersedes_execution||
+      deriveSuccessorId(grant.predecessor_execution_id)!==child.execution_id||
+      grant.historical_step_approvals_transfer!==false||child.manifest?.historical_step_approvals_transfer!==false||
+      !/^[0-9a-f]{64}$/.test(String(grant.predecessor_ledger_sha256??""))||
+      grant.predecessor_ledger_sha256!==child.manifest?.predecessor_ledger_sha256||
+      !/^RUN-[A-Z0-9]{16,24}$/.test(String(grant.skill_run_id??""))||
+      child.manifest?.profile_handoff?.skill_run_id!==grant.skill_run_id||
+      child.manifest?.profile_handoff?.source_execution_id!==actor.execution_id)
+     return "CREATOR_CONTINUITY_SUCCESSOR_RECEIPT_INVALID";
+   return revision===grant.operation_revision_sha256&&qualified===true?null:"CREATOR_CONTINUITY_QUALIFICATION_STALE";
+ }
  const phase4Successor=/^[0-9]{14}_lf_profile_creation_phase4_judges_v1$/.test(String(actor?.target_code??""))&&
    (actor?.manifest?.pr===5396||actor?.manifest?.pr==="5396")&&child.execution_id==="EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-004"&&
    grant.predecessor_execution_id==="EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261207-003"&&
@@ -971,8 +1091,8 @@ async function creatorScalar(config: Config, fetchFn: Fetcher, name: string, arg
    return response.ok?await parseResponse(response):null;
  } catch {return null;}
 }
-async function readCreatorBindingActor(config: Config, fetchFn: Fetcher, id: unknown): Promise<unknown> {
- if(typeof id!=="string"||!/^EXEC-DB-TRAIN-PR[0-9]+-[0-9]{14}-R[0-9]+$/.test(id))return null;
+async function readCreatorBindingActor(config: Config, fetchFn: Fetcher, id: unknown, sourceKind?:unknown): Promise<unknown> {
+ if(typeof id!=="string"||!(sourceKind==="GOVERNED_SUCCESSOR_SKILL"?/^EXEC-[A-Z0-9-]{1,175}$/:/^EXEC-DB-TRAIN-PR[0-9]+-[0-9]{14}-R[0-9]+$/).test(id))return null;
  try {
    const response=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution?execution_id=eq."+encodeURIComponent(id)+
      "&select=execution_id,status,operation_code,target_type,target_code,target_repo,target_path,manifest",
@@ -1368,7 +1488,7 @@ async function recordSkillChildSteps(
    if(child.execution_id!==childId)return blocked("CREATOR_CONTINUITY_EXECUTION_INVALID",403);
    const grant=child.manifest?.creator_continuity_binding as Payload|undefined;
    if(!grant)return blocked("CREATOR_CONTINUITY_BINDING_REQUIRED",403);
-   const actor=await readCreatorBindingActor(config,fetchFn,grant.bound_by_execution_id);
+   const actor=await readCreatorBindingActor(config,fetchFn,grant.bound_by_execution_id,grant.source_kind);
    // Resolve the server-owned immutable revision of this execution, never the live catalog.
    const revision=await creatorScalar(config,fetchFn,"lf_creator_pinned_revision_read_v1",{p_execution_id:child.execution_id});
    const qualified=typeof revision==="string"?await creatorScalar(config,fetchFn,"lf_profile_continuity_qualification_read_v1",
@@ -1446,6 +1566,27 @@ async function recordSkillChildSteps(
      // judge derives and replaces this marker. Client verdicts stay forbidden.
      if((contract.required_evidence_keys as unknown[]).includes("step_result"))
        evidence.step_result="PENDING_SERVER_JUDGE";
+     // Adaptive Harness pilot, same module and database authority as run-creacion-perfil-lf: the database decides
+     // whether a candidate exists and re-verifies the claim before the write; a failed lookup never blocks the step.
+     // A reuse submission carries only the claim, this execution's judge evidence and optional telemetry; the build
+     // is re-read from the current candidate, and the recorder's judge runs exactly as for a fresh build.
+     if(directCreator){
+       const t0=Date.now();
+       const look=await rpc(config,fetchFn,"lf_harness_reuse_candidate_v1",{p_execution_id:childId,p_step_id:step.step_id});
+       const candidate=look.error?null:look.result;
+       let reused=false;
+       if(Object.prototype.hasOwnProperty.call(evidence,"harness_reuse_claim")){
+         const {harness_reuse_claim:claim,harness_telemetry:telemetry,...judge}=evidence;
+         const built=buildReuseEvidence(candidate,claim,judge);
+         if(!built.ok)return respond({outcome:"BLOCKED",code:built.code,execution_id:actorExecutionId,
+           child_execution_id:childId,failed_step:step.step_id,steps_recorded:completed,write_executed:false},409);
+         evidence=telemetry===undefined?built.evidence:{...built.evidence,harness_telemetry:telemetry};
+         reused=true;
+       }
+       if(publicReuseView(candidate).in_pilot_scope===true)
+         evidence=withTransportTelemetry(evidence,undefined,{request_body_bytes:new TextEncoder().encode(JSON.stringify(step)).length,
+           edge_ms:Date.now()-t0,edge_reads:1,reused}); // candidate lookup (the batch's execution and contract reads are shared)
+     }
      if(step.step_id==="pre_write_execution_binding_gate"){
        if(!Array.isArray(evidence.write_plan)||!evidence.write_plan.length||
          evidence.write_plan.some(x=>!x||typeof x!=="object"||!insideRoot((x as Payload).path)))
@@ -1577,6 +1718,13 @@ async function recordSkillChildSteps(
      }
    }
  }
+ // The judge reads the candidate artifact for the next step here, to evaluate it in context before submitting a claim.
+ let nextReuse:Payload|undefined;
+ if(directCreator&&nextStep&&/^[a-z][a-z0-9_]{0,95}$/.test(nextStep)){
+   const look=await rpc(config,fetchFn,"lf_harness_reuse_candidate_v1",{p_execution_id:childId,p_step_id:nextStep});
+   const view=publicReuseView(look.error?null:look.result);
+   if(view.in_pilot_scope===true)nextReuse=view;
+ }
  return respond({outcome:directCreator?"CREATOR_STEP_BATCH_RECORDED":"SKILL_CHILD_STEP_BATCH_RECORDED",
    execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
@@ -1584,6 +1732,7 @@ async function recordSkillChildSteps(
    ...(creationCursor?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
       cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    ...(sourceInput?{source_snapshot_input:sourceInput}:{}),
+   ...(nextReuse?{next_step_reuse_candidate:nextReuse}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }
 

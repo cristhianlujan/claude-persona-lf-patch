@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-open-successor-integration-v1",
+  "paths": {
+    "supabase/migrations/20261209102500_lf_open_successor_execution_v1.sql": "MIGRATION",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/open_successor_integration/pg17_fixture.sql": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-open-successor-integration-v1.json": "CHANGESET_MANIFEST"
+  }
+}

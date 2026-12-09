@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-profile-updater-native-run-capture-v1",
+  "paths": {
+    "scripts/lf_profile_update_run.py": "SERVICE_RUNTIME",
+    "skills/profile_creator/SKILL.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_update_native_plan.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-updater-native-run-capture-v1.json": "CHANGESET_MANIFEST"
+  }
+}

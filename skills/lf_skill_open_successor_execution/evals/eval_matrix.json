@@ -1,0 +1,56 @@
+{
+  "schema_version": "LF_SKILL_EVAL_MATRIX_V1",
+  "fixture": "fixtures/cases.json",
+  "cases": [
+    {
+      "id": "numeric",
+      "expected": "EXEC-LF-EXAMPLE-CREATE-20261208-005"
+    },
+    {
+      "id": "initial",
+      "expected": "EXEC-SKILL-0123456789ABCDEF-001"
+    },
+    {
+      "id": "overflow",
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "bad_tree",
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "wrong_branch",
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "trusted_forgery",
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "arbitrary_successor",
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "empty_reason",
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "target_override",
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "bad_commit",
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "bad_id",
+      "expected": "BLOCKED"
+    },
+    {
+      "id": "candidate_extra",
+      "expected": "BLOCKED"
+    }
+  ],
+  "runtime_suite": "PG17 fixture: exact invoker/opener and continuity/effect-readback with explicit Router and qualification doubles",
+  "terminal_acceptance": "actual 005 replay and ledger, not fixture"
+}

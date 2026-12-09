@@ -273,6 +273,23 @@ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_typ
 VALUES (concat('EXEC-DB-TRAIN-PR2-',left(:'reuse_migration_code',14),'-R2'),'ACTUALIZACION_DB_LF','MIGRATION',:'reuse_migration_code',
  'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'reuse_migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"2","train_run_id":"2"}');
 \i :reuse_migration
+\if :{?selfref_migration}
+-- 2c. Lote 3b: rollback without its own Train authority, then apply on top of Lote 3.
+\set ON_ERROR_STOP off
+\i :selfref_migration
+\set ON_ERROR_STOP on
+ROLLBACK;
+DO $$ BEGIN
+ IF to_regprocedure('private.lf_harness_artifact_v1(jsonb,text,integer)') IS NOT NULL
+ OR (SELECT normalization_version FROM private.lf_harness_shadow_scope_v1 WHERE operation_code='CREACION_PERFIL_LF')<>2
+ OR EXISTS (SELECT 1 FROM private.lf_harness_normalization_keys_v1 WHERE normalization_version=3) THEN RAISE EXCEPTION 'SELFREF_ROLLBACK_LEFT_OBJECTS'; END IF;
+ RAISE NOTICE 'SELFREF_ROLLBACK_WITHOUT_AUTHORITY_OK';
+END $$;
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES (concat('EXEC-DB-TRAIN-PR3-',left(:'selfref_migration_code',14),'-R3'),'ACTUALIZACION_DB_LF','MIGRATION',:'selfref_migration_code',
+ 'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'selfref_migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"3","train_run_id":"3"}');
+\i :selfref_migration
+\endif
 \endif
 CREATE TEMP TABLE jcs_vectors AS SELECT :'vectors'::jsonb AS doc;
 
@@ -509,13 +526,20 @@ UPDATE public.lf_operation_step_contracts SET pass_condition=pass_condition||'{"
  WHERE operation_code='CREACION_PERFIL_LF' AND step_id IN ('repo_matrix_read','contract_read','repo_inventory_full');
 
 -- Worker output per step. Live-contract steps produce the evidence key their contract requires, about this target.
-CREATE FUNCTION pg_temp.build(p_step text, p_tree text) RETURNS jsonb LANGUAGE plpgsql AS $f$
+CREATE FUNCTION pg_temp.build(p_step text, p_tree text, p_exec text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $f$
 DECLARE c record; v jsonb;
 BEGIN
  SELECT * INTO c FROM public.lf_operation_step_contracts WHERE operation_code='CREACION_PERFIL_LF' AND step_id=p_step;
  IF c.pass_condition ? 'must_have_evidence' THEN
   v := jsonb_build_object('target_code','PERFIL-PROCESS-ARCHITECT-LF','target_path','profiles/process_architect','step_purpose',c.purpose,
    'findings', jsonb_build_array(p_step||': process architect scope finding 1', p_step||': process architect scope finding 2'), 'score', 1.50);
+  -- As the live worker does (005: intake successor_execution_id, duplicate_check inventory_receipt, decision_matrix
+  -- comparison_receipt), the build cites its own execution and a prior one. Only with normalization v3 (Lote 3b).
+  IF p_exec IS NOT NULL AND p_step IN ('intake','duplicate_check','decision_matrix')
+   AND (SELECT normalization_version FROM private.lf_harness_shadow_scope_v1 WHERE operation_code='CREACION_PERFIL_LF')>=3 THEN
+   v := v || jsonb_build_object('successor_execution_id',p_exec,'previous_execution_id','EXEC-R0',
+    'self_receipt','supabase://public/lf_operation_execution_steps/'||p_exec||'/'||p_step);
+  END IF;
   IF p_step='canonical_design' THEN
    v := v || jsonb_build_object('package_root','profiles/process_architect','candidate_tree',p_tree,
     'candidate_source_ref', jsonb_build_object('repository','cristhianlujan/claude-persona-lf-patch','target_path','profiles/process_architect','candidate_tree',p_tree,'commit_sha',repeat('f',40)),
@@ -584,7 +608,7 @@ BEGIN
    AND st.execution_order <= (SELECT execution_order FROM public.lf_operation_steps WHERE step_id=p_upto)
    AND NOT EXISTS (SELECT 1 FROM public.lf_operation_execution_steps e WHERE e.execution_id=p_exec AND e.step_id=st.step_id)
    ORDER BY st.execution_order LOOP
-  art := pg_temp.build(s.step_id, p_tree); ev := art;
+  art := pg_temp.build(s.step_id, p_tree, p_exec); ev := art;
   IF p_reuse THEN
    c := public.lf_harness_reuse_candidate_v1(p_exec, s.step_id);
    IF c->>'status'='CANDIDATE' THEN art := c->'evidence_payload'; ev := art || jsonb_build_object('harness_reuse', c->'claim'); END IF;
@@ -684,6 +708,19 @@ BEGIN
  SELECT * INTO r FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R2' AND step_id='duplicate_check';
  IF r.reuse_decision<>'FULL_BUILD_AND_JUDGE' OR r.reuse_reason<>'FACET_RERUN_REQUIRED' THEN RAISE EXCEPTION 'R2_DUPLICATE_CHECK_NOT_RERUN:%', r.reuse_reason; END IF;
  IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R2' AND step_id='classification')<>'REUSE_ARTIFACT_REJUDGE' THEN RAISE EXCEPTION 'R2_CLASSIFICATION'; END IF;
+ -- Lote 3b (v3): builds citing their own execution are reused and re-bound to the receiving execution; other
+ -- executions they cite stay as they were. Under v2 these self-references would block reuse after intake.
+ IF (SELECT normalization_version FROM private.lf_harness_shadow_scope_v1 WHERE operation_code='CREACION_PERFIL_LF')>=3 THEN
+  IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R2' AND step_id IN ('intake','decision_matrix')
+    AND reuse_decision<>'REUSE_ARTIFACT_REJUDGE') THEN RAISE EXCEPTION 'SELFREF_NOT_REUSED'; END IF;
+  IF EXISTS (SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-R2' AND step_id IN ('intake','duplicate_check','decision_matrix')
+    AND (evidence_payload::text LIKE '%EXEC-R1%' OR evidence_payload::text NOT LIKE '%"successor_execution_id": "EXEC-R2"%'
+     OR evidence_payload::text NOT LIKE '%/lf_operation_execution_steps/EXEC-R2/'||step_id||'"%' OR evidence_payload::text NOT LIKE '%"previous_execution_id": "EXEC-R0"%'))
+   OR (SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-R2' AND step_id IN ('intake','duplicate_check','decision_matrix'))<>3
+   THEN RAISE EXCEPTION 'SELFREF_NOT_REBOUND'; END IF;
+  IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id IN ('EXEC-R1','EXEC-R2') AND normalization_version<>3) THEN RAISE EXCEPTION 'SELFREF_LEDGER_VERSION'; END IF;
+  RAISE NOTICE 'LF_HARNESS_SELF_REFERENCE_V3_PASS';
+ END IF;
  c := public.lf_harness_reuse_candidate_v1('EXEC-R1','duplicate_check');
  IF c->>'reason'<>'FACET_RERUN_REQUIRED' THEN RAISE EXCEPTION 'R_DUPLICATE_CANDIDATE:%',c; END IF;
  -- Effects, authorizations and deterministic reads always run again; identities match the first build step by step.

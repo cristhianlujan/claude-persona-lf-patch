@@ -451,6 +451,20 @@ candidate is auto-merged or activated.
 
 The Router resolves `PROFILE_UPDATE` -> `ACTUALIZACION_PERFIL_LF` through the registered governed caller. The native chat authors the candidate profile directory and runs `python3 scripts/lf_profile_update_run.py --slug <slug> --target-code <PERFIL-CODE> --candidate-dir <dir> --state <file>` (add `--dry-run` to validate without writing). The command opens the execution, measures, records the steps, passes the Merge Train, compares on the exact commit, reads back from `main` and closes. No manual dispatch, no direct database write, no direct merge. Apply the continuous native execution rule to the updater's own ordered ledger and existing continuation authority; use its actual next gate rather than Creator-specific step names or transport requests. The profile runtime state is not changed; enabling is a separate governed operation.
 
+### Conditional automatic continuation of an existing update
+
+When the Router/Skill Invoker has already opened an authorized child, use the same runner with `--native-plan <actual-evidence.json>` and its own `--state` file. This is an UPDATE-only route for the explicitly selected PATCH, SPECIALIZE, ADAPT, REARCHITECT or OPTIMIZE mode; NO_CHANGE remains the governed no-write outcome. The native plan (`LF_PROFILE_UPDATE_NATIVE_PLAN_V1`) supplies the exact execution ID, target code, profile slug, mode, bound revision, existing draft candidate branch/commit/PR, contiguous native `pre_batches` through step 60 (including 37/40/50/60), `write_batch` (70/80), and actual `semantic_steps` (100/110) bound to the candidate SHA. Each batch contains `steps` with existing evidence_ref/evidence_payload and may include the exact prior successful `run_id` to verify and reuse instead of submitting again. The same issue/OIDC recorder verifies authority and continuity. The runner follows the common 90/100/110, Train, reconciliation and closure path without reopening the child. It does not generate native cognitive evidence or waive any required test.
+
+Only an ADAPT decision with the exact matching new-responsibility scope review may omit the nonexistent base run for that new case. Candidate operational evidence remains mandatory; an existing measured case requires preserved evidence, and historical unknowns remain explicit in native regression review. The runner checks the trusted proof and actual native semantic/regression payloads, never a generated self-review or a fabricated baseline. Existing repair-only invocation remains unchanged. A missing actual case/run, conflicting identity, or rejected live gate is a blocker, not grounds to restart.
+
+### Operational evidence capture in the same native task
+
+At 80→90, derive applicable missing runs from the existing case catalog and exact candidate/base trees, using the selected mode. Reuse valid recorded runs. For missing runs execute the applicable case now in the native context, using the bound candidate or baseline and its canonical validator in the existing isolated execution surface. Capture the actual input, output, validator result, observations and their provenance immediately; do not ask the owner for a ZIP or for intermediate approval. Do not invent an outcome or run a baseline merely because ADAPT adds a new responsibility.
+
+The existing `--native-plan` accepts `operational_runs` with actual native observations: execution_id, profile_slug, case_id, case_sha256, profile_revision, profile_tree_sha256, recorded_at, executor, input_literal, conditions, validator, output, plus any actual manifest/receipts. The runner seals the existing PROFILE_OPERATIONAL_RUN_V1, publishes only applicable missing evidence through one deduplicated evidence-only PR and the existing Train, verifies its main bytes, then consumes it in the existing proof and 90/100/110/115/120/130 continuation. No new registry or operation. Native output is not runtime attestation; actual cognitive review and all acceptance gates remain mandatory.
+
+If the runner emits NATIVE_EXECUTE_APPLICABLE_CASES_REQUIRED, the native executor must produce the listed actual observations in the same authorized task and resume the same state, not end on a status report or seek micro-approval. Preserve previously approved steps. An unavailable authorized execution surface or rejected live gate is a real blocker, not a reason to fabricate evidence or restart.
+
 ## Handoff outcome rule
 
 For outputs routed to Quality Pack, the evidence layers remain distinct:
@@ -482,13 +496,19 @@ Learning Preflight rules:
 - The preflight must contain the active `ACTUALIZACION_PERFIL_LF` execution with canonical `target_type=PERFIL`, a target path inside `profiles/<slug>`, a PASS `pre_write_execution_binding_gate`, server-derived GitHub trust context, and a bound revision equal to the current repository HEAD.
 - If main advances, the preflight is stale: re-read/rebind before the next write.
 - Allowed write scope is only `profiles/<slug>/**`; runtime activation and production change remain false.
-- `write_allowed=true` can only be emitted when Learning Preflight passes and the structural baseline says `UPDATE_REQUIRED` without authority blockers.
+- For a repair of an existing responsibility, `write_allowed=true` requires Learning Preflight PASS, a measured `UPDATE_REQUIRED` and no authority blockers. For a genuinely new responsibility, use the governed ADAPT decision path below; do not reinterpret the structural planner's output as write authority.
 - The baseline evaluator is read-only by construction: callable discovery uses static AST and never imports or executes target profile validators or semantic utilities.
 
 Structural baseline rules:
 
-- `NO_UPDATE_REQUIRED` means the profile already satisfies all 15 S26 dimensions; do not rewrite it merely to create activity.
+- `NO_UPDATE_REQUIRED` describes the measured current responsibilities, not a rejection of an explicitly authorized new responsibility. Do not rewrite merely to create activity.
 - `UPDATE_REQUIRED` means apply only the reported `repair_actions`, preserving the profile's domain semantics and authority.
+
+### New responsibility — ADAPT through the existing update operation
+
+An explicitly authorized new capability does not require a failed or blind comparison with the previous profile. Use the existing operational case with `scope_expansion` bound to the exact target, baseline tree, parent execution and literal request. The trusted measure may return `SCOPE_EXPANSION_REVIEW_REQUIRED` even when the structural baseline is 15/15. At step 37, use the existing server-verified scope expansion review (necessity, architecture fit, preserved constraints, acceptance checks and exact sources) to decide `UPDATE / ADAPT`; preserve the original assessment receipt and keep `github_write_permitted=false`. Use steps 40/50/60 for scope, relevant regressions and actual write binding. Do not invent a defect, base RUN, comparison score or production authority. The structural repair planner remains a repair-only diagnostic; use the governed continuation for ADAPT.
+
+Qualify the new task by executing the exact candidate on its direct operational case, with real positive and negative outcomes, bound validator evidence and native semantic review. The existing step 90 technical proof must still meet the S26 floor and reject measured regressions, invalid evidence or failed candidate checks. Historical cases without any measured run remain explicitly unmeasured; they are neither PASS nor evidence of failure. Do not force a baseline run solely to qualify the new responsibility. If an existing measured baseline lacks candidate evidence, block. At steps 100/110 explicitly resolve preservation of existing material responsibilities with relevant observed regression evidence; an unmeasured historical case is not a waiver of an applicable acceptance obligation. Do not close or publish while a material regression or required evidence is unresolved. All prewrite, source, authority, merge, descriptor and activation controls remain unchanged. No parallel operation or registry.
 - `BLOCKED_AUTHORITY_REQUIRED` means a canonical choice cannot be derived safely (for example, multiple schemas exist and no exact runtime schema is bound). Resolve authority before writing; filename similarity is not authority.
 - A profile update cannot close until the baseline is rerun on the post-write exact head and returns 14/14, in addition to the existing operation contract, validator, evidence, readback and semantic gates.
 - The standard runtime integration surface is `profiles/<slug>/contracts/runtime_binding.json` (`LF_PROFILE_RUNTIME_BINDING_V1`). It binds exact profile identity, canonical runtime schema, canonical validator, profile-local deterministic semantic utility, source-first/no-invention, fail-closed, exact-head evidence and post-update baseline requirements.
@@ -501,7 +521,7 @@ Structural baseline rules:
 - Profile-local specializations belong behind this common interface. Do not add new slug-specific branches to the shared runtime when the behavior can be expressed by the runtime binding.
 - The update route never activates runtime, production, automatic promotion or business effects. Those remain separate governed operations.
 
-This flow is: live learnings -> executable prevention checks -> canonical binding -> measure -> repair only the demonstrated delta -> rerun -> close only at the common S26 compatibility floor.
+This flow is: live learnings -> executable prevention checks -> canonical binding -> measure or governed new-responsibility review -> implement only the authorized delta -> direct candidate qualification and relevant regressions -> close only with the common S26 compatibility floor and existing operation gates.
 
 ## CI profile-validator discovery contract
 

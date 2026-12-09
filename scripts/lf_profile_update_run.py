@@ -12,6 +12,8 @@ State is kept in --state so a stopped run resumes at the first unfinished phase.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import re
 import io
 import json
 import runpy
@@ -223,7 +225,7 @@ def validate_body(body, repo):
     return DISPATCH["governed_request"](event, {"GITHUB_EVENT_NAME": "issues", "GITHUB_REPOSITORY": repo})
 
 
-def submit(gh, title, body, state_log):
+def submit(gh, title, body, state_log, exact_native=False):
     validate_body(body, gh.repo)
     if gh.dry:
         state_log.append(f"DRY_RUN would open issue: {title} ({body['action']})")
@@ -239,12 +241,26 @@ def submit(gh, title, body, state_log):
 
     def new_run():
         runs = [r for r in gh.api(f"actions/workflows/{wf}/runs?event=workflow_dispatch&per_page=20")["workflow_runs"] if r["id"] not in known]
-        return runs[0] if runs and runs[0]["status"] == "completed" else None
+        if not exact_native:
+            return runs[0] if runs and runs[0]["status"] == "completed" else None
+        for candidate in runs:
+            if candidate.get("status") != "completed":
+                continue
+            if body["action"] == "profile_evolution_proof":
+                title = "profile-evolution-proof {mode} {profile_slug} {base_sha} {candidate_sha}".format(**body)
+                if candidate.get("display_title") == title and candidate.get("head_branch") == "main":
+                    return candidate
+            elif body["action"] == "profile_update_record_batch":
+                if native_run_request_matches(gh, candidate["id"], body):
+                    return candidate
+        return None
 
     r = gh.wait(new_run, f"dispatched run for issue {issue['number']}", timeout=600)
     if r["conclusion"] != "success":
         info = gh.annotation(r["id"], "LF_PROFILE_UPDATE_BATCH")
         raise Stop(f"GOVERNED_RUN_FAILED:{body['action']}:run={r['id']}:{info}")
+    if exact_native and body["action"] == "profile_update_record_batch" and not verify_native_run(gh, r["id"], body):
+        raise Stop(f"NATIVE_UPDATE_RECEIPT_NOT_VERIFIED:{r['id']}")
     return r["id"]
 
 
@@ -318,13 +334,26 @@ RUN_FIELDS = ["schema_version=PROFILE_OPERATIONAL_RUN_V1", "run_id", "case_id", 
               "output (the profile's real output on the case)", "output_sha256 (sha256 of the canonical output)"]
 
 
-def plan_missing(slug, cases, runs, base_tree, cand_tree):
-    """Pure: which bound runs must exist on main before the update can be proven."""
+def plan_missing(slug, cases, runs, base_tree, cand_tree, expansion=None):
+    """Pure evidence preflight: only a matching native ADAPT request may waive a new-case baseline."""
     missing = []
     for case_id in sorted(cases):
-        for label, tree in (("BASE", base_tree), ("CANDIDATE", cand_tree)):
+        bound_base = any(r["case_id"] == case_id and r["profile_tree_sha256"] == base_tree for r in runs)
+        bound_candidate = any(r["case_id"] == case_id and r["profile_tree_sha256"] == cand_tree for r in runs)
+        if expansion is not None:
+            if case_id == expansion["case_id"]:
+                # New responsibility: candidate proof only; never create a fictitious base failure.
+                required = (("CANDIDATE", cand_tree),)
+            elif not bound_base and not bound_candidate:
+                # Historical unknown stays unknown; native regression review must resolve applicable obligations.
+                continue
+            else:
+                required = (("BASE", base_tree), ("CANDIDATE", cand_tree))
+        else:
+            required = (("BASE", base_tree), ("CANDIDATE", cand_tree))
+        for label, tree in required:
             if not any(r["case_id"] == case_id and r["profile_tree_sha256"] == tree for r in runs):
-                missing.append({"what": f"{label} run of case {case_id}", "where": f"{OP_REL}/{slug}/runs/RUN-{case_id}-{label}-<yyyymmdd>.json",
+                missing.append({"case_id": case_id, "side": label, "what": f"{label} run of case {case_id}", "where": f"{OP_REL}/{slug}/runs/RUN-{case_id}-{label}-<yyyymmdd>.json",
                                 "bind_to": {"profile_tree_sha256": tree}, "required_fields": RUN_FIELDS})
     return missing
 
@@ -548,7 +577,7 @@ def save_matrix_sidecar(state_path, report):
     return str(dest)
 
 
-def preflight_operational(slug, cand_dir):
+def preflight_operational(slug, cand_dir, native_plan=None, capture_pending=False):
     cases, runs, base_tree, cand_tree, problems = gather_operational(slug, cand_dir)
     if cand_tree == base_tree:
         raise Blocked("BLOCKED_CANDIDATE_EQUALS_CURRENT_PROFILE", "The candidate does not change the profile on main, so there is nothing to update.",
@@ -556,13 +585,442 @@ def preflight_operational(slug, cand_dir):
                       "Edit the candidate directory so it contains the change, then rerun.")
     if not cases:
         return {"operational_cases": 0, "note": "no operational case defined: only a structural (S26) gap can justify an update"}
-    missing = plan_missing(slug, cases, runs, base_tree, cand_tree)
-    if missing:
+    # Native review is input, not authorization. Step 37 is always admitted by
+    # the existing server, with its original parent / request / baseline checks.
+    pending_expansion = [
+        d for cid, case in sorted(cases.items())
+        if not any(r["case_id"] == cid and r["profile_tree_sha256"] == base_tree for r in runs)
+        and (d := OPERATIONAL["scope_expansion_declaration"](case, base_tree)) is not None
+    ]
+    expansion = None
+    if pending_expansion:
+        review = native_plan and native_plan["decision"].get("scope_expansion_review")
+        if (not native_plan or native_plan["mode"] != "ADAPT" or len(pending_expansion) != 1
+                or not isinstance(review, dict)
+                or any(review.get(k) != pending_expansion[0][k]
+                       for k in ("case_id", "case_sha256", "request_sha256"))
+                or pending_expansion[0]["target_code"] != native_plan["target_code"]):
+            raise Blocked("BLOCKED_SCOPE_EXPANSION_REVIEW_REQUIRED",
+                          "New responsibility requires the exact native review and existing governed child.",
+                          pending_expansion,
+                          "Supply the actual step 37 ADAPT evidence through --native-plan; the server must admit it.")
+        expansion = pending_expansion[0]
+    elif native_plan and native_plan["decision"].get("scope_expansion_review") is not None:
+        raise Stop("NATIVE_SCOPE_EXPANSION_SOURCE_MISSING_OR_STALE")
+    if native_plan and problems:
+        raise Blocked("BLOCKED_OPERATIONAL_SOURCE_INVALID", "Trusted case or run files are invalid.",
+                      problems, "Repair the exact evidence source; do not fabricate a run.")
+    missing = plan_missing(slug, cases, runs, base_tree, cand_tree, expansion)
+    if missing and not capture_pending:
         raise Blocked("BLOCKED_MISSING_OPERATIONAL_RUNS",
-                      "The profile has operational cases, so every case needs a real run of the base profile and of the candidate bound to their exact tree hashes. Without them the improvement cannot be proven and nothing was opened or written.",
+                      "The applicable operational cases need real, exact-tree runs according to the selected update mode. A new ADAPT responsibility requires candidate evidence, not an invented baseline.",
                       missing + ([{"what": "invalid case/run files on main", "where": f"{OP_REL}/{slug}/", "detail": problems}] if problems else []),
-                      "Run the profile (base tree and candidate tree) on each case with a model, validate with the profile validator, record the result as a PROFILE_OPERATIONAL_RUN_V1 file at the given path, and merge it to main through the Merge Train (trusted root). Then rerun this command.")
-    return {"operational_cases": len(cases), "base_tree": base_tree, "candidate_tree": cand_tree}
+                      "For each applicable missing run, execute the bound profile with the model and canonical validator, persist PROFILE_OPERATIONAL_RUN_V1 through the existing Merge Train, and resume the same task.")
+    return {"operational_cases": len(cases), "base_tree": base_tree, "candidate_tree": cand_tree,
+            "scope_expansion": expansion, **({"missing_runs": missing} if capture_pending else {})}
+
+
+
+# Conditional continuation of the existing updater, not a second operation.
+# The native agent supplies actual gate evidence; this runner never generates a
+# semantic PASS or a base run for a new responsibility. The same server owns
+# admission, continuity, source/currentness and all effects.
+NATIVE_MODES = {"PATCH", "SPECIALIZE", "ADAPT", "REARCHITECT", "OPTIMIZE"}
+
+
+
+def native_operational_run(plan, obligation, case, observed):
+    """Seal an already executed native result, without manufacturing a model or validator verdict.
+
+    The existing case/run contract and its non-attested evidence ceiling are unchanged.
+    Neither this function nor a source PR grants a profile write or a quality PASS.
+    """
+    case_id, side = obligation["case_id"], obligation["side"]
+    revision = plan["commit_sha"] if side == "CANDIDATE" else plan["bound_revision"]
+    tree = obligation["bind_to"]["profile_tree_sha256"]
+    case_digest = OPERATIONAL["canonical_sha256"](case)
+    if (not isinstance(observed, dict) or observed.get("case_id") != case_id
+            or observed.get("profile_slug") != plan["profile_slug"]
+            or observed.get("execution_id") != plan["execution_id"]
+            or observed.get("profile_revision") != revision
+            or observed.get("profile_tree_sha256") != tree
+            or observed.get("case_sha256") != case_digest
+            or observed.get("attestation", "NONE") != "NONE"):
+        raise Stop("NATIVE_OPERATIONAL_OBSERVATION_BINDING_INVALID")
+    executor = observed.get("executor")
+    validator = observed.get("validator")
+    if (not isinstance(executor, dict)
+            or executor.get("mode") not in {"GPT_NATIVE", "GPT_NATIVE_CURRENT_CONTEXT", "CLAUDE_NATIVE", "CLAUDE_NATIVE_ISOLATED_SUBAGENT"}
+            or not str(executor.get("note", "")).strip()
+            or not isinstance(validator, dict) or not str(validator.get("tool", "")).strip()
+            or type(validator.get("valid")) is not bool or not isinstance(validator.get("errors"), list)
+            or (validator["valid"] and validator["errors"])
+            or not isinstance(observed.get("output"), dict)
+            or not isinstance(observed.get("input_literal"), str) or not observed["input_literal"].strip()
+            or not isinstance(observed.get("conditions"), str) or not observed["conditions"].strip()):
+        raise Stop("NATIVE_OPERATIONAL_OBSERVATION_INCOMPLETE")
+    try:
+        timestamp = datetime.fromisoformat(observed["recorded_at"].replace("Z", "+00:00"))
+        if timestamp.tzinfo is None:
+            raise ValueError("timezone")
+    except (KeyError, AttributeError, TypeError, ValueError):
+        raise Stop("NATIVE_OPERATIONAL_OBSERVATION_TIME_INVALID")
+    output_digest = OPERATIONAL["canonical_sha256"](observed["output"])
+    if observed.get("output_sha256", output_digest) != output_digest:
+        raise Stop("NATIVE_OPERATIONAL_OBSERVATION_OUTPUT_MISMATCH")
+    # Keep the native observations, including failure results and optional raw
+    # receipts/manifest. Compute all identities instead of trusting a claimed RUN id.
+    row = {**observed, "schema_version": "PROFILE_OPERATIONAL_RUN_V1", "attestation": "NONE",
+           "output_sha256": output_digest,
+           "input_sha256": hashlib.sha256(observed["input_literal"].encode()).hexdigest()}
+    row.pop("run_id", None)
+    identity = OPERATIONAL["canonical_sha256"](row)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", case_id):
+        raise Stop("NATIVE_OPERATIONAL_CASE_ID_INVALID")
+    row["run_id"] = f"RUN-{case_id}-{side}-{identity[:20]}"
+    path = f"{OP_REL}/{plan['profile_slug']}/runs/{row['run_id']}.json"
+    return path, row
+
+
+def prepare_native_operational_capture(plan, obligations, cases):
+    """Only missing, applicable exact-tree runs are captured; reuse all existing runs."""
+    observed = plan.get("operational_runs", [])
+    if not isinstance(observed, list) or any(not isinstance(x, dict) for x in observed):
+        raise Stop("NATIVE_OPERATIONAL_OBSERVATIONS_INVALID")
+    files = {}
+    remaining = []
+    for item in obligations:
+        cid, side = item["case_id"], item["side"]
+        revision = plan["commit_sha"] if side == "CANDIDATE" else plan["bound_revision"]
+        found = [x for x in observed if x.get("case_id") == cid and x.get("profile_revision") == revision]
+        if not found:
+            remaining.append(item)
+            continue
+        if len(found) != 1 or cid not in cases:
+            raise Stop("NATIVE_OPERATIONAL_OBSERVATION_AMBIGUOUS")
+        path, row = native_operational_run(plan, item, cases[cid], found[0])
+        files[path] = json.dumps(row, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+    return files, remaining
+
+
+def publish_native_operational_capture(gh, plan, files, state, save, log):
+    """One deterministic, evidence-only source PR via the same Merge Train.
+
+    Reconcile by branch/PR on retries. No direct main/DB write and no candidate
+    branch modification. The publication itself does not prove model behavior.
+    """
+    if not files:
+        return
+    digest = OPERATIONAL["canonical_sha256"](files)
+    solution = "profile-operational-capture-" + digest[:20]
+    branch = "lf/evidence/" + solution
+    manifest = f"sandbox/lf_contract_gate_test/changesets/{solution}.json"
+    files = {**files, manifest: json.dumps({"solution_ref": solution,
+              "paths": {**{p: "RUNTIME_TESTING" for p in files}, manifest: "CHANGESET_MANIFEST"}},
+              indent=2, sort_keys=True) + "\n"}
+    if gh.dry:
+        log.append("DRY_RUN would capture " + str(len(files) - 1) + " actual operational run(s)")
+        return
+    def exact_content(ref):
+        import base64
+        for path, expected in files.items():
+            result = gh.api(f"contents/{path}?ref={ref}")
+            if base64.b64decode(result["content"]).decode("utf-8") != expected:
+                raise Stop("NATIVE_OPERATIONAL_CAPTURE_CONTENT_DRIFT:" + path)
+    owner = gh.repo.split("/", 1)[0]
+    prs = gh.api(f"pulls?state=all&head={owner}:{branch}&base=main&per_page=20")
+    if len(prs) > 1:
+        raise Stop("NATIVE_OPERATIONAL_CAPTURE_PR_AMBIGUOUS")
+    if prs:
+        pr = prs[0]
+    else:
+        # GitHub ref/commit APIs use the existing authenticated source writer.
+        # A deterministic branch lets a crash after push resume without another PR.
+        existing = run(["git", "ls-remote", "--heads", "origin", f"refs/heads/{branch}"])
+        if existing:
+            head = existing.split()[0]
+            exact_content(head)
+        else:
+            current = gh.api("git/ref/heads/main")["object"]["sha"]
+            parent = gh.api(f"git/commits/{current}")
+            tree = gh.api("git/trees", "POST", {"base_tree": parent["tree"]["sha"], "tree": [
+                {"path": path, "mode": "100644", "type": "blob", "content": content}
+                for path, content in sorted(files.items())]})["sha"]
+            head = gh.api("git/commits", "POST", {"message": f"Record native operational evidence {solution}",
+                          "tree": tree, "parents": [current]})["sha"]
+            gh.api("git/refs", "POST", {"ref": f"refs/heads/{branch}", "sha": head})
+            exact_content(head)
+        pr = gh.api("pulls", "POST", {"title": f"LF operational evidence: {plan['profile_slug']}",
+                    "head": branch, "base": "main", "body":
+                    f"Existing execution {plan['execution_id']}, mode {plan['mode']}. Actual native runs; attestation NONE. Evidence only; no profile or runtime effect."})
+    number = pr["number"]
+    pr = gh.api(f"pulls/{number}")
+    state.setdefault("operational_capture_prs", {})[digest] = number
+    save()
+    if pr.get("state") == "closed" and not pr.get("merged"):
+        raise Stop("NATIVE_OPERATIONAL_CAPTURE_PR_CLOSED")
+    changed = gh.api(f"pulls/{number}/files?per_page=100")
+    if {x["filename"] for x in changed} != set(files) or any(x.get("status") != "added" for x in changed):
+        raise Stop("NATIVE_OPERATIONAL_CAPTURE_PR_SCOPE_MISMATCH")
+    head = pr["head"]["sha"]
+    exact_content(head)
+    if not pr.get("merged"):
+        def checks_ok():
+            live = gh.api(f"pulls/{number}")
+            if live.get("merged"):
+                return True
+            if live["head"]["sha"] != head:
+                raise Stop("NATIVE_OPERATIONAL_CAPTURE_HEAD_DRIFT")
+            checks = gh.api(f"commits/{head}/check-runs?per_page=100")["check_runs"]
+            latest = {}
+            for check in sorted(checks, key=lambda x: x.get("id", 0)):
+                latest[check["name"]] = check
+            bad = [name for name in REQUIRED_CHECKS if latest.get(name, {}).get("status") == "completed"
+                   and latest[name].get("conclusion") != "success"]
+            if bad:
+                raise Stop("NATIVE_OPERATIONAL_CAPTURE_CHECK_FAILED:" + ",".join(sorted(bad)))
+            return all(latest.get(name, {}).get("conclusion") == "success" for name in REQUIRED_CHECKS)
+        gh.wait(checks_ok, "operational evidence exact-head checks", timeout=1200)
+        if not gh.api(f"pulls/{number}").get("merged"):
+            def train_free():
+                queued = json.loads(run(["gh", "pr", "list", "--repo", gh.repo, "--state", "open",
+                                         "--label", "ready-to-merge", "--json", "number"]))
+                return all(x["number"] == number for x in queued)
+            gh.wait(train_free, "Merge Train queue", timeout=1800)
+            live = gh.api(f"pulls/{number}")
+            if not live.get("merged"):
+                if live["head"]["sha"] != head:
+                    raise Stop("NATIVE_OPERATIONAL_CAPTURE_HEAD_DRIFT")
+                if not any(x.get("name") == "ready-to-merge" for x in live.get("labels", [])):
+                    gh.api(f"issues/{number}/labels", "POST", {"labels": ["ready-to-merge"]})
+        def merged():
+            live = gh.api(f"pulls/{number}")
+            if live.get("state") == "closed" and not live.get("merged"):
+                raise Stop("NATIVE_OPERATIONAL_CAPTURE_PR_CLOSED")
+            return live.get("merge_commit_sha") if live.get("merged") else None
+        gh.wait(merged, "operational evidence Merge Train", timeout=1800, every=30)
+    # Never infer availability from a green workflow: read the exact bytes on main.
+    exact_content("main")
+    run(["git", "fetch", "-q", "origin", "main"])
+    log.append(f"OPERATIONAL_EVIDENCE_CAPTURED_AND_VERIFIED PR#{number}")
+
+
+def ensure_native_operational_evidence(gh, plan, candidate, state, save, log):
+    """Inside the existing update, after verified 70/80 and before proof 90."""
+    pre = preflight_operational(plan["profile_slug"], candidate, plan, capture_pending=True)
+    missing = pre.get("missing_runs", [])
+    if not missing:
+        return pre
+    slug = plan["profile_slug"]
+    if run(["git", "ls-tree", "-r", plan["bound_revision"], f"profiles/{slug}"]) != run(["git", "ls-tree", "-r", "origin/main", f"profiles/{slug}"]):
+        raise Stop("NATIVE_OPERATIONAL_BASE_TREE_DRIFT")
+    cases, _, _, _, problems = gather_operational(slug, candidate)
+    if problems:
+        raise Stop("NATIVE_OPERATIONAL_CAPTURE_SOURCE_INVALID")
+    files, remaining = prepare_native_operational_capture(plan, missing, cases)
+    publish_native_operational_capture(gh, plan, files, state, save, log)
+    if remaining:
+        # Native agent continues here in the same task with the applicable case
+        # and exact profile tree. No owner approval, ZIP recovery, or new execution.
+        raise Blocked("NATIVE_EXECUTE_APPLICABLE_CASES_REQUIRED",
+                      "The existing updater needs actual native execution outcomes, not a supplied PASS.",
+                      remaining, "Execute only these cases with the bound profile in the current native context; pass actual observed runs in the existing native plan and resume the same state.")
+    if gh.dry:
+        return pre
+    return preflight_operational(plan["profile_slug"], candidate, plan)
+
+
+def validate_native_plan(data, slug, code):
+    import re
+    if (not isinstance(data, dict) or data.get("schema_version") != "LF_PROFILE_UPDATE_NATIVE_PLAN_V1"
+            or data.get("mode") not in NATIVE_MODES or data.get("target_code") != code
+            or data.get("profile_slug") != slug
+            or not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{8,172}", str(data.get("execution_id", "")))
+            or not re.fullmatch(r"[0-9a-f]{40}", str(data.get("bound_revision", "")))
+            or not re.fullmatch(r"[0-9a-f]{40}", str(data.get("commit_sha", "")))
+            or not re.fullmatch(r"lf/[A-Za-z0-9._/-]{1,120}", str(data.get("branch", "")))
+            or type(data.get("pr_number")) is not int or data["pr_number"] < 1):
+        raise Stop("NATIVE_UPDATE_PLAN_INVALID")
+    batches = data.get("pre_batches")
+    write = data.get("write_batch")
+    post = data.get("semantic_steps")
+    if not isinstance(batches, list) or not batches or not isinstance(write, dict) or not isinstance(post, list):
+        raise Stop("NATIVE_UPDATE_PLAN_EVIDENCE_REQUIRED")
+    def valid_steps(items):
+        if not isinstance(items, list) or not items:
+            raise Stop("NATIVE_UPDATE_PLAN_STEPS_INVALID")
+        for item in items:
+            if (not isinstance(item, dict) or not isinstance(item.get("evidence_ref"), str)
+                    or not item["evidence_ref"].strip() or not isinstance(item.get("evidence_payload"), dict)
+                    or item["evidence_payload"].get("step_result") != "STEP_PASS_WITH_EVIDENCE"
+                    or item["evidence_payload"].get("blocking_codes") != []):
+                raise Stop("NATIVE_UPDATE_PLAN_EVIDENCE_INVALID")
+        return items
+    pre = []
+    for batch in batches:
+        if not isinstance(batch, dict):
+            raise Stop("NATIVE_UPDATE_PLAN_BATCH_INVALID")
+        pre.extend(valid_steps(batch.get("steps")))
+    ids = [x.get("step_id") for x in pre]
+    if len(set(ids)) != len(ids) or ids[-4:] != ["evolution_decision", "change_scope", "regression_plan", "pre_write_execution_binding_gate"]:
+        raise Stop("NATIVE_UPDATE_PLAN_PREWRITE_SEQUENCE_INVALID")
+    decision = pre[-4]["evidence_payload"]
+    binding = pre[-1]["evidence_payload"].get("bound_revision")
+    if isinstance(binding, dict):
+        binding = binding.get("revision_sha")
+    if (decision.get("decision") != "UPDATE" or decision.get("evolution_mode") != data["mode"]
+            or decision.get("github_write_permitted") is not False or binding != data["bound_revision"]):
+        raise Stop("NATIVE_UPDATE_PLAN_DECISION_BINDING_INVALID")
+    review = decision.get("scope_expansion_review")
+    if review is not None or decision.get("scope_expansion_proof_run_id") is not None:
+        if (data["mode"] != "ADAPT" or not isinstance(review, dict)
+                or review.get("mode") != "GPT_NATIVE_CURRENT_CONTEXT"
+                or not str(decision.get("scope_expansion_proof_run_id", "")).isdigit()):
+            raise Stop("NATIVE_UPDATE_PLAN_SCOPE_MODE_INVALID")
+    w = valid_steps(write.get("steps"))
+    if ([x.get("step_id") for x in w] != ["github_write", "github_readback"]
+            or w[0]["evidence_payload"].get("branch") != data["branch"]
+            or w[0]["evidence_payload"].get("commit_sha") != data["commit_sha"]):
+        raise Stop("NATIVE_UPDATE_PLAN_WRITE_BINDING_INVALID")
+    if [x.get("step_id") for x in valid_steps(post)] != ["semantic_judge", "regression_after"]:
+        raise Stop("NATIVE_UPDATE_PLAN_NATIVE_POST_EVIDENCE_REQUIRED")
+    # These payloads must be authored from actual candidate observations. No
+    # placeholder/default PASS or structural proof substitutes for either gate.
+    if any(data["commit_sha"] not in json.dumps(x, ensure_ascii=False) for x in post):
+        raise Stop("NATIVE_UPDATE_PLAN_POST_CANDIDATE_BINDING_REQUIRED")
+    return {**data, "decision": decision}
+
+
+def native_batch_request_matches(log, body):
+    """The logged original execution and step array must both match exactly."""
+    execution_match = False
+    steps_match = False
+    for line in log.splitlines():
+        if "EXECUTION_ID: " in line:
+            execution_match = execution_match or line.split("EXECUTION_ID: ", 1)[1].strip() == body["execution_id"]
+        if "STEPS_JSON: " in line:
+            try:
+                value, _ = json.JSONDecoder().raw_decode(line.split("STEPS_JSON: ", 1)[1].lstrip())
+                steps_match = steps_match or value == body["steps"]
+            except ValueError:
+                pass
+    return execution_match and steps_match
+
+
+def native_batch_matches(log, run_id, body):
+    """Match the exact original request and the verified OIDC response, not the newest workflow."""
+    if not native_batch_request_matches(log, body):
+        return False
+    steps = body["steps"]
+    response = None
+    for line in log.splitlines():
+        marker = line.find('{"outcome":')
+        if marker >= 0:
+            try:
+                value, _ = json.JSONDecoder().raw_decode(line[marker:])
+                if (isinstance(value, dict) and value.get("execution_id") == body["execution_id"]
+                        and (value.get("caller") or {}).get("method") == _UPDATE_RESUME_METHOD
+                        and str((value.get("caller") or {}).get("run_id")) == str(run_id)):
+                    response = value
+            except ValueError:
+                pass
+    if response is None:
+        return False
+    n = len(steps)
+    if (response.get("outcome") not in ("BATCH_RECORDED", "BATCH_RECONCILED")
+            or response.get("requested_count") != n or response.get("blocked_step_id") is not None):
+        return False
+    ids = [x["step_id"] for x in steps]
+    prefix = response.get("reconciled_step_ids", [])
+    receipts = response.get("receipts")
+    return (isinstance(prefix, list) and isinstance(receipts, list)
+            and response.get("recorded_count") == len(receipts)
+            and response.get("reconciled_count", 0) == len(prefix)
+            and prefix + [r.get("step_id") for r in receipts] == ids
+            and all(r.get("outcome") == "STEP_RECORDED" and r.get("operation_code") == "ACTUALIZACION_PERFIL_LF"
+                    and (r.get("result") or {}).get("result", {}).get("status") == "STEP_PASS_WITH_EVIDENCE"
+                    for r in receipts))
+
+
+def native_run_log(gh, rid, successful=False):
+    if not str(rid).isdigit():
+        raise Stop("NATIVE_UPDATE_RUN_ID_INVALID")
+    info = gh.api(f"actions/runs/{rid}")
+    if (info.get("event") != "workflow_dispatch" or info.get("head_branch") != "main"
+            or info.get("status") != "completed"
+            or (successful and info.get("conclusion") != "success")
+            or not str(info.get("path", "")).split("@")[0].endswith("/" + CALLER_WF)):
+        return None
+    return run(["gh", "run", "view", str(rid), "--repo", gh.repo, "--log"])
+
+
+def native_run_request_matches(gh, rid, body):
+    log = native_run_log(gh, rid)
+    return log is not None and native_batch_request_matches(log, body)
+
+
+def verify_native_run(gh, rid, body):
+    log = native_run_log(gh, rid, successful=True)
+    return log is not None and native_batch_matches(log, rid, body)
+
+
+def submit_native_batch(gh, execution_id, batch, title, log):
+    body = steps_batch(execution_id, batch["steps"])
+    if batch.get("run_id") and not gh.dry:
+        if not verify_native_run(gh, batch["run_id"], body):
+            raise Stop("NATIVE_UPDATE_PRIOR_RECEIPT_NOT_VERIFIED")
+        log.append(f"REUSED_VERIFIED_BATCH {batch['run_id']}")
+        return str(batch["run_id"])
+    return submit(gh, title, body, log, exact_native=True)
+
+
+def native_post_steps(slug, base, commit, proof_run, proof, plan):
+    if proof.get("technical_validation") != "PASS" or proof.get("blocking_codes"):
+        raise Stop("NATIVE_UPDATE_TECHNICAL_PROOF_FAILED")
+    op = proof.get("operational") or {}
+    review = plan["decision"].get("scope_expansion_review")
+    if review is not None:
+        qualified = [x for x in op.get("scope_expansion", [])
+                     if x.get("case_id") == review["case_id"] and x.get("case_sha256") == review["case_sha256"]]
+        if (len(qualified) != 1 or qualified[0].get("status") != "STRUCTURAL_CHECKS_MET"
+                or qualified[0].get("checks_passed") != qualified[0].get("checks_total")
+                or op.get("scope_expansion_regression_evidence_missing")
+                or op.get("regressed_checks")):
+            raise Stop("NATIVE_UPDATE_SCOPE_QUALIFICATION_INCOMPLETE")
+    deterministic = build_post_steps(plan["execution_id"], slug, base, commit, proof_run, op)[0]
+    # Discard the legacy generated self-review and generic regression result.
+    # Only the native evidence packet may satisfy 100/110 on this path.
+    return [deterministic, *plan["semantic_steps"]]
+
+
+def bind_native_candidate(gh, plan, slug, candidate_dir):
+    pr = gh.api(f"pulls/{plan['pr_number']}")
+    if (pr.get("state") != "open" and not pr.get("merged")) or pr["base"]["ref"] != "main" or pr["head"]["ref"] != plan["branch"] or pr["head"]["repo"]["full_name"] != gh.repo:
+        raise Stop("NATIVE_UPDATE_PR_IDENTITY_MISMATCH")
+    if not pr.get("merged") and pr["head"]["sha"] != plan["commit_sha"]:
+        raise Stop("NATIVE_UPDATE_PR_HEAD_DRIFT")
+    if pr.get("merged"):
+        merge = pr.get("merge_commit_sha")
+        if not merge:
+            raise Stop("NATIVE_UPDATE_MERGE_RECEIPT_MISSING")
+        run(["git", "fetch", "-q", "origin", merge])
+        if run(["git", "ls-tree", "-r", merge, f"profiles/{slug}"]) != run(["git", "ls-tree", "-r", plan["commit_sha"], f"profiles/{slug}"]):
+            raise Stop("NATIVE_UPDATE_MERGED_TREE_DRIFT")
+    run(["git", "fetch", "-q", "origin", plan["commit_sha"]])
+    # Exact source tree, not merely the PR title or a candidate's claimed hash.
+    with tempfile.TemporaryDirectory(prefix="lf_native_candidate_") as td:
+        data = subprocess.run(["git", "archive", plan["commit_sha"], f"profiles/{slug}"], capture_output=True, cwd=ROOT)
+        if data.returncode:
+            raise Stop("NATIVE_UPDATE_CANDIDATE_ARCHIVE_FAILED")
+        with tarfile.open(fileobj=io.BytesIO(data.stdout)) as archive:
+            archive.extractall(td)
+        # The plan must point to the same full candidate directory reviewed by the agent.
+        actual = OPERATIONAL["tree_sha256"](Path(td) / "profiles" / slug)
+        with tempfile.TemporaryDirectory(prefix="lf_native_input_") as inp:
+            shutil.copytree(candidate_dir, Path(inp) / "candidate", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            if OPERATIONAL["tree_sha256"](Path(inp) / "candidate") != actual:
+                raise Stop("NATIVE_UPDATE_CANDIDATE_TREE_MISMATCH")
+    return pr
 
 
 def main(argv=None):
@@ -573,6 +1031,7 @@ def main(argv=None):
     ap.add_argument("--state", required=True)
     ap.add_argument("--repo", default="cristhianlujan/claude-persona-lf-patch")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--native-plan", help="Actual native evidence for an existing Router/Skill Invoker child; mode-specific, no new execution")
     a = ap.parse_args(argv)
     slug, code, dry = a.slug, a.target_code, a.dry_run
     cand = Path(a.candidate_dir).resolve()
@@ -580,12 +1039,18 @@ def main(argv=None):
     st = json.loads(sp.read_text()) if sp.exists() and not dry else {}
     log: list[str] = []
     gh = Gh(a.repo, dry)
+    native = None
 
     def save():
         if not dry:
             sp.write_text(json.dumps(st, indent=1))
 
     try:
+        if a.native_plan:
+            native = validate_native_plan(json.loads(Path(a.native_plan).read_text()), slug, code)
+            plan_digest = OPERATIONAL["canonical_sha256"]({k: v for k, v in native.items() if k != "operational_runs"})
+            if st and st.get("native_plan_sha256") != plan_digest:
+                raise Stop("NATIVE_UPDATE_STATE_PLAN_MISMATCH")
         run(["git", "fetch", "-q", "origin", "main"])
         if run(["git", "status", "--porcelain", "--untracked-files=no"]):
             raise Stop("PREFLIGHT_WORKTREE_NOT_CLEAN")
@@ -595,7 +1060,44 @@ def main(argv=None):
         if not cand.is_dir() or not (cand / "SKILL.md").is_file():
             raise Stop("CANDIDATE_DIR_INVALID")
         target_path = f"profiles/{slug}/SKILL.md"
-        if "execution_id" not in st:
+        if native:
+            # Refuse stale/unbound native state before any new effect.
+            if st and any(st.get(k) not in (None, v) for k, v in {
+                    "execution_id": native["execution_id"], "anchor": native["bound_revision"],
+                    "branch": native["branch"], "commit": native["commit_sha"], "pr": native["pr_number"]}.items()):
+                raise Stop("NATIVE_UPDATE_STATE_IDENTITY_MISMATCH")
+            if dry:
+                log.append("DRY_RUN native plan validation only; no gate, write or merge receipt")
+            else:
+                pr = bind_native_candidate(gh, native, slug, cand)
+                if pr.get("merged"):
+                    if st.get("merge_sha") not in (None, pr["merge_commit_sha"]):
+                        raise Stop("NATIVE_UPDATE_MERGE_RECEIPT_MISMATCH")
+                    st["merge_sha"] = pr["merge_commit_sha"]
+                elif st.get("merge_sha"):
+                    raise Stop("NATIVE_UPDATE_UNVERIFIED_MERGE_STATE")
+            st.update(execution_id=native["execution_id"], anchor=native["bound_revision"],
+                      branch=native["branch"], commit=native["commit_sha"], pr=native["pr_number"],
+                      native_plan_sha256=plan_digest)
+            # Never trust local flags as authorization. On every entry verify
+            # the exact earlier native batch receipts or submit the existing
+            # governed request; the server handles a clean stale prefix.
+            completed_batches = st.setdefault("native_batch_runs", {})
+            for i, batch in enumerate([*native["pre_batches"], native["write_batch"]]):
+                key = str(i)
+                effective = {**batch}
+                if key in completed_batches:
+                    effective["run_id"] = completed_batches[key]
+                rid = submit_native_batch(gh, native["execution_id"], effective,
+                                          f"Native {native['mode']} {slug} batch {i}", log)
+                if rid:
+                    completed_batches[key] = str(rid)
+                    save()
+            st["pre_steps"] = True
+            save()
+            if not st.get("merge_sha"):
+                log.append("PREFLIGHT_OPERATIONAL " + json.dumps(ensure_native_operational_evidence(gh, native, cand, st, save, log)))
+        elif "execution_id" not in st:
             log.append("PREFLIGHT_OPERATIONAL " + json.dumps(preflight_operational(slug, cand)))
 
         # 1. open the governed execution, then measure after it exists (the proof must be newer than the execution)
@@ -614,12 +1116,18 @@ def main(argv=None):
             raise Stop(f"MAIN_ADVANCED_SINCE_EXECUTION_ANCHOR:{base[:8]}->{main_sha[:8]}:open a new execution")
 
         # 2. measure (server-side, trusted) and require an update to be justified
-        if "measure_run" not in st:
+        if not native and "measure_run" not in st:
             m = {"schema_version": SCHEMA, "action": "profile_evolution_proof", "mode": "measure", "profile_slug": slug, "base_sha": base, "candidate_sha": ZERO}
             rid = submit(gh, f"Evolution proof measure {slug} @ {base[:8]}", m, log)
             if rid:
                 ann = json.loads(gh.annotation(rid, "LF_PROFILE_EVOLUTION_PROOF"))
                 proof = ann["proof"]
+                if proof.get("decision") in {"NEEDS_MORE_EVIDENCE", "SCOPE_EXPANSION_REVIEW_REQUIRED"}:
+                    raise Blocked("BLOCKED_" + proof["decision"],
+                                  "The trusted measurement does not justify NO_CHANGE or an automatic write.",
+                                  [{"what": "missing operational evidence or verified review of a new responsibility",
+                                    "detail": proof.get("operational")}],
+                                  "Resolve the existing governed assessment/decision gate; do not fabricate a baseline failure.")
                 if proof.get("decision") != "UPDATE_REQUIRED":
                     raise Blocked("BLOCKED_NO_UPDATE_JUSTIFIED", f"The trusted measurement says {proof.get('decision')}: no structural gap and no unmet operational check justifies changing the profile.",
                                   [{"what": "an operational case whose checks the current profile does not meet", "where": f"{OP_REL}/{slug}/<CASE>.case.json (schema PROFILE_OPERATIONAL_CASE_V1) plus a base run in runs/"}],
@@ -668,7 +1176,7 @@ def main(argv=None):
             save()
         if "compare_run" not in st:
             c = {"schema_version": SCHEMA, "action": "profile_evolution_proof", "mode": "compare", "profile_slug": slug, "base_sha": base, "candidate_sha": commit}
-            rid = submit(gh, f"Evolution proof compare {slug} {base[:8]}..{commit[:8]}", c, log)
+            rid = submit(gh, f"Evolution proof compare {slug} {base[:8]}..{commit[:8]}", c, log, exact_native=bool(native))
             if rid:
                 cp = json.loads(gh.annotation(rid, "LF_PROFILE_EVOLUTION_PROOF"))["proof"]
                 if cp.get("technical_validation") != "PASS":
@@ -678,7 +1186,8 @@ def main(argv=None):
         cp = st.get("compare") or {"operational": {}}
         # Advisory sidecar only: original Group 2 proof and governed gate remain unchanged.
         # This does not publish a canonical destination or attest the actual execution.
-        if "matrix_report_path" not in st and not dry and st.get("compare_run"):
+        if ("matrix_report_path" not in st and not dry and st.get("compare_run")
+                and not (native and (native["decision"].get("scope_expansion_review") is not None or st.get("merge_sha")))):
             report = project_operational_matrix(slug, cand, cp)
             report["official_proof_run_id"] = st["compare_run"]
             matrix_path = save_matrix_sidecar(sp, report)
@@ -690,7 +1199,25 @@ def main(argv=None):
             log.append("PROFILE_CONTROL_MATRIX " + json.dumps({
                 "path": matrix_path, "status": report["status"],
                 "summary": report["summary"]}, sort_keys=True))
-        if "post_steps" not in st:
+        if native:
+            if dry:
+                log.append("DRY_RUN native proof and actual semantic/regression inputs would be sent through the existing recorder")
+            else:
+                # State is a pointer, not authority. Re-read the exact trusted
+                # proof annotation and the actual 90/100/110 receipt before any label.
+                ann = json.loads(gh.annotation(st["compare_run"], "LF_PROFILE_EVOLUTION_PROOF") or "{}")
+                if (ann.get("mode") != "compare" or ann.get("profile_slug") != slug
+                        or ann.get("base_sha") != base or ann.get("candidate_sha") != commit
+                        or not isinstance(ann.get("proof"), dict)):
+                    raise Stop("NATIVE_UPDATE_PROOF_IDENTITY_MISMATCH")
+                ps = native_post_steps(slug, base, commit, st["compare_run"], ann["proof"], native)
+                rid = submit_native_batch(gh, execution_id,
+                    {"steps": ps, "run_id": st.get("native_post_run")},
+                    f"Native {native['mode']} {slug} validation, judge, regression", log)
+                st["native_post_run"] = str(rid)
+                st["post_steps"] = True
+                save()
+        elif "post_steps" not in st:
             ps = build_post_steps(execution_id, slug, base, commit, st.get("compare_run", "0"), cp.get("operational") or {},
                                   st.get("matrix_receipt"))
             if submit(gh, f"Record update steps {slug} (validation, judge, regression) {execution_id[-8:]}", steps_batch(execution_id, ps), log) or dry:
@@ -709,6 +1236,15 @@ def main(argv=None):
             gh.wait(checks_ok, "required checks on exact head", timeout=1200)
             if gh.api(f"pulls/{st['pr']}")["head"]["sha"] != commit:
                 raise Stop("PR_HEAD_DRIFT")
+            if native:
+                # Publication follows the same existing Train, never direct merge.
+                if gh.api(f"pulls/{st['pr']}").get("draft"):
+                    run(["gh", "pr", "ready", str(st["pr"]), "--repo", gh.repo])
+                def train_free():
+                    queued = json.loads(run(["gh", "pr", "list", "--repo", gh.repo, "--state", "open",
+                                             "--label", "ready-to-merge", "--json", "number"]))
+                    return all(x["number"] == st["pr"] for x in queued)
+                gh.wait(train_free, "Merge Train queue", timeout=1800, every=15)
             gh.api(f"issues/{st['pr']}/labels", "POST", {"labels": ["ready-to-merge"]})
 
             def merged():
@@ -720,15 +1256,25 @@ def main(argv=None):
             save()
 
         # 7. read back from the new main, then close
-        if "closed" not in st and not dry:
+        if ("closed" not in st or native) and not dry:
             run(["git", "fetch", "-q", "origin", "main"])
             merge = st["merge_sha"]
+            if native:
+                merged_pr = gh.api(f"pulls/{st['pr']}")
+                if not merged_pr.get("merged") or merged_pr.get("merge_commit_sha") != merge:
+                    raise Stop("NATIVE_UPDATE_MERGE_RECEIPT_MISMATCH")
             if run(["git", "ls-tree", "-r", merge, f"profiles/{slug}"]) != run(["git", "ls-tree", "-r", commit, f"profiles/{slug}"]):
                 raise Stop("POST_MERGE_PROFILE_DIR_DIFFERS_FROM_CANDIDATE")
             manifest = json.loads(run(["git", "show", f"{merge}:profiles/{slug}/manifest.json"]))
             tree = {f["path"]: f["blob_sha"] for f in tree_files(merge, slug)}
             cs = build_close_steps(slug, merge, commit, st["compare_run"], tree.get(f"profiles/{slug}/manifest.json"), tree.get(f"profiles/{slug}/SKILL.md"), manifest.get("profile_pack_id"), manifest.get("runtime", "NO_HABILITADO"), st.get("matrix_receipt"), st.get("pr"))
-            submit(gh, f"Record update steps {slug} (post-merge, close, report) {execution_id[-8:]}", steps_batch(execution_id, cs), log)
+            if native:
+                rid = submit_native_batch(gh, execution_id,
+                    {"steps": cs, "run_id": st.get("native_close_run")},
+                    f"Native {native['mode']} {slug} reconcile, close, report", log)
+                st["native_close_run"] = str(rid)
+            else:
+                submit(gh, f"Record update steps {slug} (post-merge, close, report) {execution_id[-8:]}", steps_batch(execution_id, cs), log)
             st["closed"] = True
             save()
             run(["git", "checkout", "-q", "main"])
