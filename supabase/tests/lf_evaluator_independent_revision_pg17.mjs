@@ -261,6 +261,41 @@ export async function run(pgliteDist, fixturePath) {
     assert.equal(await qualifyCount(), 1);
     assert.equal(await value("select lf_qualification_current_v1('OPERATION',$1,$2) value", [creator, baseline]), true);
     const probesAfterActivation = await probeAll();
+    assert.deepEqual(probesAfterActivation, probesBefore);
+    const servedVersion = await method('new');
+    const unchangedOperation = await value('SELECT lf_operation_revision_sha256_v1($1) value', [creator]);
+    assert.equal(unchangedOperation, baseline);
+
+    // Export observed qualification cases from the actual engine. The real
+    // receipt is produced by the governed Train from the exact CI job.
+    await query('BEGIN');
+    let incompatible;
+    try {
+      await query(`UPDATE public.lf_operation_step_judge_bindings
+        SET required_evidence_keys=required_evidence_keys||'"fixture_qualification_probe"'::jsonb
+        WHERE operation_code=$1 AND judge_code=$2 AND step_id='evals_depth_validation'`, [creator,j18]);
+      incompatible = await value("SELECT private.lf_component_compatibility_v1('EVALUATOR',$1,$2) value",
+        [subject,candidate.revision_sha256]);
+      assert.equal(incompatible.compatible, false);
+      assert.deepEqual(incompatible.affected_consumers, ['evals_depth_validation']);
+    } finally {
+      await query('ROLLBACK');
+    }
+    const componentEvidence = {
+      schema_version: 'LF_COMPONENT_QUALIFICATION_CASES_V1',
+      subject_code: subject,
+      revision_sha256: candidate.revision_sha256,
+      contract_sha256: candidate.contract_sha256,
+      server_version: await value("SELECT current_setting('server_version') value"),
+      cases: [
+        { test_code: 'LF-EVALUATOR-CONTRACT-COMPATIBLE', status: 'PASS',
+          observed: { served_version: servedVersion, operation_revision_unchanged: unchangedOperation === baseline,
+            creator_receipts: await qualifyCount(), same_contract: candidate.contract_sha256 === v3.contract_sha256,
+            unchanged_creator_probes: Object.keys(probesAfterActivation).length } },
+        { test_code: 'LF-EVALUATOR-CONTRACT-INCOMPATIBLE', status: 'PASS',
+          observed: { compatible: incompatible.compatible, affected_consumers: incompatible.affected_consumers } },
+      ],
+    };
 
     const nextRevision = await value(`INSERT INTO private.lf_component_revisions_v1(component_type,component_code,contract,implementation)
       SELECT component_type,component_code,contract,jsonb_set(implementation,'{version}','"J18_FIXTURE_LATER"')
@@ -436,6 +471,7 @@ export async function run(pgliteDist, fixturePath) {
     assert.equal(await value("SELECT has_function_privilege('service_role','private.lf_component_revoke_v1(text,text,text,uuid,text)','EXECUTE') value"), false);
     assert.equal(await value("SELECT has_table_privilege('service_role','private.lf_component_activations_v1','INSERT') value"), false);
     await assert.rejects(query('DELETE FROM private.lf_component_activations_v1'), /LF_COMPONENT_HISTORY_IMMUTABLE/);
+    console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
     return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
   } finally {
     await db.close();

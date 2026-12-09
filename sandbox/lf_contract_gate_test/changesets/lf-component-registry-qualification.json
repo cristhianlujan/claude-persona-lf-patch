@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-component-registry-qualification",
+  "paths": {
+    "supabase/tests/lf_evaluator_independent_revision_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-component-registry-qualification.json": "CHANGESET_MANIFEST"
+  }
+}
