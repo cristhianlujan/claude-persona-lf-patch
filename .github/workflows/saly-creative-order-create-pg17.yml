@@ -26,6 +26,8 @@ on:
       - 'supabase/functions/run-creacion-perfil-lf/harness_durable*'
       - 'supabase/functions/run-creacion-perfil-lf/harness_recovery*'
       - 'supabase/functions/run-creacion-perfil-lf/harness_typed*'
+      - 'supabase/functions/run-creacion-perfil-lf/harness_context*'
+      - 'supabase/functions/run-creacion-perfil-lf/harness_component*'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
       - 'supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
@@ -3856,7 +3858,7 @@ jobs:
         with:
           node-version: '22.16.0'
       - name: Creator Edge reuse boundary (Node)
-        run: node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/harness_reuse.test.mjs supabase/functions/run-creacion-perfil-lf/harness_durable.test.mjs supabase/functions/run-creacion-perfil-lf/harness_recovery.test.mjs supabase/functions/run-creacion-perfil-lf/harness_typed.test.mjs
+        run: node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/harness_*.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
@@ -3884,7 +3886,7 @@ jobs:
           test "${#reuse[@]}" = 1
           sha256sum "${reuse[0]}" supabase/tests/fixtures/lf_creator_recorder_live_v1.sql
           # Lote 3b (normalization v3, self-references) applies on top of Lote 3 when present.
-          durable=()
+          durable=(); recovery=(); context=()
           selfref=(supabase/migrations/*_lf_harness_self_reference_normalization_v1.sql)
           selfref_args=()
           if [ "${#selfref[@]}" -gt 0 ]; then
@@ -3923,6 +3925,7 @@ jobs:
           if [ "${#selfref[@]}" -gt 0 ] && [ "${#durable[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_DURABLE_EXECUTION_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
           if ls supabase/migrations/*_lf_harness_recovery_plan_v1.sql >/dev/null 2>&1; then grep -F 'LF_HARNESS_RECOVERY_PLAN_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
           if ls supabase/migrations/*_lf_harness_adaptive_context_v1.sql >/dev/null 2>&1; then grep -F 'LF_HARNESS_ADAPTIVE_CONTEXT_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
+          if [ "${#durable[@]}" -gt 0 ] && [ "${#recovery[@]}" -gt 0 ] && [ "${#context[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_INTEGRATED_E2E_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
           grep -F 'LF_OPERATION_STEP_ATTEMPTS_SHADOW_PG17_PASS' /tmp/lf_harness_reuse_pilot.log
           grep -E 'OVERHEAD|REUSE_COST|P3_INCREMENTAL' /tmp/lf_harness_reuse_pilot.log
 

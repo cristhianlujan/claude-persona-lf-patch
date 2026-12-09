@@ -1839,6 +1839,12 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
      recovery_action:"CONTINUE_SAME_EXECUTION",revision_state:"CURRENT",cursor:"duplicate_check",summary:{DONE:1,RERUN_ALWAYS:1},rebuild_steps:[],
      steps:[{step_id:"intake",decision:"DONE"},{step_id:"duplicate_check",decision:"RERUN_ALWAYS",reasons:["FACET_RERUN_REQUIRED"],source_execution_id:"EXEC-PRIOR"}]};
    }
+   else if(url.endsWith("/lf_harness_context_index_v1")){
+    if(mode==="lookup-down")return new Response("{}",{status:500});
+    const q=JSON.parse(String(init?.body));
+    out={schema_version:"LF_HARNESS_CONTEXT_INDEX_V1",status:"OK",execution_id:q.p_execution_id,for_step_id:q.p_for_step_id,
+     entries:[{step_id:"intake",artifact_sha256:"e".repeat(64),bytes:10,keys:[{key:"intake_minimo",type:"object",bytes:10}]}],suggested_reads:["intake"],reads_logged:[]};
+   }
    else throw Error("UNEXPECTED_URL "+url);
    return new Response(JSON.stringify(out),{status:200});
   };
@@ -1879,11 +1885,13 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
        steps:[{step_id:"duplicate_check",evidence_ref:null,evidence_payload:{}}]},request_label:"lf-profile-resume-governed",
       fill:["steps[0].evidence_ref","steps[0].evidence_payload: built evidence and judge evidence of this execution"]}}]);
    eq(JSON.stringify(out.recovery_plan).includes("EXEC-PRIOR"),false);eq(out.recovery_plan.approvals_transferred,false);
+   // Capability 7: index first for the next step.
+   eq(out.next_step_context_index.for_step_id,out.next_step);eq(out.next_step_context_index.suggested_reads,["intake"]);
   }else if(mode==="fresh"){
    eq(ev.harness_reuse,undefined);eq(ev.harness_telemetry.reused,false);eq(ev.harness_telemetry.worker,{tokens_out:900,model_calls:1});
   }else{
    // A failed lookup never blocks a fresh build and adds nothing.
-   eq(ev.harness_telemetry,{worker:{tokens_out:900,model_calls:1}});eq(out.next_step_reuse_candidate,undefined);eq(out.recovery_plan,undefined);
+   eq(ev.harness_telemetry,{worker:{tokens_out:900,model_calls:1}});eq(out.next_step_reuse_candidate,undefined);eq(out.recovery_plan,undefined);eq(out.next_step_context_index,undefined);
   }
  }
 });

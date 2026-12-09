@@ -186,6 +186,13 @@ try {
     assert.equal(result.transport.projection_rpcs, 1);
     assert.equal(result.transport.additional_model_calls, 0);
     assert.equal(result.write_executed, false);
+    // Adaptive Harness client on the same reply: LF values carried verbatim, nothing recomputed or invented.
+    assert.deepEqual(result.harness_consumption.components, result.component_readback.components);
+    assert.equal(result.harness_consumption.mode, result.component_readback.mode);
+    assert.equal(result.harness_consumption.lf_values_recomputed, false);
+    assert.equal(result.harness_consumption.state_invented, false);
+    if (result.component_readback.checkpoint) assert.equal(result.harness_consumption.checkpoint.resume_from,
+      result.component_readback.checkpoint.payload_ref ? 'CHECKPOINT_PAYLOAD' : 'LEDGER_CURSOR');
     return result.component_readback;
   };
 
