@@ -5,6 +5,7 @@ import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansi
 import { RECONCILE_RESOLVER, verifyPostMergeReconcile } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
 import { buildReuseEvidence, publicReuseView, withTransportTelemetry } from "./harness_reuse.ts";
+import { parseContextRead, readContext, readContextIndex } from "./harness_context.ts";
 import { acquireCreatorLease, creatorLeaseOwner, durableView, leasedRecorderArgs, LEASED_RECORDER_RPC, releaseCreatorLease } from "./harness_durable.ts";
 
 const ENDPOINT_VERSION = "v22-profile-update-server-trust-context";
@@ -398,7 +399,21 @@ Deno.serve(async (req: Request) => {
       const ex = await execution(id);
       if (!ex || ex.target_type !== "PERFIL" || ex.target_repo !== REPOSITORY || !PROFILE_OPERATIONS.has(ex.operation_code)) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_EXECUTION_IDENTITY_MISMATCH" }, 409);
       const snapshot = await operationSnapshot(ex);
-      return json({ outcome: snapshot.next_step ? "NEXT_STEP_RESOLVED" : "NO_REQUIRED_STEP_REMAINING", endpoint_version: ENDPOINT_VERSION, execution_id: id, snapshot, write_executed: false }, 200);
+      // Adaptive Harness context: index first for the Creator's next step; evidence is read on demand (logged).
+      const contextIndex = ex.operation_code === "CREACION_PERFIL_LF" && snapshot.next_step ? await readContextIndex(rpc, id, snapshot.next_step.step_id) : null;
+      return json({ outcome: snapshot.next_step ? "NEXT_STEP_RESOLVED" : "NO_REQUIRED_STEP_REMAINING", endpoint_version: ENDPOINT_VERSION, execution_id: id, snapshot, ...(contextIndex ? { context_index: contextIndex } : {}), write_executed: false }, 200);
+    }
+    if (body.action === "harness_context_read_v1") {
+      const id = typeof body.execution_id === "string" ? body.execution_id.trim() : "";
+      const parsed = parseContextRead(body);
+      if (!id || id.length > 180 || !parsed.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: parsed.ok ? "EXECUTION_ID_INVALID" : parsed.code }, 400);
+      const ex = await execution(id);
+      if (!ex || ex.target_type !== "PERFIL" || ex.target_repo !== REPOSITORY || ex.operation_code !== "CREACION_PERFIL_LF") return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_EXECUTION_IDENTITY_MISMATCH" }, 409);
+      // Reads are attributed to the step being built now, so the log reflects what that step consumed.
+      const snapshot = await operationSnapshot(ex);
+      if (snapshot.next_step?.step_id !== parsed.req.for_step_id) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_STEP_NOT_CURRENT", expected_step: snapshot.next_step?.step_id ?? null, requested_step: parsed.req.for_step_id }, 409);
+      const read = await readContext(rpc, id, parsed.req);
+      return json({ outcome: read.status === "OK" ? "CONTEXT_READ" : "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, context: read, write_executed: false }, read.status === "OK" ? 200 : 409);
     }
 
     if (body.action === "record_profile_operation_step_v1" || body.action === "record_profile_creation_step_v1") {

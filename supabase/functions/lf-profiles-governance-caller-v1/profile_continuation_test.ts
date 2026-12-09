@@ -1826,6 +1826,12 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
    else if(url.includes("lf_operation_execution_steps?"))out=sent?[{step_id:"intake",status:"STEP_CLEAN_PASS"}]:[];
    else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));leases.push(q);out=mode==="lease-held"?{result:"BLOCKED",code:"LEASE_HELD",lease_owner:"edge:run-creacion-perfil-lf:other",lease_fence:7}:{result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
    else if(url.endsWith("/fn_lf_operation_release_lease_v1")){releases.push(JSON.parse(String(init?.body)));out={result:"LEASE_RELEASED"};}
+   else if(url.endsWith("/lf_harness_context_index_v1")){
+    if(mode==="lookup-down")return new Response("{}",{status:500});
+    const q=JSON.parse(String(init?.body));
+    out={schema_version:"LF_HARNESS_CONTEXT_INDEX_V1",status:"OK",execution_id:q.p_execution_id,for_step_id:q.p_for_step_id,
+     entries:[{step_id:"intake",artifact_sha256:"e".repeat(64),bytes:10,keys:[{key:"intake_minimo",type:"object",bytes:10}]}],suggested_reads:["intake"],reads_logged:[]};
+   }
    else throw Error("UNEXPECTED_URL "+url);
    return new Response(JSON.stringify(out),{status:200});
   };
@@ -1852,11 +1858,13 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
    eq(ev.harness_telemetry.reused,true);eq(ev.harness_telemetry.worker,{model_calls:0,tokens_out:0});eq(ev.harness_telemetry.judge,{tokens_out:120,model_calls:1});
    eq(ev.harness_telemetry.telemetry_source,"AGENT_REPORTED_AND_EDGE_OBSERVED");
    eq(out.next_step_reuse_candidate,{status:"NO_CANDIDATE",reason:"STEP_NEVER_REUSED",in_pilot_scope:true});
+   // Capability 7: index first for the next step.
+   eq(out.next_step_context_index.for_step_id,out.next_step);eq(out.next_step_context_index.suggested_reads,["intake"]);
   }else if(mode==="fresh"){
    eq(ev.harness_reuse,undefined);eq(ev.harness_telemetry.reused,false);eq(ev.harness_telemetry.worker,{tokens_out:900,model_calls:1});
   }else{
    // A failed lookup never blocks a fresh build and adds nothing.
-   eq(ev.harness_telemetry,{worker:{tokens_out:900,model_calls:1}});eq(out.next_step_reuse_candidate,undefined);
+   eq(ev.harness_telemetry,{worker:{tokens_out:900,model_calls:1}});eq(out.next_step_reuse_candidate,undefined);eq(out.next_step_context_index,undefined);
   }
  }
 });

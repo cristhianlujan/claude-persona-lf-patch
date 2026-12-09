@@ -1,5 +1,6 @@
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 import {buildReuseEvidence,publicReuseView,withTransportTelemetry} from "../run-creacion-perfil-lf/harness_reuse.ts";
+import {readContextIndex} from "../run-creacion-perfil-lf/harness_context.ts";
 import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
@@ -1742,6 +1743,9 @@ async function recordSkillChildSteps(
    const view=publicReuseView(look.error?null:look.result);
    if(view.in_pilot_scope===true)nextReuse=view;
  }
+ // Adaptive Harness context: index first for the next step; a failed read only omits it.
+ const nextContext=directCreator&&nextStep&&!creationClosed?await readContextIndex(async(name:string,args:Payload)=>{
+   const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;},childId,nextStep):null;
  return respond({outcome:directCreator?"CREATOR_STEP_BATCH_RECORDED":"SKILL_CHILD_STEP_BATCH_RECORDED",
    execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
@@ -1750,6 +1754,7 @@ async function recordSkillChildSteps(
       cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    ...(sourceInput?{source_snapshot_input:sourceInput}:{}),
    ...(nextReuse?{next_step_reuse_candidate:nextReuse}:{}),
+   ...(nextContext?{next_step_context_index:nextContext}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }
 
