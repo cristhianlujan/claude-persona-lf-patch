@@ -660,6 +660,21 @@ SELECT public.fixture_assert(NOT public.lf_open_successor_effect_readback_v1('EX
 INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload,created_by_execution_id) SELECT 'EXEC-FIXTURE-ALPHA-005',step_order,step_id,'STEP_CLEAN_PASS','fixture://replayed','{}','FIXTURE-PARENT' FROM public.lf_operation_steps WHERE operation_code='CREACION_PERFIL_LF' AND execution_order=170;
 SELECT public.fixture_assert(public.lf_open_successor_effect_readback_v1('EXEC-FIXTURE-ALPHA-005',(SELECT r->>'skill_run_id' FROM fixture_out),'FIXTURE-PARENT',(SELECT x FROM fixture_expected)),'REPLAY_170_ACCEPTED');
 SELECT public.fixture_assert(NOT public.lf_open_successor_effect_readback_v1('EXEC-FIXTURE-ALPHA-005',(SELECT r->>'skill_run_id' FROM fixture_out),'FIXTURE-PARENT',(SELECT x||'{"target_code":"PERFIL-FORGED-LF"}' FROM fixture_expected)),'WRONG_EFFECT_TARGET');
+
+\if :{?successor_acl_test}
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest) VALUES
+ ('EXEC-DB-TRAIN-PR9998-20261209112700-R12346','ACTUALIZACION_DB_LF','MIGRATION','20261209112700_lf_open_successor_close_service_acl_v1','cristhianlujan/claude-persona-lf-patch','supabase/migrations/20261209112700_lf_open_successor_close_service_acl_v1.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":9998,"train_run_id":"12346"}');
+SELECT public.fixture_assert(NOT has_function_privilege('service_role','public.lf_open_successor_effect_readback_v1(text,text,text,jsonb)','EXECUTE'),'PREVIOUS_ACL_DENIED');
+\ir successor_acl_body.sql
+GRANT USAGE ON SCHEMA extensions TO service_role;
+GRANT SELECT ON public.lf_operation_execution,public.lf_operation_execution_steps,public.lf_operation_steps,public.lf_operation_step_judge_bindings,public.lf_skill_invocation_v1,public.lf_skill_selection_registry_v1,public.lf_eventos TO service_role;
+GRANT SELECT ON fixture_out,fixture_expected TO service_role;
+SET LOCAL ROLE service_role;
+SELECT public.fixture_assert(public.lf_open_successor_effect_readback_v1('EXEC-FIXTURE-ALPHA-005',(SELECT r->>'skill_run_id' FROM fixture_out),'FIXTURE-PARENT',(SELECT x FROM fixture_expected)),'SERVICE_ROLE_REPLAY_EFFECT_ACCEPTED');
+SELECT public.fixture_assert(NOT public.lf_open_successor_effect_readback_v1('EXEC-FIXTURE-ALPHA-005',(SELECT r->>'skill_run_id' FROM fixture_out),'FIXTURE-PARENT',(SELECT x||'{"target_code":"PERFIL-FORGED-LF"}' FROM fixture_expected)),'SERVICE_ROLE_WRONG_TARGET_BLOCKED');
+RESET ROLE;
+SELECT public.fixture_assert(NOT has_function_privilege('anon','public.lf_open_successor_effect_readback_v1(text,text,text,jsonb)','EXECUTE') AND NOT has_function_privilege('authenticated','public.lf_open_successor_effect_readback_v1(text,text,text,jsonb)','EXECUTE'),'PUBLIC_CONSUMERS_REMAIN_DENIED');
+\endif
 UPDATE public.lf_eventos SET payload=payload||'{"historical_step_approvals_transfer":true}' WHERE payload->>'successor_execution_id'='EXEC-FIXTURE-ALPHA-005';
 SELECT public.fixture_assert(NOT public.lf_open_successor_effect_readback_v1('EXEC-FIXTURE-ALPHA-005',(SELECT r->>'skill_run_id' FROM fixture_out),'FIXTURE-PARENT',(SELECT x FROM fixture_expected)),'EVENT_TAMPER_BLOCKED');
 SELECT 'PASS_SUCCESSOR_PG17_FIXTURE_ROLLBACK' AS result;
