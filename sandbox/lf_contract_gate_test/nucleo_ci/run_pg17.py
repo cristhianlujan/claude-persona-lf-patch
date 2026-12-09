@@ -788,6 +788,19 @@ def main():
                 if psql(name, "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='ZERO_COST_ONLY');").stdout.strip() != "t":
                     raise RuntimeError("ZERO_COST_ROLLBACK_RESIDUE")
                 print("ZERO_COST_OUTER_ROLLBACK_PASS", flush=True)
+            if "_lf_nucleo_plataforma_native_executor_v1.sql" in path.name:
+                native_source = path.read_text().rstrip()
+                if not native_source.endswith("\nCOMMIT;"):
+                    raise RuntimeError("NATIVE_TRANSACTION_BOUNDARY")
+                native_trial = psql(name, native_source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(native_trial.stdout + native_trial.stderr, flush=True)
+                if (native_trial.returncode or "NATIVE_PROPOSAL_PASS 22/22" not in native_trial.stderr
+                        or "NATIVE_PACKAGE_HASH 13930165c23ad66117b868232c2ff5012589d75bbeb97ceb910c41a3967401f5" not in native_trial.stderr
+                        or "NATIVE_PROMOTION_PASS " not in native_trial.stderr):
+                    raise RuntimeError("NATIVE_ROLLBACK_TRIAL_FAILED")
+                if psql(name, "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='NATIVE_EXECUTOR_PROVENANCE') AND EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='ZERO_COST_ONLY' AND estado='VIGENTE');").stdout.strip() != "t":
+                    raise RuntimeError("NATIVE_ROLLBACK_RESIDUE")
+                print("NATIVE_OUTER_ROLLBACK_PASS", flush=True)
             replay = psql(name, path.read_text())
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
