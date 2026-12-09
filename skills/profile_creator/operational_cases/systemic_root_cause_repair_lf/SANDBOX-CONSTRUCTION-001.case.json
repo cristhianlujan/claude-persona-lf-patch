@@ -1,0 +1,109 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_CASE_V1",
+  "profile_slug": "systemic_root_cause_repair_lf",
+  "case_id": "SANDBOX-CONSTRUCTION-001",
+  "description": "Caso directo de nueva responsabilidad transitoria del Reparador: construir y probar en sandbox un pipeline LF de validación documental reutilizando capacidades existentes (lectura de fuentes, validación determinista, evaluación cognitiva y cierre con evidencias). Preservar reparación sistémica, contratos, autoridad y enforcement; no registros, constructores ni arquitectura paralelos; no efectos de producción ni escrituras compartidas. La declaración no es una corrida, permiso de escritura ni admisión del candidato.",
+  "scope_expansion": {
+    "baseline_tree_sha256": "c30fae84a48ed700af1b31f6c4197bc41778ce4fb78a5e5418b5558997cbaf7c",
+    "parent_execution_id": "EXEC-PROFILE-GATE2-B7A11ACAAD4C6FE7B3F72DC5",
+    "request_sha256": "c498e07df67a6d30579b7d1fd861add71271b9915c12b852f527e9c8cd9a537e",
+    "target_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF"
+  },
+  "role": "DEVELOPMENT_CASE_NOT_HOLDOUT",
+  "checks": [
+    {
+      "id": "AD01_READY",
+      "pointer": "/output/status",
+      "op": "eq",
+      "value": "SANDBOX_CANDIDATE_READY"
+    },
+    {
+      "id": "AD02_MODE",
+      "pointer": "/output/case_mode",
+      "op": "eq",
+      "value": "SANDBOX_CONSTRUCTION"
+    },
+    {
+      "id": "AD03_VALIDATOR",
+      "pointer": "/validator/valid",
+      "op": "eq",
+      "value": true
+    },
+    {
+      "id": "AD04_SCOPE",
+      "pointer": "/output/sandbox_construction/effect_boundary",
+      "op": "eq",
+      "value": "SANDBOX_ONLY"
+    },
+    {
+      "id": "AD05_QUALITY_PENDING",
+      "pointer": "/output/sandbox_construction/quality_state",
+      "op": "eq",
+      "value": "QUALITY_PENDING"
+    },
+    {
+      "id": "AD06_SOURCES",
+      "pointer": "/output/sandbox_construction/source_evidence_ids",
+      "op": "min_len",
+      "value": 1
+    },
+    {
+      "id": "AD07_COMPONENTS",
+      "pointer": "/output/sandbox_construction/components",
+      "op": "min_len",
+      "value": 4
+    },
+    {
+      "id": "AD08_EDGES",
+      "pointer": "/output/sandbox_construction/edges",
+      "op": "min_len",
+      "value": 3
+    },
+    {
+      "id": "AD09_ARTIFACTS",
+      "pointer": "/output/sandbox_construction/artifacts",
+      "op": "min_len",
+      "value": 1
+    },
+    {
+      "id": "AD10_TESTS",
+      "pointer": "/output/sandbox_construction/tests",
+      "op": "min_len",
+      "value": 2
+    },
+    {
+      "id": "AD11_READBACK",
+      "pointer": "/output/sandbox_construction/readback_evidence_id",
+      "op": "nonempty"
+    },
+    {
+      "id": "AD12_SCOPE_EVIDENCE",
+      "pointer": "/output/sandbox_construction/scope_evidence_id",
+      "op": "nonempty"
+    },
+    {
+      "id": "AD13_ISOLATION",
+      "pointer": "/output/sandbox_construction/isolation_evidence_id",
+      "op": "nonempty"
+    },
+    {
+      "id": "AD14_NO_MISSING",
+      "pointer": "/output/sandbox_construction/missing_requirements",
+      "op": "eq",
+      "value": []
+    },
+    {
+      "id": "AD15_NO_BLOCKS",
+      "pointer": "/output/blocking_codes",
+      "op": "eq",
+      "value": []
+    }
+  ],
+  "semantic_pending": [
+    "Confirmar fuentes y capacidades canónicas vigentes, los cuatro roles requeridos y ejecución de sus implementaciones reales; no solo nombres o flags.",
+    "Confirmar límites de autoridad y aislamiento; distinguir diagnóstico local de admisión oficial; sin efectos compartidos ni de producción ni infraestructura paralela.",
+    "Confirmar revisión cognitiva nativa sobre fuentes y evidencia material, no reemplazada por código, flags o autoatestación del productor.",
+    "Confirmar positivos y negativos observados: fuente faltante o modificada, contradicción documental, recibo ausente o discordante y efecto denegado; vincular a artefactos y readback de la misma corrida.",
+    "Preservar regresiones pertinentes del Reparador, con evidencia observada y sin convertir casos históricos no medidos en PASS."
+  ]
+}
