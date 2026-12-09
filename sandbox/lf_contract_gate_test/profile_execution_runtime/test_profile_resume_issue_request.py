@@ -1235,7 +1235,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     "continuation_disposition": "CONTINUE", "cursor_source": "CANONICAL_STEP_LEDGER_READBACK"}
             with patch.dict(m["main"].__globals__, {"oidc": lambda: "test-oidc", "call_json": edge}), \
                     patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
-                self.assertEqual(m["main"](), 0)
+                self.assertEqual(m["main"](), 75)
             p = Path(self.tmp.name) / "profile-native-continuation.json"
             receipt = json.loads(p.read_text(encoding="utf-8"))
             self.assertEqual(receipt["child_execution_id"], body["child_execution_id"])
@@ -1243,6 +1243,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             self.assertEqual(receipt["status"], "CONTINUATION_REQUIRED_NOT_COMPLETE")
             self.assertFalse(receipt["child_completed"])
             self.assertFalse(receipt["profile_completed"])
+            self.assertEqual(receipt["dispatch_status"], "ACTION_REQUIRED")
+            self.assertFalse(receipt["terminal_response_allowed"])
 
     def test_skill_creation_checkpoint_rejects_wrong_binding_and_fake_completion(self):
         body = self._child_step_body()
@@ -1266,6 +1268,70 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertEqual(receipt["status"], "RETURN_TO_WORKER_FOR_SELF_REPAIR")
                 self.assertTrue(receipt["ledger_readback_required"])
                 self.assertFalse(receipt["child_completed"])
+
+
+    def test_skill_creation_dispatch_all_canonical_steps_without_repeating_clean_steps(self):
+        # Transport-only fixture: init and separate writer retain their owners.
+        names = ["init_execution","router","operational_source","creator_asset","repo_matrix_read","contract_read","repo_inventory_full","destination_validate","intake","duplicate_check","classification","generic_vs_specific","research_pack","research_to_rules_matrix","decision_matrix","canonical_design","operational_evidence_pack_check","step_depth_validation","pack_internal_depth_validation","examples_depth_validation","evals_depth_validation","judge_depth_validation","schema_depth_validation","output_modes_validation","blocking_overrides_validation","completeness","compatibility","rubric","sandbox","manifest","rule_trace","partial_scope_guard","pre_write_execution_binding_gate","github_write","github_readback","evidence_log","contract_judge","close","report_output"]
+        parent = "EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA"
+        child = "EXEC-SKILL-49797550002EE84C"
+        def item(name):
+            return {"step_id": name, "evidence_ref": "fixture://transport-only/"+name,
+                    "evidence_payload": {"fixture": name}}
+        def reply(next_step, count=1):
+            complete = next_step == "RETURN_TO_PARENT_PROFILE"
+            return {"outcome": "SKILL_CHILD_STEP_BATCH_RECORDED",
+                    "operation_code": "CREACION_SKILL_LF", "execution_id": parent,
+                    "child_execution_id": child, "steps_recorded": count,
+                    "next_step": next_step, "child_completed": complete,
+                    "continuation_disposition": "RETURN_TO_PARENT_PROFILE" if complete else "CONTINUE",
+                    "cursor_source": "CANONICAL_STEP_LEDGER_READBACK"}
+        calls, produced = [], []
+        def edge(url, body, headers):
+            self.assertEqual(body["execution_id"], parent)
+            self.assertEqual(body["child_execution_id"], child)
+            name = body["steps"][0]["step_id"]
+            calls.append(name)
+            i = names.index(name)
+            return 200, reply(names[i+1] if i+1 < len(names) else "RETURN_TO_PARENT_PROFILE")
+        def dispatch(cp):
+            self.assertFalse(cp["terminal_response_allowed"])
+            produced.append(cp["next_step"])
+            return [item(cp["next_step"])]
+        with patch.dict(os.environ, self.env, clear=True):
+            m = runpy.run_path(str(SCRIPT), run_name="skill_dispatch_all_steps")
+            with patch.dict(m["main"].__globals__, {"oidc": lambda: "test-oidc", "call_json": edge}), patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                request = {"execution_id": parent, "child_execution_id": child, "steps": [item("router")]}
+                first = reply("operational_source")
+                self.assertTrue(m["record_skill_creation_checkpoint"](request, first, 200, True))
+                self.assertEqual(m["run_skill_creation_dispatch"](request, first, native_dispatch=dispatch), 75)
+                self.assertEqual(calls, names[2:33])
+                self.assertEqual(produced, names[2:33])
+                cp = json.loads((Path(self.tmp.name)/"profile-native-continuation.json").read_text())
+                self.assertEqual(cp["next_step"], "github_write")
+                self.assertEqual(cp["next_action"], "INVOKE_EXISTING_SEPARATE_GOVERNED_WRITE_ROUTE")
+                request["steps"] = [item("github_write")]
+                first = reply("github_readback")
+                self.assertTrue(m["record_skill_creation_checkpoint"](request, first, 200, True))
+                self.assertEqual(m["run_skill_creation_dispatch"](request, first, native_dispatch=dispatch), 0)
+                self.assertEqual(calls, names[2:33]+names[34:])
+                self.assertEqual(len(set(calls)), len(calls))
+                cp = json.loads((Path(self.tmp.name)/"profile-native-continuation.json").read_text())
+                self.assertTrue(cp["child_completed"])
+
+    def test_skill_creation_dispatch_rejects_wrong_cursor_before_call(self):
+        body = self._child_step_body()
+        with patch.dict(os.environ, self.env, clear=True):
+            m = runpy.run_path(str(SCRIPT), run_name="skill_dispatch_wrong_cursor")
+            response = {"operation_code": "CREACION_SKILL_LF", "execution_id": body["execution_id"],
+                        "child_execution_id": body["child_execution_id"], "next_step": "canonical_design",
+                        "child_completed": False, "continuation_disposition": "CONTINUE",
+                        "cursor_source": "CANONICAL_STEP_LEDGER_READBACK"}
+            def forbidden(*args):
+                self.fail("A mismatched cursor must not call Edge")
+            with patch.dict(m["main"].__globals__, {"call_json": forbidden}), patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                self.assertTrue(m["record_skill_creation_checkpoint"](body, response, 200, True))
+                self.assertEqual(m["run_skill_creation_dispatch"](body, response, native_dispatch=lambda cp: [{"step_id": "close", "evidence_ref":"fixture://wrong", "evidence_payload":{}}]), 1)
 
     def test_creator_automation_chains_only_canonical_next_batch(self):
         eid = "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001"

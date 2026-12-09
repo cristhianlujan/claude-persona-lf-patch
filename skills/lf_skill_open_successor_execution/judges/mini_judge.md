@@ -1,0 +1,4 @@
+# Terminal effect judge
+A positive opening receipt requires exact canonical invoker row, enabled LF association, verified source revision, locked predecessor identity and original request, current qualified successor pin, fresh Router receipt and candidate proof, one new successor, original predecessor SUPERSEDED with unchanged ledger and the exact ARTIFACT_RECONCILED event. Opening alone is REPLAY_REQUIRED.
+
+PASS for skill delivery requires actual fresh canonical clean receipts at all required execution orders 10 through 170 on the bound successor, not copied predecessor approvals. Any missing order, stale pin, wrong candidate, failed step, extra unauthorized write, wrong business, mismatched event, wrong digest or unverified invocation blocks. Never claim full profile completion. Review both positive and negative receipts; CI or prose alone cannot pass.

@@ -556,6 +556,18 @@ def preflight_operational(slug, cand_dir):
                       "Edit the candidate directory so it contains the change, then rerun.")
     if not cases:
         return {"operational_cases": 0, "note": "no operational case defined: only a structural (S26) gap can justify an update"}
+    # This automatic runner has no authenticated scope-expansion review.
+    # Do not invent a baseline run or turn a declared new task into permission.
+    pending_expansion = [
+        d for cid, case in sorted(cases.items())
+        if not any(r["case_id"] == cid and r["profile_tree_sha256"] == base_tree for r in runs)
+        and (d := OPERATIONAL["scope_expansion_declaration"](case, base_tree)) is not None
+    ]
+    if pending_expansion:
+        raise Blocked("BLOCKED_SCOPE_EXPANSION_REVIEW_REQUIRED",
+                      "New responsibility requires governed review of the bound request and candidate qualification; it is not a missing baseline failure.",
+                      pending_expansion,
+                      "Use the existing ACTUALIZACION_PERFIL_LF decision gate with verified scope evidence; this automatic runner cannot authorize the expansion.")
     missing = plan_missing(slug, cases, runs, base_tree, cand_tree)
     if missing:
         raise Blocked("BLOCKED_MISSING_OPERATIONAL_RUNS",
@@ -620,6 +632,12 @@ def main(argv=None):
             if rid:
                 ann = json.loads(gh.annotation(rid, "LF_PROFILE_EVOLUTION_PROOF"))
                 proof = ann["proof"]
+                if proof.get("decision") in {"NEEDS_MORE_EVIDENCE", "SCOPE_EXPANSION_REVIEW_REQUIRED"}:
+                    raise Blocked("BLOCKED_" + proof["decision"],
+                                  "The trusted measurement does not justify NO_CHANGE or an automatic write.",
+                                  [{"what": "missing operational evidence or verified review of a new responsibility",
+                                    "detail": proof.get("operational")}],
+                                  "Resolve the existing governed assessment/decision gate; do not fabricate a baseline failure.")
                 if proof.get("decision") != "UPDATE_REQUIRED":
                     raise Blocked("BLOCKED_NO_UPDATE_JUSTIFIED", f"The trusted measurement says {proof.get('decision')}: no structural gap and no unmet operational check justifies changing the profile.",
                                   [{"what": "an operational case whose checks the current profile does not meet", "where": f"{OP_REL}/{slug}/<CASE>.case.json (schema PROFILE_OPERATIONAL_CASE_V1) plus a base run in runs/"}],
