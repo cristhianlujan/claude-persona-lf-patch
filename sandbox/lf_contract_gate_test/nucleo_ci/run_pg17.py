@@ -1008,6 +1008,30 @@ def main():
             if conc.returncode or "PROCESOS_CONC_PASS" not in conc.stdout:
                 raise RuntimeError("PROCESOS_SALY_CONCURRENCY_FAILED")
             print("PROCESOS_SALY_PG17_PASS", flush=True)
+        platform_test = str(HERE.relative_to(ROOT) / "plataforma_instance_pg17.sql")
+        if platform_test in relevant:
+            candidate = (ROOT / platform_test).read_text()
+            positive = psql(name, candidate, check=False)
+            print(positive.stdout + positive.stderr, flush=True)
+            if (positive.returncode or positive.stderr.count("PLATAFORMA_CORE_PASS ") != 7
+                    or "PLATAFORMA_ISOLATION_STRUCTURE_PASS" not in positive.stderr
+                    or "PLATAFORMA_LIFECYCLE_ISOLATION_PASS" not in positive.stderr):
+                raise RuntimeError("PLATAFORMA_CANDIDATE_TEST_FAILED")
+            if psql(name, "SELECT to_regnamespace('plataforma') IS NULL;").stdout.strip() != "t":
+                raise RuntimeError("PLATAFORMA_ROLLBACK_RESIDUE")
+            # Add a real cross-company FK in the disposable candidate. The
+            # isolation validator must reject exactly this forbidden dependency.
+            marker = "ALTER TABLE plataforma.nucleo_hechos ADD CONSTRAINT plataforma_no_campo_legado CHECK(campo_id IS NULL);"
+            if candidate.count(marker) != 1:
+                raise RuntimeError("PLATAFORMA_MUTATION_ANCHOR")
+            mutant = candidate.replace(marker, marker + "\nALTER TABLE plataforma.nucleo_hechos ADD CONSTRAINT zzt_external_fk FOREIGN KEY(campo_id) REFERENCES saly.campos(id);")
+            negative_platform = psql(name, mutant, check=False)
+            print(negative_platform.stdout + negative_platform.stderr, flush=True)
+            if not negative_platform.returncode or "PLATAFORMA_EXTERNAL_FK" not in negative_platform.stderr:
+                raise RuntimeError("PLATAFORMA_MUTANT_NOT_DETECTED")
+            if psql(name, "SELECT to_regnamespace('plataforma') IS NULL;").stdout.strip() != "t":
+                raise RuntimeError("PLATAFORMA_NEGATIVE_ROLLBACK_RESIDUE")
+            print("PLATAFORMA_PG17_PASS 7/7 core suites; lifecycle isolation; external FK rejected; rollback clean", flush=True)
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)
