@@ -1032,6 +1032,31 @@ export function creatorContinuityBlockCode(child: any, grant: any, actor: any, i
     grant.candidate_tree!==child.manifest?.documentary_preflight?.candidate_source_tree_sha||
     !/^[0-9a-f]{64}$/.test(String(grant.operation_revision_sha256??"")))
    return "CREATOR_CONTINUITY_BINDING_REQUIRED";
+ // A governed successor has a server-owned invoker binding, not a Train actor.
+ // The existing SQL qualification RPC verifies the invocation, preserved ledger,
+ // predecessor disposition and reconciliation event before returning true.
+ if(grant.source_kind==="GOVERNED_SUCCESSOR_SKILL"){
+   const ph=actor?.manifest?.router_profile_handoff;
+   if(!actor||actor.execution_id!==grant.bound_by_execution_id||
+      actor.execution_id!==child.created_by_execution_id||actor.status!=="IN_PROGRESS"||
+      actor.operation_code!=="EJECUCION_PERFIL_LF"||actor.target_type!=="PERFIL"||
+      actor.target_code!=="PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF"||
+      actor.manifest?.read_only!==true||actor.manifest?.no_write!==true||
+      actor.manifest?.governed_repair_write!==false||actor.manifest?.promotion_allowed!==false||
+      ph?.profile_code!==actor.target_code||ph?.channel!=="PROGRAMACION"||ph?.business!=="LF"||
+      ph?.router_authorization_receipt?.profile_execution_allowed!==true||
+      ph?.router_authorization_receipt?.effect_authority!==false||
+      grant.predecessor_execution_id!==child.manifest?.supersedes_execution||
+      deriveSuccessorId(grant.predecessor_execution_id)!==child.execution_id||
+      grant.historical_step_approvals_transfer!==false||child.manifest?.historical_step_approvals_transfer!==false||
+      !/^[0-9a-f]{64}$/.test(String(grant.predecessor_ledger_sha256??""))||
+      grant.predecessor_ledger_sha256!==child.manifest?.predecessor_ledger_sha256||
+      !/^RUN-[A-Z0-9]{16,24}$/.test(String(grant.skill_run_id??""))||
+      child.manifest?.profile_handoff?.skill_run_id!==grant.skill_run_id||
+      child.manifest?.profile_handoff?.source_execution_id!==actor.execution_id)
+     return "CREATOR_CONTINUITY_SUCCESSOR_RECEIPT_INVALID";
+   return revision===grant.operation_revision_sha256&&qualified===true?null:"CREATOR_CONTINUITY_QUALIFICATION_STALE";
+ }
  const phase4Successor=/^[0-9]{14}_lf_profile_creation_phase4_judges_v1$/.test(String(actor?.target_code??""))&&
    (actor?.manifest?.pr===5396||actor?.manifest?.pr==="5396")&&child.execution_id==="EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-004"&&
    grant.predecessor_execution_id==="EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261207-003"&&
@@ -1065,8 +1090,8 @@ async function creatorScalar(config: Config, fetchFn: Fetcher, name: string, arg
    return response.ok?await parseResponse(response):null;
  } catch {return null;}
 }
-async function readCreatorBindingActor(config: Config, fetchFn: Fetcher, id: unknown): Promise<unknown> {
- if(typeof id!=="string"||!/^EXEC-DB-TRAIN-PR[0-9]+-[0-9]{14}-R[0-9]+$/.test(id))return null;
+async function readCreatorBindingActor(config: Config, fetchFn: Fetcher, id: unknown, sourceKind?:unknown): Promise<unknown> {
+ if(typeof id!=="string"||!(sourceKind==="GOVERNED_SUCCESSOR_SKILL"?/^EXEC-[A-Z0-9-]{1,175}$/:/^EXEC-DB-TRAIN-PR[0-9]+-[0-9]{14}-R[0-9]+$/).test(id))return null;
  try {
    const response=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution?execution_id=eq."+encodeURIComponent(id)+
      "&select=execution_id,status,operation_code,target_type,target_code,target_repo,target_path,manifest",
@@ -1462,7 +1487,7 @@ async function recordSkillChildSteps(
    if(child.execution_id!==childId)return blocked("CREATOR_CONTINUITY_EXECUTION_INVALID",403);
    const grant=child.manifest?.creator_continuity_binding as Payload|undefined;
    if(!grant)return blocked("CREATOR_CONTINUITY_BINDING_REQUIRED",403);
-   const actor=await readCreatorBindingActor(config,fetchFn,grant.bound_by_execution_id);
+   const actor=await readCreatorBindingActor(config,fetchFn,grant.bound_by_execution_id,grant.source_kind);
    // Resolve the server-owned immutable revision of this execution, never the live catalog.
    const revision=await creatorScalar(config,fetchFn,"lf_creator_pinned_revision_read_v1",{p_execution_id:child.execution_id});
    const qualified=typeof revision==="string"?await creatorScalar(config,fetchFn,"lf_profile_continuity_qualification_read_v1",
