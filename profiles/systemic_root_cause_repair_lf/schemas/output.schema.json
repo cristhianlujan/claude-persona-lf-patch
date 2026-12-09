@@ -1120,26 +1120,7 @@
   },
   "required": [
     "status",
-    "profile_pack_id",
-    "symptom",
-    "immediate_cause",
-    "systemic_root_cause",
-    "causal_chain",
-    "first_bad_control",
-    "escape_control",
-    "recurrence_evidence",
-    "live_authority_packet",
-    "execution_effect_reconciliation",
-    "authority_contradictions",
-    "repair_level",
-    "origin_asset",
-    "origin_operation",
-    "owner",
-    "current_uncertainties",
-    "residual_risks",
-    "evidence_map",
-    "blocking_codes",
-    "next_gate"
+    "profile_pack_id"
   ],
   "properties": {
     "status": {
@@ -1148,7 +1129,8 @@
         "NEEDS_MORE_EVIDENCE",
         "RETURN_TO_WORKER_FOR_SELF_REPAIR",
         "BLOCK_PIPELINE",
-        "NO_REPAIR_REQUIRED"
+        "NO_REPAIR_REQUIRED",
+        "SANDBOX_CANDIDATE_READY"
       ]
     },
     "profile_pack_id": {
@@ -4221,9 +4203,10 @@
     "case_mode": {
       "enum": [
         "INCIDENT_REPAIR",
-        "ARCHITECTURE_AUDIT"
+        "ARCHITECTURE_AUDIT",
+        "SANDBOX_CONSTRUCTION"
       ],
-      "description": "V0.5: INCIDENT_REPAIR explains a recurring failure class; ARCHITECTURE_AUDIT maps and repairs a process/lifecycle without a triggering incident. Audit mode relaxes only recurrence evidence and the incident-length causal chain; systemic causality and controls (immediate_cause, systemic_root_cause, first_bad_control, escape_control) remain mandatory."
+      "description": "V0.5: INCIDENT_REPAIR explains a recurring failure class; ARCHITECTURE_AUDIT maps and repairs a process/lifecycle without a triggering incident. Audit mode relaxes only recurrence evidence and the incident-length causal chain; systemic causality and controls (immediate_cause, systemic_root_cause, first_bad_control, escape_control) remain mandatory. SANDBOX_CONSTRUCTION is isolated construction, not a repair claim."
     },
     "policy_resolution": {
       "type": "array",
@@ -4291,872 +4274,1537 @@
           }
         }
       }
+    },
+    "sandbox_construction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "objective",
+        "run_id",
+        "source_evidence_ids",
+        "components",
+        "edges",
+        "artifacts",
+        "tests",
+        "missing_requirements",
+        "effect_boundary",
+        "quality_state",
+        "execution_context"
+      ],
+      "properties": {
+        "objective": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 1000
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+        },
+        "scope_evidence_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+        },
+        "isolation_evidence_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+        },
+        "source_evidence_ids": {
+          "type": "array",
+          "minItems": 0,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+          }
+        },
+        "components": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "role",
+              "implementation_ref",
+              "contract_ref",
+              "version",
+              "authority_evidence_id",
+              "contract_evidence_id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+              },
+              "role": {
+                "enum": [
+                  "SOURCE_READ",
+                  "DETERMINISTIC_VALIDATION",
+                  "COGNITIVE_EVALUATION",
+                  "EVIDENCE_CLOSURE",
+                  "OTHER"
+                ]
+              },
+              "implementation_ref": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 1000
+              },
+              "contract_ref": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 1000
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "authority_evidence_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+              },
+              "contract_evidence_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "producer",
+              "consumer",
+              "transport",
+              "enforcement",
+              "on_failure"
+            ],
+            "properties": {
+              "producer": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+              },
+              "consumer": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+              },
+              "transport": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 500
+              },
+              "enforcement": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 500
+              },
+              "on_failure": {
+                "enum": [
+                  "BLOCK",
+                  "RETURN_FOR_REPAIR",
+                  "RETURN_TO_ORCHESTRATOR"
+                ]
+              }
+            }
+          }
+        },
+        "artifacts": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "sha256",
+              "evidence_id"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "evidence_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+              }
+            }
+          }
+        },
+        "tests": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "expected",
+              "observed",
+              "evidence_id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+              },
+              "kind": {
+                "enum": [
+                  "POSITIVE",
+                  "NEGATIVE"
+                ]
+              },
+              "expected": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 500
+              },
+              "observed": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 500
+              },
+              "evidence_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+              }
+            }
+          }
+        },
+        "readback_evidence_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{3,120}$"
+        },
+        "missing_requirements": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "effect_boundary": {
+          "const": "SANDBOX_ONLY"
+        },
+        "quality_state": {
+          "const": "QUALITY_PENDING"
+        },
+        "execution_context": {
+          "enum": [
+            "LOCAL_DIAGNOSTIC",
+            "GOVERNED_SANDBOX"
+          ]
+        }
+      }
     }
   },
   "allOf": [
     {
       "if": {
         "properties": {
-          "status": {
-            "const": "SYSTEMIC_REPAIR_SPEC"
+          "case_mode": {
+            "const": "SANDBOX_CONSTRUCTION"
           }
         },
-        "required": [
-          "status"
-        ]
-      },
-      "then": {
-        "properties": {
-          "immediate_cause": {
-            "properties": {
-              "status": {
-                "const": "ESTABLISHED"
-              }
-            }
-          },
-          "systemic_root_cause": {
-            "properties": {
-              "status": {
-                "const": "ESTABLISHED"
-              }
-            }
-          },
-          "first_bad_control": {
-            "properties": {
-              "status": {
-                "const": "ESTABLISHED"
-              }
-            }
-          },
-          "escape_control": {
-            "properties": {
-              "status": {
-                "const": "ESTABLISHED"
-              }
-            }
-          },
-          "repair_level": {
-            "enum": [
-              "LOCAL",
-              "SYSTEMIC_ORIGIN",
-              "ARCHITECTURAL"
-            ]
-          },
-          "selected_alternative": {
-            "type": "string",
-            "minLength": 1
-          },
-          "rejected_alternatives": {
-            "minItems": 2
-          },
-          "alternatives": {
-            "minItems": 3
-          },
-          "origin_asset": {
-            "properties": {
-              "status": {
-                "const": "RESOLVED"
-              }
-            }
-          },
-          "origin_operation": {
-            "properties": {
-              "status": {
-                "const": "RESOLVED"
-              }
-            }
-          },
-          "owner": {
-            "properties": {
-              "status": {
-                "const": "RESOLVED"
-              }
-            }
-          },
-          "invariant": {
-            "properties": {
-              "validation_state": {
-                "enum": [
-                  "SPECIFIED",
-                  "VERIFIED"
-                ]
-              }
-            }
-          },
-          "hard_guard": {
-            "properties": {
-              "validation_state": {
-                "enum": [
-                  "SPECIFIED",
-                  "VERIFIED"
-                ]
-              }
-            }
-          },
-          "implementation_delta": {
-            "minItems": 1
-          },
-          "transition_plan": {
-            "type": "object"
-          },
-          "rollback_plan": {
-            "type": "object"
-          },
-          "historical_regressions": {
-            "minItems": 1
-          },
-          "planned_regressions": {
-            "minItems": 3
-          },
-          "blocking_codes": {
-            "maxItems": 0
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "status": {
-            "enum": [
-              "NEEDS_MORE_EVIDENCE",
-              "RETURN_TO_WORKER_FOR_SELF_REPAIR",
-              "BLOCK_PIPELINE"
-            ]
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
-      "then": {
-        "properties": {
-          "selected_alternative": {
-            "type": "null"
-          },
-          "residual_risks": {
-            "maxItems": 0
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "status": {
-            "const": "NEEDS_MORE_EVIDENCE"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
-      "then": {
-        "properties": {
-          "current_uncertainties": {
-            "minItems": 1
-          },
-          "blocking_codes": {
-            "minItems": 1
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "profile_pack_id": {
-            "enum": [
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_3",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
-            ]
-          }
-        },
-        "required": [
-          "profile_pack_id"
-        ]
-      },
-      "then": {
-        "required": [
-          "closure_proof"
-        ],
-        "properties": {
-          "origin_asset": {
-            "allOf": [
-              {
-                "$ref": "#/$defs/authority_ref"
-              },
-              {
-                "if": {
-                  "properties": {
-                    "status": {
-                      "const": "UNRESOLVED"
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "authority_kind"
-                  ],
-                  "properties": {
-                    "authority_kind": {
-                      "enum": [
-                        "UNKNOWN",
-                        "EXISTING_AUTHORITY",
-                        "DERIVED_PROPOSAL"
-                      ]
-                    },
-                    "evidence_id": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 3
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  }
-                },
-                "else": {
-                  "required": [
-                    "authority_kind",
-                    "evidence_id"
-                  ],
-                  "properties": {
-                    "authority_kind": {
-                      "enum": [
-                        "EXISTING_AUTHORITY",
-                        "DERIVED_PROPOSAL"
-                      ]
-                    },
-                    "evidence_id": {
-                      "type": "string",
-                      "minLength": 3
-                    }
-                  }
-                }
-              }
-            ]
-          },
-          "origin_operation": {
-            "allOf": [
-              {
-                "$ref": "#/$defs/authority_ref"
-              },
-              {
-                "if": {
-                  "properties": {
-                    "status": {
-                      "const": "UNRESOLVED"
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "authority_kind"
-                  ],
-                  "properties": {
-                    "authority_kind": {
-                      "enum": [
-                        "UNKNOWN",
-                        "EXISTING_AUTHORITY",
-                        "DERIVED_PROPOSAL"
-                      ]
-                    },
-                    "evidence_id": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 3
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  }
-                },
-                "else": {
-                  "required": [
-                    "authority_kind",
-                    "evidence_id"
-                  ],
-                  "properties": {
-                    "authority_kind": {
-                      "enum": [
-                        "EXISTING_AUTHORITY",
-                        "DERIVED_PROPOSAL"
-                      ]
-                    },
-                    "evidence_id": {
-                      "type": "string",
-                      "minLength": 3
-                    }
-                  }
-                }
-              }
-            ]
-          },
-          "owner": {
-            "allOf": [
-              {
-                "$ref": "#/$defs/authority_ref"
-              },
-              {
-                "if": {
-                  "properties": {
-                    "status": {
-                      "const": "UNRESOLVED"
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "authority_kind"
-                  ],
-                  "properties": {
-                    "authority_kind": {
-                      "enum": [
-                        "UNKNOWN",
-                        "EXISTING_AUTHORITY",
-                        "DERIVED_PROPOSAL"
-                      ]
-                    },
-                    "evidence_id": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 3
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  }
-                },
-                "else": {
-                  "required": [
-                    "authority_kind",
-                    "evidence_id"
-                  ],
-                  "properties": {
-                    "authority_kind": {
-                      "enum": [
-                        "EXISTING_AUTHORITY",
-                        "DERIVED_PROPOSAL"
-                      ]
-                    },
-                    "evidence_id": {
-                      "type": "string",
-                      "minLength": 3
-                    }
-                  }
-                }
-              }
-            ]
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "profile_pack_id": {
-            "enum": [
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_3",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
-            ]
-          },
-          "solution_depth": {
-            "properties": {
-              "complexity_signals": {
-                "contains": {
-                  "const": "STATE_RECOVERY"
-                }
-              }
-            }
-          }
-        },
-        "required": [
-          "profile_pack_id",
-          "solution_depth"
-        ]
-      },
-      "then": {
-        "properties": {
-          "closure_proof": {
-            "properties": {
-              "behavioral_proofs": {
-                "minItems": 1
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "profile_pack_id": {
-            "enum": [
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_3",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
-            ]
-          },
-          "solution_depth": {
-            "properties": {
-              "complexity_signals": {
-                "contains": {
-                  "const": "MIGRATION_TRANSITION"
-                }
-              }
-            }
-          }
-        },
-        "required": [
-          "profile_pack_id",
-          "solution_depth"
-        ]
-      },
-      "then": {
-        "properties": {
-          "closure_proof": {
-            "properties": {
-              "behavioral_proofs": {
-                "minItems": 1
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "profile_pack_id": {
-            "enum": [
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_3",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
-            ]
-          },
-          "omission_discovery": {
-            "contains": {
-              "type": "object",
-              "properties": {
-                "dimension": {
-                  "const": "WIRING"
-                },
-                "disposition": {
-                  "const": "REQUIRED_CHANGE"
-                }
-              },
-              "required": [
-                "dimension",
-                "disposition"
-              ]
-            }
-          }
-        },
-        "required": [
-          "profile_pack_id",
-          "omission_discovery"
-        ]
-      },
-      "then": {
-        "properties": {
-          "closure_proof": {
-            "properties": {
-              "wiring_proofs": {
-                "minItems": 1
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "profile_pack_id": {
-            "enum": [
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
-            ]
-          }
-        },
-        "required": [
-          "profile_pack_id"
-        ]
-      },
-      "then": {
-        "required": [
-          "repair_disposition",
-          "quantitative_decisions",
-          "material_process_graph"
-        ]
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "status": {
-            "const": "NO_REPAIR_REQUIRED"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
-      "then": {
-        "properties": {
-          "selected_alternative": {
-            "type": "null"
-          },
-          "preferred_alternative": {
-            "type": "null"
-          },
-          "alternatives": {
-            "maxItems": 0
-          },
-          "rejected_alternatives": {
-            "maxItems": 0
-          },
-          "implementation_delta": {
-            "maxItems": 0
-          },
-          "implementation_package": {
-            "type": "null"
-          },
-          "transition_plan": {
-            "type": "null"
-          },
-          "rollback_plan": {
-            "type": "null"
-          },
-          "residual_risks": {
-            "maxItems": 0
-          },
-          "blocking_codes": {
-            "maxItems": 0
-          },
-          "repair_level": {
-            "const": "UNDETERMINED"
-          },
-          "repair_disposition": {
-            "properties": {
-              "decision": {
-                "enum": [
-                  "ALREADY_RESOLVED",
-                  "NOT_MATERIAL"
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "allOf": [
-          {
-            "properties": {
-              "status": {
-                "enum": [
-                  "SYSTEMIC_REPAIR_SPEC",
-                  "NEEDS_MORE_EVIDENCE",
-                  "RETURN_TO_WORKER_FOR_SELF_REPAIR",
-                  "BLOCK_PIPELINE"
-                ]
-              }
-            },
-            "required": [
-              "status"
-            ]
-          },
-          {
-            "not": {
-              "properties": {
-                "profile_pack_id": {
-                  "enum": [
-                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
-                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
-                  ]
-                },
-                "case_mode": {
-                  "const": "ARCHITECTURE_AUDIT"
-                }
-              },
-              "required": [
-                "profile_pack_id",
-                "case_mode"
-              ]
-            }
-          }
-        ]
-      },
-      "then": {
-        "properties": {
-          "causal_chain": {
-            "minItems": 3
-          }
-        },
-        "required": [
-          "should_exist_assessment",
-          "solution_depth",
-          "research_assurance",
-          "challenger_review",
-          "omission_discovery",
-          "implementation_package",
-          "alternatives",
-          "preferred_alternative",
-          "selected_alternative",
-          "rejected_alternatives",
-          "falsification_results",
-          "invariant",
-          "hard_guard",
-          "implementation_delta",
-          "transition_plan",
-          "rollback_plan",
-          "acceptance_criteria",
-          "historical_regressions",
-          "planned_regressions"
-        ]
-      }
-    },
-    {
-      "if": {
-        "allOf": [
-          {
-            "properties": {
-              "status": {
-                "enum": [
-                  "SYSTEMIC_REPAIR_SPEC",
-                  "NEEDS_MORE_EVIDENCE",
-                  "RETURN_TO_WORKER_FOR_SELF_REPAIR",
-                  "BLOCK_PIPELINE"
-                ]
-              }
-            },
-            "required": [
-              "status"
-            ]
-          },
-          {
-            "not": {
-              "properties": {
-                "profile_pack_id": {
-                  "enum": [
-                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
-                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
-                  ]
-                },
-                "case_mode": {
-                  "const": "ARCHITECTURE_AUDIT"
-                }
-              },
-              "required": [
-                "profile_pack_id",
-                "case_mode"
-              ]
-            }
-          }
-        ]
-      },
-      "then": {
-        "properties": {
-          "recurrence_evidence": {
-            "minItems": 1
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "status": {
-            "const": "NO_REPAIR_REQUIRED"
-          },
-          "repair_disposition": {
-            "properties": {
-              "decision": {
-                "const": "ALREADY_RESOLVED"
-              }
-            },
-            "required": [
-              "decision"
-            ]
-          }
-        },
-        "required": [
-          "status",
-          "repair_disposition"
-        ]
-      },
-      "then": {
-        "properties": {
-          "repair_disposition": {
-            "properties": {
-              "active_failure_present": {
-                "const": false
-              },
-              "material_repair_justified": {
-                "const": false
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "status": {
-            "enum": [
-              "NEEDS_MORE_EVIDENCE",
-              "RETURN_TO_WORKER_FOR_SELF_REPAIR",
-              "BLOCK_PIPELINE"
-            ]
-          },
-          "repair_disposition": {
-            "properties": {
-              "decision": {
-                "const": "REPAIR_REQUIRED"
-              }
-            },
-            "required": [
-              "decision"
-            ]
-          }
-        },
-        "required": [
-          "status",
-          "repair_disposition"
-        ]
-      },
-      "then": {
-        "properties": {
-          "repair_disposition": {
-            "properties": {
-              "active_failure_present": {
-                "const": true
-              },
-              "material_repair_justified": {
-                "const": true
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "profile_pack_id": {
-            "enum": [
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
-            ]
-          }
-        },
-        "required": [
-          "profile_pack_id"
-        ]
-      },
-      "then": {
         "required": [
           "case_mode"
         ]
+      },
+      "then": {
+        "required": [
+          "case_mode",
+          "sandbox_construction",
+          "blocking_codes",
+          "next_gate"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "SANDBOX_CANDIDATE_READY",
+              "NEEDS_MORE_EVIDENCE",
+              "BLOCK_PIPELINE"
+            ]
+          },
+          "profile_pack_id": {
+            "const": "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+          }
+        },
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "symptom"
+              ]
+            },
+            {
+              "required": [
+                "immediate_cause"
+              ]
+            },
+            {
+              "required": [
+                "systemic_root_cause"
+              ]
+            },
+            {
+              "required": [
+                "causal_chain"
+              ]
+            },
+            {
+              "required": [
+                "first_bad_control"
+              ]
+            },
+            {
+              "required": [
+                "escape_control"
+              ]
+            },
+            {
+              "required": [
+                "recurrence_evidence"
+              ]
+            },
+            {
+              "required": [
+                "live_authority_packet"
+              ]
+            },
+            {
+              "required": [
+                "execution_effect_reconciliation"
+              ]
+            },
+            {
+              "required": [
+                "authority_contradictions"
+              ]
+            },
+            {
+              "required": [
+                "repair_level"
+              ]
+            },
+            {
+              "required": [
+                "should_exist_assessment"
+              ]
+            },
+            {
+              "required": [
+                "alternatives"
+              ]
+            },
+            {
+              "required": [
+                "preferred_alternative"
+              ]
+            },
+            {
+              "required": [
+                "selected_alternative"
+              ]
+            },
+            {
+              "required": [
+                "rejected_alternatives"
+              ]
+            },
+            {
+              "required": [
+                "falsification_results"
+              ]
+            },
+            {
+              "required": [
+                "origin_asset"
+              ]
+            },
+            {
+              "required": [
+                "origin_operation"
+              ]
+            },
+            {
+              "required": [
+                "owner"
+              ]
+            },
+            {
+              "required": [
+                "invariant"
+              ]
+            },
+            {
+              "required": [
+                "hard_guard"
+              ]
+            },
+            {
+              "required": [
+                "acceptance_criteria"
+              ]
+            },
+            {
+              "required": [
+                "historical_regressions"
+              ]
+            },
+            {
+              "required": [
+                "planned_regressions"
+              ]
+            },
+            {
+              "required": [
+                "current_uncertainties"
+              ]
+            },
+            {
+              "required": [
+                "residual_risks"
+              ]
+            },
+            {
+              "required": [
+                "evidence_map"
+              ]
+            },
+            {
+              "required": [
+                "repair_execution"
+              ]
+            },
+            {
+              "required": [
+                "implementation_delta"
+              ]
+            },
+            {
+              "required": [
+                "transition_plan"
+              ]
+            },
+            {
+              "required": [
+                "rollback_plan"
+              ]
+            },
+            {
+              "required": [
+                "solution_depth"
+              ]
+            },
+            {
+              "required": [
+                "research_assurance"
+              ]
+            },
+            {
+              "required": [
+                "challenger_review"
+              ]
+            },
+            {
+              "required": [
+                "omission_discovery"
+              ]
+            },
+            {
+              "required": [
+                "implementation_package"
+              ]
+            },
+            {
+              "required": [
+                "closure_proof"
+              ]
+            },
+            {
+              "required": [
+                "repair_disposition"
+              ]
+            },
+            {
+              "required": [
+                "quantitative_decisions"
+              ]
+            },
+            {
+              "required": [
+                "material_process_graph"
+              ]
+            },
+            {
+              "required": [
+                "policy_resolution"
+              ]
+            }
+          ]
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "SANDBOX_CANDIDATE_READY"
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "blocking_codes": {
+                  "maxItems": 0
+                },
+                "sandbox_construction": {
+                  "required": [
+                    "scope_evidence_id",
+                    "isolation_evidence_id",
+                    "readback_evidence_id"
+                  ],
+                  "properties": {
+                    "components": {
+                      "minItems": 1
+                    },
+                    "artifacts": {
+                      "minItems": 1
+                    },
+                    "tests": {
+                      "minItems": 2,
+                      "allOf": [
+                        {
+                          "contains": {
+                            "properties": {
+                              "kind": {
+                                "const": "POSITIVE"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ]
+                          }
+                        },
+                        {
+                          "contains": {
+                            "properties": {
+                              "kind": {
+                                "const": "NEGATIVE"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "missing_requirements": {
+                      "maxItems": 0
+                    },
+                    "source_evidence_ids": {
+                      "minItems": 1
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "blocking_codes": {
+                  "minItems": 1
+                },
+                "sandbox_construction": {
+                  "properties": {
+                    "missing_requirements": {
+                      "minItems": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     },
     {
       "if": {
-        "properties": {
-          "profile_pack_id": {
-            "enum": [
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
-              "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+        "allOf": [
+          {
+            "properties": {
+              "status": {
+                "enum": [
+                  "SYSTEMIC_REPAIR_SPEC",
+                  "NEEDS_MORE_EVIDENCE",
+                  "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                  "BLOCK_PIPELINE",
+                  "NO_REPAIR_REQUIRED"
+                ]
+              }
+            },
+            "required": [
+              "status"
             ]
           },
-          "case_mode": {
-            "const": "ARCHITECTURE_AUDIT"
+          {
+            "not": {
+              "properties": {
+                "case_mode": {
+                  "const": "SANDBOX_CONSTRUCTION"
+                }
+              },
+              "required": [
+                "case_mode"
+              ]
+            }
+          }
+        ]
+      },
+      "then": {
+        "required": [
+          "status",
+          "profile_pack_id",
+          "symptom",
+          "immediate_cause",
+          "systemic_root_cause",
+          "causal_chain",
+          "first_bad_control",
+          "escape_control",
+          "recurrence_evidence",
+          "live_authority_packet",
+          "execution_effect_reconciliation",
+          "authority_contradictions",
+          "repair_level",
+          "origin_asset",
+          "origin_operation",
+          "owner",
+          "current_uncertainties",
+          "residual_risks",
+          "evidence_map",
+          "blocking_codes",
+          "next_gate"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "SYSTEMIC_REPAIR_SPEC"
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "immediate_cause": {
+                  "properties": {
+                    "status": {
+                      "const": "ESTABLISHED"
+                    }
+                  }
+                },
+                "systemic_root_cause": {
+                  "properties": {
+                    "status": {
+                      "const": "ESTABLISHED"
+                    }
+                  }
+                },
+                "first_bad_control": {
+                  "properties": {
+                    "status": {
+                      "const": "ESTABLISHED"
+                    }
+                  }
+                },
+                "escape_control": {
+                  "properties": {
+                    "status": {
+                      "const": "ESTABLISHED"
+                    }
+                  }
+                },
+                "repair_level": {
+                  "enum": [
+                    "LOCAL",
+                    "SYSTEMIC_ORIGIN",
+                    "ARCHITECTURAL"
+                  ]
+                },
+                "selected_alternative": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "rejected_alternatives": {
+                  "minItems": 2
+                },
+                "alternatives": {
+                  "minItems": 3
+                },
+                "origin_asset": {
+                  "properties": {
+                    "status": {
+                      "const": "RESOLVED"
+                    }
+                  }
+                },
+                "origin_operation": {
+                  "properties": {
+                    "status": {
+                      "const": "RESOLVED"
+                    }
+                  }
+                },
+                "owner": {
+                  "properties": {
+                    "status": {
+                      "const": "RESOLVED"
+                    }
+                  }
+                },
+                "invariant": {
+                  "properties": {
+                    "validation_state": {
+                      "enum": [
+                        "SPECIFIED",
+                        "VERIFIED"
+                      ]
+                    }
+                  }
+                },
+                "hard_guard": {
+                  "properties": {
+                    "validation_state": {
+                      "enum": [
+                        "SPECIFIED",
+                        "VERIFIED"
+                      ]
+                    }
+                  }
+                },
+                "implementation_delta": {
+                  "minItems": 1
+                },
+                "transition_plan": {
+                  "type": "object"
+                },
+                "rollback_plan": {
+                  "type": "object"
+                },
+                "historical_regressions": {
+                  "minItems": 1
+                },
+                "planned_regressions": {
+                  "minItems": 3
+                },
+                "blocking_codes": {
+                  "maxItems": 0
+                }
+              }
+            }
           },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "NEEDS_MORE_EVIDENCE",
+                    "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                    "BLOCK_PIPELINE"
+                  ]
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "selected_alternative": {
+                  "type": "null"
+                },
+                "residual_risks": {
+                  "maxItems": 0
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "NEEDS_MORE_EVIDENCE"
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "current_uncertainties": {
+                  "minItems": 1
+                },
+                "blocking_codes": {
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "profile_pack_id": {
+                  "enum": [
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_3",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+                  ]
+                }
+              },
+              "required": [
+                "profile_pack_id"
+              ]
+            },
+            "then": {
+              "required": [
+                "closure_proof"
+              ],
+              "properties": {
+                "origin_asset": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/authority_ref"
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "status": {
+                            "const": "UNRESOLVED"
+                          }
+                        },
+                        "required": [
+                          "status"
+                        ]
+                      },
+                      "then": {
+                        "required": [
+                          "authority_kind"
+                        ],
+                        "properties": {
+                          "authority_kind": {
+                            "enum": [
+                              "UNKNOWN",
+                              "EXISTING_AUTHORITY",
+                              "DERIVED_PROPOSAL"
+                            ]
+                          },
+                          "evidence_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 3
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "else": {
+                        "required": [
+                          "authority_kind",
+                          "evidence_id"
+                        ],
+                        "properties": {
+                          "authority_kind": {
+                            "enum": [
+                              "EXISTING_AUTHORITY",
+                              "DERIVED_PROPOSAL"
+                            ]
+                          },
+                          "evidence_id": {
+                            "type": "string",
+                            "minLength": 3
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "origin_operation": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/authority_ref"
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "status": {
+                            "const": "UNRESOLVED"
+                          }
+                        },
+                        "required": [
+                          "status"
+                        ]
+                      },
+                      "then": {
+                        "required": [
+                          "authority_kind"
+                        ],
+                        "properties": {
+                          "authority_kind": {
+                            "enum": [
+                              "UNKNOWN",
+                              "EXISTING_AUTHORITY",
+                              "DERIVED_PROPOSAL"
+                            ]
+                          },
+                          "evidence_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 3
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "else": {
+                        "required": [
+                          "authority_kind",
+                          "evidence_id"
+                        ],
+                        "properties": {
+                          "authority_kind": {
+                            "enum": [
+                              "EXISTING_AUTHORITY",
+                              "DERIVED_PROPOSAL"
+                            ]
+                          },
+                          "evidence_id": {
+                            "type": "string",
+                            "minLength": 3
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "owner": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/authority_ref"
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "status": {
+                            "const": "UNRESOLVED"
+                          }
+                        },
+                        "required": [
+                          "status"
+                        ]
+                      },
+                      "then": {
+                        "required": [
+                          "authority_kind"
+                        ],
+                        "properties": {
+                          "authority_kind": {
+                            "enum": [
+                              "UNKNOWN",
+                              "EXISTING_AUTHORITY",
+                              "DERIVED_PROPOSAL"
+                            ]
+                          },
+                          "evidence_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 3
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "else": {
+                        "required": [
+                          "authority_kind",
+                          "evidence_id"
+                        ],
+                        "properties": {
+                          "authority_kind": {
+                            "enum": [
+                              "EXISTING_AUTHORITY",
+                              "DERIVED_PROPOSAL"
+                            ]
+                          },
+                          "evidence_id": {
+                            "type": "string",
+                            "minLength": 3
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "profile_pack_id": {
+                  "enum": [
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_3",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+                  ]
+                },
+                "solution_depth": {
+                  "properties": {
+                    "complexity_signals": {
+                      "contains": {
+                        "const": "STATE_RECOVERY"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": [
+                "profile_pack_id",
+                "solution_depth"
+              ]
+            },
+            "then": {
+              "properties": {
+                "closure_proof": {
+                  "properties": {
+                    "behavioral_proofs": {
+                      "minItems": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "profile_pack_id": {
+                  "enum": [
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_3",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+                  ]
+                },
+                "solution_depth": {
+                  "properties": {
+                    "complexity_signals": {
+                      "contains": {
+                        "const": "MIGRATION_TRANSITION"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": [
+                "profile_pack_id",
+                "solution_depth"
+              ]
+            },
+            "then": {
+              "properties": {
+                "closure_proof": {
+                  "properties": {
+                    "behavioral_proofs": {
+                      "minItems": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "profile_pack_id": {
+                  "enum": [
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_3",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+                  ]
+                },
+                "omission_discovery": {
+                  "contains": {
+                    "type": "object",
+                    "properties": {
+                      "dimension": {
+                        "const": "WIRING"
+                      },
+                      "disposition": {
+                        "const": "REQUIRED_CHANGE"
+                      }
+                    },
+                    "required": [
+                      "dimension",
+                      "disposition"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "profile_pack_id",
+                "omission_discovery"
+              ]
+            },
+            "then": {
+              "properties": {
+                "closure_proof": {
+                  "properties": {
+                    "wiring_proofs": {
+                      "minItems": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "profile_pack_id": {
+                  "enum": [
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_4",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+                  ]
+                }
+              },
+              "required": [
+                "profile_pack_id"
+              ]
+            },
+            "then": {
+              "required": [
+                "repair_disposition",
+                "quantitative_decisions",
+                "material_process_graph"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "NO_REPAIR_REQUIRED"
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "selected_alternative": {
+                  "type": "null"
+                },
+                "preferred_alternative": {
+                  "type": "null"
+                },
+                "alternatives": {
+                  "maxItems": 0
+                },
+                "rejected_alternatives": {
+                  "maxItems": 0
+                },
+                "implementation_delta": {
+                  "maxItems": 0
+                },
+                "implementation_package": {
+                  "type": "null"
+                },
+                "transition_plan": {
+                  "type": "null"
+                },
+                "rollback_plan": {
+                  "type": "null"
+                },
+                "residual_risks": {
+                  "maxItems": 0
+                },
+                "blocking_codes": {
+                  "maxItems": 0
+                },
+                "repair_level": {
+                  "const": "UNDETERMINED"
+                },
+                "repair_disposition": {
+                  "properties": {
+                    "decision": {
+                      "enum": [
+                        "ALREADY_RESOLVED",
+                        "NOT_MATERIAL"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "allOf": [
+                {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "SYSTEMIC_REPAIR_SPEC",
+                        "NEEDS_MORE_EVIDENCE",
+                        "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                        "BLOCK_PIPELINE"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                {
+                  "not": {
+                    "properties": {
+                      "profile_pack_id": {
+                        "enum": [
+                          "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
+                          "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+                        ]
+                      },
+                      "case_mode": {
+                        "const": "ARCHITECTURE_AUDIT"
+                      }
+                    },
+                    "required": [
+                      "profile_pack_id",
+                      "case_mode"
+                    ]
+                  }
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "causal_chain": {
+                  "minItems": 3
+                }
+              },
+              "required": [
+                "should_exist_assessment",
+                "solution_depth",
+                "research_assurance",
+                "challenger_review",
+                "omission_discovery",
+                "implementation_package",
+                "alternatives",
+                "preferred_alternative",
+                "selected_alternative",
+                "rejected_alternatives",
+                "falsification_results",
+                "invariant",
+                "hard_guard",
+                "implementation_delta",
+                "transition_plan",
+                "rollback_plan",
+                "acceptance_criteria",
+                "historical_regressions",
+                "planned_regressions"
+              ]
+            }
+          },
+          {
+            "if": {
+              "allOf": [
+                {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "SYSTEMIC_REPAIR_SPEC",
+                        "NEEDS_MORE_EVIDENCE",
+                        "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                        "BLOCK_PIPELINE"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                {
+                  "not": {
+                    "properties": {
+                      "profile_pack_id": {
+                        "enum": [
+                          "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
+                          "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+                        ]
+                      },
+                      "case_mode": {
+                        "const": "ARCHITECTURE_AUDIT"
+                      }
+                    },
+                    "required": [
+                      "profile_pack_id",
+                      "case_mode"
+                    ]
+                  }
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "recurrence_evidence": {
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "NO_REPAIR_REQUIRED"
+                },
+                "repair_disposition": {
+                  "properties": {
+                    "decision": {
+                      "const": "ALREADY_RESOLVED"
+                    }
+                  },
+                  "required": [
+                    "decision"
+                  ]
+                }
+              },
+              "required": [
+                "status",
+                "repair_disposition"
+              ]
+            },
+            "then": {
+              "properties": {
+                "repair_disposition": {
+                  "properties": {
+                    "active_failure_present": {
+                      "const": false
+                    },
+                    "material_repair_justified": {
+                      "const": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "NEEDS_MORE_EVIDENCE",
+                    "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                    "BLOCK_PIPELINE"
+                  ]
+                },
+                "repair_disposition": {
+                  "properties": {
+                    "decision": {
+                      "const": "REPAIR_REQUIRED"
+                    }
+                  },
+                  "required": [
+                    "decision"
+                  ]
+                }
+              },
+              "required": [
+                "status",
+                "repair_disposition"
+              ]
+            },
+            "then": {
+              "properties": {
+                "repair_disposition": {
+                  "properties": {
+                    "active_failure_present": {
+                      "const": true
+                    },
+                    "material_repair_justified": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "profile_pack_id": {
+                  "enum": [
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+                  ]
+                }
+              },
+              "required": [
+                "profile_pack_id"
+              ]
+            },
+            "then": {
+              "required": [
+                "case_mode"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "profile_pack_id": {
+                  "enum": [
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_5",
+                    "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+                  ]
+                },
+                "case_mode": {
+                  "const": "ARCHITECTURE_AUDIT"
+                },
+                "status": {
+                  "enum": [
+                    "SYSTEMIC_REPAIR_SPEC",
+                    "NEEDS_MORE_EVIDENCE",
+                    "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                    "BLOCK_PIPELINE"
+                  ]
+                }
+              },
+              "required": [
+                "profile_pack_id",
+                "case_mode",
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "causal_chain": {
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "profile_pack_id": {
+                  "const": "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
+                },
+                "material_process_graph": {
+                  "properties": {
+                    "applies": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "applies"
+                  ]
+                }
+              },
+              "required": [
+                "profile_pack_id",
+                "material_process_graph"
+              ]
+            },
+            "then": {
+              "properties": {
+                "material_process_graph": {
+                  "required": [
+                    "edges"
+                  ],
+                  "properties": {
+                    "edges": {
+                      "minItems": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "not": {
+          "required": [
+            "sandbox_construction"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {
+            "case_mode": {
+              "const": "SANDBOX_CONSTRUCTION"
+            }
+          },
+          "required": [
+            "case_mode"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
           "status": {
             "enum": [
               "SYSTEMIC_REPAIR_SPEC",
               "NEEDS_MORE_EVIDENCE",
               "RETURN_TO_WORKER_FOR_SELF_REPAIR",
-              "BLOCK_PIPELINE"
+              "BLOCK_PIPELINE",
+              "NO_REPAIR_REQUIRED"
             ]
-          }
-        },
-        "required": [
-          "profile_pack_id",
-          "case_mode",
-          "status"
-        ]
-      },
-      "then": {
-        "properties": {
-          "causal_chain": {
-            "minItems": 1
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "profile_pack_id": {
-            "const": "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6"
-          },
-          "material_process_graph": {
-            "properties": {
-              "applies": {
-                "const": true
-              }
-            },
-            "required": [
-              "applies"
-            ]
-          }
-        },
-        "required": [
-          "profile_pack_id",
-          "material_process_graph"
-        ]
-      },
-      "then": {
-        "properties": {
-          "material_process_graph": {
-            "required": [
-              "edges"
-            ],
-            "properties": {
-              "edges": {
-                "minItems": 1
-              }
-            }
           }
         }
       }

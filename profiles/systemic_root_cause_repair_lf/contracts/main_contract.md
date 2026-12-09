@@ -3,6 +3,10 @@
 ## Contract
 Produce a structured, evidence-grounded systemic repair specification for recurrent or architecturally material failures and, only when an explicit Router-carried governed repair authority is present, implement the minimum sufficient in-scope repair with deterministic readback and return to orchestration.
 
+## Candidate sandbox construction at execute_profile (50)
+
+The existing profile admits a separate `SANDBOX_CONSTRUCTION` method only for a specifically authorized isolated pipeline test. The candidate returns `SANDBOX_CANDIDATE_READY` for structural and semantic review, not successful governed closure. The typed construction object records exact source/authority references, existing components with versions/contracts, edges, sandbox artifacts, observed positive/negative tests and readback. The external evidence manifest binds observations to the same sandbox run. No invented causal claims, no production/shared mutation, no new registry/engine, no reuse of a producer assertion as independent review. Missing admission, compatible implementation or observed evidence blocks execution/closure. Existing repair rules apply unchanged to other modes. Steps 40/45 retain scope/admission authority, 60 validates, 70 reviews, 80 reports. This branch is not evidence of live Router acceptance.
+
 ## Required semantic conditions
 1. `symptom`, `immediate_cause`, and `systemic_root_cause` are distinct.
 2. `causal_chain` links observed failure to the first bad control and escape control.
