@@ -1066,7 +1066,7 @@ def validate(payload, evidence_manifest=None):
     if payload.get("case_mode") == "SANDBOX_CONSTRUCTION":
         return validate_sandbox_construction(payload, evidence_manifest)
     if "sandbox_construction" in payload:
-        return {"valid": False, "status": "FAIL", "errors": [_error("SANDBOX_MODE_MISMATCH")], "blocking_codes": ["SANDBOX_MODE_MISMATCH"]}
+        return {"valid": False, "status": "FAIL", "errors": [_error("SANDBOX_MODE_MISMATCH")], "blocking_codes": ["SANDBOX_MODE_MISMATCH"], "canonical_quality_accepted": False, "official_admission_proven": False}
 
     status = payload.get("status")
     if status not in ALLOWED_STATUS:
