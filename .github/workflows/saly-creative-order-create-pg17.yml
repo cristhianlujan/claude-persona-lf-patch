@@ -56,6 +56,8 @@ on:
       - 'supabase/migrations/*_lf_skill_business_scope_guard_v1.sql'
       - 'supabase/tests/skill_creator_sc07_pg17_rollback.sql'
       - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_current_invoker_overlay.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_scoped_qualification_candidate.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_scoped_qualification_fixture.sql'
       - 'supabase/tests/skill_creator_sc12_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_creation_sc12_naming_v1.sql'
       - 'supabase/migrations/*_lf_creation_skill_contract_v08.sql'
@@ -1231,6 +1233,26 @@ jobs:
           test "$(grep -c 'NOTICE:  PASS live association ' .lf_ci/skill_creator_sc07_pg17/replay.log)" = 66
           grep -F 'PASS REPARADOR_TRUSTED_FIXTURE_CHILD_INIT_ONLY' .lf_ci/skill_creator_sc07_pg17/replay.log
           grep -F 'SC07_PG17_FIXTURE_PASS' .lf_ci/skill_creator_sc07_pg17/replay.log
+          if [[ "$GITHUB_HEAD_REF" == "lf/skill-creator-current-requalification-5551" ]]; then
+            test "$(git hash-object supabase/tests/skill_creator_sc15_requalification_pg17_rollback.sql)" = e2f3020875a75bee5e1082d6ee8138fe85569944
+            createdb --template=template0 --locale-provider=icu --icu-locale=en-US lf_sc15_requal_sandbox
+            python3 - <<'PY'
+          from pathlib import Path
+          s=Path('supabase/tests/skill_creator_sc15_requalification_pg17_rollback.sql').read_text()
+          anchor='SET LOCAL check_function_bodies=on;'
+          assert s.count(anchor)==1
+          fixture=Path('sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_scoped_qualification_fixture.sql').read_text()
+          Path('.lf_ci/skill_creator_sc07_pg17/scope_replay.sql').write_text(s.split(anchor)[0]+fixture)
+          PY
+            PGDATABASE=lf_sc15_requal_sandbox psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f .lf_ci/skill_creator_sc07_pg17/scope_replay.sql 2>&1 | tee .lf_ci/skill_creator_sc07_pg17/scope.log
+            grep -F 'PASS SC_SCOPE_BASELINE_13_OF_20' .lf_ci/skill_creator_sc07_pg17/scope.log
+            test "$(grep -c 'NOTICE:  PASS SC_SCOPE_CURRENT_CASE ' .lf_ci/skill_creator_sc07_pg17/scope.log)" = 20
+            grep -F 'PASS SC_SCOPE_PROFILE_FINGERPRINT_IDENTICAL' .lf_ci/skill_creator_sc07_pg17/scope.log
+            grep -F 'PASS SC_SCOPE_HELPER_DRIFT_ONLY_CONSUMER' .lf_ci/skill_creator_sc07_pg17/scope.log
+            grep -F 'PASS SC_SCOPE_SHARED_DRIFT_NOT_HIDDEN' .lf_ci/skill_creator_sc07_pg17/scope.log
+            grep -F 'PASS SC_SCOPE_MISSING_EVIDENCE_FAIL_CLOSED' .lf_ci/skill_creator_sc07_pg17/scope.log
+            grep -F 'SC_SCOPE_PG17_ROLLBACK_PASS' .lf_ci/skill_creator_sc07_pg17/scope.log
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
