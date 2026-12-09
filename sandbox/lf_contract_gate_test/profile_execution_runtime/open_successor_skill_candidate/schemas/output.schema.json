@@ -1,0 +1,60 @@
+{
+  "type": "object",
+  "required": [
+    "status",
+    "predecessor_execution_id",
+    "successor_execution_id",
+    "candidate_tree",
+    "effect_verified",
+    "next_action"
+  ],
+  "properties": {
+    "status": {
+      "enum": [
+        "SUCCESSOR_OPENED_REPLAY_REQUIRED",
+        "SUCCESSOR_OPENED_REPLAY_VERIFIED",
+        "IDEMPOTENT_READBACK",
+        "BLOCKED_PREDECESSOR_SCOPE",
+        "BLOCKED_CANDIDATE_OR_ROUTE",
+        "BLOCKED_IDENTITY_OR_CONFLICT",
+        "BLOCKED_ATOMIC_POSTCONDITION"
+      ]
+    },
+    "predecessor_execution_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "successor_execution_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "candidate_tree": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "effect_verified": {
+      "type": "boolean"
+    },
+    "next_action": {
+      "type": "string"
+    },
+    "effect_receipt": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "blocking_code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}
