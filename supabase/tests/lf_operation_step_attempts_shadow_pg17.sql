@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
--- Isolated disposable replay for 20261209020000_lf_operation_step_attempts_shadow_v1.
+-- Isolated disposable replay for 20261209020000_lf_operation_step_attempts_shadow_v1 and, when :reuse_migration is set,
+-- 20261209030000_lf_harness_reuse_pilot_v1 applied on top (every Lote 2 assertion is re-run after it).
 -- Stubs are minimal projections; the two PRE_EKB step triggers are the exact live definitions (md5 checked).
 -- The Train authority validator is a test double ONLY; no live authority is created.
 SELECT current_database()='lf_step_attempts_shadow_sandbox' AND current_setting('server_version_num')::integer >= 160000
@@ -255,6 +256,24 @@ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_typ
 VALUES (concat('EXEC-DB-TRAIN-PR1-',left(:'migration_code',14),'-R1'),'ACTUALIZACION_DB_LF','MIGRATION',:'migration_code',
  'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"1","train_run_id":"1"}');
 \i :migration
+\if :{?reuse_migration}
+-- 2b. Lote 3 pilot: rollback without its own Train authority, then apply on top of Lote 2.
+\set ON_ERROR_STOP off
+\i :reuse_migration
+\set ON_ERROR_STOP on
+ROLLBACK;
+DO $$ BEGIN
+ IF to_regprocedure('public.lf_harness_reuse_candidate_v1(text,text)') IS NOT NULL
+ OR EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_lf_harness_reuse_claim_guard_v1')
+ OR (SELECT mode FROM private.lf_harness_shadow_scope_v1 WHERE operation_code='CREACION_PERFIL_LF')<>'SHADOW'
+ OR EXISTS (SELECT 1 FROM private.lf_harness_normalization_keys_v1 WHERE normalization_version=2) THEN RAISE EXCEPTION 'REUSE_ROLLBACK_LEFT_OBJECTS'; END IF;
+ RAISE NOTICE 'REUSE_ROLLBACK_WITHOUT_AUTHORITY_OK';
+END $$;
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES (concat('EXEC-DB-TRAIN-PR2-',left(:'reuse_migration_code',14),'-R2'),'ACTUALIZACION_DB_LF','MIGRATION',:'reuse_migration_code',
+ 'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'reuse_migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"2","train_run_id":"2"}');
+\i :reuse_migration
+\endif
 CREATE TEMP TABLE jcs_vectors AS SELECT :'vectors'::jsonb AS doc;
 
 DO $t$
@@ -276,17 +295,24 @@ BEGIN
 END $t$;
 
 -- Helper: run a full 40-step Creator execution in execution order.
-CREATE FUNCTION pg_temp.run_exec(p_exec text, p_tree text, p_extra jsonb DEFAULT '{}') RETURNS void LANGUAGE plpgsql AS $f$
-DECLARE s record;
+-- With p_reuse the worker asks for a reuse candidate first (as the Creator snapshot will) and, when offered,
+-- submits that artifact with its claim instead of producing; the step is still judged and recorded as usual.
+CREATE FUNCTION pg_temp.run_exec(p_exec text, p_tree text, p_extra jsonb DEFAULT '{}', p_target text DEFAULT 'PERFIL-T',
+ p_reuse boolean DEFAULT false) RETURNS void LANGUAGE plpgsql AS $f$
+DECLARE s record; c jsonb; ev jsonb;
 BEGIN
  INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,manifest,request_sha256)
- VALUES (p_exec,'CREACION_PERFIL_LF','PERFIL','PERFIL-T','IN_PROGRESS',
+ VALUES (p_exec,'CREACION_PERFIL_LF','PERFIL',p_target,'IN_PROGRESS',
   jsonb_build_object('execution_mode','GPT_NATIVE','creator_continuity_binding',jsonb_build_object('candidate_tree',p_tree)),repeat('9',64));
  FOR s IN SELECT step_id, step_order FROM public.lf_operation_steps ORDER BY coalesce(execution_order,-1) LOOP
+  ev := jsonb_build_object('result_for', s.step_id, 'score', 1.50, 'execution_id', p_exec,
+    'attempt_history', jsonb_build_array(p_exec), 'mini_judge_result','STEP_CLEAN_PASS') || coalesce(p_extra->s.step_id,'{}');
+  IF p_reuse THEN
+   c := public.lf_harness_reuse_candidate_v1(p_exec, s.step_id);
+   IF c->>'status'='CANDIDATE' THEN ev := (c->'evidence_payload') || jsonb_build_object('harness_reuse', c->'claim'); END IF;
+  END IF;
   INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload)
-  VALUES (p_exec, s.step_order, s.step_id, 'STEP_CLEAN_PASS',
-   jsonb_build_object('result_for', s.step_id, 'score', 1.50, 'execution_id', p_exec,
-    'attempt_history', jsonb_build_array(p_exec), 'mini_judge_result','STEP_CLEAN_PASS') || coalesce(p_extra->s.step_id,'{}'));
+  VALUES (p_exec, s.step_order, s.step_id, 'STEP_CLEAN_PASS', ev);
  END LOOP;
 END $f$;
 
@@ -431,6 +457,146 @@ BEGIN
   (SELECT max(harness_overhead_ms) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-T3'),
   (SELECT round(avg(artifact_bytes)) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-T3');
 END $t$;
+
+\if :{?reuse_migration}
+-- 16. Lote 3 pilot: real reuse on the pilot target only; the judge still runs; unverifiable claims are rejected.
+DO $t$
+DECLARE n integer; r record; c jsonb; t0 timestamptz; cand_ms numeric; ok boolean; pilot text := 'PERFIL-PROCESS-ARCHITECT-LF';
+ reusable integer := (SELECT count(*) FROM private.lf_harness_step_class_v1 WHERE effect_class='COGNITIVE_RESULT' AND NOT never_reuse AND step_id<>'sandbox');
+BEGIN
+ IF NOT has_function_privilege('service_role','public.lf_harness_reuse_candidate_v1(text,text)','EXECUTE')
+  OR has_function_privilege('anon','public.lf_harness_reuse_candidate_v1(text,text)','EXECUTE')
+  OR has_function_privilege('authenticated','public.lf_harness_reuse_candidate_v1(text,text)','EXECUTE')
+  OR has_function_privilege('service_role','private.lf_harness_reuse_candidate_core_v1(text,text)','EXECUTE') THEN RAISE EXCEPTION 'P_GRANTS'; END IF;
+
+ -- First pilot build: nothing to reuse; a claim with no candidate is rejected and leaves no row and no attempt.
+ PERFORM pg_temp.run_exec('EXEC-P1','tree-1','{}',pilot,true);
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P1' AND reuse_decision<>'FULL_BUILD_AND_JUDGE') THEN RAISE EXCEPTION 'P1_REUSED'; END IF;
+
+ -- Second build, same identity: every reusable cognitive step takes the prior artifact; the judge result is still recorded per step.
+ t0 := clock_timestamp();
+ PERFORM pg_temp.run_exec('EXEC-P2','tree-1','{}',pilot,true);
+ SELECT count(*) INTO n FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P2' AND reuse_decision='REUSE_ARTIFACT_REJUDGE'
+  AND reuse_reason='ARTIFACT_REUSED_JUDGE_RERUN' AND artifact_equal_to_reuse_source AND tokens_out=0 AND step_status='STEP_CLEAN_PASS';
+ IF n<>reusable THEN RAISE EXCEPTION 'P2_REUSED:% expected % sample=% cand=%', n, reusable,
+  (SELECT jsonb_agg(jsonb_build_object(step_id,reuse_decision||'/'||reuse_reason)) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P2' AND step_id IN ('intake','classification')),
+  public.lf_harness_reuse_candidate_v1('EXEC-P2','classification'); END IF;
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P2' AND effect_class<>'COGNITIVE_RESULT' AND reuse_decision<>'FULL_BUILD_AND_JUDGE') THEN RAISE EXCEPTION 'P2_EFFECT_REUSED'; END IF;
+ IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P2' AND step_id='report_output')<>'FULL_BUILD_AND_JUDGE'
+  OR (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P2' AND step_id='sandbox')<>'FULL_BUILD_AND_JUDGE' THEN RAISE EXCEPTION 'P2_NEVER_REUSE'; END IF;
+ -- Downstream identities are unchanged by reuse: build and artifact shas equal the first build step by step.
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 a JOIN private.lf_operation_step_attempts_v1 b USING (step_id)
+   WHERE a.execution_id='EXEC-P1' AND b.execution_id='EXEC-P2' AND a.effect_class='COGNITIVE_RESULT' AND a.step_id<>'sandbox'
+   AND (a.build_sha256<>b.build_sha256 OR a.artifact_sha256<>b.artifact_sha256)) THEN RAISE EXCEPTION 'P2_IDENTITY_DRIFT'; END IF;
+ c := public.lf_harness_reuse_candidate_v1('EXEC-P2','github_write');
+ IF c->>'reason'<>'STEP_NOT_REUSABLE' THEN RAISE EXCEPTION 'P_EFFECT_CANDIDATE:%',c; END IF;
+ c := public.lf_harness_reuse_candidate_v1('EXEC-P2','report_output');
+ IF c->>'reason'<>'STEP_NOT_REUSABLE' THEN RAISE EXCEPTION 'P_REPORT_CANDIDATE:%',c; END IF;
+ c := public.lf_harness_reuse_candidate_v1('EXEC-P2','sandbox');
+ IF c->>'reason'<>'BUILD_INPUTS_UNRESOLVED' THEN RAISE EXCEPTION 'P_SANDBOX_CANDIDATE:%',c; END IF;
+
+ -- Candidate tree changes: only steps reached by it are rebuilt; the rest reuse.
+ PERFORM pg_temp.run_exec('EXEC-P3','tree-2','{}',pilot,true);
+ IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P3' AND step_id='classification')<>'REUSE_ARTIFACT_REJUDGE'
+  OR (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P3' AND step_id='canonical_design')<>'FULL_BUILD_AND_JUDGE' THEN RAISE EXCEPTION 'P3_GRANULAR'; END IF;
+ RAISE NOTICE 'P3_INCREMENTAL: rebuilt=% reused=%',
+  (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P3' AND effect_class='COGNITIVE_RESULT' AND reuse_decision='FULL_BUILD_AND_JUDGE'),
+  (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P3' AND reuse_decision='REUSE_ARTIFACT_REJUDGE');
+
+ -- A judge that does not pass the reused artifact is recorded as such; the reuse never forces a PASS.
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,manifest,request_sha256)
+ VALUES ('EXEC-P4','CREACION_PERFIL_LF','PERFIL',pilot,'IN_PROGRESS','{"execution_mode":"GPT_NATIVE","creator_continuity_binding":{"candidate_tree":"tree-1"}}',repeat('9',64));
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload) VALUES ('EXEC-P4',4,'contract_read','STEP_CLEAN_PASS','{"result_for":"contract_read","score":1.50}');
+ c := public.lf_harness_reuse_candidate_v1('EXEC-P4','intake');
+ IF c->>'status'<>'CANDIDATE' OR (c->>'judge_required')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'P4_CANDIDATE:%',c; END IF;
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload)
+ VALUES ('EXEC-P4',8,'intake','RETURN_TO_WORKER_FOR_SELF_REPAIR',(c->'evidence_payload')||jsonb_build_object('harness_reuse',c->'claim'));
+ SELECT * INTO r FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P4' AND step_id='intake';
+ IF r.outcome<>'RETURN' OR r.reuse_decision<>'REUSE_ARTIFACT_REJUDGE' THEN RAISE EXCEPTION 'P4_JUDGE_RESULT_LOST'; END IF;
+ -- Its dependents then have no candidate (latest attempt of the dependency is not CLEAN).
+ c := public.lf_harness_reuse_candidate_v1('EXEC-P4','duplicate_check');
+ IF c->>'reason'<>'BUILD_INPUTS_UNRESOLVED' THEN RAISE EXCEPTION 'P4_STALE_DEPENDENCY:%',c; END IF;
+
+ -- Forged or mismatched claims are rejected before the write: no step row, no attempt.
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,manifest,request_sha256)
+ VALUES ('EXEC-P5','CREACION_PERFIL_LF','PERFIL',pilot,'IN_PROGRESS','{"execution_mode":"GPT_NATIVE","creator_continuity_binding":{"candidate_tree":"tree-1"}}',repeat('9',64));
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload) VALUES ('EXEC-P5',4,'contract_read','STEP_CLEAN_PASS','{"result_for":"contract_read","score":1.50}');
+ n := (SELECT count(*) FROM private.lf_operation_step_attempts_v1);
+ c := public.lf_harness_reuse_candidate_v1('EXEC-P5','intake');
+ FOR r IN SELECT * FROM (VALUES
+   ('WRONG_SOURCE', (c->'evidence_payload')||jsonb_build_object('harness_reuse',jsonb_set(c->'claim','{source_attempt_id}','1'))),
+   ('WRONG_BUILD', (c->'evidence_payload')||jsonb_build_object('harness_reuse',jsonb_set(c->'claim','{build_sha256}','"00"'))),
+   ('EDITED_ARTIFACT', (c->'evidence_payload')||'{"score":2}'||jsonb_build_object('harness_reuse',c->'claim')),
+   ('EMPTY_CLAIM', (c->'evidence_payload')||'{"harness_reuse":{}}')) v(label, ev) LOOP
+  ok := false;
+  BEGIN
+   INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload) VALUES ('EXEC-P5',8,'intake','STEP_CLEAN_PASS',r.ev);
+  EXCEPTION WHEN OTHERS THEN ok := SQLERRM LIKE 'LF_HARNESS_REUSE_CLAIM_INVALID:intake:%'; END;
+  IF NOT ok THEN RAISE EXCEPTION 'P5_FORGED_CLAIM_ACCEPTED:%', r.label; END IF;
+ END LOOP;
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1)<>n OR EXISTS (SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-P5' AND step_id='intake')
+  THEN RAISE EXCEPTION 'P5_REJECTED_LEFT_ROW_OR_ATTEMPT'; END IF;
+ -- A claim added later by UPDATE is verified the same way: an edited artifact is rejected.
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload) VALUES ('EXEC-P5',8,'intake','STEP_CLEAN_PASS','{"result_for":"intake","score":1.75}');
+ ok := false;
+ BEGIN
+  UPDATE public.lf_operation_execution_steps SET evidence_payload=evidence_payload||jsonb_build_object('harness_reuse',c->'claim') WHERE execution_id='EXEC-P5' AND step_id='intake';
+ EXCEPTION WHEN OTHERS THEN ok := SQLERRM LIKE 'LF_HARNESS_REUSE_CLAIM_INVALID:intake:CLAIM_MISMATCH'; END;
+ IF NOT ok THEN RAISE EXCEPTION 'P5_UPDATE_CLAIM_ACCEPTED'; END IF;
+
+ -- Out of pilot scope: no candidate and any claim is rejected; shadow behaviour unchanged.
+ c := public.lf_harness_reuse_candidate_v1('EXEC-B','intake');
+ IF c->>'reason'<>'NOT_IN_PILOT_SCOPE' THEN RAISE EXCEPTION 'P_OUT_OF_SCOPE:%',c; END IF;
+ c := public.lf_harness_reuse_candidate_v1('EXEC-P2','intake');
+ ok := false;
+ BEGIN
+  UPDATE public.lf_operation_execution_steps SET evidence_payload=(c->'evidence_payload')||jsonb_build_object('harness_reuse',c->'claim') WHERE execution_id='EXEC-B' AND step_id='intake';
+ EXCEPTION WHEN OTHERS THEN ok := SQLERRM LIKE 'LF_HARNESS_REUSE_CLAIM_INVALID:intake:NOT_IN_PILOT_SCOPE'; END;
+ IF NOT ok THEN RAISE EXCEPTION 'P_OUT_OF_SCOPE_CLAIM_ACCEPTED'; END IF;
+
+ -- Unverifiable pinned revision on the pilot target: no candidate.
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,manifest,request_sha256)
+ VALUES ('EXEC-P-REV','CREACION_PERFIL_LF','PERFIL',pilot,'IN_PROGRESS','{"operation_revision_sha256":"bbbb","execution_mode":"GPT_NATIVE","creator_continuity_binding":{"candidate_tree":"tree-1"}}',repeat('9',64));
+ c := public.lf_harness_reuse_candidate_v1('EXEC-P-REV','intake');
+ IF c->>'reason'<>'REVISION_IDENTITY_UNVERIFIABLE' THEN RAISE EXCEPTION 'P_UNVERIFIABLE:%',c; END IF;
+
+ -- Source row changed behind the ledger: the candidate is withdrawn.
+ c := public.lf_harness_reuse_candidate_v1('EXEC-P5','classification');
+ -- (an out-of-band edit: both harness triggers are bypassed, so the ledger still holds the old artifact)
+ ALTER TABLE public.lf_operation_execution_steps DISABLE TRIGGER trg_lf_step_attempt_shadow_capture_v1;
+ ALTER TABLE public.lf_operation_execution_steps DISABLE TRIGGER trg_lf_harness_reuse_claim_guard_v1;
+ UPDATE public.lf_operation_execution_steps SET evidence_payload=evidence_payload||'{"tampered":true}' WHERE execution_id='EXEC-P3' AND step_id='intake';
+ ALTER TABLE public.lf_operation_execution_steps ENABLE TRIGGER trg_lf_harness_reuse_claim_guard_v1;
+ ALTER TABLE public.lf_operation_execution_steps ENABLE TRIGGER trg_lf_step_attempt_shadow_capture_v1;
+ -- An in-band edit of a reused row is re-verified by the guard and rejected.
+ ok := false;
+ BEGIN UPDATE public.lf_operation_execution_steps SET evidence_payload=evidence_payload||'{"edited":true}' WHERE execution_id='EXEC-P2' AND step_id='classification';
+ EXCEPTION WHEN OTHERS THEN ok := SQLERRM LIKE 'LF_HARNESS_REUSE_CLAIM_INVALID:classification:%'; END;
+ IF NOT ok THEN RAISE EXCEPTION 'P_REUSED_ROW_EDIT_ACCEPTED'; END IF;
+ c := public.lf_harness_reuse_candidate_v1('EXEC-P5','intake');
+ IF c->>'reason' IS DISTINCT FROM 'SOURCE_ARTIFACT_NOT_VERIFIABLE' THEN RAISE EXCEPTION 'P_TAMPERED_SOURCE_OFFERED:%',c; END IF;
+
+ -- Back to SHADOW: candidates stop and claims are rejected (rollback switch is configuration only).
+ UPDATE private.lf_harness_shadow_scope_v1 SET mode='SHADOW', reuse_targets='{}' WHERE operation_code='CREACION_PERFIL_LF';
+ c := public.lf_harness_reuse_candidate_v1('EXEC-P5','classification');
+ IF c->>'reason'<>'NOT_IN_PILOT_SCOPE' THEN RAISE EXCEPTION 'P_SHADOW_SWITCH:%',c; END IF;
+ UPDATE private.lf_harness_shadow_scope_v1 SET mode='REUSE_PILOT', reuse_targets=ARRAY[pilot] WHERE operation_code='CREACION_PERFIL_LF';
+ BEGIN UPDATE private.lf_harness_shadow_scope_v1 SET reuse_targets=ARRAY[pilot,'PERFIL-T']; RAISE EXCEPTION 'P_TWO_TARGETS_ALLOWED';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+
+ -- Cost of the mechanism itself: candidate query time per step, and what reuse saved in this run.
+ t0 := clock_timestamp();
+ FOR r IN SELECT step_id FROM public.lf_operation_steps LOOP PERFORM public.lf_harness_reuse_candidate_v1('EXEC-P5', r.step_id); END LOOP;
+ cand_ms := extract(epoch FROM clock_timestamp()-t0)*1000/40;
+ RAISE NOTICE 'REUSE_COST candidate_query avg=%ms/step; capture overhead pilot avg=%ms; reused steps P2=% tokens_out_avoided_est=%',
+  round(cand_ms,2),
+  (SELECT round(avg(harness_overhead_ms),2) FROM private.lf_operation_step_attempts_v1 WHERE execution_id IN ('EXEC-P1','EXEC-P2','EXEC-P3')),
+  (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-P2' AND reuse_decision='REUSE_ARTIFACT_REJUDGE'),
+  (SELECT sum(a.tokens_out) FROM private.lf_operation_step_attempts_v1 a JOIN private.lf_operation_step_attempts_v1 b ON b.would_reuse_from_attempt_id=a.attempt_id
+    WHERE b.execution_id='EXEC-P2' AND b.reuse_decision='REUSE_ARTIFACT_REJUDGE');
+ RAISE NOTICE 'LF_HARNESS_REUSE_PILOT_PG17_PASS';
+END $t$;
+\endif
 
 -- 15. History untouched, EKB present, exact trigger inventory.
 DO $t$ BEGIN
