@@ -1773,6 +1773,83 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
  }
 });
 
+// Adaptive Harness pilot on the native continuation path: same module and database authority as run-creacion-perfil-lf.
+Deno.test("creator continuity: harness reuse claim is rebuilt from the current candidate and judged anew",async()=>{
+ const child={execution_id:"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261209-006",operation_code:"CREACION_PERFIL_LF",target_type:"PERFIL",status:"IN_PROGRESS",
+  target_repo:"cristhianlujan/claude-persona-lf-patch",target_code:"PERFIL-PROCESS-ARCHITECT-LF",target_path:"profiles/process_architect",
+  created_by_execution_id:"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000",manifest:{}};
+ const grant={schema_version:"LF_CREATOR_CONTINUITY_BINDING_V1",execution_id:child.execution_id,operation_code:"CREACION_PERFIL_LF",target_code:child.target_code,
+  target_path:child.target_path,repository:child.target_repo,historical_parent_execution_id:child.created_by_execution_id,
+  caller_method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",
+  workflow_ref:"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+  scope:"PREWRITE_EVIDENCE_ONLY",production_authorized:false,promotion_authorized:false,github_write_allowed:false,
+  candidate_tree:"a".repeat(40),operation_revision_sha256:"b".repeat(64),bound_by_execution_id:child.created_by_execution_id};
+ child.manifest={production_authorized:false,runtime_enabled:false,promotion_authorized:false,github_write_executed:false,
+  documentary_preflight:{candidate_source_tree_sha:grant.candidate_tree},creator_continuity_binding:grant} as any;
+ const actor={execution_id:child.created_by_execution_id,status:"COMPLETED",operation_code:"ACTUALIZACION_DB_LF",target_type:"MIGRATION",
+  target_repo:child.target_repo,target_code:"20261206220000_lf_profile_creation_continuity_binding_v1",
+  target_path:"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql",
+  manifest:{producer:"lf-migration-merge-train",pr:"9999",train_run_id:"47700000000",router_authority_receipt:{execution_id:child.created_by_execution_id,
+   target_code:"20261206220000_lf_profile_creation_continuity_binding_v1",fingerprint_sha256:"b".repeat(64)}}};
+ const identity={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:child.target_repo,workflow_ref:grant.workflow_ref,
+  run_id:"47700000000",workflow_sha:"a".repeat(40)};
+ const contract=[
+  {step_id:"init_execution",step_order:0,execution_order:null,required_evidence_keys:[]},
+  {step_id:"intake",step_order:1,execution_order:10,required_evidence_keys:["intake_minimo","step_result","blocking_codes"]},
+  {step_id:"pre_write_execution_binding_gate",step_order:30,execution_order:320,required_evidence_keys:[]},
+  {step_id:"github_write",step_order:24,execution_order:330,required_evidence_keys:[]},
+  {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
+  {step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}
+ ];
+ const claim={source_attempt_id:7,build_sha256:"c".repeat(64),artifact_sha256:"d".repeat(64)};
+ const artifact={intake_minimo:{target_code:child.target_code,successor_execution_id:child.execution_id}};
+ const judge={assertions_checked:["pass_condition_met"],blocking_codes:[]};
+ for(const mode of ["reuse","stale-claim","extra-key","fresh","lookup-down"]){
+  let sent:any=null;
+  const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+   const url=String(input);let out:unknown;
+   if(url.includes("lf_operation_execution?"))out=url.includes(actor.execution_id)?[actor]:[child];
+   else if(url.endsWith("/lf_creator_pinned_revision_read_v1"))out=grant.operation_revision_sha256;
+   else if(url.endsWith("/lf_profile_continuity_qualification_read_v1"))out=true;
+   else if(url.includes("lf_operation_step_contracts?"))out=contract;
+   else if(url.endsWith("/lf_harness_reuse_candidate_v1")){
+    if(mode==="lookup-down")return new Response("{}",{status:500});
+    const q=JSON.parse(String(init?.body));eq(q.p_execution_id,child.execution_id);
+    out=q.p_step_id==="intake"?{status:"CANDIDATE",judge_required:true,claim,source_execution_id:"EXEC-PRIOR",evidence_payload:artifact}:
+     {status:"NO_CANDIDATE",reason:"STEP_NEVER_REUSED"};
+   }
+   else if(url.endsWith("/lf_record_creacion_perfil_step_v1")){sent=JSON.parse(String(init?.body));out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:sent.p_step_id};}
+   else if(url.includes("lf_operation_execution_steps?"))out=sent?[{step_id:"intake",status:"STEP_CLEAN_PASS"}]:[];
+   else throw Error("UNEXPECTED_URL "+url);
+   return new Response(JSON.stringify(out),{status:200});
+  };
+  const payload=mode==="fresh"||mode==="lookup-down"?{...artifact,...judge,harness_telemetry:{worker:{tokens_out:900,model_calls:1}}}:
+   {...judge,harness_reuse_claim:mode==="stale-claim"?{...claim,source_attempt_id:8}:claim,
+    harness_telemetry:{judge:{tokens_out:120,model_calls:1}},...(mode==="extra-key"?{intake_minimo:{forged:true}}:{})};
+  const response=await handleProfileContinuation("profile_native_creator_step_batch_v1",{execution_id:child.execution_id,
+   steps:[{step_id:"intake",evidence_ref:"native://intake",evidence_payload:payload}]},{...config,repository:child.target_repo},fetchFn,identity.workflow_sha,identity);
+  const out=await response.json();
+  if(mode==="stale-claim"||mode==="extra-key"){
+   eq(response.status,409);eq(sent,null);
+   eq(out.code,mode==="stale-claim"?"HARNESS_REUSE_CLAIM_NOT_CURRENT":"HARNESS_REUSE_JUDGE_EVIDENCE_REQUIRED");continue;
+  }
+  eq([response.status,out.code??null],[200,null]);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");
+  const ev=sent.p_evidence_payload;
+  eq(ev.step_result,"PENDING_SERVER_JUDGE");eq(ev.assertions_checked,["pass_condition_met"]);
+  if(mode==="reuse"){
+   eq(ev.harness_reuse,claim);eq(ev.intake_minimo,artifact.intake_minimo);
+   eq(ev.harness_telemetry.reused,true);eq(ev.harness_telemetry.worker,{model_calls:0,tokens_out:0});eq(ev.harness_telemetry.judge,{tokens_out:120,model_calls:1});
+   eq(ev.harness_telemetry.telemetry_source,"AGENT_REPORTED_AND_EDGE_OBSERVED");
+   eq(out.next_step_reuse_candidate,{status:"NO_CANDIDATE",reason:"STEP_NEVER_REUSED",in_pilot_scope:true});
+  }else if(mode==="fresh"){
+   eq(ev.harness_reuse,undefined);eq(ev.harness_telemetry.reused,false);eq(ev.harness_telemetry.worker,{tokens_out:900,model_calls:1});
+  }else{
+   // A failed lookup never blocks a fresh build and adds nothing.
+   eq(ev.harness_telemetry,{worker:{tokens_out:900,model_calls:1}});eq(out.next_step_reuse_candidate,undefined);
+  }
+ }
+});
+
 Deno.test("skill post60: Creator QA requires actual job and exact PR/head, preserves legacy S26",async()=>{
  for(const [mode,fault,expected] of [
    ["creator","","OK"],
