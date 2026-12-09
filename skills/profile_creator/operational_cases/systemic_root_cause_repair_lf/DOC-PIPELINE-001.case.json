@@ -95,6 +95,13 @@
     "component_trial_ref": "git:991c6026890272d06dd47b512b5a4897806b7c0c:docs/reconcile/profile-creator-lote0/G08-A5-evidence/documentary_result.json",
     "measurement_run_id": "48241981884",
     "baseline_status": "UNMEASURED",
-    "notes": "NO_MATCH y 8/8 local son evidencia distinta de una corrida de perfil. No fabricar output, validator.valid, attestation o output_sha256; generar RUN solo con RAW real y validator original ligado al árbol exacto. El loader actual no cuenta semantic_pending."
+    "notes": "NO_MATCH y 8/8 local son evidencia distinta de una corrida de perfil. No fabricar output, validator.valid, attestation o output_sha256; generar RUN solo con RAW real y validator original ligado al árbol exacto. El loader actual no cuenta semantic_pending.",
+    "scope_expansion_review_status": "CANDIDATE_DECLARATION_NOT_AUTHORIZED_BY_ITSELF"
+  },
+  "scope_expansion": {
+    "baseline_tree_sha256": "c30fae84a48ed700af1b31f6c4197bc41778ce4fb78a5e5418b5558997cbaf7c",
+    "parent_execution_id": "EXEC-PROFILE-GATE2-B7A11ACAAD4C6FE7B3F72DC5",
+    "request_sha256": "c498e07df67a6d30579b7d1fd861add71271b9915c12b852f527e9c8cd9a537e",
+    "target_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF"
   }
 }
