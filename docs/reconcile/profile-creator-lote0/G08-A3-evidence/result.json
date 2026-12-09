@@ -1,0 +1,102 @@
+{
+  "scope": "LOCAL_FUNCTIONAL_DESIGN_VALIDATION_ONLY",
+  "source_commit": "71227e2f03cba6f6574234a761f3a59eafd6871f",
+  "source_validator_blob": "789b174f90b2a1faae4aab64211baed989a613af",
+  "validator_lines": "1-112, exact excerpt verified FNV-1a",
+  "source_schema_blob": "55c30cf748bc0ac6cb46ccb98944cbc6ee00fe33",
+  "local_validator_sha256": "a555cec0d5d104a679dd00623d8ab55521a1a9bc7869ae9ad75e1fb2e5ae05e1",
+  "local_schema_sha256": "ef472e29d9242e45a969ceb042be34082202f2f71c1e74970eeb5c2ab6d60513",
+  "fixture_sha256": "ab0c233df546d3378489b0b5db7c5e1815c53d04f033891d343cd935af7491a5",
+  "nodes": 9,
+  "transitions": 13,
+  "scenarios_planned": 3,
+  "scenarios_executed": 0,
+  "tests": [
+    {
+      "id": "valid_design",
+      "expected": [],
+      "observed": [],
+      "matched": true,
+      "runs": 20,
+      "median_ms": 0.17515
+    },
+    {
+      "id": "missing_exception",
+      "expected": [
+        "EXCEPTION_ROUTE_REQUIRED:READ"
+      ],
+      "observed": [
+        "EXCEPTION_ROUTE_REQUIRED:READ"
+      ],
+      "matched": true,
+      "runs": 20,
+      "median_ms": 0.16931
+    },
+    {
+      "id": "unresolved_decision_authority",
+      "expected": [
+        "DECISION_AUTHORITY_OR_DEFAULT_UNRESOLVED:ADMIT"
+      ],
+      "observed": [
+        "DECISION_AUTHORITY_OR_DEFAULT_UNRESOLVED:ADMIT"
+      ],
+      "matched": true,
+      "runs": 20,
+      "median_ms": 0.16022
+    },
+    {
+      "id": "ai_without_human",
+      "expected": [
+        "AI_WITHOUT_HUMAN_CONTROL:JUDGE"
+      ],
+      "observed": [
+        "AI_WITHOUT_HUMAN_CONTROL:JUDGE"
+      ],
+      "matched": true,
+      "runs": 20,
+      "median_ms": 0.1726
+    },
+    {
+      "id": "execution_without_receipt",
+      "expected": [
+        "SIMULATION_RECEIPT_MISSING:nominal"
+      ],
+      "observed": [
+        "SIMULATION_RECEIPT_MISSING:nominal"
+      ],
+      "matched": true,
+      "runs": 20,
+      "median_ms": 0.17
+    },
+    {
+      "id": "execution_without_receipt_nonready",
+      "expected": [
+        "SIMULATION_RECEIPT_MISSING:nominal"
+      ],
+      "observed": [
+        "SIMULATION_RECEIPT_MISSING:nominal"
+      ],
+      "matched": true,
+      "runs": 20,
+      "median_ms": 0.16473
+    },
+    {
+      "id": "unreachable_terminal",
+      "expected": [
+        "UNREACHABLE_OR_NONTERMINATING_PATH"
+      ],
+      "observed": [
+        "UNREACHABLE_OR_NONTERMINATING_PATH"
+      ],
+      "matched": true,
+      "runs": 20,
+      "median_ms": 0.15768
+    }
+  ],
+  "passed": 7,
+  "total": 7,
+  "db_writes": 0,
+  "network_calls": 0,
+  "authority": "NONE; no official invocation; no server enforcement or end-to-end pipeline execution",
+  "token_count": null
+}

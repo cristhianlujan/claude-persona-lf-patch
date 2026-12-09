@@ -1,0 +1,256 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "LF",
+  "process": {
+    "objective": "Diseñar una prueba aislada de descubrimiento, lectura exacta, validación determinista y evaluación cognitiva de evidencia. Sin materializar una operación oficial.",
+    "owner_role": "Dueño del diseño de prueba, sin autoridad operativa conferida",
+    "as_is": "G08-A1 tiene pruebas locales de código; G08-A2 constató NO_MATCH y no admisión. No existe autorización para ejecutar esta propuesta vía Router.",
+    "reuse_assessment": "Reusar selector, currentness/admission, snapshot y productor determinista existentes. J18 juzga evidencia fresca. No construir runtime, registro ni juez nuevo.",
+    "nodes": [
+      {
+        "id": "START",
+        "kind": "START",
+        "actor": "Solicitante",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Entrada literal sin handoff extenso",
+        "fallback": "No ejecuta efecto"
+      },
+      {
+        "id": "DISCOVER",
+        "kind": "ACTIVITY",
+        "actor": "Router y registro de capacidades",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Consultar fuentes y manifest vigentes; no equivale a autorización",
+        "fallback": "Retornar si no hay candidato aplicable"
+      },
+      {
+        "id": "ADMIT",
+        "kind": "DECISION",
+        "actor": "Admisión canónica",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Requerir decisión de aplicabilidad y recibo real de vigencia; UNKNOWN/BLOCK detienen",
+        "fallback": "Retornar si no hay autoridad demostrada"
+      },
+      {
+        "id": "READ",
+        "kind": "ACTIVITY",
+        "actor": "Lector snapshot existente",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Leer el core exacto bajo pin y comprobar identidad",
+        "fallback": "Retornar si el blob o el contexto no coincide"
+      },
+      {
+        "id": "CHECK",
+        "kind": "ACTIVITY",
+        "actor": "Productor determinista existente",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Paso 250 produce evidencia y rechaza core inconsistente",
+        "fallback": "Retornar si el productor rechaza"
+      },
+      {
+        "id": "JUDGE",
+        "kind": "ACTIVITY",
+        "actor": "Evaluador J18 vigente",
+        "mode": "AI_ASSISTED",
+        "effect": "NONE",
+        "reason": "Revisar obligaciones, falsificadores y observación nueva; no copiar veredicto",
+        "fallback": "Retornar ante evidencia insuficiente"
+      },
+      {
+        "id": "REVIEW",
+        "kind": "ACTIVITY",
+        "actor": "Revisor humano de la prueba",
+        "mode": "HUMAN",
+        "effect": "NONE",
+        "reason": "Verificar que la prueba no atribuye ejecución gobernada ni efecto",
+        "fallback": "No ejecuta efecto"
+      },
+      {
+        "id": "END_OK",
+        "kind": "END",
+        "actor": "Solicitante",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Entregar evidencia de sandbox, sin publicación",
+        "fallback": "No ejecuta efecto"
+      },
+      {
+        "id": "END_RETURN",
+        "kind": "END",
+        "actor": "Solicitante",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Registrar bloqueo y evidencia sin efecto",
+        "fallback": "No ejecuta efecto"
+      }
+    ],
+    "transitions": [
+      {
+        "from": "START",
+        "to": "DISCOVER",
+        "condition": "Solicitud de diagnóstico",
+        "route": "NORMAL"
+      },
+      {
+        "from": "DISCOVER",
+        "to": "ADMIT",
+        "condition": "Fuente y candidato identificado",
+        "route": "NORMAL"
+      },
+      {
+        "from": "DISCOVER",
+        "to": "END_RETURN",
+        "condition": "No existe candidato o evidencia suficiente",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "ADMIT",
+        "to": "READ",
+        "condition": "Admisión real PASS y autoridad de sandbox verificada",
+        "route": "NORMAL"
+      },
+      {
+        "from": "ADMIT",
+        "to": "END_RETURN",
+        "condition": "UNKNOWN, HOLD, BLOCK o falta autoridad",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "READ",
+        "to": "CHECK",
+        "condition": "Core exacto y pin vigente para el contexto",
+        "route": "NORMAL"
+      },
+      {
+        "from": "READ",
+        "to": "END_RETURN",
+        "condition": "Identidad o hash no coincidente",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "CHECK",
+        "to": "JUDGE",
+        "condition": "Evidencia del productor disponible",
+        "route": "NORMAL"
+      },
+      {
+        "from": "CHECK",
+        "to": "END_RETURN",
+        "condition": "Core inválido o predecesor no limpio",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "JUDGE",
+        "to": "REVIEW",
+        "condition": "Observación fresca y razonada",
+        "route": "NORMAL"
+      },
+      {
+        "from": "JUDGE",
+        "to": "END_RETURN",
+        "condition": "Revisión requiere reparación o bloquea",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "REVIEW",
+        "to": "END_OK",
+        "condition": "Revisor confirma alcance y evidencias",
+        "route": "NORMAL"
+      },
+      {
+        "from": "REVIEW",
+        "to": "END_RETURN",
+        "condition": "No confirma evidencia",
+        "route": "EXCEPTION"
+      }
+    ],
+    "decisions": [
+      {
+        "node_id": "ADMIT",
+        "rule_ref": "supabase://public/lf_consumer_admission_evaluate_v1(jsonb)",
+        "default_to": "END_RETURN"
+      }
+    ],
+    "impact": [
+      "Sin cambios en Router, Supabase, GitHub oficial o producción. Solo prueba local de diseño."
+    ],
+    "reversal_plan": [
+      "Eliminar exclusivamente la carpeta temporal del fixture al concluir la prueba."
+    ],
+    "metrics": [
+      "Número de lecturas y llamadas, tiempo local, cobertura de controles, calidad de evidencia; tokens reales solo si hay contador."
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "nominal",
+      "scenario": "Descubrimiento y admisión válida, fuente exacta, productor y revisión de evidencia",
+      "expected": "Entregar evidencia de sandbox sin publicación",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "missing_authority",
+      "scenario": "Admisión UNKNOWN por falta de recibo real",
+      "expected": "END_RETURN; no ejecutar productor",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "tampered_core",
+      "scenario": "Core modificado respecto del hash",
+      "expected": "END_RETURN; no juzgar ni cerrar nominal",
+      "status": "PLANNED",
+      "receipt_refs": []
+    }
+  ],
+  "evidence_map": [
+    {
+      "source_ref": "github://cristhianlujan/claude-persona-lf-patch@1cd703f42a41ed9745596f0dcd6425d19cf71c8d/ops/runbook-profiles-lf.md",
+      "supports": [
+        "Entrada por frase y prevalidación; no issue ni autoridad de efecto en diagnóstico"
+      ]
+    },
+    {
+      "source_ref": "supabase://public/lf_consumer_admission_evaluate_v1(jsonb)",
+      "supports": [
+        "Admisión de consumidor y agregación fail-closed"
+      ]
+    },
+    {
+      "source_ref": "github://cristhianlujan/claude-persona-lf-patch@1cd703f42a41ed9745596f0dcd6425d19cf71c8d/skills/profile_creator/contracts/source_snapshot_policy_v1.json",
+      "supports": [
+        "Política de snapshot 200 y 250"
+      ]
+    },
+    {
+      "source_ref": "github://cristhianlujan/claude-persona-lf-patch@1cd703f42a41ed9745596f0dcd6425d19cf71c8d/supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts",
+      "supports": [
+        "Productor determinista existente"
+      ]
+    },
+    {
+      "source_ref": "supabase://private/lf_component_revisions_v1/EVALUATOR/CREACION_PERFIL_LF/MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1@c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "supports": [
+        "Método J18 V3_1 y revisión fresca"
+      ]
+    }
+  ],
+  "risks": [
+    "No hay perfil elegible para construir este pipeline por la ruta actual.",
+    "No hay entorno PG17 aislado disponible.",
+    "No se ha acreditado admisión ni ejecución gobernada."
+  ],
+  "verification_plan": [
+    "Validar esta estructura con el validador original extraído del candidato.",
+    "En futura prueba, verificar selección, admisión, bindings, ejecución y recibos reales antes de declarar un escenario EXECUTED."
+  ],
+  "handoffs": [
+    "PERFIL-QUALITY-PACK"
+  ]
+}
