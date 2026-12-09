@@ -815,6 +815,20 @@ def main():
                 if psql(name, "SELECT count(*)=0 FROM plataforma.nucleo_reglas WHERE codigo IN ('SOURCE_AUTHORITY_RESOLUTION','NO_ZIP_MIGRATIONS');").stdout.strip() != "t":
                     raise RuntimeError("SOURCE_ROLLBACK_RESIDUE")
                 print("SOURCE_OUTER_ROLLBACK_PASS", flush=True)
+            if "_lf_nucleo_plataforma_exigibilidad_continuidad_v2.sql" in path.name:
+                timing_sql = path.read_text().rstrip()
+                if not timing_sql.endswith("\nCOMMIT;"):
+                    raise RuntimeError("TIMING_TRANSACTION_BOUNDARY")
+                timing_trial = psql(name, timing_sql[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(timing_trial.stdout + timing_trial.stderr, flush=True)
+                if (timing_trial.returncode or timing_trial.stderr.count("EXEC_RULE_PACKAGE_HASH ") != 11
+                        or timing_trial.stderr.count("EXEC_RULE_PROPOSAL_PASS ") != 11
+                        or timing_trial.stderr.count("EXIGIBILITY_PACKAGE_HASH ") != 4
+                        or timing_trial.stderr.count("EXIGIBILITY_PROPOSAL_PASS ") != 4):
+                    raise RuntimeError("TIMING_ROLLBACK_TRIAL_FAILED")
+                if psql(name, "SELECT count(*)=4 AND count(*) FILTER(WHERE version=1 AND estado='PUBLICADA' AND vigente_hasta IS NULL)=4 FROM plataforma.nucleo_regla_versiones;").stdout.strip() != "t":
+                    raise RuntimeError("TIMING_ROLLBACK_RESIDUE")
+                print("TIMING_OUTER_ROLLBACK_PASS", flush=True)
             replay = psql(name, path.read_text())
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
