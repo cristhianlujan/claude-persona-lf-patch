@@ -482,17 +482,48 @@ DO $$ BEGIN
  OR md5(pg_get_functiondef('public.lf_record_operation_step_core_v1(text,text,text,jsonb,text,text,text,text,text,text,jsonb,boolean,text)'::regprocedure))<>'f4ae5d7e7d7ce5478270366e53bd6851'
  THEN RAISE EXCEPTION 'LIVE_RECORDER_PREIMAGE_MISMATCH'; END IF;
 END $$;
--- Judge shape used by the live Creator (pass_minimum), with RETURN allowed; the worker's required key is a build key.
--- Source-snapshot contracts make the recorder inject its per-execution envelopes (baseline_source, snapshot_source).
+-- The eight reusable steps (intake..canonical_design) run under their current live contracts, bindings and judges:
+-- exact snapshot read from LF_SUPABASE_SANDBOX on 2026-12-09, md5 of each ordered projection checked below.
+CREATE TEMP TABLE live_reusable_steps AS SELECT $live${"contracts":[{"status":"ACTIVE","purpose":"Validar formulario mínimo y transformar la solicitud en payload operativo completo.","step_id":"intake","blocking_code":"BLOCKED_INTAKE_NOT_CLEAN","input_required":["profile_request_packet","operation_steps","intake_minimo"],"output_payload":["intake_minimo","step_result","blocking_codes","next_gate"],"pass_condition":{"must_have_evidence":"intake_minimo","must_not_be_generic":true,"must_match_step_purpose":true,"required_if_step_required":true},"block_condition":{"scope_bypass":true,"generic_payload":true,"missing_evidence":"intake_minimo","invented_source_or_destination":true},"mini_judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_INTAKE_V1","required_evidence_keys":["intake_minimo","step_result","blocking_codes"]},{"status":"ACTIVE","purpose":"Buscar duplicidad o perfil aplicable antes de crear un nuevo candidato.","step_id":"duplicate_check","blocking_code":"BLOCKED_DUPLICATE_CHECK_NOT_CLEAN","input_required":["profile_request_packet","operation_steps","duplicate_checked"],"output_payload":["duplicate_checked","step_result","blocking_codes","next_gate"],"pass_condition":{"must_have_evidence":"duplicate_checked","must_not_be_generic":true,"must_match_step_purpose":true,"required_if_step_required":true},"block_condition":{"scope_bypass":true,"generic_payload":true,"missing_evidence":"duplicate_checked","invented_source_or_destination":true},"mini_judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_DUPLICATE_CHECK_V1","required_evidence_keys":["duplicate_checked","step_result","blocking_codes"]},{"status":"ACTIVE","purpose":"Clasificar el tipo de perfil, dominio, alcance y roles de destino requeridos.","step_id":"classification","blocking_code":"BLOCKED_CLASSIFICATION_NOT_CLEAN","input_required":["profile_request_packet","operation_steps","perfil_lf_classified"],"output_payload":["perfil_lf_classified","step_result","blocking_codes","next_gate"],"pass_condition":{"must_have_evidence":"perfil_lf_classified","must_not_be_generic":true,"must_match_step_purpose":true,"required_if_step_required":true},"block_condition":{"scope_bypass":true,"generic_payload":true,"missing_evidence":"perfil_lf_classified","invented_source_or_destination":true},"mini_judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_CLASSIFICATION_V1","required_evidence_keys":["perfil_lf_classified","step_result","blocking_codes"]},{"status":"ACTIVE","purpose":"Validar nombre y alcance para evitar perfiles genéricos o demasiado específicos sin justificación.","step_id":"generic_vs_specific","blocking_code":"BLOCKED_GENERIC_VS_SPECIFIC_NOT_CLEAN","input_required":["profile_request_packet","operation_steps","naming_validated"],"output_payload":["naming_validated","step_result","blocking_codes","next_gate"],"pass_condition":{"must_have_evidence":"naming_validated","must_not_be_generic":true,"must_match_step_purpose":true,"required_if_step_required":true},"block_condition":{"scope_bypass":true,"generic_payload":true,"missing_evidence":"naming_validated","invented_source_or_destination":true},"mini_judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_GENERIC_VS_SPECIFIC_V1","required_evidence_keys":["naming_validated","step_result","blocking_codes"]},{"status":"ACTIVE","purpose":"Reunir insumos internos/externos confiables o declarar gaps sin inventar evidencia.","step_id":"research_pack","blocking_code":"BLOCKED_RESEARCH_PACK_NOT_CLEAN","input_required":["profile_request_packet","operation_steps","internal_public_trusted_sources"],"output_payload":["internal_public_trusted_sources","step_result","blocking_codes","next_gate"],"pass_condition":{"must_have_evidence":"internal_public_trusted_sources","must_not_be_generic":true,"must_match_step_purpose":true,"required_if_step_required":true},"block_condition":{"scope_bypass":true,"generic_payload":true,"missing_evidence":"internal_public_trusted_sources","invented_source_or_destination":true},"mini_judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_RESEARCH_PACK_V1","required_evidence_keys":["internal_public_trusted_sources","step_result","blocking_codes"]},{"status":"ACTIVE","purpose":"Convertir investigación en reglas trazables, no recomendaciones sueltas.","step_id":"research_to_rules_matrix","blocking_code":"BLOCKED_RESEARCH_TO_RULES_MATRIX_NOT_CLEAN","input_required":["profile_request_packet","operation_steps","research_to_rules_matrix_present"],"output_payload":["research_to_rules_matrix_present","step_result","blocking_codes","next_gate"],"pass_condition":{"must_have_evidence":"research_to_rules_matrix_present","must_not_be_generic":true,"must_match_step_purpose":true,"required_if_step_required":true},"block_condition":{"scope_bypass":true,"generic_payload":true,"missing_evidence":"research_to_rules_matrix_present","invented_source_or_destination":true},"mini_judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_RESEARCH_TO_RULES_MATRIX_V1","required_evidence_keys":["research_to_rules_matrix_present","step_result","blocking_codes"]},{"status":"ACTIVE","purpose":"Definir decisiones operativas, criterios y tradeoffs trazables.","step_id":"decision_matrix","blocking_code":"BLOCKED_DECISION_MATRIX_NOT_CLEAN","input_required":["profile_request_packet","operation_steps","decision_matrix_present"],"output_payload":["decision_matrix_present","step_result","blocking_codes","next_gate"],"pass_condition":{"must_have_evidence":"decision_matrix_present","must_not_be_generic":true,"must_match_step_purpose":true,"required_if_step_required":true},"block_condition":{"scope_bypass":true,"generic_payload":true,"missing_evidence":"decision_matrix_present","invented_source_or_destination":true},"mini_judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_DECISION_MATRIX_V1","required_evidence_keys":["decision_matrix_present","step_result","blocking_codes"]},{"status":"ACTIVE","purpose":"Diseñar el perfil/pack candidato con estructura canónica y límites explícitos.","step_id":"canonical_design","blocking_code":"BLOCKED_CANONICAL_DESIGN_NOT_CLEAN","input_required":["profile_request_packet","operation_steps","design_complete"],"output_payload":["design_complete","step_result","blocking_codes","next_gate"],"pass_condition":{"must_have_evidence":"design_complete","must_not_be_generic":true,"must_match_step_purpose":true,"required_if_step_required":true,"source_snapshot_v1":{"mode":"SEAL_FROZEN_SOURCE","step_id":"canonical_design","guidance":"Pin exact published Git commit, tree and path/blob inventory; never copy the full candidate into a snapshot.","execution_order":150,"revision_change_action":"NEW_IMMUTABLE_SNAPSHOT_GOVERNED_REBIND_NO_APPROVAL_TRANSFER"}},"block_condition":{"scope_bypass":true,"generic_payload":true,"missing_evidence":"design_complete","invented_source_or_destination":true,"snapshot_source_stale":"CREATOR_SNAPSHOT_SOURCE_STALE_OR_INVALID"},"mini_judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_CANONICAL_DESIGN_V1","required_evidence_keys":["design_complete","step_result","blocking_codes"]}],"bindings":[{"status":"ACTIVE_ENFORCEMENT","step_id":"intake","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_INTAKE_V1","clean_result_value":"STEP_CLEAN_PASS","return_result_value":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked_result_value":"BLOCKED_INTAKE_NOT_CLEAN","required_evidence_keys":["intake_minimo","step_result","blocking_codes"]},{"status":"ACTIVE_ENFORCEMENT","step_id":"duplicate_check","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_DUPLICATE_CHECK_V1","clean_result_value":"STEP_CLEAN_PASS","return_result_value":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked_result_value":"BLOCKED_DUPLICATE_CHECK_NOT_CLEAN","required_evidence_keys":["duplicate_checked","step_result","blocking_codes"]},{"status":"ACTIVE_ENFORCEMENT","step_id":"classification","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_CLASSIFICATION_V1","clean_result_value":"STEP_CLEAN_PASS","return_result_value":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked_result_value":"BLOCKED_CLASSIFICATION_NOT_CLEAN","required_evidence_keys":["perfil_lf_classified","step_result","blocking_codes"]},{"status":"ACTIVE_ENFORCEMENT","step_id":"generic_vs_specific","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_GENERIC_VS_SPECIFIC_V1","clean_result_value":"STEP_CLEAN_PASS","return_result_value":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked_result_value":"BLOCKED_GENERIC_VS_SPECIFIC_NOT_CLEAN","required_evidence_keys":["naming_validated","step_result","blocking_codes"]},{"status":"ACTIVE_ENFORCEMENT","step_id":"research_pack","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_RESEARCH_PACK_V1","clean_result_value":"STEP_CLEAN_PASS","return_result_value":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked_result_value":"BLOCKED_RESEARCH_PACK_NOT_CLEAN","required_evidence_keys":["internal_public_trusted_sources","step_result","blocking_codes"]},{"status":"ACTIVE_ENFORCEMENT","step_id":"research_to_rules_matrix","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_RESEARCH_TO_RULES_MATRIX_V1","clean_result_value":"STEP_CLEAN_PASS","return_result_value":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked_result_value":"BLOCKED_RESEARCH_TO_RULES_MATRIX_NOT_CLEAN","required_evidence_keys":["research_to_rules_matrix_present","step_result","blocking_codes"]},{"status":"ACTIVE_ENFORCEMENT","step_id":"decision_matrix","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_DECISION_MATRIX_V1","clean_result_value":"STEP_CLEAN_PASS","return_result_value":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked_result_value":"BLOCKED_DECISION_MATRIX_NOT_CLEAN","required_evidence_keys":["decision_matrix_present","step_result","blocking_codes"]},{"status":"ACTIVE_ENFORCEMENT","step_id":"canonical_design","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_CANONICAL_DESIGN_V1","clean_result_value":"STEP_CLEAN_PASS","return_result_value":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked_result_value":"BLOCKED_CANONICAL_DESIGN_NOT_CLEAN","required_evidence_keys":["design_complete","step_result","blocking_codes"]}],"judges":[{"status":"ACTIVE_ENFORCEMENT","fail_if":{"scope_bypass":true,"generic_payload":true,"step_contract_missing":true,"required_evidence_missing":true,"invented_source_or_destination":true},"pass_if":{"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true},"judge_sha":"CONTRACT_CREACION_PERFIL_LF_INTAKE_V1","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_INTAKE_V1","result_values":{"pass":"STEP_CLEAN_PASS","return":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked":"BLOCKED_INTAKE_NOT_CLEAN"}},{"status":"ACTIVE_ENFORCEMENT","fail_if":{"scope_bypass":true,"generic_payload":true,"step_contract_missing":true,"required_evidence_missing":true,"invented_source_or_destination":true},"pass_if":{"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true},"judge_sha":"CONTRACT_CREACION_PERFIL_LF_DUPLICATE_CHECK_V1","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_DUPLICATE_CHECK_V1","result_values":{"pass":"STEP_CLEAN_PASS","return":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked":"BLOCKED_DUPLICATE_CHECK_NOT_CLEAN"}},{"status":"ACTIVE_ENFORCEMENT","fail_if":{"scope_bypass":true,"generic_payload":true,"step_contract_missing":true,"required_evidence_missing":true,"invented_source_or_destination":true},"pass_if":{"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true},"judge_sha":"CONTRACT_CREACION_PERFIL_LF_CLASSIFICATION_V1","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_CLASSIFICATION_V1","result_values":{"pass":"STEP_CLEAN_PASS","return":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked":"BLOCKED_CLASSIFICATION_NOT_CLEAN"}},{"status":"ACTIVE_ENFORCEMENT","fail_if":{"scope_bypass":true,"generic_payload":true,"step_contract_missing":true,"required_evidence_missing":true,"invented_source_or_destination":true},"pass_if":{"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true},"judge_sha":"CONTRACT_CREACION_PERFIL_LF_GENERIC_VS_SPECIFIC_V1","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_GENERIC_VS_SPECIFIC_V1","result_values":{"pass":"STEP_CLEAN_PASS","return":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked":"BLOCKED_GENERIC_VS_SPECIFIC_NOT_CLEAN"}},{"status":"ACTIVE_ENFORCEMENT","fail_if":{"scope_bypass":true,"generic_payload":true,"step_contract_missing":true,"required_evidence_missing":true,"invented_source_or_destination":true},"pass_if":{"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true},"judge_sha":"CONTRACT_CREACION_PERFIL_LF_RESEARCH_PACK_V1","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_RESEARCH_PACK_V1","result_values":{"pass":"STEP_CLEAN_PASS","return":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked":"BLOCKED_RESEARCH_PACK_NOT_CLEAN"}},{"status":"ACTIVE_ENFORCEMENT","fail_if":{"scope_bypass":true,"generic_payload":true,"step_contract_missing":true,"required_evidence_missing":true,"invented_source_or_destination":true},"pass_if":{"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true},"judge_sha":"CONTRACT_CREACION_PERFIL_LF_RESEARCH_TO_RULES_MATRIX_V1","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_RESEARCH_TO_RULES_MATRIX_V1","result_values":{"pass":"STEP_CLEAN_PASS","return":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked":"BLOCKED_RESEARCH_TO_RULES_MATRIX_NOT_CLEAN"}},{"status":"ACTIVE_ENFORCEMENT","fail_if":{"scope_bypass":true,"generic_payload":true,"step_contract_missing":true,"required_evidence_missing":true,"invented_source_or_destination":true},"pass_if":{"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true},"judge_sha":"CONTRACT_CREACION_PERFIL_LF_DECISION_MATRIX_V1","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_DECISION_MATRIX_V1","result_values":{"pass":"STEP_CLEAN_PASS","return":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked":"BLOCKED_DECISION_MATRIX_NOT_CLEAN"}},{"status":"ACTIVE_ENFORCEMENT","fail_if":{"scope_bypass":true,"generic_payload":true,"step_contract_missing":true,"required_evidence_missing":true,"invented_source_or_destination":true},"pass_if":{"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true},"judge_sha":"CONTRACT_CREACION_PERFIL_LF_CANONICAL_DESIGN_V1","judge_code":"MINI_JUDGE_CREACION_PERFIL_LF_CANONICAL_DESIGN_V1","result_values":{"pass":"STEP_CLEAN_PASS","return":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked":"BLOCKED_CANONICAL_DESIGN_NOT_CLEAN"}}]}$live$::jsonb AS v;
+DO $l$ DECLARE v jsonb := (SELECT v FROM live_reusable_steps); BEGIN
+ IF md5((v->'contracts')::text)<>'d250a36d68695dc3fe1698c6d30112b6' OR md5((v->'bindings')::text)<>'afc5452f2deffae2949d576009545258'
+  OR md5((v->'judges')::text)<>'3feeec612776bfffec7f93d7ef1da9f4' THEN RAISE EXCEPTION 'LIVE_STEP_SNAPSHOT_MISMATCH'; END IF;
+ UPDATE public.lf_operation_step_contracts c SET purpose=x->>'purpose', input_required=x->'input_required', output_payload=x->'output_payload',
+  pass_condition=x->'pass_condition', block_condition=x->'block_condition', blocking_code=x->>'blocking_code', mini_judge_code=x->>'mini_judge_code',
+  required_evidence_keys=x->'required_evidence_keys', status=x->>'status'
+  FROM jsonb_array_elements(v->'contracts') x WHERE c.operation_code='CREACION_PERFIL_LF' AND c.step_id=x->>'step_id';
+ UPDATE public.lf_operation_step_judge_bindings b SET judge_code=x->>'judge_code', clean_result_value=x->>'clean_result_value',
+  blocked_result_value=x->>'blocked_result_value', return_result_value=x->>'return_result_value', required_evidence_keys=x->'required_evidence_keys', status=x->>'status'
+  FROM jsonb_array_elements(v->'bindings') x WHERE b.operation_code='CREACION_PERFIL_LF' AND b.step_id=x->>'step_id';
+ UPDATE public.lf_operation_judges j SET judge_sha=x->>'judge_sha', pass_if=x->'pass_if', fail_if=x->'fail_if', result_values=x->'result_values', status=x->>'status'
+  FROM jsonb_array_elements(v->'judges') x WHERE j.operation_code='CREACION_PERFIL_LF' AND j.judge_code=x->>'judge_code';
+ IF (SELECT count(*) FROM public.lf_operation_judges WHERE pass_if ? 'pass_condition_met')<>8 THEN RAISE EXCEPTION 'LIVE_JUDGES_NOT_LOADED'; END IF;
+END $l$;
+-- Steps outside the reuse pilot keep a minimal fixture judge (their own contracts are not under test here); the three
+-- baseline-source contracts make the recorder inject its per-execution envelope (baseline_source).
 UPDATE public.lf_operation_judges SET status='ACTIVE_ENFORCEMENT', pass_if='{"build_reviewed":true,"pass_minimum":["build_reviewed"]}', fail_if='{"build_broken":true}',
- result_values='["STEP_CLEAN_PASS","RETURN_TO_WORKER_FOR_SELF_REPAIR","STEP_BLOCKED"]' WHERE operation_code='CREACION_PERFIL_LF';
-UPDATE public.lf_operation_step_judge_bindings SET required_evidence_keys='["result_for"]', blocked_result_value='STEP_BLOCKED' WHERE operation_code='CREACION_PERFIL_LF';
+ result_values='["STEP_CLEAN_PASS","RETURN_TO_WORKER_FOR_SELF_REPAIR","STEP_BLOCKED"]' WHERE operation_code='CREACION_PERFIL_LF' AND NOT (pass_if ? 'pass_condition_met');
+UPDATE public.lf_operation_step_judge_bindings SET required_evidence_keys='["result_for"]', blocked_result_value='STEP_BLOCKED'
+ WHERE operation_code='CREACION_PERFIL_LF' AND judge_code NOT IN (SELECT judge_code FROM public.lf_operation_judges WHERE pass_if ? 'pass_condition_met');
 UPDATE public.lf_operation_step_contracts SET pass_condition=pass_condition||'{"source_snapshot_v1":{"mode":"PINNED_READ"}}'
- WHERE operation_code='CREACION_PERFIL_LF' AND step_id IN ('repo_matrix_read','contract_read','repo_inventory_full','canonical_design');
+ WHERE operation_code='CREACION_PERFIL_LF' AND step_id IN ('repo_matrix_read','contract_read','repo_inventory_full');
 
--- Worker output per step (deterministic fixture content). The judge's evidence is passed separately and always anew.
-CREATE FUNCTION pg_temp.build(p_step text, p_tree text) RETURNS jsonb LANGUAGE sql AS $f$
- SELECT jsonb_build_object('result_for', p_step, 'score', 1.50, 'rules', jsonb_build_array(p_step||':r1', p_step||':r2')) || CASE p_step
+-- Worker output per step. Live-contract steps produce the evidence key their contract requires, about this target.
+CREATE FUNCTION pg_temp.build(p_step text, p_tree text) RETURNS jsonb LANGUAGE plpgsql AS $f$
+DECLARE c record; v jsonb;
+BEGIN
+ SELECT * INTO c FROM public.lf_operation_step_contracts WHERE operation_code='CREACION_PERFIL_LF' AND step_id=p_step;
+ IF c.pass_condition ? 'must_have_evidence' THEN
+  v := jsonb_build_object('target_code','PERFIL-PROCESS-ARCHITECT-LF','target_path','profiles/process_architect','step_purpose',c.purpose,
+   'findings', jsonb_build_array(p_step||': process architect scope finding 1', p_step||': process architect scope finding 2'), 'score', 1.50);
+  IF p_step='canonical_design' THEN
+   v := v || jsonb_build_object('package_root','profiles/process_architect','candidate_tree',p_tree,
+    'candidate_source_ref', jsonb_build_object('repository','cristhianlujan/claude-persona-lf-patch','target_path','profiles/process_architect','candidate_tree',p_tree,'commit_sha',repeat('f',40)),
+    'files', jsonb_build_array(jsonb_build_object('path','manifest.json','blob_sha',repeat('1',40))));
+  END IF;
+  RETURN jsonb_build_object(c.pass_condition->>'must_have_evidence', v);
+ END IF;
+ RETURN jsonb_build_object('result_for', p_step, 'score', 1.50, 'rules', jsonb_build_array(p_step||':r1', p_step||':r2')) || CASE p_step
   WHEN 'repo_matrix_read' THEN jsonb_build_object('matriz_repos_lf_yaml_read', jsonb_build_object('repo','cristhianlujan/claude-persona-lf-patch',
    'github_matrix_ref','github://cristhianlujan/claude-persona-lf-patch@'||repeat('c',40)||'/gobernanza/repositorios/matriz_repos_lf.yaml','github_blob_sha',repeat('d',40)))
   WHEN 'contract_read' THEN jsonb_build_object('contrato_perfil_lf_yaml_read', jsonb_build_object(
@@ -500,16 +531,47 @@ CREATE FUNCTION pg_temp.build(p_step text, p_tree text) RETURNS jsonb LANGUAGE s
   WHEN 'repo_inventory_full' THEN jsonb_build_object('repo_inventory_operational_report', jsonb_build_object('current_main_sha',repeat('c',40),'tree_truncated',false))
   WHEN 'destination_validate' THEN jsonb_build_object('repo','cristhianlujan/claude-persona-lf-patch','base_folder','profiles','package_root','profiles/process_architect',
    'artifact_type','PERFIL','destination_source','artifact_destination_registry')
-  WHEN 'canonical_design' THEN jsonb_build_object('design_complete', jsonb_build_object('package_root','profiles/process_architect','candidate_tree',p_tree,
-   'candidate_source_ref', jsonb_build_object('repository','cristhianlujan/claude-persona-lf-patch','target_path','profiles/process_architect','candidate_tree',p_tree,'commit_sha',repeat('f',40)),
-   'files', jsonb_build_array(jsonb_build_object('path','manifest.json','blob_sha',repeat('1',40)))))
-  ELSE '{}'::jsonb END
-$f$;
+  ELSE '{}'::jsonb END;
+END $f$;
+-- Native judge of this execution (same-context, as in the live Creator). It reads the step's current contract, binding and
+-- pinned judge and evaluates the artifact actually submitted (reused or new) against this execution's target. It returns
+-- only its own findings plus the judge envelope the binding requires (step_result, blocking_codes); the recorder derives
+-- the result. p_withhold simulates the judge not granting one criterion.
+CREATE FUNCTION pg_temp.judge(p_exec text, p_step text, p_artifact jsonb, p_withhold text DEFAULT NULL, p_note text DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql AS $f$
+DECLARE ex record; c record; b record; j record; k text; v jsonb; facts jsonb; fails jsonb; a jsonb := '[]'; hf jsonb := '[]'; why jsonb := '[]';
+BEGIN
+ SELECT * INTO ex FROM public.lf_operation_execution WHERE execution_id=p_exec;
+ SELECT * INTO c FROM public.lf_operation_step_contracts WHERE operation_code='CREACION_PERFIL_LF' AND step_id=p_step AND status='ACTIVE';
+ SELECT * INTO b FROM public.lf_operation_step_judge_bindings WHERE operation_code='CREACION_PERFIL_LF' AND step_id=p_step AND status='ACTIVE_ENFORCEMENT';
+ SELECT * INTO j FROM public.lf_creator_pinned_judges_v1(p_exec) x WHERE x.judge_code=b.judge_code AND x.status='ACTIVE_ENFORCEMENT';
+ IF c.pass_condition ? 'must_have_evidence' THEN
+  k := c.pass_condition->>'must_have_evidence'; v := p_artifact->k;
+  facts := jsonb_build_object(
+   'step_contract_present', c.step_id IS NOT NULL AND c.mini_judge_code=b.judge_code AND j.judge_code IS NOT NULL,
+   'required_evidence_keys_present', NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(b.required_evidence_keys) r
+      WHERE r NOT IN ('step_result','blocking_codes') AND jsonb_typeof(p_artifact->r) IS DISTINCT FROM 'object'),
+   'pass_condition_met', jsonb_typeof(v)='object' AND v->>'step_purpose'=c.purpose AND jsonb_array_length(coalesce(v->'findings','[]'))>0,
+   'generic_payload_rejected', v->>'target_code'=ex.target_code AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(v->'findings','[]')) f
+      WHERE f !~ 'process architect' OR f ~* '\m(todo|tbd|lorem|placeholder)\M'));
+  fails := jsonb_build_object('invented_source_or_destination', v->>'target_path' IS DISTINCT FROM ex.target_path
+      OR (v ? 'candidate_source_ref' AND v#>>'{candidate_source_ref,repository}' IS DISTINCT FROM ex.target_repo));
+ ELSE
+  facts := jsonb_build_object('build_reviewed', p_artifact->>'result_for'=p_step);
+  fails := jsonb_build_object('build_broken', NOT (p_artifact ? 'result_for'));
+ END IF;
+ SELECT coalesce(jsonb_agg(key ORDER BY key),'[]') INTO a FROM jsonb_each(j.pass_if) p WHERE p.value='true' AND (facts->>key)::boolean AND key IS DISTINCT FROM p_withhold;
+ SELECT coalesce(jsonb_agg(key ORDER BY key),'[]') INTO hf FROM jsonb_each(j.fail_if) p WHERE p.value='true' AND coalesce((fails->>key)::boolean,false);
+ SELECT coalesce(jsonb_agg(key ORDER BY key),'[]') INTO why FROM jsonb_each(j.pass_if) p WHERE p.value='true' AND key<>'pass_minimum' AND NOT a ? key;
+ IF p_note IS NOT NULL THEN a := a || to_jsonb(p_note); END IF;
+ RETURN jsonb_build_object('assertions_checked',a,'hard_fails_checked',hf,'blocking_findings','[]'::jsonb,'return_to_worker_reasons',why,
+  'step_result', CASE WHEN jsonb_array_length(hf)=0 AND jsonb_array_length(why)=0 THEN b.clean_result_value ELSE b.return_result_value END,
+  'blocking_codes','[]'::jsonb);
+END $f$;
 -- One Creator execution on the pilot target up to p_upto, step by step through the real recorder. With p_reuse the
 -- worker first asks for a reuse candidate (as the Edge snapshot does) and, when offered, submits that artifact with its
--- claim instead of producing; the judge evidence p_judge (and telemetry p_tel) is always supplied for this execution.
-CREATE FUNCTION pg_temp.rec_run(p_exec text, p_tree text, p_reuse boolean, p_upto text, p_judge jsonb, p_tel jsonb DEFAULT NULL) RETURNS integer LANGUAGE plpgsql AS $f$
-DECLARE s record; c jsonb; ev jsonb; r jsonb; n integer := 0;
+-- claim instead of producing. The judge always evaluates the artifact being submitted, for this execution.
+CREATE FUNCTION pg_temp.rec_run(p_exec text, p_tree text, p_reuse boolean, p_upto text, p_tel jsonb DEFAULT NULL, p_note text DEFAULT NULL) RETURNS integer LANGUAGE plpgsql AS $f$
+DECLARE s record; c jsonb; art jsonb; ev jsonb; r jsonb; n integer := 0;
 BEGIN
  IF NOT EXISTS (SELECT 1 FROM public.lf_operation_execution WHERE execution_id=p_exec) THEN
   INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,request_sha256)
@@ -522,12 +584,12 @@ BEGIN
    AND st.execution_order <= (SELECT execution_order FROM public.lf_operation_steps WHERE step_id=p_upto)
    AND NOT EXISTS (SELECT 1 FROM public.lf_operation_execution_steps e WHERE e.execution_id=p_exec AND e.step_id=st.step_id)
    ORDER BY st.execution_order LOOP
-  ev := pg_temp.build(s.step_id, p_tree);
+  art := pg_temp.build(s.step_id, p_tree); ev := art;
   IF p_reuse THEN
    c := public.lf_harness_reuse_candidate_v1(p_exec, s.step_id);
-   IF c->>'status'='CANDIDATE' THEN ev := (c->'evidence_payload') || jsonb_build_object('harness_reuse', c->'claim'); END IF;
+   IF c->>'status'='CANDIDATE' THEN art := c->'evidence_payload'; ev := art || jsonb_build_object('harness_reuse', c->'claim'); END IF;
   END IF;
-  ev := ev || p_judge || CASE WHEN p_tel IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('harness_telemetry', p_tel) END;
+  ev := ev || pg_temp.judge(p_exec, s.step_id, art, NULL, p_note) || CASE WHEN p_tel IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('harness_telemetry', p_tel) END;
   r := public.lf_record_creacion_perfil_step_v1(p_exec, s.step_id, 'fixture://'||p_exec||'/'||s.step_id, ev, p_exec);
   IF r->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' OR r->>'status' IS DISTINCT FROM 'STEP_CLEAN_PASS' THEN
    RAISE EXCEPTION 'REAL_RECORDER_REJECTED:%:%:%', p_exec, s.step_id, r; END IF;
@@ -551,8 +613,8 @@ BEGIN
   AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(c.facets) f WHERE (f->>'always_rerun')::boolean);
 
  -- R1: first build, judged with its own assertions. Nothing to reuse yet.
- n := pg_temp.rec_run('EXEC-R1', tree1, true, 'canonical_design', '{"assertions_checked":["build_reviewed","r1_reviewer_note"]}',
-   '{"worker":{"tokens_in":4000,"tokens_out":1500,"model_calls":1,"ms":9000},"judge":{"tokens_in":2500,"tokens_out":300,"model_calls":1,"ms":2500}}');
+ n := pg_temp.rec_run('EXEC-R1', tree1, true, 'canonical_design',
+   '{"worker":{"tokens_in":4000,"tokens_out":1500,"model_calls":1,"ms":9000},"judge":{"tokens_in":2500,"tokens_out":300,"model_calls":1,"ms":2500}}', 'r1_reviewer_note');
  IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R1' AND reuse_decision<>'FULL_BUILD_AND_JUDGE') THEN RAISE EXCEPTION 'R1_REUSED'; END IF;
  -- The real recorder injects per-execution envelopes; they are recorder envelopes, not build content.
  IF NOT EXISTS (SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-R1' AND step_id='contract_read' AND evidence_payload ? 'baseline_source')
@@ -564,17 +626,26 @@ BEGIN
  VALUES ('EXEC-R2','CREACION_PERFIL_LF','PERFIL',pilot,'cristhianlujan/claude-persona-lf-patch','profiles/process_architect','IN_PROGRESS',
   jsonb_build_object('execution_mode','GPT_NATIVE','creator_continuity_binding',jsonb_build_object('candidate_tree',tree1)),repeat('9',64));
  INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload) VALUES ('EXEC-R2',0,'init_execution','STEP_CLEAN_PASS','{"result_for":"init_execution"}');
- PERFORM pg_temp.rec_run('EXEC-R2', tree1, false, 'destination_validate', '{"assertions_checked":["build_reviewed"]}',
+ PERFORM pg_temp.rec_run('EXEC-R2', tree1, false, 'destination_validate',
    '{"judge":{"tokens_in":2500,"tokens_out":280,"model_calls":1,"ms":2400}}');
  c := public.lf_harness_reuse_candidate_v1('EXEC-R2','intake');
  IF c->>'status'<>'CANDIDATE' OR (c->>'judge_required')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'R2_NO_CANDIDATE:%',c; END IF;
  IF (c->'evidence_payload') ?| v_norm OR (c->'evidence_payload')::text LIKE '%r1_reviewer_note%' OR (c->'evidence_payload')::text LIKE '%EXEC-R1%' THEN
   RAISE EXCEPTION 'R2_CANDIDATE_CARRIES_JUDGE_OR_EXECUTION_DATA:%', c->'evidence_payload'; END IF;
- -- The judge still decides: a reused build whose new judge evidence does not satisfy the judge is not recorded.
+ -- The judge reads the reused artifact itself: with all live criteria granted it would pass the contract.
+ res := pg_temp.judge('EXEC-R2','intake',c->'evidence_payload');
+ IF NOT (res->'assertions_checked') @> '["pass_condition_met","step_contract_present","generic_payload_rejected","required_evidence_keys_present"]'
+  OR res->>'step_result'<>'STEP_CLEAN_PASS' THEN RAISE EXCEPTION 'R2_JUDGE_CANNOT_EVALUATE_REUSED_ARTIFACT:%',res; END IF;
+ -- The judge still decides: when it does not grant a live criterion for the reused build, the recorder does not pass it.
  res := public.lf_record_creacion_perfil_step_v1('EXEC-R2','intake','fixture://EXEC-R2/intake',
-   (c->'evidence_payload')||jsonb_build_object('harness_reuse',c->'claim')||'{"assertions_checked":["something_else"]}','EXEC-R2');
- IF res->>'outcome' IS DISTINCT FROM 'RETURN_TO_ROUTER' OR EXISTS (SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-R2' AND step_id='intake') THEN
+   (c->'evidence_payload')||jsonb_build_object('harness_reuse',c->'claim')||pg_temp.judge('EXEC-R2','intake',c->'evidence_payload','generic_payload_rejected'),'EXEC-R2');
+ IF res->>'outcome' IS DISTINCT FROM 'BLOCKED' OR res->>'code' IS DISTINCT FROM 'PROFILE_CREATION_NATIVE_FINDINGS_NOT_CLEAN'
+  OR EXISTS (SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-R2' AND step_id='intake') THEN
   RAISE EXCEPTION 'R2_JUDGE_BYPASSED:%',res; END IF;
+ -- Without the judge envelope the binding requires, the reused build is not recorded either.
+ res := public.lf_record_creacion_perfil_step_v1('EXEC-R2','intake','fixture://EXEC-R2/intake',
+   (c->'evidence_payload')||jsonb_build_object('harness_reuse',c->'claim')||(pg_temp.judge('EXEC-R2','intake',c->'evidence_payload')-'step_result'-'blocking_codes'),'EXEC-R2');
+ IF res->>'code' IS DISTINCT FROM 'REQUIRED_EVIDENCE_MISSING' THEN RAISE EXCEPTION 'R2_REQUIRED_EVIDENCE_NOT_ENFORCED:%',res; END IF;
  -- Forged claims never reach the ledger: the guard rejects them inside the real recorder's write.
  FOR r IN SELECT * FROM (VALUES
    ('WRONG_SOURCE', (c->'evidence_payload')||jsonb_build_object('harness_reuse',jsonb_set(c->'claim','{source_attempt_id}','1'))),
@@ -583,7 +654,7 @@ BEGIN
    ('EMPTY_CLAIM', (c->'evidence_payload')||'{"harness_reuse":{}}')) v(label, ev) LOOP
   ok := false;
   BEGIN
-   res := public.lf_record_creacion_perfil_step_v1('EXEC-R2','intake','fixture://EXEC-R2/intake', r.ev||'{"assertions_checked":["build_reviewed"]}','EXEC-R2');
+   res := public.lf_record_creacion_perfil_step_v1('EXEC-R2','intake','fixture://EXEC-R2/intake', r.ev||pg_temp.judge('EXEC-R2','intake',c->'evidence_payload'),'EXEC-R2');
   EXCEPTION WHEN OTHERS THEN ok := SQLERRM LIKE 'LF_HARNESS_REUSE_CLAIM_INVALID:intake:%'; END;
   IF NOT ok THEN RAISE EXCEPTION 'R2_FORGED_CLAIM_ACCEPTED:%:%', r.label, res; END IF;
  END LOOP;
@@ -592,16 +663,20 @@ BEGIN
 
  -- R2: same identity. Condition 1: every reusable cognitive step goes through the real recorder with the prior build.
  t0 := clock_timestamp();
- PERFORM pg_temp.rec_run('EXEC-R2', tree1, true, 'canonical_design', '{"assertions_checked":["build_reviewed"]}',
+ PERFORM pg_temp.rec_run('EXEC-R2', tree1, true, 'canonical_design',
    '{"judge":{"tokens_in":2500,"tokens_out":280,"model_calls":1,"ms":2400}}');
  SELECT count(*) INTO n FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R2' AND reuse_decision='REUSE_ARTIFACT_REJUDGE'
   AND artifact_equal_to_reuse_source AND step_status='STEP_CLEAN_PASS';
  IF n<>reusable THEN RAISE EXCEPTION 'R2_REUSED:% expected % detail=%', n, reusable,
   (SELECT jsonb_object_agg(step_id, reuse_reason) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R2' AND effect_class='COGNITIVE_RESULT'); END IF;
- -- Condition 2: each reused row holds this execution's judge evidence, derived anew by the recorder.
+ -- Condition 2: each reused row holds this execution's judge evidence under the live judge, derived anew by the recorder.
  IF EXISTS (SELECT 1 FROM public.lf_operation_execution_steps s JOIN private.lf_operation_step_attempts_v1 a ON a.execution_id=s.execution_id AND a.step_id=s.step_id
+   JOIN public.lf_operation_step_judge_bindings b ON b.operation_code='CREACION_PERFIL_LF' AND b.step_id=s.step_id
    WHERE s.execution_id='EXEC-R2' AND a.reuse_decision='REUSE_ARTIFACT_REJUDGE'
-   AND (s.evidence_payload->'assertions_checked' IS DISTINCT FROM '["build_reviewed"]'::jsonb OR s.evidence_payload->>'derived_by_judge' IS NULL
+   AND (s.evidence_payload->'assertions_checked' IS DISTINCT FROM '["generic_payload_rejected","pass_condition_met","required_evidence_keys_present","step_contract_present"]'::jsonb
+     OR s.evidence_payload->>'derived_by_judge' IS DISTINCT FROM b.judge_code OR b.judge_code NOT LIKE 'MINI_JUDGE_CREACION_PERFIL_LF_%'
+     OR s.evidence_payload->>'step_result' IS DISTINCT FROM 'STEP_CLEAN_PASS' OR s.evidence_payload->'blocking_codes' IS DISTINCT FROM '[]'::jsonb
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(b.required_evidence_keys) k WHERE NOT (s.evidence_payload ? k))
      OR s.evidence_payload->>'recorded_by_rpc' IS DISTINCT FROM 'lf_record_creacion_perfil_step_v1' OR jsonb_array_length(s.evidence_payload->'attempt_history')<>0
      OR s.evidence_payload::text LIKE '%r1_reviewer_note%' OR s.evidence_payload->>'evidence_ref' IS NOT NULL OR s.evidence_ref NOT LIKE 'fixture://EXEC-R2/%'))
   THEN RAISE EXCEPTION 'R2_JUDGE_EVIDENCE_NOT_FRESH'; END IF;
@@ -624,13 +699,13 @@ BEGIN
   OR (SELECT tokens_out FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R2' AND step_id='duplicate_check')=0 THEN RAISE EXCEPTION 'R2_REBUILT_CONSUMPTION'; END IF;
 
  -- Candidate tree changes: only steps reached by it are rebuilt.
- PERFORM pg_temp.rec_run('EXEC-R3', tree2, true, 'canonical_design', '{"assertions_checked":["build_reviewed"]}');
+ PERFORM pg_temp.rec_run('EXEC-R3', tree2, true, 'canonical_design');
  IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R3' AND step_id='classification')<>'REUSE_ARTIFACT_REJUDGE'
   OR (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R3' AND step_id='canonical_design')<>'FULL_BUILD_AND_JUDGE' THEN RAISE EXCEPTION 'R3_GRANULAR'; END IF;
 
  -- Condition 5: rows are re-read; a source or upstream row that changed after its capture (capture failed or was
  -- bypassed, ledger still says CLEAN) withdraws the candidate.
- PERFORM pg_temp.rec_run('EXEC-R4', tree1, true, 'duplicate_check', '{"assertions_checked":["build_reviewed"]}');
+ PERFORM pg_temp.rec_run('EXEC-R4', tree1, true, 'duplicate_check');
  c := public.lf_harness_reuse_candidate_v1('EXEC-R4','classification');
  IF c->>'status'<>'CANDIDATE' THEN RAISE EXCEPTION 'R4_PRECONDITION:%',c; END IF;
  ALTER TABLE public.lf_operation_execution_steps DISABLE TRIGGER trg_lf_step_attempt_shadow_capture_v1;
