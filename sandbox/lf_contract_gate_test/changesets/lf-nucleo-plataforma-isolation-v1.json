@@ -3,6 +3,7 @@
   "paths": {
     "sandbox/lf_contract_gate_test/nucleo_ci/plataforma_instance_pg17.sql": "PASE_SUPPORT",
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "PASE_SUPPORT",
-    "sandbox/lf_contract_gate_test/changesets/lf-nucleo-plataforma-isolation-v1.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-nucleo-plataforma-isolation-v1.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261209220000_lf_nucleo_instancia_plataforma_v1.sql": "MIGRATION"
   }
 }
