@@ -482,13 +482,19 @@ Learning Preflight rules:
 - The preflight must contain the active `ACTUALIZACION_PERFIL_LF` execution with canonical `target_type=PERFIL`, a target path inside `profiles/<slug>`, a PASS `pre_write_execution_binding_gate`, server-derived GitHub trust context, and a bound revision equal to the current repository HEAD.
 - If main advances, the preflight is stale: re-read/rebind before the next write.
 - Allowed write scope is only `profiles/<slug>/**`; runtime activation and production change remain false.
-- `write_allowed=true` can only be emitted when Learning Preflight passes and the structural baseline says `UPDATE_REQUIRED` without authority blockers.
+- For a repair of an existing responsibility, `write_allowed=true` requires Learning Preflight PASS, a measured `UPDATE_REQUIRED` and no authority blockers. For a genuinely new responsibility, use the governed ADAPT decision path below; do not reinterpret the structural planner's output as write authority.
 - The baseline evaluator is read-only by construction: callable discovery uses static AST and never imports or executes target profile validators or semantic utilities.
 
 Structural baseline rules:
 
-- `NO_UPDATE_REQUIRED` means the profile already satisfies all 15 S26 dimensions; do not rewrite it merely to create activity.
+- `NO_UPDATE_REQUIRED` describes the measured current responsibilities, not a rejection of an explicitly authorized new responsibility. Do not rewrite merely to create activity.
 - `UPDATE_REQUIRED` means apply only the reported `repair_actions`, preserving the profile's domain semantics and authority.
+
+### New responsibility — ADAPT through the existing update operation
+
+An explicitly authorized new capability does not require a failed or blind comparison with the previous profile. Use the existing operational case with `scope_expansion` bound to the exact target, baseline tree, parent execution and literal request. The trusted measure may return `SCOPE_EXPANSION_REVIEW_REQUIRED` even when the structural baseline is 15/15. At step 37, use the existing server-verified scope expansion review (necessity, architecture fit, preserved constraints, acceptance checks and exact sources) to decide `UPDATE / ADAPT`; preserve the original assessment receipt and keep `github_write_permitted=false`. Use steps 40/50/60 for scope, relevant regressions and actual write binding. Do not invent a defect, base RUN, comparison score or production authority. The structural repair planner remains a repair-only diagnostic; use the governed continuation for ADAPT.
+
+Qualify the new task by executing the exact candidate on its direct operational case, with real positive and negative outcomes, bound validator evidence and native semantic review. The existing step 90 technical proof must still meet the S26 floor and reject measured regressions, invalid evidence or failed candidate checks. Historical cases without any measured run remain explicitly unmeasured; they are neither PASS nor evidence of failure. Do not force a baseline run solely to qualify the new responsibility. If an existing measured baseline lacks candidate evidence, block. At steps 100/110 explicitly resolve preservation of existing material responsibilities with relevant observed regression evidence; an unmeasured historical case is not a waiver of an applicable acceptance obligation. Do not close or publish while a material regression or required evidence is unresolved. All prewrite, source, authority, merge, descriptor and activation controls remain unchanged. No parallel operation or registry.
 - `BLOCKED_AUTHORITY_REQUIRED` means a canonical choice cannot be derived safely (for example, multiple schemas exist and no exact runtime schema is bound). Resolve authority before writing; filename similarity is not authority.
 - A profile update cannot close until the baseline is rerun on the post-write exact head and returns 14/14, in addition to the existing operation contract, validator, evidence, readback and semantic gates.
 - The standard runtime integration surface is `profiles/<slug>/contracts/runtime_binding.json` (`LF_PROFILE_RUNTIME_BINDING_V1`). It binds exact profile identity, canonical runtime schema, canonical validator, profile-local deterministic semantic utility, source-first/no-invention, fail-closed, exact-head evidence and post-update baseline requirements.
@@ -501,7 +507,7 @@ Structural baseline rules:
 - Profile-local specializations belong behind this common interface. Do not add new slug-specific branches to the shared runtime when the behavior can be expressed by the runtime binding.
 - The update route never activates runtime, production, automatic promotion or business effects. Those remain separate governed operations.
 
-This flow is: live learnings -> executable prevention checks -> canonical binding -> measure -> repair only the demonstrated delta -> rerun -> close only at the common S26 compatibility floor.
+This flow is: live learnings -> executable prevention checks -> canonical binding -> measure or governed new-responsibility review -> implement only the authorized delta -> direct candidate qualification and relevant regressions -> close only with the common S26 compatibility floor and existing operation gates.
 
 ## CI profile-validator discovery contract
 

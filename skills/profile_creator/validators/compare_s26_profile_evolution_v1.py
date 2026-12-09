@@ -168,7 +168,7 @@ def compare(trusted_root: Path, slug: str, base_dir: Path, candidate_dir: Path,
     if operational.get("scope_expansion"):
         if any(item["status"] != "STRUCTURAL_CHECKS_MET" for item in operational["scope_expansion"]):
             result["blocking_codes"].append("SCOPE_EXPANSION_CANDIDATE_CHECKS_INCOMPLETE")
-        if operational.get("scope_expansion_unmeasured_existing_cases"):
+        if operational.get("scope_expansion_regression_evidence_missing"):
             result["blocking_codes"].append("SCOPE_EXPANSION_EXISTING_REGRESSION_UNMEASURED")
         if operational.get("problems"):
             result["blocking_codes"].append("SCOPE_EXPANSION_EVIDENCE_INVALID")

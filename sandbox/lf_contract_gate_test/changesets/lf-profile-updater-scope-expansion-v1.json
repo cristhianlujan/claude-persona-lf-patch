@@ -12,6 +12,7 @@
     "supabase/functions/run-creacion-perfil-lf/verified_scope_expansion.test.mjs": "SUPABASE_FUNCTION",
     "supabase/migrations/20261209072000_lf_profile_update_scope_expansion_guard_v1.sql": "MIGRATION",
     "supabase/tests/lf_profile_update_scope_expansion_pg17.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-profile-updater-scope-expansion-v1.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-updater-scope-expansion-v1.json": "CHANGESET_MANIFEST",
+    "skills/profile_creator/SKILL.md": "RUNTIME_TESTING"
   }
 }

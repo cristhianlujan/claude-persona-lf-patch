@@ -295,10 +295,25 @@ export async function readScopeExpansionSources(input: {
 export function verifyScopeExpansionQualification(proof: any, context: any): boolean {
   const op = proof?.operational;
   const list = op?.scope_expansion;
+  const historical = op?.scope_expansion_historical_unmeasured_cases;
+  const existing = op?.scope_expansion_unmeasured_existing_cases;
+  const missing = op?.scope_expansion_regression_evidence_missing;
+  const allUnmeasured = op?.cases_unmeasured;
+  // No missing measured regression is waived. The only unpaired cases
+  // admitted to the technical floor are explicitly never-measured history
+  // and this new task. Later semantic/regression gates remain mandatory.
   if (!context || context.write_authorized !== false || !Array.isArray(list) || list.length !== 1
-      || (op?.scope_expansion_problems ?? []).length
-      || (op?.scope_expansion_unmeasured_existing_cases ?? []).length
-      || (op?.problems ?? []).length || (op?.cases_unmeasured ?? []).some((id: unknown) => id !== context.case_id)
+      || (op?.scope_expansion_problems ?? []).length || (op?.problems ?? []).length
+      || !Array.isArray(historical) || !Array.isArray(existing) || !Array.isArray(missing)
+      || missing.length !== 0 || !Array.isArray(allUnmeasured)
+      || !historical.every((id: unknown) => typeof id === "string" && id !== context.case_id)
+      || new Set(historical).size !== historical.length
+      || new Set(existing).size !== existing.length
+      || new Set(allUnmeasured).size !== allUnmeasured.length
+      || existing.length !== historical.length || !existing.every((id: unknown) => historical.includes(id))
+      || allUnmeasured.length !== historical.length + 1
+      || !allUnmeasured.includes(context.case_id)
+      || !historical.every((id: unknown) => allUnmeasured.includes(id))
       || op?.base_tree_sha256 !== context.baseline_tree_sha256) return false;
   const item = list[0];
   return item.case_id === context.case_id && item.case_sha256 === context.case_sha256

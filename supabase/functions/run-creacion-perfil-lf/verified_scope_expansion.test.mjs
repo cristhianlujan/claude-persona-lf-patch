@@ -65,9 +65,12 @@ test('profile changed after baseline',async()=>assert.equal((await sources({chan
 test('case source substituted',async()=>assert.equal((await sources({changedBody:true})).code,'SCOPE_EXPANSION_CASE_DIGEST_MISMATCH'));
 test('case source missing',async()=>assert.equal((await sources({missing:true})).code,'SCOPE_EXPANSION_CASE_SOURCE_MISSING'));
 
-function qualification() {const c=verifyScopeExpansionDecision(fixture()).evidence.scope_expansion_context;return {c,p:{operational:{base_tree_sha256:tree,cases_unmeasured:[caseId],scope_expansion:[{...item,status:'STRUCTURAL_CHECKS_MET',checks_total:10,checks_passed:10,admission_required:true}],scope_expansion_unmeasured_existing_cases:[],scope_expansion_problems:[],problems:[]}}};}
+function qualification() {const c=verifyScopeExpansionDecision(fixture()).evidence.scope_expansion_context;return {c,p:{operational:{base_tree_sha256:tree,cases_unmeasured:[caseId],scope_expansion:[{...item,status:'STRUCTURAL_CHECKS_MET',checks_total:10,checks_passed:10,admission_required:true}],scope_expansion_unmeasured_existing_cases:[],scope_expansion_historical_unmeasured_cases:[],scope_expansion_regression_evidence_missing:[],scope_expansion_problems:[],problems:[]}}};}
 test('candidate-only structural checks qualified without claiming semantic closure',()=>{const {c,p}=qualification();assert.equal(verifyScopeExpansionQualification(p,c),true);assert.equal(c.semantic_qualification_pending,true);});
+test('never-measured history remains unknown while new candidate qualifies technically',()=>{const {c,p}=qualification();p.operational.cases_unmeasured.push('OLD');p.operational.scope_expansion_unmeasured_existing_cases.push('OLD');p.operational.scope_expansion_historical_unmeasured_cases.push('OLD');assert.equal(verifyScopeExpansionQualification(p,c),true);assert.equal(c.semantic_qualification_pending,true);});
 for(const [name,change] of [
+  ['missing regression evidence',p=>p.operational.scope_expansion_regression_evidence_missing.push('OLD')],
+  ['history omitted from unmeasured',p=>p.operational.scope_expansion_historical_unmeasured_cases.push('OLD')],
   ['candidate proof omits case',p=>delete p.operational.scope_expansion],
   ['candidate proof replaces case',p=>p.operational.scope_expansion[0].case_sha256='0'.repeat(64)],
   ['candidate checks failed',p=>p.operational.scope_expansion[0].checks_passed=9],

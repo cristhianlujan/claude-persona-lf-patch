@@ -270,8 +270,15 @@ def evaluate(operational_root: Path, slug: str, base_dir: Path, candidate_dir: P
     if expansion:
         result["scope_expansion"] = expansion
         expansion_ids = {item["case_id"] for item in expansion}
-        result["scope_expansion_unmeasured_existing_cases"] = [
-            cid for cid in result["cases_unmeasured"] if cid not in expansion_ids]
+        existing = [cid for cid in result["cases_unmeasured"] if cid not in expansion_ids]
+        # An already observed baseline must be preserved. A historical case
+        # with no run on either tree is unknown, not a measured regression;
+        # retain it for the existing semantic/regression gates.
+        result["scope_expansion_unmeasured_existing_cases"] = existing
+        result["scope_expansion_regression_evidence_missing"] = [
+            cid for cid in existing if base_measured[cid]["measured"] or candidate_measured[cid]["measured"]]
+        result["scope_expansion_historical_unmeasured_cases"] = [
+            cid for cid in existing if not base_measured[cid]["measured"] and not candidate_measured[cid]["measured"]]
     if expansion_problems:
         result["scope_expansion_problems"] = expansion_problems
     result.update({"status": "MEASURED" if result["checks_total"] else "UNMEASURED", "problems": problems + rejected,

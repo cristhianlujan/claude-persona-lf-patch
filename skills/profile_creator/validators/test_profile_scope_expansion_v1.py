@@ -151,6 +151,25 @@ class ScopeExpansion(unittest.TestCase):
         self.run_case("NEW", self.cand)
         self.assertIn("SCOPE_EXPANSION_EXISTING_REGRESSION_UNMEASURED", self.qualify()["blocking_codes"])
 
+    def test_never_measured_history_is_explicit_unknown_not_new_task_blocker(self):
+        self.case("OLD")
+        self.case("NEW", expansion=True)
+        self.run_case("NEW", self.cand)
+        r = self.qualify()
+        self.assertEqual(r["technical_validation"], "PASS")
+        self.assertEqual(r["operational"]["scope_expansion_historical_unmeasured_cases"], ["OLD"])
+        self.assertEqual(r["operational"]["scope_expansion_regression_evidence_missing"], [])
+        self.assertEqual(r["operational"]["checks_total"], 0)
+        self.assertEqual(r["operational"]["status"], "UNMEASURED")
+        self.assertEqual(r["verdict"], "NO_DEMONSTRATED_IMPROVEMENT")
+
+    def test_existing_candidate_only_run_does_not_waive_regression(self):
+        self.case("OLD")
+        self.run_case("OLD", self.cand)
+        self.case("NEW", expansion=True)
+        self.run_case("NEW", self.cand)
+        self.assertIn("SCOPE_EXPANSION_EXISTING_REGRESSION_UNMEASURED", self.qualify()["blocking_codes"])
+
     def test_existing_regression_not_hidden_by_new_checks(self):
         self.case("OLD")
         self.run_case("OLD", self.base)
