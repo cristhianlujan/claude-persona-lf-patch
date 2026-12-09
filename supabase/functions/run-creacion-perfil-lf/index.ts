@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { resolveProfileRequiredSteps } from "./required_profile_steps.ts";
 import { verifyGithubReadback, verifyGithubWrite } from "./verified_write_evidence.ts";
-import { verifyEvolutionProofRun } from "./verified_proof_evidence.ts";
+import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansionSources, verifyScopeExpansionQualification } from "./verified_proof_evidence.ts";
 import { RECONCILE_RESOLVER, verifyPostMergeReconcile } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
 import { buildReuseEvidence, publicReuseView, withTransportTelemetry } from "./harness_reuse.ts";
@@ -25,6 +25,8 @@ const TRUST_FIELDS = new Set([
   "server_trust_context_valid",
   "server_trust_context_source",
   "server_trust_context",
+  "scope_expansion_context",
+  "scope_expansion_qualification",
 ]);
 
 function headers(): HeadersInit {
@@ -420,6 +422,19 @@ Deno.serve(async (req: Request) => {
           const trusted = await deriveServerTrust(ex, before, body.evidence_payload as Record<string, unknown>);
           if (!trusted.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: trusted.code, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
           evidence = trusted.evidence;
+          const decision = await one(`/rest/v1/lf_operation_execution_steps?execution_id=eq.${encodeURIComponent(id)}&step_id=eq.evolution_decision&select=status,evidence_payload`, "SCOPE_DECISION_READ");
+          const scope = decision?.evidence_payload?.scope_expansion_context;
+          if (scope) {
+            const source = await readScopeExpansionSources({
+              gh: (path: string) => githubJson(`https://api.github.com/repos/${REPOSITORY}${path}`, "GITHUB_SCOPE_SOURCE"),
+              baseSha: scope.base_sha, trustedMainSha: String(evidence.bound_revision ?? ""),
+              profileSlug: scope.profile_slug, caseId: scope.case_id,
+            });
+            if (!source.ok || source.evidence.case_git_blob_sha !== scope.case_git_blob_sha
+                || source.evidence.baseline_profile_git_tree_sha !== scope.baseline_profile_git_tree_sha) {
+              return json({ outcome: "BLOCKED", code: "SCOPE_EXPANSION_SOURCE_DRIFT", write_executed: false }, 409);
+            }
+          }
         }
         // Governed-route executions (opened with a Router semantic receipt) never accept caller-asserted write/readback
         // evidence: branch/commit are verified against GitHub and every derived field is computed here.
@@ -444,7 +459,7 @@ Deno.serve(async (req: Request) => {
           const blocked = (code: string) => json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
           const slug = String(ex.target_path ?? "").split("/")[1] ?? "";
           const anchored = String(ex.manifest?.initial_main_revision ?? "").trim().toLowerCase();
-          const ctxRows = await rows(`/rest/v1/lf_operation_execution_steps?execution_id=eq.${encodeURIComponent(id)}&step_id=in.(method_selection,pre_write_execution_binding_gate,github_write)&select=step_id,created_at,evidence_payload`, "VERIFIED_PROOF_CONTEXT_READ");
+          const ctxRows = await rows(`/rest/v1/lf_operation_execution_steps?execution_id=eq.${encodeURIComponent(id)}&step_id=in.(method_selection,evolution_decision,pre_write_execution_binding_gate,github_write)&select=step_id,created_at,status,evidence_payload`, "VERIFIED_PROOF_CONTEXT_READ");
           const rowOf = (name: string) => ctxRows.find((r: any) => r.step_id === name);
           const gh = (path: string) => githubJson(`https://api.github.com/repos/${REPOSITORY}${path}`, "GITHUB_VERIFY");
           const given = evidence ?? {};
@@ -454,17 +469,63 @@ Deno.serve(async (req: Request) => {
             const measured: any = (proof.evidence as any).proof;
             evidence = { ...given, ...proof.evidence, profile_slug: slug, source_head_sha: anchored, profile_assessment_receipt_id: (proof.evidence as any).proof_run_id, profile_assessment_sha256: measured.proof_sha256, assessment_source: "ACTIONS_EVOLUTION_PROOF" };
           } else if (stepId === "evolution_decision") {
-            const selection = rowOf("method_selection")?.evidence_payload;
+            const selectionRow = rowOf("method_selection");
+            const selection = selectionRow?.evidence_payload;
             if (!selection) return blocked("EVOLUTION_SELECTION_STEP_REQUIRED");
             evidence = { ...given, profile_slug: slug, source_head_sha: selection.source_head_sha, profile_assessment_receipt_id: selection.profile_assessment_receipt_id, profile_assessment_sha256: selection.profile_assessment_sha256 };
+            if (given.scope_expansion_proof_run_id !== undefined || given.scope_expansion_review !== undefined) {
+              if (given.decision !== "UPDATE" || given.evolution_mode !== "ADAPT" || given.github_write_permitted !== false) {
+                return blocked("SCOPE_EXPANSION_DECISION_INVALID");
+              }
+              const handoff = ex.manifest?.profile_handoff;
+              if (typeof handoff?.source_execution_id !== "string" || typeof handoff?.skill_run_id !== "string") {
+                return blocked("SCOPE_EXPANSION_PARENT_AUTHORITY_INVALID");
+              }
+              const parent = await execution(handoff.source_execution_id);
+              const invocation = await one(`/rest/v1/lf_skill_invocation_v1?skill_run_id=eq.${encodeURIComponent(handoff.skill_run_id)}&select=skill_run_id,skill_code,parent_execution_id,profile_code,status,child_execution_id`, "SCOPE_SKILL_READ");
+              const authority = await one(`/rest/v1/lf_profile_write_authority_v1?profile_code=eq.${encodeURIComponent(ex.target_code)}&operation_code=eq.ACTUALIZACION_PERFIL_LF&select=profile_code,operation_code,status,self_update_allowed`, "SCOPE_AUTHORITY_READ");
+              const sameRun = String(given.scope_expansion_proof_run_id ?? "") === String(selection.profile_assessment_receipt_id);
+              const supplement = await verifyEvolutionProofRun({ repository: REPOSITORY, mode: "measure", profileSlug: slug, baseSha: anchored,
+                runId: given.scope_expansion_proof_run_id, notBefore: String(sameRun ? ex.created_at : selectionRow.created_at), gh, requireCurrentMain: true });
+              if (!supplement.ok) return blocked(supplement.code);
+              if (sameRun && (supplement.evidence.proof as any)?.proof_sha256 !== selection.profile_assessment_sha256) {
+                return blocked("SCOPE_EXPANSION_BASELINE_RECEIPT_CHANGED");
+              }
+              const verified = verifyScopeExpansionDecision({ child: ex, parent, invocation, authority, selection: selectionRow,
+                supplement: supplement.evidence, review: given.scope_expansion_review });
+              if (!verified.ok) return blocked(verified.code);
+              const scope = verified.evidence.scope_expansion_context as any;
+              const source = await readScopeExpansionSources({ gh, baseSha: anchored, trustedMainSha: scope.trusted_main_sha, profileSlug: slug, caseId: scope.case_id });
+              if (!source.ok) return blocked(source.code);
+              evidence = { ...evidence, ...verified.evidence,
+                scope_expansion_context: { ...scope, ...source.evidence } };
+            } else {
+              const measured = selection.proof;
+              if (given.decision === "UPDATE" && measured?.decision !== "UPDATE_REQUIRED") {
+                return blocked("EVOLUTION_UPDATE_BASIS_UNVERIFIED");
+              }
+              if (given.decision === "NO_CHANGE" && (measured?.decision !== "NO_UPDATE_REQUIRED"
+                  || measured?.operational?.status === "UNMEASURED"
+                  || (measured?.operational?.unmeasured_cases ?? []).length
+                  || (measured?.operational?.problems ?? []).length)) {
+                return blocked("EVOLUTION_NO_CHANGE_EVIDENCE_INCOMPLETE");
+              }
+            }
           } else {
             const write = rowOf("github_write");
             if (write) {
               const bound = String(rowOf("pre_write_execution_binding_gate")?.evidence_payload?.bound_revision ?? "").trim().toLowerCase();
               const candidate = String(write.evidence_payload?.server_trust_context?.commit_sha ?? "");
-              const proof = await verifyEvolutionProofRun({ repository: REPOSITORY, mode: "compare", profileSlug: slug, baseSha: bound, candidateSha: candidate, runId: given.evolution_proof_run_id, notBefore: String(write.created_at ?? ""), gh });
+              const scope = rowOf("evolution_decision")?.evidence_payload?.scope_expansion_context;
+              const proof = await verifyEvolutionProofRun({ repository: REPOSITORY, mode: "compare", profileSlug: slug, baseSha: bound, candidateSha: candidate, runId: given.evolution_proof_run_id, notBefore: String(write.created_at ?? ""), gh, requireCurrentMain: !!scope });
               if (!proof.ok) return blocked(proof.code);
-              evidence = { ...given, ...proof.evidence, validator_result: "PASS", evolution_proof_verified: true };
+              if (scope) {
+                if (!verifyScopeExpansionQualification(proof.evidence.proof, scope)) return blocked("SCOPE_EXPANSION_QUALIFICATION_INCOMPLETE");
+                const source = await readScopeExpansionSources({ gh, baseSha: scope.base_sha, trustedMainSha: (proof.evidence.server_trust_context as any).trusted_main_sha, profileSlug: slug, caseId: scope.case_id });
+                if (!source.ok || source.evidence.case_git_blob_sha !== scope.case_git_blob_sha) return blocked("SCOPE_EXPANSION_SOURCE_DRIFT");
+              }
+              evidence = { ...given, ...proof.evidence, validator_result: "PASS", evolution_proof_verified: true,
+                ...(scope ? { scope_expansion_qualification: { case_id: scope.case_id, case_sha256: scope.case_sha256, semantic_qualification_pending: true } } : {}) };
             }
           }
         }
