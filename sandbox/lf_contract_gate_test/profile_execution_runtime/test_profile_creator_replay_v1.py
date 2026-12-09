@@ -95,5 +95,31 @@ class ReplayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay.transport_parse("o/r", raw + "\nunknown")
 
+    def test_predecessor_tree_in_exact_publish_receipt_is_provenance(self):
+        receipt = {"candidate_tree": "CURRENT_TREE", "previous_candidate_tree": "OLD_TREE"}
+        req = request({"design_complete": {"candidate_source_ref": receipt.copy()}})
+        req["execution_id"] = NEW
+        before = json.dumps(req)
+        replay.validate_rebound_request(req, OLD, "OLD_TREE", "CURRENT_TREE", receipt, 1)
+        self.assertEqual(json.dumps(req), before)
+
+    def test_stale_tree_outside_exact_receipt_still_rejected(self):
+        receipt = {"candidate_tree": "CURRENT_TREE", "previous_candidate_tree": "OLD_TREE"}
+        req = request({"design_complete": {"candidate_source_ref": receipt.copy(),
+                                          "candidate_tree": "OLD_TREE"}})
+        req["execution_id"] = NEW
+        with self.assertRaisesRegex(SystemExit, "REPLAY_STALE_REFERENCE_LEFT"):
+            replay.validate_rebound_request(req, OLD, "OLD_TREE", "CURRENT_TREE", receipt, 1)
+
+    def test_altered_receipt_and_stale_execution_still_rejected(self):
+        receipt = {"candidate_tree": "CURRENT_TREE", "previous_candidate_tree": "OLD_TREE"}
+        req = request({"pack_evidence_check": {"repair_proof": dict(receipt, candidate_tree="WRONG")}})
+        req["execution_id"] = NEW
+        with self.assertRaisesRegex(SystemExit, "REPLAY_STALE_REFERENCE_LEFT"):
+            replay.validate_rebound_request(req, OLD, "OLD_TREE", "CURRENT_TREE", receipt, 1)
+        req = request({"pack_evidence_check": {"repair_proof": receipt.copy()}})
+        with self.assertRaisesRegex(SystemExit, "REPLAY_STALE_REFERENCE_LEFT"):
+            replay.validate_rebound_request(req, OLD, "OLD_TREE", "CURRENT_TREE", receipt, 1)
+
 if __name__ == "__main__":
     unittest.main()
