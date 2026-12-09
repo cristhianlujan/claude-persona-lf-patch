@@ -89,10 +89,11 @@ export async function readRecoveryView(rpc: HarnessRpc, executionId: string): Pr
 export function staleRevisionRecovery(child: { execution_id: string; manifest?: unknown }): Record<string, unknown> {
   const m = obj(child.manifest) ?? {};
   const c = obj(m.successor_candidate);
-  const parent = typeof m.parent_execution_id === "string" ? m.parent_execution_id : null;
+  // The skill lane is invoked from the parent profile execution; any other parent (e.g. a Train) is not a valid caller.
+  const parent = typeof m.parent_execution_id === "string" && /^EXEC-PROFILE-GATE2-[A-Za-z0-9]{8,64}$/.test(m.parent_execution_id) ? m.parent_execution_id : null;
   const candidate = c && typeof c.branch === "string" && typeof c.commit_sha === "string" && typeof c.tree === "string"
     ? { branch: c.branch, commit_sha: c.commit_sha, tree: c.tree } : null;
-  const missing = [...(parent ? [] : ["manifest.parent_execution_id"]), ...(candidate ? [] : ["manifest.successor_candidate{branch,commit_sha,tree}"])];
+  const missing = [...(parent ? [] : ["manifest.parent_execution_id (EXEC-PROFILE-GATE2-…)"]), ...(candidate ? [] : ["manifest.successor_candidate{branch,commit_sha,tree}"])];
   return { schema_version: "LF_HARNESS_RECOVERY_VIEW_V1", recovery_action: "OPEN_SUCCESSOR_EXECUTION",
     recovery_route: SUCCESSOR_ROUTE, predecessor_execution_id: child.execution_id, revision_state: "STALE",
     successor_request: missing.length ? null : { schema_version: SKILL_INVOKE_REQUEST_SCHEMA, execution_id: parent,

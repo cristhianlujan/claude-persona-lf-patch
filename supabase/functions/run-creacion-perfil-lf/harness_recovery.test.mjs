@@ -40,7 +40,7 @@ test("read never throws and stale revision points to the successor route", async
   assert.equal(ok.recovery_route, "LF_SKILL_OPEN_SUCCESSOR_EXECUTION");
   const none = staleRevisionRecovery({ execution_id: "EXEC-A" });
   assert.equal(none.historical_step_approvals_transfer, false); assert.equal(none.successor_request, null);
-  assert.deepEqual(none.successor_request_missing, ["manifest.parent_execution_id", "manifest.successor_candidate{branch,commit_sha,tree}"]);
+  assert.deepEqual(none.successor_request_missing, ["manifest.parent_execution_id (EXEC-PROFILE-GATE2-…)", "manifest.successor_candidate{branch,commit_sha,tree}"]);
 });
 
 test("a stale revision comes with the exact successor request of the existing skill lane", () => {
@@ -49,4 +49,6 @@ test("a stale revision comes with the exact successor request of the existing sk
   assert.deepEqual(r.successor_request, { schema_version: "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1", execution_id: "EXEC-PROFILE-GATE2-ABCDEF12",
     skill_code: "LF_SKILL_OPEN_SUCCESSOR_EXECUTION", input: { predecessor_execution_id: "EXEC-A", candidate: cand, reason: "HARNESS_RECOVERY_PINNED_REVISION_STALE" } });
   assert.equal(r.request_label, "lf-profile-resume-governed"); assert.equal(r.approvals_transferred, false);
+  const train = staleRevisionRecovery({ execution_id: "EXEC-A", manifest: { parent_execution_id: "EXEC-DB-TRAIN-PR1-2-R3", successor_candidate: cand } });
+  assert.equal(train.successor_request, null);
 });
