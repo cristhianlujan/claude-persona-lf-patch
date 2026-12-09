@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {buildReuseEvidence, parseClaim, parseJudgeEvidence, publicReuseView, withTransportTelemetry, VERIFIED_BY_HARNESS, JUDGE_EVIDENCE_KEYS} from './harness_reuse.ts';
 
 const claim = {source_attempt_id: 618, build_sha256: 'a'.repeat(64), artifact_sha256: 'b'.repeat(64)};
-const artifact = {result_for: 'classification', score: 1.5, rules: ['r1', 'r2']};
+const artifact = {perfil_lf_classified: {target_code: 'PERFIL-PROCESS-ARCHITECT-LF', findings: ['process architect scope']}};
 const candidate = {status: 'CANDIDATE', judge_required: true, claim, source_execution_id: 'EXEC-P1', evidence_payload: artifact};
 
-test('candidate view never carries the artifact and lists what the harness verified', () => {
+test('candidate view shows the artifact to the judge and lists what the harness verified', () => {
   const v = publicReuseView(candidate);
   assert.equal(v.status, 'CANDIDATE');
   assert.equal(v.in_pilot_scope, true);
@@ -15,7 +15,9 @@ test('candidate view never carries the artifact and lists what the harness verif
   assert.deepEqual(v.submit_with.harness_reuse_claim, claim);
   assert.equal(v.judge_evidence_required, true);
   assert.deepEqual(v.judge_evidence_keys, [...JUDGE_EVIDENCE_KEYS]);
+  assert.deepEqual(v.artifact, artifact);
   assert.equal('evidence_payload' in v, false);
+  assert.deepEqual(Object.keys(v.submit_with.judge_evidence), ['assertions_checked', 'step_result', 'blocking_codes']);
   assert.ok(v.artifact_bytes > 0);
   assert.deepEqual(v.verified_by_harness, [...VERIFIED_BY_HARNESS]);
 });
@@ -34,18 +36,23 @@ test('claim parsing is strict', () => {
     assert.equal(parseClaim(bad), null);
 });
 
-const judge = {assertions_checked: ['build_reviewed']};
+const judge = {assertions_checked: ['generic_payload_rejected', 'pass_condition_met', 'required_evidence_keys_present', 'step_contract_present'],
+  step_result: 'STEP_CLEAN_PASS', blocking_codes: []};
 
 test('reuse evidence is the current build, its claim and this execution\'s own judge evidence', () => {
   const r = buildReuseEvidence(candidate, claim, judge);
   assert.equal(r.ok, true);
-  assert.deepEqual(r.evidence, {...artifact, harness_reuse: claim, assertions_checked: ['build_reviewed']});
+  assert.deepEqual(r.evidence, {...artifact, harness_reuse: claim, ...judge});
+  for (const k of ['perfil_lf_classified', 'step_result', 'blocking_codes']) assert.ok(k in r.evidence, k);
 });
 
 test('a reuse without fresh judge evidence, or with anything else beside it, is refused', () => {
-  for (const bad of [undefined, {}, {assertions_checked: []}, {assertions_checked: [1]}, {assertions_checked: ['x'], score: 2}, {assertions_checked: ['x'], derived_result: 'STEP_CLEAN_PASS'}])
+  const env = {step_result: 'STEP_CLEAN_PASS', blocking_codes: []};
+  for (const bad of [undefined, {}, {...env, assertions_checked: []}, {...env, assertions_checked: [1]}, {...env, assertions_checked: ['x'], score: 2},
+    {...env, assertions_checked: ['x'], derived_result: 'STEP_CLEAN_PASS'}, {assertions_checked: ['x'], blocking_codes: []}, {assertions_checked: ['x'], step_result: 'STEP_CLEAN_PASS'},
+    {...env, assertions_checked: ['x'], step_result: ''}, {...env, assertions_checked: ['x'], blocking_codes: 'none'}])
     assert.equal(buildReuseEvidence(candidate, claim, bad).code, 'HARNESS_REUSE_JUDGE_EVIDENCE_REQUIRED');
-  assert.deepEqual(parseJudgeEvidence({assertions_checked: ['a'], hard_fails_checked: []}), {assertions_checked: ['a'], hard_fails_checked: []});
+  assert.deepEqual(parseJudgeEvidence({...env, assertions_checked: ['a'], hard_fails_checked: []}), {...env, assertions_checked: ['a'], hard_fails_checked: []});
   assert.equal(buildReuseEvidence({...candidate, evidence_payload: {...artifact, assertions_checked: ['old']}}, claim, judge).code, 'HARNESS_REUSE_CANDIDATE_CARRIES_JUDGE_EVIDENCE');
 });
 

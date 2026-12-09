@@ -2,14 +2,18 @@
  * Adaptive Harness reuse (Lote 3 pilot) at the Creator Edge boundary. Pure functions, no I/O.
  * The database decides whether a reuse candidate exists (public.lf_harness_reuse_candidate_v1) and re-verifies every
  * claim before the write (trg_lf_harness_reuse_claim_guard_v1). This module only shapes what the agent sees and what is
- * submitted, so the agent never re-transports a verified artifact and the recorder's judge still runs on every step.
- * Only the build is reused: the judge's evidence for this execution must be supplied anew with every reuse.
+ * submitted: the judge reads the reused artifact from the snapshot to evaluate it in context, the agent does not send it
+ * back (the Edge re-reads it), and the recorder's judge still runs on every step under the step's current contract.
+ * Only the build is reused: the judge's evidence for this execution, including the judge envelope the step binding
+ * requires (step_result, blocking_codes), must be supplied anew with every reuse.
  */
 export type ReuseClaim = { source_attempt_id: number; build_sha256: string; artifact_sha256: string };
 
 const SHA64 = /^[0-9a-f]{64}$/;
 /** Judge evidence the Creator recorder reads; nothing else may accompany a reuse claim. */
-export const JUDGE_EVIDENCE_KEYS = ["assertions_checked", "hard_fails_checked", "blocking_findings", "return_to_worker_reasons"] as const;
+export const JUDGE_EVIDENCE_KEYS = ["assertions_checked", "hard_fails_checked", "blocking_findings", "return_to_worker_reasons",
+  "step_result", "blocking_codes"] as const;
+const JUDGE_FINDING_KEYS = ["assertions_checked", "hard_fails_checked", "blocking_findings", "return_to_worker_reasons", "blocking_codes"] as const;
 
 /** Technical controls the harness already verified for a CANDIDATE; the judge keeps its cognitive rubric. */
 export const VERIFIED_BY_HARNESS = [
@@ -34,7 +38,7 @@ export function parseClaim(value: unknown): ReuseClaim | null {
   return { source_attempt_id: id, build_sha256: c.build_sha256, artifact_sha256: c.artifact_sha256 };
 }
 
-/** What the snapshot shows for next_step. Never includes the artifact itself. */
+/** What the snapshot shows for next_step: the claim and the reused artifact, so the judge can evaluate it in context. */
 export function publicReuseView(candidate: unknown): Record<string, unknown> {
   const c = obj(candidate);
   if (!c || typeof c.status !== "string") return { status: "UNAVAILABLE", in_pilot_scope: false };
@@ -50,11 +54,19 @@ export function publicReuseView(candidate: unknown): Record<string, unknown> {
     judge_required: true,
     claim,
     source_execution_id: typeof c.source_execution_id === "string" ? c.source_execution_id : null,
+    artifact: obj(c.evidence_payload),
     artifact_bytes: new TextEncoder().encode(JSON.stringify(c.evidence_payload ?? null)).length,
     verified_by_harness: [...VERIFIED_BY_HARNESS],
     judge_evidence_required: true,
     judge_evidence_keys: [...JUDGE_EVIDENCE_KEYS],
-    submit_with: { harness_reuse_claim: claim, judge_evidence: { assertions_checked: "<this execution's judge assertions>" } },
+    submit_with: {
+      harness_reuse_claim: claim,
+      judge_evidence: {
+        assertions_checked: "<this execution's judge assertions on the artifact, under the step's current judge>",
+        step_result: "<this execution's judge result>",
+        blocking_codes: "<this execution's blocking codes, [] when none>",
+      },
+    },
   };
 }
 
@@ -62,13 +74,17 @@ function stringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === "string" && v.trim() !== "");
 }
 
-/** Fresh judge evidence for this execution: only judge keys, assertions required. */
-export function parseJudgeEvidence(value: unknown): Record<string, string[]> | null {
+/**
+ * Fresh judge evidence for this execution: only judge keys; assertions, step_result and blocking_codes required (the
+ * live bindings of the reusable steps require step_result and blocking_codes). The recorder still derives the result.
+ */
+export function parseJudgeEvidence(value: unknown): Record<string, string | string[]> | null {
   const j = obj(value);
   if (!j || Object.keys(j).some((k) => !(JUDGE_EVIDENCE_KEYS as readonly string[]).includes(k))) return null;
   if (!stringArray(j.assertions_checked) || j.assertions_checked.length === 0) return null;
-  const out: Record<string, string[]> = {};
-  for (const k of JUDGE_EVIDENCE_KEYS) {
+  if (typeof j.step_result !== "string" || j.step_result.trim() === "" || !Array.isArray(j.blocking_codes)) return null;
+  const out: Record<string, string | string[]> = { step_result: j.step_result };
+  for (const k of JUDGE_FINDING_KEYS) {
     if (j[k] === undefined) continue;
     if (!stringArray(j[k])) return null;
     out[k] = [...(j[k] as string[])];

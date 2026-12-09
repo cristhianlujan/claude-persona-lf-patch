@@ -484,8 +484,9 @@ Deno.serve(async (req: Request) => {
         const afterEx = await execution(id), after = afterEx ? await operationSnapshot(afterEx) : null;
         return json({ outcome: result?.outcome ?? "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId, result, snapshot_after: after, server_trust_context_derived: stepId === "pre_write_execution_binding_gate", github_write_executed: false }, result?.outcome === "STEP_RECORDED" ? 200 : 409);
       }
-      // Adaptive Harness pilot: a reuse submission carries the claim and this execution's own judge evidence, never the
-      // artifact; the build comes from the current candidate and the database guard re-verifies it before the write.
+      // Adaptive Harness pilot: a reuse submission carries the claim and this execution's own judge evidence (the judge
+      // read the artifact in the snapshot); the build is re-read from the current candidate, not taken from the request,
+      // and the database guard re-verifies it before the write.
       // The recorder and its judge run exactly as for a fresh build.
       let reused = false, extraReads = 0;
       if (reuseClaim !== null) {
