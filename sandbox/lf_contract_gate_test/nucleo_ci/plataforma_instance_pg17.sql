@@ -13,13 +13,13 @@ BEGIN
 END $pre$;
 CREATE TEMP TABLE platform_enterprise_before AS
 SELECT jsonb_build_object(
- 'lf_rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM lf_ops.nucleo_reglas r),
- 'lf_versions',(SELECT jsonb_agg(to_jsonb(r) ORDER BY regla,version) FROM lf_ops.nucleo_regla_versiones r),
- 'lf_apps',(SELECT jsonb_agg(to_jsonb(r) ORDER BY regla,nodo) FROM lf_ops.nucleo_aplicaciones r),
- 'saly_rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM saly.nucleo_reglas r),
- 'saly_versions',(SELECT jsonb_agg(to_jsonb(r) ORDER BY regla,version) FROM saly.nucleo_regla_versiones r),
- 'saly_apps',(SELECT jsonb_agg(to_jsonb(r) ORDER BY regla,nodo) FROM saly.nucleo_aplicaciones r),
- 'compat',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM lf_ops.v_reglas_compat_v1 r)
+ 'lf_rules',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY codigo) FROM lf_ops.nucleo_reglas row_snapshot),
+ 'lf_versions',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY regla,version) FROM lf_ops.nucleo_regla_versiones row_snapshot),
+ 'lf_apps',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY regla,nodo) FROM lf_ops.nucleo_aplicaciones row_snapshot),
+ 'saly_rules',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY codigo) FROM saly.nucleo_reglas row_snapshot),
+ 'saly_versions',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY regla,version) FROM saly.nucleo_regla_versiones row_snapshot),
+ 'saly_apps',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY regla,nodo) FROM saly.nucleo_aplicaciones row_snapshot),
+ 'compat',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY codigo) FROM lf_ops.v_reglas_compat_v1 row_snapshot)
 ) AS snapshot;
 CREATE SCHEMA plataforma;
 DO $tables$
@@ -175,13 +175,13 @@ BEGIN
  OR EXISTS(SELECT 1 FROM lf_ops.v_reglas_compat_v1 WHERE codigo='ZZT-PLATFORM-1')
  THEN RAISE EXCEPTION 'PLATAFORMA_CROSS_INSTANCE_VISIBILITY %',e; END IF;
  SELECT jsonb_build_object(
- 'lf_rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM lf_ops.nucleo_reglas r),
- 'lf_versions',(SELECT jsonb_agg(to_jsonb(r) ORDER BY regla,version) FROM lf_ops.nucleo_regla_versiones r),
- 'lf_apps',(SELECT jsonb_agg(to_jsonb(r) ORDER BY regla,nodo) FROM lf_ops.nucleo_aplicaciones r),
- 'saly_rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM saly.nucleo_reglas r),
- 'saly_versions',(SELECT jsonb_agg(to_jsonb(r) ORDER BY regla,version) FROM saly.nucleo_regla_versiones r),
- 'saly_apps',(SELECT jsonb_agg(to_jsonb(r) ORDER BY regla,nodo) FROM saly.nucleo_aplicaciones r),
- 'compat',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM lf_ops.v_reglas_compat_v1 r)
+ 'lf_rules',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY codigo) FROM lf_ops.nucleo_reglas row_snapshot),
+ 'lf_versions',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY regla,version) FROM lf_ops.nucleo_regla_versiones row_snapshot),
+ 'lf_apps',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY regla,nodo) FROM lf_ops.nucleo_aplicaciones row_snapshot),
+ 'saly_rules',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY codigo) FROM saly.nucleo_reglas row_snapshot),
+ 'saly_versions',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY regla,version) FROM saly.nucleo_regla_versiones row_snapshot),
+ 'saly_apps',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY regla,nodo) FROM saly.nucleo_aplicaciones row_snapshot),
+ 'compat',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY codigo) FROM lf_ops.v_reglas_compat_v1 row_snapshot)
  ) INTO after_snapshot;
  IF after_snapshot IS DISTINCT FROM (SELECT snapshot FROM platform_enterprise_before)
  THEN RAISE EXCEPTION 'PLATAFORMA_ENTERPRISE_BASELINE_CHANGED'; END IF;
