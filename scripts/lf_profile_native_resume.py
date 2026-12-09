@@ -83,6 +83,10 @@ def transport_preflight_fault(payload):
         if set(payload) != {"action", "execution_id", "component_readback"}:
             return "component_readback"
         required = ("execution_id", "component_readback")
+    if payload["action"] == "profile_native_creator_step_batch_v1" and "context_read" in payload:
+        if set(payload) != {"action", "execution_id", "context_read"}:
+            return "context_read"
+        required = ("execution_id", "context_read")
     for field in required:
         if empty(payload.get(field)):
             return field
@@ -365,6 +369,15 @@ def governed_request():
                     or len(json.dumps(readback, ensure_ascii=False).encode("utf-8")) > 52000):
                 raise ValueError("CREATOR_COMPONENT_READBACK_INPUT_INVALID")
             return {"kind": "CREATOR_COMPONENT_READBACK", "execution_id": execution_id, "component_readback": readback}
+        if "context_read" in data:
+            execution_id, context = data.get("execution_id"), data["context_read"]
+            if (set(data) != {"schema_version", "execution_id", "context_read"}
+                    or not isinstance(execution_id, str) or not re.fullmatch(r"EXEC-[A-Za-z0-9_-]{10,123}", execution_id)
+                    or not isinstance(context, dict) or not set(context) <= {"for_step_id", "source_step_ids", "keys"}
+                    or not {"for_step_id", "source_step_ids"} <= set(context)
+                    or len(json.dumps(context, ensure_ascii=False).encode("utf-8")) > 12000):
+                raise ValueError("CREATOR_CONTEXT_READ_INPUT_INVALID")
+            return {"kind": "CREATOR_CONTEXT_READ", "execution_id": execution_id, "context_read": context}
         required = {"schema_version", "execution_id", "steps"}
         if not required <= set(data) or set(data) - required - {"continuation_batches"}:
             raise ValueError("CREATOR_STEP_BATCH_SCHEMA_INVALID")
@@ -1526,6 +1539,7 @@ def main(request=None, parent_handoff=None):
                                         "LF_PROFILE_NATIVE_BEGIN_",
                                         "PROFILE_DIRECT_GATE2_CONTRACT_INVALID",
                                         "CREATOR_COMPONENT_READBACK_",
+                                        "CREATOR_CONTEXT_READ_",
                                         "PROFILE_NATIVE_BEGIN_"))):
                 raise
             receipt = {"phase": "PROFILE_TRANSPORT_PREFLIGHT", "status": "BLOCKED",
@@ -1556,6 +1570,24 @@ def main(request=None, parent_handoff=None):
                    "workflow_run_id": os.environ.get("GITHUB_RUN_ID"), "workflow_sha": os.environ.get("GITHUB_SHA"),
                    "request_bytes": len(json.dumps(payload).encode("utf-8")), "transport_ms": elapsed_ms,
                    "reply": result}
+        (Path.cwd() / "profile-native-continuation.json").write_text(
+            json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps({k: v for k, v in receipt.items() if k != "reply"}))
+        return 0 if valid else 1
+    if isinstance(request, dict) and request.get("kind") == "CREATOR_CONTEXT_READ":
+        # Adaptive Harness context on demand through the same native lane: read-only, logged by LF.
+        payload = {"action": "profile_native_creator_step_batch_v1",
+                   "execution_id": request["execution_id"], "context_read": request["context_read"]}
+        started = time.perf_counter()
+        code, reply = call_json(EDGE_URL, payload, headers)
+        result = reply if isinstance(reply, dict) else {}
+        valid = (code == 200 and result.get("outcome") == "CREATOR_CONTEXT_READ_READY"
+                 and result.get("execution_id") == request["execution_id"] and result.get("write_executed") is False
+                 and isinstance(result.get("context_read"), dict) and result["context_read"].get("status") == "OK")
+        receipt = {"phase": "CREATOR_CONTEXT_READ", "http_status": code, "execution_id": request["execution_id"],
+                   "verified": valid, "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+                   "workflow_sha": os.environ.get("GITHUB_SHA"), "request_bytes": len(json.dumps(payload).encode("utf-8")),
+                   "transport_ms": round((time.perf_counter() - started) * 1000, 2), "reply": result}
         (Path.cwd() / "profile-native-continuation.json").write_text(
             json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
         print(json.dumps({k: v for k, v in receipt.items() if k != "reply"}))

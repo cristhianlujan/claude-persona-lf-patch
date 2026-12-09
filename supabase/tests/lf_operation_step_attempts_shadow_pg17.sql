@@ -357,10 +357,10 @@ VALUES (concat('EXEC-DB-TRAIN-PR5-',left(:'recovery_migration_code',14),'-R5'),'
 \i :context_migration
 \set ON_ERROR_STOP on
 ROLLBACK;
-DO $ BEGIN
+DO $$ BEGIN
  IF to_regclass('private.lf_harness_context_reads_v1') IS NOT NULL OR to_regprocedure('public.lf_harness_context_index_v1(text,text)') IS NOT NULL THEN RAISE EXCEPTION 'CONTEXT_ROLLBACK_LEFT_OBJECTS'; END IF;
  RAISE NOTICE 'CONTEXT_ROLLBACK_WITHOUT_AUTHORITY_OK';
-END $;
+END $$;
 INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
 VALUES (concat('EXEC-DB-TRAIN-PR7-',left(:'context_migration_code',14),'-R7'),'ACTUALIZACION_DB_LF','MIGRATION',:'context_migration_code',
  'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'context_migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"7","train_run_id":"7"}');
@@ -1102,6 +1102,80 @@ BEGIN
  IF NOT ok THEN RAISE EXCEPTION 'D_APPEND_ONLY'; END IF;
  RAISE NOTICE 'LF_HARNESS_DURABLE_EXECUTION_PG17_PASS';
 END $t$;
+\endif
+
+\if :{?durable_migration}
+\if :{?recovery_migration}
+\if :{?context_migration}
+-- 20. Integrated candidate, end to end: an interrupted Creator execution resumes under a new lease, reads its context on
+-- demand, follows the recovery plan (reuse re-judged, the rest built) through the leased recorder, survives a malformed
+-- submission, a withheld criterion, an exact repeat and a judgment correction, and ends with every step clean.
+DO $t$
+DECLARE l jsonb; fence bigint; own text := 'native-continuation:e2e:run-2'; st jsonb; p jsonb; x jsonb; c jsonb; ix jsonb; rd jsonb;
+ ev jsonb; art jsonb; r jsonb; step text; tree1 text := repeat('a',40); n_reuse integer := 0; prior_reuse bigint; n_build integer := 0; i integer; first boolean := true;
+ -- Up to the step after canonical_design: the reusable prefix plus a step that must be built.
+ upto integer := (SELECT execution_order FROM public.lf_operation_steps WHERE execution_order > (SELECT execution_order FROM public.lf_operation_steps WHERE step_id='canonical_design')
+   ORDER BY execution_order LIMIT 1);
+BEGIN
+ -- An earlier run built up to duplicate_check and crashed holding the lease.
+ PERFORM pg_temp.rec_run('EXEC-E2E', tree1, true, 'duplicate_check');
+ UPDATE public.lf_operation_execution SET lease_owner='native-continuation:e2e:run-1', lease_fence=coalesce(lease_fence,0)+1,
+  lease_expires_at=clock_timestamp()-interval '1 second' WHERE execution_id='EXEC-E2E';
+ SELECT count(*) INTO prior_reuse FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-E2E' AND reuse_decision='REUSE_ARTIFACT_REJUDGE';
+ st := public.lf_harness_execution_state_v1('EXEC-E2E');
+ IF (st->>'resumable')::boolean IS NOT TRUE OR st->>'cursor_step'<>'classification' THEN RAISE EXCEPTION 'E2E_RESUMABLE:%',st; END IF;
+ l := public.fn_lf_operation_acquire_lease_v1('EXEC-E2E', own, 600, 'EXEC-E2E'); fence := (l->>'lease_fence')::bigint;
+ IF l->>'result'<>'LEASE_ACQUIRED' THEN RAISE EXCEPTION 'E2E_LEASE:%',l; END IF;
+ FOR i IN 1..60 LOOP
+  st := public.lf_harness_execution_state_v1('EXEC-E2E'); step := st->>'cursor_step';
+  EXIT WHEN step IS NULL OR (SELECT execution_order FROM public.lf_operation_steps WHERE step_id=step) > upto;
+  p := public.lf_harness_recovery_plan_v1('EXEC-E2E');
+  IF p->>'cursor' IS DISTINCT FROM step THEN RAISE EXCEPTION 'E2E_PLAN_CURSOR:%:%',p->>'cursor',step; END IF;
+  SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'=step;
+  -- Context on demand for the step: index first, then a logged read of what the index suggests.
+  ix := public.lf_harness_context_index_v1('EXEC-E2E', step);
+  IF ix->>'status'<>'OK' THEN RAISE EXCEPTION 'E2E_CTX_INDEX:%:%',step,ix; END IF;
+  IF jsonb_array_length(coalesce(ix->'suggested_reads','[]'))>0 THEN
+   rd := public.lf_harness_context_read_v1('EXEC-E2E', step, ARRAY(SELECT jsonb_array_elements_text(ix->'suggested_reads')), NULL);
+   IF rd->>'status'<>'OK' THEN RAISE EXCEPTION 'E2E_CTX_READ:%:%',step,rd; END IF;
+  END IF;
+  IF x->>'decision'='REUSE_READY' THEN
+   c := public.lf_harness_reuse_candidate_v1('EXEC-E2E', step);
+   IF c->'claim' IS DISTINCT FROM x->'reuse_claim' THEN RAISE EXCEPTION 'E2E_CLAIM:%',step; END IF;
+   art := c->'evidence_payload'; ev := art || jsonb_build_object('harness_reuse', x->'reuse_claim'); n_reuse := n_reuse + 1;
+  ELSE art := pg_temp.build(step, tree1, 'EXEC-E2E'); ev := art; n_build := n_build + 1; END IF;
+  IF first THEN
+   -- Malformed envelope: stopped by typed admission against the execution's contract, nothing recorded.
+   r := public.lf_creator_record_step_leased_v1('EXEC-E2E', step, 'fixture://e2e', ev || pg_temp.judge('EXEC-E2E', step, art) || '{"blocking_codes":[1]}', 'EXEC-E2E', own, fence);
+   IF r->>'code'<>'HARNESS_TYPED_EVIDENCE_INVALID' THEN RAISE EXCEPTION 'E2E_TYPED:%',r; END IF;
+   -- The judge withholds a criterion; the exact repeat is stopped; the corrected judgement passes below.
+   r := public.lf_creator_record_step_leased_v1('EXEC-E2E', step, 'fixture://e2e', ev || pg_temp.judge('EXEC-E2E', step, art, 'pass_condition_met'), 'EXEC-E2E', own, fence);
+   IF r->>'status'='STEP_CLEAN_PASS' OR r->>'code' LIKE 'LF_HARNESS_%' THEN RAISE EXCEPTION 'E2E_WITHHELD:%',r; END IF;
+   r := public.lf_creator_record_step_leased_v1('EXEC-E2E', step, 'fixture://e2e', ev || pg_temp.judge('EXEC-E2E', step, art, 'pass_condition_met'), 'EXEC-E2E', own, fence);
+   IF r->>'code'<>'LF_HARNESS_NO_PROGRESS_REPEATED_SUBMISSION' THEN RAISE EXCEPTION 'E2E_REPEAT:%',r; END IF;
+   first := false;
+  END IF;
+  r := public.lf_creator_record_step_leased_v1('EXEC-E2E', step, 'fixture://e2e/'||step, ev || pg_temp.judge('EXEC-E2E', step, art), 'EXEC-E2E', own, fence);
+  IF r->>'outcome'<>'STEP_RECORDED' OR r->>'status'<>'STEP_CLEAN_PASS' THEN RAISE EXCEPTION 'E2E_STEP:%:%:%',step,x->>'decision',r; END IF;
+ END LOOP;
+ PERFORM public.fn_lf_operation_release_lease_v1('EXEC-E2E', own, fence, 'EXEC-E2E');
+ p := public.lf_harness_recovery_plan_v1('EXEC-E2E');
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y JOIN public.lf_operation_steps s ON s.step_id=y->>'step_id'
+   WHERE s.execution_order<=upto AND y->>'decision'<>'DONE') THEN RAISE EXCEPTION 'E2E_NOT_DONE:%',p->'summary'; END IF;
+ IF n_reuse < 1 OR n_build < 1 OR (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-E2E' AND step_status='STEP_CLEAN_PASS'
+   AND reuse_decision='REUSE_ARTIFACT_REJUDGE') <> n_reuse + prior_reuse
+  THEN RAISE EXCEPTION 'E2E_REUSE:% % %',n_reuse,n_build,(SELECT jsonb_agg(jsonb_build_array(step_id,step_status,reuse_decision) ORDER BY attempt_id) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-E2E'); END IF;
+ IF (SELECT count(*) FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-E2E' GROUP BY execution_id) <> 3
+  OR (SELECT count(DISTINCT refused_by) FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-E2E') <> 3 THEN RAISE EXCEPTION 'E2E_REFUSALS'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM private.lf_harness_context_reads_v1 WHERE execution_id='EXEC-E2E') THEN RAISE EXCEPTION 'E2E_CTX_LOG'; END IF;
+ st := public.lf_harness_execution_state_v1('EXEC-E2E');
+ IF (st->>'resumable')::boolean IS NOT TRUE OR (st#>>'{lease,held}')::boolean THEN RAISE EXCEPTION 'E2E_FINAL_STATE:%',st; END IF;
+ RAISE NOTICE 'LF_HARNESS_INTEGRATED_E2E % ', jsonb_build_object('reused',n_reuse,'built',n_build,'summary',p->'summary',
+  'context_reads',(SELECT count(*) FROM private.lf_harness_context_reads_v1 WHERE execution_id='EXEC-E2E'),'cursor',st->>'cursor_step');
+ RAISE NOTICE 'LF_HARNESS_INTEGRATED_E2E_PG17_PASS';
+END $t$;
+\endif
+\endif
 \endif
 
 -- 15. History untouched, EKB present, exact trigger inventory.
