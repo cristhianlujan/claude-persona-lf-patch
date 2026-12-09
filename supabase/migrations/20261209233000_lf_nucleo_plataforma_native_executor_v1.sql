@@ -46,5 +46,17 @@ BEGIN
  END LOOP;
  RAISE NOTICE 'NATIVE_PACKAGE_HASH %',e->>'hash_paquete';
  RAISE NOTICE 'NATIVE_PROPOSAL_PASS 22/22; missing facts 6/6 rejected';
+ IF e->>'hash_paquete' IS DISTINCT FROM '13930165c23ad66117b868232c2ff5012589d75bbeb97ceb910c41a3967401f5' THEN RAISE EXCEPTION 'NATIVE_JUDGED_HASH_MISMATCH %',e; END IF;
+ PERFORM plataforma.nucleo_juicio_registrar_v1('{"regla":"NATIVE_EXECUTOR_PROVENANCE","hash_evaluado":"13930165c23ad66117b868232c2ff5012589d75bbeb97ceb910c41a3967401f5","veredicto":"PASS","juez":"GPT-6.2","modo":"CONTEXTO_ACTUAL","revisor_es_productor":true,"llamadas_modelo":0,"evidencia_ref":"https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5673#issuecomment-7568497549","puntajes":{"CAL_CLARIDAD":{"puntaje":1},"CAL_ACCIONABLE":{"puntaje":1},"CAL_ALCANCE":{"puntaje":1},"SEM_NO_DUPLICA":{"puntaje":1},"SEM_NO_CONTRADICE":{"puntaje":1},"COH_TEXTO_CONDICION":{"puntaje":0.9,"observacion":"El consumidor debe acreditar hechos, aplicar solo a ruta seleccionada nativa y bloquear ante error; consumo no certificado."},"COH_EFECTO":{"puntaje":1}}}'::jsonb);
+ e:=plataforma.nucleo_regla_promover_v1('NATIVE_EXECUTOR_PROVENANCE');
+ IF e->>'resultado' IS DISTINCT FROM 'PROMOVIDA_AUTO'
+ OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas_efectivas_v1('GLOBAL') WHERE regla='NATIVE_EXECUTOR_PROVENANCE' AND version=1)
+ OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_relaciones WHERE origen='NATIVE_EXECUTOR_PROVENANCE' AND destino='ZERO_COST_ONLY' AND tipo='DEPENDE')
+ OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='NATIVE_EXECUTOR_PROVENANCE' AND estado='VIGENTE')
+ OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='ZERO_COST_ONLY' AND estado='VIGENTE')
+ OR EXISTS(SELECT 1 FROM lf_ops.nucleo_reglas WHERE codigo='NATIVE_EXECUTOR_PROVENANCE')
+ OR EXISTS(SELECT 1 FROM saly.nucleo_reglas WHERE codigo='NATIVE_EXECUTOR_PROVENANCE')
+ THEN RAISE EXCEPTION 'NATIVE_PROMOTION_FAILED %',e; END IF;
+ RAISE NOTICE 'NATIVE_PROMOTION_PASS %',e;
 END $proposal$;
 COMMIT;
