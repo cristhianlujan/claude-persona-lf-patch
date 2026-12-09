@@ -33,6 +33,8 @@ BEGIN
  IF missing IS NOT NULL THEN RAISE EXCEPTION 'STEP_ATTEMPTS_SHADOW_PREFLIGHT_MISSING:%',missing; END IF;
  IF to_regnamespace('private') IS NULL OR to_regprocedure('extensions.digest(bytea,text)') IS NULL THEN
   RAISE EXCEPTION 'STEP_ATTEMPTS_SHADOW_PREFLIGHT_MISSING:private_or_digest'; END IF;
+ IF to_regprocedure('public.lf_creator_pinned_context_v1(text)') IS NULL THEN
+  RAISE EXCEPTION 'STEP_ATTEMPTS_SHADOW_PREFLIGHT_MISSING:pinned_context_reader'; END IF;
  IF to_regclass('private.lf_operation_step_attempts_v1') IS NOT NULL
   OR to_regprocedure('private.lf_canonical_json_jcs_v1(jsonb)') IS NOT NULL THEN
   RAISE EXCEPTION 'STEP_ATTEMPTS_SHADOW_ALREADY_PRESENT'; END IF;
@@ -181,7 +183,8 @@ CREATE TABLE private.lf_operation_step_attempts_v1 (
  operation_code text NOT NULL,
  target_code text NOT NULL,
  operation_revision_sha256 text,
- contract_source text NOT NULL CHECK (contract_source='LIVE_CONTRACT'),
+ contract_source text NOT NULL CHECK (contract_source IN ('PINNED_REVISION','LIVE_CONTRACT','UNVERIFIABLE_REVISION')),
+ identity_verifiable boolean NOT NULL,
  execution_mode text,
  model_id text,
  classification_version integer,
@@ -283,7 +286,7 @@ FROM (VALUES
  ('completeness','COGNITIVE_RESULT',NULL,NULL,NULL,NULL,NULL,'Completeness over validations'),
  ('compatibility','COGNITIVE_RESULT',NULL,NULL,NULL,NULL,NULL,'Compatibility'),
  ('rubric','COGNITIVE_RESULT',NULL,NULL,NULL,NULL,NULL,'Rubric'),
- ('sandbox','COGNITIVE_RESULT',NULL,NULL,'OBSERVED_CONSUMPTION',NULL,NULL,'Dependencies derived from the artifacts and tests actually consumed; falls back to all prior steps when not declared'),
+ ('sandbox','COGNITIVE_RESULT',NULL,NULL,'OBSERVED_CONSUMPTION',NULL,NULL,'Dependencies derived from the artifacts and tests actually consumed; empty or unverifiable consumed_refs never close'),
  ('manifest','COGNITIVE_RESULT',NULL,NULL,NULL,NULL,NULL,'Manifest'),
  ('rule_trace','COGNITIVE_RESULT',NULL,NULL,NULL,NULL,NULL,'Rule trace'),
  ('partial_scope_guard','AUTHORIZATION',NULL,NULL,NULL,NULL,NULL,'Scope authorization; never transferred'),
@@ -300,7 +303,7 @@ FROM (VALUES
 INSERT INTO private.lf_harness_step_edges_v1 (operation_code,dependency_version,step_id,input_kind,depends_on_step_id,derivation)
 SELECT 'CREACION_PERFIL_LF',1,v.step_id,CASE WHEN v.dep LIKE '@%' THEN substr(v.dep,2) ELSE 'STEP' END,
  CASE WHEN v.dep LIKE '@%' THEN NULL ELSE v.dep END,
- CASE WHEN v.step_id='sandbox' THEN 'OBSERVED_CONSUMPTION' ELSE 'INFERRED_SEMANTIC' END
+ 'INFERRED_SEMANTIC'
 FROM (VALUES
  ('init_execution','@REQUEST'),('router','@REQUEST'),('creator_asset','operational_source'),
  ('repo_matrix_read','@SOURCE_REVISION'),('contract_read','@SOURCE_REVISION'),
@@ -317,7 +320,6 @@ FROM (VALUES
  ('operational_evidence_pack_check','canonical_design'),('operational_evidence_pack_check','@CANDIDATE_TREE'),
  ('step_depth_validation','@ALL_PRIOR'),
  ('compatibility','router'),('compatibility','creator_asset'),('compatibility','repo_matrix_read'),('compatibility','@CANDIDATE_TREE'),
- ('sandbox','@ALL_PRIOR'),
  ('rule_trace','research_to_rules_matrix'),('rule_trace','decision_matrix'),('rule_trace','canonical_design'),
  ('partial_scope_guard','@ALL_PRIOR'),
  ('pre_destination_resolution_gate','destination_validate'),('pre_destination_resolution_gate','classification'),
@@ -385,7 +387,7 @@ DECLARE
  v_scope private.lf_harness_shadow_scope_v1%ROWTYPE;
  v_class private.lf_harness_step_class_v1%ROWTYPE;
  v_loc jsonb; v_attempt_no integer;
- v_contract jsonb; v_contract_source text := 'LIVE_CONTRACT';
+ v_contract jsonb; v_contract_source text := 'LIVE_CONTRACT'; v_ctx jsonb; v_rev text; v_verifiable boolean := true;
  v_judge jsonb; v_binding jsonb; v_drop text[];
  v_artifact jsonb; v_artifact_jcs text; v_artifact_sha text; v_eval_sha text; v_build_sha text;
  v_worker_view jsonb; v_upstream jsonb := '{}'::jsonb; v_missing jsonb := '[]'::jsonb;
@@ -410,12 +412,31 @@ BEGIN
    WHERE c.operation_code = v_exec.operation_code AND c.classification_version = v_scope.classification_version AND c.step_id = NEW.step_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'LF_HARNESS_STEP_UNCLASSIFIED:%', NEW.step_id; END IF;
 
-  -- Worker-visible contract and judge: the rows in force when the step is written (static reads only).
-  -- operation_revision_sha256 is recorded from the manifest so a pinned revision stays visible in the ledger.
-  SELECT to_jsonb(c) INTO v_contract FROM public.lf_operation_step_contracts c
-   WHERE c.operation_code = v_exec.operation_code AND c.step_id = NEW.step_id;
-  SELECT to_jsonb(j) INTO v_judge FROM public.lf_operation_judges j
-   WHERE j.operation_code = v_exec.operation_code AND j.judge_code = v_contract->>'mini_judge_code';
+  -- Worker-visible contract and judge. When the scope declares an OPERATION_REVISION locator the execution is
+  -- revision-pinned: the pinned revision is resolved statically through the existing pinned-context reader
+  -- (it returns NULL for executions it cannot verify). If it cannot be determined, or disagrees with the
+  -- manifest, the identity is recorded as not verifiable and excluded from reuse. Otherwise live rows apply.
+  v_rev := private.lf_harness_manifest_locate_v1(v_exec.manifest, v_loc, 'OPERATION_REVISION');
+  IF v_loc ? 'OPERATION_REVISION' THEN
+   BEGIN
+    v_ctx := public.lf_creator_pinned_context_v1(NEW.execution_id);
+   EXCEPTION WHEN OTHERS THEN v_ctx := NULL;
+   END;
+   IF v_ctx IS NOT NULL AND (v_rev IS NULL OR v_rev = v_ctx->>'revision_sha256') THEN
+    v_rev := v_ctx->>'revision_sha256';
+    SELECT st INTO v_contract FROM jsonb_array_elements(v_ctx #> '{revision_payload,steps}') st WHERE st->>'step_id' = NEW.step_id LIMIT 1;
+    SELECT jd INTO v_judge FROM jsonb_array_elements(coalesce(v_ctx->'effective_judges', v_ctx #> '{revision_payload,judges}')) jd
+     WHERE jd->>'judge_code' = v_contract->>'mini_judge_code' LIMIT 1;
+    v_contract_source := 'PINNED_REVISION';
+   END IF;
+   IF v_contract IS NULL THEN v_contract_source := 'UNVERIFIABLE_REVISION'; v_verifiable := false; END IF;
+  END IF;
+  IF v_contract IS NULL THEN
+   SELECT to_jsonb(c) INTO v_contract FROM public.lf_operation_step_contracts c
+    WHERE c.operation_code = v_exec.operation_code AND c.step_id = NEW.step_id;
+   SELECT to_jsonb(j) INTO v_judge FROM public.lf_operation_judges j
+    WHERE j.operation_code = v_exec.operation_code AND j.judge_code = v_contract->>'mini_judge_code';
+  END IF;
   IF v_contract IS NULL THEN RAISE EXCEPTION 'LF_HARNESS_CONTRACT_NOT_FOUND:%', NEW.step_id; END IF;
   SELECT to_jsonb(b) INTO v_binding FROM public.lf_operation_step_judge_bindings b
    WHERE b.operation_code = v_exec.operation_code AND b.step_id = NEW.step_id AND b.status = 'ACTIVE_ENFORCEMENT';
@@ -447,23 +468,37 @@ BEGIN
 
   SELECT coalesce(s.execution_order, -1) INTO v_order FROM public.lf_operation_steps s
    WHERE s.operation_code = v_exec.operation_code AND s.step_id = NEW.step_id;
-  v_consumed := CASE WHEN jsonb_typeof(NEW.evidence_payload->'consumed_refs') = 'array' THEN NEW.evidence_payload->'consumed_refs' END;
+  -- Observed consumption: closure is complete only when consumed_refs is a non-empty array whose every entry
+  -- names an earlier classified step (string or {"step_id"}). Empty, absent or unverifiable refs never close.
   IF v_class.dependency_mode = 'OBSERVED_CONSUMPTION' THEN
-   v_dep_source := CASE WHEN v_consumed IS NOT NULL THEN 'OBSERVED_CONSUMPTION' ELSE 'FALLBACK_ALL_PRIOR' END;
+   v_dep_source := 'OBSERVED_CONSUMPTION';
+   v_consumed := CASE WHEN jsonb_typeof(NEW.evidence_payload->'consumed_refs') = 'array' THEN NEW.evidence_payload->'consumed_refs' ELSE '[]'::jsonb END;
+   IF jsonb_array_length(v_consumed) = 0 OR EXISTS (
+     SELECT 1 FROM jsonb_array_elements(v_consumed) r
+     WHERE NOT EXISTS (SELECT 1 FROM private.lf_harness_step_class_v1 c JOIN public.lf_operation_steps s
+        ON s.operation_code = c.operation_code AND s.step_id = c.step_id AND s.active IS TRUE
+       WHERE c.operation_code = v_exec.operation_code AND c.classification_version = v_scope.classification_version
+         AND c.step_id = CASE jsonb_typeof(r.value) WHEN 'string' THEN r.value #>> '{}' WHEN 'object' THEN r.value->>'step_id' END
+         AND coalesce(s.execution_order, -1) < v_order)) THEN
+    v_dep_source := 'CONSUMPTION_UNVERIFIABLE';
+    v_missing := v_missing || '"consumed_refs:UNVERIFIABLE"'::jsonb;
+   END IF;
   END IF;
 
   FOR v_edge IN
    SELECT e.input_kind, e.depends_on_step_id FROM private.lf_harness_step_edges_v1 e
     WHERE e.operation_code = v_exec.operation_code AND e.dependency_version = v_scope.dependency_version AND e.step_id = NEW.step_id
-      AND v_dep_source <> 'OBSERVED_CONSUMPTION'
+      AND v_class.dependency_mode <> 'OBSERVED_CONSUMPTION'
    UNION ALL
-   SELECT 'STEP', coalesce(r.value->>'step_id', r.value #>> '{}') FROM jsonb_array_elements(coalesce(v_consumed,'[]'::jsonb)) r
-    WHERE v_dep_source = 'OBSERVED_CONSUMPTION' AND (jsonb_typeof(r.value) = 'string' OR r.value ? 'step_id')
+   SELECT 'STEP', CASE jsonb_typeof(r.value) WHEN 'string' THEN r.value #>> '{}' ELSE r.value->>'step_id' END
+    FROM jsonb_array_elements(coalesce(v_consumed,'[]'::jsonb)) r
+    WHERE v_dep_source = 'OBSERVED_CONSUMPTION'
   LOOP
    v_sha := NULL;
    IF v_edge.input_kind = 'STEP' THEN
-    SELECT a.artifact_sha256 INTO v_sha FROM private.lf_operation_step_attempts_v1 a
-     WHERE a.execution_id = NEW.execution_id AND a.step_id = v_edge.depends_on_step_id AND a.outcome = 'CLEAN'
+    -- Only the latest attempt of the dependency counts: a later failed attempt invalidates an earlier PASS.
+    SELECT CASE WHEN a.outcome = 'CLEAN' THEN a.artifact_sha256 END INTO v_sha FROM private.lf_operation_step_attempts_v1 a
+     WHERE a.execution_id = NEW.execution_id AND a.step_id = v_edge.depends_on_step_id
      ORDER BY a.attempt_id DESC LIMIT 1;
     IF v_sha IS NULL THEN v_missing := v_missing || to_jsonb('step:' || v_edge.depends_on_step_id);
     ELSE v_upstream := v_upstream || jsonb_build_object('step:' || v_edge.depends_on_step_id, v_sha); END IF;
@@ -480,8 +515,9 @@ BEGIN
            v_missing || coalesce(jsonb_agg(to_jsonb('step:' || s.step_id)) FILTER (WHERE la.artifact_sha256 IS NULL), '[]'::jsonb)
       INTO v_upstream, v_missing
       FROM public.lf_operation_steps s
-      LEFT JOIN LATERAL (SELECT a.artifact_sha256 FROM private.lf_operation_step_attempts_v1 a
-        WHERE a.execution_id = NEW.execution_id AND a.step_id = s.step_id AND a.outcome = 'CLEAN'
+      LEFT JOIN LATERAL (SELECT CASE WHEN a.outcome = 'CLEAN' THEN a.artifact_sha256 END AS artifact_sha256
+        FROM private.lf_operation_step_attempts_v1 a
+        WHERE a.execution_id = NEW.execution_id AND a.step_id = s.step_id
         ORDER BY a.attempt_id DESC LIMIT 1) la ON true
      WHERE s.operation_code = v_exec.operation_code AND s.active IS TRUE AND coalesce(s.execution_order, -1) < v_order;
    END IF;
@@ -509,11 +545,15 @@ BEGIN
   ELSIF v_class.effect_class = 'AUTHORIZATION' THEN v_reason := 'AUTHORIZATION_NEVER_TRANSFERRED';
   ELSIF v_class.effect_class = 'DETERMINISTIC_READ' THEN v_reason := 'DETERMINISTIC_READ_ALWAYS_RERUN';
   ELSIF v_class.never_reuse THEN v_reason := 'STEP_NEVER_REUSED';
+  ELSIF NOT v_verifiable THEN v_reason := 'REVISION_IDENTITY_UNVERIFIABLE';
   ELSIF NOT v_complete THEN v_reason := 'BUILD_INPUTS_UNRESOLVED';
   ELSE
+   -- A reuse source must be verifiable, complete, CLEAN and still the latest attempt of its step in its execution.
    SELECT a.attempt_id, a.artifact_sha256 INTO v_from, v_from_artifact FROM private.lf_operation_step_attempts_v1 a
     WHERE a.operation_code = v_exec.operation_code AND a.target_code = v_exec.target_code AND a.step_id = NEW.step_id
-      AND a.build_sha256 = v_build_sha AND a.build_inputs_complete AND a.outcome = 'CLEAN'
+      AND a.build_sha256 = v_build_sha AND a.build_inputs_complete AND a.identity_verifiable AND a.outcome = 'CLEAN'
+      AND NOT EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 l
+        WHERE l.execution_id = a.execution_id AND l.step_id = a.step_id AND l.attempt_id > a.attempt_id)
     ORDER BY a.attempt_id DESC LIMIT 1;
    IF v_from IS NOT NULL THEN v_decision := 'WOULD_REUSE_SHADOW'; v_reason := 'SAME_BUILD_IDENTITY_JUDGE_STILL_REQUIRED';
    ELSE v_reason := 'NO_PRIOR_CLEAN_BUILD_WITH_SAME_IDENTITY'; END IF;
@@ -531,7 +571,7 @@ BEGIN
    WHERE p.active;
 
   INSERT INTO private.lf_operation_step_attempts_v1 (execution_id, step_id, step_order, attempt_no, tg_op, step_status, step_observed_at,
-   operation_code, target_code, operation_revision_sha256, contract_source, execution_mode, model_id,
+   operation_code, target_code, operation_revision_sha256, contract_source, identity_verifiable, execution_mode, model_id,
    classification_version, dependency_version, normalization_version, effect_class, outcome,
    build_sha256, artifact_sha256, evaluation_sha256, build_inputs, build_inputs_complete, missing_inputs, dependency_source,
    reuse_decision, reuse_reason, would_reuse_from_attempt_id, artifact_equal_to_reuse_source,
@@ -540,7 +580,7 @@ BEGIN
    harness_overhead_ms, evidence_integrity_findings)
   VALUES (NEW.execution_id, NEW.step_id, NEW.step_order, v_attempt_no, TG_OP, NEW.status, NEW.observed_at,
    v_exec.operation_code, v_exec.target_code,
-   private.lf_harness_manifest_locate_v1(v_exec.manifest, v_loc, 'OPERATION_REVISION'), v_contract_source,
+   v_rev, v_contract_source, v_verifiable,
    v_build_inputs ->> 'execution_mode', v_build_inputs ->> 'model_id',
    v_scope.classification_version, v_scope.dependency_version, v_scope.normalization_version, v_class.effect_class, v_outcome,
    v_build_sha, v_artifact_sha, v_eval_sha, v_build_inputs, v_complete, v_missing, v_dep_source,

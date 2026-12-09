@@ -40,6 +40,17 @@ FROM public.lf_operation_step_contracts;
 CREATE TABLE public.lf_operation_judges(operation_code text, judge_code text, judge_path text, judge_sha text, pass_if jsonb, fail_if jsonb, result_values jsonb, status text);
 INSERT INTO public.lf_operation_judges SELECT operation_code,mini_judge_code,NULL,md5(mini_judge_code),'["pass"]','["fail"]','["STEP_CLEAN_PASS"]','ACTIVE'
 FROM public.lf_operation_step_contracts;
+-- Existing pinned-context reader (projection): pinned for every test execution except EXEC-UNPINNED;
+-- raises for EXEC-RESOLVER-ERR; EXEC-PIN gets a pinned contract that differs from the live rows.
+CREATE FUNCTION public.lf_creator_pinned_context_v1(p_execution_id text) RETURNS jsonb LANGUAGE plpgsql STABLE AS $f$
+BEGIN
+ IF p_execution_id='EXEC-RESOLVER-ERR' THEN RAISE EXCEPTION 'RESOLVER_TEST_FAILURE'; END IF;
+ IF p_execution_id='EXEC-UNPINNED' THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('revision_sha256',repeat('a',64),'revision_payload',jsonb_build_object(
+  'steps',(SELECT jsonb_agg(to_jsonb(c)||CASE WHEN p_execution_id='EXEC-PIN' AND c.step_id='intake' THEN '{"purpose":"pinned"}'::jsonb ELSE '{}'::jsonb END)
+           FROM public.lf_operation_step_contracts c),
+  'judges',(SELECT jsonb_agg(to_jsonb(j)) FROM public.lf_operation_judges j)));
+END $f$;
 CREATE FUNCTION public.lf_router_downstream_authority_validate_v1(p text) RETURNS jsonb LANGUAGE sql AS $f$
  SELECT jsonb_build_object('code','ROUTER_DOWNSTREAM_AUTHORITY_VALID') $f$;
 CREATE TABLE transversal.error_knowledge(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), codigo text UNIQUE, categoria text NOT NULL, titulo text NOT NULL,
@@ -287,14 +298,15 @@ BEGIN
  SELECT count(*) INTO n FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A';
  IF n<>40 THEN RAISE EXCEPTION 'A_ATTEMPTS:%',n; END IF;
  IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND reuse_decision<>'FULL_BUILD_AND_JUDGE') THEN RAISE EXCEPTION 'A_REUSE'; END IF;
- IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND build_inputs_complete AND effect_class='COGNITIVE_RESULT')<>(SELECT count(*) FROM private.lf_harness_step_class_v1 WHERE effect_class='COGNITIVE_RESULT') THEN
-  RAISE EXCEPTION 'A_INPUTS_INCOMPLETE:%', (SELECT jsonb_agg(jsonb_build_object(step_id,missing_inputs)) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND NOT build_inputs_complete AND effect_class='COGNITIVE_RESULT'); END IF;
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND build_inputs_complete AND effect_class='COGNITIVE_RESULT' AND step_id<>'sandbox')<>(SELECT count(*) FROM private.lf_harness_step_class_v1 WHERE effect_class='COGNITIVE_RESULT' AND step_id<>'sandbox') THEN
+  RAISE EXCEPTION 'A_INPUTS_INCOMPLETE:%', (SELECT jsonb_agg(jsonb_build_object(step_id,missing_inputs)) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND NOT build_inputs_complete AND effect_class='COGNITIVE_RESULT' AND step_id<>'sandbox'); END IF;
 
  -- 5. Same request/candidate in a new execution: cognitive steps would be reused (artifact equal), judge still required;
  --    effects/authorizations/reads never; repeated effects detected by idempotency key; report_output never.
  PERFORM pg_temp.run_exec('EXEC-B','tree-1');
  SELECT count(*) INTO n FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-B' AND reuse_decision='WOULD_REUSE_SHADOW' AND artifact_equal_to_reuse_source;
- IF n<>(SELECT count(*)-1 FROM private.lf_harness_step_class_v1 WHERE effect_class='COGNITIVE_RESULT') THEN RAISE EXCEPTION 'B_WOULD_REUSE:%',n; END IF;
+ -- All cognitive steps except report_output (never reused) and sandbox (no consumed_refs in this run).
+ IF n<>(SELECT count(*)-2 FROM private.lf_harness_step_class_v1 WHERE effect_class='COGNITIVE_RESULT') THEN RAISE EXCEPTION 'B_WOULD_REUSE:%',n; END IF;
  IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-B' AND effect_class IN ('EFFECT','AUTHORIZATION','DETERMINISTIC_READ') AND reuse_decision<>'FULL_BUILD_AND_JUDGE') THEN RAISE EXCEPTION 'B_EFFECT_TRANSFERRED'; END IF;
  IF (SELECT reuse_reason FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-B' AND step_id='report_output')<>'STEP_NEVER_REUSED' THEN RAISE EXCEPTION 'B_REPORT'; END IF;
  IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-B' AND effect_class='EFFECT' AND effect_repeat_of_attempt_id IS NOT NULL)<>4 THEN RAISE EXCEPTION 'B_EFFECT_REPEAT'; END IF;
@@ -313,7 +325,18 @@ BEGIN
  PERFORM pg_temp.run_exec('EXEC-D','tree-1','{"sandbox":{"consumed_refs":["evals_depth_validation",{"step_id":"canonical_design"}]},"canonical_design":{"standard_refs":["https://` www.omg.org/spec/"]}}');
  SELECT * INTO r FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-D' AND step_id='sandbox';
  IF r.dependency_source<>'OBSERVED_CONSUMPTION' OR (SELECT count(*) FROM jsonb_object_keys(r.build_inputs->'upstream'))<>2 THEN RAISE EXCEPTION 'D_SANDBOX:%',r.build_inputs; END IF;
- IF (SELECT dependency_source FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND step_id='sandbox')<>'FALLBACK_ALL_PRIOR' THEN RAISE EXCEPTION 'A_SANDBOX'; END IF;
+ -- Case 3: sandbox without consumed_refs never closes its dependencies.
+ SELECT * INTO r FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND step_id='sandbox';
+ IF r.dependency_source<>'CONSUMPTION_UNVERIFIABLE' OR r.build_inputs_complete OR r.reuse_decision<>'FULL_BUILD_AND_JUDGE' THEN RAISE EXCEPTION 'A_SANDBOX_CLOSED_WITHOUT_REFS'; END IF;
+ IF (SELECT reuse_reason FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-B' AND step_id='sandbox')<>'BUILD_INPUTS_UNRESOLVED' THEN RAISE EXCEPTION 'B_SANDBOX_REUSED_WITHOUT_REFS'; END IF;
+ -- Case 3: empty refs, an unknown ref, a later step and a non-step test ref are all unverifiable.
+ PERFORM pg_temp.run_exec('EXEC-S1','tree-1','{"sandbox":{"consumed_refs":[]}}');
+ PERFORM pg_temp.run_exec('EXEC-S2','tree-1','{"sandbox":{"consumed_refs":["evals_depth_validation","no_such_step"]}}');
+ PERFORM pg_temp.run_exec('EXEC-S3','tree-1','{"sandbox":{"consumed_refs":["manifest"]}}');
+ PERFORM pg_temp.run_exec('EXEC-S4','tree-1','{"sandbox":{"consumed_refs":[{"test":"tests/x.py"}]}}');
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id IN ('EXEC-S1','EXEC-S2','EXEC-S3','EXEC-S4') AND step_id='sandbox'
+   AND dependency_source='CONSUMPTION_UNVERIFIABLE' AND NOT build_inputs_complete AND missing_inputs ? 'consumed_refs:UNVERIFIABLE'
+   AND reuse_decision='FULL_BUILD_AND_JUDGE')<>4 THEN RAISE EXCEPTION 'SANDBOX_UNVERIFIABLE_REFS_CLOSED'; END IF;
  IF (SELECT rerun_required_facets FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-D' AND step_id='duplicate_check')<>'["duplicate_lookup"]' THEN RAISE EXCEPTION 'D_FACETS'; END IF;
  IF (SELECT evidence_integrity_findings->0->>'occurrences' FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-D' AND step_id='canonical_design')<>'1' THEN RAISE EXCEPTION 'D_INTEGRITY'; END IF;
 
@@ -347,12 +370,36 @@ BEGIN
  END;
  IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1)<>n THEN RAISE EXCEPTION 'REJECTED_WRITE_LEFT_ATTEMPT'; END IF;
 
- -- 11. Operation revision from the manifest is recorded; contracts are the rows in force at write time.
- IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE contract_source<>'LIVE_CONTRACT') THEN RAISE EXCEPTION 'CONTRACT_SOURCE'; END IF;
- UPDATE public.lf_operation_step_contracts SET purpose='changed' WHERE step_id='intake';
- PERFORM pg_temp.run_exec('EXEC-CONTRACT-CHANGED','tree-1');
- IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-CONTRACT-CHANGED' AND step_id='intake')<>'FULL_BUILD_AND_JUDGE' THEN RAISE EXCEPTION 'CONTRACT_CHANGE_NOT_SEEN'; END IF;
- IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-CONTRACT-CHANGED' AND step_id='research_pack')<>'WOULD_REUSE_SHADOW' THEN RAISE EXCEPTION 'CONTRACT_CHANGE_OVER_INVALIDATED'; END IF;
+ -- 11. Case 1: pinned revision resolved statically; unverifiable identity is recorded and excluded from reuse.
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-A' AND (contract_source<>'PINNED_REVISION' OR NOT identity_verifiable OR operation_revision_sha256<>repeat('a',64))) THEN RAISE EXCEPTION 'PIN_SOURCE'; END IF;
+ PERFORM pg_temp.run_exec('EXEC-PIN','tree-1');
+ IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-PIN' AND step_id='intake')<>'FULL_BUILD_AND_JUDGE' THEN RAISE EXCEPTION 'PINNED_CONTRACT_CHANGE_NOT_SEEN'; END IF;
+ IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-PIN' AND step_id='research_pack')<>'WOULD_REUSE_SHADOW' THEN RAISE EXCEPTION 'PINNED_CONTRACT_OVER_INVALIDATED'; END IF;
+ PERFORM pg_temp.run_exec('EXEC-UNPINNED','tree-1');
+ PERFORM pg_temp.run_exec('EXEC-RESOLVER-ERR','tree-1');
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id IN ('EXEC-UNPINNED','EXEC-RESOLVER-ERR')
+   AND contract_source='UNVERIFIABLE_REVISION' AND NOT identity_verifiable)<>80 THEN RAISE EXCEPTION 'UNVERIFIABLE_NOT_RECORDED'; END IF;
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id IN ('EXEC-UNPINNED','EXEC-RESOLVER-ERR') AND reuse_decision<>'FULL_BUILD_AND_JUDGE') THEN RAISE EXCEPTION 'UNVERIFIABLE_REUSED'; END IF;
+ IF (SELECT reuse_reason FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-UNPINNED' AND step_id='intake')<>'REVISION_IDENTITY_UNVERIFIABLE' THEN RAISE EXCEPTION 'UNVERIFIABLE_REASON'; END IF;
+ -- An unverifiable attempt is never a reuse source: the next run of the same identity finds only verifiable sources.
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 x JOIN private.lf_operation_step_attempts_v1 src ON src.attempt_id=x.would_reuse_from_attempt_id
+   WHERE NOT src.identity_verifiable) THEN RAISE EXCEPTION 'UNVERIFIABLE_USED_AS_SOURCE'; END IF;
+ -- A manifest revision that disagrees with the pinned one is unverifiable.
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,manifest,request_sha256)
+ VALUES ('EXEC-REV-MISMATCH','CREACION_PERFIL_LF','PERFIL','PERFIL-T','IN_PROGRESS','{"operation_revision_sha256":"bbbb"}',repeat('9',64));
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_payload) VALUES ('EXEC-REV-MISMATCH',8,'intake','STEP_CLEAN_PASS','{"result_for":"intake","score":1.50}');
+ IF (SELECT contract_source FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-REV-MISMATCH')<>'UNVERIFIABLE_REVISION' THEN RAISE EXCEPTION 'REV_MISMATCH_ACCEPTED'; END IF;
+
+ -- Case 2: a later failed attempt of a dependency invalidates its earlier PASS, for dependents and as a reuse source.
+ PERFORM pg_temp.run_exec('EXEC-F','tree-1');
+ UPDATE public.lf_operation_execution_steps SET status='RETURN_TO_WORKER_FOR_SELF_REPAIR' WHERE execution_id='EXEC-F' AND step_id='classification';
+ UPDATE public.lf_operation_execution_steps SET evidence_payload=evidence_payload||'{"v":2}' WHERE execution_id='EXEC-F' AND step_id='generic_vs_specific';
+ SELECT * INTO r FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-F' AND step_id='generic_vs_specific' ORDER BY attempt_id DESC LIMIT 1;
+ IF r.build_inputs_complete OR NOT r.missing_inputs ? 'step:classification' OR r.reuse_decision<>'FULL_BUILD_AND_JUDGE' THEN RAISE EXCEPTION 'STALE_PASS_ACCEPTED:%', r.missing_inputs; END IF;
+ PERFORM pg_temp.run_exec('EXEC-G','tree-1');
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 g JOIN private.lf_operation_step_attempts_v1 src ON src.attempt_id=g.would_reuse_from_attempt_id
+   WHERE g.execution_id='EXEC-G' AND src.execution_id='EXEC-F' AND src.step_id='classification') THEN RAISE EXCEPTION 'SUPERSEDED_PASS_USED_AS_SOURCE'; END IF;
+ IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-G' AND step_id='classification')<>'WOULD_REUSE_SHADOW' THEN RAISE EXCEPTION 'G_CLASSIFICATION'; END IF;
 
  -- 12. Out-of-scope operations are not captured.
  INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status) VALUES ('EXEC-OTHER','OTRA_OPERACION','X','X','IN_PROGRESS');
