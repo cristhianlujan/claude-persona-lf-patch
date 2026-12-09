@@ -1738,6 +1738,7 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
  for(const mode of ["accepted","historical","repairable","missing-binding","write-gate","qualification-stale","qualification-read-error","pin-missing","pin-mismatch"]){
   const calls:string[]=[];let recorded=false;
   const child={...f.child,manifest:{...f.child.manifest,...(mode==="missing-binding"?{}:{creator_continuity_binding:f.grant})}};
+  const leases:any[]=[],releases:any[]=[];
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
    const url=String(input);calls.push(url);
    let out:unknown;
@@ -1753,11 +1754,13 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
     out=mode!=="qualification-stale";
    }
    else if(url.includes("lf_operation_step_contracts?")){eq(url.includes("operation_code=eq.CREACION_PERFIL_LF"),true);out=contract;}
-   else if(url.endsWith("/lf_record_creacion_perfil_step_v1")){
+   else if(/\/lf_creator_record_step_leased_v1$/.test(url)){
     const payload=JSON.parse(String(init?.body));eq(payload.p_execution_id,f.child.execution_id);eq(payload.p_actor_execution_id,f.child.execution_id);
     eq(payload.p_step_id,"operational_evidence_pack_check");recorded=true;
     out=mode==="repairable"?{outcome:"RETURN_TO_ROUTER",status:"RETURN_TO_WORKER_FOR_SELF_REPAIR",execution_id:f.child.execution_id,step_id:payload.p_step_id,code:"FIXTURE_REPAIR"}:{outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:payload.p_step_id};
    }else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
+   else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));leases.push(q);out={result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
+   else if(url.endsWith("/fn_lf_operation_release_lease_v1")){releases.push(JSON.parse(String(init?.body)));out={result:"LEASE_RELEASED"};}
    else throw Error("UNEXPECTED_URL "+url);
    return new Response(JSON.stringify(out),{status:200});
   };
@@ -1804,8 +1807,9 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
  const claim={source_attempt_id:7,build_sha256:"c".repeat(64),artifact_sha256:"d".repeat(64)};
  const artifact={intake_minimo:{target_code:child.target_code,successor_execution_id:child.execution_id}};
  const judge={assertions_checked:["pass_condition_met"],blocking_codes:[]};
- for(const mode of ["reuse","stale-claim","extra-key","fresh","lookup-down"]){
+ for(const mode of ["reuse","stale-claim","extra-key","fresh","lookup-down","lease-held"]){
   let sent:any=null;
+  const leases:any[]=[],releases:any[]=[];
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
    const url=String(input);let out:unknown;
    if(url.includes("lf_operation_execution?"))out=url.includes(actor.execution_id)?[actor]:[child];
@@ -1818,8 +1822,10 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
     out=q.p_step_id==="intake"?{status:"CANDIDATE",judge_required:true,claim,source_execution_id:"EXEC-PRIOR",evidence_payload:artifact}:
      {status:"NO_CANDIDATE",reason:"STEP_NEVER_REUSED"};
    }
-   else if(url.endsWith("/lf_record_creacion_perfil_step_v1")){sent=JSON.parse(String(init?.body));out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:sent.p_step_id};}
+   else if(/\/lf_creator_record_step_leased_v1$/.test(url)){sent=JSON.parse(String(init?.body));out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:sent.p_step_id};}
    else if(url.includes("lf_operation_execution_steps?"))out=sent?[{step_id:"intake",status:"STEP_CLEAN_PASS"}]:[];
+   else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));leases.push(q);out=mode==="lease-held"?{result:"BLOCKED",code:"LEASE_HELD",lease_owner:"edge:run-creacion-perfil-lf:other",lease_fence:7}:{result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
+   else if(url.endsWith("/fn_lf_operation_release_lease_v1")){releases.push(JSON.parse(String(init?.body)));out={result:"LEASE_RELEASED"};}
    else throw Error("UNEXPECTED_URL "+url);
    return new Response(JSON.stringify(out),{status:200});
   };
@@ -1829,13 +1835,18 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
   const response=await handleProfileContinuation("profile_native_creator_step_batch_v1",{execution_id:child.execution_id,
    steps:[{step_id:"intake",evidence_ref:"native://intake",evidence_payload:payload}]},{...config,repository:child.target_repo},fetchFn,identity.workflow_sha,identity);
   const out=await response.json();
+  if(mode==="lease-held"){
+   eq([response.status,out.code,out.lease_holder,out.steps_recorded,out.write_executed],[409,"CREATOR_EXECUTION_LEASE_HELD","edge:run-creacion-perfil-lf:other",0,false]);
+   eq(sent,null);eq(releases.length,0);continue;
+  }
   if(mode==="stale-claim"||mode==="extra-key"){
-   eq(response.status,409);eq(sent,null);
+   eq(response.status,409);eq(sent,null);eq(releases.length,leases.length);
    eq(out.code,mode==="stale-claim"?"HARNESS_REUSE_CLAIM_NOT_CURRENT":"HARNESS_REUSE_JUDGE_EVIDENCE_REQUIRED");continue;
   }
   eq([response.status,out.code??null],[200,null]);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");
   const ev=sent.p_evidence_payload;
   eq(ev.step_result,"PENDING_SERVER_JUDGE");eq(ev.assertions_checked,["pass_condition_met"]);
+  eq([sent.p_lease_owner,sent.p_lease_fence],["edge:native-continuation:47700000000",1]);eq(leases.length,1);eq(releases.length,1);eq(releases[0].p_lease_fence,1);
   if(mode==="reuse"){
    eq(ev.harness_reuse,claim);eq(ev.intake_minimo,artifact.intake_minimo);
    eq(ev.harness_telemetry.reused,true);eq(ev.harness_telemetry.worker,{model_calls:0,tokens_out:0});eq(ev.harness_telemetry.judge,{tokens_out:120,model_calls:1});
@@ -2007,6 +2018,7 @@ Deno.test("successor replay: governed Reparador binding reaches real recorder; l
    let actorRead=false,recorded=false;
    const testedActor=mode==="wrong-actor"?{...actor,operation_code:"ACTUALIZACION_DB_LF"}:mode==="wrong-business"?{...actor,manifest:{...actor.manifest,router_profile_handoff:{...actor.manifest.router_profile_handoff,business:"SALY"}}}:actor;
    const testedChild=mode==="transfer"?{...child,manifest:{...child.manifest,historical_step_approvals_transfer:true}}:child;
+   const leases:any[]=[],releases:any[]=[];
    const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
      const url=String(input);let out:unknown;
      if(url.includes("lf_operation_execution?")){
@@ -2014,11 +2026,13 @@ Deno.test("successor replay: governed Reparador binding reaches real recorder; l
      }else if(url.endsWith("/lf_creator_pinned_revision_read_v1"))out=rev;
      else if(url.endsWith("/lf_profile_continuity_qualification_read_v1"))out=mode!=="stale";
      else if(url.includes("lf_operation_step_contracts?"))out=contracts;
-     else if(url.endsWith("/lf_record_creacion_perfil_step_v1")){
+     else if(/\/lf_creator_record_step_leased_v1$/.test(url)){
        const p=JSON.parse(String(init?.body));eq(p.p_execution_id,childId);eq(p.p_actor_execution_id,childId);eq(p.p_step_id,"operational_evidence_pack_check");
        recorded=true;out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:p.p_step_id};
      }else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
-     else throw Error("UNEXPECTED_URL "+url);
+     else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));leases.push(q);out={result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
+   else if(url.endsWith("/fn_lf_operation_release_lease_v1")){releases.push(JSON.parse(String(init?.body)));out={result:"LEASE_RELEASED"};}
+   else throw Error("UNEXPECTED_URL "+url);
      return new Response(JSON.stringify(out),{status:200});
    };
    const response=await handleProfileContinuation("profile_native_creator_step_batch_v1",{execution_id:childId,steps:[{step_id:mode==="write"?"pre_write_execution_binding_gate":"operational_evidence_pack_check",evidence_ref:"fixture://only",evidence_payload:{required_files:["fixture.md"]}}]},config,fetchFn,sha,identity);
