@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { recoveryView, readRecoveryView, staleRevisionRecovery, RECOVERY_PLAN_RPC } from "./harness_recovery.ts";
+
+const plan = { schema_version: "LF_HARNESS_RECOVERY_PLAN_V1", execution_id: "EXEC-A", status: "PLANNED",
+  recovery_action: "CONTINUE_SAME_EXECUTION", revision_state: "CURRENT", cursor: "classification",
+  summary: { DONE: 2, REUSE_READY: 1, BUILD: 1 }, rebuild_steps: ["canonical_design"],
+  steps: [{ step_id: "intake", decision: "DONE" }, { step_id: "duplicate_check", decision: "DONE" },
+    { step_id: "classification", decision: "REUSE_READY", judge_required: true, source_execution_id: "EXEC-Z",
+      reuse_claim: { source_attempt_id: 7, build_sha256: "b".repeat(64), artifact_sha256: "c".repeat(64) } },
+    { step_id: "canonical_design", decision: "BUILD", reasons: ["DIRTY_INPUT:candidate_tree"] }] };
+
+test("compact view keeps only pending steps and never carries source executions", () => {
+  const v = recoveryView(plan, "EXEC-A");
+  assert.equal(v.cursor, "classification");
+  assert.deepEqual(v.pending_steps, [{ step_id: "classification", decision: "REUSE_READY",
+    execute: { action: "profile_native_creator_step_batch_v1", mode: "SUBMIT_REUSE_CLAIM", step_id: "classification", judge_evidence_required: true,
+      harness_reuse_claim: { source_attempt_id: 7, build_sha256: "b".repeat(64), artifact_sha256: "c".repeat(64) },
+      request: { schema_version: "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1", execution_id: "EXEC-A",
+        steps: [{ step_id: "classification", evidence_ref: null,
+          evidence_payload: { harness_reuse_claim: { source_attempt_id: 7, build_sha256: "b".repeat(64), artifact_sha256: "c".repeat(64) } } }] },
+      request_label: "lf-profile-resume-governed",
+      fill: ["steps[0].evidence_ref", "steps[0].evidence_payload: judge evidence of this execution"] } },
+    { step_id: "canonical_design", decision: "BUILD", reasons: ["DIRTY_INPUT:candidate_tree"] }]);
+  assert.equal(JSON.stringify(v).includes("EXEC-Z"), false);
+  assert.equal(v.judge_required_for_every_build, true);
+});
+
+test("invalid or foreign plans are dropped", () => {
+  assert.equal(recoveryView({ ...plan, execution_id: "EXEC-B" }, "EXEC-A"), null);
+  assert.equal(recoveryView({ ...plan, steps: [{ step_id: "x", decision: "SKIP" }] }, "EXEC-A"), null);
+  assert.equal(recoveryView({ ...plan, status: "NOT_FOUND" }, "EXEC-A"), null);
+});
+
+test("read never throws and stale revision points to the successor route", async () => {
+  const calls = [];
+  assert.equal(await readRecoveryView(async (n, a) => { calls.push([n, a]); throw new Error("x"); }, "EXEC-A"), null);
+  assert.deepEqual(calls, [[RECOVERY_PLAN_RPC, { p_execution_id: "EXEC-A" }]]);
+  const ok = await readRecoveryView(async () => ({ ...plan, recovery_action: "OPEN_SUCCESSOR_EXECUTION" }), "EXEC-A");
+  assert.equal(ok.recovery_route, "LF_SKILL_OPEN_SUCCESSOR_EXECUTION");
+  const none = staleRevisionRecovery({ execution_id: "EXEC-A" });
+  assert.equal(none.historical_step_approvals_transfer, false); assert.equal(none.successor_request, null);
+  assert.deepEqual(none.successor_request_missing, ["manifest.parent_execution_id (EXEC-PROFILE-GATE2-…)", "manifest.successor_candidate{branch,commit_sha,tree}"]);
+});
+
+test("a stale revision comes with the exact successor request of the existing skill lane", () => {
+  const cand = { branch: "lf/candidate/x", commit_sha: "a".repeat(40), tree: "b".repeat(40) };
+  const r = staleRevisionRecovery({ execution_id: "EXEC-A", manifest: { parent_execution_id: "EXEC-PROFILE-GATE2-ABCDEF12", successor_candidate: { ...cand, extra: 1 } } });
+  assert.deepEqual(r.successor_request, { schema_version: "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1", execution_id: "EXEC-PROFILE-GATE2-ABCDEF12",
+    skill_code: "LF_SKILL_OPEN_SUCCESSOR_EXECUTION", input: { predecessor_execution_id: "EXEC-A", candidate: cand, reason: "HARNESS_RECOVERY_PINNED_REVISION_STALE" } });
+  assert.equal(r.request_label, "lf-profile-resume-governed"); assert.equal(r.approvals_transferred, false);
+  const train = staleRevisionRecovery({ execution_id: "EXEC-A", manifest: { parent_execution_id: "EXEC-DB-TRAIN-PR1-2-R3", successor_candidate: cand } });
+  assert.equal(train.successor_request, null);
+});
