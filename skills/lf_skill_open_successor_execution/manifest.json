@@ -1,0 +1,37 @@
+{
+  "schema_version": "LF_SKILL_PACK_MANIFEST_V1",
+  "skill_code": "LF_SKILL_OPEN_SUCCESSOR_EXECUTION",
+  "version": "v0.1",
+  "creation_execution_id": "EXEC-SKILL-714FE5124C9E2E5B",
+  "artifact_template": "TPL_SKILL_PACK_STANDARD_DEFAULT",
+  "canonical_path": "skills/lf_skill_open_successor_execution",
+  "effect": "WRITE_GOVERNED",
+  "required_operation": "CREACION_PERFIL_LF",
+  "authorized_businesses": [
+    "LF"
+  ],
+  "consumer": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+  "channel": "PROGRAMACION",
+  "files": [
+    "README.md",
+    "SKILL.md",
+    "adapters/governed_invocation.md",
+    "checklists/preflight_checklist.md",
+    "contracts/main_contract.md",
+    "evals/eval_matrix.json",
+    "evals/evaluate.py",
+    "examples/successor.json",
+    "fixtures/cases.json",
+    "handoffs/replay.md",
+    "judges/mini_judge.md",
+    "manifest.json",
+    "schemas/input.schema.json",
+    "schemas/output.schema.json",
+    "validators/validate_pack.py"
+  ],
+  "runtime_enabled": false,
+  "production_authorized": false,
+  "promotion_authorized": false,
+  "terminal_milestone": "SUCCESSOR_OPENED_REPLAY_VERIFIED",
+  "last_required_replay_order": 170
+}
