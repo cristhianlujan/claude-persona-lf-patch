@@ -26,6 +26,8 @@ on:
       - 'supabase/functions/run-creacion-perfil-lf/harness_durable*'
       - 'supabase/functions/run-creacion-perfil-lf/harness_recovery*'
       - 'supabase/functions/run-creacion-perfil-lf/harness_typed*'
+      - 'supabase/functions/run-creacion-perfil-lf/harness_context*'
+      - 'supabase/functions/run-creacion-perfil-lf/harness_component*'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
       - 'supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'

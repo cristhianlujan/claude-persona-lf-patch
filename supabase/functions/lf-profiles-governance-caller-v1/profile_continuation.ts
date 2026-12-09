@@ -3,6 +3,8 @@ import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_
 import {buildReuseEvidence,publicReuseView,withTransportTelemetry} from "../run-creacion-perfil-lf/harness_reuse.ts";
 import {readRecoveryView,staleRevisionRecovery} from "../run-creacion-perfil-lf/harness_recovery.ts";
 import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typed.ts";
+import {parseContextRead,readContext,readContextIndex} from "../run-creacion-perfil-lf/harness_context.ts";
+import {consumeComponentReadback} from "../run-creacion-perfil-lf/harness_component.ts";
 import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
@@ -1431,18 +1433,22 @@ async function recordSkillChildSteps(
  const directCreator=parent===null;
  const checkpointOnly=directCreator&&Object.prototype.hasOwnProperty.call(body,"phase4_checkpoint");
  const readbackOnly=Object.prototype.hasOwnProperty.call(body,"component_readback");
- if(readbackOnly&&!directCreator)return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
+ // Adaptive Harness context on demand: same native lane, read-only, no steps.
+ const contextOnly=Object.prototype.hasOwnProperty.call(body,"context_read");
+ if((readbackOnly||contextOnly)&&!directCreator)return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
  const childId=directCreator?body.execution_id:body.child_execution_id;
- const steps=checkpointOnly||readbackOnly?[]:body.steps;
- const field=readbackOnly?"component_readback":checkpointOnly?"phase4_checkpoint":"steps";
+ const steps=checkpointOnly||readbackOnly||contextOnly?[]:body.steps;
+ const field=readbackOnly?"component_readback":contextOnly?"context_read":checkpointOnly?"phase4_checkpoint":"steps";
  if(directCreator&&!phase4Keys(body,["action","execution_id",field])&&!phase4Keys(body,["execution_id",field]))
    return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
  if(typeof childId!=="string" || !(directCreator?/^EXEC-[A-Za-z0-9_-]{10,123}$/:/^EXEC-SKILL-[A-Za-z0-9]{12,40}$/).test(childId) ||
-    !Array.isArray(steps)||(!checkpointOnly&&!readbackOnly&&steps.length===0)||steps.length>7||JSON.stringify(steps).length>52000){
+    !Array.isArray(steps)||(!checkpointOnly&&!readbackOnly&&!contextOnly&&steps.length===0)||steps.length>7||JSON.stringify(steps).length>52000){
    return blocked("SKILL_CHILD_STEP_BATCH_INPUT_INVALID",400);
  }
  const readback=readbackOnly?prepareCreatorReadback(body.component_readback,childId,identity):null;
  if(readback?.error)return respond(readback.error.body,readback.error.status);
+ const contextRequest=contextOnly?parseContextRead((body.context_read??{}) as Payload):null;
+ if(contextRequest&&!contextRequest.ok)return blocked(contextRequest.code,400);
  const positions:number[]=[];
  for(const item of steps){
    if(!item||typeof item!=="object"||Array.isArray(item))
@@ -1511,7 +1517,10 @@ async function recordSkillChildSteps(
        async (name:string,args:Payload)=>(await rpc(config,fetchFn,name,args)).result,
        (revision:unknown,qualified:unknown)=>creatorContinuityBlockCode(
          child,grant,actor,identity,config.repository,revision,qualified));
-     return respond(result.body,result.status);
+     // Adaptive Harness client: consumes the LF readback as it arrives (identities, revisions, effective judge,
+     // dependencies, UNDETERMINED, checkpoint without payload) for planning; nothing is recomputed or written.
+     const consumed=result.status===200?consumeComponentReadback((result.body as Payload).component_readback,childId):null;
+     return respond(consumed?{...result.body,harness_consumption:consumed}:result.body,result.status);
    }
    // Resolve the server-owned immutable revision of this execution, never the live catalog.
    const revision=await creatorScalar(config,fetchFn,"lf_creator_pinned_revision_read_v1",{p_execution_id:child.execution_id});
@@ -1524,6 +1533,13 @@ async function recordSkillChildSteps(
    if(failure==="CREATOR_CONTINUITY_QUALIFICATION_STALE")
      return respond({outcome:"BLOCKED",code:failure,recovery:staleRevisionRecovery(child)},403);
    if(failure)return blocked(failure,403);
+   if(contextRequest?.ok){
+     // Same continuity proof as a step write, then a read of earlier clean builds of this execution (logged by LF).
+     const read=await readContext(async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);
+       if(r.error)throw new Error("RPC_"+name);return r.result;},childId,contextRequest.req).catch(()=>({status:"BLOCKED",code:"CONTEXT_READ_UNAVAILABLE"}));
+     return respond({outcome:read.status==="OK"?"CREATOR_CONTEXT_READ_READY":"BLOCKED",...(read.status==="OK"?{}:{code:read.code}),
+       execution_id:childId,context_read:read,write_executed:false,additional_model_calls:0},read.status==="OK"?200:409);
+   }
  }else if(child.execution_id!==childId||child.target_type!=="SKILL"||
    child.status!=="IN_PROGRESS"||child.target_repo!==config.repository||
    child.target_path.includes("..")||child.target_path.includes("//")||
@@ -1774,6 +1790,9 @@ async function recordSkillChildSteps(
    const view=publicReuseView(look.error?null:look.result);
    if(view.in_pilot_scope===true)nextReuse=view;
  }
+ // Adaptive Harness context: index first for the next step; a failed read only omits it.
+ const nextContext=directCreator&&nextStep&&!creationClosed?await readContextIndex(async(name:string,args:Payload)=>{
+   const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;},childId,nextStep):null;
  return respond({outcome:directCreator?"CREATOR_STEP_BATCH_RECORDED":"SKILL_CHILD_STEP_BATCH_RECORDED",
    execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
@@ -1783,6 +1802,7 @@ async function recordSkillChildSteps(
    ...(sourceInput?{source_snapshot_input:sourceInput}:{}),
    ...(nextReuse?{next_step_reuse_candidate:nextReuse}:{}),
    ...(directCreator&&!creationClosed?await recoveryField(async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;},childId):{}),
+   ...(nextContext?{next_step_context_index:nextContext}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }
 
