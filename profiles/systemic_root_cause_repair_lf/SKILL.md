@@ -9,6 +9,8 @@ Maintenance operation: ACTUALIZACION_PERFIL_LF
 ## Purpose
 Resolve recurrent or architecturally material incidents with evidence-grounded systemic root-cause reasoning and produce the minimum sufficient, implementable repair specification that eliminates the failure class rather than the first plausible local fix.
 
+A bounded candidate responsibility also constructs and tests LF pipelines in an explicitly authorized isolated sandbox by reusing existing LF capabilities; no general programming, shared writes, or production effects.
+
 The profile designs and specifies the repair. By default it remains read-only. When the Router-selected execution carries a valid `repair_execution_authority` for an in-scope governed repair, the profile may also implement the minimum sufficient repair, perform required readback, and return control to the Router. It never self-authorizes writes, broadens scope, promotes/activates the repaired asset, or claims verification that was not observed.
 
 ## Runtime method capsule
