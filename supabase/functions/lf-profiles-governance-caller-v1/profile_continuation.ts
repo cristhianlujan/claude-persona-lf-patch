@@ -1,3 +1,4 @@
+import {prepareCreatorReadback,readProfileComponents} from "./component_readback.mjs";
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 import {buildReuseEvidence,publicReuseView,withTransportTelemetry} from "../run-creacion-perfil-lf/harness_reuse.ts";
 import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
@@ -1421,12 +1422,19 @@ async function recordSkillChildSteps(
  if(!identity)return blocked("SKILL_CHILD_STEP_OIDC_IDENTITY_REQUIRED",403);
  const directCreator=parent===null;
  const checkpointOnly=directCreator&&Object.prototype.hasOwnProperty.call(body,"phase4_checkpoint");
- const childId=directCreator?body.execution_id:body.child_execution_id, steps=checkpointOnly?[]:body.steps;
- if(directCreator&&(!phase4Keys(body,checkpointOnly?["action","execution_id","phase4_checkpoint"]:["action","execution_id","steps"])&&!phase4Keys(body,checkpointOnly?["execution_id","phase4_checkpoint"]:["execution_id","steps"])))return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
+ const readbackOnly=Object.prototype.hasOwnProperty.call(body,"component_readback");
+ if(readbackOnly&&!directCreator)return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
+ const childId=directCreator?body.execution_id:body.child_execution_id;
+ const steps=checkpointOnly||readbackOnly?[]:body.steps;
+ const field=readbackOnly?"component_readback":checkpointOnly?"phase4_checkpoint":"steps";
+ if(directCreator&&!phase4Keys(body,["action","execution_id",field])&&!phase4Keys(body,["execution_id",field]))
+   return blocked("CREATOR_CONTINUITY_INPUT_INVALID",400);
  if(typeof childId!=="string" || !(directCreator?/^EXEC-[A-Za-z0-9_-]{10,123}$/:/^EXEC-SKILL-[A-Za-z0-9]{12,40}$/).test(childId) ||
-    !Array.isArray(steps)||(!checkpointOnly&&steps.length===0)||steps.length>7||JSON.stringify(steps).length>52000){
+    !Array.isArray(steps)||(!checkpointOnly&&!readbackOnly&&steps.length===0)||steps.length>7||JSON.stringify(steps).length>52000){
    return blocked("SKILL_CHILD_STEP_BATCH_INPUT_INVALID",400);
  }
+ const readback=readbackOnly?prepareCreatorReadback(body.component_readback,childId,identity):null;
+ if(readback?.error)return respond(readback.error.body,readback.error.status);
  const positions:number[]=[];
  for(const item of steps){
    if(!item||typeof item!=="object"||Array.isArray(item))
@@ -1490,6 +1498,13 @@ async function recordSkillChildSteps(
    const grant=child.manifest?.creator_continuity_binding as Payload|undefined;
    if(!grant)return blocked("CREATOR_CONTINUITY_BINDING_REQUIRED",403);
    const actor=await readCreatorBindingActor(config,fetchFn,grant.bound_by_execution_id,grant.source_kind);
+   if(readback){
+     const result=await readProfileComponents(readback,childId,identity,
+       async (name:string,args:Payload)=>(await rpc(config,fetchFn,name,args)).result,
+       (revision:unknown,qualified:unknown)=>creatorContinuityBlockCode(
+         child,grant,actor,identity,config.repository,revision,qualified));
+     return respond(result.body,result.status);
+   }
    // Resolve the server-owned immutable revision of this execution, never the live catalog.
    const revision=await creatorScalar(config,fetchFn,"lf_creator_pinned_revision_read_v1",{p_execution_id:child.execution_id});
    const qualified=typeof revision==="string"?await creatorScalar(config,fetchFn,"lf_profile_continuity_qualification_read_v1",
