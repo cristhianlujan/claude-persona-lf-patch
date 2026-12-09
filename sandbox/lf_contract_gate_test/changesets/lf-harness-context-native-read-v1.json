@@ -1,8 +1,0 @@
-{
-  "solution_ref": "lf-harness-context-native-read-v1",
-  "paths": {
-    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-harness-context-native-read-v1.json": "CHANGESET_MANIFEST"
-  }
-}

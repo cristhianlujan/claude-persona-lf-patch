@@ -1,0 +1,13 @@
+{
+  "solution_ref": "lf-harness-integrated-v1",
+  "paths": {
+    "supabase/migrations/20261209180000_lf_harness_adaptive_context_v1.sql": "MIGRATION",
+    "supabase/tests/lf_operation_step_attempts_shadow_pg17.sql": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
+    "supabase/migrations/20261209160000_lf_harness_durable_execution_v1.sql": "MIGRATION",
+    "supabase/migrations/20261209170000_lf_harness_recovery_plan_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-integrated-v1.json": "CHANGESET_MANIFEST"
+  }
+}
