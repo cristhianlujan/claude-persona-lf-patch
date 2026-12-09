@@ -9,7 +9,8 @@
   "properties": {
     "predecessor_execution_id": {
       "type": "string",
-      "pattern": "^(EXEC-SKILL-[A-Z0-9]{16}|EXEC-[A-Z0-9-]+-[0-9]{3})$"
+      "pattern": "^(EXEC-SKILL-[A-Z0-9]{16}|EXEC-[A-Z0-9-]+-[0-9]{3})$",
+      "maxLength": 180
     },
     "candidate": {
       "type": "object",
@@ -37,7 +38,9 @@
     "reason": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 1000
+      "maxLength": 1000,
+      "pattern": "\\S"
     }
-  }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
 }
