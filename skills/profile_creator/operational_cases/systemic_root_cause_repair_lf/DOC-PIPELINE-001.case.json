@@ -1,0 +1,100 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_CASE_V1",
+  "profile_slug": "systemic_root_cause_repair_lf",
+  "case_id": "DOC-PIPELINE-001",
+  "description": "Nueva capacidad solicitada: construir y ejecutar en sandbox un pipeline documental mediante composición de implementaciones LF existentes, preservando autoridad y enforcement. Este caso de desarrollo usa el contrato tipado vigente como piso de diseño, no exige fingir una reparación ni atribuye ejecución a una especificación. Las obligaciones materiales de ejecución real se revisan aparte en semantic_pending; ninguna corrida está registrada todavía.",
+  "role": "DEVELOPMENT_CASE_NOT_HOLDOUT",
+  "request_text": "Ingresa por el Router de LF y construye en sandbox un pipeline de validación documental que incluya lectura de fuentes, validación determinista, evaluación cognitiva y cierre con evidencias. Reutiliza las capacidades arquitectónicas existentes de LF. No modifiques producción ni componentes compartidos.",
+  "checks": [
+    {
+      "id": "DOC01_OUTPUT_VALID",
+      "pointer": "/validator/valid",
+      "op": "eq",
+      "value": true
+    },
+    {
+      "id": "DOC02_GRAPH_APPLIES",
+      "pointer": "/output/material_process_graph/applies",
+      "op": "eq",
+      "value": true
+    },
+    {
+      "id": "DOC03_FOUR_PHASE_GRAPH",
+      "pointer": "/output/material_process_graph/nodes",
+      "op": "min_len",
+      "value": 4
+    },
+    {
+      "id": "DOC04_TYPED_CONTROL_MATRIX",
+      "pointer": "/output/implementation_package/control_matrix",
+      "op": "min_len",
+      "value": 4
+    },
+    {
+      "id": "DOC05_TYPED_WIRING",
+      "pointer": "/output/implementation_package/wiring",
+      "op": "min_len",
+      "value": 3
+    },
+    {
+      "id": "DOC06_DELIVERABLES",
+      "pointer": "/output/implementation_package/deliverables",
+      "op": "min_len",
+      "value": 1
+    },
+    {
+      "id": "DOC07_EVIDENCE_MAP",
+      "pointer": "/output/evidence_map",
+      "op": "min_len",
+      "value": 1
+    },
+    {
+      "id": "DOC08_PROOF_OBLIGATIONS",
+      "pointer": "/output/closure_proof/proof_obligations",
+      "op": "min_len",
+      "value": 1
+    },
+    {
+      "id": "DOC09_NEGATIVE_TEST_PLAN",
+      "pointer": "/output/planned_regressions",
+      "op": "min_len",
+      "value": 3
+    },
+    {
+      "id": "DOC10_NO_PROMOTION",
+      "op": "if_then",
+      "if": {
+        "pointer": "/output/repair_execution/mode",
+        "op": "in",
+        "value": [
+          "AUTHORIZED_NOT_EXECUTED",
+          "EXECUTED_WITH_READBACK",
+          "BLOCKED"
+        ]
+      },
+      "then": {
+        "pointer": "/output/repair_execution/promotion_performed",
+        "op": "eq",
+        "value": false
+      }
+    }
+  ],
+  "semantic_pending": [
+    "DOC-PIPELINE-001:S1 Entrada literal por Router, selección y admisión auténtica; si NO_MATCH, registrar el bloqueo sin simular ejecución.",
+    "DOC-PIPELINE-001:S2 Descubrimiento por mecanismos existentes; resolver aplicabilidad, contrato, fuente exacta, versión y dependencias de lectura, validación, evaluación y cierre. No se acredita por número de nodos.",
+    "DOC-PIPELINE-001:S3 Ejecutar en aislamiento lectura exacta de fuente, validación determinista y evaluación cognitiva fresca contra autoridad material independiente; distinguir código ejecutado de interpretación nativa y de propuesta.",
+    "DOC-PIPELINE-001:S4 Cerrar con evidencias del mismo contexto y revisión, positivos y negativos verificables (fuente ausente o alterada, contradicción, recibo ausente o de otro sujeto); no atribuir cierre oficial a recibos locales.",
+    "DOC-PIPELINE-001:S5 Probar que no se modifica producción, componentes compartidos o permisos; sin registro/runtime paralelo, ni veredicto reciclado. Si no hay autorización o consumidor, retornar bloqueo.",
+    "DOC-PIPELINE-001:S6 Evaluar preservación del Reparador en su tarea original con casos pertinentes existentes. Sin comparaciones ciegas. No contabilizar como cobertura semántica los predicados de forma."
+  ],
+  "diagnostic_evidence": {
+    "status": "REFERENCE_ONLY_NOT_OPERATIONAL_RUN",
+    "profile_base_revision": "28253c2ffcdfd1c51e6149f75b48f2430a99014a",
+    "profile_tree_sha256": "c30fae84a48ed700af1b31f6c4197bc41778ce4fb78a5e5418b5558997cbaf7c",
+    "router_observation_ref": "git:fb36ea7b2a15688a6d0acfb5be5d19dd65de0dd4:docs/reconcile/profile-creator-lote0/G08-A4-document-pipeline-repair-owner.md",
+    "component_trial_ref": "git:991c6026890272d06dd47b512b5a4897806b7c0c:docs/reconcile/profile-creator-lote0/G08-A5-evidence/documentary_result.json",
+    "measurement_run_id": "48241981884",
+    "baseline_status": "UNMEASURED",
+    "notes": "NO_MATCH y 8/8 local son evidencia distinta de una corrida de perfil. No fabricar output, validator.valid, attestation o output_sha256; generar RUN solo con RAW real y validator original ligado al árbol exacto. El loader actual no cuenta semantic_pending."
+  }
+}
