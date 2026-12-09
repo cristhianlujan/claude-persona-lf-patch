@@ -33,6 +33,19 @@ BEGIN
    IF NOT missing_rejected THEN RAISE EXCEPTION 'ZERO_COST_MISSING_FACT_NOT_REJECTED %',fact_key; END IF;
  END LOOP;
  RAISE NOTICE 'ZERO_COST_PACKAGE_HASH %',e->>'hash_paquete';
- RAISE NOTICE 'ZERO_COST_PROPOSAL_PASS 14/14; missing facts 6/6 rejected; pending actual judgment';
+ RAISE NOTICE 'ZERO_COST_PROPOSAL_PASS 14/14; missing facts 6/6 rejected';
+ IF e->>'hash_paquete' IS DISTINCT FROM 'a877252559e7aa647d26fdeafb72bbcda45d3b1a150d4f7ac948849ab0755b65' THEN
+   RAISE EXCEPTION 'ZERO_COST_JUDGED_HASH_MISMATCH %',e;
+ END IF;
+ PERFORM plataforma.nucleo_juicio_registrar_v1('{"regla":"ZERO_COST_ONLY","hash_evaluado":"a877252559e7aa647d26fdeafb72bbcda45d3b1a150d4f7ac948849ab0755b65","veredicto":"PASS","juez":"GPT-6.2","modo":"CONTEXTO_ACTUAL","revisor_es_productor":true,"llamadas_modelo":0,"evidencia_ref":"https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5672#issuecomment-7568150643","puntajes":{"CAL_CLARIDAD":{"puntaje":1},"CAL_ACCIONABLE":{"puntaje":1},"CAL_ALCANCE":{"puntaje":1},"SEM_NO_DUPLICA":{"puntaje":1},"SEM_NO_CONTRADICE":{"puntaje":1},"COH_TEXTO_CONDICION":{"puntaje":0.9,"observacion":"Clasificación de indisponibilidad/cuota y emisión de códigos requieren evidencia del consumidor; el predicado cubre el bloqueo."},"COH_EFECTO":{"puntaje":1}}}'::jsonb);
+ e:=plataforma.nucleo_regla_promover_v1('ZERO_COST_ONLY');
+ IF e->>'resultado' IS DISTINCT FROM 'PROMOVIDA_AUTO'
+ OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas_efectivas_v1('GLOBAL') WHERE regla='ZERO_COST_ONLY' AND version=1)
+ OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='ZERO_COST_ONLY' AND estado='VIGENTE')
+ OR EXISTS(SELECT 1 FROM lf_ops.nucleo_reglas WHERE codigo='ZERO_COST_ONLY')
+ OR EXISTS(SELECT 1 FROM saly.nucleo_reglas WHERE codigo='ZERO_COST_ONLY')
+ THEN RAISE EXCEPTION 'ZERO_COST_PROMOTION_FAILED %',e; END IF;
+ RAISE NOTICE 'ZERO_COST_PROMOTION_PASS %',e;
+
 END $proposal$;
 COMMIT;
