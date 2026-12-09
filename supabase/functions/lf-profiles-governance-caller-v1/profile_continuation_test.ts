@@ -1798,7 +1798,7 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
   run_id:"47700000000",workflow_sha:"a".repeat(40)};
  const contract=[
   {step_id:"init_execution",step_order:0,execution_order:null,required_evidence_keys:[]},
-  {step_id:"intake",step_order:1,execution_order:10,required_evidence_keys:["intake_minimo","step_result","blocking_codes"]},
+  {step_id:"intake",step_order:1,execution_order:10,required_evidence_keys:["intake_minimo","step_result","blocking_codes"],pass_condition:{must_have_evidence:"intake_minimo"}},
   {step_id:"pre_write_execution_binding_gate",step_order:30,execution_order:320,required_evidence_keys:[]},
   {step_id:"github_write",step_order:24,execution_order:330,required_evidence_keys:[]},
   {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
@@ -1807,7 +1807,7 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
  const claim={source_attempt_id:7,build_sha256:"c".repeat(64),artifact_sha256:"d".repeat(64)};
  const artifact={intake_minimo:{target_code:child.target_code,successor_execution_id:child.execution_id}};
  const judge={assertions_checked:["pass_condition_met"],blocking_codes:[]};
- for(const mode of ["reuse","stale-claim","extra-key","fresh","lookup-down","lease-held"]){
+ for(const mode of ["reuse","stale-claim","extra-key","fresh","lookup-down","lease-held","typed-invalid"]){
   let sent:any=null;
   const leases:any[]=[],releases:any[]=[];
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
@@ -1829,7 +1829,7 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
    else throw Error("UNEXPECTED_URL "+url);
    return new Response(JSON.stringify(out),{status:200});
   };
-  const payload=mode==="fresh"||mode==="lookup-down"?{...artifact,...judge,harness_telemetry:{worker:{tokens_out:900,model_calls:1}}}:
+  const payload=mode==="typed-invalid"?{...judge,intake_minimo:true,blocking_codes:[1]}:mode==="fresh"||mode==="lookup-down"?{...artifact,...judge,harness_telemetry:{worker:{tokens_out:900,model_calls:1}}}:
    {...judge,harness_reuse_claim:mode==="stale-claim"?{...claim,source_attempt_id:8}:claim,
     harness_telemetry:{judge:{tokens_out:120,model_calls:1}},...(mode==="extra-key"?{intake_minimo:{forged:true}}:{})};
   const response=await handleProfileContinuation("profile_native_creator_step_batch_v1",{execution_id:child.execution_id,
@@ -1838,6 +1838,12 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
   if(mode==="lease-held"){
    eq([response.status,out.code,out.lease_holder,out.steps_recorded,out.write_executed],[409,"CREATOR_EXECUTION_LEASE_HELD","edge:run-creacion-perfil-lf:other",0,false]);
    eq(sent,null);eq(releases.length,0);continue;
+  }
+  if(mode==="typed-invalid"){
+   // Capability 6: typed errors before the recorder; nothing recorded, the lease is released, same step to repair.
+   eq([response.status,out.code,out.next_step,out.continuation_disposition,out.write_executed],[422,"HARNESS_TYPED_EVIDENCE_INVALID","intake","RETURN_TO_WORKER_FOR_SELF_REPAIR",false]);
+   eq(out.typed_check.errors.map((e:any)=>e.code),["PRIMARY_EVIDENCE_NOT_STRUCTURED","ENVELOPE_TYPE"]);
+   eq(sent,null);eq(releases.length,1);continue;
   }
   if(mode==="stale-claim"||mode==="extra-key"){
    eq(response.status,409);eq(sent,null);eq(releases.length,leases.length);
