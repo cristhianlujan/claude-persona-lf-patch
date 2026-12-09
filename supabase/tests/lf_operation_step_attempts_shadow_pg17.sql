@@ -895,28 +895,42 @@ BEGIN
  l2 := public.fn_lf_operation_acquire_lease_v1('EXEC-D1', 'edge:test:run-2', 600, 'EXEC-D1');
  IF l2->>'code'<>'LEASE_HELD' THEN RAISE EXCEPTION 'D_SECOND_OWNER:%',l2; END IF;
 
- -- No progress: the judge does not grant a criterion; the same output again is stopped before the judge.
+ -- Typed validation against the effective contract: a malformed envelope is stopped before the recorder.
+ ev := pg_temp.build(step, tree1, 'EXEC-D1'); ev := ev || pg_temp.judge('EXEC-D1', step, ev) || '{"blocking_codes":"none"}';
+ r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
+ IF r->>'code'<>'HARNESS_TYPED_EVIDENCE_INVALID' OR r#>>'{harness_durable,typed_check,errors,0,path}'<>'$.blocking_codes'
+  OR r#>>'{harness_durable,contract_source}'<>'PINNED_REVISION' OR (r->>'write_executed')::boolean THEN RAISE EXCEPTION 'D_TYPED:%',r; END IF;
+ -- No progress: the judge withholds a criterion; the exact same submission again is stopped before the judge.
  ev := pg_temp.build(step, tree1, 'EXEC-D1'); ev := ev || pg_temp.judge('EXEC-D1', step, ev, 'build_reviewed');
  r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
  IF r->>'outcome'='STEP_RECORDED' AND r->>'status'='STEP_CLEAN_PASS' THEN RAISE EXCEPTION 'D_WITHHELD_PASSED:%',r; END IF;
  IF r#>>'{execution_state,state}'<>'AWAITING_SELF_REPAIR' THEN RAISE EXCEPTION 'D_AWAITING:%',r->'execution_state'; END IF;
  r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
- IF r->>'code'<>'LF_HARNESS_NO_PROGRESS_SAME_OUTPUT' THEN RAISE EXCEPTION 'D_SAME_OUTPUT:%',r; END IF;
- -- A different output with the same block twice stalls the step under the same contract and judge.
+ IF r->>'code'<>'LF_HARNESS_NO_PROGRESS_REPEATED_SUBMISSION' THEN RAISE EXCEPTION 'D_REPEAT:%',r; END IF;
+ -- A materially different output is judged; the same block twice marks the step stalled but never closes it.
  ev := pg_temp.build(step, tree1, 'EXEC-D1') || '{"repair_note":"attempt 2"}'; ev := ev || pg_temp.judge('EXEC-D1', step, ev, 'build_reviewed');
  r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
  IF r->>'code' LIKE 'LF_HARNESS_%' THEN RAISE EXCEPTION 'D_DIFFERENT_OUTPUT_NOT_JUDGED:%',r; END IF;
- IF r#>>'{execution_state,state}'<>'STALLED_NO_PROGRESS' THEN RAISE EXCEPTION 'D_STALLED_STATE:%',(SELECT jsonb_agg(result) FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-D1' AND refused_by='RECORDER'); END IF;
- ev := pg_temp.build(step, tree1, 'EXEC-D1') || '{"repair_note":"attempt 3"}'; ev := ev || pg_temp.judge('EXEC-D1', step, ev, 'build_reviewed');
+ IF r#>>'{execution_state,state}'<>'STALLED_NO_PROGRESS' OR NOT (r#>'{execution_state,stall,admits}') ? 'JUDGMENT_CORRECTION' THEN RAISE EXCEPTION 'D_STALLED_STATE:%',r->'execution_state'; END IF;
  r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
- IF r->>'code'<>'LF_HARNESS_NO_PROGRESS_SAME_BLOCK' OR r#>>'{harness_durable,previous_refusal,code}' IS NULL THEN RAISE EXCEPTION 'D_SAME_BLOCK:%',r; END IF;
- SELECT count(*) INTO n FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-D1' AND step_id=step;
- IF n<>4 OR (SELECT count(*) FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-D1' AND refused_by='RECORDER')<>2 THEN RAISE EXCEPTION 'D_REFUSAL_LOG:%',n; END IF;
- -- New input (the step contract changed) lifts the stop; a clean build then passes.
+ IF r->>'code'<>'LF_HARNESS_NO_PROGRESS_REPEATED_SUBMISSION' OR r#>>'{harness_durable,previous_refusal,code}' IS NULL THEN RAISE EXCEPTION 'D_REPEAT_2:%',r; END IF;
+ -- A change in the step contract is new input: the same submission is judged again.
  UPDATE public.lf_operation_step_contracts SET notes=coalesce(notes,'')||' rev2' WHERE operation_code='CREACION_PERFIL_LF' AND step_id=step;
- ev := pg_temp.build(step, tree1, 'EXEC-D1'); ev := ev || pg_temp.judge('EXEC-D1', step, ev);
  r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
- IF r->>'outcome'<>'STEP_RECORDED' OR r->>'status'<>'STEP_CLEAN_PASS' OR r#>>'{execution_state,state}'<>'READY' THEN RAISE EXCEPTION 'D_NEW_INPUT:%',r; END IF;
+ IF r->>'code' LIKE 'LF_HARNESS_%' OR r->>'status'='STEP_CLEAN_PASS' THEN RAISE EXCEPTION 'D_CONTRACT_CHANGE:%',r; END IF;
+ SELECT count(*) INTO n FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-D1' AND step_id=step;
+ IF n<>6 OR (SELECT count(*) FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-D1' AND refused_by='RECORDER')<>3
+  OR (SELECT count(*) FROM private.lf_harness_step_refusals_v1 WHERE execution_id='EXEC-D1' AND refused_by='HARNESS_TYPED')<>1 THEN RAISE EXCEPTION 'D_REFUSAL_LOG:%',n; END IF;
+ -- A corrected judgement of the same artifact is admitted while stalled, and the step passes.
+ ev := pg_temp.build(step, tree1, 'EXEC-D1') || '{"repair_note":"attempt 2"}'; ev := ev || pg_temp.judge('EXEC-D1', step, ev);
+ r := public.lf_creator_record_step_leased_v1('EXEC-D1', step, 'fixture://x', ev, 'EXEC-D1', own, fence);
+ IF r->>'outcome'<>'STEP_RECORDED' OR r->>'status'<>'STEP_CLEAN_PASS' OR r#>>'{execution_state,state}'<>'READY' THEN RAISE EXCEPTION 'D_JUDGMENT_CORRECTION:%',r; END IF;
+ -- Controls use the contract fixed for the execution: a pinned revision wins over the live row.
+ IF private.lf_harness_effective_step_contract_v1(jsonb_populate_record(NULL::public.lf_operation_execution,'{"execution_id":"EXEC-PIN","operation_code":"CREACION_PERFIL_LF"}'),'intake')#>>'{contract,purpose}'<>'pinned'
+  OR private.lf_harness_effective_step_contract_v1(jsonb_populate_record(NULL::public.lf_operation_execution,'{"execution_id":"EXEC-UNPINNED","operation_code":"CREACION_PERFIL_LF"}'),'intake')->>'source'<>'LIVE_CONTRACT'
+  OR private.lf_harness_step_contract_sha256_v1(jsonb_populate_record(NULL::public.lf_operation_execution,'{"execution_id":"EXEC-PIN","operation_code":"CREACION_PERFIL_LF"}'),'intake')
+   = private.lf_harness_step_contract_sha256_v1(jsonb_populate_record(NULL::public.lf_operation_execution,'{"execution_id":"EXEC-UNPINNED","operation_code":"CREACION_PERFIL_LF"}'),'intake')
+  THEN RAISE EXCEPTION 'D_PINNED_CONTRACT'; END IF;
 
  -- Release: resumable again; without a live lease the existing writers are unchanged.
  PERFORM public.fn_lf_operation_release_lease_v1('EXEC-D1', own, fence, 'EXEC-D1');

@@ -6,8 +6,11 @@
 --   recorder did not pass), so every submission is an event, not only the rows that survived.
 -- * Closed state: the execution state is a projection of those events (LF_HARNESS_EXECUTION_STATE_V1) over a closed
 --   set; the free-text execution status is mapped, never trusted blindly (unknown values are UNMAPPED, not resumable).
--- * No progress: a resubmission identical to the last refused output, or the same block twice under the same step
---   contract and judge, is stopped before the judge with a structured code (no counters).
+-- * No progress: only the exact repetition of a submission already refused (same artifact AND same judge evaluation,
+--   under the same effective contract and judge) is stopped before the recorder; a materially different output or a
+--   corrected judgement is always admitted. A repeated identical block is reported in the state, never enforced.
+-- * Typed check (capability 6): the submission's types are checked against the step contract that governs this
+--   execution (pinned revision when it resolves) before the recorder, with structured errors.
 -- The recorder, the judges and their contracts are untouched. checkpoint_payload is left to its existing owners.
 BEGIN;
 DO $authority$
@@ -57,7 +60,8 @@ INSERT INTO private.lf_harness_execution_status_map_v1 VALUES
  ('CREACION_PERFIL_LF','PRUEBA_SOLO_TRAZA','VOID'),
  ('CREACION_PERFIL_LF','CANDIDATE_READ_ONLY_REPAIRED','CLOSED_OTHER');
 
--- 2. Append-only log of refused submissions (the recorder did not pass the step, or the harness stopped it).
+-- 2. Append-only log of refused submissions (the recorder did not pass the step, or the harness stopped it before the
+-- recorder: a malformed submission or the exact repetition of one already refused).
 CREATE TABLE private.lf_harness_step_refusals_v1 (
  refusal_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  execution_id text NOT NULL,
@@ -65,7 +69,7 @@ CREATE TABLE private.lf_harness_step_refusals_v1 (
  refused_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  lease_owner text NOT NULL,
  lease_fence bigint NOT NULL,
- refused_by text NOT NULL CHECK (refused_by IN ('RECORDER','HARNESS_NO_PROGRESS')),
+ refused_by text NOT NULL CHECK (refused_by IN ('RECORDER','HARNESS_NO_PROGRESS','HARNESS_TYPED')),
  code text,
  output_sha256 text NOT NULL CHECK (output_sha256 ~ '^[0-9a-f]{64}$'),
  block_sha256 text CHECK (block_sha256 ~ '^[0-9a-f]{64}$'),
@@ -78,26 +82,102 @@ CREATE TRIGGER trg_lf_harness_step_refusals_v1_append_only BEFORE UPDATE OR DELE
  FOR EACH ROW EXECUTE FUNCTION private.fn_lf_harness_step_refusals_append_only_v1();
 CREATE TRIGGER trg_lf_harness_step_refusals_v1_no_truncate BEFORE TRUNCATE ON private.lf_harness_step_refusals_v1
  FOR EACH STATEMENT EXECUTE FUNCTION private.fn_lf_harness_step_refusals_append_only_v1();
-REVOKE ALL ON private.lf_harness_step_refusals_v1, private.lf_harness_execution_status_map_v1 FROM PUBLIC, anon, authenticated, service_role;
 
--- Identity of what decides a step: its active contract, its judge binding and the current judge. A change in any of
--- them is new input, so an earlier "no progress" stop no longer applies.
-CREATE FUNCTION private.lf_harness_step_contract_sha256_v1(p_operation_code text, p_step_id text) RETURNS text
+-- The step contract and judge that govern THIS execution: the pinned revision when it resolves (same rule as the
+-- build identity), otherwise the live rows. The judge binding is the live enforcement row in both cases.
+CREATE FUNCTION private.lf_harness_effective_step_contract_v1(p_exec public.lf_operation_execution, p_step_id text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, private AS $fn$
+DECLARE v_ctx jsonb; v_contract jsonb; v_judge jsonb; v_binding jsonb; v_source text := 'LIVE_CONTRACT';
+BEGIN
+ BEGIN v_ctx := public.lf_creator_pinned_context_v1(p_exec.execution_id); EXCEPTION WHEN OTHERS THEN v_ctx := NULL; END;
+ IF v_ctx IS NOT NULL THEN
+  SELECT st INTO v_contract FROM jsonb_array_elements(v_ctx #> '{revision_payload,steps}') st WHERE st->>'step_id' = p_step_id LIMIT 1;
+  IF v_contract IS NOT NULL THEN
+   SELECT jd INTO v_judge FROM jsonb_array_elements(coalesce(v_ctx->'effective_judges', v_ctx #> '{revision_payload,judges}')) jd
+    WHERE jd->>'judge_code' = v_contract->>'mini_judge_code' LIMIT 1;
+   v_source := 'PINNED_REVISION';
+  END IF;
+ END IF;
+ IF v_contract IS NULL THEN
+  SELECT to_jsonb(c) INTO v_contract FROM public.lf_operation_step_contracts c
+   WHERE c.operation_code = p_exec.operation_code AND c.step_id = p_step_id AND c.status = 'ACTIVE';
+  SELECT to_jsonb(j) INTO v_judge FROM public.lf_operation_judges j
+   WHERE j.operation_code = p_exec.operation_code AND j.judge_code = v_contract->>'mini_judge_code';
+ END IF;
+ SELECT to_jsonb(b) - 'created_at' - 'updated_at' INTO v_binding FROM public.lf_operation_step_judge_bindings b
+  WHERE b.operation_code = p_exec.operation_code AND b.step_id = p_step_id AND b.status = 'ACTIVE_ENFORCEMENT';
+ RETURN jsonb_build_object('source', v_source,
+  'contract', v_contract - 'created_at' - 'updated_at' - 'created_by_execution_id' - 'updated_by_execution_id',
+  'judge', jsonb_build_object('judge_code', v_judge->'judge_code', 'pass_if', v_judge->'pass_if', 'fail_if', v_judge->'fail_if'),
+  'binding', v_binding);
+END $fn$;
+
+-- Identity of what decides a step for this execution: its effective contract, binding and judge. A change in any of
+-- them is new input, so an earlier repetition stop no longer applies.
+CREATE FUNCTION private.lf_harness_step_contract_sha256_v1(p_exec public.lf_operation_execution, p_step_id text) RETURNS text
 LANGUAGE sql STABLE SET search_path = pg_catalog, public, private AS $fn$
- SELECT private.lf_canonical_sha256_v1(jsonb_build_object(
-  'contract', (SELECT to_jsonb(c) - 'created_at' - 'updated_at' - 'created_by_execution_id' - 'updated_by_execution_id'
-     FROM public.lf_operation_step_contracts c WHERE c.operation_code = p_operation_code AND c.step_id = p_step_id AND c.status = 'ACTIVE'),
-  'binding', (SELECT to_jsonb(b) - 'created_at' - 'updated_at' FROM public.lf_operation_step_judge_bindings b
-     WHERE b.operation_code = p_operation_code AND b.step_id = p_step_id AND b.status = 'ACTIVE_ENFORCEMENT'),
-  'judge', (SELECT jsonb_build_object('judge_code', j.judge_code, 'pass_if', j.pass_if, 'fail_if', j.fail_if)
-     FROM public.lf_operation_step_judge_bindings b JOIN public.lf_operation_judges j ON j.judge_code = b.judge_code
-     WHERE b.operation_code = p_operation_code AND b.step_id = p_step_id AND b.status = 'ACTIVE_ENFORCEMENT'))) $fn$;
+ SELECT private.lf_canonical_sha256_v1(e - 'source') FROM private.lf_harness_effective_step_contract_v1(p_exec, p_step_id) e $fn$;
+
+-- Typed structural check of a submission against the effective contract (capability 6): deterministic, no semantic
+-- judgement, no size or cognitive limit. Required keys stay with the recorder; this checks the types of what is sent.
+CREATE FUNCTION private.lf_harness_typed_check_v1(p_contract jsonb, p_evidence jsonb) RETURNS jsonb
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog AS $fn$
+DECLARE e jsonb := '[]'::jsonb; k text; v jsonb; t text; i integer; x jsonb;
+BEGIN
+ IF jsonb_typeof(p_evidence) IS DISTINCT FROM 'object' THEN
+  RETURN jsonb_build_array(jsonb_build_object('code','EVIDENCE_NOT_OBJECT','path','$','expected','object','observed',coalesce(jsonb_typeof(p_evidence),'absent'))); END IF;
+ k := CASE WHEN jsonb_typeof(p_contract #> '{pass_condition,must_have_evidence}') = 'string' THEN p_contract #>> '{pass_condition,must_have_evidence}' END;
+ IF k IS NOT NULL AND p_evidence ? k AND jsonb_typeof(p_evidence->k) <> 'null' THEN
+  v := p_evidence->k; t := jsonb_typeof(v);
+  IF t NOT IN ('object','array') THEN
+   e := e || jsonb_build_object('code','PRIMARY_EVIDENCE_NOT_STRUCTURED','path','$.'||k,'expected','object|array','observed',t);
+  ELSIF (t = 'object' AND v = '{}'::jsonb) OR (t = 'array' AND jsonb_array_length(v) = 0) THEN
+   e := e || jsonb_build_object('code','PRIMARY_EVIDENCE_EMPTY','path','$.'||k,'expected','non-empty','observed',t); END IF;
+ END IF;
+ IF p_evidence ? 'step_result' AND jsonb_typeof(p_evidence->'step_result') <> 'string' THEN
+  e := e || jsonb_build_object('code','ENVELOPE_TYPE','path','$.step_result','expected','string','observed',jsonb_typeof(p_evidence->'step_result')); END IF;
+ IF p_evidence ? 'blocking_codes' THEN
+  IF jsonb_typeof(p_evidence->'blocking_codes') <> 'array' THEN
+   e := e || jsonb_build_object('code','ENVELOPE_TYPE','path','$.blocking_codes','expected','array<string>','observed',jsonb_typeof(p_evidence->'blocking_codes'));
+  ELSE
+   FOR x, i IN SELECT a.value, a.ordinality - 1 FROM jsonb_array_elements(p_evidence->'blocking_codes') WITH ORDINALITY a LOOP
+    IF jsonb_typeof(x) <> 'string' THEN e := e || jsonb_build_object('code','ENVELOPE_TYPE','path','$.blocking_codes['||i||']','expected','string','observed',jsonb_typeof(x)); END IF;
+   END LOOP;
+  END IF;
+ END IF;
+ IF p_evidence ? 'consumed_refs' THEN
+  IF jsonb_typeof(p_evidence->'consumed_refs') <> 'array' THEN
+   e := e || jsonb_build_object('code','CONSUMED_REFS_TYPE','path','$.consumed_refs','expected','array','observed',jsonb_typeof(p_evidence->'consumed_refs'));
+  ELSE
+   FOR x, i IN SELECT a.value, a.ordinality - 1 FROM jsonb_array_elements(p_evidence->'consumed_refs') WITH ORDINALITY a LOOP
+    IF NOT ((jsonb_typeof(x) = 'string' AND x #>> '{}' <> '') OR (jsonb_typeof(x) = 'object' AND jsonb_typeof(x->'step_id') = 'string' AND x->>'step_id' <> '')) THEN
+     e := e || jsonb_build_object('code','CONSUMED_REFS_TYPE','path','$.consumed_refs['||i||']','expected','step_id string|{step_id}','observed',jsonb_typeof(x)); END IF;
+   END LOOP;
+  END IF;
+ END IF;
+ IF p_evidence ? 'harness_telemetry' THEN
+  IF jsonb_typeof(p_evidence->'harness_telemetry') <> 'object' THEN
+   e := e || jsonb_build_object('code','TELEMETRY_TYPE','path','$.harness_telemetry','expected','object','observed',jsonb_typeof(p_evidence->'harness_telemetry'));
+  ELSE
+   FOR k IN SELECT unnest(ARRAY['worker','judge']) LOOP
+    v := p_evidence #> ARRAY['harness_telemetry',k];
+    CONTINUE WHEN v IS NULL;
+    IF jsonb_typeof(v) <> 'object' THEN e := e || jsonb_build_object('code','TELEMETRY_TYPE','path','$.harness_telemetry.'||k,'expected','object','observed',jsonb_typeof(v)); CONTINUE; END IF;
+    FOR t IN SELECT unnest(ARRAY['tokens_in','tokens_out','model_calls','ms']) LOOP
+     IF v ? t AND NOT (jsonb_typeof(v->t) = 'number' AND (v->>t)::numeric >= 0) THEN
+      e := e || jsonb_build_object('code','TELEMETRY_TYPE','path','$.harness_telemetry.'||k||'.'||t,'expected','number>=0','observed',jsonb_typeof(v->t)); END IF;
+    END LOOP;
+   END LOOP;
+  END IF;
+ END IF;
+ RETURN e;
+END $fn$;
 
 -- 3. Projection: the execution state derived from the events (steps, attempts, refusals, lease).
 CREATE FUNCTION public.lf_harness_execution_state_v1(p_execution_id text) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, private AS $fn$
-DECLARE ex record; v_closed text; v_cursor text; v_state text; v_last private.lf_harness_step_refusals_v1%ROWTYPE; v_prev private.lf_harness_step_refusals_v1%ROWTYPE; v_contract text;
- v_attempts integer; v_last_attempt bigint; v_head text; v_leased boolean; v_clean integer; v_total integer;
+DECLARE ex public.lf_operation_execution%ROWTYPE; v_closed text; v_cursor text; v_state text; v_last private.lf_harness_step_refusals_v1%ROWTYPE; v_prev private.lf_harness_step_refusals_v1%ROWTYPE; v_contract text;
+ v_attempts integer; v_last_attempt bigint; v_head text; v_leased boolean; v_clean integer; v_total integer; v_stall jsonb;
 BEGIN
  SELECT * INTO ex FROM public.lf_operation_execution WHERE execution_id = p_execution_id;
  IF ex.execution_id IS NULL THEN RETURN jsonb_build_object('schema_version','LF_HARNESS_EXECUTION_STATE_V1','execution_id',p_execution_id,'state','NOT_FOUND','resumable',false); END IF;
@@ -118,31 +198,39 @@ BEGIN
  ELSIF v_total = 0 THEN v_state := 'CURSOR_UNRESOLVED';
  ELSIF v_cursor IS NULL THEN v_state := 'ALL_STEPS_CLEAN';
  ELSE
-  v_contract := private.lf_harness_step_contract_sha256_v1(ex.operation_code, v_cursor);
-  -- Stall: the recorder refused the cursor step twice in a row with the same block, under the current contract and
-  -- judge, and it has not passed since.
+  v_contract := private.lf_harness_step_contract_sha256_v1(ex, v_cursor);
+  -- Stall (informational): the recorder refused the cursor step twice in a row with the same block under the same
+  -- effective contract and judge. It never closes the step: a materially different output, a corrected judgement or
+  -- a contract/judge change is still admitted; only the exact repetition of a refused submission is stopped.
   SELECT * INTO v_last FROM private.lf_harness_step_refusals_v1 r WHERE r.execution_id = p_execution_id AND r.step_id = v_cursor AND r.refused_by = 'RECORDER' ORDER BY refusal_id DESC LIMIT 1;
   SELECT * INTO v_prev FROM private.lf_harness_step_refusals_v1 r WHERE r.execution_id = p_execution_id AND r.step_id = v_cursor AND r.refused_by = 'RECORDER' AND r.refusal_id < v_last.refusal_id ORDER BY refusal_id DESC LIMIT 1;
   IF v_last.refusal_id IS NOT NULL AND v_prev.refusal_id IS NOT NULL
      AND v_last.block_sha256 = v_prev.block_sha256 AND v_last.step_contract_sha256 = v_contract AND v_prev.step_contract_sha256 = v_contract THEN
    v_state := 'STALLED_NO_PROGRESS';
+   v_stall := jsonb_build_object('repeated_block_code', v_last.code, 'admits', '["MATERIALLY_DIFFERENT_OUTPUT","JUDGMENT_CORRECTION","CONTRACT_OR_JUDGE_CHANGE"]'::jsonb,
+    'stops', '["EXACT_REPEAT_OF_REFUSED_SUBMISSION"]'::jsonb);
   ELSIF EXISTS (SELECT 1 FROM private.lf_harness_step_refusals_v1 r WHERE r.execution_id = p_execution_id AND r.step_id = v_cursor) OR EXISTS (SELECT 1 FROM public.lf_operation_execution_steps s WHERE s.execution_id = p_execution_id AND s.step_id = v_cursor) THEN
    v_state := 'AWAITING_SELF_REPAIR';
   ELSE v_state := 'READY'; END IF;
  END IF;
- RETURN jsonb_build_object('schema_version','LF_HARNESS_EXECUTION_STATE_V1','execution_id',p_execution_id,'operation_code',ex.operation_code,
+ RETURN jsonb_strip_nulls(jsonb_build_object('schema_version','LF_HARNESS_EXECUTION_STATE_V1','execution_id',p_execution_id,'operation_code',ex.operation_code,
   'status',ex.status,'closed_state',v_closed,'state',v_state,'cursor_step',v_cursor,'steps_clean',v_clean,'steps_total',v_total,
-  'resumable', v_state IN ('READY','AWAITING_SELF_REPAIR') AND NOT v_leased,
+  'resumable', v_state IN ('READY','AWAITING_SELF_REPAIR','STALLED_NO_PROGRESS') AND NOT v_leased,
+  'stall', v_stall,
   'lease', jsonb_build_object('held',v_leased,'owner',CASE WHEN v_leased THEN ex.lease_owner END,'fence',ex.lease_fence,'expires_at',CASE WHEN v_leased THEN ex.lease_expires_at END),
   'ledger', jsonb_build_object('attempts',v_attempts,'last_attempt_id',v_last_attempt,'head_sha256',v_head),
   'last_refusal', (SELECT jsonb_build_object('refusal_id',r.refusal_id,'step_id',r.step_id,'refused_by',r.refused_by,'code',r.code,'refused_at',r.refused_at)
-     FROM private.lf_harness_step_refusals_v1 r WHERE r.execution_id = p_execution_id ORDER BY r.refusal_id DESC LIMIT 1));
+     FROM private.lf_harness_step_refusals_v1 r WHERE r.execution_id = p_execution_id ORDER BY r.refusal_id DESC LIMIT 1)));
 END $fn$;
 
--- 4. Admission under the lease, with the no-progress stop. Runs in the leased recorder's transaction.
+-- 4. Admission under the lease. Runs in the leased recorder's transaction. Stops before the recorder only (a) a
+-- malformed submission (typed check against the effective contract) and (b) the exact repetition of a submission
+-- already refused for this step under the same effective contract and judge, since the step last passed. A submission
+-- is its artifact plus its judge evaluation, so a materially different output or a corrected judgement is admitted.
 CREATE FUNCTION private.lf_harness_durable_admit_v1(p_execution_id text, p_step_id text, p_evidence jsonb, p_lease_owner text, p_lease_fence bigint)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, private AS $fn$
-DECLARE ex record; v_norm integer; v_out text; v_contract text; v_last private.lf_harness_step_refusals_v1%ROWTYPE; v_prev private.lf_harness_step_refusals_v1%ROWTYPE; v_code text;
+DECLARE ex public.lf_operation_execution%ROWTYPE; v_norm integer; v_art text; v_eval text; v_out text; v_eff jsonb; v_contract text;
+ v_rep private.lf_harness_step_refusals_v1%ROWTYPE; v_typed jsonb; v_judge_keys text[];
 BEGIN
  SELECT * INTO ex FROM public.lf_operation_execution WHERE execution_id = p_execution_id FOR UPDATE;
  IF ex.execution_id IS NULL THEN RETURN jsonb_build_object('admitted',false,'code','LF_HARNESS_EXECUTION_NOT_FOUND'); END IF;
@@ -151,26 +239,39 @@ BEGIN
   OR ex.lease_expires_at IS NULL OR ex.lease_expires_at <= clock_timestamp() THEN
   RETURN jsonb_build_object('admitted',false,'code','LF_HARNESS_STALE_OR_MISSING_LEASE','lease_owner',ex.lease_owner,'lease_fence',ex.lease_fence); END IF;
  SELECT normalization_version INTO v_norm FROM private.lf_harness_shadow_scope_v1 WHERE operation_code = ex.operation_code;
- v_out := private.lf_canonical_sha256_v1(private.lf_harness_artifact_v1(coalesce(p_evidence,'{}'::jsonb), p_execution_id, coalesce(v_norm, 3)));
- v_contract := private.lf_harness_step_contract_sha256_v1(ex.operation_code, p_step_id);
- SELECT * INTO v_last FROM private.lf_harness_step_refusals_v1 r WHERE r.execution_id = p_execution_id AND r.step_id = p_step_id AND r.refused_by = 'RECORDER' ORDER BY refusal_id DESC LIMIT 1;
- SELECT * INTO v_prev FROM private.lf_harness_step_refusals_v1 r WHERE r.execution_id = p_execution_id AND r.step_id = p_step_id AND r.refused_by = 'RECORDER' AND r.refusal_id < v_last.refusal_id ORDER BY refusal_id DESC LIMIT 1;
- IF v_last.refusal_id IS NOT NULL AND v_last.step_contract_sha256 = v_contract
-  AND NOT EXISTS (SELECT 1 FROM public.lf_operation_execution_steps s WHERE s.execution_id = p_execution_id AND s.step_id = p_step_id
-                  AND s.status = 'STEP_CLEAN_PASS' AND s.observed_at > v_last.refused_at) THEN
-  IF v_last.output_sha256 = v_out THEN v_code := 'LF_HARNESS_NO_PROGRESS_SAME_OUTPUT';
-  ELSIF v_prev.refusal_id IS NOT NULL AND v_prev.block_sha256 = v_last.block_sha256 AND v_prev.step_contract_sha256 = v_contract THEN
-   v_code := 'LF_HARNESS_NO_PROGRESS_SAME_BLOCK'; END IF;
- END IF;
- IF v_code IS NOT NULL THEN
+ v_norm := coalesce(v_norm, 3);
+ SELECT array_agg(k.key_name) INTO v_judge_keys FROM private.lf_harness_normalization_keys_v1 k WHERE k.normalization_version = v_norm AND k.reason = 'JUDGE_ENVELOPE';
+ v_art := private.lf_canonical_sha256_v1(private.lf_harness_artifact_v1(coalesce(p_evidence,'{}'::jsonb), p_execution_id, v_norm));
+ v_eval := private.lf_canonical_sha256_v1(coalesce((SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(coalesce(p_evidence,'{}'::jsonb)) e
+   WHERE e.key = ANY (coalesce(v_judge_keys, ARRAY[]::text[]))), '{}'::jsonb));
+ v_out := private.lf_canonical_sha256_v1(jsonb_build_object('artifact', v_art, 'evaluation', v_eval));
+ v_eff := private.lf_harness_effective_step_contract_v1(ex, p_step_id);
+ v_contract := private.lf_canonical_sha256_v1(v_eff - 'source');
+ v_typed := private.lf_harness_typed_check_v1(v_eff->'contract', p_evidence);
+ IF jsonb_array_length(v_typed) > 0 THEN
   INSERT INTO private.lf_harness_step_refusals_v1 (execution_id, step_id, lease_owner, lease_fence, refused_by, code, output_sha256, block_sha256, step_contract_sha256, result)
-  VALUES (p_execution_id, p_step_id, p_lease_owner, p_lease_fence, 'HARNESS_NO_PROGRESS', v_code, v_out, v_last.block_sha256, v_contract,
-   jsonb_build_object('previous_refusal_id', v_last.refusal_id, 'previous_code', v_last.code));
-  RETURN jsonb_build_object('admitted',false,'code',v_code,'step_id',p_step_id,'output_sha256',v_out,'step_contract_sha256',v_contract,
-   'previous_refusal', jsonb_build_object('refusal_id',v_last.refusal_id,'code',v_last.code,'result',v_last.result),
-   'resolution','A different output that addresses the previous findings, or a change in the step contract or judge.');
+  VALUES (p_execution_id, p_step_id, p_lease_owner, p_lease_fence, 'HARNESS_TYPED', 'HARNESS_TYPED_EVIDENCE_INVALID', v_out, NULL, v_contract,
+   jsonb_build_object('errors', v_typed, 'contract_source', v_eff->'source'));
+  RETURN jsonb_build_object('admitted',false,'code','HARNESS_TYPED_EVIDENCE_INVALID','step_id',p_step_id,'contract_source',v_eff->'source',
+   'typed_check', jsonb_build_object('schema_version','LF_HARNESS_TYPED_EVIDENCE_CHECK_V1','valid',false,'errors',v_typed));
  END IF;
- RETURN jsonb_build_object('admitted',true,'output_sha256',v_out,'step_contract_sha256',v_contract);
+ SELECT r.* INTO v_rep FROM private.lf_harness_step_refusals_v1 r
+  WHERE r.execution_id = p_execution_id AND r.step_id = p_step_id AND r.refused_by = 'RECORDER'
+    AND r.output_sha256 = v_out AND r.step_contract_sha256 = v_contract
+    AND NOT EXISTS (SELECT 1 FROM public.lf_operation_execution_steps s WHERE s.execution_id = p_execution_id AND s.step_id = p_step_id
+                    AND s.status = 'STEP_CLEAN_PASS' AND s.observed_at > r.refused_at)
+  ORDER BY r.refusal_id DESC LIMIT 1;
+ IF v_rep.refusal_id IS NOT NULL THEN
+  INSERT INTO private.lf_harness_step_refusals_v1 (execution_id, step_id, lease_owner, lease_fence, refused_by, code, output_sha256, block_sha256, step_contract_sha256, result)
+  VALUES (p_execution_id, p_step_id, p_lease_owner, p_lease_fence, 'HARNESS_NO_PROGRESS', 'LF_HARNESS_NO_PROGRESS_REPEATED_SUBMISSION', v_out, v_rep.block_sha256, v_contract,
+   jsonb_build_object('previous_refusal_id', v_rep.refusal_id, 'previous_code', v_rep.code, 'artifact_sha256', v_art, 'evaluation_sha256', v_eval));
+  RETURN jsonb_build_object('admitted',false,'code','LF_HARNESS_NO_PROGRESS_REPEATED_SUBMISSION','step_id',p_step_id,'output_sha256',v_out,
+   'artifact_sha256',v_art,'evaluation_sha256',v_eval,'step_contract_sha256',v_contract,'contract_source',v_eff->'source',
+   'previous_refusal', jsonb_build_object('refusal_id',v_rep.refusal_id,'code',v_rep.code,'result',v_rep.result),
+   'resolution','A materially different output, a corrected judge evaluation, or a change in the step contract or judge.');
+ END IF;
+ RETURN jsonb_build_object('admitted',true,'output_sha256',v_out,'artifact_sha256',v_art,'evaluation_sha256',v_eval,
+  'step_contract_sha256',v_contract,'contract_source',v_eff->'source');
 END $fn$;
 
 CREATE FUNCTION private.lf_harness_durable_refusal_v1(p_execution_id text, p_step_id text, p_lease_owner text, p_lease_fence bigint,
@@ -221,7 +322,8 @@ END $fn$;
 CREATE TRIGGER trg_lf_harness_lease_guard_v1 BEFORE INSERT OR UPDATE ON public.lf_operation_execution_steps
  FOR EACH ROW EXECUTE FUNCTION private.fn_lf_harness_lease_guard_v1();
 
-REVOKE ALL ON FUNCTION private.lf_harness_step_contract_sha256_v1(text,text),
+REVOKE ALL ON FUNCTION private.lf_harness_step_contract_sha256_v1(public.lf_operation_execution,text),
+ private.lf_harness_effective_step_contract_v1(public.lf_operation_execution,text), private.lf_harness_typed_check_v1(jsonb,jsonb),
  private.lf_harness_durable_admit_v1(text,text,jsonb,text,bigint), private.lf_harness_durable_refusal_v1(text,text,text,bigint,jsonb,jsonb),
  private.fn_lf_harness_lease_guard_v1(), private.fn_lf_harness_step_refusals_append_only_v1() FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION private.lf_harness_durable_admit_v1(text,text,jsonb,text,bigint),
