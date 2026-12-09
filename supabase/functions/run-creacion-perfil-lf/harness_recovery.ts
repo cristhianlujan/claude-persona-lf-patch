@@ -3,7 +3,8 @@
  * (lf_harness_recovery_plan_v1, read-only): which steps are done, which prior build will be offered again (always
  * re-judged) and which must be rebuilt and why. This module only reads it and returns a compact view to the owning
  * agent so it resumes at the right step and rebuilds only dirty nodes. A plan that cannot be read never blocks the
- * continuation: the view is simply absent. A stale pinned revision is recovered by the existing successor route.
+ * continuation: the view is simply absent. Every pending step comes with the exact request of the existing lane, so
+ * recovery is executed by the owning agent through the existing continuity, not coordinated by hand.
  */
 export type HarnessRpc = (name: string, args: Record<string, unknown>) => Promise<unknown>;
 
@@ -18,20 +19,30 @@ const DECISIONS = new Set(["DONE", "REUSE_READY", "REUSE_EXPECTED", "BUILD", "RE
 
 export const CREATOR_BATCH_ACTION = "profile_native_creator_step_batch_v1";
 
+export const CREATOR_BATCH_REQUEST_SCHEMA = "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1";
+export const SKILL_INVOKE_REQUEST_SCHEMA = "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1";
+export const GOVERNED_ISSUE_LABEL = "lf-profile-resume-governed";
+
 /**
- * How the cursor step is executed with the existing continuation (no new route): a ready reuse is submitted as
- * harness_reuse_claim plus this execution's own judge evidence; anything else is built (or rerun) and submitted as
- * evidence. The continuation re-verifies the claim and the recorder's judge decides in both cases.
+ * How the cursor step is executed with the existing continuation (no new route): the exact batch request for the
+ * existing Issue/OIDC/Edge lane, prefilled. A ready reuse carries harness_reuse_claim and only this execution's own
+ * judge evidence is added; anything else is built (or rerun) and submitted as evidence. The continuation re-verifies
+ * the claim and the recorder's judge decides in both cases.
  */
-function executeHint(stepId: string, decision: string, claim: Record<string, unknown> | null): Record<string, unknown> {
-  if (decision === "REUSE_READY" && claim && Number.isSafeInteger(claim.source_attempt_id)
-    && typeof claim.build_sha256 === "string" && typeof claim.artifact_sha256 === "string") {
-    return { action: CREATOR_BATCH_ACTION, mode: "SUBMIT_REUSE_CLAIM", step_id: stepId,
-      harness_reuse_claim: { source_attempt_id: claim.source_attempt_id, build_sha256: claim.build_sha256, artifact_sha256: claim.artifact_sha256 },
-      judge_evidence_required: true };
-  }
-  return { action: CREATOR_BATCH_ACTION, mode: decision === "RERUN_ALWAYS" ? "RERUN_AND_SUBMIT" : "BUILD_AND_SUBMIT", step_id: stepId,
-    judge_evidence_required: true };
+function executeHint(executionId: string, stepId: string, decision: string, claim: Record<string, unknown> | null): Record<string, unknown> {
+  const reuse = decision === "REUSE_READY" && claim && Number.isSafeInteger(claim.source_attempt_id)
+    && typeof claim.build_sha256 === "string" && typeof claim.artifact_sha256 === "string";
+  const payload: Record<string, unknown> = reuse
+    ? { harness_reuse_claim: { source_attempt_id: claim!.source_attempt_id, build_sha256: claim!.build_sha256, artifact_sha256: claim!.artifact_sha256 } }
+    : {};
+  return { action: CREATOR_BATCH_ACTION, mode: reuse ? "SUBMIT_REUSE_CLAIM" : decision === "RERUN_ALWAYS" ? "RERUN_AND_SUBMIT" : "BUILD_AND_SUBMIT",
+    step_id: stepId, judge_evidence_required: true,
+    ...(reuse ? { harness_reuse_claim: payload.harness_reuse_claim } : {}),
+    request: { schema_version: CREATOR_BATCH_REQUEST_SCHEMA, execution_id: executionId,
+      steps: [{ step_id: stepId, evidence_ref: null, evidence_payload: payload }] },
+    request_label: GOVERNED_ISSUE_LABEL,
+    fill: reuse ? ["steps[0].evidence_ref", "steps[0].evidence_payload: judge evidence of this execution"]
+      : ["steps[0].evidence_ref", "steps[0].evidence_payload: built evidence and judge evidence of this execution"] };
 }
 
 /** Compact, closed view of LF_HARNESS_RECOVERY_PLAN_V1; null when the payload is not a valid plan. */
@@ -47,7 +58,7 @@ export function recoveryView(raw: unknown, executionId: string): Record<string, 
     const claim = obj(s.reuse_claim);
     pending.push({ step_id: s.step_id, decision: s.decision,
       ...(Array.isArray(s.reasons) ? { reasons: s.reasons.filter((r) => typeof r === "string") } : {}),
-      ...(s.step_id === p.cursor ? { execute: executeHint(s.step_id, String(s.decision), claim) } : {}) });
+      ...(s.step_id === p.cursor ? { execute: executeHint(executionId, s.step_id, String(s.decision), claim) } : {}) });
   }
   return {
     schema_version: "LF_HARNESS_RECOVERY_VIEW_V1",
@@ -69,9 +80,24 @@ export async function readRecoveryView(rpc: HarnessRpc, executionId: string): Pr
   catch { return null; }
 }
 
-/** Structured guidance for a stale pinned revision: the successor route recovers it; nothing is transferred. */
-export function staleRevisionRecovery(executionId: string): Record<string, unknown> {
+/**
+ * A stale pinned revision is recovered by the existing successor route, prefilled as the exact Issue request of the
+ * existing skill invocation lane (parent profile execution, predecessor, candidate). Nothing is transferred: the
+ * successor starts its own steps and judges. When the predecessor does not carry the data, the request is absent and
+ * the missing fields are named instead of guessed.
+ */
+export function staleRevisionRecovery(child: { execution_id: string; manifest?: unknown }): Record<string, unknown> {
+  const m = obj(child.manifest) ?? {};
+  const c = obj(m.successor_candidate);
+  const parent = typeof m.parent_execution_id === "string" ? m.parent_execution_id : null;
+  const candidate = c && typeof c.branch === "string" && typeof c.commit_sha === "string" && typeof c.tree === "string"
+    ? { branch: c.branch, commit_sha: c.commit_sha, tree: c.tree } : null;
+  const missing = [...(parent ? [] : ["manifest.parent_execution_id"]), ...(candidate ? [] : ["manifest.successor_candidate{branch,commit_sha,tree}"])];
   return { schema_version: "LF_HARNESS_RECOVERY_VIEW_V1", recovery_action: "OPEN_SUCCESSOR_EXECUTION",
-    recovery_route: SUCCESSOR_ROUTE, predecessor_execution_id: executionId, revision_state: "STALE",
+    recovery_route: SUCCESSOR_ROUTE, predecessor_execution_id: child.execution_id, revision_state: "STALE",
+    successor_request: missing.length ? null : { schema_version: SKILL_INVOKE_REQUEST_SCHEMA, execution_id: parent,
+      skill_code: SUCCESSOR_ROUTE, input: { predecessor_execution_id: child.execution_id, candidate,
+        reason: "HARNESS_RECOVERY_PINNED_REVISION_STALE" } },
+    ...(missing.length ? { successor_request_missing: missing } : { request_label: GOVERNED_ISSUE_LABEL }),
     historical_step_approvals_transfer: false, approvals_transferred: false };
 }

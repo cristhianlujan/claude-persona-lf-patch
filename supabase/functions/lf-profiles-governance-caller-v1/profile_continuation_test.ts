@@ -1773,7 +1773,8 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
   if(mode==="accepted"||mode==="historical"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(out.steps_recorded,1);eq(recorded,true);eq(out.next_step,"pre_write_execution_binding_gate");eq(out.continuation_disposition,"CONTINUE");eq(out.cursor_source,"CANONICAL_STEP_LEDGER_READBACK");eq(out.child_completed,false);}
   else if(mode==="repairable"){eq(response.status,409);eq(out.continuation_disposition,"RETURN_TO_WORKER_FOR_SELF_REPAIR");eq(out.next_step,"operational_evidence_pack_check");eq(out.ledger_readback_required,true);eq(out.child_completed,false);}
   else{eq(response.status,mode==="qualification-read-error"||mode==="pin-missing"?502:403);eq(recorded,false);eq(out.code,mode==="missing-binding"?"CREATOR_CONTINUITY_BINDING_REQUIRED":mode==="qualification-stale"||mode==="pin-mismatch"?"CREATOR_CONTINUITY_QUALIFICATION_STALE":mode==="qualification-read-error"||mode==="pin-missing"?"CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED":"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED");}
-  if(mode==="qualification-stale"||mode==="pin-mismatch"){eq(out.recovery.recovery_route,"LF_SKILL_OPEN_SUCCESSOR_EXECUTION");eq(out.recovery.predecessor_execution_id,child.execution_id);eq(out.recovery.historical_step_approvals_transfer,false);}
+  if(mode==="qualification-stale"||mode==="pin-mismatch"){eq(out.recovery.recovery_route,"LF_SKILL_OPEN_SUCCESSOR_EXECUTION");eq(out.recovery.predecessor_execution_id,child.execution_id);eq(out.recovery.historical_step_approvals_transfer,false);
+   eq(out.recovery.successor_request===null?out.recovery.successor_request_missing.length>0:out.recovery.successor_request.skill_code==="LF_SKILL_OPEN_SUCCESSOR_EXECUTION",true);}
  }
 });
 
@@ -1861,7 +1862,10 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
    eq(out.next_step_reuse_candidate,{status:"NO_CANDIDATE",reason:"STEP_NEVER_REUSED",in_pilot_scope:true});
    // Capability 5: the compact recovery plan tells the agent where to resume; prior executions are not exposed.
    eq(out.recovery_plan.cursor,"duplicate_check");eq(out.recovery_plan.pending_steps,[{step_id:"duplicate_check",decision:"RERUN_ALWAYS",reasons:["FACET_RERUN_REQUIRED"],
-     execute:{action:"profile_native_creator_step_batch_v1",mode:"RERUN_AND_SUBMIT",step_id:"duplicate_check",judge_evidence_required:true}}]);
+     execute:{action:"profile_native_creator_step_batch_v1",mode:"RERUN_AND_SUBMIT",step_id:"duplicate_check",judge_evidence_required:true,
+      request:{schema_version:"LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",execution_id:child.execution_id,
+       steps:[{step_id:"duplicate_check",evidence_ref:null,evidence_payload:{}}]},request_label:"lf-profile-resume-governed",
+      fill:["steps[0].evidence_ref","steps[0].evidence_payload: built evidence and judge evidence of this execution"]}}]);
    eq(JSON.stringify(out.recovery_plan).includes("EXEC-PRIOR"),false);eq(out.recovery_plan.approvals_transferred,false);
   }else if(mode==="fresh"){
    eq(ev.harness_reuse,undefined);eq(ev.harness_telemetry.reused,false);eq(ev.harness_telemetry.worker,{tokens_out:900,model_calls:1});

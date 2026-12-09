@@ -1506,7 +1506,7 @@ async function recordSkillChildSteps(
    const failure=creatorContinuityBlockCode(child,grant,actor,identity,config.repository,revision,qualified);
    // A stale pinned revision is recovered by the existing successor route; nothing is transferred to it.
    if(failure==="CREATOR_CONTINUITY_QUALIFICATION_STALE")
-     return respond({outcome:"BLOCKED",code:failure,recovery:staleRevisionRecovery(child.execution_id)},403);
+     return respond({outcome:"BLOCKED",code:failure,recovery:staleRevisionRecovery(child)},403);
    if(failure)return blocked(failure,403);
  }else if(child.execution_id!==childId||child.target_type!=="SKILL"||
    child.status!=="IN_PROGRESS"||child.target_repo!==config.repository||
