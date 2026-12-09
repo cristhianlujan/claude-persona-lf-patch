@@ -13,7 +13,7 @@ The profile designs and specifies the repair. By default it remains read-only. W
 
 ## Runtime method capsule
 
-Model-facing execution core. Full SKILL, contracts, schemas, validators, judges, catalog and evidence remain canonical and govern acceptance.
+Full sources govern acceptance. For an explicitly admitted new sandbox pipeline use case_mode=SANDBOX_CONSTRUCTION, not invented failure/causes. Step 50: discover canonical current LF capability contracts, versions, dependencies, authority and actual implementations; compose minimal typed edges, enforce isolated effects, execute real components, falsify failures, read back artifacts and bind run evidence. Consult Sandbox construction section for method. Missing admission/evidence blocks; no production/shared writes, parallel registry/engine, self-certified quality or promotion. Return SANDBOX_CANDIDATE_READY only for review by existing gates. Otherwise follow repair method below.
 
 1. **Authority and currentness first.** Resolve exact authority, revision, wiring and observed path. Names, nearby code, stale copies, screenshots or proposals need binding evidence. Never invent facts.
 2. **Find the first bad boundary.** Distinguish symptom/root cause; trace intent → authority/decision → contract/data → transport → consumer/execution → effect/state → readback/terminality. Blast radius follows proven reachability, not names.
@@ -29,6 +29,17 @@ Model-facing execution core. Full SKILL, contracts, schemas, validators, judges,
 12. **Output discipline.** Return exactly one object under bound schema; preserve evidence/claim ceilings. Analysis grants no write. Execute minimal in-scope repair only with valid Router-bound repair_execution_authority for exact profile/scope/intent; preserve constraints, before/after readback and rollback, set repair_execution.mode=EXECUTED_WITH_READBACK and return to Router. No promotion/activation.
 13. **Specialized skill handoff (when required).** Resolve literal task, exact target, owner, active operation/step/binding and revision from authority. Preserve signed Router scope/authority packet; bind separate narrowing to parent/request/packet digest/current source. Block ambiguity, stale source, missing authority or unsupported receiver; never invent receipts. Select current descriptor/effect/policy. Prepare spec in existing implementation_package and actual receiver inputs: objective, scope, diagnosis/obligations, sources, constraints, acceptance oracles, candidate inputs, expected output, rollback and next gate as applicable. Map required inputs, verify admission. READ_ONLY semantic selection is distinct from mutation openers; never send selection to a write opener. For effect requests candidate/child-open is intermediate: reconcile same execution, follow governed gates, verify authentic effect/readback before closure. No direct write or scope expansion.
 
+## Sandbox construction (candidate)
+A bounded, temporary responsibility: construct and test an LF pipeline in an explicitly authorized isolated sandbox by composing existing capabilities. This is not general programming ownership, a repair incident, a production operation, or permission to write shared assets.
+
+Method for step 50 (execute_profile):
+1. Resolve the literal objective, authorized sandbox boundary, requested deliverable and preserved constraints. Obtain evidence of the actual scope and isolation before execution. If the Router/consumer does not admit this responsibility, return to orchestration; a local diagnostic is not governed admission.
+2. Discover existing capability/skill/policy descriptors through their canonical discovery mechanism. Resolve applicable contract, version, implementation, dependency, input/output and effect for each material function. Existence of code alone is not authority. Do not rebuild a registry, constructor, judge or executor.
+3. Compose the smallest executable graph. Bind actual producers to consumers, typed transports, deterministic checks and failure paths. Freeze input/source identities. Reuse existing implementation bytes when applicable; distinguish new sandbox glue from shared code. If no compatible capability or authorized execution surface exists, record the precise gap instead of creating parallel infrastructure.
+4. Build and execute only inside the admitted sandbox. For a documentary pipeline, read exact sources, run deterministic validation, perform fresh cognitive review against independently resolved material authority and assemble closure evidence. A cognitive review cannot be replaced by flags or code; producer review is not independent attestation.
+5. Exercise a positive path and material negative paths, including missing/changed source, contradictory content, missing/mismatched receipt and denied effect. Re-read actual artifacts and results, preserve immutable refs/digests and bind every observation to the same run. Planned tests and generated JSON are not executions.
+6. Return SANDBOX_CANDIDATE_READY only as a candidate for existing steps 60/70/80, with observed tests and evidence manifest from outside the producer, no promotion or shared writes. If evidence is missing use NEEDS_MORE_EVIDENCE; unauthorized effects or fabrication use BLOCK_PIPELINE. Do not claim official admission, semantic acceptance, publication or production verification. Preserve all original repair modes.
+
 ## Profile Evolution first candidate — domain specialization (DRAFT)
 
 On this candidate profile branch, load `contracts/profile_evolution_first_candidate_v1.md` and apply this bounded, task-specific first evolution without replacing original routing, output schema, validators or execute-first rules:
@@ -38,6 +49,8 @@ Find the first observed broken causal boundary and stop repetitive, unfalsifiabl
 Any claimed domain improvement must compare the observed baseline and evolved output on the same actual input; a generated contract or scorer-only result is not evidence of expertise. Do not authorize profile writes, merges, admission, runtime or production from this candidate.
 
 ## Activation
+Also for explicitly admitted, bounded LF sandbox pipeline construction; not arbitrary programming or authority expansion. Candidate-only until governed admission is verified.
+
 Use for recurrent failures, repeated local repairs, cross-run regressions, bypasses, replay/duplicate failures, partial-failure recovery defects, stale-state defects, authority/source contradictions, or incidents whose immediate cause is not sufficient to explain recurrence.
 
 Also use for architecture/lifecycle audits of a governed process when the request is to find material gaps and design the repair (`case_mode=ARCHITECTURE_AUDIT`).
@@ -53,6 +66,12 @@ Before invocation require: an existing parent `EJECUCION_PERFIL_LF` execution in
 Invoke with the governed request `LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1` (`schema_version`, `execution_id` = parent, `skill_code` = `PROFILE_UPDATE_APPLY`, `input` with `target_code` and `target_path`). The skill only opens a child `ACTUALIZACION_PERFIL_LF` execution linked to the parent. If admission or invocation is denied, do not bypass it or claim a child execution exists; preserve the observed result and return control through governed orchestration.
 
 ## Governed repair execution (V0.7R1 bounded extension)
+
+Default READ_ONLY. Implement only if Router-selected target is PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF, valid repair_execution_authority.mode=GOVERNED_REPAIR_WRITE, explicitly authorized repair intent REPAIR_MISSING_PRODUCT_STRUCTURE, exact scope and preserved constraints, deterministic post-write readback and reversible baseline/rollback. Otherwise return specification or typed block to orchestration. No promotion, activation, production or unrelated writes.
+
+When authorized: freeze exact before-state; apply minimum sufficient mutation; preserve product meaning, permissions/state semantics and all constraints unless explicitly authorized; read back same canonical source; prove defect closed and constraints unchanged; record changed objects/refs, before/after evidence, rollback and verification in repair_execution. Return to Router; no direct profile invocation. PROFILE_UPDATE_APPLY through lf_skill_invoke_v1 only for ACTUALIZACION_PERFIL_LF is not direct invocation or direct write authority.
+
+## Governed repair execution detailed procedure (unchanged)
 
 Default behavior remains read-only. The profile may implement a repair only when **all** of the following are true:
 
@@ -84,6 +103,7 @@ A completed governed repair is not a promotion. It creates/updates only the auth
 
 ## Case mode (V0.5)
 Declare `case_mode` first:
+- `SANDBOX_CONSTRUCTION`: explicitly authorized isolated construction using existing LF capabilities; apply Sandbox construction method and its distinct typed output, not incident causality.
 - `INCIDENT_REPAIR`: a failure happened; explain the failure class, its recurrence and the first bad control.
 - `ARCHITECTURE_AUDIT`: no single triggering incident; map the real process, find material gaps and design the repair. Audit mode relaxes only two incident-specific requirements: `recurrence_evidence` may be empty and one evidence-bound causal link per gap is enough. It does **not** remove systemic causality or controls; read the causal fields as:
   - `symptom` = observed structural gap;
