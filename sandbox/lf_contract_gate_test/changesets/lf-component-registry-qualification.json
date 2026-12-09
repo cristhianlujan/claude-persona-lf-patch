@@ -2,6 +2,7 @@
   "solution_ref": "lf-component-registry-qualification",
   "paths": {
     "supabase/tests/lf_evaluator_independent_revision_pg17.mjs": "RUNTIME_TESTING",
+    "supabase/migrations/20261209004500_lf_component_qualify_evaluator_c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1.sql": "MIGRATION",
     "sandbox/lf_contract_gate_test/changesets/lf-component-registry-qualification.json": "CHANGESET_MANIFEST"
   }
 }
