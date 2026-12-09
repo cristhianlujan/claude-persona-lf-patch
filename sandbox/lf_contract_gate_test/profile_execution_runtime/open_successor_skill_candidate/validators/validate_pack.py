@@ -3,7 +3,7 @@
 import json,re
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-REQUIRED=("SKILL.md","README.md","contracts/contract.md","schemas/input.schema.json","schemas/output.schema.json","judges/terminal_effect.md","checklists/prewrite.md","examples/successor.json","fixtures/cases.json","validators/validate_pack.py","evals/evaluate.py","handoffs/replay.md","adapters/governed_invocation.md")
+REQUIRED=("manifest.json","evals/eval_matrix.json","SKILL.md","README.md","contracts/main_contract.md","schemas/input.schema.json","schemas/output.schema.json","judges/mini_judge.md","checklists/preflight_checklist.md","examples/successor.json","fixtures/cases.json","validators/validate_pack.py","evals/evaluate.py","handoffs/replay.md","adapters/governed_invocation.md")
 SHA=re.compile(r"^[0-9a-f]{40}$")
 BRANCH=re.compile(r"^lf/candidate/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$")
 INITIAL=re.compile(r"^EXEC-SKILL-[A-Z0-9]{16}$")
@@ -27,6 +27,10 @@ def validate():
         assert f.is_file() and f.stat().st_size>0,p
     for p in ("schemas/input.schema.json","schemas/output.schema.json","examples/successor.json","fixtures/cases.json"):
         json.loads((ROOT/p).read_text())
+    manifest=json.loads((ROOT/"manifest.json").read_text())
+    assert sorted(manifest["files"])==sorted(REQUIRED)
+    matrix=json.loads((ROOT/"evals/eval_matrix.json").read_text())
+    assert len(matrix["cases"])==len(json.loads((ROOT/"fixtures/cases.json").read_text()))
     assert json.loads((ROOT/"schemas/input.schema.json").read_text())["additionalProperties"] is False
     assert "LF_SKILL_OPEN_SUCCESSOR_EXECUTION" in (ROOT/"SKILL.md").read_text()
     example=json.loads((ROOT/"examples/successor.json").read_text())

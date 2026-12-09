@@ -11,7 +11,7 @@ Consumer: PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF / PROGRAMACION
 Open the next pre-write execution of an existing profile creation when its candidate or qualified revision needs rebinding. Only an active Router-admitted Reparador may invoke it. It is not initial profile creation, a profile update, a profile activation, or a runtime/promotion route. The owner requirement is issue #5530; no pilot-specific identity is embedded.
 
 ## Inputs and authority
-Read contracts/contract.md and schemas/input.schema.json. The input is exactly predecessor_execution_id, candidate {branch, commit_sha, tree}, and reason. The target, original profile request, lifecycle decision and successor identity are derived by the server from the predecessor. Never accept a client-provided new execution ID, target, authority, trusted receipt or operation revision.
+Read contracts/main_contract.md and schemas/input.schema.json. The input is exactly predecessor_execution_id, candidate {branch, commit_sha, tree}, and reason. The target, original profile request, lifecycle decision and successor identity are derived by the server from the predecessor. Never accept a client-provided new execution ID, target, authority, trusted receipt or operation revision.
 
 ## Procedure
 1. Invoke through the existing LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1 labeled issue / OIDC transport, after validating the Router-admitted parent, LF business, PROGRAMACION channel, active write authority and enabled skill association.
