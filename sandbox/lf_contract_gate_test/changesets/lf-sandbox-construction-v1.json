@@ -7,6 +7,7 @@
     "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/governed_candidate_test.mjs": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/changesets/lf-sandbox-construction-v1.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/README.md": "TRANSVERSAL_ASSETS",
-    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/governed_issuer_pg17.mjs": "TRANSVERSAL_ASSETS"
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/governed_issuer_pg17.mjs": "TRANSVERSAL_ASSETS",
+    "supabase/migrations/20261209184600_lf_component_capability_qualification_v1.sql": "MIGRATION"
   }
 }

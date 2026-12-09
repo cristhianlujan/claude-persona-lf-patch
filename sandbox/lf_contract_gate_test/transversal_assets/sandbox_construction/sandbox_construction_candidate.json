@@ -23,7 +23,14 @@
     "implementation_sha256": "ced9f3238ee2794b4b67ecd73bdfd1c45ec60b87bb0e1dcf67e0c351744cb013",
     "reference_commit": "80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7",
     "reference_contract": "profiles/systemic_root_cause_repair_lf/contracts/main_contract.md",
-    "reference_validator": "profiles/systemic_root_cause_repair_lf/validators/runtime_validate.py"
+    "reference_validator": "profiles/systemic_root_cause_repair_lf/validators/runtime_validate.py",
+    "carrier": {
+      "provider": "GITHUB_ACTIONS",
+      "repository": "cristhianlujan/claude-persona-lf-patch",
+      "workflow": ".github/workflows/saly-creative-order-create-pg17.yml",
+      "job": "lf-sandbox-construction-contract",
+      "scope": "PG17_ISOLATED"
+    }
   },
   "installation": {
     "required": false
@@ -59,7 +66,7 @@
   "usage": {
     "effect": "SANDBOX_ONLY",
     "operation": "EVIDENCE_READBACK",
-    "coverage": "ISOLATED_LOCAL",
+    "coverage": "PG17_ISOLATED",
     "validator_ref": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/governed_candidate_test.mjs"
   },
   "currentness": {
