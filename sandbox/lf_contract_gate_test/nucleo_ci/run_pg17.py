@@ -752,6 +752,40 @@ def main():
                 if rollback_trial.returncode or psql(name, "SELECT to_regnamespace('plataforma') IS NULL;").stdout.strip() != "t":
                     raise RuntimeError("PLATAFORMA_MIGRATION_ROLLBACK_FAILED")
                 print("PLATAFORMA_MIGRATION_ROLLBACK_PASS", flush=True)
+            if "_lf_nucleo_plataforma_zero_cost_only_v1.sql" in path.name:
+                # Certify the empty platform baseline before inserting its first real rule.
+                candidate = (HERE / "plataforma_instance_pg17.sql").read_text()
+                positive = psql(name, candidate, check=False)
+                print(positive.stdout + positive.stderr, flush=True)
+                if (positive.returncode or positive.stderr.count("PLATAFORMA_CORE_PASS ") != 7
+                        or "PLATAFORMA_RLS_PASS 23/23" not in positive.stderr
+                        or "PLATAFORMA_ISOLATION_STRUCTURE_PASS" not in positive.stderr
+                        or "PLATAFORMA_LIFECYCLE_ISOLATION_PASS" not in positive.stderr):
+                    raise RuntimeError("PLATAFORMA_CANDIDATE_TEST_FAILED")
+                clean = "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas) AND NOT EXISTS(SELECT 1 FROM plataforma.nucleo_familias) AND NOT EXISTS(SELECT 1 FROM plataforma.nucleo_autoridades);"
+                if psql(name, clean).stdout.strip() != "t":
+                    raise RuntimeError("PLATAFORMA_ROLLBACK_RESIDUE")
+                marker = "DO $test$"
+                if candidate.count(marker) != 1:
+                    raise RuntimeError("PLATAFORMA_MUTATION_ANCHOR")
+                mutant = candidate.replace(marker, "ALTER TABLE plataforma.nucleo_hechos ADD CONSTRAINT zzt_external_fk FOREIGN KEY(campo_id) REFERENCES saly.campos(id);\n" + marker)
+                negative_platform = psql(name, mutant, check=False)
+                print(negative_platform.stdout + negative_platform.stderr, flush=True)
+                if not negative_platform.returncode or "PLATAFORMA_EXTERNAL_FK" not in negative_platform.stderr:
+                    raise RuntimeError("PLATAFORMA_MUTANT_NOT_DETECTED")
+                if psql(name, clean).stdout.strip() != "t" or psql(name, "SELECT NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='zzt_external_fk');").stdout.strip() != "t":
+                    raise RuntimeError("PLATAFORMA_NEGATIVE_ROLLBACK_RESIDUE")
+                print("PLATAFORMA_PG17_PASS 7/7 core suites; RLS 23/23; lifecycle isolation; external FK rejected; rollback clean", flush=True)
+                source = path.read_text().rstrip()
+                if not source.endswith("\nCOMMIT;"):
+                    raise RuntimeError("ZERO_COST_TRANSACTION_BOUNDARY")
+                trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(trial.stdout + trial.stderr, flush=True)
+                if trial.returncode or "ZERO_COST_PROPOSAL_PASS 7/7" not in trial.stderr or "ZERO_COST_PACKAGE_HASH " not in trial.stderr:
+                    raise RuntimeError("ZERO_COST_ROLLBACK_TRIAL_FAILED")
+                if psql(name, "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='ZERO_COST_ONLY');").stdout.strip() != "t":
+                    raise RuntimeError("ZERO_COST_ROLLBACK_RESIDUE")
+                print("ZERO_COST_OUTER_ROLLBACK_PASS", flush=True)
             replay = psql(name, path.read_text())
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
@@ -1017,7 +1051,7 @@ def main():
             if conc.returncode or "PROCESOS_CONC_PASS" not in conc.stdout:
                 raise RuntimeError("PROCESOS_SALY_CONCURRENCY_FAILED")
             print("PROCESOS_SALY_PG17_PASS", flush=True)
-        if any("_lf_nucleo_instancia_plataforma_v1.sql" in n for n in replayed_names):
+        if any("_lf_nucleo_instancia_plataforma_v1.sql" in n for n in replayed_names) and not any("_lf_nucleo_plataforma_zero_cost_only_v1.sql" in n for n in replayed_names):
             candidate = (HERE / "plataforma_instance_pg17.sql").read_text()
             positive = psql(name, candidate, check=False)
             print(positive.stdout + positive.stderr, flush=True)
