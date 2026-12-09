@@ -809,7 +809,8 @@ def main():
                 print(source_trial.stdout + source_trial.stderr, flush=True)
                 if (source_trial.returncode or "SOURCE_PROPOSAL_PASS SOURCE_AUTHORITY_RESOLUTION 16/16" not in source_trial.stderr
                         or "SOURCE_PROPOSAL_PASS NO_ZIP_MIGRATIONS 17/17" not in source_trial.stderr
-                        or source_trial.stderr.count("SOURCE_PACKAGE_HASH ") != 2):
+                        or source_trial.stderr.count("SOURCE_PACKAGE_HASH ") != 2
+                        or source_trial.stderr.count("SOURCE_PROMOTION_PASS ") != 2):
                     raise RuntimeError("SOURCE_ROLLBACK_TRIAL_FAILED")
                 if psql(name, "SELECT count(*)=0 FROM plataforma.nucleo_reglas WHERE codigo IN ('SOURCE_AUTHORITY_RESOLUTION','NO_ZIP_MIGRATIONS');").stdout.strip() != "t":
                     raise RuntimeError("SOURCE_ROLLBACK_RESIDUE")
