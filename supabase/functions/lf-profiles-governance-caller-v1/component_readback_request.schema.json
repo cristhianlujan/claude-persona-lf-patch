@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LF Adaptive Harness component query v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mode", "components"],
+  "properties": {
+    "mode": {"enum": ["CURRENT", "PINNED"]},
+    "execution_id": {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,159}$"},
+    "components": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/component"}},
+    "include": {"type": "array", "maxItems": 5, "uniqueItems": true, "items": {"enum": ["CONTRACT", "DEPENDENCIES", "CHECKPOINT", "EVIDENCE", "PINNED_REVISION"]}},
+    "dependency_checks": {
+      "type": "array", "maxItems": 32,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["from", "relation", "to"],
+        "properties": {
+          "from": {"$ref": "#/$defs/component"},
+          "relation": {"$ref": "#/$defs/relation"},
+          "to": {"oneOf": [{"$ref": "#/$defs/component"}, {"$ref": "#/$defs/step"}]}
+        }
+      }
+    },
+    "page": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "size": {"type": "integer", "minimum": 1, "maximum": 20},
+        "after": {"type": "array", "maxItems": 41, "items": {"$ref": "#/$defs/pageAfter"}}
+      }
+    },
+    "comparisons": {
+      "type": "array", "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["component"],
+        "properties": {
+          "component": {"$ref": "#/$defs/component"},
+          "base_revision_sha256": {"$ref": "#/$defs/sha"},
+          "candidate_revision_sha256": {"$ref": "#/$defs/sha"},
+          "base_source_revision": {"$ref": "#/$defs/sourceRevision"},
+          "candidate_source_revision": {"$ref": "#/$defs/sourceRevision"}
+        },
+        "oneOf": [
+          {"required": ["base_revision_sha256", "candidate_revision_sha256"], "not": {"anyOf": [{"required": ["base_source_revision"]}, {"required": ["candidate_source_revision"]}]}},
+          {"required": ["base_source_revision", "candidate_source_revision"],
+           "properties": {"component": {"properties": {"type": {"enum": ["SKILL", "PROFILE"]}}}},
+           "not": {"anyOf": [{"required": ["base_revision_sha256"]}, {"required": ["candidate_revision_sha256"]}]}}
+        ]
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"mode": {"const": "PINNED"}}}, "then": {"required": ["execution_id"]}},
+    {"if": {"required": ["include"], "properties": {"include": {"contains": {"const": "CHECKPOINT"}}}}, "then": {"required": ["execution_id"]}},
+    {"if": {"required": ["include"], "properties": {"include": {"contains": {"const": "PINNED_REVISION"}}}},
+     "then": {"required": ["execution_id"], "properties": {"mode": {"const": "PINNED"}}}}
+  ],
+  "anyOf": [
+    {"properties": {"components": {"minItems": 1}}},
+    {"required": ["dependency_checks"], "properties": {"dependency_checks": {"minItems": 1}}},
+    {"required": ["comparisons"], "properties": {"comparisons": {"minItems": 1}}},
+    {"required": ["include"], "properties": {"include": {"contains": {"enum": ["CHECKPOINT", "PINNED_REVISION"]}}}}
+  ],
+  "$defs": {
+    "component": {
+      "type": "object", "additionalProperties": false, "required": ["type", "code"],
+      "properties": {
+        "type": {"enum": ["EVALUATOR", "SKILL", "PROFILE", "OPERATION", "CAPABILITY"]},
+        "code": {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_./:-]{0,239}$"}
+      },
+      "if": {"properties": {"type": {"const": "EVALUATOR"}}},
+      "then": {"properties": {"code": {"pattern": "^[^/]+/[^/]+$"}}},
+      "else": {"properties": {"code": {"pattern": "^[^/]+$"}}}
+    },
+    "step": {
+      "type": "object", "additionalProperties": false, "required": ["type", "code"],
+      "properties": {
+        "type": {"enum": ["OPERATION_STEP"]},
+        "code": {"type": "string", "pattern": "^(?=.{3,240}$)[A-Za-z0-9_][A-Za-z0-9_.:-]*/[A-Za-z0-9_.:-]+$"}
+      }
+    },
+    "relation": {"enum": ["CONSUMED_BY", "CONTAINS_STEP", "REQUIRES_OPERATION", "USES_CAPABILITY"]},
+    "sha": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "sourceRevision": {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:/@+-]{0,199}$"},
+    "pageCursor": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,1536}$"},
+    "pageAfter": {
+      "type": "object", "additionalProperties": false, "required": ["section", "cursor"],
+      "properties": {
+        "section": {"enum": ["DEPENDENCIES", "CONTRACT_REFERENCES", "AFFECTED_CONSUMERS", "EFFECTS"]},
+        "component": {"$ref": "#/$defs/component"},
+        "comparison_index": {"type": "integer", "minimum": 0, "maximum": 7},
+        "cursor": {"$ref": "#/$defs/pageCursor"}
+      },
+      "if": {"properties": {"section": {"const": "CONTRACT_REFERENCES"}}},
+      "then": {"properties": {"component": {"properties": {"type": {"const": "OPERATION"}}}}},
+      "oneOf": [
+        {"properties": {"section": {"enum": ["DEPENDENCIES", "CONTRACT_REFERENCES"]}}, "required": ["component"], "not": {"required": ["comparison_index"]}},
+        {"properties": {"section": {"const": "AFFECTED_CONSUMERS"}}, "required": ["comparison_index"], "not": {"required": ["component"]}},
+        {"properties": {"section": {"const": "EFFECTS"}}, "not": {"anyOf": [{"required": ["component"]}, {"required": ["comparison_index"]}]}}
+      ]
+    }
+  }
+}
