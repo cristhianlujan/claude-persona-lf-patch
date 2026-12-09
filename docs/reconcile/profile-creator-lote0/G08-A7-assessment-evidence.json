@@ -1,0 +1,126 @@
+{
+  "scope": "LOCAL_ADVISORY_ASSESSMENT_NOT_OFFICIAL_RUN",
+  "source_git_blob": "c4e5ba9e1f7865996b648f6dbec4faaed6a8255f",
+  "input": {
+    "evidence": {
+      "structural_compatibility": {
+        "status": "PASS",
+        "refs": [
+          "github:actions/runs/48241981884:proof:e45dd58a2dfa6304384b54cbf48c147c7bd8c94389d8bd95c6718739569991f0"
+        ]
+      },
+      "architecture_fit": {
+        "status": "UNKNOWN",
+        "refs": [
+          "router:request:4c985624be3672b3b62c5a262e2f3fbf41f90fc0f80fad4b0a94171e763c518a:NO_MATCH",
+          "git:28253c2ffcdfd1c51e6149f75b48f2430a99014a:profiles/systemic_root_cause_repair_lf/SKILL.md"
+        ]
+      },
+      "domain_task_uplift": {
+        "status": "UNKNOWN",
+        "refs": []
+      },
+      "strategy_routing": {
+        "status": "UNKNOWN",
+        "refs": []
+      },
+      "expert_holdout": {
+        "status": "UNKNOWN",
+        "refs": []
+      },
+      "repeated_optimization": {
+        "status": "UNKNOWN",
+        "refs": []
+      },
+      "optimization_opportunity": {
+        "status": "UNKNOWN",
+        "refs": []
+      }
+    },
+    "signals": {
+      "task_family": "DOCUMENTARY_PIPELINE_SANDBOX_CONSTRUCTION",
+      "novelty": "NEW_REQUESTED_PROFILE_RESPONSIBILITY",
+      "causal_requirement": "PROFILE_ROUTER_SCOPE_AND_CONTRACT_FIT",
+      "risk": "GOVERNANCE_BOUNDARY",
+      "evidence_sufficiency": "OPERATIONAL_BASELINE_UNMEASURED"
+    }
+  },
+  "result": {
+    "schema": "PROFILE_ASSESSMENT_V1",
+    "assessment_status": "NEEDS_MORE_EVIDENCE",
+    "maturity": "UNDETERMINED",
+    "structural_compatibility": "PASS",
+    "profile_gaps": [
+      {
+        "gap": "domain_task_uplift",
+        "status": "UNKNOWN",
+        "refs": []
+      },
+      {
+        "gap": "strategy_routing",
+        "status": "UNKNOWN",
+        "refs": []
+      },
+      {
+        "gap": "expert_holdout",
+        "status": "UNKNOWN",
+        "refs": []
+      },
+      {
+        "gap": "repeated_optimization",
+        "status": "UNKNOWN",
+        "refs": []
+      },
+      {
+        "gap": "architecture_fit",
+        "status": "UNKNOWN",
+        "refs": [
+          "router:request:4c985624be3672b3b62c5a262e2f3fbf41f90fc0f80fad4b0a94171e763c518a:NO_MATCH",
+          "git:28253c2ffcdfd1c51e6149f75b48f2430a99014a:profiles/systemic_root_cause_repair_lf/SKILL.md"
+        ]
+      },
+      {
+        "gap": "optimization_opportunity",
+        "status": "UNKNOWN",
+        "refs": []
+      }
+    ],
+    "evolution_mode": null,
+    "evidence_needed": [
+      "architecture_fit"
+    ],
+    "typed_signals": [
+      {
+        "type": "task_family",
+        "value": "DOCUMENTARY_PIPELINE_SANDBOX_CONSTRUCTION",
+        "status": "OK"
+      },
+      {
+        "type": "novelty",
+        "value": "NEW_REQUESTED_PROFILE_RESPONSIBILITY",
+        "status": "OK"
+      },
+      {
+        "type": "causal_requirement",
+        "value": "PROFILE_ROUTER_SCOPE_AND_CONTRACT_FIT",
+        "status": "OK"
+      },
+      {
+        "type": "risk",
+        "value": "GOVERNANCE_BOUNDARY",
+        "status": "OK"
+      },
+      {
+        "type": "evidence_sufficiency",
+        "value": "OPERATIONAL_BASELINE_UNMEASURED",
+        "status": "OK"
+      }
+    ],
+    "uncertainty": "UNKNOWN",
+    "risk": "GOVERNANCE_BOUNDARY",
+    "next_action": "TARGETED_EVIDENCE_ACQUISITION",
+    "write_authorized": false,
+    "admission_required": true
+  },
+  "explanation": "Router admission was blocked, model capability unmeasured. No profile output was produced; no official assessment receipt or write authority is claimed."
+}
