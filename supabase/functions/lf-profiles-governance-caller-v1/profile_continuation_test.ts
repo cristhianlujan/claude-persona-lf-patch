@@ -1809,7 +1809,7 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
  const claim={source_attempt_id:7,build_sha256:"c".repeat(64),artifact_sha256:"d".repeat(64)};
  const artifact={intake_minimo:{target_code:child.target_code,successor_execution_id:child.execution_id}};
  const judge={assertions_checked:["pass_condition_met"],blocking_codes:[]};
- for(const mode of ["reuse","stale-claim","extra-key","fresh","lookup-down","lease-held"]){
+ for(const mode of ["reuse","stale-claim","extra-key","fresh","lookup-down","lease-held","typed-invalid"]){
   let sent:any=null;
   const leases:any[]=[],releases:any[]=[];
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
@@ -1824,7 +1824,12 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
     out=q.p_step_id==="intake"?{status:"CANDIDATE",judge_required:true,claim,source_execution_id:"EXEC-PRIOR",evidence_payload:artifact}:
      {status:"NO_CANDIDATE",reason:"STEP_NEVER_REUSED"};
    }
-   else if(/\/lf_creator_record_step_leased_v1$/.test(url)){sent=JSON.parse(String(init?.body));out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:sent.p_step_id};}
+   else if(/\/lf_creator_record_step_leased_v1$/.test(url)){sent=JSON.parse(String(init?.body));out=mode==="typed-invalid"?
+    {outcome:"BLOCKED",code:"HARNESS_TYPED_EVIDENCE_INVALID",step_id:sent.p_step_id,write_executed:false,harness_durable:{admitted:false,
+     code:"HARNESS_TYPED_EVIDENCE_INVALID",contract_source:"PINNED_REVISION",typed_check:{valid:false,errors:[
+      {code:"PRIMARY_EVIDENCE_NOT_STRUCTURED",path:"$.intake_minimo",expected:"object|array",observed:"boolean"},
+      {code:"ENVELOPE_TYPE",path:"$.blocking_codes[0]",expected:"string",observed:"number"}]}}}:
+    {outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:sent.p_step_id};}
    else if(url.includes("lf_operation_execution_steps?"))out=sent?[{step_id:"intake",status:"STEP_CLEAN_PASS"}]:[];
    else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));leases.push(q);out=mode==="lease-held"?{result:"BLOCKED",code:"LEASE_HELD",lease_owner:"edge:run-creacion-perfil-lf:other",lease_fence:7}:{result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
    else if(url.endsWith("/fn_lf_operation_release_lease_v1")){releases.push(JSON.parse(String(init?.body)));out={result:"LEASE_RELEASED"};}
@@ -1837,7 +1842,7 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
    else throw Error("UNEXPECTED_URL "+url);
    return new Response(JSON.stringify(out),{status:200});
   };
-  const payload=mode==="fresh"||mode==="lookup-down"?{...artifact,...judge,harness_telemetry:{worker:{tokens_out:900,model_calls:1}}}:
+  const payload=mode==="typed-invalid"?{...judge,intake_minimo:true,blocking_codes:[1]}:mode==="fresh"||mode==="lookup-down"?{...artifact,...judge,harness_telemetry:{worker:{tokens_out:900,model_calls:1}}}:
    {...judge,harness_reuse_claim:mode==="stale-claim"?{...claim,source_attempt_id:8}:claim,
     harness_telemetry:{judge:{tokens_out:120,model_calls:1}},...(mode==="extra-key"?{intake_minimo:{forged:true}}:{})};
   const response=await handleProfileContinuation("profile_native_creator_step_batch_v1",{execution_id:child.execution_id,
@@ -1846,6 +1851,13 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
   if(mode==="lease-held"){
    eq([response.status,out.code,out.lease_holder,out.steps_recorded,out.write_executed],[409,"CREATOR_EXECUTION_LEASE_HELD","edge:run-creacion-perfil-lf:other",0,false]);
    eq(sent,null);eq(releases.length,0);continue;
+  }
+  if(mode==="typed-invalid"){
+   // Capability 6: the leased admission refuses the malformed submission against the pinned contract; nothing is
+   // recorded, the lease is released and the worker repairs the same step.
+   eq([response.status,out.code,out.next_step,out.continuation_disposition,out.write_executed],[422,"HARNESS_TYPED_EVIDENCE_INVALID","intake","RETURN_TO_WORKER_FOR_SELF_REPAIR",false]);
+   eq(out.typed_check.errors.map((e:any)=>e.code),["PRIMARY_EVIDENCE_NOT_STRUCTURED","ENVELOPE_TYPE"]);eq(out.typed_check.contract_source,"PINNED_REVISION");
+   eq(sent.p_step_id,"intake");eq(releases.length,1);continue;
   }
   if(mode==="stale-claim"||mode==="extra-key"){
    eq(response.status,409);eq(sent,null);eq(releases.length,leases.length);

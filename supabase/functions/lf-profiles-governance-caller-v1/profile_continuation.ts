@@ -2,6 +2,7 @@ import {prepareCreatorReadback,readProfileComponents} from "./component_readback
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 import {buildReuseEvidence,publicReuseView,withTransportTelemetry} from "../run-creacion-perfil-lf/harness_reuse.ts";
 import {readRecoveryView,staleRevisionRecovery} from "../run-creacion-perfil-lf/harness_recovery.ts";
+import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typed.ts";
 import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
@@ -1665,6 +1666,11 @@ async function recordSkillChildSteps(
      execution_id:actorExecutionId,child_execution_id:childId,
      failed_step:step.step_id,steps_recorded:completed},502);
    const result=recorded.result;
+   // Adaptive Harness typed validation: decided by the leased admission against the contract fixed for the execution;
+   // a malformed submission returns to the worker with typed errors and nothing is recorded.
+   const typed=directCreator?typedRefusal(result):null;
+   if(typed)return respond({...typedRejection(String(step.step_id),typed.errors,typed.contractSource),execution_id:actorExecutionId,
+     child_execution_id:childId,operation_code:child.operation_code,steps_recorded:completed,child_completed:false,no_file_write:true},422);
    if(result?.outcome!=="STEP_RECORDED"||result.status!==cleanStatus||
      result.step_id!==step.step_id||
      (creating&&step.step_id==="close"&&result.execution_status!=="CONTROLLED_READ_ONLY_PASS")){
