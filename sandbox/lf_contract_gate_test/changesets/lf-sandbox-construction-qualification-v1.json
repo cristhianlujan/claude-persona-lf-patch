@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-sandbox-construction-qualification-v1",
+  "paths": {
+    "supabase/migrations/20261209225500_lf_component_qualify_capability_5381e856889ff3893bad038e2bd7a46c5e8c6299555a000df4874c84868ad2ae.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-sandbox-construction-qualification-v1.json": "CHANGESET_MANIFEST"
+  }
+}
