@@ -66,6 +66,57 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CREATOR_STEP_BATCH_ITEM_UNSAFE"):
             self.check()
 
+    def test_creator_readback_consumes_one_native_call(self):
+        execution_id = "EXEC-NATIVE-CREATOR-FIXTURE-005"
+        readback = {
+            "schema_version": "LF_COMPONENT_READBACK_V1",
+            "authority_execution_id": execution_id,
+            "query": {"mode": "PINNED", "execution_id": execution_id, "components": [],
+                      "include": ["PINNED_REVISION", "CHECKPOINT"]},
+        }
+        self.event["issue"]["body"] = json.dumps({
+            "schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+            "execution_id": execution_id, "component_readback": readback,
+        })
+        request = self.check()
+        self.assertEqual(request["kind"], "CREATOR_COMPONENT_READBACK")
+        self.assertEqual(request["component_readback"], readback)
+        with patch.dict(os.environ, self.env, clear=True):
+            module = runpy.run_path(str(SCRIPT), run_name="creator_component_readback")
+            calls = []
+
+            def edge(url, body, headers):
+                calls.append((body, headers))
+                self.assertEqual(body, {"action": "profile_native_creator_step_batch_v1",
+                                        "execution_id": execution_id, "component_readback": readback})
+                self.assertIsNone(module["transport_preflight_fault"](body))
+                return 200, {"outcome": "COMPONENT_READBACK_READY", "execution_id": execution_id,
+                             "component_readback": {"mode": "PINNED", "checkpoint": {"seq": "0"}},
+                             "transport": {"database_queries": 3, "projection_rpcs": 1,
+                                           "context_bytes": 55, "additional_model_calls": 0},
+                             "write_executed": False}
+
+            with (
+                patch.dict(module["main"].__globals__, {"call_json": edge, "oidc": lambda: "fixture-token"}),
+                patch.object(Path, "cwd", return_value=Path(self.tmp.name)),
+            ):
+                self.assertEqual(module["main"](request), 0)
+                self.assertEqual(len(calls), 1)
+                result = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
+                self.assertTrue(result["verified"])
+                self.assertGreaterEqual(result["transport_ms"], 0)
+                self.assertEqual(result["reply"]["component_readback"]["checkpoint"]["seq"], "0")
+
+    def test_creator_readback_rejects_mixed_inputs(self):
+        base = {"schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+                "execution_id": "EXEC-NATIVE-CREATOR-FIXTURE-005",
+                "component_readback": {"schema_version": "LF_COMPONENT_READBACK_V1"}}
+        for extra in ("steps", "phase4_checkpoint", "continuation_batches"):
+            self.event["issue"]["body"] = json.dumps({**base, extra: []})
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "CREATOR_COMPONENT_READBACK_INPUT_INVALID"):
+                self.check()
+
+
     def _mock_operation_plan(self, profile_code):
         # Transport-only fixture; DB resolution is independently tested in PG.
         return {
