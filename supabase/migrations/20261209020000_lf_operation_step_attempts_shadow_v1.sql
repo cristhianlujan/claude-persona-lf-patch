@@ -33,8 +33,6 @@ BEGIN
  IF missing IS NOT NULL THEN RAISE EXCEPTION 'STEP_ATTEMPTS_SHADOW_PREFLIGHT_MISSING:%',missing; END IF;
  IF to_regnamespace('private') IS NULL OR to_regprocedure('extensions.digest(bytea,text)') IS NULL THEN
   RAISE EXCEPTION 'STEP_ATTEMPTS_SHADOW_PREFLIGHT_MISSING:private_or_digest'; END IF;
- IF to_regprocedure('public.lf_creator_pinned_context_v1(text)') IS NULL THEN
-  RAISE EXCEPTION 'STEP_ATTEMPTS_SHADOW_PREFLIGHT_MISSING:context_resolver'; END IF;
  IF to_regclass('private.lf_operation_step_attempts_v1') IS NOT NULL
   OR to_regprocedure('private.lf_canonical_json_jcs_v1(jsonb)') IS NOT NULL THEN
   RAISE EXCEPTION 'STEP_ATTEMPTS_SHADOW_ALREADY_PRESENT'; END IF;
@@ -149,8 +147,6 @@ CREATE TABLE private.lf_harness_normalization_keys_v1 (
 );
 
 -- Generic per-operation configuration: no per-step or per-operation code.
--- context_resolver: existing function (text execution_id) -> jsonb {revision_sha256, revision_payload{steps,judges}, effective_judges?}
---   returning NULL when the execution has no pinned revision; then live contracts are used.
 -- input_locators: manifest JSON paths per input kind (first non-null wins).
 CREATE TABLE private.lf_harness_shadow_scope_v1 (
  operation_code text PRIMARY KEY,
@@ -158,7 +154,6 @@ CREATE TABLE private.lf_harness_shadow_scope_v1 (
  classification_version integer NOT NULL,
  dependency_version integer NOT NULL,
  normalization_version integer NOT NULL,
- context_resolver regproc,
  input_locators jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(input_locators)='object'),
  mode text NOT NULL DEFAULT 'SHADOW' CHECK (mode='SHADOW'),
  updated_at timestamptz NOT NULL DEFAULT now()
@@ -186,7 +181,7 @@ CREATE TABLE private.lf_operation_step_attempts_v1 (
  operation_code text NOT NULL,
  target_code text NOT NULL,
  operation_revision_sha256 text,
- contract_source text NOT NULL CHECK (contract_source IN ('PINNED_REVISION','LIVE_CONTRACT','LIVE_CONTRACT_RESOLVER_FAILED')),
+ contract_source text NOT NULL CHECK (contract_source='LIVE_CONTRACT'),
  execution_mode text,
  model_id text,
  classification_version integer,
@@ -223,14 +218,26 @@ CREATE INDEX lf_step_attempts_exec_step_idx ON private.lf_operation_step_attempt
 CREATE INDEX lf_step_attempts_build_idx ON private.lf_operation_step_attempts_v1 (operation_code, target_code, step_id, build_sha256);
 CREATE INDEX lf_step_attempts_effect_idx ON private.lf_operation_step_attempts_v1 (effect_idempotency_key) WHERE effect_idempotency_key IS NOT NULL;
 
-DO $guards$
-DECLARE t text;
-BEGIN
- FOREACH t IN ARRAY ARRAY['lf_harness_step_class_v1','lf_harness_step_edges_v1','lf_harness_normalization_keys_v1','lf_harness_evidence_integrity_patterns_v1','lf_operation_step_attempts_v1'] LOOP
-  EXECUTE format('CREATE TRIGGER trg_%1$s_append_only BEFORE UPDATE OR DELETE ON private.%1$I FOR EACH ROW EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1()', t);
-  EXECUTE format('CREATE TRIGGER trg_%1$s_no_truncate BEFORE TRUNCATE ON private.%1$I FOR EACH STATEMENT EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1()', t);
- END LOOP;
-END $guards$;
+CREATE TRIGGER trg_lf_harness_step_class_v1_append_only BEFORE UPDATE OR DELETE ON private.lf_harness_step_class_v1
+ FOR EACH ROW EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1();
+CREATE TRIGGER trg_lf_harness_step_class_v1_no_truncate BEFORE TRUNCATE ON private.lf_harness_step_class_v1
+ FOR EACH STATEMENT EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1();
+CREATE TRIGGER trg_lf_harness_step_edges_v1_append_only BEFORE UPDATE OR DELETE ON private.lf_harness_step_edges_v1
+ FOR EACH ROW EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1();
+CREATE TRIGGER trg_lf_harness_step_edges_v1_no_truncate BEFORE TRUNCATE ON private.lf_harness_step_edges_v1
+ FOR EACH STATEMENT EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1();
+CREATE TRIGGER trg_lf_harness_normalization_keys_v1_append_only BEFORE UPDATE OR DELETE ON private.lf_harness_normalization_keys_v1
+ FOR EACH ROW EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1();
+CREATE TRIGGER trg_lf_harness_normalization_keys_v1_no_truncate BEFORE TRUNCATE ON private.lf_harness_normalization_keys_v1
+ FOR EACH STATEMENT EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1();
+CREATE TRIGGER trg_lf_harness_evidence_integrity_patterns_v1_append_only BEFORE UPDATE OR DELETE ON private.lf_harness_evidence_integrity_patterns_v1
+ FOR EACH ROW EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1();
+CREATE TRIGGER trg_lf_harness_evidence_integrity_patterns_v1_no_truncate BEFORE TRUNCATE ON private.lf_harness_evidence_integrity_patterns_v1
+ FOR EACH STATEMENT EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1();
+CREATE TRIGGER trg_lf_operation_step_attempts_v1_append_only BEFORE UPDATE OR DELETE ON private.lf_operation_step_attempts_v1
+ FOR EACH ROW EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1();
+CREATE TRIGGER trg_lf_operation_step_attempts_v1_no_truncate BEFORE TRUNCATE ON private.lf_operation_step_attempts_v1
+ FOR EACH STATEMENT EXECUTE FUNCTION private.fn_lf_harness_append_only_guard_v1();
 
 ALTER TABLE private.lf_harness_step_class_v1 ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.lf_harness_step_edges_v1 ENABLE ROW LEVEL SECURITY;
@@ -351,8 +358,8 @@ SELECT 1,k,r FROM (VALUES
 ) AS v(k,r);
 
 INSERT INTO private.lf_harness_shadow_scope_v1
- (operation_code,enabled,classification_version,dependency_version,normalization_version,context_resolver,input_locators)
-VALUES ('CREACION_PERFIL_LF',true,1,1,1,'public.lf_creator_pinned_context_v1'::regproc,
+ (operation_code,enabled,classification_version,dependency_version,normalization_version,input_locators)
+VALUES ('CREACION_PERFIL_LF',true,1,1,1,
  '{"CANDIDATE_TREE":[["creator_continuity_binding","candidate_tree"],["candidate_tree"]],"SOURCE_REVISION":[["exact_source_head"]],"OPERATION_REVISION":[["creator_continuity_binding","operation_revision_sha256"],["operation_revision_sha256"]],"EXECUTION_MODE":[["execution_mode"]],"MODEL_ID":[["model_id"]]}'::jsonb);
 
 INSERT INTO private.lf_harness_evidence_integrity_patterns_v1 (code,pattern_regex)
@@ -378,7 +385,7 @@ DECLARE
  v_scope private.lf_harness_shadow_scope_v1%ROWTYPE;
  v_class private.lf_harness_step_class_v1%ROWTYPE;
  v_loc jsonb; v_attempt_no integer;
- v_ctx jsonb; v_rev text; v_contract jsonb; v_contract_source text := 'LIVE_CONTRACT';
+ v_contract jsonb; v_contract_source text := 'LIVE_CONTRACT';
  v_judge jsonb; v_binding jsonb; v_drop text[];
  v_artifact jsonb; v_artifact_jcs text; v_artifact_sha text; v_eval_sha text; v_build_sha text;
  v_worker_view jsonb; v_upstream jsonb := '{}'::jsonb; v_missing jsonb := '[]'::jsonb;
@@ -403,28 +410,12 @@ BEGIN
    WHERE c.operation_code = v_exec.operation_code AND c.classification_version = v_scope.classification_version AND c.step_id = NEW.step_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'LF_HARNESS_STEP_UNCLASSIFIED:%', NEW.step_id; END IF;
 
-  -- Worker-visible contract and judge: the execution's pinned revision through the configured existing resolver,
-  -- otherwise the live rows in force at write time.
-  IF v_scope.context_resolver IS NOT NULL THEN
-   BEGIN
-    EXECUTE format('SELECT %s($1)', v_scope.context_resolver) INTO v_ctx USING NEW.execution_id;
-   EXCEPTION WHEN OTHERS THEN
-    v_ctx := NULL; v_contract_source := 'LIVE_CONTRACT_RESOLVER_FAILED';
-   END;
-  END IF;
-  IF v_ctx IS NOT NULL THEN
-   v_rev := v_ctx ->> 'revision_sha256';
-   SELECT s INTO v_contract FROM jsonb_array_elements(v_ctx #> '{revision_payload,steps}') s WHERE s->>'step_id' = NEW.step_id LIMIT 1;
-   SELECT j INTO v_judge FROM jsonb_array_elements(coalesce(v_ctx -> 'effective_judges', v_ctx #> '{revision_payload,judges}')) j
-    WHERE j->>'judge_code' = v_contract->>'mini_judge_code' LIMIT 1;
-   IF v_contract IS NOT NULL THEN v_contract_source := 'PINNED_REVISION'; END IF;
-  END IF;
-  IF v_contract IS NULL THEN
-   SELECT to_jsonb(c) INTO v_contract FROM public.lf_operation_step_contracts c
-    WHERE c.operation_code = v_exec.operation_code AND c.step_id = NEW.step_id;
-   SELECT to_jsonb(j) INTO v_judge FROM public.lf_operation_judges j
-    WHERE j.operation_code = v_exec.operation_code AND j.judge_code = v_contract->>'mini_judge_code';
-  END IF;
+  -- Worker-visible contract and judge: the rows in force when the step is written (static reads only).
+  -- operation_revision_sha256 is recorded from the manifest so a pinned revision stays visible in the ledger.
+  SELECT to_jsonb(c) INTO v_contract FROM public.lf_operation_step_contracts c
+   WHERE c.operation_code = v_exec.operation_code AND c.step_id = NEW.step_id;
+  SELECT to_jsonb(j) INTO v_judge FROM public.lf_operation_judges j
+   WHERE j.operation_code = v_exec.operation_code AND j.judge_code = v_contract->>'mini_judge_code';
   IF v_contract IS NULL THEN RAISE EXCEPTION 'LF_HARNESS_CONTRACT_NOT_FOUND:%', NEW.step_id; END IF;
   SELECT to_jsonb(b) INTO v_binding FROM public.lf_operation_step_judge_bindings b
    WHERE b.operation_code = v_exec.operation_code AND b.step_id = NEW.step_id AND b.status = 'ACTIVE_ENFORCEMENT';
@@ -549,7 +540,7 @@ BEGIN
    harness_overhead_ms, evidence_integrity_findings)
   VALUES (NEW.execution_id, NEW.step_id, NEW.step_order, v_attempt_no, TG_OP, NEW.status, NEW.observed_at,
    v_exec.operation_code, v_exec.target_code,
-   coalesce(v_rev, private.lf_harness_manifest_locate_v1(v_exec.manifest, v_loc, 'OPERATION_REVISION')), v_contract_source,
+   private.lf_harness_manifest_locate_v1(v_exec.manifest, v_loc, 'OPERATION_REVISION'), v_contract_source,
    v_build_inputs ->> 'execution_mode', v_build_inputs ->> 'model_id',
    v_scope.classification_version, v_scope.dependency_version, v_scope.normalization_version, v_class.effect_class, v_outcome,
    v_build_sha, v_artifact_sha, v_eval_sha, v_build_inputs, v_complete, v_missing, v_dep_source,

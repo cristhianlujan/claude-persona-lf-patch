@@ -40,15 +40,6 @@ FROM public.lf_operation_step_contracts;
 CREATE TABLE public.lf_operation_judges(operation_code text, judge_code text, judge_path text, judge_sha text, pass_if jsonb, fail_if jsonb, result_values jsonb, status text);
 INSERT INTO public.lf_operation_judges SELECT operation_code,mini_judge_code,NULL,md5(mini_judge_code),'["pass"]','["fail"]','["STEP_CLEAN_PASS"]','ACTIVE'
 FROM public.lf_operation_step_contracts;
--- Existing context resolver projection: pinned only for EXEC-PIN; raises for EXEC-RESOLVER-ERR.
-CREATE FUNCTION public.lf_creator_pinned_context_v1(p_execution_id text) RETURNS jsonb LANGUAGE plpgsql STABLE AS $f$
-BEGIN
- IF p_execution_id='EXEC-RESOLVER-ERR' THEN RAISE EXCEPTION 'RESOLVER_TEST_FAILURE'; END IF;
- IF p_execution_id<>'EXEC-PIN' THEN RETURN NULL; END IF;
- RETURN jsonb_build_object('revision_sha256',repeat('a',64),'revision_payload',jsonb_build_object(
-  'steps',(SELECT jsonb_agg(to_jsonb(c)||'{"purpose":"pinned"}') FROM public.lf_operation_step_contracts c),
-  'judges',(SELECT jsonb_agg(to_jsonb(j)) FROM public.lf_operation_judges j)));
-END $f$;
 CREATE FUNCTION public.lf_router_downstream_authority_validate_v1(p text) RETURNS jsonb LANGUAGE sql AS $f$
  SELECT jsonb_build_object('code','ROUTER_DOWNSTREAM_AUTHORITY_VALID') $f$;
 CREATE TABLE transversal.error_knowledge(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), codigo text UNIQUE, categoria text NOT NULL, titulo text NOT NULL,
@@ -356,12 +347,12 @@ BEGIN
  END;
  IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1)<>n THEN RAISE EXCEPTION 'REJECTED_WRITE_LEFT_ATTEMPT'; END IF;
 
- -- 11. Context resolver: pinned revision, and fallback when the resolver itself fails.
- PERFORM pg_temp.run_exec('EXEC-PIN','tree-1');
- PERFORM pg_temp.run_exec('EXEC-RESOLVER-ERR','tree-1');
- IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-PIN' AND (contract_source<>'PINNED_REVISION' OR operation_revision_sha256<>repeat('a',64))) THEN RAISE EXCEPTION 'PIN_SOURCE'; END IF;
- IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-RESOLVER-ERR' AND contract_source<>'LIVE_CONTRACT_RESOLVER_FAILED') THEN RAISE EXCEPTION 'RESOLVER_FALLBACK'; END IF;
- IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-PIN' AND step_id='intake')<>'FULL_BUILD_AND_JUDGE' THEN RAISE EXCEPTION 'PINNED_CONTRACT_CHANGE_NOT_SEEN'; END IF;
+ -- 11. Operation revision from the manifest is recorded; contracts are the rows in force at write time.
+ IF EXISTS (SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE contract_source<>'LIVE_CONTRACT') THEN RAISE EXCEPTION 'CONTRACT_SOURCE'; END IF;
+ UPDATE public.lf_operation_step_contracts SET purpose='changed' WHERE step_id='intake';
+ PERFORM pg_temp.run_exec('EXEC-CONTRACT-CHANGED','tree-1');
+ IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-CONTRACT-CHANGED' AND step_id='intake')<>'FULL_BUILD_AND_JUDGE' THEN RAISE EXCEPTION 'CONTRACT_CHANGE_NOT_SEEN'; END IF;
+ IF (SELECT reuse_decision FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-CONTRACT-CHANGED' AND step_id='research_pack')<>'WOULD_REUSE_SHADOW' THEN RAISE EXCEPTION 'CONTRACT_CHANGE_OVER_INVALIDATED'; END IF;
 
  -- 12. Out-of-scope operations are not captured.
  INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status) VALUES ('EXEC-OTHER','OTRA_OPERACION','X','X','IN_PROGRESS');
