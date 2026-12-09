@@ -613,9 +613,9 @@ def preflight_operational(slug, cand_dir, native_plan=None, capture_pending=Fals
     missing = plan_missing(slug, cases, runs, base_tree, cand_tree, expansion)
     if missing and not capture_pending:
         raise Blocked("BLOCKED_MISSING_OPERATIONAL_RUNS",
-                      "The profile has operational cases, so every case needs a real run of the base profile and of the candidate bound to their exact tree hashes. Without them the improvement cannot be proven and nothing was opened or written.",
+                      "The applicable operational cases need real, exact-tree runs according to the selected update mode. A new ADAPT responsibility requires candidate evidence, not an invented baseline.",
                       missing + ([{"what": "invalid case/run files on main", "where": f"{OP_REL}/{slug}/", "detail": problems}] if problems else []),
-                      "Run the profile (base tree and candidate tree) on each case with a model, validate with the profile validator, record the result as a PROFILE_OPERATIONAL_RUN_V1 file at the given path, and merge it to main through the Merge Train (trusted root). Then rerun this command.")
+                      "For each applicable missing run, execute the bound profile with the model and canonical validator, persist PROFILE_OPERATIONAL_RUN_V1 through the existing Merge Train, and resume the same task.")
     return {"operational_cases": len(cases), "base_tree": base_tree, "candidate_tree": cand_tree,
             "scope_expansion": expansion, **({"missing_runs": missing} if capture_pending else {})}
 
@@ -754,6 +754,7 @@ def publish_native_operational_capture(gh, plan, files, state, save, log):
                     "head": branch, "base": "main", "body":
                     f"Existing execution {plan['execution_id']}, mode {plan['mode']}. Actual native runs; attestation NONE. Evidence only; no profile or runtime effect."})
     number = pr["number"]
+    pr = gh.api(f"pulls/{number}")
     state.setdefault("operational_capture_prs", {})[digest] = number
     save()
     if pr.get("state") == "closed" and not pr.get("merged"):
@@ -810,7 +811,10 @@ def ensure_native_operational_evidence(gh, plan, candidate, state, save, log):
     missing = pre.get("missing_runs", [])
     if not missing:
         return pre
-    cases, _, _, _, problems = gather_operational(plan["profile_slug"], candidate)
+    slug = plan["profile_slug"]
+    if run(["git", "ls-tree", "-r", plan["bound_revision"], f"profiles/{slug}"]) != run(["git", "ls-tree", "-r", "origin/main", f"profiles/{slug}"]):
+        raise Stop("NATIVE_OPERATIONAL_BASE_TREE_DRIFT")
+    cases, _, _, _, problems = gather_operational(slug, candidate)
     if problems:
         raise Stop("NATIVE_OPERATIONAL_CAPTURE_SOURCE_INVALID")
     files, remaining = prepare_native_operational_capture(plan, missing, cases)
