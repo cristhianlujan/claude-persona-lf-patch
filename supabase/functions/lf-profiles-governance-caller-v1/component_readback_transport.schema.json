@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LF governed component readback request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "authority_execution_id", "query"],
+  "properties": {
+    "schema_version": {"const": "LF_COMPONENT_READBACK_V1"},
+    "authority_execution_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{10,127}$"},
+    "query": {"$ref": "component_readback_request.schema.json"}
+  }
+}
