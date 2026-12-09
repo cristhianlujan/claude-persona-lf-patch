@@ -1,0 +1,10 @@
+# G02-B — Cerrados sin fusión: retirados y publicación sustituta
+Base 1cd703f42a41ed9745596f0dcd6425d19cf71c8d. REVIEWED.
+## AS-IS / trazabilidad
+L0-CLO-005 | #5344 HEAD 28b81c83de7c5af5ca6d7d783a05c4b5db7f3f5f | Updater binding V2 | RETIRADO. El PR constata que 90 consume verifyEvolutionProofRun y lf_profile_update_substantive_block_v1, no importador post-cierre de Creator. Rechazo run 47860375997 NO_DEMONSTRATED_IMPROVEMENT. Decisión: no reaplicar migración ni introducir productor extra; conservar evidencia histórica, separar calificación del Creator.
+L0-CLO-006 | #5343 HEAD cee663734abc011c249096eb428a818e5815cf70 | J18/Reparador | RETIRADO. Empaquetador con subagentes aislados y 7 fixtures no ejecutados; política autónoma #5503 posterior. Decisión: no recuperar ceremonia. Casos históricos AUTHORITY, CONTINUITY, HANDOFF, OTHER-JUDGE, OTHER-PARENT, REPLAY, STALE-SOURCE quedan referenciados como posibles regresiones si contrato vigente las hace aplicables; no adjudicar PASS.
+L0-CLO-007 | #5398 HEAD 54deabcd9a7b06d44e290b75b63337d977a18231 | Router/currentness | SUSTITUIDO #5414 merge 28d2fb0c5238f2e3a7d85e4b47932f5193f377c8; Train 47970817451 COMPLETED confirmado. Razón: FAIL_MIGRATION_MULTIPLE_PER_PR; los cambios adicionales owner root y descriptor tienen Train #5402 47961920645 y #5410 47968570785 COMPLETED. Decisión: no reaplicar ninguno, conservar guard vigente y prueba aislada; #5438 separado (L0-ROU-001).
+L0-CLO-008 | #5411 HEAD 6068febe53c6bd1fd02a9be61af204163fc98d3d | Profile Updater cierre/120–130 | SUSTITUIDO #5420 merge 3ab9b1954f1b3db04472383150b21bff8d49282e; Train 47976938882 COMPLETED confirmado; conserva cinco blobs y fixture, dependencia #5414 satisfecha. Resync exacto previo a cierre con NO_CHANGE intacto. Decisión: no reaplicar; no confundir con pasos 370/380 Creator.
+## TO-BE
+Ningún reemplazo nuevo admitido; los 8 cerrados sin merge quedan clasificados. Los casos históricos son referencias, no ejecución.
+Siguiente: G03 residuales priorizados (recorder/jueces, consumidor modular, sucesora, phase4–5 y documentación).
