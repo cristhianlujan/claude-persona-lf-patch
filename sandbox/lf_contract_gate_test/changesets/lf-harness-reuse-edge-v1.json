@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-harness-reuse-edge-v1",
+  "paths": {
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-reuse-edge-v1.json": "CHANGESET_MANIFEST"
+  }
+}

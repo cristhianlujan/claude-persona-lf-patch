@@ -4,6 +4,7 @@ import { verifyGithubReadback, verifyGithubWrite } from "./verified_write_eviden
 import { verifyEvolutionProofRun } from "./verified_proof_evidence.ts";
 import { RECONCILE_RESOLVER, verifyPostMergeReconcile } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
+import { buildReuseEvidence, publicReuseView, withTransportTelemetry } from "./harness_reuse.ts";
 
 const ENDPOINT_VERSION = "v22-profile-update-server-trust-context";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")?.trim() ?? "";
@@ -125,6 +126,12 @@ async function operationSnapshot(ex: any): Promise<any> {
     if (!c || !b) throw new Error(`PROFILE_OPERATION_STEP_CONTRACT_OR_JUDGE_MISSING:${s.step_id}`);
     next = { step_id: s.step_id, step_order: s.step_order, execution_order: s.execution_order, resolver_ref: c.resolver_ref, required_evidence_keys: b.required_evidence_keys ?? c.required_evidence_keys ?? [], judge_code: b.judge_code, clean_result_value: b.clean_result_value, blocked_result_value: b.blocked_result_value, return_result_value: b.return_result_value, next_if_pass: c.next_if_pass, next_if_blocked: c.next_if_blocked };
     break;
+  }
+  // Adaptive Harness pilot: the database decides; a failed lookup only hides the candidate (never blocks the step).
+  if (op === "CREACION_PERFIL_LF" && next) {
+    let candidate: unknown = null;
+    try { candidate = await rpc("lf_harness_reuse_candidate_v1", { p_execution_id: ex.execution_id, p_step_id: next.step_id }); } catch { candidate = null; }
+    next.reuse_candidate = publicReuseView(candidate);
   }
   const updateResumeReadback = op === "ACTUALIZACION_PERFIL_LF" ? {
     verified_clean_step_refs: Object.fromEntries(effectiveRequiredSteps
@@ -395,16 +402,20 @@ Deno.serve(async (req: Request) => {
       const id = typeof body.execution_id === "string" ? body.execution_id.trim() : "";
       const stepId = typeof body.step_id === "string" ? body.step_id.trim() : "";
       const evidenceRef = typeof body.evidence_ref === "string" ? body.evidence_ref.trim() : "";
+      const t0 = Date.now();
       let evidence = body.evidence_payload && typeof body.evidence_payload === "object" && !Array.isArray(body.evidence_payload) ? body.evidence_payload as Record<string, unknown> : null;
-      if (!id || id.length > 180 || !/^[a-z0-9_]{2,80}$/.test(stepId) || !evidenceRef || !evidence) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "STEP_EVIDENCE_INPUT_INVALID" }, 400);
+      const reuseClaim = body.harness_reuse_claim ?? null;
+      if (reuseClaim !== null && evidence) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "HARNESS_REUSE_CLAIM_WITH_EVIDENCE" }, 400);
+      if (!id || id.length > 180 || !/^[a-z0-9_]{2,80}$/.test(stepId) || !evidenceRef || (!evidence && reuseClaim === null)) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "STEP_EVIDENCE_INPUT_INVALID" }, 400);
       const ex = await execution(id);
       if (!ex || ex.target_type !== "PERFIL" || ex.target_repo !== REPOSITORY || !PROFILE_OPERATIONS.has(ex.operation_code)) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_EXECUTION_IDENTITY_MISMATCH" }, 409);
       const before = await operationSnapshot(ex);
       if (!before.next_step || before.next_step.step_id !== stepId) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_STEP_NOT_CURRENT", expected_step: before.next_step?.step_id ?? null, requested_step: stepId }, 409);
       const identity = ex.status === "IN_PROGRESS" && ex.manifest?.governed_caller_method === caller.method && ex.manifest?.caller_repository === caller.repository && ex.manifest?.caller_workflow_ref === caller.workflow_ref;
       if (!identity) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "STEP_EXECUTION_IDENTITY_MISMATCH" }, 409);
+      if (reuseClaim !== null && ex.operation_code !== "CREACION_PERFIL_LF") return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "HARNESS_REUSE_NOT_SUPPORTED" }, 400);
       if (ex.operation_code === "ACTUALIZACION_PERFIL_LF") {
-        evidence = stripCallerTrust(evidence);
+        evidence = stripCallerTrust(evidence as Record<string, unknown>);
         if (stepId === "pre_write_execution_binding_gate") {
           const trusted = await deriveServerTrust(ex, before, body.evidence_payload as Record<string, unknown>);
           if (!trusted.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: trusted.code, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
@@ -473,9 +484,24 @@ Deno.serve(async (req: Request) => {
         const afterEx = await execution(id), after = afterEx ? await operationSnapshot(afterEx) : null;
         return json({ outcome: result?.outcome ?? "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId, result, snapshot_after: after, server_trust_context_derived: stepId === "pre_write_execution_binding_gate", github_write_executed: false }, result?.outcome === "STEP_RECORDED" ? 200 : 409);
       }
+      // Adaptive Harness pilot: a reuse submission carries the claim and this execution's own judge evidence (the judge
+      // read the artifact in the snapshot); the build is re-read from the current candidate, not taken from the request,
+      // and the database guard re-verifies it before the write.
+      // The recorder and its judge run exactly as for a fresh build.
+      let reused = false, extraReads = 0;
+      if (reuseClaim !== null) {
+        extraReads++;
+        const built = buildReuseEvidence(await rpc("lf_harness_reuse_candidate_v1", { p_execution_id: id, p_step_id: stepId }), reuseClaim, body.judge_evidence);
+        if (!built.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: built.code, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
+        evidence = built.evidence; reused = true;
+      }
+      if (before.next_step?.reuse_candidate?.in_pilot_scope === true) {
+        evidence = withTransportTelemetry(evidence as Record<string, unknown>, body.harness_telemetry,
+          { request_body_bytes: new TextEncoder().encode(JSON.stringify(body)).length, edge_ms: Date.now() - t0, edge_reads: 7 + extraReads, reused }); // execution + 5 snapshot reads + candidate lookup (+ re-read on reuse)
+      }
       const result = await rpc("lf_record_creacion_perfil_step_v1", { p_execution_id: id, p_step_id: stepId, p_evidence_ref: evidenceRef, p_evidence_payload: evidence, p_actor_execution_id: id });
       const afterEx = await execution(id), after = afterEx ? await operationSnapshot(afterEx) : null;
-      return json({ outcome: result?.outcome ?? "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId, result, snapshot_after: after, github_write_executed: false }, result?.outcome === "STEP_RECORDED" ? 200 : 409);
+      return json({ outcome: result?.outcome ?? "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId, result, snapshot_after: after, harness_reused: reused, github_write_executed: false }, result?.outcome === "STEP_RECORDED" ? 200 : 409);
     }
 
     if (body.action !== "initialize_profile_creation_v1") return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "ACTION_NOT_ALLOWED" }, 400);
