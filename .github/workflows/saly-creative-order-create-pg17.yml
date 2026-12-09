@@ -23,6 +23,8 @@ on:
       - 'sandbox/lf_contract_gate_test/adaptive_harness/**'
       - 'supabase/functions/run-creacion-perfil-lf/harness_reuse*'
       - 'supabase/functions/run-creacion-perfil-lf/harness_durable*'
+      - 'supabase/functions/run-creacion-perfil-lf/harness_recovery*'
+      - 'supabase/functions/run-creacion-perfil-lf/harness_typed*'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
       - 'supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
@@ -3846,7 +3848,7 @@ jobs:
         with:
           node-version: '22.16.0'
       - name: Creator Edge reuse boundary (Node)
-        run: node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/harness_reuse.test.mjs supabase/functions/run-creacion-perfil-lf/harness_durable.test.mjs
+        run: node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/harness_reuse.test.mjs supabase/functions/run-creacion-perfil-lf/harness_durable.test.mjs supabase/functions/run-creacion-perfil-lf/harness_recovery.test.mjs supabase/functions/run-creacion-perfil-lf/harness_typed.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
