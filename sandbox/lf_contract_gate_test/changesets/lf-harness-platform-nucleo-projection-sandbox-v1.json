@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-harness-platform-nucleo-projection-sandbox-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/harness_platform_projection_v1.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/harness_platform_projection_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/harness_platform_projection_README.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-platform-nucleo-projection-sandbox-v1.json": "CHANGESET_MANIFEST"
+  }
+}

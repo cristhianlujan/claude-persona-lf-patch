@@ -1,0 +1,10 @@
+# Platform Núcleo → Adaptive Harness, sandbox candidate (#5663)
+Scope: L2 projection only; no production migration, no normative edits, no policy activation.
+- Use the real Núcleo effective-scope resolver for each existing node and the native parameter/package hash functions. No fixed rule list.
+- One technical derived projection envelope in the existing policy registry; canonical rule references are de-duplicated by code/version. Nodes reference the resolved rule identities. No condition or normative description is copied. An explicit technical descriptor (not a new rule authority) is required before any registry write.
+- Keep publication and enforceable_at separate. Future due dates do not suppress discovery. The runtime must evaluate only due, applicable rules; the original controls stay intact.
+- Registry SHA follows lf_policy_version_sha_guard. Changed source identity, scopes, dependencies or parameters create a successor projection; unchanged input is idempotent. Earlier policy payload and hash are preserved for immutable operation snapshots.
+- Current scope and parameters are captured together. At enforcement, re-resolve currentness and compare the pinned facts/parameter values; do not silently evaluate a pinned rule with changed parameters.
+- Runtime applicability per event, trusted fact adapters, dependency enforcement, actual recorder and successor flow are L3, not implemented here. No claim of automatic enforcement.
+- Run the reference tests in disposable PG17 after replaying the actual platform migrations; the registry adapter additionally requires the actual policy registry schema and governed technical descriptor. Do not use production SQL. Current sandbox lacks a local PostgreSQL runner and neither test nor registry write is claimed here. No dedicated paid CI or external runtime.
+- Test marker LF_PLATFORM_PROJECTION_REFERENCE_PASS only certifies reference construction/identity. Registry atomicity, old pin, automatic refresh after publication, conflict/negative cases and consumer readback remain pending.
