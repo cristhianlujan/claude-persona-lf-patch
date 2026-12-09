@@ -5,7 +5,7 @@ import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansi
 import { RECONCILE_RESOLVER, verifyPostMergeReconcile } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
 import { buildReuseEvidence, publicReuseView, withTransportTelemetry } from "./harness_reuse.ts";
-import { typecheckStepEvidence, typedRejection } from "./harness_typed.ts";
+import { typedRefusal, typedRejection } from "./harness_typed.ts";
 import { acquireCreatorLease, creatorLeaseOwner, durableView, leasedRecorderArgs, LEASED_RECORDER_RPC, releaseCreatorLease } from "./harness_durable.ts";
 
 const ENDPOINT_VERSION = "v22-profile-update-server-trust-context";
@@ -111,7 +111,7 @@ async function operationSnapshot(ex: any): Promise<any> {
   const [steps, recorded, contracts, bindings, policies] = await Promise.all([
     rows(`/rest/v1/lf_operation_steps?operation_code=eq.${encodeURIComponent(op)}&active=eq.true&select=step_order,execution_order,step_id,required,evidence_required&order=execution_order.asc`, "OP_STEPS_READ"),
     rows(`/rest/v1/lf_operation_execution_steps?execution_id=eq.${encodeURIComponent(ex.execution_id)}&select=step_order,step_id,status,evidence_ref,evidence_payload,observed_at&order=step_order.asc`, "RECORDED_STEPS_READ"),
-    rows(`/rest/v1/lf_operation_step_contracts?operation_code=eq.${encodeURIComponent(op)}&select=step_id,step_order,execution_order,status,resolver_ref,required_evidence_keys,pass_condition,next_if_pass,next_if_blocked,blocking_code`, "STEP_CONTRACTS_READ"),
+    rows(`/rest/v1/lf_operation_step_contracts?operation_code=eq.${encodeURIComponent(op)}&select=step_id,step_order,execution_order,status,resolver_ref,required_evidence_keys,next_if_pass,next_if_blocked,blocking_code`, "STEP_CONTRACTS_READ"),
     rows(`/rest/v1/lf_operation_step_judge_bindings?operation_code=eq.${encodeURIComponent(op)}&status=eq.ACTIVE_ENFORCEMENT&select=step_id,step_order,judge_code,clean_result_value,blocked_result_value,return_result_value,required_evidence_keys`, "JUDGE_BINDINGS_READ"),
     rows(`/rest/v1/v_lf_operation_policy_snapshot?operation_code=eq.${encodeURIComponent(op)}&select=*`, "POLICY_SNAPSHOT_READ"),
   ]);
@@ -128,7 +128,7 @@ async function operationSnapshot(ex: any): Promise<any> {
     if (recordedStepIsClean(s.step_id)) continue;
     const c = contractsBy.get(s.step_id), b = bindingsBy.get(s.step_id);
     if (!c || !b) throw new Error(`PROFILE_OPERATION_STEP_CONTRACT_OR_JUDGE_MISSING:${s.step_id}`);
-    next = { step_id: s.step_id, step_order: s.step_order, execution_order: s.execution_order, resolver_ref: c.resolver_ref, required_evidence_keys: b.required_evidence_keys ?? c.required_evidence_keys ?? [], judge_code: b.judge_code, clean_result_value: b.clean_result_value, blocked_result_value: b.blocked_result_value, return_result_value: b.return_result_value, next_if_pass: c.next_if_pass, next_if_blocked: c.next_if_blocked, pass_condition: c.pass_condition ?? null };
+    next = { step_id: s.step_id, step_order: s.step_order, execution_order: s.execution_order, resolver_ref: c.resolver_ref, required_evidence_keys: b.required_evidence_keys ?? c.required_evidence_keys ?? [], judge_code: b.judge_code, clean_result_value: b.clean_result_value, blocked_result_value: b.blocked_result_value, return_result_value: b.return_result_value, next_if_pass: c.next_if_pass, next_if_blocked: c.next_if_blocked };
     break;
   }
   // Adaptive Harness pilot: the database decides; a failed lookup only hides the candidate (never blocks the step).
@@ -569,13 +569,13 @@ Deno.serve(async (req: Request) => {
       // leased recorder (single writer, no-progress stop); the lease is always released or expires.
       let result: any;
       if (ex.operation_code === "CREACION_PERFIL_LF") {
-        // Adaptive Harness typed validation from the live contract, before the lease and the recorder.
-        const typed = typecheckStepEvidence(before.next_step, evidence);
-        if (typed.length) return json({ ...typedRejection(stepId, typed), endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId }, 422);
         const got = await acquireCreatorLease(rpc, id, creatorLeaseOwner("run-creacion-perfil-lf", crypto.randomUUID()));
         if (!got.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: got.code, lease_holder: got.holder, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
         try { result = await rpc(LEASED_RECORDER_RPC, leasedRecorderArgs(id, stepId, evidenceRef, evidence, id, got.lease)); }
         finally { await releaseCreatorLease(rpc, id, got.lease); }
+        // Adaptive Harness typed validation: decided in the leased admission against the contract fixed for the execution.
+        const typed = typedRefusal(result);
+        if (typed) return json({ ...typedRejection(stepId, typed.errors, typed.contractSource), endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId }, 422);
       } else {
         result = await rpc("lf_record_creacion_perfil_step_v1", { p_execution_id: id, p_step_id: stepId, p_evidence_ref: evidenceRef, p_evidence_payload: evidence, p_actor_execution_id: id });
       }

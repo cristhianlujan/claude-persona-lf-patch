@@ -1,6 +1,6 @@
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 import {buildReuseEvidence,publicReuseView,withTransportTelemetry} from "../run-creacion-perfil-lf/harness_reuse.ts";
-import {typecheckStepEvidence,typedRejection} from "../run-creacion-perfil-lf/harness_typed.ts";
+import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typed.ts";
 import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
@@ -1624,13 +1624,6 @@ async function recordSkillChildSteps(
            return blocked("SKILL_CREATE_STEP_GITHUB_READBACK_MISMATCH");
        }
      }
-     // Adaptive Harness typed validation: structural check from the live contract before the recorder; a malformed
-     // submission returns to the worker with typed errors and nothing is recorded. The judge still runs on the rest.
-     if(directCreator){
-       const typed=typecheckStepEvidence(contract as {step_id:string},evidence);
-       if(typed.length)return respond({...typedRejection(String(step.step_id),typed),execution_id:actorExecutionId,
-         child_execution_id:childId,operation_code:child.operation_code,steps_recorded:completed,child_completed:false,no_file_write:true},422);
-     }
      recorded=directCreator?await rpc(config,fetchFn,LEASED_RECORDER_RPC,
        leasedRecorderArgs(childId,step.step_id as string,verifiedRef as string,evidence,actorExecutionId,lease!)):
        await rpc(config,fetchFn,"lf_record_creacion_skill_step_v1",{
@@ -1648,6 +1641,11 @@ async function recordSkillChildSteps(
      execution_id:actorExecutionId,child_execution_id:childId,
      failed_step:step.step_id,steps_recorded:completed},502);
    const result=recorded.result;
+   // Adaptive Harness typed validation: decided by the leased admission against the contract fixed for the execution;
+   // a malformed submission returns to the worker with typed errors and nothing is recorded.
+   const typed=directCreator?typedRefusal(result):null;
+   if(typed)return respond({...typedRejection(String(step.step_id),typed.errors,typed.contractSource),execution_id:actorExecutionId,
+     child_execution_id:childId,operation_code:child.operation_code,steps_recorded:completed,child_completed:false,no_file_write:true},422);
    if(result?.outcome!=="STEP_RECORDED"||result.status!==cleanStatus||
      result.step_id!==step.step_id||
      (creating&&step.step_id==="close"&&result.execution_status!=="CONTROLLED_READ_ONLY_PASS")){

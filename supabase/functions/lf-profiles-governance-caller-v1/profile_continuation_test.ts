@@ -1798,7 +1798,7 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
   run_id:"47700000000",workflow_sha:"a".repeat(40)};
  const contract=[
   {step_id:"init_execution",step_order:0,execution_order:null,required_evidence_keys:[]},
-  {step_id:"intake",step_order:1,execution_order:10,required_evidence_keys:["intake_minimo","step_result","blocking_codes"],pass_condition:{must_have_evidence:"intake_minimo"}},
+  {step_id:"intake",step_order:1,execution_order:10,required_evidence_keys:["intake_minimo","step_result","blocking_codes"]},
   {step_id:"pre_write_execution_binding_gate",step_order:30,execution_order:320,required_evidence_keys:[]},
   {step_id:"github_write",step_order:24,execution_order:330,required_evidence_keys:[]},
   {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
@@ -1822,7 +1822,12 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
     out=q.p_step_id==="intake"?{status:"CANDIDATE",judge_required:true,claim,source_execution_id:"EXEC-PRIOR",evidence_payload:artifact}:
      {status:"NO_CANDIDATE",reason:"STEP_NEVER_REUSED"};
    }
-   else if(/\/lf_creator_record_step_leased_v1$/.test(url)){sent=JSON.parse(String(init?.body));out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:sent.p_step_id};}
+   else if(/\/lf_creator_record_step_leased_v1$/.test(url)){sent=JSON.parse(String(init?.body));out=mode==="typed-invalid"?
+    {outcome:"BLOCKED",code:"HARNESS_TYPED_EVIDENCE_INVALID",step_id:sent.p_step_id,write_executed:false,harness_durable:{admitted:false,
+     code:"HARNESS_TYPED_EVIDENCE_INVALID",contract_source:"PINNED_REVISION",typed_check:{valid:false,errors:[
+      {code:"PRIMARY_EVIDENCE_NOT_STRUCTURED",path:"$.intake_minimo",expected:"object|array",observed:"boolean"},
+      {code:"ENVELOPE_TYPE",path:"$.blocking_codes[0]",expected:"string",observed:"number"}]}}}:
+    {outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:sent.p_step_id};}
    else if(url.includes("lf_operation_execution_steps?"))out=sent?[{step_id:"intake",status:"STEP_CLEAN_PASS"}]:[];
    else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));leases.push(q);out=mode==="lease-held"?{result:"BLOCKED",code:"LEASE_HELD",lease_owner:"edge:run-creacion-perfil-lf:other",lease_fence:7}:{result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
    else if(url.endsWith("/fn_lf_operation_release_lease_v1")){releases.push(JSON.parse(String(init?.body)));out={result:"LEASE_RELEASED"};}
@@ -1840,10 +1845,11 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
    eq(sent,null);eq(releases.length,0);continue;
   }
   if(mode==="typed-invalid"){
-   // Capability 6: typed errors before the recorder; nothing recorded, the lease is released, same step to repair.
+   // Capability 6: the leased admission refuses the malformed submission against the pinned contract; nothing is
+   // recorded, the lease is released and the worker repairs the same step.
    eq([response.status,out.code,out.next_step,out.continuation_disposition,out.write_executed],[422,"HARNESS_TYPED_EVIDENCE_INVALID","intake","RETURN_TO_WORKER_FOR_SELF_REPAIR",false]);
-   eq(out.typed_check.errors.map((e:any)=>e.code),["PRIMARY_EVIDENCE_NOT_STRUCTURED","ENVELOPE_TYPE"]);
-   eq(sent,null);eq(releases.length,1);continue;
+   eq(out.typed_check.errors.map((e:any)=>e.code),["PRIMARY_EVIDENCE_NOT_STRUCTURED","ENVELOPE_TYPE"]);eq(out.typed_check.contract_source,"PINNED_REVISION");
+   eq(sent.p_step_id,"intake");eq(releases.length,1);continue;
   }
   if(mode==="stale-claim"||mode==="extra-key"){
    eq(response.status,409);eq(sent,null);eq(releases.length,leases.length);
