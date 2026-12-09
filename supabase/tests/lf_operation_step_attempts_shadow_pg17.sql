@@ -336,6 +336,21 @@ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_typ
 VALUES (concat('EXEC-DB-TRAIN-PR3-',left(:'selfref_migration_code',14),'-R3'),'ACTUALIZACION_DB_LF','MIGRATION',:'selfref_migration_code',
  'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'selfref_migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"3","train_run_id":"3"}');
 \i :selfref_migration
+\if :{?recovery_migration}
+-- 2d. Capability 5 (recovery plan): rollback without its own Train authority, then apply on top of Lote 3b.
+\set ON_ERROR_STOP off
+\i :recovery_migration
+\set ON_ERROR_STOP on
+ROLLBACK;
+DO $$ BEGIN
+ IF to_regprocedure('public.lf_harness_recovery_plan_v1(text)') IS NOT NULL THEN RAISE EXCEPTION 'RECOVERY_ROLLBACK_LEFT_OBJECTS'; END IF;
+ RAISE NOTICE 'RECOVERY_ROLLBACK_WITHOUT_AUTHORITY_OK';
+END $$;
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES (concat('EXEC-DB-TRAIN-PR5-',left(:'recovery_migration_code',14),'-R5'),'ACTUALIZACION_DB_LF','MIGRATION',:'recovery_migration_code',
+ 'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'recovery_migration_code'||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"5","train_run_id":"5"}');
+\i :recovery_migration
+\endif
 \endif
 \endif
 CREATE TEMP TABLE jcs_vectors AS SELECT :'vectors'::jsonb AS doc;
@@ -843,6 +858,74 @@ BEGIN
    FROM private.lf_operation_step_attempts_v1 WHERE execution_id IN ('EXEC-R1','EXEC-R2') AND step_id<>'init_execution' GROUP BY execution_id) q), round(cand_ms,2);
  RAISE NOTICE 'LF_HARNESS_REUSE_PILOT_PG17_PASS';
 END $t$;
+\if :{?recovery_migration}
+-- 18. Capability 5: recovery plan. Read-only; only dirty nodes are rebuilt; every offered build is re-judged.
+DO $t$
+DECLARE p jsonb; x jsonb; res jsonb; n_steps bigint; n_att bigint; tree3 text := repeat('c',40);
+BEGIN
+ IF NOT has_function_privilege('service_role','public.lf_harness_recovery_plan_v1(text)','EXECUTE')
+  OR has_function_privilege('anon','public.lf_harness_recovery_plan_v1(text)','EXECUTE')
+  OR has_function_privilege('authenticated','public.lf_harness_recovery_plan_v1(text)','EXECUTE') THEN RAISE EXCEPTION 'RP_GRANTS'; END IF;
+ -- R4 stopped after duplicate_check: the next step has a verified prior build; later ones are expected to be offered.
+ p := public.lf_harness_recovery_plan_v1('EXEC-R4');
+ IF p->>'status'<>'PLANNED' OR p->>'recovery_action'<>'CONTINUE_SAME_EXECUTION' OR p->>'cursor'<>'classification' THEN RAISE EXCEPTION 'RP_R4:%', p - 'steps'; END IF;
+ SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'='classification';
+ IF x->>'decision'<>'REUSE_READY' OR x->>'source_execution_id'<>'EXEC-R3' OR (x->>'judge_required')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'RP_R4_CLASSIFICATION:%',x; END IF;
+ -- The plan is executable with the existing pieces: its claim is the candidate's, and the real recorder with this
+ -- execution's own judge accepts it (guard re-verifies at write time).
+ IF x->'reuse_claim' IS DISTINCT FROM public.lf_harness_reuse_candidate_v1('EXEC-R4','classification')->'claim' THEN RAISE EXCEPTION 'RP_CLAIM:%',x; END IF;
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y JOIN public.lf_operation_steps s ON s.step_id=y->>'step_id'
+   WHERE s.execution_order<=(SELECT execution_order FROM public.lf_operation_steps WHERE step_id='canonical_design')
+   AND y->>'decision' NOT IN ('DONE','REUSE_READY','REUSE_EXPECTED','RERUN_ALWAYS')) OR jsonb_array_length(p->'rebuild_steps')<>
+   (SELECT count(*) FROM jsonb_array_elements(p->'steps') y WHERE y->>'decision'='BUILD') THEN RAISE EXCEPTION 'RP_R4_DIRTY:%', p->'steps'; END IF;
+ IF (SELECT y->>'decision' FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'='duplicate_check')<>'DONE' THEN RAISE EXCEPTION 'RP_R4_DONE'; END IF;
+ -- A new candidate tree dirties only the steps that read it (and what depends on them).
+ PERFORM pg_temp.rec_run('EXEC-RP', tree3, true, 'duplicate_check');
+ SELECT count(*) INTO n_steps FROM public.lf_operation_execution_steps; SELECT count(*) INTO n_att FROM private.lf_operation_step_attempts_v1;
+ p := public.lf_harness_recovery_plan_v1('EXEC-RP');
+ SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'='canonical_design';
+ IF x->>'decision'<>'BUILD' OR NOT (x->'reasons') ? 'DIRTY_INPUT:candidate_tree' THEN RAISE EXCEPTION 'RP_TREE_NOT_DIRTY:%',x; END IF;
+ IF (SELECT y->>'decision' FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'='classification')<>'REUSE_READY' THEN RAISE EXCEPTION 'RP_TREE_OVERDIRTY:%', p->'steps'; END IF;
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y JOIN private.lf_operation_step_attempts_v1 a ON a.step_id=y->>'step_id' AND a.execution_id='EXEC-R2'
+   WHERE (a.build_inputs->'upstream') ? 'step:canonical_design' AND y->>'decision' IN ('REUSE_READY','REUSE_EXPECTED')) THEN RAISE EXCEPTION 'RP_PROPAGATION:%', p->'steps'; END IF;
+ -- A changed step contract dirties that step and its dependents.
+ UPDATE public.lf_operation_step_contracts SET purpose=purpose||' (rev)' WHERE operation_code='CREACION_PERFIL_LF' AND step_id='classification';
+ p := public.lf_harness_recovery_plan_v1('EXEC-R4');
+ SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'='classification';
+ IF x->>'decision'<>'BUILD' OR NOT (x->'reasons') ? 'DIRTY_CONTRACT' THEN RAISE EXCEPTION 'RP_CONTRACT_NOT_DIRTY:%',x; END IF;
+ IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y JOIN private.lf_operation_step_attempts_v1 a ON a.step_id=y->>'step_id' AND a.execution_id='EXEC-R2'
+   WHERE (a.build_inputs->'upstream') ? 'step:classification' AND NOT (y->'reasons') ? 'DIRTY_UPSTREAM:classification') THEN RAISE EXCEPTION 'RP_CONTRACT_PROPAGATION:%', p->'steps'; END IF;
+ UPDATE public.lf_operation_step_contracts SET purpose=left(purpose,length(purpose)-6) WHERE operation_code='CREACION_PERFIL_LF' AND step_id='classification';
+ IF (SELECT y->>'decision' FROM jsonb_array_elements(public.lf_harness_recovery_plan_v1('EXEC-R4')->'steps') y WHERE y->>'step_id'='classification')<>'REUSE_READY' THEN RAISE EXCEPTION 'RP_CONTRACT_RESTORE'; END IF;
+ -- Unverifiable revision identity: rebuild; a pinned revision that no longer resolves goes to the existing successor route.
+ p := public.lf_harness_recovery_plan_v1('EXEC-P-REV');
+ IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y WHERE y->'reasons' ? 'REVISION_IDENTITY_UNVERIFIABLE') THEN RAISE EXCEPTION 'RP_UNVERIFIABLE:%', p; END IF;
+ UPDATE public.lf_operation_execution SET manifest=manifest||'{"operation_revision_sha256":"cccc"}', status='IN_PROGRESS' WHERE execution_id='EXEC-UNPINNED';
+ p := public.lf_harness_recovery_plan_v1('EXEC-UNPINNED');
+ IF p->>'revision_state'<>'STALE' OR p->>'recovery_action'<>'OPEN_SUCCESSOR_EXECUTION' OR p->>'recovery_route'<>'LF_SKILL_OPEN_SUCCESSOR_EXECUTION' THEN RAISE EXCEPTION 'RP_STALE:%', p - 'steps'; END IF;
+ IF public.lf_harness_recovery_plan_v1('EXEC-NOPE')->>'status'<>'NOT_FOUND' THEN RAISE EXCEPTION 'RP_NOT_FOUND'; END IF;
+ p := public.lf_harness_recovery_plan_v1('EXEC-B');
+ IF p->>'in_reuse_scope'<>'false' OR EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y WHERE y->>'decision' NOT IN ('DONE','BUILD')) THEN RAISE EXCEPTION 'RP_OUT_OF_SCOPE:%', p - 'steps'; END IF;
+ -- Read-only: the plans wrote nothing.
+ IF (SELECT count(*) FROM public.lf_operation_execution_steps)<>n_steps OR (SELECT count(*) FROM private.lf_operation_step_attempts_v1)<>n_att THEN RAISE EXCEPTION 'RP_NOT_READ_ONLY'; END IF;
+ -- Executing the plan with existing capabilities only: follow the cursor until no reusable step is ready. Each
+ -- REUSE_READY step is submitted with the plan's claim plus this execution's own judge, through the real recorder.
+ FOR i IN 1..10 LOOP
+  p := public.lf_harness_recovery_plan_v1('EXEC-R4');
+  SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'=p->>'cursor';
+  EXIT WHEN x->>'decision' IS DISTINCT FROM 'REUSE_READY';
+  res := public.lf_harness_reuse_candidate_v1('EXEC-R4', x->>'step_id');
+  res := public.lf_record_creacion_perfil_step_v1('EXEC-R4', x->>'step_id', 'fixture://EXEC-R4/'||(x->>'step_id'),
+    (res->'evidence_payload')||jsonb_build_object('harness_reuse',x->'reuse_claim')||pg_temp.judge('EXEC-R4',x->>'step_id',res->'evidence_payload'),'EXEC-R4');
+  IF res->>'status' IS DISTINCT FROM 'STEP_CLEAN_PASS' THEN RAISE EXCEPTION 'RP_EXECUTE:%:%', x->>'step_id', res; END IF;
+ END LOOP;
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R4' AND reuse_decision='REUSE_ARTIFACT_REJUDGE')<2
+  OR (SELECT y->>'decision' FROM jsonb_array_elements(public.lf_harness_recovery_plan_v1('EXEC-R4')->'steps') y WHERE y->>'step_id'='classification')<>'DONE'
+  THEN RAISE EXCEPTION 'RP_EXECUTE_NOT_ADVANCED:%', public.lf_harness_recovery_plan_v1('EXEC-R4')->'summary'; END IF;
+ RAISE NOTICE 'RECOVERY_EXECUTED %', public.lf_harness_recovery_plan_v1('EXEC-R4')->'summary';
+ RAISE NOTICE 'LF_HARNESS_RECOVERY_PLAN_PG17_PASS';
+END $t$;
+\endif
 \endif
 
 \if :{?durable_migration}
