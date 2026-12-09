@@ -170,5 +170,100 @@ class ConditionalUpdateTests(unittest.TestCase):
         self.assertTrue(R["native_batch_matches"](log, 123, body))
 
 
+class NativeOperationalCaptureTests(unittest.TestCase):
+    def fixture(self):
+        # Test fixtures exercise materialization only; no model run is claimed.
+        case = {"schema_version": "PROFILE_OPERATIONAL_CASE_V1",
+                "profile_slug": SLUG, "case_id": "NEW",
+                "checks": [{"id": "c", "op": "eq", "pointer": "/output/status", "value": "READY"}]}
+        p = {"execution_id": EX, "profile_slug": SLUG, "mode": "ADAPT",
+             "commit_sha": HEAD, "bound_revision": BASE}
+        item = {"case_id": "NEW", "side": "CANDIDATE",
+                "bind_to": {"profile_tree_sha256": CAND}}
+        row = {"execution_id": EX, "profile_slug": SLUG, "case_id": "NEW",
+               "profile_revision": HEAD, "profile_tree_sha256": CAND,
+               "case_sha256": R["OPERATIONAL"]["canonical_sha256"](case),
+               "recorded_at": "2026-12-09T11:00:00Z",
+               "executor": {"mode": "GPT_NATIVE", "note": "Unit-test fixture; not a run."},
+               "input_literal": "fixture input", "conditions": "fixture conditions",
+               "validator": {"tool": "fixture validator", "valid": True, "errors": []},
+               "output": {"status": "READY"}, "attestation": "NONE"}
+        return p, item, case, row
+
+    def test_seals_exact_output_and_is_idempotent(self):
+        p, item, case, row = self.fixture()
+        path, result = R["native_operational_run"](p, item, case, row)
+        self.assertEqual((path, result), R["native_operational_run"](p, item, case, copy.deepcopy(row)))
+        self.assertTrue(path.endswith(result["run_id"] + ".json"))
+        self.assertEqual(result["schema_version"], "PROFILE_OPERATIONAL_RUN_V1")
+        self.assertEqual(result["attestation"], "NONE")
+        self.assertEqual(result["output_sha256"], R["OPERATIONAL"]["canonical_sha256"](row["output"]))
+
+    def test_wrong_identity_and_fabricated_attestation_rejected(self):
+        p, item, case, row = self.fixture()
+        for field, value in (("case_sha256", "x" * 64), ("execution_id", "EXEC-OTHER"),
+                             ("profile_revision", BASE), ("profile_tree_sha256", TREE),
+                             ("attestation", "RUNTIME_ATTESTED")):
+            with self.subTest(field=field), self.assertRaisesRegex(STOP, "BINDING_INVALID"):
+                R["native_operational_run"](p, item, case, {**row, field: value})
+
+    def test_missing_observations_never_synthesized(self):
+        p, item, case, row = self.fixture()
+        files, remaining = R["prepare_native_operational_capture"](p, [item], {"NEW": case})
+        self.assertEqual(files, {})
+        self.assertEqual(remaining, [item])
+        bad = {**row, "validator": {"tool": "fixture", "valid": True, "errors": ["failure"]}}
+        with self.assertRaisesRegex(STOP, "OBSERVATION_INCOMPLETE"):
+            R["native_operational_run"](p, item, case, bad)
+
+    def test_failure_retained_not_changed_to_pass(self):
+        p, item, case, row = self.fixture()
+        row["validator"] = {"tool": "fixture validator", "valid": False, "errors": ["failure"]}
+        row["output"] = {"status": "BLOCKED"}
+        _, result = R["native_operational_run"](p, item, case, row)
+        self.assertFalse(result["validator"]["valid"])
+        self.assertEqual(result["output"], row["output"])
+
+    def test_only_applicable_missing_runs_captured(self):
+        p, item, case, row = self.fixture()
+        p["operational_runs"] = [row, {**row, "case_id": "EXISTING"}]
+        files, remaining = R["prepare_native_operational_capture"](p, [item], {"NEW": case})
+        self.assertEqual(len(files), 1)
+        self.assertEqual(remaining, [])
+        self.assertEqual(R["prepare_native_operational_capture"](p, [], {"NEW": case}), ({}, []))
+        p["operational_runs"] = [row, row]
+        with self.assertRaisesRegex(STOP, "OBSERVATION_AMBIGUOUS"):
+            R["prepare_native_operational_capture"](p, [item], {"NEW": case})
+
+    def test_dry_run_has_no_publication_effect(self):
+        p, item, case, row = self.fixture()
+        path, result = R["native_operational_run"](p, item, case, row)
+        class NoEffects:
+            dry = True
+            def api(self, *args, **kwargs):
+                raise AssertionError("dry run must not call GitHub")
+        state, log = {}, []
+        R["publish_native_operational_capture"](NoEffects(), p, {path: json.dumps(result)}, state,
+                                                lambda: self.fail("dry run must not save"), log)
+        self.assertEqual(state, {})
+        self.assertEqual(log, ["DRY_RUN would capture 1 actual operational run(s)"])
+
+    def test_capture_requests_only_missing_cases_after_verified_prefix(self):
+        p, item, case, row = self.fixture()
+        p["operational_runs"] = []
+        calls = []
+        fn = R["ensure_native_operational_evidence"]
+        with patch.dict(fn.__globals__, {
+            "preflight_operational": lambda *args, **kwargs: {"missing_runs": [item]},
+            "gather_operational": lambda *args: ({"NEW": case}, [], TREE, CAND, []),
+            "run": lambda *args: "same-bound-tree",
+            "publish_native_operational_capture": lambda gh, plan, files, *rest: calls.append(files),
+        }):
+            with self.assertRaisesRegex(STOP, "NATIVE_EXECUTE_APPLICABLE_CASES_REQUIRED"):
+                fn(None, p, None, {}, lambda: None, [])
+        self.assertEqual(calls, [{}])
+
+
+
 if __name__ == "__main__":
     unittest.main()
