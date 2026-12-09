@@ -239,14 +239,25 @@ def evaluate(operational_root: Path, slug: str, base_dir: Path, candidate_dir: P
     # New obligations are qualified on the candidate, never counted as a fake
     # failed baseline or as paired operational improvement.
     expansion = []
+    expansion_problems = []
     for cid, case in sorted(cases.items()):
+        if base_measured[cid]["measured"] or "scope_expansion" not in case:
+            continue
         declaration = scope_expansion_declaration(case, base_sha)
-        if declaration is None or base_measured[cid]["measured"]:
+        if declaration is None:
+            expansion_problems.append(f"INVALID_OR_STALE_SCOPE_EXPANSION:{cid}")
             continue
         observed = candidate_measured[cid]
         checks = observed["checks"]
+        bound_runs = [r for r in runs if r["case_id"] == cid
+                      and r["profile_tree_sha256"] == cand_sha]
+        validators_pass = bool(bound_runs) and all(
+            r["validator"].get("valid") is True
+            and r["validator"].get("mode_schema_valid") is not False
+            for r in bound_runs)
         state = ("UNMEASURED" if not observed["measured"] else
-                 "STRUCTURAL_CHECKS_MET" if all(checks.values()) else "CHECKS_FAILED")
+                 "STRUCTURAL_CHECKS_MET" if all(checks.values()) and validators_pass
+                 else "CHECKS_FAILED")
         expansion.append({**declaration, "status": state,
                           "checks_total": len(case["checks"]),
                           "checks_passed": sum(checks.values()),
@@ -254,6 +265,11 @@ def evaluate(operational_root: Path, slug: str, base_dir: Path, candidate_dir: P
                           "admission_required": True})
     if expansion:
         result["scope_expansion"] = expansion
+        expansion_ids = {item["case_id"] for item in expansion}
+        result["scope_expansion_unmeasured_existing_cases"] = [
+            cid for cid in result["cases_unmeasured"] if cid not in expansion_ids]
+    if expansion_problems:
+        result["scope_expansion_problems"] = expansion_problems
     result.update({"status": "MEASURED" if result["checks_total"] else "UNMEASURED", "problems": problems + rejected,
                    "base_tree_sha256": base_sha, "candidate_tree_sha256": cand_sha,
                    "candidate_validator_schema_contradictions": validator_schema_contradictions(runs, cand_sha),
@@ -270,7 +286,8 @@ def unmet(operational_root: Path, slug: str, profile_dir: Path) -> dict[str, Any
     """Checks still unmet by the runs bound to this exact tree (drives the UPDATE_REQUIRED decision)."""
     cases, problems = load_cases(operational_root, slug)
     if not cases:
-        return {"status": "NOT_APPLICABLE", "unmet_checks": [], "problems": problems}
+        return {"status": "UNMEASURED" if problems else "NOT_APPLICABLE",
+                "unmet_checks": [], "problems": problems}
     runs, rejected = load_runs(operational_root, slug, cases)
     tree = tree_sha256(profile_dir)
     measured = measure(cases, runs, tree)

@@ -163,8 +163,16 @@ def compare(trusted_root: Path, slug: str, base_dir: Path, candidate_dir: Path,
         result["verdict"] = "NO_DEMONSTRATED_IMPROVEMENT"
     # A declared new obligation with no base run must have real candidate
     # checks before technical qualification. This never asserts semantic PASS.
-    if any(item["status"] != "STRUCTURAL_CHECKS_MET" for item in operational.get("scope_expansion", [])):
-        result["blocking_codes"].append("SCOPE_EXPANSION_CANDIDATE_CHECKS_INCOMPLETE")
+    if operational.get("scope_expansion_problems"):
+        result["blocking_codes"].append("SCOPE_EXPANSION_DECLARATION_INVALID")
+    if operational.get("scope_expansion"):
+        if any(item["status"] != "STRUCTURAL_CHECKS_MET" for item in operational["scope_expansion"]):
+            result["blocking_codes"].append("SCOPE_EXPANSION_CANDIDATE_CHECKS_INCOMPLETE")
+        if operational.get("scope_expansion_unmeasured_existing_cases"):
+            result["blocking_codes"].append("SCOPE_EXPANSION_EXISTING_REGRESSION_UNMEASURED")
+        if operational.get("problems"):
+            result["blocking_codes"].append("SCOPE_EXPANSION_EVIDENCE_INVALID")
+    if result["blocking_codes"]:
         result["verdict"] = "BLOCKED"
     # Step 90 validates the existing required technical floor, not improvement.
     # Evolution metrics are diagnostic only; UNMEASURED is never a behavioral PASS.
