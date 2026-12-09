@@ -457,6 +457,14 @@ When the Router/Skill Invoker has already opened an authorized child, use the sa
 
 Only an ADAPT decision with the exact matching new-responsibility scope review may omit the nonexistent base run for that new case. Candidate operational evidence remains mandatory; an existing measured case requires preserved evidence, and historical unknowns remain explicit in native regression review. The runner checks the trusted proof and actual native semantic/regression payloads, never a generated self-review or a fabricated baseline. Existing repair-only invocation remains unchanged. A missing actual case/run, conflicting identity, or rejected live gate is a blocker, not grounds to restart.
 
+### Operational evidence capture in the same native task
+
+At 80→90, derive applicable missing runs from the existing case catalog and exact candidate/base trees, using the selected mode. Reuse valid recorded runs. For missing runs execute the applicable case now in the native context, using the bound candidate or baseline and its canonical validator in the existing isolated execution surface. Capture the actual input, output, validator result, observations and their provenance immediately; do not ask the owner for a ZIP or for intermediate approval. Do not invent an outcome or run a baseline merely because ADAPT adds a new responsibility.
+
+The existing `--native-plan` accepts `operational_runs` with actual native observations: execution_id, profile_slug, case_id, case_sha256, profile_revision, profile_tree_sha256, recorded_at, executor, input_literal, conditions, validator, output, plus any actual manifest/receipts. The runner seals the existing PROFILE_OPERATIONAL_RUN_V1, publishes only applicable missing evidence through one deduplicated evidence-only PR and the existing Train, verifies its main bytes, then consumes it in the existing proof and 90/100/110/115/120/130 continuation. No new registry or operation. Native output is not runtime attestation; actual cognitive review and all acceptance gates remain mandatory.
+
+If the runner emits NATIVE_EXECUTE_APPLICABLE_CASES_REQUIRED, the native executor must produce the listed actual observations in the same authorized task and resume the same state, not end on a status report or seek micro-approval. Preserve previously approved steps. An unavailable authorized execution surface or rejected live gate is a real blocker, not a reason to fabricate evidence or restart.
+
 ## Handoff outcome rule
 
 For outputs routed to Quality Pack, the evidence layers remain distinct:
