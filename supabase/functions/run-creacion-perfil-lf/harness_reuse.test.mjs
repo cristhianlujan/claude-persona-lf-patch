@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildReuseEvidence, parseClaim, publicReuseView, withTransportTelemetry, VERIFIED_BY_HARNESS} from './harness_reuse.ts';
+import {buildReuseEvidence, parseClaim, parseJudgeEvidence, publicReuseView, withTransportTelemetry, VERIFIED_BY_HARNESS, JUDGE_EVIDENCE_KEYS} from './harness_reuse.ts';
 
 const claim = {source_attempt_id: 618, build_sha256: 'a'.repeat(64), artifact_sha256: 'b'.repeat(64)};
 const artifact = {result_for: 'classification', score: 1.5, rules: ['r1', 'r2']};
@@ -12,7 +12,9 @@ test('candidate view never carries the artifact and lists what the harness verif
   assert.equal(v.in_pilot_scope, true);
   assert.equal(v.judge_required, true);
   assert.deepEqual(v.claim, claim);
-  assert.deepEqual(v.submit_with, {harness_reuse_claim: claim});
+  assert.deepEqual(v.submit_with.harness_reuse_claim, claim);
+  assert.equal(v.judge_evidence_required, true);
+  assert.deepEqual(v.judge_evidence_keys, [...JUDGE_EVIDENCE_KEYS]);
   assert.equal('evidence_payload' in v, false);
   assert.ok(v.artifact_bytes > 0);
   assert.deepEqual(v.verified_by_harness, [...VERIFIED_BY_HARNESS]);
@@ -32,28 +34,39 @@ test('claim parsing is strict', () => {
     assert.equal(parseClaim(bad), null);
 });
 
-test('reuse evidence is exactly the current artifact plus its claim', () => {
-  const r = buildReuseEvidence(candidate, claim);
+const judge = {assertions_checked: ['build_reviewed']};
+
+test('reuse evidence is the current build, its claim and this execution\'s own judge evidence', () => {
+  const r = buildReuseEvidence(candidate, claim, judge);
   assert.equal(r.ok, true);
-  assert.deepEqual(r.evidence, {...artifact, harness_reuse: claim});
+  assert.deepEqual(r.evidence, {...artifact, harness_reuse: claim, assertions_checked: ['build_reviewed']});
+});
+
+test('a reuse without fresh judge evidence, or with anything else beside it, is refused', () => {
+  for (const bad of [undefined, {}, {assertions_checked: []}, {assertions_checked: [1]}, {assertions_checked: ['x'], score: 2}, {assertions_checked: ['x'], derived_result: 'STEP_CLEAN_PASS'}])
+    assert.equal(buildReuseEvidence(candidate, claim, bad).code, 'HARNESS_REUSE_JUDGE_EVIDENCE_REQUIRED');
+  assert.deepEqual(parseJudgeEvidence({assertions_checked: ['a'], hard_fails_checked: []}), {assertions_checked: ['a'], hard_fails_checked: []});
+  assert.equal(buildReuseEvidence({...candidate, evidence_payload: {...artifact, assertions_checked: ['old']}}, claim, judge).code, 'HARNESS_REUSE_CANDIDATE_CARRIES_JUDGE_EVIDENCE');
 });
 
 test('stale, mismatched or absent candidates are refused before any write', () => {
-  assert.equal(buildReuseEvidence(candidate, {...claim, source_attempt_id: 1}).code, 'HARNESS_REUSE_CLAIM_NOT_CURRENT');
-  assert.equal(buildReuseEvidence(candidate, {...claim, artifact_sha256: 'c'.repeat(64)}).code, 'HARNESS_REUSE_CLAIM_NOT_CURRENT');
-  assert.equal(buildReuseEvidence({status: 'NO_CANDIDATE', reason: 'SOURCE_ARTIFACT_NOT_VERIFIABLE'}, claim).code, 'HARNESS_REUSE_CANDIDATE_NOT_CURRENT');
-  assert.equal(buildReuseEvidence({...candidate, evidence_payload: null}, claim).code, 'HARNESS_REUSE_CANDIDATE_NOT_CURRENT');
-  assert.equal(buildReuseEvidence(candidate, {x: 1}).code, 'HARNESS_REUSE_CLAIM_INPUT_INVALID');
+  assert.equal(buildReuseEvidence(candidate, {...claim, source_attempt_id: 1}, judge).code, 'HARNESS_REUSE_CLAIM_NOT_CURRENT');
+  assert.equal(buildReuseEvidence(candidate, {...claim, artifact_sha256: 'c'.repeat(64)}, judge).code, 'HARNESS_REUSE_CLAIM_NOT_CURRENT');
+  assert.equal(buildReuseEvidence({status: 'NO_CANDIDATE', reason: 'SOURCE_ARTIFACT_NOT_VERIFIABLE'}, claim, judge).code, 'HARNESS_REUSE_CANDIDATE_NOT_CURRENT');
+  assert.equal(buildReuseEvidence({...candidate, evidence_payload: null}, claim, judge).code, 'HARNESS_REUSE_CANDIDATE_NOT_CURRENT');
+  assert.equal(buildReuseEvidence(candidate, {x: 1}, judge).code, 'HARNESS_REUSE_CLAIM_INPUT_INVALID');
 });
 
-test('telemetry: reused step made no model call; agent figures kept; invalid figures dropped', () => {
+test('telemetry keeps worker and judge apart; a reused build has zero worker calls, the judge is never inferred', () => {
   const observed = {request_body_bytes: 210, edge_ms: 35, edge_reads: 8, reused: true};
-  const t = withTransportTelemetry({...artifact}, undefined, observed).harness_telemetry;
-  assert.deepEqual(t, {model_calls: 0, tokens_out: 0, request_body_bytes: 210, edge_ms: 35, edge_reads: 8, reused: true, telemetry_source: 'EDGE_OBSERVED_ONLY'});
-  const f = withTransportTelemetry({...artifact, harness_telemetry: {tokens_in: 900, tokens_out: 1200, model_calls: 1, worker_ms: -5, junk: 'x'}}, undefined,
+  const t = withTransportTelemetry({...artifact}, {judge: {tokens_in: 2500, tokens_out: 280, model_calls: 1, ms: 2400}}, observed).harness_telemetry;
+  assert.deepEqual(t, {worker: {model_calls: 0, tokens_out: 0}, judge: {tokens_in: 2500, tokens_out: 280, model_calls: 1, ms: 2400},
+    transport: {request_body_bytes: 210, edge_ms: 35, edge_reads: 8}, reused: true, telemetry_source: 'AGENT_REPORTED_AND_EDGE_OBSERVED'});
+  const u = withTransportTelemetry({...artifact}, undefined, observed).harness_telemetry;
+  assert.deepEqual(u.judge, {});
+  assert.equal(u.telemetry_source, 'EDGE_OBSERVED_ONLY');
+  const f = withTransportTelemetry({...artifact, harness_telemetry: {worker: {tokens_in: 900, tokens_out: 1200, model_calls: 1, ms: -5, junk: 'x'}}}, undefined,
     {...observed, reused: false}).harness_telemetry;
-  assert.deepEqual(f, {tokens_in: 900, tokens_out: 1200, model_calls: 1, request_body_bytes: 210, edge_ms: 35, edge_reads: 8, reused: false, telemetry_source: 'AGENT_REPORTED_AND_EDGE_OBSERVED'});
-  const g = withTransportTelemetry({...artifact}, {judge_ms: 4000}, observed).harness_telemetry;
-  assert.equal(g.judge_ms, 4000);
-  assert.equal(g.telemetry_source, 'AGENT_REPORTED_AND_EDGE_OBSERVED');
+  assert.deepEqual(f.worker, {tokens_in: 900, tokens_out: 1200, model_calls: 1});
+  assert.equal(f.reused, false);
 });

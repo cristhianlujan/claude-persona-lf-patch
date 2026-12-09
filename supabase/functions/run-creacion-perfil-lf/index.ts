@@ -484,12 +484,13 @@ Deno.serve(async (req: Request) => {
         const afterEx = await execution(id), after = afterEx ? await operationSnapshot(afterEx) : null;
         return json({ outcome: result?.outcome ?? "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId, result, snapshot_after: after, server_trust_context_derived: stepId === "pre_write_execution_binding_gate", github_write_executed: false }, result?.outcome === "STEP_RECORDED" ? 200 : 409);
       }
-      // Adaptive Harness pilot: a reuse submission carries only the claim; the artifact comes from the current candidate and
-      // the database guard re-verifies it before the write. The recorder and its judge run exactly as for a fresh build.
+      // Adaptive Harness pilot: a reuse submission carries the claim and this execution's own judge evidence, never the
+      // artifact; the build comes from the current candidate and the database guard re-verifies it before the write.
+      // The recorder and its judge run exactly as for a fresh build.
       let reused = false, extraReads = 0;
       if (reuseClaim !== null) {
         extraReads++;
-        const built = buildReuseEvidence(await rpc("lf_harness_reuse_candidate_v1", { p_execution_id: id, p_step_id: stepId }), reuseClaim);
+        const built = buildReuseEvidence(await rpc("lf_harness_reuse_candidate_v1", { p_execution_id: id, p_step_id: stepId }), reuseClaim, body.judge_evidence);
         if (!built.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: built.code, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
         evidence = built.evidence; reused = true;
       }
