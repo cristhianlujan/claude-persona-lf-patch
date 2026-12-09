@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "predecessor_execution_id",
+    "candidate",
+    "reason"
+  ],
+  "properties": {
+    "predecessor_execution_id": {
+      "type": "string",
+      "pattern": "^(EXEC-SKILL-[A-Z0-9]{16}|EXEC-[A-Z0-9-]+-[0-9]{3})$",
+      "maxLength": 180
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "branch",
+        "commit_sha",
+        "tree"
+      ],
+      "properties": {
+        "branch": {
+          "type": "string",
+          "pattern": "^lf/candidate/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$"
+        },
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "tree": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        }
+      }
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "pattern": "\\S"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}
