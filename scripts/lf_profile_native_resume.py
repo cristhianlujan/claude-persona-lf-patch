@@ -382,7 +382,7 @@ def governed_request():
     if isinstance(data, dict) and data.get("schema_version") == "LF_PROFILE_NATIVE_SKILL_STEP_BATCH_REQUEST_V1":
         required = {"schema_version", "execution_id", "child_execution_id", "steps"}
         optional = {"profile_output", "semantic_judge_review"}
-        if not required <= set(data) or set(data) - required - optional:
+        if not required <= set(data) or set(data) - required - optional - {"continuation_batches"}:
             raise ValueError("SKILL_STEP_BATCH_SCHEMA_INVALID")
         parent, child, steps = data["execution_id"], data["child_execution_id"], data["steps"]
         allowed = [
@@ -422,8 +422,21 @@ def governed_request():
                 or any(not isinstance(value, dict) or not value for value in supplied.values())
                 or ("semantic_judge_review" in supplied and "profile_output" not in supplied)):
             raise ValueError("SKILL_UPDATE_PARENT_EVIDENCE_INVALID")
+        extra = data.get("continuation_batches", [])
+        if (not isinstance(extra, list) or len(extra) > 37 or (extra and supplied)
+                or any(not isinstance(batch, list) or not 1 <= len(batch) <= 7 for batch in extra)
+                or len(json.dumps([steps, *extra], ensure_ascii=False)) > 52000):
+            raise ValueError("SKILL_CREATION_CONTINUATION_PLAN_INVALID")
+        all_names = list(names)
+        for batch in extra:
+            if not skill_dispatch_batch_valid(batch):
+                raise ValueError("SKILL_STEP_BATCH_ITEM_UNSAFE")
+            all_names.extend(item["step_id"] for item in batch)
+        if len(all_names) > 38 or len(set(all_names)) != len(all_names):
+            raise ValueError("SKILL_CREATION_CONTINUATION_PLAN_INVALID")
         return {"kind": "SKILL_STEP_BATCH", "execution_id": parent,
-                "child_execution_id": child, "steps": steps, **supplied}
+                "child_execution_id": child, "steps": steps, **supplied,
+                **({"continuation_batches": extra} if extra else {})}
     # Governed Step70 chain only; the reviewer RAW is produced elsewhere.
     # A single authenticated Issue executes ONE REQUEST, EXECUTOR or JUDGE append.
     if isinstance(data, dict) and data.get("schema_version") == "LF_NATIVE_CHAT_RECEIPT_APPEND_REQUEST_V1":
@@ -1337,6 +1350,98 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
 
 
 
+# Explicit nonterminal result; a batch PASS is not completion of the skill.
+SKILL_CREATION_NATIVE_ACTION_REQUIRED = 75
+
+def skill_dispatch_batch_valid(batch):
+    return (isinstance(batch, list) and 1 <= len(batch) <= 7
+            and all(isinstance(s, dict) and set(s) == {"step_id", "evidence_ref", "evidence_payload"}
+                    and isinstance(s["step_id"], str) and re.fullmatch(r"[a-z][a-z0-9_]{0,95}", s["step_id"])
+                    and s["step_id"] != "init_execution"
+                    and isinstance(s["evidence_ref"], str) and 1 <= len(s["evidence_ref"]) <= 1500
+                    and isinstance(s["evidence_payload"], dict)
+                    and len(json.dumps(s["evidence_payload"], ensure_ascii=False)) <= 44000
+                    and not any(k in s["evidence_payload"] for k in ("server_assertions", "server_hard_fails",
+                        "trust_validation", "derived_result", "derived_by_judge", "step_result", "mini_judge_result"))
+                    for s in batch)
+            and len({s["step_id"] for s in batch}) == len(batch)
+            and len(json.dumps(batch, ensure_ascii=False)) <= 52000)
+
+def run_skill_creation_dispatch(request, first_reply, *, native_dispatch=None):
+    """Dispatch canonical next steps with actual evidence, not status text.
+
+    The optional callable belongs to the authorized in-process native worker.
+    It is never read from an issue or executed as arbitrary code. The current
+    CLI has no callable cognitive worker: it consumes only supplied evidence.
+    A missing worker or separate write authority is a nonterminal handoff.
+    """
+    reply = first_reply
+    pending = list(request.get("continuation_batches", []))
+    sent = {s["step_id"] for s in request["steps"]}
+    repair_attempts = {}
+    parent, child = request["execution_id"], request["child_execution_id"]
+    for _ in range(76):
+        cursor = reply.get("next_step")
+        disposition = reply.get("continuation_disposition")
+        if reply.get("child_completed") is True:
+            return 0 if cursor == "RETURN_TO_PARENT_PROFILE" and not pending else 1
+        if disposition not in ("CONTINUE", "RETURN_TO_WORKER_FOR_SELF_REPAIR"):
+            return 1
+        cp_path = Path.cwd() / "profile-native-continuation.json"
+        checkpoint = json.loads(cp_path.read_text(encoding="utf-8"))
+        if (checkpoint.get("execution_id") != parent or checkpoint.get("child_execution_id") != child
+                or checkpoint.get("operation_code") != "CREACION_SKILL_LF"
+                or checkpoint.get("next_step") != cursor or checkpoint.get("child_completed") is not False):
+            return 1
+        separate = cursor in ("github_write", "github_write_SEPARATE_GOVERNED_GATE")
+        repair = disposition == "RETURN_TO_WORKER_FOR_SELF_REPAIR"
+        checkpoint.update(next_action="INVOKE_EXISTING_SEPARATE_GOVERNED_WRITE_ROUTE" if separate else
+                          "REPAIR_AND_RESUBMIT_EXACT_STEP" if repair else "EXECUTE_AND_SUBMIT_EXACT_NEXT_STEP",
+                          terminal_response_allowed=False, user_action_required=False,
+                          dispatch_status="ACTION_REQUIRED")
+        cp_path.write_text(json.dumps(checkpoint, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+        if separate:
+            print(json.dumps({"phase": "SKILL_CREATION_DISPATCH", "status": "SEPARATE_GOVERNED_ACTION_REQUIRED",
+                              "next_step": cursor, "child_execution_id": child}))
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+        if repair:
+            if native_dispatch is None or repair_attempts.get(cursor, 0) >= 1:
+                return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+            repair_attempts[cursor] = 1
+            batch = native_dispatch(checkpoint)
+            if not isinstance(batch, list) or len(batch) != 1:
+                return 1
+        elif pending:
+            batch = pending.pop(0)
+        elif native_dispatch is not None:
+            batch = native_dispatch(checkpoint)
+        else:
+            print(json.dumps({"phase": "SKILL_CREATION_DISPATCH", "status": "NATIVE_EXECUTOR_REQUIRED",
+                              "next_step": cursor, "child_execution_id": child}))
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+        if not skill_dispatch_batch_valid(batch) or batch[0]["step_id"] != cursor:
+            return 1
+        names = {s["step_id"] for s in batch}
+        if "github_write" in names or (not repair and names & sent):
+            return 1
+        current = {**request, "steps": batch}
+        code, reply = call_json(EDGE_URL, {"action": "profile_native_skill_step_batch_v1",
+            "execution_id": parent, "child_execution_id": child, "steps": batch},
+            {"authorization": f"Bearer {oidc()}"})
+        if not isinstance(reply, dict) or reply.get("operation_code") != "CREACION_SKILL_LF":
+            return 1
+        success = (code == 200 and reply.get("outcome") == "SKILL_CHILD_STEP_BATCH_RECORDED"
+                   and reply.get("steps_recorded") == len(batch)
+                   and reply.get("execution_id") == parent and reply.get("child_execution_id") == child)
+        if not record_skill_creation_checkpoint(current, reply, code, success):
+            return 1
+        if success:
+            sent.update(names)
+        elif reply.get("continuation_disposition") != "RETURN_TO_WORKER_FOR_SELF_REPAIR":
+            return 1
+    return 1
+
+
 def run_creator_continuation(request, headers):
     """Chain only native-authored evidence already supplied in the authorized request.
     Each batch re-enters the existing server gate; no model invocation or blind retry.
@@ -1580,6 +1685,12 @@ def main(request=None, parent_handoff=None):
             print(json.dumps({"phase": "SKILL_CREATION_CHECKPOINT", "outcome": "BLOCKED",
                               "code": "SKILL_CREATION_CHECKPOINT_INVALID"}))
             return 1
+        if isinstance(reply, dict) and reply.get("operation_code") == "CREACION_SKILL_LF":
+            if success or reply.get("continuation_disposition") == "RETURN_TO_WORKER_FOR_SELF_REPAIR":
+                return run_skill_creation_dispatch(request, reply)
+            return 1
+        if request.get("continuation_batches"):
+            return 1  # Never dispatch a creation plan into an update child.
         if not success:
             return 1
         # The update child recorder reports its terminal state only after
