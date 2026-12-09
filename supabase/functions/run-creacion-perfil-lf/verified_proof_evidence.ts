@@ -68,7 +68,8 @@ export async function verifyEvolutionProofRun(input: Input): Promise<ProofVerifi
   const expectedTitle = `profile-evolution-proof ${mode} ${profileSlug} ${baseSha} ${candidate}`;
   if (run?.display_title !== expectedTitle) return { ok: false, code: "PROOF_RUN_INPUTS_MISMATCH" };
   const created = Date.parse(String(run?.created_at ?? ""));
-  if (!Number.isFinite(created) || created < Date.parse(input.notBefore)) return { ok: false, code: "PROOF_RUN_STALE" };
+  const notBefore = Date.parse(input.notBefore);
+  if (!Number.isFinite(created) || !Number.isFinite(notBefore) || created < notBefore) return { ok: false, code: "PROOF_RUN_STALE" };
 
   if (input.requireCurrentMain) {
     const current = await gh("/git/ref/heads/main");
