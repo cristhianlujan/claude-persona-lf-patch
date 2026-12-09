@@ -55,6 +55,7 @@ on:
       - 'supabase/tests/skill_creator_sc08_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_business_scope_guard_v1.sql'
       - 'supabase/tests/skill_creator_sc07_pg17_rollback.sql'
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_current_invoker_overlay.sql'
       - 'supabase/tests/skill_creator_sc12_pg17_rollback.sql'
       - 'supabase/migrations/*_lf_skill_creation_sc12_naming_v1.sql'
       - 'supabase/migrations/*_lf_creation_skill_contract_v08.sql'
@@ -1150,7 +1151,7 @@ jobs:
 
   skill-creator-sc07-pg17:
     name: Skill Creator SC-07 PG17 rollback
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/skill-creator-sc07-r02-r03' }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'lf/skill-creator-sc07-r02-r03' || github.head_ref == 'lf/skill-creator-current-requalification-5551') }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -1200,7 +1201,25 @@ jobs:
           test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
           expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
           test -n "$expected_server_addr"
-          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$code" -f supabase/tests/skill_creator_sc07_pg17_rollback.sql 2>&1 | tee .lf_ci/skill_creator_sc07_pg17/replay.log
+          fixture=supabase/tests/skill_creator_sc07_pg17_rollback.sql
+          if [[ "$GITHUB_HEAD_REF" == "lf/skill-creator-current-requalification-5551" ]]; then
+            test "$(git hash-object "$fixture")" = 6985848d3fa5dabefdf541fc4082f331759a1db1
+            sha256sum sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_current_invoker_overlay.sql | tee -a .lf_ci/skill_creator_sc07_pg17/sources.sha256
+            python3 - <<'PY'
+          from pathlib import Path
+          fixture=Path('supabase/tests/skill_creator_sc07_pg17_rollback.sql').read_text()
+          overlay=Path('sandbox/lf_contract_gate_test/profile_execution_runtime/skill_creator_current_invoker_overlay.sql').read_text()
+          anchor="\\i :migration_path\n"
+          assert fixture.count(anchor)==2
+          index=fixture.rindex(anchor)+len(anchor)
+          Path('.lf_ci/skill_creator_sc07_pg17/current_invoker_replay.sql').write_text(fixture[:index]+overlay+'\n'+fixture[index:])
+          PY
+            fixture=.lf_ci/skill_creator_sc07_pg17/current_invoker_replay.sql
+          fi
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v migration_path="$migration" -v migration_code="$code" -f "$fixture" 2>&1 | tee .lf_ci/skill_creator_sc07_pg17/replay.log
+          if [[ "$GITHUB_HEAD_REF" == "lf/skill-creator-current-requalification-5551" ]]; then
+            grep -F 'PASS SC_REQUAL_EXACT_INVOKER_3e8527385d90e0b42e09179f3f181ae6' .lf_ci/skill_creator_sc07_pg17/replay.log
+          fi
           grep -F 'ERROR:  SC07_TRAIN_RECEIPT_REQUIRED' .lf_ci/skill_creator_sc07_pg17/replay.log
           grep -F 'PASS SC07_PROVENANCE_NEGATIVE' .lf_ci/skill_creator_sc07_pg17/replay.log
           test "$(grep -c 'NOTICE:  PASS fixture case ' .lf_ci/skill_creator_sc07_pg17/replay.log)" = 20
