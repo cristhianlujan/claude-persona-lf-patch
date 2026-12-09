@@ -3772,7 +3772,7 @@ jobs:
           node-version: '22.16.0'
       - name: Existing proof verifier and scope-review regression
         run: |
-          node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/verified_proof_evidence.test.mjs supabase/functions/run-creacion-perfil-lf/verified_scope_expansion.test.mjs
+          node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/verified_proof_evidence.test.mjs supabase/functions/run-creacion-perfil-lf/verified_scope_expansion.test.mjs supabase/functions/run-creacion-perfil-lf/verified_proof_freshness.test.mjs
           python3 -B skills/profile_creator/validators/test_profile_scope_expansion_v1.py
       - name: Replay exact guard and recorder in disposable PG17
         shell: bash
