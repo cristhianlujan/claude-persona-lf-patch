@@ -5,6 +5,7 @@ import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansi
 import { RECONCILE_RESOLVER, verifyPostMergeReconcile } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
 import { buildReuseEvidence, publicReuseView, withTransportTelemetry } from "./harness_reuse.ts";
+import { acquireCreatorLease, creatorLeaseOwner, durableView, leasedRecorderArgs, LEASED_RECORDER_RPC, releaseCreatorLease } from "./harness_durable.ts";
 
 const ENDPOINT_VERSION = "v22-profile-update-server-trust-context";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")?.trim() ?? "";
@@ -563,9 +564,19 @@ Deno.serve(async (req: Request) => {
         evidence = withTransportTelemetry(evidence as Record<string, unknown>, body.harness_telemetry,
           { request_body_bytes: new TextEncoder().encode(JSON.stringify(body)).length, edge_ms: Date.now() - t0, edge_reads: 7 + extraReads, reused }); // execution + 5 snapshot reads + candidate lookup (+ re-read on reuse)
       }
-      const result = await rpc("lf_record_creacion_perfil_step_v1", { p_execution_id: id, p_step_id: stepId, p_evidence_ref: evidenceRef, p_evidence_payload: evidence, p_actor_execution_id: id });
+      // Adaptive Harness durable execution: Creator steps are written under the existing execution lease, through the
+      // leased recorder (single writer, no-progress stop); the lease is always released or expires.
+      let result: any;
+      if (ex.operation_code === "CREACION_PERFIL_LF") {
+        const got = await acquireCreatorLease(rpc, id, creatorLeaseOwner("run-creacion-perfil-lf", crypto.randomUUID()));
+        if (!got.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: got.code, lease_holder: got.holder, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
+        try { result = await rpc(LEASED_RECORDER_RPC, leasedRecorderArgs(id, stepId, evidenceRef, evidence, id, got.lease)); }
+        finally { await releaseCreatorLease(rpc, id, got.lease); }
+      } else {
+        result = await rpc("lf_record_creacion_perfil_step_v1", { p_execution_id: id, p_step_id: stepId, p_evidence_ref: evidenceRef, p_evidence_payload: evidence, p_actor_execution_id: id });
+      }
       const afterEx = await execution(id), after = afterEx ? await operationSnapshot(afterEx) : null;
-      return json({ outcome: result?.outcome ?? "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId, result, snapshot_after: after, harness_reused: reused, github_write_executed: false }, result?.outcome === "STEP_RECORDED" ? 200 : 409);
+      return json({ outcome: result?.outcome ?? "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId, result, snapshot_after: after, harness_reused: reused, ...durableView(result), github_write_executed: false }, result?.outcome === "STEP_RECORDED" ? 200 : 409);
     }
 
     if (body.action !== "initialize_profile_creation_v1") return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "ACTION_NOT_ALLOWED" }, 400);
