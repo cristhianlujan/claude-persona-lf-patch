@@ -1,16 +1,6 @@
--- Sandbox PG17 ONLY. Issue #5663. Prototype a third independent instance
--- from the versioned SALY motor replay, never from a live enterprise database.
--- This is not a migration, production grant, or published rule.
+-- PG17: test the actual static migration, without rebuilding a surrogate.
 BEGIN;
 SET LOCAL search_path = pg_catalog, public;
-SET LOCAL check_function_bodies = false;
-DO $pre$
-BEGIN
- IF current_setting('server_version_num')::int NOT BETWEEN 170000 AND 179999
-    OR to_regnamespace('plataforma') IS NOT NULL THEN
-   RAISE EXCEPTION 'PLATAFORMA_PRECONDITION';
- END IF;
-END $pre$;
 CREATE TEMP TABLE platform_enterprise_before AS
 SELECT jsonb_build_object(
  'lf_rules',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY codigo) FROM lf_ops.nucleo_reglas row_snapshot),
@@ -21,95 +11,6 @@ SELECT jsonb_build_object(
  'saly_apps',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY regla,nodo) FROM saly.nucleo_aplicaciones row_snapshot),
  'compat',(SELECT jsonb_agg(to_jsonb(row_snapshot) ORDER BY codigo) FROM lf_ops.v_reglas_compat_v1 row_snapshot)
 ) AS snapshot;
-CREATE SCHEMA plataforma;
-DO $tables$
-DECLARE t text; f record; d text;
- names constant text[] := ARRAY[
- 'config_global','nucleo_aplicaciones','nucleo_autoridades','nucleo_casuisticas',
- 'nucleo_contrato_campos','nucleo_contrato_casos','nucleo_contratos',
- 'nucleo_decisiones','nucleo_deprecaciones','nucleo_errores','nucleo_evaluaciones',
- 'nucleo_familia_vocabulario','nucleo_familias','nucleo_hechos','nucleo_implementaciones',
- 'nucleo_juicios','nucleo_nodos','nucleo_parametros','nucleo_regla_pruebas',
- 'nucleo_regla_versiones','nucleo_reglas','nucleo_relaciones','nucleo_rubrica'];
-BEGIN
- FOREACH t IN ARRAY names LOOP
-   EXECUTE format('CREATE TABLE plataforma.%I (LIKE saly.%I INCLUDING ALL)',t,t);
-   EXECUTE format('ALTER TABLE plataforma.%I ENABLE ROW LEVEL SECURITY',t);
- END LOOP;
- FOR f IN SELECT c.relname AS table_name,k.conname,pg_get_constraintdef(k.oid) AS def,
-                 rn.nspname AS ref_schema,rc.relname AS ref_table
-          FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid
-          JOIN pg_namespace n ON n.oid=c.relnamespace
-          JOIN pg_class rc ON rc.oid=k.confrelid JOIN pg_namespace rn ON rn.oid=rc.relnamespace
-          WHERE n.nspname='saly' AND c.relname=ANY(names) AND k.contype='f'
- LOOP
-   IF f.ref_schema='saly' AND f.ref_table=ANY(names) THEN
-     d:=replace(f.def,'saly.','plataforma.');
-     EXECUTE format('ALTER TABLE plataforma.%I ADD CONSTRAINT %I %s',f.table_name,f.conname,d);
-   ELSIF f.ref_schema='saly' AND
-      ((f.table_name='nucleo_hechos' AND f.ref_table='campos') OR
-       (f.table_name='nucleo_reglas' AND f.ref_table='reglas')) THEN
-     -- Platform has no corporate field catalog or corporate legacy rule IDs.
-     -- Preserve shape for shared engine, prohibit unsupported bindings.
-     NULL;
-   ELSE RAISE EXCEPTION 'PLATAFORMA_UNEXPECTED_EXTERNAL_FK %.%',f.table_name,f.conname;
-   END IF;
- END LOOP;
-END $tables$;
-ALTER TABLE plataforma.nucleo_hechos ADD CONSTRAINT plataforma_no_campo_legado CHECK(campo_id IS NULL);
-ALTER TABLE plataforma.nucleo_reglas ADD CONSTRAINT plataforma_no_regla_legada CHECK(regla_legacy_id IS NULL);
-DO $functions$
-DECLARE f record;
-BEGIN
- FOR f IN SELECT pg_get_functiondef(p.oid) AS def FROM pg_proc p
-          JOIN pg_namespace n ON n.oid=p.pronamespace
-          WHERE n.nspname='saly' AND p.proname ~ '^(fn_)?nucleo_'
-          ORDER BY p.proname
- LOOP
-   EXECUTE regexp_replace(f.def,'\msaly\M','plataforma','g');
- END LOOP;
-END $functions$;
-DO $views$
-DECLARE v record;
-BEGIN
- FOR v IN SELECT viewname,definition FROM pg_views
-          WHERE schemaname='saly' AND viewname='v_nucleo_cola_remediacion'
- LOOP
-   EXECUTE format('CREATE VIEW plataforma.%I AS %s',v.viewname,
-                  replace(v.definition,'saly.','plataforma.'));
- END LOOP;
-END $views$;
-DO $triggers$
-DECLARE t record;
-BEGIN
- FOR t IN SELECT pg_get_triggerdef(g.oid) AS def
-          FROM pg_trigger g JOIN pg_class c ON c.oid=g.tgrelid
-          JOIN pg_namespace n ON n.oid=c.relnamespace
-          WHERE n.nspname='saly' AND c.relname LIKE 'nucleo_%' AND NOT g.tgisinternal
- LOOP
-   EXECUTE replace(t.def,'saly.','plataforma.');
- END LOOP;
-END $triggers$;
--- Only shared motor catalogs. No copied companies, authorities, families, facts,
--- applications, business parameters, rules, versions or evidence.
-INSERT INTO plataforma.nucleo_contrato_campos SELECT * FROM saly.nucleo_contrato_campos WHERE familia IS NULL;
-INSERT INTO plataforma.nucleo_casuisticas SELECT * FROM saly.nucleo_casuisticas WHERE familia IS NULL;
-INSERT INTO plataforma.nucleo_contrato_casos SELECT * FROM saly.nucleo_contrato_casos;
-INSERT INTO plataforma.nucleo_contratos SELECT * FROM saly.nucleo_contratos;
-INSERT INTO plataforma.nucleo_errores SELECT * FROM saly.nucleo_errores;
-INSERT INTO plataforma.nucleo_rubrica SELECT * FROM saly.nucleo_rubrica;
-INSERT INTO plataforma.config_global(scope,config_key,config_value,value_type,value_status,description)
-SELECT scope,config_key,
-       CASE WHEN config_key IN ('AMBITOS_BACKEND','AMBITOS_PANTALLA') THEN '[]' ELSE config_value END,
-       value_type,value_status,'Configuración del motor homologado; prototipo aislado PG17'
-FROM (SELECT DISTINCT ON(scope,config_key) * FROM saly.config_global
-      WHERE scope IN ('NUCLEO','NUCLEO_EVAL') AND valid_from<=now()
-      ORDER BY scope,config_key,valid_from DESC) cfg;
-INSERT INTO plataforma.nucleo_nodos(codigo,nivel,nota) VALUES('GLOBAL','GLOBAL','Raíz independiente de Plataforma');
-REVOKE ALL ON SCHEMA plataforma FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON ALL TABLES IN SCHEMA plataforma FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA plataforma FROM PUBLIC,anon,authenticated;
-REVOKE ALL ON ALL FUNCTIONS IN SCHEMA plataforma FROM PUBLIC,anon,authenticated;
 DO $test$
 DECLARE t record; got text; base jsonb; r jsonb; e jsonb; pts jsonb; after_snapshot jsonb;
 BEGIN
@@ -132,6 +33,10 @@ BEGIN
  OR has_table_privilege('anon','plataforma.nucleo_reglas','INSERT')
  OR has_table_privilege('authenticated','plataforma.nucleo_reglas','SELECT')
  THEN RAISE EXCEPTION 'PLATAFORMA_CLIENT_PRIVILEGES'; END IF;
+ IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='plataforma' AND c.relkind='r' AND c.relrowsecurity) <> 23
+ OR (SELECT count(*) FROM pg_policies WHERE schemaname='plataforma' AND policyname='deny_direct_client_access' AND qual='false' AND with_check='false' AND roles @> ARRAY['anon','authenticated']::name[]) <> 23
+ THEN RAISE EXCEPTION 'PLATAFORMA_RLS_INCOMPLETE'; END IF;
+ RAISE NOTICE 'PLATAFORMA_RLS_PASS 23/23';
  RAISE NOTICE 'PLATAFORMA_ISOLATION_STRUCTURE_PASS';
  FOR t IN SELECT * FROM (VALUES
    ('puerta','PUERTA 26/26'),('evaluacion','EVALUACION 23/23'),
