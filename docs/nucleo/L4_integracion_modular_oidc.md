@@ -39,7 +39,7 @@ Para consultar `CURRENT`, usar `mode: CURRENT` con las mismas claves y omitir `P
 node supabase/tests/lf_component_readback_transport_pg17.mjs . /ruta/a/pglite/dist
 ```
 
-El ensayo aislado en PG17.5 ejecuta el handler nativo y el SQL de calificación canónico con un sucesor de prueba. Comprueba los dos modos, referencia de checkpoint, ACL del RPC, rechazo fuera del alcance y de la ejecución autenticada, actor inválido y calificación revocada. También aprobaron cuatro casos del parser y transporte Python y dos regresiones existentes de continuidad nativa, incluida la ruta del batch original. El expediente de 005 conserva su grant `GOVERNED_SUCCESSOR_SKILL`, pin y secuencia observada. La prueba OIDC real y la instalación siguen la autorización del propietario y la ruta gobernada.
+El ensayo aislado en PG17.5 ejecuta el handler nativo y el SQL de calificación canónico con un sucesor de prueba. Comprueba los dos modos, referencia de checkpoint, ACL del RPC y rechazo por alcance, ejecución, actor o calificación de continuidad no verificable. También aprobaron cuatro casos del parser y transporte Python y dos regresiones existentes de continuidad nativa, incluida la ruta del batch original. El expediente de 005 conserva su grant `GOVERNED_SUCCESSOR_SKILL`, pin y secuencia observada. La prueba OIDC real y la instalación siguen la autorización del propietario y la ruta gobernada.
 
 ## Publicación pendiente
 
