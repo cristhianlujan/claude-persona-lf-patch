@@ -2,6 +2,7 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'sandbox/lf_contract_gate_test/profile_execution_runtime/open_successor_skill_candidate/**'
       - 'supabase/migrations/*_lf_evaluator_independent_revision_v1.sql'
       - 'supabase/tests/lf_evaluator_independent_revision_pg17.mjs'
       - 'supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json'
@@ -3914,3 +3915,41 @@ jobs:
           assert not valid(candidate.replace('Never change ACL','REMOVED',1))
           print('PASS EARLY_EFFECT_SOURCE_BOUND_QA',len(required)+1,'negative mutations, exact baseline preserved')
           PY
+
+  lf-open-successor-pg17:
+    if: github.head_ref == 'sandbox/lf-skill-open-successor-5530'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_open_successor_sandbox
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_open_successor_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGDATABASE: lf_open_successor_sandbox
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact candidate package and PG17 isolated integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 sandbox/lf_contract_gate_test/profile_execution_runtime/open_successor_skill_candidate/validators/validate_pack.py
+          python3 sandbox/lf_contract_gate_test/profile_execution_runtime/open_successor_skill_candidate/evals/evaluate.py
+          test "$PGHOST" = '127.0.0.1'
+          expected_server_addr="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${{ job.services.postgres.id }}")"
+          test -n "$expected_server_addr"
+          psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -f sandbox/lf_contract_gate_test/profile_execution_runtime/open_successor_skill_candidate/pg17_fixture.sql
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Existing Edge continuation regressions
+        run: deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts

@@ -1,5 +1,5 @@
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
-import {verifyEffectSkillSourceQa,creatorContinuityBlockCode,creatorRequiredFilesComplete,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
+import {deriveSuccessorId,trustedSuccessorContext,verifyEffectSkillSourceQa,creatorContinuityBlockCode,creatorRequiredFilesComplete,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
 
 function eq(a:unknown,b:unknown){if(JSON.stringify(a)!==JSON.stringify(b))throw Error("EXPECTED "+JSON.stringify(b)+" GOT "+JSON.stringify(a))}
 const repo="test/lf";
@@ -1880,5 +1880,40 @@ Deno.test("effect skill QA: trusted exact workflow, target/hash, job and complet
    };
    eq(await verifyEffectSkillSourceQa(fetchFn,repo,1002,run,target,expected),fault==="none");
   }
+ }
+});
+
+Deno.test("successor: deterministic identity and overflow",()=>{
+ eq(deriveSuccessorId("EXEC-FIXTURE-ALPHA-004"),"EXEC-FIXTURE-ALPHA-005");
+ eq(deriveSuccessorId("EXEC-SKILL-AAAAAAAAAAAAAAAA"),"EXEC-SKILL-AAAAAAAAAAAAAAAA-001");
+ eq(deriveSuccessorId("EXEC-FIXTURE-999"),null);
+ eq(deriveSuccessorId("EXEC-BAD"),null);
+});
+Deno.test("successor: exact candidate and predecessor-bound main proof, fail closed",async()=>{
+ const p="EXEC-FIXTURE-ALPHA-004",branch="lf/candidate/fixture";
+ const input={predecessor_execution_id:p,candidate:{branch,commit_sha:"1".repeat(40),tree:"2".repeat(40)},reason:"fixture"};
+ const identity={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:repo,workflow_ref:oidc.workflow_ref,run_id:"12345",workflow_sha:sha};
+ for(const mode of ["positive","wrong-tree","truncated","wrong-main","drift","bad-parent","bad-identity","forged-input"]){
+  let refReads=0, calls=0;
+  const h=(x:string)=>x.repeat(40);
+  const tree=(id:string,entries:unknown[])=>({sha:h(id),truncated:mode==="truncated"&&id==="5",tree:entries});
+  const ent=(name:string,id:string)=>({path:name,mode:"040000",type:"tree",sha:h(id)});
+  const fetchFn=async(url:string|URL|Request)=>{
+   calls++;const u=String(url);let data:unknown;
+   if(u.includes("/rest/v1/lf_operation_execution?"))data=[{execution_id:p,operation_code:"CREACION_PERFIL_LF",status:"IN_PROGRESS",target_type:"PERFIL",target_code:"PERFIL-FIXTURE-ALPHA-LF",target_repo:repo,target_path:"profiles/alpha",manifest:{production_authorized:false,runtime_enabled:false,promotion_authorized:false,github_write_executed:mode==="bad-parent",runtime_write_executed:false,automatic_impact_authorized:false,documentary_preflight:{profile_source_tree_sha:h("9")}}}];
+   else if(u.endsWith("/git/ref/heads/main"))data={ref:"refs/heads/main",object:{type:"commit",sha:mode==="drift"&&refReads++>0?h("a"):h("3")}};
+   else if(u.endsWith("/git/ref/heads/"+branch))data={ref:"refs/heads/"+branch,object:{type:"commit",sha:h("1")}};
+   else if(u.endsWith("/git/commits/"+h("1")))data={sha:h("1"),tree:{sha:h("5")}};
+   else if(u.endsWith("/git/commits/"+h("3")))data={sha:h("3"),tree:{sha:h("7")}};
+   else if(u.endsWith("/git/trees/"+h("5")))data=tree("5",[ent("profiles","6")]);
+   else if(u.endsWith("/git/trees/"+h("6")))data=tree("6",[ent("alpha",mode==="wrong-tree"?"f":"2")]);
+   else if(u.endsWith("/git/trees/"+h("7")))data=tree("7",[ent("profiles","8")]);
+   else if(u.endsWith("/git/trees/"+h("8")))data=tree("8",[ent("alpha",mode==="wrong-main"?"f":"9")]);
+   else throw Error("UNEXPECTED_URL "+u);
+   return new Response(JSON.stringify(data),{status:200});
+  };
+  const r=await trustedSuccessorContext(config,fetchFn,mode==="forged-input"?{...input,_trusted:{}}:input,mode==="bad-identity"?undefined:identity);
+  if(mode==="positive"){eq(r.error,undefined);eq(r.context?.target_path,"profiles/alpha");eq((r.context?.candidate_proof as Record<string,unknown>)?.tree,h("2"));}
+  else {eq(!!r.error,true);eq(r.context,undefined);if(["bad-identity","forged-input"].includes(mode))eq(calls,0);}
  }
 });
