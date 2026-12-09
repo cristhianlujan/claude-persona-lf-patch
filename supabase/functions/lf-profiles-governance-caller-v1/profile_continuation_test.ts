@@ -1773,6 +1773,7 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
   if(mode==="accepted"||mode==="historical"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(out.steps_recorded,1);eq(recorded,true);eq(out.next_step,"pre_write_execution_binding_gate");eq(out.continuation_disposition,"CONTINUE");eq(out.cursor_source,"CANONICAL_STEP_LEDGER_READBACK");eq(out.child_completed,false);}
   else if(mode==="repairable"){eq(response.status,409);eq(out.continuation_disposition,"RETURN_TO_WORKER_FOR_SELF_REPAIR");eq(out.next_step,"operational_evidence_pack_check");eq(out.ledger_readback_required,true);eq(out.child_completed,false);}
   else{eq(response.status,mode==="qualification-read-error"||mode==="pin-missing"?502:403);eq(recorded,false);eq(out.code,mode==="missing-binding"?"CREATOR_CONTINUITY_BINDING_REQUIRED":mode==="qualification-stale"||mode==="pin-mismatch"?"CREATOR_CONTINUITY_QUALIFICATION_STALE":mode==="qualification-read-error"||mode==="pin-missing"?"CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED":"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED");}
+  if(mode==="qualification-stale"||mode==="pin-mismatch"){eq(out.recovery.recovery_route,"LF_SKILL_OPEN_SUCCESSOR_EXECUTION");eq(out.recovery.predecessor_execution_id,child.execution_id);eq(out.recovery.historical_step_approvals_transfer,false);}
  }
 });
 
@@ -1826,6 +1827,12 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
    else if(url.includes("lf_operation_execution_steps?"))out=sent?[{step_id:"intake",status:"STEP_CLEAN_PASS"}]:[];
    else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));leases.push(q);out=mode==="lease-held"?{result:"BLOCKED",code:"LEASE_HELD",lease_owner:"edge:run-creacion-perfil-lf:other",lease_fence:7}:{result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
    else if(url.endsWith("/fn_lf_operation_release_lease_v1")){releases.push(JSON.parse(String(init?.body)));out={result:"LEASE_RELEASED"};}
+   else if(url.endsWith("/lf_harness_recovery_plan_v1")){
+    if(mode==="lookup-down")return new Response("{}",{status:500});
+    out={schema_version:"LF_HARNESS_RECOVERY_PLAN_V1",execution_id:JSON.parse(String(init?.body)).p_execution_id,status:"PLANNED",
+     recovery_action:"CONTINUE_SAME_EXECUTION",revision_state:"CURRENT",cursor:"duplicate_check",summary:{DONE:1,RERUN_ALWAYS:1},rebuild_steps:[],
+     steps:[{step_id:"intake",decision:"DONE"},{step_id:"duplicate_check",decision:"RERUN_ALWAYS",reasons:["FACET_RERUN_REQUIRED"],source_execution_id:"EXEC-PRIOR"}]};
+   }
    else throw Error("UNEXPECTED_URL "+url);
    return new Response(JSON.stringify(out),{status:200});
   };
@@ -1852,11 +1859,14 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
    eq(ev.harness_telemetry.reused,true);eq(ev.harness_telemetry.worker,{model_calls:0,tokens_out:0});eq(ev.harness_telemetry.judge,{tokens_out:120,model_calls:1});
    eq(ev.harness_telemetry.telemetry_source,"AGENT_REPORTED_AND_EDGE_OBSERVED");
    eq(out.next_step_reuse_candidate,{status:"NO_CANDIDATE",reason:"STEP_NEVER_REUSED",in_pilot_scope:true});
+   // Capability 5: the compact recovery plan tells the agent where to resume; prior executions are not exposed.
+   eq(out.recovery_plan.cursor,"duplicate_check");eq(out.recovery_plan.pending_steps,[{step_id:"duplicate_check",decision:"RERUN_ALWAYS",reasons:["FACET_RERUN_REQUIRED"]}]);
+   eq(JSON.stringify(out.recovery_plan).includes("EXEC-PRIOR"),false);eq(out.recovery_plan.approvals_transferred,false);
   }else if(mode==="fresh"){
    eq(ev.harness_reuse,undefined);eq(ev.harness_telemetry.reused,false);eq(ev.harness_telemetry.worker,{tokens_out:900,model_calls:1});
   }else{
    // A failed lookup never blocks a fresh build and adds nothing.
-   eq(ev.harness_telemetry,{worker:{tokens_out:900,model_calls:1}});eq(out.next_step_reuse_candidate,undefined);
+   eq(ev.harness_telemetry,{worker:{tokens_out:900,model_calls:1}});eq(out.next_step_reuse_candidate,undefined);eq(out.recovery_plan,undefined);
   }
  }
 });
