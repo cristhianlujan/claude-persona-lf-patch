@@ -116,6 +116,40 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "CREATOR_COMPONENT_READBACK_INPUT_INVALID"):
                 self.check()
 
+    def test_creator_context_read_uses_the_same_native_call(self):
+        execution_id = "EXEC-NATIVE-CREATOR-FIXTURE-005"
+        context = {"for_step_id": "canonical_design", "source_step_ids": ["intake", "classification"]}
+        self.event["issue"]["body"] = json.dumps({"schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+                                                  "execution_id": execution_id, "context_read": context})
+        request = self.check()
+        self.assertEqual(request["kind"], "CREATOR_CONTEXT_READ")
+        with patch.dict(os.environ, self.env, clear=True):
+            module = runpy.run_path(str(SCRIPT), run_name="creator_context_read")
+            calls = []
+
+            def edge(url, body, headers):
+                calls.append(body)
+                self.assertEqual(body, {"action": "profile_native_creator_step_batch_v1",
+                                        "execution_id": execution_id, "context_read": context})
+                self.assertIsNone(module["transport_preflight_fault"](body))
+                return 200, {"outcome": "CREATOR_CONTEXT_READ_READY", "execution_id": execution_id,
+                             "context_read": {"schema_version": "LF_HARNESS_CONTEXT_READ_V1", "status": "OK"},
+                             "write_executed": False, "additional_model_calls": 0}
+
+            with (
+                patch.dict(module["main"].__globals__, {"call_json": edge, "oidc": lambda: "fixture-token"}),
+                patch.object(Path, "cwd", return_value=Path(self.tmp.name)),
+            ):
+                self.assertEqual(module["main"](request), 0)
+                self.assertEqual(len(calls), 1)
+                result = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
+                self.assertTrue(result["verified"])
+        for bad in ({**context, "steps": []}, {"for_step_id": "x"}):
+            self.event["issue"]["body"] = json.dumps({"schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+                                                      "execution_id": execution_id, "context_read": bad})
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "CREATOR_CONTEXT_READ_INPUT_INVALID"):
+                self.check()
+
 
     def _mock_operation_plan(self, profile_code):
         # Transport-only fixture; DB resolution is independently tested in PG.
