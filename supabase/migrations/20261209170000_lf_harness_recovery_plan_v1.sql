@@ -2,7 +2,8 @@
 -- A read-only recovery plan (LF_HARNESS_RECOVERY_PLAN_V1) for one execution. It tells the continuation which steps are
 -- done, which prior build can be offered again (always re-judged), and which must be rebuilt and why: the step contract
 -- changed, an input changed, or a step it depends on is rebuilt (dirty propagation over the build identity's own
--- upstream keys). Only dirty nodes are rebuilt; nothing else is decided here.
+-- upstream keys). Only dirty nodes are rebuilt; nothing else is decided here. Each REUSE_READY step carries the exact
+-- claim the existing continuation accepts, so the plan is executed step by step with the existing capabilities.
 -- It reuses the build identity, the reuse candidate and the pinned-revision context; it writes nothing, grants nothing,
 -- never transfers approvals or effects, and every offered build still goes through the judge and the claim guard.
 -- When the pinned revision no longer resolves, the existing successor route (LF_SKILL_OPEN_SUCCESSOR_EXECUTION) is the
@@ -135,6 +136,9 @@ BEGIN
    'decision',v_decision,'reasons',CASE WHEN jsonb_array_length(v_reasons) > 0 THEN v_reasons END,
    'judge_required',true,'current_status',v_row.status,
    'source_attempt_id',coalesce((v_cand #>> '{claim,source_attempt_id}')::bigint, v_src.attempt_id),
+   -- Executable through the existing reuse path: the claim the continuation submits (the guard re-verifies it at write
+   -- time and the judge evaluates the artifact for this execution).
+   'reuse_claim',CASE WHEN v_decision = 'REUSE_READY' THEN v_cand->'claim' END,
    'source_execution_id',coalesce(v_cand->>'source_execution_id', v_src.execution_id)));
   v_row := NULL;
  END LOOP;

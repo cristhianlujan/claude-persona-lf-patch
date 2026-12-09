@@ -814,7 +814,7 @@ END $t$;
 \if :{?recovery_migration}
 -- 18. Capability 5: recovery plan. Read-only; only dirty nodes are rebuilt; every offered build is re-judged.
 DO $t$
-DECLARE p jsonb; x jsonb; n_steps bigint; n_att bigint; tree3 text := repeat('c',40);
+DECLARE p jsonb; x jsonb; res jsonb; n_steps bigint; n_att bigint; tree3 text := repeat('c',40);
 BEGIN
  IF NOT has_function_privilege('service_role','public.lf_harness_recovery_plan_v1(text)','EXECUTE')
   OR has_function_privilege('anon','public.lf_harness_recovery_plan_v1(text)','EXECUTE')
@@ -824,6 +824,9 @@ BEGIN
  IF p->>'status'<>'PLANNED' OR p->>'recovery_action'<>'CONTINUE_SAME_EXECUTION' OR p->>'cursor'<>'classification' THEN RAISE EXCEPTION 'RP_R4:%', p - 'steps'; END IF;
  SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'='classification';
  IF x->>'decision'<>'REUSE_READY' OR x->>'source_execution_id'<>'EXEC-R3' OR (x->>'judge_required')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'RP_R4_CLASSIFICATION:%',x; END IF;
+ -- The plan is executable with the existing pieces: its claim is the candidate's, and the real recorder with this
+ -- execution's own judge accepts it (guard re-verifies at write time).
+ IF x->'reuse_claim' IS DISTINCT FROM public.lf_harness_reuse_candidate_v1('EXEC-R4','classification')->'claim' THEN RAISE EXCEPTION 'RP_CLAIM:%',x; END IF;
  IF EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y JOIN public.lf_operation_steps s ON s.step_id=y->>'step_id'
    WHERE s.execution_order<=(SELECT execution_order FROM public.lf_operation_steps WHERE step_id='canonical_design')
    AND y->>'decision' NOT IN ('DONE','REUSE_READY','REUSE_EXPECTED','RERUN_ALWAYS')) OR jsonb_array_length(p->'rebuild_steps')<>
@@ -858,6 +861,21 @@ BEGIN
  IF p->>'in_reuse_scope'<>'false' OR EXISTS (SELECT 1 FROM jsonb_array_elements(p->'steps') y WHERE y->>'decision' NOT IN ('DONE','BUILD')) THEN RAISE EXCEPTION 'RP_OUT_OF_SCOPE:%', p - 'steps'; END IF;
  -- Read-only: the plans wrote nothing.
  IF (SELECT count(*) FROM public.lf_operation_execution_steps)<>n_steps OR (SELECT count(*) FROM private.lf_operation_step_attempts_v1)<>n_att THEN RAISE EXCEPTION 'RP_NOT_READ_ONLY'; END IF;
+ -- Executing the plan with existing capabilities only: follow the cursor until no reusable step is ready. Each
+ -- REUSE_READY step is submitted with the plan's claim plus this execution's own judge, through the real recorder.
+ FOR i IN 1..10 LOOP
+  p := public.lf_harness_recovery_plan_v1('EXEC-R4');
+  SELECT y INTO x FROM jsonb_array_elements(p->'steps') y WHERE y->>'step_id'=p->>'cursor';
+  EXIT WHEN x->>'decision' IS DISTINCT FROM 'REUSE_READY';
+  res := public.lf_harness_reuse_candidate_v1('EXEC-R4', x->>'step_id');
+  res := public.lf_record_creacion_perfil_step_v1('EXEC-R4', x->>'step_id', 'fixture://EXEC-R4/'||(x->>'step_id'),
+    (res->'evidence_payload')||jsonb_build_object('harness_reuse',x->'reuse_claim')||pg_temp.judge('EXEC-R4',x->>'step_id',res->'evidence_payload'),'EXEC-R4');
+  IF res->>'status' IS DISTINCT FROM 'STEP_CLEAN_PASS' THEN RAISE EXCEPTION 'RP_EXECUTE:%:%', x->>'step_id', res; END IF;
+ END LOOP;
+ IF (SELECT count(*) FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-R4' AND reuse_decision='REUSE_ARTIFACT_REJUDGE')<2
+  OR (SELECT y->>'decision' FROM jsonb_array_elements(public.lf_harness_recovery_plan_v1('EXEC-R4')->'steps') y WHERE y->>'step_id'='classification')<>'DONE'
+  THEN RAISE EXCEPTION 'RP_EXECUTE_NOT_ADVANCED:%', public.lf_harness_recovery_plan_v1('EXEC-R4')->'summary'; END IF;
+ RAISE NOTICE 'RECOVERY_EXECUTED %', public.lf_harness_recovery_plan_v1('EXEC-R4')->'summary';
  RAISE NOTICE 'LF_HARNESS_RECOVERY_PLAN_PG17_PASS';
 END $t$;
 \endif
