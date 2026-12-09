@@ -172,28 +172,19 @@ BEGIN
        OR ctx->>'target_code' IS DISTINCT FROM e.target_code
        OR ctx->>'profile_slug' IS DISTINCT FROM slug
        OR ctx->>'base_sha' IS DISTINCT FROM e.manifest->>'initial_main_revision'
-       OR coalesce(ctx->>'baseline_tree_sha256','') !~ '^[0-9a-f]{64}
-
+       OR coalesce(ctx->>'baseline_tree_sha256','') !~ '^[0-9a-f]{64}$'
        OR ctx->>'baseline_tree_sha256' IS DISTINCT FROM recorded.evidence_payload#>>'{proof,operational,profile_tree_sha256}'
        OR ctx->>'baseline_receipt_id' IS DISTINCT FROM recorded.evidence_payload->>'profile_assessment_receipt_id'
        OR ctx->>'baseline_receipt_sha256' IS DISTINCT FROM recorded.evidence_payload->>'profile_assessment_sha256'
-       OR coalesce(ctx->>'supplemental_run_id','') !~ '^[0-9]{1,15}
-
+       OR coalesce(ctx->>'supplemental_run_id','') !~ '^[0-9]{1,15}$'
        OR ctx->>'supplemental_run_id' IS DISTINCT FROM p_payload->>'scope_expansion_proof_run_id'
-       OR coalesce(ctx->>'supplemental_proof_sha256','') !~ '^[0-9a-f]{64}
-
-       OR coalesce(ctx->>'case_id','') !~ '^[A-Za-z0-9_-]{1,100}
-
-       OR coalesce(ctx->>'case_sha256','') !~ '^[0-9a-f]{64}
-
-       OR coalesce(ctx->>'request_sha256','') !~ '^[0-9a-f]{64}
-
-       OR coalesce(ctx->>'trusted_main_sha','') !~ '^[0-9a-f]{40}
-
-       OR coalesce(ctx->>'case_git_blob_sha','') !~ '^[0-9a-f]{40}
-
-       OR coalesce(ctx->>'baseline_profile_git_tree_sha','') !~ '^[0-9a-f]{40}
-
+       OR coalesce(ctx->>'supplemental_proof_sha256','') !~ '^[0-9a-f]{64}$'
+       OR coalesce(ctx->>'case_id','') !~ '^[A-Za-z0-9_-]{1,100}$'
+       OR coalesce(ctx->>'case_sha256','') !~ '^[0-9a-f]{64}$'
+       OR coalesce(ctx->>'request_sha256','') !~ '^[0-9a-f]{64}$'
+       OR coalesce(ctx->>'trusted_main_sha','') !~ '^[0-9a-f]{40}$'
+       OR coalesce(ctx->>'case_git_blob_sha','') !~ '^[0-9a-f]{40}$'
+       OR coalesce(ctx->>'baseline_profile_git_tree_sha','') !~ '^[0-9a-f]{40}$'
        OR ctx->>'review_kind' IS DISTINCT FROM 'NATIVE_REASONING_NOT_INDEPENDENT_ATTESTATION'
        OR ctx->'write_authorized' IS DISTINCT FROM 'false'::jsonb
        OR ctx->'semantic_qualification_pending' IS DISTINCT FROM 'true'::jsonb
