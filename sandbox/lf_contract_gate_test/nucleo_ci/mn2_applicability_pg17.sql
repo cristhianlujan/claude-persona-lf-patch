@@ -749,7 +749,10 @@ BEGIN
  IF jsonb_array_length(all0)<>total0 OR (SELECT count(*) FROM plataforma.nucleo_aplicabilidad_current_v1('GLOBAL',now(),ctx))<>total0
  THEN RAISE EXCEPTION 'MN2_LIST_COVERAGE';END IF;n:=n+1;
  IF (SELECT count(*) FROM (SELECT DISTINCT value->>'rule_code',value->>'revision',value->>'digest' FROM jsonb_array_elements(all0)) x)<>total0
- THEN RAISE EXCEPTION 'MN2_LIST_DUPLICATE';END IF;n:=n+1;
+ THEN RAISE EXCEPTION 'MN2_LIST_DUPLICATE total=% duplicates=% canonical=%',total0,
+ (SELECT jsonb_agg(to_jsonb(q)) FROM (SELECT x.value->>'rule_code' rule_code,x.value->>'revision' revision,x.value->>'digest' digest,count(*) n FROM jsonb_array_elements(all0) x GROUP BY 1,2,3 HAVING count(*)>1) q),
+ (SELECT jsonb_agg(to_jsonb(q)) FROM (SELECT a.regla,a.version,a.digest,count(*) n FROM plataforma.nucleo_aplicabilidad_current_v1('GLOBAL',now(),ctx) a GROUP BY 1,2,3 HAVING count(*)>1) q);
+ END IF;n:=n+1;
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(all0) x WHERE x ?| ARRAY['condition','ficha','config_value','fact_resolver_refs'])
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(all0) x CROSS JOIN LATERAL jsonb_array_elements(x->'groups') g WHERE g ?| ARRAY['condition','fact_resolver_refs','config_value'])
  THEN RAISE EXCEPTION 'MN2_LIST_OVERDISCLOSURE';END IF;n:=n+1;
