@@ -108,7 +108,7 @@ BEGIN
     WHERE value->>'rule_code'='CONTINUOUS_EXECUTION_ENFORCEMENT';
   SELECT entrada INTO STRICT facts FROM plataforma.nucleo_regla_pruebas
     WHERE regla='CONTINUOUS_EXECUTION_ENFORCEMENT' AND version=(p#>>ARRAY['rules',continuity_ref,'rule_version'])::int
-      AND esperado='false'::jsonb ORDER BY n LIMIT 1;
+      AND esperado='false'::jsonb ORDER BY plataforma.nucleo_regla_pruebas.n LIMIT 1;
   observed:=pg_temp.lf_harness_platform_predicate_v1('ZZT-PIN','GLOBAL',continuity_ref,facts);
   IF observed->>'status' IS DISTINCT FROM 'PREDICATE_OBSERVED' OR observed->'predicate' IS DISTINCT FROM 'false'::jsonb
      OR observed->>'effect_authority' IS DISTINCT FROM 'false'
@@ -131,7 +131,7 @@ BEGIN
     WHERE value->>'rule_code'='NATIVE_EXECUTOR_PROVENANCE';
   SELECT entrada INTO STRICT native_facts FROM plataforma.nucleo_regla_pruebas
     WHERE regla='NATIVE_EXECUTOR_PROVENANCE' AND version=(p#>>ARRAY['rules',native_ref,'rule_version'])::int
-      AND esperado='false'::jsonb ORDER BY n LIMIT 1;
+      AND esperado='false'::jsonb ORDER BY plataforma.nucleo_regla_pruebas.n LIMIT 1;
   observed:=pg_temp.lf_harness_platform_predicate_v1('ZZT-PIN','GLOBAL',native_ref,native_facts);
   IF observed->'predicate' IS DISTINCT FROM 'false'::jsonb
      OR observed->'dependencies' IS DISTINCT FROM p#>ARRAY['rules',native_ref,'dependencies']
