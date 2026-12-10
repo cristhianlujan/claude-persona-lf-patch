@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-capability-interface-discovery-v1",
+  "paths": {
+    "supabase/migrations/20261210014000_lf_capability_interface_discovery_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/INTERFACE_DISCOVERY.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/test_capability_interface_discovery.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-capability-interface-discovery-v1.json": "CHANGESET_MANIFEST"
+  }
+}
