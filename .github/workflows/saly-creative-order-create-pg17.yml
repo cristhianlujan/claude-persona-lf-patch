@@ -42,6 +42,8 @@ on:
       - 'supabase/tests/lf_harness_lifecycle_owner_lane_pg17.sql'
       - 'supabase/migrations/*_lf_operation_stage_contract_readback_v1.sql'
       - 'supabase/tests/lf_operation_stage_contract_pg17.mjs'
+      - 'supabase/migrations/*_lf_component_modular_context_readback_v1.sql'
+      - 'supabase/tests/lf_component_modular_context_pg17.mjs'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
       - 'supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
@@ -4178,7 +4180,7 @@ jobs:
 
   lf-operation-stage-contract:
     name: LF operation stage and event references PG17
-    if: ${{ github.head_ref == 'codex/lf-operation-stage-contract-readback-v1' }}
+    if: ${{ github.head_ref == 'codex/lf-operation-stage-contract-readback-v1' || github.head_ref == 'codex/lf-component-modular-context-readback-v1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -4197,7 +4199,11 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/pglite
           (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
-          node supabase/tests/lf_operation_stage_contract_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
+          if [[ "${{ github.head_ref == 'codex/lf-component-modular-context-readback-v1' }}" == "true" ]]; then
+            node supabase/tests/lf_component_modular_context_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
+          else
+            node supabase/tests/lf_operation_stage_contract_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: lf-operation-stage-contract-${{ github.event.pull_request.head.sha }}
