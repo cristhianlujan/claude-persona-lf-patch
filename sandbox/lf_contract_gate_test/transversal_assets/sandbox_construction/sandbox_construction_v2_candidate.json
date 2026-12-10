@@ -21,17 +21,57 @@
       "row_constraints": "EXACT_EQUALITY_PREDICATES"
     },
     "scope": "SANDBOX_ONLY",
-    "authorization": "ORCHESTRATOR_EXECUTION_GUARD_V1"
+    "authorization": "ORCHESTRATOR_EXECUTION_GUARD_V1",
+    "effect_invocation": {
+      "schema_version": "LF_SANDBOX_EFFECT_INVOCATION_V1",
+      "scope": "SANDBOX_ONLY",
+      "mutation_kind": "INSERT_NEW",
+      "input": {
+        "execution_id": "TEXT",
+        "dispatch_receipt_id": "UUID",
+        "request": {
+          "target_code": "TEXT",
+          "action": "TEXT",
+          "columns": "TEXT_ARRAY",
+          "limit": 1
+        },
+        "payload": "JSON_OBJECT",
+        "lease_owner": "TEXT",
+        "lease_fence": "BIGINT",
+        "actor_execution_id": "TEXT"
+      },
+      "output": {
+        "success_states": [
+          "EFFECT_SUCCEEDED",
+          "REPLAY_SUCCEEDED_EFFECT"
+        ],
+        "receipt_schema": "LF_SANDBOX_EFFECT_RECEIPT_V2",
+        "failure": "FAIL_CLOSED_NO_EFFECT"
+      },
+      "authority": {
+        "dispatch": "ORCHESTRATOR_EXECUTION_GUARD_V1",
+        "operation_contract": "EXACT_PINNED",
+        "effect_reservation": "LF_OPERATION_EFFECT_GUARD",
+        "cost_policy": "ZERO_COST_ONLY",
+        "native_transport": "AUTHENTICATED_REQUIRED"
+      }
+    }
   },
   "delivery": {
-    "mode": "SUPABASE_NATIVE_CONTRACT_PLANNER",
-    "implementation_ref": "supabase://private/lf_sandbox_construction_plan_v2",
-    "implementation_sha256": "dd8716599f5d4d1727e5835a82de22cb2c6e8284c0ce67233ddea06f582a7d3e",
-    "operation_authority": "public.lf_operation_contracts.allowed.sandbox_construction"
+    "mode": "SUPABASE_NATIVE_TRANSVERSAL_CAPABILITY",
+    "implementation": "private.lf_sandbox_construction_apply_v2",
+    "implementation_ref": "supabase://private/lf_sandbox_construction_apply_v2",
+    "implementation_sha256": "63a15b14a46c20165c0fefbfc3a9e43f3d3fdb4093842ba79f693a017000b029",
+    "planner": "private.lf_sandbox_construction_plan_v2",
+    "operation_authority": "public.lf_operation_contracts.allowed.sandbox_construction",
+    "carrier_state": "UNATTESTED"
   },
   "installation": {
     "required": true,
-    "route": "LF_MIGRATION_MERGE_TRAIN"
+    "route": "LF_MIGRATION_MERGE_TRAIN",
+    "source_ref": "supabase/migrations/20261210004500_lf_sandbox_construction_plan_v2.sql",
+    "source_sha256": "4b8d516b60561d7618dba991338e036b1f2c985999f541cb929ab9a05f119b50",
+    "grants_added": false
   },
   "dependencies": {
     "selector": {
@@ -52,19 +92,38 @@
     "contract_authority": "EXACT_CONTRACT",
     "version_authority": "LF_CAPABILITY_REGISTRY",
     "supersedes": "1.0.0",
-    "contract_change": "REQUEST_AND_RESULT"
+    "contract_change": "REQUEST_AND_RESULT",
+    "provided_interfaces": [
+      {
+        "interface_code": "SANDBOX_ISOLATED_INSERT_V1",
+        "contract_sha256": "115f320f0b6770623ff798f4d1c88c93b15e13af97777f885ef6f648f79b25b8",
+        "consumer_scopes": [
+          "OPERATION/ANALISIS_RIESGO_CONTENIDO_LF",
+          "OPERATION/INGESTA_EMPRESARIAL_SALY"
+        ]
+      }
+    ],
+    "consumer_scope_authority": "CANDIDATE_INTERFACE_COMPATIBILITY_ONLY; OPERATION_EFFECT_AUTHORITY_REQUIRED"
   },
   "migration": {
-    "mode": "CANDIDATE_ONLY"
+    "mode": "CANDIDATE_ONLY",
+    "activation_blocked_until": [
+      "AUTHENTICATED_CARRIER",
+      "EXACT_OPERATION_EFFECT_AUTHORITY",
+      "APPLICABLE_NORMATIVE_CONTROL",
+      "EXACT_REVISION_QUALIFICATION"
+    ]
   },
   "rollback": {
     "mode": "EXISTING_POINTER_AND_RETIREMENT_GOVERNANCE"
   },
   "usage": {
     "effect": "SANDBOX_ONLY",
-    "operation": "RESOLVE_NATIVE_SANDBOX_PLAN",
-    "coverage": "LIVE_READ_ONLY_CANDIDATE_PROBE",
-    "validator_ref": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/transversal_engine_probe.mjs"
+    "operation": "RESOLVE_AND_APPLY_BOUNDED_SANDBOX_EFFECT",
+    "coverage": "PG17_ISOLATED_FIXTURE_ONLY",
+    "validator_ref": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_effect_pg17.mjs",
+    "entrypoint": "public.fn_lf_capability_bind_from_orchestrator_v1",
+    "implementation": "private.lf_sandbox_construction_apply_v2"
   },
   "currentness": {
     "basis": "EXACT_CAPABILITY_BINDING_AND_DISPATCHED_OPERATION_POLICY"
