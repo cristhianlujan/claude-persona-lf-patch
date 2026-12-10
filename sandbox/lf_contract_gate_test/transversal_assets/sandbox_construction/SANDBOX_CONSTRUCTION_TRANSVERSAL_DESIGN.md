@@ -70,3 +70,6 @@ The motor declares its semantic consumption/evaluation contract in the same vers
 
 ## F4 internal pre-effect integration seam
 The existing apply path and normative integration use one exact identity calculation, including all existing lease, dispatch, payload, policy and typed writer checks. The private helper locks the same execution and contract, computes request/effect/dispatch digests and returns `effect_authority=false`, without reservation or mutation. Apply recomputes this material using the same helper. A future direct authoritative normative decision must be validated before the existing reservation. No public RPC or new grants; candidate is not activated.
+
+## Early step enforcement (owner request)
+Each declared operation exposes its stage-specific precondition and output verification descriptors; the existing Adaptive Harness owns dispatch, automatic continuation, recovery, independent work and typed immediate blocker reporting. Rule references resolve through the existing Nucleus and do not duplicate normative rules. Missing resolvable inputs are resolved within scope; unavailable handlers and real authority failures block only dependent effects. This is a candidate descriptor, not evidence that the live Harness enforces it. No additional gate or manual confirmation is introduced.

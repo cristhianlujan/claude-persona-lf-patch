@@ -123,7 +123,21 @@
           "effect": "NONE",
           "transition": "No crea ni reserva ejecución",
           "availability": "DELEGATED_DEPENDENCY_NOT_EFFECT_AUTHORITY",
-          "owner": "EXISTING_CATALOG_OR_HARNESS"
+          "owner": "EXISTING_CATALOG_OR_HARNESS",
+          "enforcement": {
+            "before": [
+              "No confundir selección semántica con compatibilidad acreditada",
+              "Sin coincidencia: terminar consulta sin invocar Sandbox"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "EXISTING_CATALOG_OR_HARNESS",
+            "effect_authority": false
+          }
         },
         "ADMIT": {
           "purpose": "Determinar si la solicitud puede iniciar desde cero",
@@ -163,7 +177,21 @@
           "effect": "NONE",
           "transition": "Admisión del consumidor permanece en Harness; no exige candidato",
           "availability": "DELEGATED_DEPENDENCY_NOT_EFFECT_AUTHORITY",
-          "owner": "EXISTING_CATALOG_OR_HARNESS"
+          "owner": "EXISTING_CATALOG_OR_HARNESS",
+          "enforcement": {
+            "before": [
+              "Resolver solo requisitos de etapa actual",
+              "No exigir artefactos futuros; derivar faltantes resolubles"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "EXISTING_CATALOG_OR_HARNESS",
+            "effect_authority": false
+          }
         },
         "DEEPEN": {
           "purpose": "Resolver destino, acción, límites y recursos necesarios",
@@ -200,7 +228,21 @@
           "effect": "READ_ONLY",
           "transition": "Resolución no equivale a permiso de efecto",
           "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION",
-          "owner": "SANDBOX_ENVIRONMENT"
+          "owner": "SANDBOX_ENVIRONMENT",
+          "enforcement": {
+            "before": [
+              "Resolver solo datos faltantes materiales",
+              "No inventar destino, contrato ni adaptador"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "SANDBOX_ENVIRONMENT",
+            "effect_authority": false
+          }
         },
         "INITIALIZE": {
           "purpose": "Registrar una corrida aislada nueva si corresponde al contrato",
@@ -241,7 +283,21 @@
           "effect": "BOUNDED_MUTATION",
           "transition": "Register an audit run only; does not provision an isolated environment",
           "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION",
-          "owner": "SANDBOX_ENVIRONMENT"
+          "owner": "SANDBOX_ENVIRONMENT",
+          "enforcement": {
+            "before": [
+              "Lease y autoridad exactos antes de reservar",
+              "No confundir registro de corrida con aprovisionamiento real"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "SANDBOX_ENVIRONMENT",
+            "effect_authority": false
+          }
         },
         "BUILD": {
           "purpose": "Ensamblar material nativo en un candidato verificable de cualquier clase acreditada",
@@ -280,7 +336,21 @@
           "effect": "READ_ONLY",
           "transition": "Assemble candidate bytes only; does not execute, persist or register a solution",
           "availability": "EXPERIMENTAL_CANDIDATE_ONLY",
-          "owner": "SANDBOX_ENVIRONMENT"
+          "owner": "SANDBOX_ENVIRONMENT",
+          "enforcement": {
+            "before": [
+              "Validar material, límites, rutas y hashes antes de ensamblar",
+              "Resultado candidato, no publicación"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "SANDBOX_ENVIRONMENT",
+            "effect_authority": false
+          }
         },
         "EXECUTE": {
           "purpose": "Aplicar un efecto permitido por contrato y adaptador tipado",
@@ -321,7 +391,21 @@
           "effect": "BOUNDED_MUTATION",
           "transition": "Por ahora únicamente INSERT_NEW en registro de corrida",
           "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION",
-          "owner": "SANDBOX_ENVIRONMENT"
+          "owner": "SANDBOX_ENVIRONMENT",
+          "enforcement": {
+            "before": [
+              "Identidad pre-efecto exacta y decisión normativa autorizada antes de reservar",
+              "Readback y recibo antes de marcar éxito"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "SANDBOX_ENVIRONMENT",
+            "effect_authority": false
+          }
         },
         "UPDATE": {
           "purpose": "Construir una revisión sucesora de una construcción existente",
@@ -358,7 +442,21 @@
           "effect": "NO_EFFECT",
           "transition": "Environment update or successor artifact preparation requires a qualified handler",
           "availability": "UNAVAILABLE_NO_HANDLER",
-          "owner": "SANDBOX_ENVIRONMENT"
+          "owner": "SANDBOX_ENVIRONMENT",
+          "enforcement": {
+            "before": [
+              "Acreditar base, delta, compatibilidad y handler",
+              "Sin handler: no modificar base"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "SANDBOX_ENVIRONMENT",
+            "effect_authority": false
+          }
         },
         "VALIDATE": {
           "purpose": "Validar material y readback contra evidencias de la etapa",
@@ -394,7 +492,21 @@
           "effect": "READ_ONLY",
           "transition": "Valida registro/recibo; no califica solución",
           "availability": "EXPERIMENTAL_CANDIDATE_ONLY",
-          "owner": "SANDBOX_ENVIRONMENT"
+          "owner": "SANDBOX_ENVIRONMENT",
+          "enforcement": {
+            "before": [
+              "Evaluar evidencia exigible y criterios funcionales de la etapa",
+              "Registro de corrida no equivale a calidad"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "SANDBOX_ENVIRONMENT",
+            "effect_authority": false
+          }
         },
         "RECOVER": {
           "purpose": "Consultar evidencia y recuperar efecto interrumpido sin duplicarlo",
@@ -430,7 +542,21 @@
           "effect": "READ_ONLY",
           "transition": "Inspect effect receipt; does not restore an environment or coordinate work",
           "availability": "EXPERIMENTAL_CANDIDATE_ONLY",
-          "owner": "SANDBOX_ENVIRONMENT"
+          "owner": "SANDBOX_ENVIRONMENT",
+          "enforcement": {
+            "before": [
+              "Releer recibo y estado antes de reintentar",
+              "No duplicar efectos ni restaurar sin autoridad"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "SANDBOX_ENVIRONMENT",
+            "effect_authority": false
+          }
         },
         "REUSE": {
           "purpose": "Obtener referencia verificable de resultado para evaluar reutilización",
@@ -466,7 +592,21 @@
           "effect": "READ_ONLY",
           "transition": "No autoriza reutilización entre ejecuciones; compatibilidad se acredita aparte",
           "availability": "EXPERIMENTAL_CANDIDATE_ONLY",
-          "owner": "SANDBOX_ENVIRONMENT"
+          "owner": "SANDBOX_ENVIRONMENT",
+          "enforcement": {
+            "before": [
+              "Acreditar compatibilidad y procedencia",
+              "No transferir aprobaciones ni saltar validación requerida"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "SANDBOX_ENVIRONMENT",
+            "effect_authority": false
+          }
         },
         "REVERT": {
           "purpose": "Compensar o revertir un efecto con autorización específica",
@@ -502,7 +642,21 @@
           "effect": "NO_EFFECT",
           "transition": "Only an explicitly authorized compensation or restore handler may run",
           "availability": "UNAVAILABLE_NO_HANDLER",
-          "owner": "SANDBOX_ENVIRONMENT"
+          "owner": "SANDBOX_ENVIRONMENT",
+          "enforcement": {
+            "before": [
+              "Acreditar contrato de compensación, autorización y handler",
+              "No compensar por inferencia semántica"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "SANDBOX_ENVIRONMENT",
+            "effect_authority": false
+          }
         },
         "CONSULT": {
           "purpose": "Consultar estado observado, resultados y evidencias",
@@ -538,7 +692,21 @@
           "effect": "READ_ONLY",
           "transition": "No actualiza estado",
           "availability": "EXPERIMENTAL_CANDIDATE_ONLY",
-          "owner": "SANDBOX_ENVIRONMENT"
+          "owner": "SANDBOX_ENVIRONMENT",
+          "enforcement": {
+            "before": [
+              "Verificar revisión, contexto y alcance de la lectura",
+              "No ejecutar efectos"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "SANDBOX_ENVIRONMENT",
+            "effect_authority": false
+          }
         },
         "CLOSE": {
           "purpose": "Entregar cierre de construcción con evidencias de calidad y efectos",
@@ -574,7 +742,21 @@
           "effect": "NO_EFFECT",
           "transition": "Export verified environment result when handler exists; Harness closes overall work",
           "availability": "UNAVAILABLE_NO_HANDLER",
-          "owner": "SANDBOX_RESULT_EXPORT_AND_HARNESS_CLOSURE"
+          "owner": "SANDBOX_RESULT_EXPORT_AND_HARNESS_CLOSURE",
+          "enforcement": {
+            "before": [
+              "Acreditar resultados, validación y recibos exigibles",
+              "No cerrar ni publicar con evidencia faltante"
+            ],
+            "required_inputs_ref": "deterministic.required_current_inputs",
+            "expected_outputs_ref": "outputs",
+            "handler_state_ref": "handler.state",
+            "on_pass": "VERIFY_OUTPUT_AND_CONTINUE_VIA_HARNESS_IF_ELIGIBLE",
+            "on_block": "RETURN_REASON_MISSING_EVIDENCE_AND_NEXT_AUTHORIZED_ACTION_IMMEDIATELY",
+            "on_unavailable": "BLOCK_DEPENDENT_EFFECT_ONLY",
+            "owner": "SANDBOX_RESULT_EXPORT_AND_HARNESS_CLOSURE",
+            "effect_authority": false
+          }
         }
       },
       "progressive_disclosure": {
@@ -666,6 +848,26 @@
         "validation": "Existing deterministic selector, admission, stage contract, authority and effect guard remain authoritative. Native semantic proposal cannot grant effects or claim execution. A different native provider must independently evaluate blind cases; fixtures and same-model replay cannot substitute.",
         "suite_ref": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_semantic_acceptance_v1.json",
         "requirement": "Both GPT_NATIVE and CLAUDE_NATIVE independent evaluation; actual discovery through authenticated carrier and complete catalog required for operational acceptance."
+      },
+      "step_enforcement": {
+        "schema_version": "LF_SANDBOX_STEP_ENFORCEMENT_DESCRIPTOR_V1",
+        "state": "DECLARED_PENDING_HARNESS_BINDING",
+        "owner": "ADAPTIVE_HARNESS",
+        "normative_rule_refs": [
+          "CONTINUOUS_EXECUTION_ENFORCEMENT",
+          "STAGE_APPROPRIATE_GENERIC_CONTRACT",
+          "AUTHORIZED_RESTRICTION_PROVENANCE"
+        ],
+        "rule_authority": "NUCLEUS_EXACT_APPLICABILITY_AND_REVISION; REFERENCES_ONLY",
+        "policy": "CHECK_CURRENT_STAGE_BEFORE_DISPATCH_AND_VERIFY_OUTPUT_BEFORE_CONTINUATION",
+        "next_action_owner": "EXISTING_HARNESS",
+        "auto_continue": "WHEN_NEXT_ELIGIBLE_STEP_IS_AUTHORIZED",
+        "on_resolvable_missing": "RESOLVE_OR_RECOVER_WITHIN_AUTHORIZED_SCOPE",
+        "on_material_block": "IMMEDIATE_TYPED_BLOCK_WITH_REASON_AND_NEXT_ACTION; DO_NOT_BLOCK_INDEPENDENT_WORK",
+        "no_universal_sequence": true,
+        "no_future_artifacts": true,
+        "no_microapprovals": true,
+        "no_effect_authority": true
       }
     },
     "operation_descriptor": {
