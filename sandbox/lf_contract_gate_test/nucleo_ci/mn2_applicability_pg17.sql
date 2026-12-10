@@ -378,17 +378,26 @@ BEGIN
    -- Same rule identity/node; walk only the exact prior publication chain.
    -- No reinstatement across retirement or an ambiguous predecessor.
    LOOP
-    SELECT count(*) INTO nprev FROM plataforma.nucleo_regla_versiones prev
-     WHERE prev.regla=v.regla AND prev.version<v.version AND prev.estado='PUBLICADA'
-       AND prev.publicada_desde<=p_fecha AND prev.vigente_hasta=v.publicada_desde;
-    IF nprev=0 THEN
+    -- Publication uses transaction now(); several successive versions can
+    -- share it. Version identity orders the single canonical publication chain.
+    SELECT max(prev.version) INTO nprev FROM plataforma.nucleo_regla_versiones prev
+     WHERE prev.regla=v.regla AND prev.version<v.version AND prev.estado='PUBLICADA';
+    IF nprev IS NULL THEN
      r:=jsonb_build_object('status','NOT_DUE','reason','BEFORE_ENFORCEABLE_AT','effect_authority',false);EXIT;
-    ELSIF nprev<>1 THEN reason:='AMBIGUOUS_PREDECESSOR';EXIT;END IF;
+    END IF;
     SELECT prev.regla,prev.version,v.conflicto,prev.estado,prev.exigible_desde,
       prev.condicion,prev.ficha,prev.publicada_desde INTO v_prev
     FROM plataforma.nucleo_regla_versiones prev
-    WHERE prev.regla=v.regla AND prev.version<v.version AND prev.estado='PUBLICADA'
+    WHERE prev.regla=v.regla AND prev.version=nprev AND prev.estado='PUBLICADA'
       AND prev.publicada_desde<=p_fecha AND prev.vigente_hasta=v.publicada_desde;
+    IF NOT FOUND THEN reason:='PREDECESSOR_CHAIN_NOT_BOUND';EXIT;END IF;
+    -- Multiple nonempty intervals ending at this boundary imply overlap,
+    -- unlike a valid sequence of zero-length publications in one transaction.
+    IF (SELECT count(*) FROM plataforma.nucleo_regla_versiones prev
+        WHERE prev.regla=v.regla AND prev.version<v.version AND prev.estado='PUBLICADA'
+          AND prev.vigente_hasta=v.publicada_desde
+          AND prev.publicada_desde<prev.vigente_hasta)>1
+    THEN reason:='AMBIGUOUS_PREDECESSOR';EXIT;END IF;
     v:=v_prev;h:=plataforma.nucleo_hash_paquete_v1(v.regla,v.version);
     IF v.exigible_desde IS NULL THEN reason:='ENFORCEABILITY_UNKNOWN';EXIT;END IF;
     IF v.exigible_desde<=p_fecha THEN
