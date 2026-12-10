@@ -480,7 +480,7 @@ BEGIN
   SELECT tipo_dato INTO typ FROM plataforma.nucleo_hechos WHERE codigo=fact;
   val:=p_hechos->fact;
   IF typ IS NULL OR val IS NULL OR val='null'::jsonb OR
-      jsonb_typeof(val) IS DISTINCT FROM CASE typ WHEN 'text' THEN 'string' ELSE typ END
+      jsonb_typeof(val) IS DISTINCT FROM (CASE typ WHEN 'text' THEN 'string' ELSE typ END)
   THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_MISSING_OR_TYPE_INVALID','fact',fact,'effect_authority',false);END IF;
  END LOOP;
  val:=plataforma.nucleo_eval_v1(c,p_hechos);
