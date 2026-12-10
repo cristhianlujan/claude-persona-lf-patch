@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-sandbox-construction-transversal-design",
+  "paths": {
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/SANDBOX_CONSTRUCTION_TRANSVERSAL_DESIGN.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/transversal_readonly_preflight.sql": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-sandbox-construction-transversal-design.json": "CHANGESET_MANIFEST"
+  }
+}

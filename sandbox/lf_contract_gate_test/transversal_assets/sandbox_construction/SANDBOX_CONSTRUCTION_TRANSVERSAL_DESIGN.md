@@ -1,0 +1,36 @@
+# SANDBOX_CONSTRUCTION transversal
+
+## Contrato y autoridad
+
+El proyecto Supabase existente conserva el registro de capacidades, sus versiones inmutables y el puntero vigente. La revisión `1.0.0` está calificada para su carrier aislado y conserva su manifiesto. La admisión de efectos en destinos nativos requiere revisar el contrato de la capacidad y emitir una sucesora cuando cambie su alcance. `CAPABILITY_VERSION_COMPATIBILITY` debe identificar el cambio y sus consumidores antes de promoverla. El recibo de `1.0.0` sigue vinculado a esa revisión. [Registro y calificación](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5674#issuecomment-7568759853)
+
+La operación aporta el dominio y una referencia lógica de destino. Su contrato vigente en `lf_operation_contracts` aporta la política de sandbox y el vínculo al destino acreditado. La propuesta añade al JSON `allowed` de cada contrato aplicable un bloque `sandbox_construction` que se fija con el SHA-256 del contrato. Cada entrada identifica el destino, la autoridad del inventario, el invocador nativo autorizado, las acciones y columnas permitidas, el predicado de fila o arrendamiento, el presupuesto y el readback exigido. La lista debe abarcar también efectos indirectos del invocador. El catálogo PostgreSQL confirma existencia y permisos técnicos. El contrato vigente y sus evidencias determinan la autorización.
+
+La resolución genérica parte de la operación y la autoridad ya vinculadas por Router. Busca una sola regla de destino en el contrato, verifica su digest y resuelve la referencia acreditada. El ejecutor recibe la identidad devuelta por el invocador registrado. Las referencias y límites enviados por el consumidor pueden restringir la ejecución dentro de ese permiso. Ambigüedad, dominio cruzado, deriva del contrato, permisos excedidos y ausencia de evidencia impiden invocar. Para Adaptive Harness se conserva `UNDETERMINED` cuando la evidencia falta y la distinción entre inexistente y no aplicable. [Proyección modular](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5642) · [Transporte autorizado](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5548)
+
+## Secuencia de ejecución
+
+1. Router fija la operación, la autoridad de ejecución y el alcance `SANDBOX_ONLY`. `CAPABILITY_SELECTOR` y `CONSUMER_ADMISSION` resuelven y admiten la capacidad con `CURRENTNESS_AUTHORITY`. Cada invocación usa el contrato y el manifiesto exactos.
+2. El orquestador emite el recibo canónico. Su alcance liga ejecución, consumidor, plan, SHA-256 del manifiesto, SHA-256 del contrato de operación, destino, límites e identidad nativa. Se conserva el binding de capacidad existente. Un plan distinto exige su propio recibo.
+3. Cuando el contrato permita escritura, el arrendamiento y el guard de efectos LF reservan la mutación exacta. La ruta invoca únicamente el escritor acreditado. La identidad del invocador, los predicados, la idempotencia y el límite de filas se validan antes del efecto. El permiso para registrar un run no concede publicar, entregar ni afectar otros recursos.
+4. El escritor devuelve el recibo y el readback oficial del recurso. El ledger y los checkpoints conservan alcance, evidencia, versión y huella. Adaptive Harness lee la proyección `CURRENT` o `PINNED` mediante su caller autorizado. La lógica de autorización permanece en LF. [Contrato de ejecución y recibos](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/749c6be8/sandbox/lf_contract_gate_test/capability_execution_contract/README.md)
+
+El destino vive en el esquema de la operación. La gobernanza, versionación, reservas, bindings y evidencia permanecen en las autoridades LF existentes. El ejecutor se selecciona por el contrato acreditado, con una sesión nativa y `ZERO_COST_ONLY`. El transporte de resolución de destinos Git sigue limitado a repositorio y ruta.
+
+## Destinos evaluados
+
+| Caso | Evidencia en el Supabase existente | Decisión de diseño |
+| --- | --- | --- |
+| Riesgo de contenido LF | `public.lf_sandbox_runs` tiene RLS y 11 runs históricos en modo `DRY_RUN` con `production_blocked=true`. El contrato registrado para la operación acredita un escritor de EKB y su huella figura como `pending-git-pr`. | Reutilizar la tabla para runs LF cuando un contrato exacto acredite el escritor nativo. Exigir `DRY_RUN`, `production_blocked=true` y una identidad de run ligada a la ejecución. |
+| Descubrimiento de ventas SALY | `saly.ventas_discovery_runs` conserva identidad y plan de descubrimiento. `SALY_BUSINESS_INGESTION_V1` carece de digest y declara `runtime_effect_enabled=false`. | Usar el destino de descubrimiento únicamente para la operación correspondiente. La admisión queda pendiente de un contrato de ensayo nativo con alcance y efectos acreditados. |
+| Diseño creativo SALY | `saly.creative_orders` y `saly.creative_runs` tienen RLS forzada, guardas de ciclo de vida y vínculos de proyecto, orden e ítem. La base contiene órdenes `EXPLORE` y `PRODUCTION`. | Admitir por operación y proyecto acreditados. Una orden y un run son destinos distintos. `EXPLORE` por sí solo carece de evidencia `SANDBOX_ONLY`. |
+
+`anon` y `authenticated` carecen de permisos de escritura directa sobre los cuatro destinos inspeccionados. `service_role` tiene `BYPASSRLS` y permisos de escritura sobre `public.lf_sandbox_runs`. La prueba de aislamiento debe verificar el invocador y el guard de efectos además del catálogo. Una cuenta de servicio con acceso amplio no es evidencia de admisión.
+
+## Pruebas en vivo y salida del piloto
+
+El 9 de diciembre de 2026, hora de Lima, se ejecutó el [preflight reproducible](transversal_readonly_preflight.sql) en el Supabase existente con una consulta nativa de solo lectura. Ambos destinos existen, tienen RLS activa y carecen de permisos de escritura para los clientes públicos. El preflight halló que ninguno tiene el bloque de sandbox con contrato exacto. Para ambos casos, `lf_consumer_admission_evaluate_v1` devolvió `BLOCK / CAPABILITY_CURRENT_UNRESOLVED`. El puntero permaneció vacío y no hubo llamadas a modelos. Estos son ensayos de rechazo. La prueba positiva de escritura y la de aislamiento entre ejecuciones siguen pendientes.
+
+Antes de la promoción, cada dominio necesita una ejecución nativa de ensayo autorizada por su contrato exacto. Debe invocar un único destino con un efecto acotado, releer el recurso y el recibo, y comprobar un intento de cruce de dominio, manipulación de alcance o revisión y repetición del mismo efecto. Registrar el resultado negativo y verificar que los destinos y ámbitos ajenos mantuvieron su estado. El ensayo debe usar el cauce existente de prueba para la revisión exacta con el puntero intacto. El binding operativo actual exige `CURRENT`; si el cauce de prueba no puede consumir una candidata exacta, queda pendiente adaptar el invocador existente para ese ensayo antes de tocar el puntero.
+
+Solo procede la activación cuando ambos ensayos positivos y los rechazos queden acreditados. El readback posterior debe demostrar que un consumidor sin cambios en su revisión descubre la capacidad y que Adaptive Harness lee el binding exacto.
