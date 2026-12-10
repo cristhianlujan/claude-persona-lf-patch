@@ -854,7 +854,8 @@ INSERT INTO transversal.decision_log VALUES
                 trial = psql(name, safeguards_sql[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
                 print(trial.stdout + trial.stderr, flush=True)
                 if (trial.returncode or trial.stderr.count("SAFEGUARDS_PACKAGE_HASH ") != 28
-                        or trial.stderr.count("SAFEGUARDS_PROPOSAL_PASS ") != 28):
+                        or trial.stderr.count("SAFEGUARDS_PROPOSAL_PASS ") != 28
+                        or trial.stderr.count("SAFEGUARDS_PROMOTION_PASS ") != 28):
                     raise RuntimeError("SAFEGUARDS_TRIAL_FAILED")
                 observed_cases = [line.split()[-1] for line in trial.stderr.splitlines()
                                   if "NOTICE:  SAFEGUARDS_PROPOSAL_PASS " in line]
@@ -863,8 +864,24 @@ INSERT INTO transversal.decision_log VALUES
                     raise RuntimeError("SAFEGUARDS_CASE_CENSUS_MISMATCH")
                 if psql(name, fingerprint_query).stdout.strip() != before:
                     raise RuntimeError("SAFEGUARDS_OUTER_ROLLBACK_RESIDUE")
-                print("SAFEGUARDS_OUTER_ROLLBACK_PASS 28 rules / 370 cases / 114 missing facts; authority tampering rejected", flush=True)
+                print("SAFEGUARDS_OUTER_ROLLBACK_PASS 28 promotions / 370 cases / 114 missing facts; authority tampering rejected", flush=True)
+            if "_lf_nucleo_plataforma_construction_safeguards_v1.sql" in path.name:
+                before_safeguards_predecessors = psql(name, """SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;""").stdout.strip()
             replay = psql(name, path.read_text())
+            if "_lf_nucleo_plataforma_construction_safeguards_v1.sql" in path.name:
+                print(replay.stdout + replay.stderr, flush=True)
+                if replay.stderr.count("SAFEGUARDS_PROMOTION_PASS ") != 28:
+                    raise RuntimeError("SAFEGUARDS_COMMITTED_PROMOTION_COUNT")
+                committed = psql(name, """SELECT count(*)=43 AND count(*) FILTER(WHERE plazo_dias=0 AND publicada_desde=exigible_desde)=43 FROM plataforma.nucleo_regla_versiones WHERE estado='PUBLICADA' AND vigente_hasta IS NULL;""").stdout.strip()
+                if committed != "t":
+                    raise RuntimeError("SAFEGUARDS_COMMITTED_READBACK_FAILED")
+                import json
+                old_versions = json.loads(before_safeguards_predecessors)
+                after_versions = json.loads(psql(name, """SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;""").stdout.strip())
+                old_codes = {v["regla"] for v in old_versions}
+                if [v for v in after_versions if v["regla"] in old_codes] != old_versions:
+                    raise RuntimeError("SAFEGUARDS_PREDECESSOR_DRIFT")
+                print("SAFEGUARDS_COMMITTED_READBACK_PASS 43 immediate; 15 predecessor rules preserved", flush=True)
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
                 if replay.stderr.count("SALY_COMPONENT_RESULT ") != 10 or "SALY_COMPONENT_PASS 10/10 judged" not in replay.stderr:
