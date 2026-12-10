@@ -830,7 +830,58 @@ def main():
                 if psql(name, "SELECT count(*)=4 AND count(*) FILTER(WHERE version=1 AND estado='PUBLICADA' AND vigente_hasta IS NULL)=4 FROM plataforma.nucleo_regla_versiones;").stdout.strip() != "t":
                     raise RuntimeError("TIMING_ROLLBACK_RESIDUE")
                 print("TIMING_OUTER_ROLLBACK_PASS", flush=True)
+            if "_lf_nucleo_plataforma_construction_safeguards_v1.sql" in path.name:
+                # Synthetic PG17 source fixture only: exact readback values from canonical ADRs.
+                # This proves source binding behavior, not live authority.
+                psql(name, """CREATE SCHEMA IF NOT EXISTS transversal;
+CREATE TABLE transversal.decision_log (adr text PRIMARY KEY, estado text NOT NULL, decision text NOT NULL);
+INSERT INTO transversal.decision_log VALUES
+('ADR-EKB-007','vigente','Todo trabajo operativo o handoff comienza verificando herramientas y scopes mediante discovery y una operación mínima real. El agente no puede asumir ni disponibilidad ni ausencia de acceso.'),
+('ADR-EKB-035','vigente','Ante defectos cuya causa o solución no esté demostrada, separar obligatoriamente HYPOTHESIS → ISOLATED_EXPERIMENT → VERIFIED/REJECTED → IMPLEMENTATION → REGRESSION → AUDIT. No modificar código productivo por una solución plausible. Para el frente OCR/visión, los 12 casos observados funcionan como microbenchmark causal fijo y sólo una técnica que demuestre mejora de familia sin regresiones pasa a implementación.');""")
+                safeguards_sql = path.read_text().rstrip()
+                if not safeguards_sql.endswith("\nCOMMIT;"):
+                    raise RuntimeError("SAFEGUARDS_TRANSACTION_BOUNDARY")
+                fingerprint_query = """SELECT jsonb_build_object('rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r),'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),'facts',(SELECT jsonb_agg(to_jsonb(h) ORDER BY codigo) FROM plataforma.nucleo_hechos h),'families',(SELECT jsonb_agg(to_jsonb(f) ORDER BY codigo) FROM plataforma.nucleo_familias f),'authorities',(SELECT jsonb_agg(to_jsonb(a) ORDER BY codigo) FROM plataforma.nucleo_autoridades a),'vocab',(SELECT jsonb_agg(to_jsonb(v) ORDER BY familia,hecho) FROM plataforma.nucleo_familia_vocabulario v));"""
+                before = psql(name, fingerprint_query).stdout.strip()
+                if psql(name, "SELECT count(*)=15 FROM plataforma.nucleo_reglas WHERE estado='VIGENTE';").stdout.strip() != "t":
+                    raise RuntimeError("SAFEGUARDS_WRONG_BASELINE")
+                authority_negative = safeguards_sql.replace("BEGIN;\n", "BEGIN;\nUPDATE transversal.decision_log SET decision=decision||' alterada' WHERE adr='ADR-EKB-007';\n", 1)
+                negative = psql(name, authority_negative, check=False)
+                if not negative.returncode or "SAFEGUARDS_ADR_NOT_CURRENT" not in negative.stderr:
+                    raise RuntimeError("SAFEGUARDS_AUTHORITY_MUTATION_NOT_REJECTED")
+                if psql(name, fingerprint_query).stdout.strip() != before:
+                    raise RuntimeError("SAFEGUARDS_NEGATIVE_RESIDUE")
+                trial = psql(name, safeguards_sql[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(trial.stdout + trial.stderr, flush=True)
+                if (trial.returncode or trial.stderr.count("SAFEGUARDS_PACKAGE_HASH ") != 28
+                        or trial.stderr.count("SAFEGUARDS_PROPOSAL_PASS ") != 28
+                        or trial.stderr.count("SAFEGUARDS_PROMOTION_PASS ") != 28):
+                    raise RuntimeError("SAFEGUARDS_TRIAL_FAILED")
+                observed_cases = [line.split()[-1] for line in trial.stderr.splitlines()
+                                  if "NOTICE:  SAFEGUARDS_PROPOSAL_PASS " in line]
+                if (len(observed_cases) != 28 or any(int(c.split("/")[0]) != int(c.split("/")[1]) for c in observed_cases)
+                        or sum(int(c.split("/")[0]) for c in observed_cases) != 370):
+                    raise RuntimeError("SAFEGUARDS_CASE_CENSUS_MISMATCH")
+                if psql(name, fingerprint_query).stdout.strip() != before:
+                    raise RuntimeError("SAFEGUARDS_OUTER_ROLLBACK_RESIDUE")
+                print("SAFEGUARDS_OUTER_ROLLBACK_PASS 28 promotions / 370 cases / 114 missing facts; authority tampering rejected", flush=True)
+            if "_lf_nucleo_plataforma_construction_safeguards_v1.sql" in path.name:
+                before_safeguards_predecessors = psql(name, """SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;""").stdout.strip()
             replay = psql(name, path.read_text())
+            if "_lf_nucleo_plataforma_construction_safeguards_v1.sql" in path.name:
+                print(replay.stdout + replay.stderr, flush=True)
+                if replay.stderr.count("SAFEGUARDS_PROMOTION_PASS ") != 28:
+                    raise RuntimeError("SAFEGUARDS_COMMITTED_PROMOTION_COUNT")
+                committed = psql(name, """SELECT count(*)=43 AND count(*) FILTER(WHERE plazo_dias=0 AND publicada_desde=exigible_desde)=43 FROM plataforma.nucleo_regla_versiones WHERE estado='PUBLICADA' AND vigente_hasta IS NULL;""").stdout.strip()
+                if committed != "t":
+                    raise RuntimeError("SAFEGUARDS_COMMITTED_READBACK_FAILED")
+                import json
+                old_versions = json.loads(before_safeguards_predecessors)
+                after_versions = json.loads(psql(name, """SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;""").stdout.strip())
+                old_codes = {v["regla"] for v in old_versions}
+                if [v for v in after_versions if v["regla"] in old_codes] != old_versions:
+                    raise RuntimeError("SAFEGUARDS_PREDECESSOR_DRIFT")
+                print("SAFEGUARDS_COMMITTED_READBACK_PASS 43 immediate; 15 predecessor rules preserved", flush=True)
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
                 if replay.stderr.count("SALY_COMPONENT_RESULT ") != 10 or "SALY_COMPONENT_PASS 10/10 judged" not in replay.stderr:
