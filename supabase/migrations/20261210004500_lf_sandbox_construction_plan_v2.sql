@@ -203,10 +203,10 @@ DECLARE
   plan jsonb; guard jsonb; pin jsonb; action_policy jsonb; contract_policy jsonb;
   dispatch private.lf_orchestrator_dispatch_receipts_v1%ROWTYPE;
   execution public.lf_operation_execution%ROWTYPE;
-  writer_oid oid; writer_schema text; writer_name text; writer_hash text;
+  writer_oid oid; writer_hash text;
   effect_scope text; request_hash text; dispatch_key text; reservation jsonb;
   rows_read jsonb; observed jsonb; result jsonb; receipt jsonb; completion jsonb;
-  select_sql text;
+  row_key uuid;
 BEGIN
   SELECT * INTO STRICT execution FROM public.lf_operation_execution
     WHERE execution_id=p_execution_id AND status='IN_PROGRESS' FOR UPDATE;
@@ -248,9 +248,20 @@ BEGIN
     RAISE EXCEPTION 'SANDBOX_MUTATION_CONTRACT_DENIED';
   END IF;
   writer_oid:=to_regprocedure(plan->>'invoker_ref');
-  SELECT n.nspname,p.proname,encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')
-    INTO STRICT writer_schema,writer_name,writer_hash
-    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  -- The first supported writer is shared by domains. Resolve the authorized
+  -- handler from the contract, then verify it is an installed typed adapter.
+  -- Arbitrary SQL identifiers are never executed. Other handler types fail closed.
+  IF writer_oid IS DISTINCT FROM to_regprocedure('private.lf_sandbox_run_record_v2(text,jsonb,jsonb)')::oid
+     OR plan->>'target_schema' IS DISTINCT FROM 'public'
+     OR plan->>'target_relation' IS DISTINCT FROM 'lf_sandbox_runs'
+     OR plan#>>'{row_equals,run_id}' IS DISTINCT FROM p_payload->>'run_id'
+     OR nullif(p_payload->>'run_id','') IS NULL THEN
+    RAISE EXCEPTION 'SANDBOX_TYPED_WRITER_UNSUPPORTED';
+  END IF;
+  row_key:=(p_payload->>'run_id')::uuid;
+  SELECT encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')
+    INTO STRICT writer_hash
+    FROM pg_proc p
    WHERE p.oid=writer_oid AND p.prokind='f' AND p.prorettype='jsonb'::regtype
      AND NOT p.prosecdef AND NOT p.proretset AND p.pronargs=3
      AND p.proargtypes[0]='text'::regtype AND p.proargtypes[1]='jsonb'::regtype AND p.proargtypes[2]='jsonb'::regtype;
@@ -259,8 +270,8 @@ BEGIN
   request_hash:=private.lf_component_digest_v1(jsonb_build_object('plan',plan,'payload',p_payload,'actor',p_actor_execution_id,'writer_sha256',writer_hash));
   dispatch_key:='SANDBOX:'||private.lf_component_digest_v1(jsonb_build_array(p_execution_id,p_dispatch_receipt_id,effect_scope));
   reservation:=public.fn_lf_operation_reserve_effect_v1(p_execution_id,p_lease_owner,p_lease_fence,effect_scope,request_hash,dispatch_key,p_actor_execution_id);
-  select_sql:=format('SELECT coalesce(jsonb_agg(x),''[]''::jsonb) FROM (SELECT to_jsonb(t) x FROM %I.%I t WHERE to_jsonb(t) @> $1 LIMIT 2) s',plan->>'target_schema',plan->>'target_relation');
-  EXECUTE select_sql INTO rows_read USING plan->'row_equals';
+  SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) INTO rows_read
+    FROM public.lf_sandbox_runs t WHERE t.run_id=row_key AND to_jsonb(t) @> (plan->'row_equals');
   IF reservation->>'result'='REPLAY_SUCCEEDED_EFFECT' THEN
     receipt:=reservation->'receipt';
     IF jsonb_array_length(rows_read)<>1 OR private.lf_component_digest_v1(rows_read->0) IS DISTINCT FROM receipt->>'row_sha256' THEN
@@ -270,9 +281,9 @@ BEGIN
   END IF;
   IF reservation->'dispatch_permitted' IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'SANDBOX_EFFECT_NOT_RESERVED'; END IF;
   IF jsonb_array_length(rows_read)<>0 THEN RAISE EXCEPTION 'SANDBOX_INSERT_TARGET_ALREADY_EXISTS'; END IF;
-  EXECUTE format('SELECT %I.%I($1::text,$2::jsonb,$3::jsonb)',writer_schema,writer_name)
-    INTO result USING p_execution_id,plan,p_payload;
-  EXECUTE select_sql INTO rows_read USING plan->'row_equals';
+  result:=private.lf_sandbox_run_record_v2(p_execution_id,plan,p_payload);
+  SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) INTO rows_read
+    FROM public.lf_sandbox_runs t WHERE t.run_id=row_key AND to_jsonb(t) @> (plan->'row_equals');
   observed:=rows_read->0;
   IF jsonb_array_length(rows_read)<>1 OR (observed @> p_payload) IS NOT TRUE
      OR result->'affected_rows' IS DISTINCT FROM '1'::jsonb
