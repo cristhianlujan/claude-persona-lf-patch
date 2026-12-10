@@ -149,6 +149,37 @@ try {
   assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_sandbox_runs'),0);
   assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_operation_effect_guard'),0);
   cases.push({test_code:'crossed-descriptor-interface',status:'PASS',observed:{crossed_manifest:cross.binding.decision,other_scope:other.code,wrong_contract:wrong.code,deferred_interface:noEffect.code,crossed_context:crossedContext.state,reservations:0,writes:0}});
+  // Qualification delta: real admission function and exact exported dependency
+  // manifests in disposable PG17. Currentness and receiver are fixture inputs,
+  // not live authenticated receipts; no effects or operational qualification.
+  if (process.argv.includes('--admission-delta')) {
+    const dependencies=JSON.parse(git('sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/descriptor_admission_dependencies_v2.json'));
+    assert.equal(dependencies.scope,'DISPOSABLE_PG17_EXACT_DEPENDENCY_MANIFESTS');
+    await db.exec(ddl(source('20261004150650_t_cons_adm_consumer_admission_v1.sql'),'public.lf_consumer_admission_evaluate_v1'));
+    for(const dep of dependencies.records){
+      assert.equal(await digest(dep.manifest),dep.manifest_sha256);
+      await db.query("INSERT INTO public.lf_capability_registry(capability_code,capability_name,owner_scope,description,created_by_execution_id) VALUES($1,$1,'ISOLATED_CI','Exact dependency fixture',$2)",[dep.capability_code,orch]);
+      const stored=await scalar("INSERT INTO public.lf_capability_version_registry(capability_code,version,version_major,version_minor,version_patch,release_state,manifest,source_ref,docs_ref,validator_ref,created_by_execution_id) VALUES($1,$2,1,0,0,'RELEASED',$3,'fixture:source','fixture:docs','fixture:validator',$4) RETURNING manifest_sha256 AS value",[dep.capability_code,dep.version,dep.manifest,orch]);
+      assert.equal(stored,dep.manifest_sha256);
+      const promoted=await scalar("SELECT public.fn_lf_capability_promote_v1($1,$2,NULL,$3,'ISOLATED_ADMISSION_DEPENDENCY') AS value",[dep.capability_code,dep.version,orch]);
+      assert.equal(promoted.manifest_sha256,dep.manifest_sha256);
+    }
+    const request={consumer_ref:'OPERATION/CREACION_PERFIL_LF',applicability:'APPLICABLE',requiredness:'REQUIRED',capability:{code:cap,version:'2.0.0',manifest_sha256:revision},
+      currentness:{schema_version:'LF_CURRENTNESS_AUTHORITY_RECEIPT_V1',authority_layer:'CURRENTNESS_AUTHORITY',decision:'CURRENT',ready:true},
+      receiver_status:{state:'PASS',receipt_ref:'fixture:isolated-descriptor-readback:'+await digest(l0)}};
+    const admit=req=>scalar('SELECT public.lf_consumer_admission_evaluate_v1($1) AS value',[req]);
+    const accepted=await admit(request);
+    assert.equal(accepted.code,'CONSUMER_ADMITTED');assert.equal(accepted.capability_manifest_sha256,revision);
+    const stale=await admit({...request,capability:{...request.capability,manifest_sha256:'5381e856889ff3893bad038e2bd7a46c5e8c6299555a000df4874c84868ad2ae'}});
+    assert.equal(stale.code,'CAPABILITY_VERSION_STALE_OR_INCOMPATIBLE');assert.equal(stale.state,'BLOCK');
+    const missing=await admit({...request,receiver_status:{state:'PASS'}});
+    assert.equal(missing.code,'RECEIVER_PASS_RECEIPT_REQUIRED');assert.notEqual(missing.state,'PASS');
+    const staleCurrentness=await admit({...request,currentness:{...request.currentness,ready:false,decision:'STALE'}});
+    assert.equal(staleCurrentness.code,'CURRENTNESS_NOT_CURRENT');assert.equal(staleCurrentness.state,'BLOCK');
+    cases.push({test_code:'descriptor-consumer-admitted',status:'PASS',observed:{admission:accepted.code,scope:'OPERATION/CREACION_PERFIL_LF',descriptor:l0.state,receiver_and_currentness:'ISOLATED_FIXTURES',effect_authority:false}});
+    cases.push({test_code:'descriptor-admission-rejected',status:'PASS',observed:{crossed_revision:stale.code,missing_receiver:missing.code,stale_currentness:staleCurrentness.code,reservations:await scalar('SELECT count(*)::int AS value FROM public.lf_operation_effect_guard'),writes:await scalar('SELECT count(*)::int AS value FROM public.lf_sandbox_runs')}});
+    assert.equal(cases.at(-1).observed.reservations,0);assert.equal(cases.at(-1).observed.writes,0);
+  }
   await db.exec('ROLLBACK');
-  console.log(JSON.stringify({scope:'PG17_ISOLATED_DESCRIPTOR_COMPOSITION_ONLY',source_sha:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),subject_code:cap,revision_sha256:revision,contract_sha256:await digest(manifest.contract),server_version:engine,cases,qualification:false,carrier_authorized:false,live_writes:0}));
+  console.log(JSON.stringify({scope:process.argv.includes('--admission-delta')?'PG17_ISOLATED_DESCRIPTOR_ADMISSION_ONLY':'PG17_ISOLATED_DESCRIPTOR_COMPOSITION_ONLY',source_sha:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),subject_code:cap,revision_sha256:revision,contract_sha256:await digest(manifest.contract),server_version:engine,cases,qualification:false,carrier_authorized:false,live_writes:0}));
 }finally{await db.close()}
