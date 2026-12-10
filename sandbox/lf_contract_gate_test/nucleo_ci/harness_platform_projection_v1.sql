@@ -100,7 +100,7 @@ $projection$;
 -- Verify pin identity using the registry's exact SHA formula.
 CREATE OR REPLACE FUNCTION pg_temp.lf_harness_platform_projection_sha_v1(p_payload jsonb)
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path TO pg_catalog
-AS $$ SELECT encode(extensions.digest(convert_to(p_payload::text,'UTF8'),'sha256'),'hex') $$;
+AS $$ SELECT encode(sha256(convert_to(p_payload::text,'UTF8')),'hex') $$;
 
 -- Candidate registry adapter; no execution, grants, or asset registration here.
 -- Only use in a disposable database with an existing, governed technical descriptor.
