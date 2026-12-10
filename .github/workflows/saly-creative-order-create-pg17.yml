@@ -48,6 +48,8 @@ on:
       - 'supabase/tests/lf_harness_transition_receipt_binding_pg17.sql'
       - 'supabase/migrations/*_lf_operation_stage_contract_readback_v1.sql'
       - 'supabase/tests/lf_operation_stage_contract_pg17.mjs'
+      - 'supabase/migrations/*_lf_creator_e1_lifecycle_contract_v1.sql'
+      - 'supabase/tests/lf_creator_e1_lifecycle_contract_pg17.mjs'
       - 'supabase/migrations/*_lf_component_modular_context_readback_v1.sql'
       - 'supabase/tests/lf_component_modular_context_pg17.mjs'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
@@ -4186,7 +4188,7 @@ jobs:
 
   lf-operation-stage-contract:
     name: LF operation stage and event references PG17
-    if: ${{ github.head_ref == 'codex/lf-operation-stage-contract-readback-v1' || github.head_ref == 'codex/lf-component-modular-context-readback-v1' }}
+    if: ${{ github.head_ref == 'codex/lf-operation-stage-contract-readback-v1' || github.head_ref == 'codex/lf-component-modular-context-readback-v1' || github.head_ref == 'codex/lf-creator-e1-lifecycle-contract-v1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -4208,6 +4210,8 @@ jobs:
           if [[ "${{ github.head_ref == 'codex/lf-component-modular-context-readback-v1' }}" == "true" ]]; then
             node supabase/tests/lf_component_modular_context_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
             python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py -k test_creator_readback
+          elif [[ "${{ github.head_ref == 'codex/lf-creator-e1-lifecycle-contract-v1' }}" == "true" ]]; then
+            node supabase/tests/lf_creator_e1_lifecycle_contract_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
           else
             node supabase/tests/lf_operation_stage_contract_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
           fi
