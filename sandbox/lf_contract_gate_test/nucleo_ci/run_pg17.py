@@ -1330,13 +1330,60 @@ BEGIN
  RAISE NOTICE 'MN2_NORMATIVE_REGISTRATION_PASS candidates=% promotion_denied_without_judgment=%',registered,blocked_count;
 END $normative_design$;
 """
+            # Real contextual judgments by GPT in the current conversation, not fixture PASSes.
+            # Bind to exact observed package and keep concurrent rules unpromoted.
+            judgments = HERE / "mn2_normative_contextual_judgments_v1.json"
+            design_sql += "\nCREATE TEMP TABLE mn2_judgment_doc(doc jsonb) ON COMMIT DROP;\nINSERT INTO mn2_judgment_doc VALUES (" + sql_literal(judgments.read_text()) + "::jsonb);\n"
+            design_sql += r"""
+DO $normative_promote$
+DECLARE d jsonb;j jsonb;e jsonb;v record;old record;count0 int:=0;auto0 int:=0;manual0 int:=0;blocked0 int:=0;
+ old_digest text;actual_digest text;
+BEGIN
+ SELECT doc INTO STRICT d FROM mn2_judgment_doc;
+ IF d->>'schema_version' IS DISTINCT FROM 'MN2_CONTEXTUAL_JUDGMENTS_V1'
+ OR d->>'state' IS DISTINCT FROM 'CONTEXTUAL_REVIEW_EVIDENCE_NOT_REGISTERED'
+ OR jsonb_array_length(d->'judgments')<>41 OR jsonb_array_length(d->'pending')<>2
+ OR (SELECT count(DISTINCT x->>'regla') FROM jsonb_array_elements(d->'judgments') x)<>41
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_JUDGMENT_INVENTORY';END IF;
+ FOR j IN SELECT value FROM jsonb_array_elements(d->'judgments') LOOP
+  SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones WHERE regla=j->>'regla' AND estado='CANDIDATA';
+  actual_digest:=plataforma.nucleo_hash_paquete_v1(v.regla,v.version);
+  IF v.version IS DISTINCT FROM (j->>'version')::int OR actual_digest IS DISTINCT FROM j->>'hash_evaluado'
+   OR j->>'modo' IS DISTINCT FROM 'CONTEXTO_ACTUAL' OR j->'revisor_es_productor' IS DISTINCT FROM 'true'::jsonb
+   OR j->>'veredicto' IS DISTINCT FROM 'PASS' OR v.regla IN ('AUTHORIZED_RESTRICTION_PROVENANCE','STAGE_APPROPRIATE_GENERIC_CONTRACT')
+  THEN RAISE EXCEPTION 'MN2_NORMATIVE_JUDGMENT_BINDING % %',v.regla,actual_digest;END IF;
+  SELECT * INTO STRICT old FROM plataforma.nucleo_regla_versiones WHERE regla=v.regla AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+  old_digest:=plataforma.nucleo_hash_paquete_v1(old.regla,old.version);
+  PERFORM plataforma.nucleo_juicio_registrar_v1(j);
+  e:=plataforma.nucleo_regla_promover_v1(v.regla,NULL);
+  IF e->>'hash_paquete' IS DISTINCT FROM actual_digest THEN RAISE EXCEPTION 'MN2_NORMATIVE_PROMOTE_HASH %',v.regla;END IF;
+  IF e->>'resultado'='PROMOVIDA_AUTO' THEN
+   IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones x WHERE x.regla=v.regla AND x.version=v.version
+    AND x.estado='PUBLICADA' AND x.publicada_desde IS NOT NULL AND x.exigible_desde IS NOT NULL AND x.vigente_hasta IS NULL
+    AND x.ficha->'aplicabilidad' IS NOT DISTINCT FROM v.ficha->'aplicabilidad'
+    AND plataforma.nucleo_hash_paquete_v1(x.regla,x.version)=actual_digest)
+   OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones x WHERE x.regla=old.regla AND x.version=old.version
+    AND x.estado='PUBLICADA' AND x.vigente_hasta IS NOT NULL
+    AND plataforma.nucleo_hash_paquete_v1(x.regla,x.version)=old_digest)
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_PROMOTE_READBACK %',v.regla;END IF;
+   auto0:=auto0+1;
+  ELSIF e->>'resultado'='PENDIENTE_DECISION' THEN manual0:=manual0+1;
+  ELSE blocked0:=blocked0+1;RAISE NOTICE 'MN2_NORMATIVE_PROMOTION_NOT_AUTO % %',v.regla,e;END IF;
+  count0:=count0+1;
+ END LOOP;
+ IF (SELECT count(*) FROM plataforma.nucleo_regla_versiones WHERE estado='CANDIDATA'
+ AND regla IN ('AUTHORIZED_RESTRICTION_PROVENANCE','STAGE_APPROPRIATE_GENERIC_CONTRACT'))<>2
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_CONCURRENT_SCOPE_CHANGED';END IF;
+ RAISE NOTICE 'MN2_NORMATIVE_PROMOTION_REHEARSAL judgments=% auto=% manual=% other=%; concurrent=2',count0,auto0,manual0,blocked0;
+END $normative_promote$;
+"""
             release_sql = release.read_text()
             anchor = "DO $release_readback$"
             if release_sql.count(anchor) != 1:
                 raise RuntimeError("MN2_NORMATIVE_DESIGN_RELEASE_ANCHOR")
             trial = psql(name, release_sql.replace(anchor, design_sql + "\n" + anchor, 1), check=False)
             print(trial.stdout + trial.stderr, flush=True)
-            if trial.returncode or "MN2_RELEASE_DEFINITIONS_PASS" not in trial.stderr or "MN2_CONTRACT_REGISTRY_PASS 5/5" not in trial.stderr or "MN2_SOURCE_BINDING_PASS" not in trial.stderr or "MN2_RELATION_READBACK_PASS" not in trial.stderr or "MN2_CONSUMER_INTERFACE_PASS 5/5" not in trial.stderr or "MN2_NORMATIVE_DESIGN_STRUCTURAL_PASS rules=43 groups=160 requirements=171" not in trial.stderr or "MN2_NORMATIVE_INTERNAL_PASS oracle=514 proposals=43" not in trial.stderr or "MN2_NORMATIVE_REGISTRATION_PASS candidates=43 promotion_denied_without_judgment=43" not in trial.stderr:
+            if trial.returncode or "MN2_RELEASE_DEFINITIONS_PASS" not in trial.stderr or "MN2_CONTRACT_REGISTRY_PASS 5/5" not in trial.stderr or "MN2_SOURCE_BINDING_PASS" not in trial.stderr or "MN2_RELATION_READBACK_PASS" not in trial.stderr or "MN2_CONSUMER_INTERFACE_PASS 5/5" not in trial.stderr or "MN2_NORMATIVE_DESIGN_STRUCTURAL_PASS rules=43 groups=160 requirements=171" not in trial.stderr or "MN2_NORMATIVE_INTERNAL_PASS oracle=514 proposals=43" not in trial.stderr or "MN2_NORMATIVE_REGISTRATION_PASS candidates=43 promotion_denied_without_judgment=43" not in trial.stderr or "MN2_NORMATIVE_PROMOTION_REHEARSAL judgments=41 auto=41 manual=0 other=0; concurrent=2" not in trial.stderr:
                 raise RuntimeError("MN2_RELEASE_DEFINITIONS_FAILED")
             if psql(name, fingerprint).stdout.strip() != before_mn2:
                 raise RuntimeError("MN2_RELEASE_ROLLBACK_RESIDUE")
