@@ -329,6 +329,49 @@ try {
     assert.equal(await scalar("SELECT has_function_privilege($1,'private.lf_sandbox_prepare_successor_v2(text,uuid,jsonb,text,jsonb)','EXECUTE') AS value",[role]),false);
   cases.push({case:'UPDATE_NO_REGISTRATION_OR_PUBLIC_GRANT',status:'PASS'});
 
+
+  const restoreBase=out.successor.bundle, restoreBaseHash=out.successor.bundle_sha256;
+  const restoreDelta={upserts:base.artifacts,remove_paths:[]};
+  const restorePins={base_bundle_sha256:restoreBaseHash,delta_sha256:await digest(restoreDelta),restore_bundle_sha256:baseHash};
+  const restoreFixture=await buildSetup('restore','CAPABILITY',base.artifacts,{target:base.target_code,prefix:'candidate/capability/',pins:restorePins});
+  const restore=(x,old=base,hash=baseHash)=>scalar("SELECT private.lf_sandbox_prepare_restore_v2($1,$2,$3,$4,$5,$6) AS value",[x.e,x.receipt,restoreBase,restoreBaseHash,old,hash]);
+  const restored=await restore(restoreFixture);
+  assert.equal(restored.state,'RESTORE_CANDIDATE_PREPARED',JSON.stringify(restored));
+  assert.deepEqual(restored.successor.bundle.artifacts,base.artifacts);
+  assert.notEqual(restored.successor.bundle_sha256,baseHash);
+  assert.equal(restored.persistent_compensation_performed,false);
+  assert.equal(restored.lineage_authority_verified,false);
+  assert.equal(await digest(restoreBase),restoreBaseHash);assert.equal(await digest(base),baseHash);
+  cases.push({case:'REVERT_EXACT_MATERIAL_NEW_CANDIDATE',status:'PASS'});
+  assert.equal((await restore(restoreFixture,base,'0'.repeat(64))).code,'SANDBOX_RESTORE_SCOPE_OR_PIN_DENIED');
+  assert.equal((await restore(restoreFixture,{...base,domain_code:'SALY'},baseHash)).code,'SANDBOX_RESTORE_SCOPE_OR_PIN_DENIED');
+  const wrongDomain={...base,domain_code:'SALY'},wrongDomainHash=await digest(wrongDomain);
+  const wrongRestore=await buildSetup('restore-cross','CAPABILITY',base.artifacts,{target:base.target_code,prefix:'candidate/capability/',pins:{...restorePins,restore_bundle_sha256:wrongDomainHash}});
+  assert.equal((await restore(wrongRestore,wrongDomain,wrongDomainHash)).code,'SANDBOX_RESTORE_SCOPE_OR_PIN_DENIED');
+  cases.push({case:'REVERT_HASH_AND_CROSS_DOMAIN_DENIED',status:'PASS'});
+  const badMaterial={...base,byte_count:0},badHash=await digest(badMaterial);
+  const badRestore=await buildSetup('restore-bad','CAPABILITY',base.artifacts,{target:base.target_code,prefix:'candidate/capability/',pins:{...restorePins,restore_bundle_sha256:badHash}});
+  assert.equal((await restore(badRestore,badMaterial,badHash)).code,'SANDBOX_RESTORE_MATERIAL_INVALID');
+  cases.push({case:'REVERT_BAD_MATERIAL_EVEN_PINNED_DENIED',status:'PASS'});
+  const close=(x,hash,req=x.req)=>scalar("SELECT private.lf_sandbox_close_material_v2($1,$2,$3,$4) AS value",[x.e,x.receipt,req,hash]);
+  for(const [x,hash] of [[capBuild,baseHash],[next,out.successor.bundle_sha256],[restoreFixture,restored.successor.bundle_sha256]]){
+    const closed=await close(x,hash);assert.equal(closed.state,'MATERIAL_CLOSED_QUALITY_PENDING',JSON.stringify(closed));
+    assert.equal(closed.material_readback.bundle_sha256,hash);
+    assert.equal(closed.material_readback_sha256,await digest(closed.material_readback));
+    assert.equal(await digest(closed.bundle),hash);
+    assert.equal(closed.material_readback.quality_state,'QUALITY_PENDING');
+    assert.equal(closed.overall_closed,false);assert.equal(closed.publication_authorized,false);
+  }
+  cases.push({case:'CLOSE_EXACT_BUILD_UPDATE_REVERT_MATERIAL',status:'PASS'});
+  assert.equal((await close(capBuild,'0'.repeat(64))).code,'SANDBOX_CLOSE_MATERIAL_DRIFT');
+  assert.equal((await close(capBuild,baseHash,{...capBuild.req,target_code:'UNAUTHORIZED'})).code,'SANDBOX_BUILD_REQUEST_DENIED');
+  cases.push({case:'CLOSE_DRIFT_AND_UNAUTHORIZED_REQUEST_DENIED',status:'PASS'});
+  for(const role of ['anon','authenticated','service_role'])
+    for(const signature of ['private.lf_sandbox_prepare_restore_v2(text,uuid,jsonb,text,jsonb,text)','private.lf_sandbox_close_material_v2(text,uuid,jsonb,text)'])
+      assert.equal(await scalar("SELECT has_function_privilege($1,$2,'EXECUTE') AS value",[role,signature]),false);
+  assert.equal(await scalar("SELECT count(*)::int AS value FROM public.lf_capability_registry"),1);
+  cases.push({case:'REVERT_CLOSE_NO_REGISTRATION_OR_PUBLIC_GRANTS',status:'PASS'});
+
   // One end-to-end isolated registration proof: consume exact BUILD output,
   // not a second manifest authored at registration. No production authority.
   const bundle=(await build(capBuild)).bundle;

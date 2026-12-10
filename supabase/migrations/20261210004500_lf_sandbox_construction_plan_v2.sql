@@ -630,3 +630,101 @@ BEGIN
     'base_material_verified',true,'lineage_authority_verified',false,'publication_authorized',false,'effect_authority',false);
 END $successor$;
 REVOKE ALL ON FUNCTION private.lf_sandbox_prepare_successor_v2(text,uuid,jsonb,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+-- A revert is a NEW candidate from exact previous material, not a persisted
+-- compensation or a change to CURRENT. All authority remains with the bound
+-- BUILD policy and pinned exact base, restore material, delta and request.
+CREATE FUNCTION private.lf_sandbox_prepare_restore_v2(p_execution_id text,p_dispatch_receipt_id uuid,p_base jsonb,p_base_sha256 text,p_restore jsonb,p_restore_sha256 text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,private AS $restore$
+DECLARE material jsonb; pin jsonb; item jsonb; path text; prior_files jsonb:='{}'; restore_files jsonb:='{}';
+  seen text[]:=ARRAY[]::text[]; bytes bigint:=0; delta jsonb; result jsonb;
+BEGIN
+  material:=private.lf_sandbox_bound_material_v2(p_execution_id,p_dispatch_receipt_id);
+  IF material IS NULL THEN RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_BOUND_CONTEXT_UNATTESTED'); END IF;
+  pin:=material->'pin';
+  IF jsonb_typeof(p_base) IS DISTINCT FROM 'object' OR jsonb_typeof(p_restore) IS DISTINCT FROM 'object'
+     OR octet_length(p_base::text)>3000000 OR octet_length(p_restore::text)>3000000
+     OR coalesce(p_restore_sha256,'') !~ '^[0-9a-f]{64}$'
+     OR private.lf_component_digest_v1(p_restore) IS DISTINCT FROM p_restore_sha256
+     OR pin->>'restore_bundle_sha256' IS DISTINCT FROM p_restore_sha256
+     OR p_restore->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_CANDIDATE_BUNDLE_V1'
+     OR p_restore->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+     OR p_restore->>'domain_code' IS DISTINCT FROM pin->>'domain_code'
+     OR p_restore->>'operation_code' IS DISTINCT FROM material->>'operation_code'
+     OR p_restore->>'target_kind' IS DISTINCT FROM pin->>'target_kind'
+     OR p_restore->>'target_code' IS DISTINCT FROM pin->>'target_code'
+     OR nullif(p_restore->>'execution_id','') IS NULL
+     OR p_restore->>'execution_id'=p_execution_id
+     OR p_restore->>'dispatch_receipt_id' IS NOT DISTINCT FROM p_dispatch_receipt_id::text
+     OR coalesce(p_restore->>'dispatch_receipt_id','') !~ '^[0-9a-fA-F-]{36}$'
+     OR coalesce(p_restore->>'contract_sha256','') !~ '^[0-9a-f]{64}$'
+     OR coalesce(p_restore->>'manifest_sha256','') !~ '^[0-9a-f]{64}$'
+     OR jsonb_typeof(p_base->'artifacts') IS DISTINCT FROM 'array'
+     OR jsonb_typeof(p_restore->'artifacts') IS DISTINCT FROM 'array' THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_RESTORE_SCOPE_OR_PIN_DENIED');
+  END IF;
+  IF jsonb_array_length(p_base->'artifacts') NOT BETWEEN 1 AND 100 OR jsonb_array_length(p_restore->'artifacts') NOT BETWEEN 1 AND 100 THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_RESTORE_LIMIT_DENIED');
+  END IF;
+  FOR item IN SELECT value FROM jsonb_array_elements(p_base->'artifacts') LOOP
+    path:=item->>'path';
+    IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR jsonb_typeof(item->'path') IS DISTINCT FROM 'string' OR path=ANY(seen) THEN
+      RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_RESTORE_BASE_INVALID');
+    END IF;
+    seen:=array_append(seen,path);prior_files:=prior_files||jsonb_build_object(path,item);
+  END LOOP;
+  seen:=ARRAY[]::text[];
+  FOR item IN SELECT value FROM jsonb_array_elements(p_restore->'artifacts') LOOP
+    path:=item->>'path';
+    IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR (item-ARRAY['path','content','sha256'])<>'{}'::jsonb
+       OR jsonb_typeof(item->'path') IS DISTINCT FROM 'string' OR jsonb_typeof(item->'content') IS DISTINCT FROM 'string'
+       OR path !~ '^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$'
+       OR length(path)>512 OR path=ANY(seen)
+       OR encode(sha256(convert_to(item->>'content','UTF8')),'hex') IS DISTINCT FROM item->>'sha256' THEN
+      RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_RESTORE_MATERIAL_INVALID');
+    END IF;
+    bytes:=bytes+octet_length(convert_to(item->>'content','UTF8'));
+    seen:=array_append(seen,path);restore_files:=restore_files||jsonb_build_object(path,item);
+  END LOOP;
+  IF bytes>1000000 OR to_jsonb(bytes) IS DISTINCT FROM p_restore->'byte_count' THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_RESTORE_MATERIAL_INVALID');
+  END IF;
+  SELECT jsonb_build_object('upserts',coalesce((SELECT jsonb_agg(value ORDER BY key) FROM jsonb_each(restore_files) WHERE prior_files->key IS DISTINCT FROM value),'[]'::jsonb),
+    'remove_paths',coalesce((SELECT jsonb_agg(key ORDER BY key) FROM jsonb_each(prior_files) WHERE NOT (restore_files ? key)),'[]'::jsonb)) INTO delta;
+  result:=private.lf_sandbox_prepare_successor_v2(p_execution_id,p_dispatch_receipt_id,p_base,p_base_sha256,delta);
+  IF result->>'state' IS DISTINCT FROM 'SUCCESSOR_CANDIDATE_PREPARED' THEN RETURN result; END IF;
+  IF result#>'{successor,bundle,artifacts}' IS DISTINCT FROM (SELECT jsonb_agg(value ORDER BY key) FROM jsonb_each(restore_files)) THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_RESTORE_READBACK_MISMATCH');
+  END IF;
+  RETURN result||jsonb_build_object('state','RESTORE_CANDIDATE_PREPARED','restore_bundle_sha256',p_restore_sha256,
+    'persistent_compensation_performed',false,'lineage_authority_verified',false);
+END $restore$;
+REVOKE ALL ON FUNCTION private.lf_sandbox_prepare_restore_v2(text,uuid,jsonb,text,jsonb,text) FROM PUBLIC,anon,authenticated,service_role;
+
+-- CLOSE material only: recompute exact BUILD output using the original bound
+-- request; never equate byte integrity with functional or overall closure.
+CREATE FUNCTION private.lf_sandbox_close_material_v2(p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_expected_bundle_sha256 text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,private AS $close$
+DECLARE result jsonb; receipt jsonb;
+BEGIN
+  IF coalesce(p_expected_bundle_sha256,'') !~ '^[0-9a-f]{64}$' THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_CLOSE_DIGEST_INVALID');
+  END IF;
+  result:=private.lf_sandbox_prepare_bundle_v2(p_execution_id,p_dispatch_receipt_id,p_request);
+  IF result->>'state' IS DISTINCT FROM 'CANDIDATE_PREPARED' THEN RETURN result; END IF;
+  IF result->>'bundle_sha256' IS DISTINCT FROM p_expected_bundle_sha256 THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_CLOSE_MATERIAL_DRIFT');
+  END IF;
+  receipt:=jsonb_build_object('schema_version','LF_SANDBOX_MATERIAL_READBACK_V1',
+    'execution_id',p_execution_id,'dispatch_receipt_id',p_dispatch_receipt_id,
+    'operation_code',result#>>'{bundle,operation_code}','domain_code',result#>>'{bundle,domain_code}',
+    'target_kind',result#>>'{bundle,target_kind}','target_code',result#>>'{bundle,target_code}',
+    'contract_sha256',result#>>'{bundle,contract_sha256}','manifest_sha256',result#>>'{bundle,manifest_sha256}',
+    'bundle_sha256',p_expected_bundle_sha256,'byte_count',result#>'{bundle,byte_count}',
+    'material_verified',true,'quality_state','QUALITY_PENDING','overall_closed',false,
+    'registered',false,'publication_authorized',false,'effect_authority',false);
+  RETURN jsonb_build_object('state','MATERIAL_CLOSED_QUALITY_PENDING','bundle',result->'bundle',
+    'material_readback',receipt,'material_readback_sha256',private.lf_component_digest_v1(receipt),
+    'overall_closed',false,'publication_authorized',false,'effect_authority',false);
+END $close$;
+REVOKE ALL ON FUNCTION private.lf_sandbox_close_material_v2(text,uuid,jsonb,text) FROM PUBLIC,anon,authenticated,service_role;
