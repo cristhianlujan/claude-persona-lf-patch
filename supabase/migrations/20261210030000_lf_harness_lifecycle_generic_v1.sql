@@ -6,6 +6,7 @@
 --    rule package hash); artifacts and receipts are pinned when produced. Pins are append-only.
 --  * Same execution by default; a successor is required only for a material incompatibility (contract of a pending step
 --    changed, effect scope changed, execution no longer continuable).
+--  * Facts: only caller facts in the Núcleo vocabulary; per-fact resolvers (PIP) belong to the Núcleo.
 --  * Continuity sweep + dispatch queue: IN_PROGRESS executions without a live lease are classified and queued for their
 --    owning native lane, so continuation does not depend on a human "continue".
 -- No execution ids, PR numbers, candidates, Git trees or pilot targets are referenced. Legacy routes are not modified.
@@ -167,22 +168,6 @@ LANGUAGE sql STABLE SET search_path=pg_catalog AS $fn$
   'next_step',(SELECT p.step_id FROM pend p ORDER BY p.execution_order,p.step_order LIMIT 1),
   'pending_steps',(SELECT coalesce(jsonb_agg(p.step_id ORDER BY p.execution_order,p.step_order),'[]'::jsonb) FROM pend p)) $fn$;
 
--- PIP: facts the Núcleo registered with a resolver (tabla_ref/columna_ref on a table keyed by execution_id).
-CREATE FUNCTION private.lf_nucleo_facts_resolve_v1(p_execution_id text) RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
-DECLARE h record; v jsonb; out jsonb := '{}'::jsonb; sch text; tbl text;
-BEGIN
- FOR h IN SELECT codigo,tabla_ref,columna_ref FROM plataforma.nucleo_hechos
-  WHERE tabla_ref ~ '^(public|private|plataforma)\.[a-z_][a-z0-9_]{0,62}$' AND columna_ref ~ '^[a-z_][a-z0-9_]{0,62}$' LOOP
-  sch:=split_part(h.tabla_ref,'.',1); tbl:=split_part(h.tabla_ref,'.',2);
-  CONTINUE WHEN NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=sch AND table_name=tbl AND column_name='execution_id')
-   OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=sch AND table_name=tbl AND column_name=h.columna_ref);
-  EXECUTE format('SELECT to_jsonb(t.%I) FROM %I.%I t WHERE t.execution_id=$1 LIMIT 1',h.columna_ref,sch,tbl) INTO v USING p_execution_id;
-  IF v IS NOT NULL AND v<>'null'::jsonb THEN out:=out||jsonb_build_object(h.codigo,v); END IF;
- END LOOP;
- RETURN out;
-END $fn$;
-
 -- 6. Same execution or successor. Successor only for a material incompatibility; everything else continues in place.
 CREATE FUNCTION public.lf_execution_continuation_decide_v1(p_execution_id text) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
@@ -249,10 +234,9 @@ BEGIN
  cur_pkg := private.lf_rule_package_v1(clock_timestamp());
  node_declared := EXISTS (SELECT 1 FROM plataforma.nucleo_nodos WHERE codigo=st.nucleo_nodo);
  facts := coalesce(CASE WHEN jsonb_typeof(p_facts)='object' THEN p_facts END,'{}'::jsonb)
-  -- caller facts are restricted to the registered vocabulary; server-resolved facts win.
+  -- caller facts are restricted to the registered vocabulary (resolvers by fact are the Núcleo's PIP, pending).
   - ARRAY(SELECT jsonb_object_keys(coalesce(CASE WHEN jsonb_typeof(p_facts)='object' THEN p_facts END,'{}'::jsonb))
-          EXCEPT SELECT codigo FROM plataforma.nucleo_hechos)
-  || private.lf_nucleo_facts_resolve_v1(p_execution_id);
+          EXCEPT SELECT codigo FROM plataforma.nucleo_hechos);
  IF node_declared THEN
   FOR r IN SELECT x.regla,max(x.version) version FROM plataforma.nucleo_reglas_efectivas_v1(st.nucleo_nodo,at) x GROUP BY x.regla ORDER BY x.regla LOOP
    SELECT v.condicion INTO cond FROM plataforma.nucleo_regla_versiones v WHERE v.regla=r.regla AND v.version=r.version AND v.efecto='BLOQUEAR';
@@ -309,7 +293,7 @@ BEGIN
  adopted := EXISTS (SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id=p_execution_id AND step_id<>'init_execution');
  -- An operation-specific revision pin taken at insert (if any) is the earlier authority and is adopted, not replaced.
  IF to_regprocedure('public.lf_creator_pinned_revision_read_v1(text)') IS NOT NULL THEN
-  BEGIN EXECUTE 'SELECT public.lf_creator_pinned_revision_read_v1($1)' INTO rev USING p_execution_id;
+  BEGIN rev := public.lf_creator_pinned_revision_read_v1(p_execution_id);
   EXCEPTION WHEN OTHERS THEN rev := NULL; END;
   IF rev ~ '^[0-9a-f]{64}$' THEN src := 'EXISTING_EXECUTION_REVISION_PIN'; ELSE rev := NULL; END IF;
  END IF;
@@ -440,7 +424,7 @@ BEGIN
   EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated',f);
   EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role',f);
  END LOOP;
- FOREACH f IN ARRAY ARRAY['private.lf_rule_package_v1(timestamptz)','private.lf_nucleo_facts_resolve_v1(text)','private.lf_execution_pins_append_only_v1()'] LOOP
+ FOREACH f IN ARRAY ARRAY['private.lf_rule_package_v1(timestamptz)','private.lf_execution_pins_append_only_v1()'] LOOP
   EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
  END LOOP;
 END $grants$;
