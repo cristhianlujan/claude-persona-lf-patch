@@ -17,3 +17,17 @@ Run `python sandbox/lf_contract_gate_test/transversal_assets/capability_selector
 
 ## Shared interface agreement (#5687)
 `consumer_scope` is `OPERATION/<operation_code>` derived server-side from the authenticated execution, never accepted as authorization from an LLM or caller. The source adapter in #5691 must provide the exact manifest, revision and attested readback record, not a second selector or separate catalog. RETIRED revisions may only appear as historical references in PINNED mode with exact historical evidence; they never appear in selection candidates. The existing live readback filters RETIRED, so this fixture path remains unverified end to end until the canonical reader provides that evidence. The Sandbox effect interface is owned by #5680; no hardcoded provider or interface in the consumer.
+
+## Evaluation criteria material
+
+Request `EVALUATION_CRITERIA_MATERIAL_V1` through the same discovery envelope using
+the SHA-256 of the PostgreSQL JSONB serialization of
+`lf_evaluation_criteria_material_v1.schema.json`. The first published scope is
+`OPERATION/CREACION_PERFIL_LF`.
+
+The exact qualified manifest anchors the source and the projected criterion
+locators. The client returns `material` rows with the exact `offer`, `criteria`
+and `material_sha256` expected by the existing consumer. A required-evidence
+locator identifies a requirement in the immutable source. It is separate from
+the evidence that satisfies it. The Python-compatible compact JSON digest and
+the PostgreSQL JSONB digest are separate. Neither grants execution authority.

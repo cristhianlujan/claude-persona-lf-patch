@@ -103,6 +103,28 @@ class Discovery(unittest.TestCase):
 
 
 class OidcInterfaceReceiptTest(unittest.TestCase):
+    def test_evaluation_material_projection(self):
+        from interface_catalog_v1 import discover_from_readback
+
+        need = {**NEED, "interface_code": "EVALUATION_CRITERIA_MATERIAL_V1"}
+        row = provider("CAP_READ")
+        row["manifest"]["compatibility"]["provided_interfaces"][0].update(need)
+        envelope = {"schema_version": "LF_CAPABILITY_INTERFACE_SOURCE_V1", "state": "PRESENT",
+                    "context": CTX, "records": [row], "historical_references": []}
+
+        def consume():
+            return discover_from_readback(need, envelope, "CURRENT", CTX["execution_id"])
+
+        self.assertEqual(consume()["state"], "UNDETERMINED")
+        row["evaluation_material"] = {**need, "schema_version": "LF_EVALUATION_CRITERIA_MATERIAL_V1",
+            "criteria": [{"criterion_ref": "C1"}], "material_sha256": DIGEST}
+        result = consume()
+        self.assertEqual(result["material"][0]["offer"], result["candidates"][0])
+        self.assertEqual(result["material"][0]["criteria"], [{"criterion_ref": "C1"}])
+        self.assertIs(result["effect_authority"], False)
+        row["evaluation_material"]["contract_sha256"] = "f" * 64
+        self.assertEqual(consume()["unresolved"], [{"reason": "EVALUATION_MATERIAL_UNATTESTED"}])
+
     def test_authenticated_source_envelope(self):
         import os
         import runpy
