@@ -167,6 +167,14 @@ def main():
         replayed_names = [p.name for p in replay]
         for path in replay:
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            # A consumer migration outside the Núcleo replays on the minimal LF execution surface, with a
+            # synthetic Train execution for its exact file name so its own authority block runs unchanged.
+            if not CORE_NAME.fullmatch(path.name) and "lf_router_downstream_authority_validate_v1" in path.read_text():
+                psql(name, (HERE / "harness_consumer_pg17.sql").read_text())
+                code = path.name[:-4]
+                psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest) "
+                     f"VALUES ('EXEC-DB-TRAIN-PR1-{code[:14]}-R1','ACTUALIZACION_DB_LF','MIGRATION','{code}','cristhianlujan/claude-persona-lf-patch',"
+                     f"'supabase/migrations/{path.name}','IN_PROGRESS','{{\"producer\":\"lf-migration-merge-train\",\"pr\":\"1\",\"train_run_id\":\"1\"}}') ON CONFLICT DO NOTHING;")
             if "_lf_nucleo_piloto_publicacion_2_v1.sql" in path.name:
                 # Preserve original DP-IG-03 legacy-only cases on their original
                 # screen before publication; after replay run them on unaffected 43.
