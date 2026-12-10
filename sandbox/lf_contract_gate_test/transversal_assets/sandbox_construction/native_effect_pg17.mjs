@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const [distribution, report] = process.argv.slice(2);
+const root = new URL('../../../../', import.meta.url);
+const {PGlite} = await import(pathToFileURL(resolve(distribution,'index.js')));
+const {pgcrypto} = await import(pathToFileURL(join(distribution,'contrib','pgcrypto.js')));
+const db = new PGlite({extensions:{pgcrypto}});
+const git = path => execFileSync('git',['show',`HEAD:${path}`],{cwd:root,encoding:'utf8'});
+const source = path => git('supabase/migrations/'+path);
+const sha = value => createHash('sha256').update(value).digest('hex');
+const scalar = async (sql,args=[]) => (await db.query(sql,args)).rows[0].value;
+const digest = value => scalar('SELECT private.lf_component_digest_v1($1::jsonb) AS value',[value]);
+const cases = [];
+function ddl(s,name) {
+  const m=s.match(new RegExp('create (?:or replace )?function '+name.replaceAll('.','\\.')+'\\b[\\s\\S]*?\\bas\\s+(\\$\\w*\\$)[\\s\\S]*?\\1;','i'));
+  assert.ok(m,name);return m[0];
+}
+async function negative(name,fn,expected){
+  await db.exec('SAVEPOINT negative_case');
+  let caught;
+  try{await fn();}catch(e){caught=e;}
+  await db.exec('ROLLBACK TO SAVEPOINT negative_case; RELEASE SAVEPOINT negative_case');
+  assert.ok(caught,name+' unexpectedly permitted');assert.match(String(caught.message),expected);
+  cases.push({case:name,status:'PASS',observed:String(caught.message)});
+}
+try {
+  const engine=await scalar("SELECT current_setting('server_version') AS value");assert.match(engine,/^17\./);
+  const fixture=JSON.parse(git('supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json'));
+  await db.exec(fixture.setup);
+  await db.exec(`CREATE SCHEMA private; CREATE SCHEMA saly;
+    CREATE TABLE public.lf_sandbox_runs (
+      run_id uuid PRIMARY KEY DEFAULT gen_random_uuid(), operation_code text NOT NULL,
+      execution_mode text NOT NULL DEFAULT 'DRY_RUN',production_blocked boolean NOT NULL DEFAULT true,
+      total_records_in integer DEFAULT 0,records_approved integer DEFAULT 0,records_rejected integer DEFAULT 0,
+      records_needs_review integer DEFAULT 0,records_duplicate integer DEFAULT 0,
+      run_status text NOT NULL DEFAULT 'OPEN',run_notes text,error_detail text,actor_id text,actor_role text,
+      evidence_event_id bigint,created_by text NOT NULL,started_at timestamptz NOT NULL DEFAULT now(),
+      completed_at timestamptz,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),
+      updated_by_execution_id text);
+    ALTER TABLE public.lf_sandbox_runs ENABLE ROW LEVEL SECURITY;
+    CREATE TABLE saly.ventas_discovery_runs (run_ref text PRIMARY KEY,estado text);
+    INSERT INTO saly.ventas_discovery_runs VALUES ('fixture-existing-sales','CERRADO');
+    ALTER TABLE saly.ventas_discovery_runs ENABLE ROW LEVEL SECURITY;
+    CREATE FUNCTION public.lf_router_downstream_authority_validate_v1(text) RETURNS jsonb LANGUAGE sql STABLE AS $router$
+      SELECT jsonb_build_object('applicable',true,'valid',EXISTS(
+        SELECT 1 FROM public.lf_operation_execution WHERE execution_id=$1 AND manifest->>'router_fixture'='valid'),
+        'code','ISOLATED_ROUTER_FIXTURE_ONLY') $router$;
+  `);
+  const registry=source('20260913231613_lf_capability_registry_destination_resolution_v1.sql');
+  await db.exec(registry.split(/create or replace function public\.fn_lf_resolve_artifact_destination_v2\b/i)[0]);
+  await db.exec(source('20260930082944_lf_orchestrator_entry_guard_v1.sql'));
+  await db.exec(ddl(source('20261208211000_lf_evaluator_independent_revision_v1.sql'),'private.lf_component_digest_v1'));
+  const reliability=source('20260911025454_s30_c05_generic_execution_reliability_v1.sql');
+  const effectTable=reliability.match(/create table if not exists public\.lf_operation_effect_guard\s*\([\s\S]*?\n\);/i);
+  assert.ok(effectTable);await db.exec(effectTable[0]);
+  await db.exec(ddl(reliability,'public.fn_lf_operation_acquire_lease_v1'));
+  await db.exec(ddl(reliability,'public.fn_lf_operation_mark_effect_succeeded_v1'));
+  await db.exec(ddl(source('20260917224500_s30_router_downstream_authority_enforcement_v1.sql'),'public.fn_lf_operation_reserve_effect_v1'));
+  const migrations=new URL('../../../../supabase/migrations/',import.meta.url);
+  const files=(await readdir(migrations)).filter(n=>/^\d{14}_lf_sandbox_construction_plan_v2\.sql$/.test(n));
+  assert.equal(files.length,1);
+  await db.exec(await readFile(new URL(files[0],migrations),'utf8'));
+  const adapter=await readFile(new URL('./native_effect_executor_v2.sql',import.meta.url),'utf8');
+  await db.exec(adapter);
+  await db.exec('COMMIT');
+  // Everything below is a real isolated DB transaction. The explicit Router
+  // fixture and contract policies are not live authorization or qualification.
+  await db.exec('BEGIN');
+  const cap='SANDBOX_CONSTRUCTION', orch='EXEC-ISOLATED-SANDBOX-ORCHESTRATOR';
+  const candidate=JSON.parse(await readFile(new URL('./sandbox_construction_v2_candidate.json',import.meta.url),'utf8'));
+  const manifest={...candidate,delivery:{...candidate.delivery,mode:'SUPABASE_NATIVE_TRANSVERSAL_CAPABILITY',
+    implementation:'private.lf_sandbox_construction_apply_v2',isolated_adapter_sha256:sha(adapter)},
+    usage:{...candidate.usage,entrypoint:'public.fn_lf_capability_bind_from_orchestrator_v1',
+      implementation:'private.lf_sandbox_construction_apply_v2'}};
+  await db.query(`INSERT INTO public.lf_capability_registry(capability_code,capability_name,owner_scope,description,created_by_execution_id)
+      VALUES ($1,$1,'ISOLATED_CI','Fixture effect contract',$2)`,[cap,orch]);
+  const revision=await scalar(`INSERT INTO public.lf_capability_version_registry
+    (capability_code,version,version_major,version_minor,version_patch,release_state,manifest,source_ref,docs_ref,validator_ref,created_by_execution_id)
+    VALUES($1,'2.0.0',2,0,0,'RELEASED',$2,'fixture:source','fixture:docs','fixture:validator',$3)
+    RETURNING manifest_sha256 AS value`,[cap,manifest,orch]);
+  assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_capability_current WHERE capability_code=$1',[cap]),0);
+  const promoted=await scalar("SELECT public.fn_lf_capability_promote_v1($1,'2.0.0',NULL,$2,'ISOLATED_FIXTURE_ONLY') AS value",[cap,orch]);
+  assert.equal(promoted.manifest_sha256,revision);
+  await db.exec(`INSERT INTO public.lf_operation_registry(operation_code,version,status,operation_family,lifecycle_state_code)
+     VALUES ('ORQUESTACION_PIPELINE_LF','1','APROBADO_PRODUCCION_CONTROLADA','ORCHESTRATION','OP_OPERATIONAL'),
+            ('ANALISIS_RIESGO_CONTENIDO_LF','1','APROBADO_PRODUCCION_CONTROLADA','ANALYSIS','OP_OPERATIONAL'),
+            ('INGESTA_EMPRESARIAL_SALY','1','SANDBOX_ACTIVE','PERSISTENCE','OP_CANDIDATE');`);
+  await db.query("INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,manifest,lease_fence) VALUES($1,'ORQUESTACION_PIPELINE_LF','IN_PROGRESS','{}',0)",[orch]);
+  const invoker='private.lf_sandbox_run_record_v2(text,jsonb,jsonb)';
+  const writerHash=await scalar("SELECT encode(sha256(convert_to(pg_get_functiondef($1::regprocedure),'UTF8')),'hex') AS value",[invoker]);
+  async function setup(domain,operation){
+    const execution='EXEC-ISOLATED-'+domain, rowId=randomUUID(), code='REGISTER_RUN_'+domain;
+    const payload={run_id:rowId,operation_code:operation,execution_mode:'DRY_RUN',production_blocked:true,run_status:'OPEN',
+      created_by:execution,updated_by_execution_id:execution,run_notes:'SANDBOX_DOMAIN:'+domain};
+    const columns=Object.keys(payload).sort(), request={target_code:code,action:'REGISTER_RUN',columns,limit:1};
+    const policy={domain_code:domain,targets:[{code,schema:'public',relation:'lf_sandbox_runs',invoker_ref:invoker,
+      actions:{REGISTER_RUN:{effect:'MUTATION',mutation_kind:'INSERT_NEW',invoker_definition_sha256:writerHash,
+        columns,max_rows:1,row_constraint:{key:'run_id',fixed_equals:{operation_code:operation,execution_mode:'DRY_RUN',production_blocked:true,run_notes:'SANDBOX_DOMAIN:'+domain}}}}}]};
+    const contractCode='FIXTURE_SANDBOX_'+domain, allowed={runtime_effect_enabled:true,sandbox_construction:policy};
+    const contractHash=await digest({operation_code:operation,contract_code:contractCode,allowed});
+    await db.query(`INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_sha,status,allowed)
+      VALUES($1,$2,$3,'ACTIVE_ENFORCEMENT',$4)`,[operation,contractCode,contractHash,allowed]);
+    const pin={scope:'SANDBOX_ONLY',cost_policy:'ZERO_COST_ONLY',executor_mode:'GPT_NATIVE',domain_code:domain,
+      target_code:code,action:'REGISTER_RUN',invoker_ref:invoker,row_ref:rowId,
+      manifest_sha256:revision,contract_code:contractCode,contract_sha256:contractHash,policy_sha256:await digest(policy),
+      payload_sha256:await digest(payload),actor_execution_id:execution,invoker_definition_sha256:writerHash};
+    const scope={sandbox_construction:pin}, plan=await digest({execution,scope});
+    await db.query(`INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,manifest,lease_fence)
+      VALUES($1,$2,'IN_PROGRESS',$3,0)`,[execution,operation,{orchestrator_execution_id:orch,capability_code:cap,plan_digest:plan,
+      sandbox_construction:pin,router_fixture:'valid'}]);
+    const issued=await scalar("SELECT public.fn_lf_orchestrator_dispatch_receipt_v1($1,$2,$3,$4,$5,$1) AS value",[orch,execution,cap,plan,scope]);
+    assert.equal(issued.decision,'DISPATCH_RECEIPT_ISSUED');
+    const binding=await scalar("SELECT public.fn_lf_capability_bind_from_orchestrator_v1($1,$2,$3,$4,$5,$6) AS value",
+      [execution,cap,revision,plan,issued.receipt_id,orch]);assert.equal(binding.ready,true);
+    const lease=await scalar("SELECT public.fn_lf_operation_acquire_lease_v1($1,$1,300,$1) AS value",[execution]);
+    assert.equal(lease.result,'LEASE_ACQUIRED');
+    return {domain,execution,request,payload,receipt:issued.receipt_id,fence:lease.lease_fence};
+  }
+  const lf=await setup('LF','ANALISIS_RIESGO_CONTENIDO_LF'), saly=await setup('SALY','INGESTA_EMPRESARIAL_SALY');
+  const run=(x,over={})=>scalar("SELECT private.lf_sandbox_construction_apply_v2($1,$2,$3,$4,$5,$6,$7) AS value",
+    [x.execution,over.receipt??x.receipt,over.request??x.request,over.payload??x.payload,x.execution,over.fence??x.fence,x.execution]);
+  await negative('LF_TO_SALY_RECEIPT',()=>run(lf,{receipt:saly.receipt}),/SANDBOX_DISPATCH_DENIED/);
+  await negative('SALY_TO_LF_RECEIPT',()=>run(saly,{receipt:lf.receipt}),/SANDBOX_DISPATCH_DENIED/);
+  await negative('CROSS_TARGET',()=>run(lf,{request:saly.request}),/SANDBOX_PLAN_OR_PAYLOAD_DENIED/);
+  await negative('PAYLOAD_DRIFT',()=>run(lf,{payload:{...lf.payload,production_blocked:false}}),/SANDBOX_ACTOR_OR_PAYLOAD_MISMATCH/);
+  await negative('STALE_LEASE',()=>run(lf,{fence:-1}),/SANDBOX_STALE_LEASE/);
+  assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_sandbox_runs'),0);
+  for(const x of [lf,saly]){
+    const out=await run(x);assert.equal(out.state,'EFFECT_SUCCEEDED');assert.equal(out.receipt.domain_code,x.domain);
+    assert.equal(out.receipt.affected_rows,1);assert.equal(out.receipt.production_effect_authorized,false);
+    const read=await scalar("SELECT to_jsonb(r) AS value FROM public.lf_sandbox_runs r WHERE run_id=$1",[x.payload.run_id]);
+    for(const [k,v] of Object.entries(x.payload))assert.deepEqual(read[k],v);
+    assert.equal(out.receipt.row_sha256,await digest(read));
+    cases.push({case:x.domain+'_WRITE',status:'PASS',observed:out.receipt});
+    const replay=await run(x);assert.equal(replay.state,'REPLAY_SUCCEEDED_EFFECT');assert.deepEqual(replay.receipt,out.receipt);
+    cases.push({case:x.domain+'_REPLAY',status:'PASS'});
+  }
+  assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_sandbox_runs'),2);
+  assert.equal(await scalar("SELECT count(*)::int AS value FROM public.lf_operation_effect_guard WHERE state='SUCCEEDED'"),2);
+  assert.equal(await scalar("SELECT count(*)::int AS value FROM saly.ventas_discovery_runs WHERE run_ref='fixture-existing-sales' AND estado='CERRADO'"),1);
+  assert.equal(await scalar('SELECT count(*)::int AS value FROM saly.ventas_discovery_runs'),1);
+  await db.exec('ROLLBACK');
+  assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_sandbox_runs'),0);
+  assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_operation_effect_guard'),0);
+  assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_capability_current'),0);
+  cases.push({case:'ROLLBACK_AND_NO_BUSINESS_EFFECTS',status:'PASS'});
+  const evidence={scope:'PG17_ISOLATED',engine,source_sha:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
+    adapter_sha256:sha(adapter),fixture_manifest_sha256:revision,cases,router_authority:'EXPLICIT_FIXTURE_ONLY',
+    native_carrier_authorized:false,live_writes:0,production_authority:false,additional_model_calls:0};
+  if(report)await writeFile(report,JSON.stringify(evidence,null,2)+'\n');
+  console.log(JSON.stringify(evidence));
+}finally{await db.close();}
