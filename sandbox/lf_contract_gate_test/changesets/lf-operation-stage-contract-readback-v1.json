@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-operation-stage-contract-readback-v1",
+  "paths": {
+    "supabase/migrations/20261210031500_lf_operation_stage_contract_readback_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/adaptive_harness/OPERATION_STAGE_CONTRACT.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_operation_stage_context_v1.schema.json": "RUNTIME_TESTING",
+    "supabase/tests/lf_operation_stage_contract_pg17.mjs": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-operation-stage-contract-readback-v1.json": "CHANGESET_MANIFEST"
+  }
+}
