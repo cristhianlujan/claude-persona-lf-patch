@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""F2 isolated environment lifecycle. Trusted CI test adapter, NOT a runtime carrier.
+No arbitrary SQL/shell, host mounts, credentials, network or production connections.
+"""
+import hashlib
+import json
+import re
+import subprocess
+import time
+import uuid
+from pathlib import Path
+import sys
+
+def digest(obj):
+    return hashlib.sha256(json.dumps(obj,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()).hexdigest()
+
+def call(args, data=None, check=True, timeout=30):
+    return subprocess.run(args,input=data,text=True,capture_output=True,check=check,timeout=timeout)
+
+class Environment:
+    def __init__(self,image):
+        if not re.fullmatch(r"postgres@sha256:[0-9a-f]{64}",image):
+            raise ValueError("EXACT_IMAGE_REQUIRED")
+        self.image=image
+        self.name="lf-sandbox-"+uuid.uuid4().hex
+        self.closed=False
+    def create(self):
+        call(["docker","run","-d","--name",self.name,"--network","none",
+              "--memory","384m","--cpus","1","--pids-limit","128",
+              "--security-opt","no-new-privileges","--tmpfs","/var/lib/postgresql/data:rw,nosuid,nodev,size=160m",
+              "-e","POSTGRES_HOST_AUTH_METHOD=trust",self.image])
+        for _ in range(60):
+            if call(["docker","exec",self.name,"pg_isready","-h","127.0.0.1","-U","postgres"],check=False,timeout=5).returncode==0: break
+            time.sleep(0.5)
+        else: raise RuntimeError("ENVIRONMENT_NOT_READY")
+        c=json.loads(call(["docker","inspect",self.name]).stdout)[0]
+        h=c["HostConfig"]
+        assert h["NetworkMode"]=="none" and not h["Privileged"] and not h.get("Binds")
+        assert not h.get("PortBindings") and not h.get("PidMode") and not h.get("IpcMode","").startswith("host")
+        assert all(m["Type"]!="bind" for m in c["Mounts"])
+        assert "no-new-privileges" in h["SecurityOpt"] and h["Memory"]==384*1024*1024 and h["PidsLimit"]==128
+        self._sql("CREATE TABLE workspace (item_id text PRIMARY KEY, material jsonb NOT NULL);")
+        return {"network":"none","host_mounts":False,"privileged":False,"image":self.image,"container_id":c["Id"],"memory_bytes":h["Memory"],"pids_limit":h["PidsLimit"]}
+    def _sql(self,sql):
+        if self.closed: raise RuntimeError("ENVIRONMENT_RELEASED")
+        return call(["docker","exec","-i",self.name,"psql","-h","127.0.0.1","-U","postgres","-d","postgres","-X","-Atq","-v","ON_ERROR_STOP=1"],sql).stdout.strip()
+    def inspect(self):
+        rows=json.loads(self._sql("SELECT coalesce(jsonb_agg(jsonb_build_object('id',item_id,'material',material) ORDER BY item_id),'[]'::jsonb) FROM workspace;"))
+        return {"rows":rows,"sha256":digest(rows)}
+    @staticmethod
+    def _validate(rows):
+        if not isinstance(rows,list) or len(rows)>20: raise ValueError("BOUNDED_DATASET_REQUIRED")
+        ids=set()
+        for row in rows:
+            if not isinstance(row,dict) or set(row)!={"id","material"} or not isinstance(row["id"],str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}",row["id"]) or row["id"] in ids:
+                raise ValueError("INVALID_DATASET_ROW")
+            ids.add(row["id"])
+        raw=json.dumps(rows,ensure_ascii=True,separators=(",",":"))
+        if len(raw.encode())>65536: raise ValueError("DATASET_LIMIT")
+        return raw
+    def replace(self,rows,expected):
+        raw=self._validate(rows)
+        if self.inspect()["sha256"]!=expected: raise ValueError("STALE_ENVIRONMENT_STATE")
+        # Fixed SQL; hex transport is data only, never executable SQL supplied by caller.
+        literal=raw.encode().hex()
+        self._sql("BEGIN; DELETE FROM workspace; INSERT INTO workspace SELECT r.id,r.material FROM jsonb_to_recordset(convert_from(decode('"+literal+"','hex'),'UTF8')::jsonb) r(id text,material jsonb); COMMIT;")
+        return self.inspect()
+    def checkpoint(self):
+        current=self.inspect()
+        return {"environment_ref":self.name,"rows":current["rows"],"sha256":current["sha256"]}
+    def restore(self,snapshot,expected):
+        if snapshot.get("environment_ref")!=self.name or digest(snapshot.get("rows"))!=snapshot.get("sha256"):
+            raise ValueError("SNAPSHOT_SCOPE_OR_DIGEST_DENIED")
+        return self.replace(snapshot["rows"],expected)
+    def export(self,expected):
+        current=self.inspect()
+        if current["sha256"]!=expected: raise ValueError("EXPORT_STATE_DRIFT")
+        return {"artifact":current["rows"],"sha256":current["sha256"],"publication_authorized":False}
+    def release(self):
+        call(["docker","rm","-f","-v",self.name],check=False)
+        self.closed=True
+        assert call(["docker","inspect",self.name],check=False).returncode!=0
+
+def main():
+    image,report=sys.argv[1:]
+    a,b=Environment(image),Environment(image)
+    cases=[]
+    def record(name): cases.append({"case":name,"status":"PASS"})
+    def denied(name,fn,expected):
+        try: fn()
+        except ValueError as e: assert str(e)==expected,(name,str(e))
+        else: raise AssertionError(name)
+        record(name)
+    try:
+        iso=a.create(); b.create();record("CREATE_ISOLATED_NO_NETWORK_OR_HOST_MOUNT")
+        initial=a.inspect()["sha256"]
+        loaded=a.replace([{"id":"candidate","material":{"kind":"CAPABILITY","version":"0.1.0"}}],initial)
+        assert b.inspect()["rows"]==[];record("LOAD_AND_ENVIRONMENT_ISOLATION")
+        snap=a.checkpoint();assert snap["sha256"]==loaded["sha256"];record("CHECKPOINT_EXACT_BYTES")
+        updated=a.replace([{"id":"candidate","material":{"kind":"CAPABILITY","version":"0.2.0"}},{"id":"new","material":{"kind":"OTHER_SOLUTION"}}],loaded["sha256"])
+        assert updated["sha256"]!=snap["sha256"];record("UPDATE_NEW_KIND_NO_ADAPTER_CHANGE")
+        denied("STALE_UPDATE_DENIED",lambda:a.replace([],initial),"STALE_ENVIRONMENT_STATE")
+        denied("CROSS_ENVIRONMENT_RESTORE_DENIED",lambda:b.restore(snap,b.inspect()["sha256"]),"SNAPSHOT_SCOPE_OR_DIGEST_DENIED")
+        denied("TAMPERED_SNAPSHOT_DENIED",lambda:a.restore({**snap,"rows":[]},updated["sha256"]),"SNAPSHOT_SCOPE_OR_DIGEST_DENIED")
+        restored=a.restore(snap,updated["sha256"]);assert restored["sha256"]==snap["sha256"];record("RESTORE_EXACT_STATE")
+        exported=a.export(restored["sha256"]);assert digest(exported["artifact"])==exported["sha256"] and not exported["publication_authorized"];record("EXPORT_VERIFIED_UNPUBLISHED")
+        denied("INVALID_DATASET_DENIED",lambda:a.replace([{"id":"../escape","material":1}],restored["sha256"]),"INVALID_DATASET_ROW")
+    finally:
+        try: a.release()
+        finally: b.release()
+    record("RELEASE_BOTH_ENVIRONMENTS")
+    output={"scope":"DISPOSABLE_PG17_CI_ONLY","source_sha":call(["git","rev-parse","HEAD"]).stdout.strip(),"observed_isolation":iso,"cases":cases,"live_writes":0,"runtime_carrier_authorized":False,"additional_model_calls":0}
+    Path(report).write_text(json.dumps(output,indent=2)+"\n")
+    print(json.dumps(output))
+if __name__=="__main__": main()

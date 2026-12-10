@@ -148,6 +148,7 @@ on:
       - 'supabase/migrations/*_lf_saly_creative_order_rico_intake_v1.sql'
       - 'supabase/tests/saly_creative_order_rico_intake_v1_pg17_rollback.sql'
       - 'sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_effect_*'
+      - 'sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/environment_lifecycle_pg17.py'
       - 'supabase/migrations/*_lf_sandbox_construction_plan_v2.sql'
       - '.github/workflows/saly-creative-order-create-pg17.yml'
       - 'supabase/migrations/*_lf_saly_creative_order_create_v1.sql'
@@ -172,7 +173,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git diff --name-only "$BASE"...HEAD | grep -E '^sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_effect_|^supabase/migrations/[0-9]+_lf_sandbox_construction_plan_v2\.sql$'; then
+          if git diff --name-only "$BASE"...HEAD | grep -E '^sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/(native_effect_|environment_lifecycle_pg17\\.py$)|^supabase/migrations/[0-9]+_lf_sandbox_construction_plan_v2\.sql$'; then
             echo 'run=true' >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@v4
@@ -187,6 +188,21 @@ jobs:
           mkdir -p /tmp/pglite
           (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
           node sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_effect_pg17.mjs /tmp/pglite/node_modules/@electric-sql/pglite/dist "$RUNNER_TEMP/lf-sandbox-native-effect.json"
+      - name: Rehearse environment lifecycle with disposable no-network PostgreSQL
+        if: steps.changed.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull postgres:17.6
+          image="$(docker image inspect postgres:17.6 --format '{{index .RepoDigests 0}}')"
+          python3 sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/environment_lifecycle_pg17.py "$image" "$RUNNER_TEMP/lf-sandbox-environment.json"
+      - uses: actions/upload-artifact@v4
+        if: steps.changed.outputs.run == 'true'
+        with:
+          name: lf-sandbox-environment-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/lf-sandbox-environment.json
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         if: steps.changed.outputs.run == 'true'
         with:

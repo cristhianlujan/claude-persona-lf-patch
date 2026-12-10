@@ -650,6 +650,14 @@
         "phase_3": "GOVERNED_OPERATIONAL_ACTIVATION",
         "preserve_existing_execution": true,
         "semantic_authorizes_effect": false
+      },
+      "environment_lifecycle": {
+        "state": "EXPERIMENTAL_NOT_OFFERED",
+        "contract_ref": "manifest.contract.experimental_environment",
+        "owner": "SANDBOX_ENVIRONMENT",
+        "coordination_owner": "ADAPTIVE_HARNESS",
+        "scope": "DISPOSABLE_PG17_CI_ONLY",
+        "does_not_replace_effect_ledger": true
       }
     },
     "operation_descriptor": {
@@ -718,6 +726,99 @@
         "effect_authority": false
       },
       "authority": "EXACT_BOUND_MANIFEST_AND_DISPATCHED_RUN"
+    },
+    "experimental_environment": {
+      "schema_version": "LF_SANDBOX_DISPOSABLE_ENVIRONMENT_V1",
+      "scope": "SANDBOX_ONLY",
+      "carrier": "CI_ISOLATED_EXPERIMENT",
+      "network": "NONE",
+      "credential_policy": "NO_HOSTED_CREDENTIALS",
+      "workspace": "EPHEMERAL_DATABASE",
+      "operations": {
+        "CREATE": {
+          "input": [
+            "environment_ref",
+            "image_digest"
+          ],
+          "output": [
+            "environment_ref",
+            "observed_isolation"
+          ]
+        },
+        "LOAD": {
+          "input": [
+            "environment_ref",
+            "bounded_dataset"
+          ],
+          "output": [
+            "dataset_sha256"
+          ]
+        },
+        "CHECKPOINT": {
+          "input": [
+            "environment_ref"
+          ],
+          "output": [
+            "snapshot_ref",
+            "snapshot_sha256"
+          ]
+        },
+        "UPDATE": {
+          "input": [
+            "environment_ref",
+            "expected_state_sha256",
+            "typed_delta"
+          ],
+          "output": [
+            "state_sha256"
+          ]
+        },
+        "RESTORE": {
+          "input": [
+            "environment_ref",
+            "snapshot_ref",
+            "snapshot_sha256"
+          ],
+          "output": [
+            "state_sha256"
+          ]
+        },
+        "INSPECT": {
+          "input": [
+            "environment_ref"
+          ],
+          "output": [
+            "observed_state",
+            "state_sha256"
+          ]
+        },
+        "EXPORT": {
+          "input": [
+            "environment_ref",
+            "expected_state_sha256"
+          ],
+          "output": [
+            "artifact",
+            "artifact_sha256"
+          ]
+        },
+        "RELEASE": {
+          "input": [
+            "environment_ref"
+          ],
+          "output": [
+            "verified_absent"
+          ]
+        }
+      },
+      "constraints": {
+        "arbitrary_sql": false,
+        "arbitrary_shell": false,
+        "host_mounts": false,
+        "privileged": false,
+        "production_authorized": false,
+        "operational_carrier_authorized": false
+      }
     }
   },
   "delivery": {
