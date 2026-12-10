@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "capability_selector"))
 from test_interface_catalog_v1 import provider, NEED, CTX
-from native_evaluation_plan_check import check_composition, digest
+from native_evaluation_plan_check import check_composition, check_judgment, digest
 
 def fixture(n=3, mode="CURRENT", version="1.0.0"):
     row = provider("EVALUATION_TEST_PROVIDER", version=version, mode=mode)
@@ -107,6 +107,114 @@ class Composition(unittest.TestCase):
         x = fixture()
         x["decision"]["criteria"][0]["covers"] = [None]
         self.assert_block(x, "CRITERION_COVERAGE_INVALID")
+
+
+def judgment_fixture():
+    initial = check_composition(**fixture())
+    pin = fixture(mode="PINNED")
+    pin["expected_plan_sha256"] = initial["plan_sha256"]
+    ctx = pin["context"]
+    output = {"execution_id": ctx["execution_id"], "subject_revision": ctx["subject_revision"],
+              "output_ref": ctx["native_proposal_ref"], "output": {"proposal": "fixture only"}}
+    output["output_sha256"] = digest(output["output"])
+    prov = {"execution_id": ctx["execution_id"], "plan_sha256": initial["plan_sha256"],
+            "output_sha256": output["output_sha256"], "producer_provider": "GPT_NATIVE",
+            "judge_provider": "GPT_NATIVE", "producer_record_ref": "fixture:producer",
+            "judge_record_ref": "fixture:judge", "producer_sequence": 1, "judge_sequence": 2,
+            "independence_attested": False}
+    evidence = [{"ref": "fixture:evidence", "requirement": "subject",
+                 "execution_id": ctx["execution_id"], "subject_revision": ctx["subject_revision"],
+                 "material": {"observed": "fixture"}}]
+    evidence[0]["sha256"] = digest(evidence[0]["material"])
+    result = {"execution_id": ctx["execution_id"], "plan_sha256": initial["plan_sha256"],
+              "output_sha256": output["output_sha256"], "judge_record_ref": prov["judge_record_ref"],
+              "independent_review_claimed": False, "verdict": "PASS",
+              "results": [{"offer": c["offer"], "criterion_ref": c["criterion_ref"],
+                           "method_ref": c["method_ref"], "reason": "fixture reasoning",
+                           "evidence_refs": ["fixture:evidence"], "verdict": "PASS"}
+                          for c in initial["plan"]["criteria"]]}
+    return dict(pinned_composition_inputs=pin, trusted_output=output, trusted_provenance=prov,
+                trusted_evidence=evidence, native_result=result)
+
+class Judgment(unittest.TestCase):
+    def assert_block(self, x, code):
+        out = check_judgment(**x)
+        self.assertEqual(out["state"], "BLOCKED")
+        self.assertEqual(out["code"], code)
+        self.assertFalse(out["effect_authority"])
+
+    def test_same_native_provider_allowed_without_independence_claim(self):
+        out = check_judgment(**judgment_fixture())
+        self.assertEqual(out["state"], "JUDGMENT_CONSISTENT")
+        self.assertEqual(out["verdict"], "PASS")
+        self.assertFalse(out["native_execution_attested"])
+        self.assertFalse(out["qualification_authority"])
+
+    def test_missing_pin(self):
+        x = judgment_fixture()
+        x["pinned_composition_inputs"] = fixture()
+        self.assert_block(x, "PIN_REQUIRED")
+
+    def test_modified_output(self):
+        x = judgment_fixture()
+        x["trusted_output"]["output"]["proposal"] = "changed"
+        self.assert_block(x, "FROZEN_OUTPUT_MISMATCH")
+
+    def test_same_record_or_wrong_order(self):
+        x = judgment_fixture()
+        x["trusted_provenance"]["judge_sequence"] = 1
+        self.assert_block(x, "NATIVE_PROVENANCE_INVALID")
+
+    def test_independence_claim(self):
+        x = judgment_fixture()
+        x["native_result"]["independent_review_claimed"] = True
+        self.assert_block(x, "NATIVE_RESULT_BINDING_INVALID")
+
+    def test_independence_required(self):
+        x = judgment_fixture()
+        x["independence_required"] = True
+        self.assert_block(x, "INDEPENDENCE_REQUIRED")
+
+    def test_wrong_plan(self):
+        x = judgment_fixture()
+        x["native_result"]["plan_sha256"] = "f"*64
+        self.assert_block(x, "NATIVE_RESULT_BINDING_INVALID")
+
+    def test_incomplete_result(self):
+        x = judgment_fixture()
+        x["native_result"]["results"].pop()
+        self.assert_block(x, "RESULT_COVERAGE_INCOMPLETE")
+
+    def test_missing_pass_evidence(self):
+        x = judgment_fixture()
+        x["native_result"]["results"][0]["evidence_refs"] = []
+        self.assert_block(x, "PASS_EVIDENCE_MISSING")
+
+    def test_cross_evidence(self):
+        x = judgment_fixture()
+        x["trusted_evidence"][0]["execution_id"] = "OTHER"
+        self.assert_block(x, "EVIDENCE_INVALID")
+
+    def test_fail_not_averaged(self):
+        x = judgment_fixture()
+        x["native_result"]["results"][-1].update(verdict="FAIL", impact="material", repair="focused patch")
+        self.assert_block(x, "VERDICT_INCONSISTENT")
+        x["native_result"]["verdict"] = "FAIL"
+        out = check_judgment(**x)
+        self.assertEqual(out["verdict"], "FAIL")
+        self.assertEqual(len(out["defects"]), 1)
+
+    def test_pending_not_pass(self):
+        x = judgment_fixture()
+        x["native_result"]["results"][0].update(verdict="BLOCKED", evidence_refs=[])
+        self.assert_block(x, "VERDICT_INCONSISTENT")
+        x["native_result"]["verdict"] = "BLOCKED"
+        self.assertEqual(check_judgment(**x)["pending"][0]["missing_evidence"], ["subject"])
+
+    def test_selected_criterion_cannot_be_reclassified_na(self):
+        x = judgment_fixture()
+        x["native_result"]["results"][0]["verdict"] = "NOT_APPLICABLE"
+        self.assert_block(x, "RESULT_EVIDENCE_OR_METHOD_INVALID")
 
 if __name__ == "__main__":
     unittest.main()

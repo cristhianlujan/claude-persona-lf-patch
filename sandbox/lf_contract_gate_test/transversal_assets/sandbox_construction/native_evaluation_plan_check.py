@@ -166,3 +166,107 @@ def check_composition(*, context, needs, obligations, discovery, material, decis
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         return block(str(exc) if isinstance(exc, ValueError) and
                      re.fullmatch(r"[A-Z_]+", str(exc)) else "MALFORMED_INPUT")
+
+
+def check_judgment(*, pinned_composition_inputs, trusted_output, trusted_provenance,
+                   trusted_evidence, native_result, independence_required=False):
+    """Check a native judgment against a reread exact plan and trusted evidence.
+
+    The Harness/caller must retrieve the persisted pin, immutable producer output,
+    provenance and evidence from existing authorities. This check cannot attest
+    those inputs itself. It never grants promotion, effects or independence.
+    The model, not this function, performs semantic interpretation.
+    """
+    def block(code, **extra):
+        return {"state": "BLOCKED", "code": code, "effect_authority": False,
+                "qualification_authority": False, "native_execution_attested": False, **extra}
+
+    try:
+        require(isinstance(pinned_composition_inputs, dict) and
+                pinned_composition_inputs.get("mode") == "PINNED", "PIN_REQUIRED")
+        checked = check_composition(**pinned_composition_inputs)
+        require(checked["state"] == "COMPOSITION_CONSISTENT" and
+                checked["pinned_hash_matches"], "PIN_READBACK_INVALID")
+        plan, plan_sha = checked["plan"], checked["plan_sha256"]
+        ctx = plan["context"]
+        require(isinstance(independence_required, bool), "INDEPENDENCE_POLICY_INVALID")
+        require(isinstance(trusted_output, dict) and
+                trusted_output["execution_id"] == ctx["execution_id"] and
+                trusted_output["subject_revision"] == ctx["subject_revision"] and
+                trusted_output["output_ref"] == ctx["native_proposal_ref"] and
+                sha(trusted_output["output_sha256"]) and
+                digest(trusted_output["output"]) == trusted_output["output_sha256"],
+                "FROZEN_OUTPUT_MISMATCH")
+        providers = ("GPT_NATIVE", "CLAUDE_NATIVE")
+        require(isinstance(trusted_provenance, dict) and
+                trusted_provenance["producer_provider"] in providers and
+                trusted_provenance["judge_provider"] in providers and
+                all(text(trusted_provenance[k]) for k in
+                    ("producer_record_ref", "judge_record_ref")) and
+                trusted_provenance["producer_record_ref"] != trusted_provenance["judge_record_ref"] and
+                type(trusted_provenance["producer_sequence"]) is int and
+                type(trusted_provenance["judge_sequence"]) is int and
+                0 <= trusted_provenance["producer_sequence"] < trusted_provenance["judge_sequence"] and
+                trusted_provenance["execution_id"] == ctx["execution_id"] and
+                trusted_provenance["plan_sha256"] == plan_sha and
+                trusted_provenance["output_sha256"] == trusted_output["output_sha256"] and
+                type(trusted_provenance["independence_attested"]) is bool,
+                "NATIVE_PROVENANCE_INVALID")
+        independence = trusted_provenance["independence_attested"]
+        if independence:
+            require(text(trusted_provenance.get("independence_evidence_ref")),
+                    "INDEPENDENCE_UNATTESTED")
+        require(not independence_required or independence, "INDEPENDENCE_REQUIRED")
+        require(isinstance(native_result, dict) and
+                native_result["execution_id"] == ctx["execution_id"] and
+                native_result["plan_sha256"] == plan_sha and
+                native_result["output_sha256"] == trusted_output["output_sha256"] and
+                native_result["judge_record_ref"] == trusted_provenance["judge_record_ref"] and
+                type(native_result["independent_review_claimed"]) is bool and
+                (not native_result["independent_review_claimed"] or independence) and
+                isinstance(native_result["results"], list), "NATIVE_RESULT_BINDING_INVALID")
+        require(isinstance(trusted_evidence, list), "EVIDENCE_INVALID")
+        available = {}
+        for e in trusted_evidence:
+            require(isinstance(e, dict) and text(e["ref"]) and text(e["requirement"]) and
+                    e["ref"] not in available and e["execution_id"] == ctx["execution_id"] and
+                    e["subject_revision"] == ctx["subject_revision"] and
+                    sha(e["sha256"]) and digest(e["material"]) == e["sha256"],
+                    "EVIDENCE_INVALID")
+            available[e["ref"]] = e
+        expected = {(identity(c["offer"]), c["criterion_ref"]): c for c in plan["criteria"]}
+        seen, defects, pending = set(), [], []
+        for result in native_result["results"]:
+            key = (identity(result["offer"]), result["criterion_ref"])
+            require(key in expected and key not in seen, "RESULT_CRITERION_INVALID")
+            seen.add(key)
+            c = expected[key]
+            require(result["method_ref"] == c["method_ref"] and text(result["reason"]) and
+                    result["verdict"] in ("PASS", "FAIL", "BLOCKED") and
+                    isinstance(result["evidence_refs"], list) and
+                    all(text(ref) and ref in available for ref in result["evidence_refs"]) and
+                    len(result["evidence_refs"]) == len(set(result["evidence_refs"])),
+                    "RESULT_EVIDENCE_OR_METHOD_INVALID")
+            observed = {available[ref]["requirement"] for ref in result["evidence_refs"]}
+            missing = set(c["evidence_requirements"]) - observed
+            if result["verdict"] == "FAIL":
+                require(result["evidence_refs"] and text(result.get("impact")) and
+                        text(result.get("repair")), "FAIL_DEFECT_UNSUPPORTED")
+                defects.append({"criterion_ref": c["criterion_ref"], "offer": c["offer"],
+                                "reason": result["reason"], "impact": result["impact"],
+                                "repair": result["repair"], "evidence_refs": result["evidence_refs"]})
+            elif result["verdict"] == "PASS":
+                require(not missing and result["evidence_refs"], "PASS_EVIDENCE_MISSING")
+            else:
+                pending.append({"criterion_ref": c["criterion_ref"], "offer": c["offer"],
+                                "missing_evidence": sorted(missing), "reason": result["reason"]})
+        require(seen == set(expected), "RESULT_COVERAGE_INCOMPLETE")
+        verdict = "FAIL" if defects else "BLOCKED" if pending else "PASS"
+        require(native_result["verdict"] == verdict, "VERDICT_INCONSISTENT")
+        return {"state": "JUDGMENT_CONSISTENT", "verdict": verdict, "plan_sha256": plan_sha,
+                "output_sha256": trusted_output["output_sha256"], "defects": defects,
+                "pending": pending, "effect_authority": False, "qualification_authority": False,
+                "native_execution_attested": False}
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        return block(str(exc) if isinstance(exc, ValueError) and
+                     re.fullmatch(r"[A-Z_]+", str(exc)) else "MALFORMED_INPUT")
