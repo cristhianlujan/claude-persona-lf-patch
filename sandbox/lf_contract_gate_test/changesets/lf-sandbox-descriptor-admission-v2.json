@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-sandbox-descriptor-admission-v2",
+  "paths": {
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_descriptor_offer_pg17.mjs": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/descriptor_admission_dependencies_v2.json": "TRANSVERSAL_ASSETS",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-sandbox-descriptor-admission-v2.json": "CHANGESET_MANIFEST"
+  }
+}
