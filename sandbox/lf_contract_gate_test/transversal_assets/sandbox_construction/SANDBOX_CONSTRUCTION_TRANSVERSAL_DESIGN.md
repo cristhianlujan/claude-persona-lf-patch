@@ -34,3 +34,19 @@ El 9 de diciembre de 2026, hora de Lima, se ejecutó el [preflight reproducible]
 Antes de la promoción, cada dominio necesita una ejecución nativa de ensayo autorizada por su contrato exacto. Debe invocar un único destino con un efecto acotado, releer el recurso y el recibo, y comprobar un intento de cruce de dominio, manipulación de alcance o revisión y repetición del mismo efecto. Registrar el resultado negativo y verificar que los destinos y ámbitos ajenos mantuvieron su estado. El ensayo debe usar el cauce existente de prueba para la revisión exacta con el puntero intacto. El binding operativo actual exige `CURRENT`; si el cauce de prueba no puede consumir una candidata exacta, queda pendiente adaptar el invocador existente para ese ensayo antes de tocar el puntero.
 
 Solo procede la activación cuando ambos ensayos positivos y los rechazos queden acreditados. El readback posterior debe demostrar que un consumidor sin cambios en su revisión descubre la capacidad y que Adaptive Harness lee el binding exacto.
+
+## Implementación candidata de la revisión 2.0.0
+
+El Motor de Reglas obtiene los ámbitos de su configuración y ejecuta las mismas pruebas con datos de instancia. El planificador aplica ese patrón a una sola función SQL. Recibe el ID de ejecución, el recibo canónico y una solicitud limitada a destino lógico, acción, columnas y cantidad. Lee contrato, huella de política y revisión de capacidad desde las autoridades vigentes. El dominio, el esquema, la tabla y el invocador provienen del contrato fijado por el despacho. Un nuevo dominio u operación aporta otro contrato y un invocador acreditado en el transporte existente. [Motor de Reglas, núcleo independiente de la instancia](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/749c6be8/supabase/migrations/20261121012000_lf_nucleo_motor_independiente_instancia_v1.sql#L1-L13)
+
+`READY_FOR_NATIVE_INVOKER` entrega una planificación acotada. Incluye el recibo, el manifiesto, la huella del contrato y la de su política, junto con la fila fijada por el despacho y las restricciones adicionales del contrato. El invocador debe conservar la validación de procedencia nativa, la reserva de efectos y el readback del escritor. La función es privada y queda sin grants a clientes ni al rol de servicio. El manifiesto candidato 2.0.0 cambia el contrato de entrada y salida. La calificación de 1.0.0 pertenece a aquella revisión.
+
+El 9 de diciembre de 2026, hora de Lima, se ejecutó el mismo cuerpo SQL en el Supabase existente. Los datos de autorización de ensayo solo existieron dentro de la consulta. El catálogo, RLS y las filas ancla fueron reales. El modo `live` ejecutó las mismas consultas de autoridad operativa y devolvió `UNDETERMINED` sin un despacho válido. Cero escrituras y cero llamadas a modelos.
+
+| Casos | Resultado |
+| --- | --- |
+| LF | `public.lf_sandbox_runs`, máximo de una fila, con predicado `DRY_RUN` y `production_blocked=true` fijados en el plan. |
+| SALY | `saly.ventas_discovery_runs`, máximo de dos filas, con el predicado `estado=CERRADO` fijado en el plan. |
+| Límites | Ocho rechazos esperados, incluidos cruces de dominio, acción e invocador, exceso de filas, columna ajena, predicado sobre columna inexistente, alcance de producción y falta de autoridad. |
+
+`node sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/transversal_engine_probe.mjs` genera la consulta de casos. Agregar el argumento `live` genera la consulta de autoridad sin despacho. Ejecutar ambas con el transporte de solo lectura del proyecto existente. La fecha de la migración candidata puede cambiar en el Train. La escritura positiva por dominio, la adaptación del invocador y la promoción siguen pendientes.
