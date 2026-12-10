@@ -182,6 +182,8 @@ def main():
             if mn2_campaign and path in mn2_autonomous:
                 continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            if path.name.endswith("_lf_normative_direct_consumption_v1.sql"):
+                psql(name, "CREATE SCHEMA IF NOT EXISTS private;")
             # The actual governed stage catalog is not part of the Núcleo-only
             # replay. Hydrate only its exact DDL/seed in isolated PG17, never a
             # second production catalog. Drop only the disposable source fixture.
@@ -1505,6 +1507,11 @@ END $normative_promote$;
                        WHERE estado='PUBLICADA' AND vigente_hasta IS NULL AND ficha->'aplicabilidad'->>'binding_state'='UNBOUND';""").stdout.strip() != "t"):
                 raise RuntimeError("MN2_AUTONOMOUS_COMMITTED_READBACK_FAILED")
             print("MN2_AUTONOMOUS_COMMITTED_READBACK_PASS 41/41 isolated", flush=True)
+        if any(name.endswith("_lf_normative_direct_consumption_v1.sql") for name in replayed_names):
+            direct = psql(name, (HERE / "normative_direct_consumption_pg17.sql").read_text(), check=False)
+            print(direct.stdout + direct.stderr, flush=True)
+            if direct.returncode or "LF_NORMATIVE_DIRECT_CONSUMPTION_PASS 7/7" not in direct.stderr or "LF_NORMATIVE_EVIDENCE_READBACK_PASS 5/5" not in direct.stderr or "LF_NORMATIVE_RECEIPTS_FLOW_PASS 1/1" not in direct.stderr:
+                raise RuntimeError("LF_NORMATIVE_DIRECT_CONSUMPTION_FAILED")
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)

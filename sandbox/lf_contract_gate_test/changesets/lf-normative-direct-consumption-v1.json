@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-normative-direct-consumption-v1",
+  "paths": {
+    "supabase/migrations/20261210132000_lf_normative_direct_consumption_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/normative_direct_consumption_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-normative-direct-consumption-v1.json": "CHANGESET_MANIFEST"
+  }
+}
