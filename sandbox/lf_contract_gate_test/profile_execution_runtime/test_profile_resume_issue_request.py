@@ -67,6 +67,11 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             self.check()
 
     def test_creator_readback_consumes_one_native_call(self):
+        for modular in (False, True):
+            with self.subTest(modular=modular):
+                self.assert_creator_readback(modular)
+
+    def assert_creator_readback(self, modular):
         execution_id = "EXEC-NATIVE-CREATOR-FIXTURE-005"
         readback = {
             "schema_version": "LF_COMPONENT_READBACK_V1",
@@ -74,6 +79,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             "query": {"mode": "PINNED", "execution_id": execution_id, "components": [],
                       "include": ["PINNED_REVISION", "CHECKPOINT"]},
         }
+        if modular:
+            readback["modular_context"] = {"stage": {"step_id": "init_execution"}}
         self.event["issue"]["body"] = json.dumps({
             "schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
             "execution_id": execution_id, "component_readback": readback,
@@ -92,7 +99,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertIsNone(module["transport_preflight_fault"](body))
                 return 200, {"outcome": "COMPONENT_READBACK_READY", "execution_id": execution_id,
                              "component_readback": {"mode": "PINNED", "checkpoint": {"seq": "0"}},
-                             "transport": {"database_queries": 3, "projection_rpcs": 1,
+                             **({"modular_context": {"stage": {"state": "PRESENT"}}} if modular else {}),
+                             "transport": {"database_queries": 2 if modular else 3, "projection_rpcs": 1,
                                            "context_bytes": 55, "additional_model_calls": 0},
                              "write_executed": False}
 

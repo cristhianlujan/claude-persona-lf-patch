@@ -1559,11 +1559,13 @@ def main(request=None, parent_handoff=None):
         elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
         result = reply if isinstance(reply, dict) else {}
         transport = result.get("transport")
+        modular = "modular_context" in payload["component_readback"]
         valid = (code == 200 and result.get("outcome") == "COMPONENT_READBACK_READY"
                  and result.get("execution_id") == request["execution_id"]
                  and result.get("write_executed") is False
                  and isinstance(result.get("component_readback"), dict)
-                 and isinstance(transport, dict) and transport.get("database_queries") == 3
+                 and (not modular or isinstance(result.get("modular_context"), dict))
+                 and isinstance(transport, dict) and transport.get("database_queries") == (2 if modular else 3)
                  and transport.get("projection_rpcs") == 1 and transport.get("additional_model_calls") == 0)
         receipt = {"phase": "CREATOR_COMPONENT_READBACK", "http_status": code,
                    "execution_id": request["execution_id"], "verified": valid,

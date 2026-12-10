@@ -4201,6 +4201,7 @@ jobs:
           (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
           if [[ "${{ github.head_ref == 'codex/lf-component-modular-context-readback-v1' }}" == "true" ]]; then
             node supabase/tests/lf_component_modular_context_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
+            python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py -k test_creator_readback
           else
             node supabase/tests/lf_operation_stage_contract_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
           fi
