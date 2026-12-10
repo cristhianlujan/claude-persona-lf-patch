@@ -21,12 +21,15 @@ CREATE TABLE public.lf_policy_versions (
 CREATE UNIQUE INDEX ux_lf_policy_versions_one_active ON public.lf_policy_versions(policy_code) WHERE status='ACTIVE';
 INSERT INTO public.lf_activos(codigo_activo,metadata) VALUES
  ('ZZT-PLATFORM-PROJECTION','{"source_kind":"PLATFORM_NUCLEO_DERIVED_PROJECTION","projection_schema":"LF_PLATFORM_NUCLEO_PROJECTION_V1"}');
+CREATE TABLE public.lf_operation_execution (
+ execution_id text PRIMARY KEY, started_at timestamptz NOT NULL, manifest jsonb NOT NULL
+);
 CREATE TEMP TABLE zzt_platform_projection_init(x int);
 
 \ir harness_platform_projection_v1.sql
 DO $test$
 DECLARE p jsonb; q jsonb; item record; r record; n record; expected jsonb; got jsonb;
-  first_pin jsonb; repeat_pin jsonb; next_pin jsonb; old_payload jsonb; rejected boolean:=false;
+  first_pin jsonb; repeat_pin jsonb; next_pin jsonb; old_payload jsonb; rejected boolean:=false; pin_result jsonb; snapshot jsonb;
 BEGIN
   p := pg_temp.lf_harness_platform_projection_v1();
   q := pg_temp.lf_harness_platform_projection_v1();
@@ -80,6 +83,25 @@ BEGIN
      OR (SELECT count(*) FROM public.lf_policy_versions)<>1
   THEN RAISE EXCEPTION 'PROJECTION_IDEMPOTENCY_FAILED'; END IF;
   SELECT policy_payload INTO old_payload FROM public.lf_policy_versions WHERE status='ACTIVE';
+  -- Time-separated historical pin fixture: no real execution is created.
+  UPDATE public.lf_policy_versions SET effective_at=transaction_timestamp()-interval '2 seconds'
+    WHERE status='ACTIVE';
+  snapshot:=jsonb_build_object('operation_policy_snapshots',jsonb_build_object('PLATFORM_NUCLEO',
+    jsonb_build_object('policy_code',first_pin->>'policy_code','policy_version',first_pin->>'policy_version',
+      'policy_sha',first_pin->>'policy_sha')));
+  INSERT INTO public.lf_operation_execution VALUES
+    ('ZZT-PIN',transaction_timestamp()-interval '1 second',snapshot),
+    ('ZZT-TAMPER',transaction_timestamp()-interval '1 second',
+      jsonb_set(snapshot,'{operation_policy_snapshots,PLATFORM_NUCLEO,policy_sha}',to_jsonb(repeat('0',64)))),
+    ('ZZT-NO-PIN',transaction_timestamp()-interval '1 second','{}'::jsonb);
+  pin_result:=pg_temp.lf_harness_platform_pin_read_v1('ZZT-PIN','GLOBAL');
+  IF pin_result->>'status' IS DISTINCT FROM 'PIN_VALID_CURRENT'
+     OR pin_result->>'effect_authority' IS DISTINCT FROM 'false'
+     OR jsonb_array_length(pin_result->'rule_refs')<>(SELECT count(*) FROM jsonb_each(p->'rules'))
+     OR pg_temp.lf_harness_platform_pin_read_v1('ZZT-TAMPER','GLOBAL')->>'code' IS DISTINCT FROM 'PLATFORM_POLICY_PIN_INVALID'
+     OR pg_temp.lf_harness_platform_pin_read_v1('ZZT-NO-PIN','GLOBAL')->>'code' IS DISTINCT FROM 'PLATFORM_POLICY_PIN_MISSING'
+     OR pg_temp.lf_harness_platform_pin_read_v1('ZZT-PIN','ZZT-ABSENT')->>'code' IS DISTINCT FROM 'PLATFORM_SCOPE_NOT_PINNED'
+  THEN RAISE EXCEPTION 'PLATFORM_PIN_READ_OR_NEGATIVE_FAILED'; END IF;
   -- New scope is a sandbox mutation only, rolled back. No policy or rule is published.
   INSERT INTO plataforma.nucleo_nodos(codigo,padre,nivel,nota)
      VALUES ('ZZT-PROJECTION-NODE','GLOBAL','AMBITO','PG17 sandbox only');
@@ -93,6 +115,12 @@ BEGIN
      OR NOT EXISTS(SELECT 1 FROM public.lf_policy_versions WHERE status='ACTIVE'
        AND (policy_payload#>'{projection,nodes}') ? 'ZZT-PROJECTION-NODE')
   THEN RAISE EXCEPTION 'PROJECTION_SUCCESSOR_OR_OLD_PIN_FAILED'; END IF;
+  pin_result:=pg_temp.lf_harness_platform_pin_read_v1('ZZT-PIN','GLOBAL');
+  IF pin_result->>'status' IS DISTINCT FROM 'PIN_VALID_HISTORICAL_REVALIDATE'
+     OR pin_result->>'policy_sha' IS DISTINCT FROM first_pin->>'policy_sha'
+     OR (SELECT manifest FROM public.lf_operation_execution WHERE execution_id='ZZT-PIN') IS DISTINCT FROM snapshot
+  THEN RAISE EXCEPTION 'PLATFORM_HISTORICAL_PIN_REVALIDATION_FAILED'; END IF;
+  RAISE NOTICE 'LF_PLATFORM_PROJECTION_PIN_FIXTURE_PASS';
   RAISE NOTICE 'LF_PLATFORM_PROJECTION_REGISTRY_FIXTURE_PASS';
 END
 $test$;

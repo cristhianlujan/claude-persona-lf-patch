@@ -154,3 +154,54 @@ BEGIN
     'policy_version',new_version,'policy_sha',new_sha);
 END
 $registry$;
+
+-- Sandbox readback of the existing execution policy snapshot format.
+-- No execution state mutation, no policy selection authority, no enforcement.
+-- The operation binding and scope must be admitted by the production caller.
+CREATE OR REPLACE FUNCTION pg_temp.lf_harness_platform_pin_read_v1(p_execution_id text,p_node text)
+RETURNS jsonb LANGUAGE plpgsql STABLE
+SET search_path TO pg_catalog
+SET timezone TO 'UTC'
+AS $pin$
+DECLARE ex record; pin jsonb; v public.lf_policy_versions%rowtype;
+  projection jsonb; current_projection jsonb; active_sha text; scope_refs jsonb;
+BEGIN
+  SELECT e.started_at,e.manifest INTO ex FROM public.lf_operation_execution e
+   WHERE e.execution_id=p_execution_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('status','BLOCKED','code','EXECUTION_NOT_FOUND'); END IF;
+  pin:=ex.manifest#>'{operation_policy_snapshots,PLATFORM_NUCLEO}';
+  IF jsonb_typeof(pin) IS DISTINCT FROM 'object'
+     OR nullif(pin->>'policy_code','') IS NULL OR nullif(pin->>'policy_version','') IS NULL
+     OR coalesce(pin->>'policy_sha','') !~ '^[0-9a-f]{64}$'
+  THEN RETURN jsonb_build_object('status','BLOCKED','code','PLATFORM_POLICY_PIN_MISSING'); END IF;
+  SELECT * INTO v FROM public.lf_policy_versions x
+   WHERE x.policy_code=pin->>'policy_code' AND x.policy_version=pin->>'policy_version'
+     AND x.policy_sha=pin->>'policy_sha';
+  IF NOT FOUND OR v.status NOT IN ('ACTIVE','SUPERSEDED','RETIRED')
+     OR v.effective_at>ex.started_at OR (v.superseded_at IS NOT NULL AND v.superseded_at<=ex.started_at)
+     OR v.policy_sha IS DISTINCT FROM pg_temp.lf_harness_platform_projection_sha_v1(v.policy_payload)
+     OR v.policy_payload->>'schema_version' IS DISTINCT FROM 'LF_PLATFORM_NUCLEO_POLICY_REF_V1'
+     OR v.source_ref IS DISTINCT FROM 'supabase://plataforma/nucleo_regla_versiones'
+  THEN RETURN jsonb_build_object('status','BLOCKED','code','PLATFORM_POLICY_PIN_INVALID'); END IF;
+  projection:=v.policy_payload->'projection';
+  IF projection->>'source_instance' IS DISTINCT FROM 'plataforma'
+     OR jsonb_typeof(projection->'rules') IS DISTINCT FROM 'object'
+     OR jsonb_typeof(projection->'nodes') IS DISTINCT FROM 'object'
+  THEN RETURN jsonb_build_object('status','BLOCKED','code','PLATFORM_PROJECTION_SHAPE_INVALID'); END IF;
+  scope_refs:=projection->'nodes'->p_node;
+  IF jsonb_typeof(scope_refs) IS DISTINCT FROM 'array' THEN
+    RETURN jsonb_build_object('status','BLOCKED','code','PLATFORM_SCOPE_NOT_PINNED'); END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(scope_refs) a
+     WHERE nullif(a->>'rule_ref','') IS NULL OR NOT (projection->'rules' ? (a->>'rule_ref'))) THEN
+    RETURN jsonb_build_object('status','BLOCKED','code','PLATFORM_SCOPE_REF_INVALID'); END IF;
+  SELECT x.policy_sha INTO active_sha FROM public.lf_policy_versions x
+    WHERE x.policy_code=v.policy_code AND x.status='ACTIVE';
+  current_projection:=pg_temp.lf_harness_platform_projection_v1();
+  RETURN jsonb_build_object(
+    'status',CASE WHEN active_sha=v.policy_sha AND projection=current_projection
+      THEN 'PIN_VALID_CURRENT' ELSE 'PIN_VALID_HISTORICAL_REVALIDATE' END,
+    'execution_id',p_execution_id,'policy_code',v.policy_code,'policy_version',v.policy_version,
+    'policy_sha',v.policy_sha,'source_instance','plataforma','node',p_node,
+    'rule_refs',scope_refs,'effect_authority',false);
+END
+$pin$;
