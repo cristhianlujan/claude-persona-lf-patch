@@ -1199,9 +1199,58 @@ INSERT INTO transversal.decision_log VALUES
                 raise RuntimeError("MN2_ROLLBACK_RESIDUE")
             print("MN2_PG17_PASS 92/92; isolated rollback", flush=True)
             release = HERE / "mn2_release_candidate_rollback.sql"
-            trial = psql(name, release.read_text(), check=False)
+            # Verify the standalone normative design against the real Núcleo replay,
+            # without a producer, carrier, event mapping or fabricated authority.
+            design = HERE / "mn2_normative_obligations_design_v1.json"
+            design_sql = "CREATE TEMP TABLE mn2_design_doc(doc jsonb) ON COMMIT DROP;\nINSERT INTO mn2_design_doc VALUES (" + sql_literal(design.read_text()) + "::jsonb);\n"
+            design_sql += r"""
+DO $normative_design$
+DECLARE d jsonb;r jsonb;g jsonb;req jsonb;sub0 jsonb;v record;paths jsonb;actual jsonb;
+ rc int:=0;gc int:=0;fc int:=0;n int;
+BEGIN
+ SELECT doc INTO STRICT d FROM mn2_design_doc;
+ IF d->>'schema_version' IS DISTINCT FROM 'MN2_NORMATIVE_OBLIGATIONS_DESIGN_V1'
+ OR d->>'state' IS DISTINCT FROM 'CANDIDATE_DESIGN_NOT_PUBLISHED'
+ OR jsonb_typeof(d->'rules') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_CONTRACT';END IF;
+ SELECT count(*) INTO n FROM plataforma.nucleo_regla_versiones WHERE estado='PUBLICADA' AND vigente_hasta IS NULL;
+ IF jsonb_array_length(d->'rules')<>n OR n<>(SELECT count(DISTINCT x->>'rule_code') FROM jsonb_array_elements(d->'rules') x)
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_COVERAGE %',n;END IF;
+ FOR r IN SELECT value FROM jsonb_array_elements(d->'rules') LOOP
+  SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones WHERE regla=r->>'rule_code'
+   AND version=(r->>'revision')::int AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+  IF v.hash IS DISTINCT FROM r->>'version_hash' OR v.condicion IS DISTINCT FROM r->'condition_tree'
+   OR v.efecto IS DISTINCT FROM r->>'effect' OR nullif(btrim(r->>'rule_scope_semantic'),'') IS NULL
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_SOURCE_DRIFT %',v.regla;END IF;
+  SELECT jsonb_agg(value->'condition_path') INTO paths FROM jsonb_array_elements(r->'groups');
+  IF plataforma.nucleo_particion_condicion_valida_v1(v.condicion,paths) IS NOT TRUE
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_PARTITION %',v.regla;END IF;
+  FOR g IN SELECT value FROM jsonb_array_elements(r->'groups') LOOP
+   sub0:=v.condicion#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+   SELECT coalesce(jsonb_agg(k ORDER BY k COLLATE "C"),'[]'::jsonb) INTO actual
+    FROM (SELECT DISTINCT value#>>'{}' AS k FROM jsonb_path_query(sub0,'$.**.hecho')) a;
+   IF actual IS DISTINCT FROM g->'required_facts' OR jsonb_array_length(g->'requirements')<>jsonb_array_length(actual)
+   OR (SELECT count(DISTINCT x->>'fact_code') FROM jsonb_array_elements(g->'requirements') x)<>jsonb_array_length(actual)
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_FACT_COVERAGE % %',v.regla,g->'condition_path';END IF;
+   FOR req IN SELECT value FROM jsonb_array_elements(g->'requirements') LOOP
+    IF NOT actual ? (req->>'fact_code') OR nullif(btrim(req->>'when_due_semantic'),'') IS NULL
+    OR NOT EXISTS (SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=req->>'fact_code' AND h.tipo_dato=req->>'value_type')
+    THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_FACT % %',v.regla,req;END IF;
+    fc:=fc+1;
+   END LOOP;
+   gc:=gc+1;
+  END LOOP;
+  rc:=rc+1;
+ END LOOP;
+ RAISE NOTICE 'MN2_NORMATIVE_DESIGN_STRUCTURAL_PASS rules=% groups=% requirements=%',rc,gc,fc;
+END $normative_design$;
+"""
+            release_sql = release.read_text()
+            anchor = "DO $release_readback$"
+            if release_sql.count(anchor) != 1:
+                raise RuntimeError("MN2_NORMATIVE_DESIGN_RELEASE_ANCHOR")
+            trial = psql(name, release_sql.replace(anchor, design_sql + "\n" + anchor, 1), check=False)
             print(trial.stdout + trial.stderr, flush=True)
-            if trial.returncode or "MN2_RELEASE_DEFINITIONS_PASS" not in trial.stderr or "MN2_CONTRACT_REGISTRY_PASS 5/5" not in trial.stderr or "MN2_SOURCE_BINDING_PASS" not in trial.stderr or "MN2_RELATION_READBACK_PASS" not in trial.stderr or "MN2_CONSUMER_INTERFACE_PASS 5/5" not in trial.stderr:
+            if trial.returncode or "MN2_RELEASE_DEFINITIONS_PASS" not in trial.stderr or "MN2_CONTRACT_REGISTRY_PASS 5/5" not in trial.stderr or "MN2_SOURCE_BINDING_PASS" not in trial.stderr or "MN2_RELATION_READBACK_PASS" not in trial.stderr or "MN2_CONSUMER_INTERFACE_PASS 5/5" not in trial.stderr or "MN2_NORMATIVE_DESIGN_STRUCTURAL_PASS rules=43 groups=165 requirements=171" not in trial.stderr:
                 raise RuntimeError("MN2_RELEASE_DEFINITIONS_FAILED")
             if psql(name, fingerprint).stdout.strip() != before_mn2:
                 raise RuntimeError("MN2_RELEASE_ROLLBACK_RESIDUE")
