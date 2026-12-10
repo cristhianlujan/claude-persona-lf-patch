@@ -182,6 +182,48 @@ def main():
             if mn2_campaign and path in mn2_autonomous:
                 continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            # The actual governed stage catalog is not part of the Núcleo-only
+            # replay. Hydrate only its exact DDL/seed in isolated PG17, never a
+            # second production catalog. Drop only the disposable source fixture.
+            if path.name.endswith("_lf_nucleo_plataforma_stage_nodes_v1.sql"):
+                stage_sources = list(MIG.glob("*_lf_harness_lifecycle_generic_v1.sql"))
+                if len(stage_sources) != 1:
+                    raise RuntimeError("MN3_STAGE_SOURCE_NOT_UNIQUE")
+                stage_text = stage_sources[0].read_text()
+                start = "CREATE TABLE private.lf_lifecycle_stages_v1("
+                end = "-- 2. Step -> stage"
+                if stage_text.count(start) != 1 or stage_text.count(end) != 1:
+                    raise RuntimeError("MN3_STAGE_SOURCE_ANCHOR")
+                # A Harness lifecycle extension in the same PR already replayed the real stage source.
+                stage_present = psql(name, "SELECT to_regclass('private.lf_lifecycle_stages_v1') IS NOT NULL;").stdout.strip() != "f"
+                if stage_present and stage_sources[0].name not in replayed_names:
+                    raise RuntimeError("MN3_STAGE_FIXTURE_ALREADY_PRESENT")
+                if not stage_present:
+                    psql(name, "CREATE SCHEMA IF NOT EXISTS private;\n" + stage_text[stage_text.index(start):stage_text.index(end)])
+                stage_sql = path.read_text().rstrip()
+                if not stage_sql.startswith("--") or stage_sql.count("\nBEGIN;") != 1 or not stage_sql.endswith("\nCOMMIT;"):
+                    raise RuntimeError("MN3_STAGE_TRANSACTION_BOUNDARY")
+                before = psql(name, "SELECT jsonb_agg(to_jsonb(n) ORDER BY codigo) FROM plataforma.nucleo_nodos n;").stdout
+                if str(path.relative_to(ROOT)) in relevant:
+                    trial = psql(name, stage_sql[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                    print(trial.stdout + trial.stderr, flush=True)
+                    if trial.returncode or "MN3_STAGE_NODES_PASS 13/13" not in trial.stderr or psql(name, "SELECT jsonb_agg(to_jsonb(n) ORDER BY codigo) FROM plataforma.nucleo_nodos n;").stdout != before:
+                        raise RuntimeError("MN3_STAGE_ROLLBACK_FAILED")
+                    mutant_sql = stage_sql.replace("\nBEGIN;", "\nBEGIN;\nUPDATE private.lf_lifecycle_stages_v1 SET nucleo_nodo='ETAPA.ZZT_WRONG' WHERE stage='E1';", 1)
+                    mutant = psql(name, mutant_sql, check=False)
+                    if not mutant.returncode or "MN3_STAGE_SOURCE_DRIFT" not in mutant.stderr or psql(name, "SELECT jsonb_agg(to_jsonb(n) ORDER BY codigo) FROM plataforma.nucleo_nodos n;").stdout != before:
+                        raise RuntimeError("MN3_STAGE_SOURCE_MUTATION_FAILED")
+                    print("MN3_STAGE_ROLLBACK_AND_SOURCE_MUTATION_PASS", flush=True)
+                stage_replay = psql(name, stage_sql, check=False)
+                print(stage_replay.stdout + stage_replay.stderr, flush=True)
+                if stage_replay.returncode or "MN3_STAGE_NODES_PASS 13/13" not in stage_replay.stderr:
+                    raise RuntimeError("MN3_STAGE_REPLAY_FAILED")
+                if psql(name, "SELECT count(*) FROM plataforma.nucleo_nodos WHERE codigo LIKE 'ETAPA.%';").stdout.strip() != "13":
+                    raise RuntimeError("MN3_STAGE_COMMITTED_READBACK_FAILED")
+                print("MN3_STAGE_COMMITTED_READBACK_PASS 13/13", flush=True)
+                if not stage_present:
+                    psql(name, "DROP TABLE private.lf_lifecycle_stages_v1;")
+                continue
             # A consumer migration outside the Núcleo replays on the minimal LF execution surface, with a
             # synthetic Train execution for its exact file name so its own authority block runs unchanged.
             if not CORE_NAME.fullmatch(path.name) and "lf_router_downstream_authority_validate_v1" in path.read_text():

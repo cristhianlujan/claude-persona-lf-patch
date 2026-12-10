@@ -40,6 +40,8 @@ on:
       - 'supabase/tests/lf_harness_lifecycle_dispatch_schedule_pg17.sql'
       - 'supabase/migrations/*_lf_harness_lifecycle_owner_lane_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_owner_lane_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_lifecycle_normative_consumption_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_normative_consumption_pg17.sql'
       - 'supabase/migrations/*_lf_operation_stage_contract_readback_v1.sql'
       - 'supabase/tests/lf_operation_stage_contract_pg17.mjs'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
@@ -4308,3 +4310,22 @@ jobs:
             -v migration_owner="${o[0]}" -v migration_owner_code="$(basename "${o[0]}" .sql)" \
             -f supabase/tests/lf_harness_lifecycle_owner_lane_pg17.sql 2>&1 | tee /tmp/lf_harness_owner.log
           grep -F 'LF_HARNESS_LIFECYCLE_OWNER_LANE_PG17_PASS' /tmp/lf_harness_owner.log
+      - name: Real stage context and direct normative consumption at transitions
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          f=(supabase/migrations/*_lf_harness_lifecycle_facts_v1.sql)
+          rd=(supabase/migrations/*_lf_operation_stage_contract_readback_v1.sql)
+          n=(supabase/migrations/*_lf_harness_lifecycle_normative_consumption_v1.sql)
+          if [ "${#n[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1 && test "${#f[@]}" = 1 && test "${#rd[@]}" = 1 && test "${#n[@]}" = 1
+          sha256sum "${n[0]}" supabase/tests/lf_harness_lifecycle_normative_consumption_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${n[0]}"
+          psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS cron CASCADE; DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -v migration_facts="${f[0]}" -v migration_facts_code="$(basename "${f[0]}" .sql)" -v migration_reader="${rd[0]}" \
+            -v migration_normative="${n[0]}" -v migration_normative_code="$(basename "${n[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_normative_consumption_pg17.sql 2>&1 | tee /tmp/lf_harness_normative.log
+          grep -F 'LF_HARNESS_LIFECYCLE_NORMATIVE_CONSUMPTION_PG17_PASS' /tmp/lf_harness_normative.log
