@@ -549,6 +549,147 @@ END $test$;
 -- MN2-G: progressive historical readback. The package is checked against the
 -- original promotion/decision, not a current lookup. Parameter bindings below
 -- are read-only; a caller-supplied reference never authorizes a new effect.
+-- Reuse the exact readers from the earlier rollback-isolated proof.
+CREATE FUNCTION plataforma.nucleo_paquete_historico_ref_v1(p_regla text,p_version integer,p_digest text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+SELECT jsonb_build_object('domain','plataforma','rule_code',v.regla,'revision',v.version,'digest',p_digest,
+ 'version_hash',v.hash,'node_ref',v.ficha->>'alcance','mode',v.ficha->>'modo','published_at',v.publicada_desde,
+ 'enforceable_at',v.exigible_desde,'valid_until',v.vigente_hasta,'authority_ref',v.autoridad,'historical_only',true)
+FROM plataforma.nucleo_regla_versiones v
+WHERE v.regla=p_regla AND v.version=p_version AND v.estado='PUBLICADA' AND p_digest ~ '^[a-f0-9]{64}p_regla text,p_version integer,p_digest text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+SELECT h.ref||jsonb_build_object('condition',v.condicion,'effect',v.efecto,
+ 'applicability',v.ficha->'aplicabilidad','parameter_refs_required',
+ (SELECT coalesce(jsonb_agg(p.ref ORDER BY p.ref),'[]'::jsonb)
+  FROM (SELECT DISTINCT x.n#>>'{}' ref FROM jsonb_path_query(v.condicion,'$.**.param') x(n)) p),
+ 'effect_authority',false)
+FROM plataforma.nucleo_regla_versiones v
+CROSS JOIN LATERAL (SELECT plataforma.nucleo_paquete_historico_ref_v1(p_regla,p_version,p_digest) ref) h
+WHERE v.regla=p_regla AND v.version=p_version AND h.ref IS NOT NULL;
+$fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_detalle_historico_v1(text,integer,text) FROM PUBLIC;
+
+-- Bind a copy of the canonical AST to exact historical rows. Do not duplicate
+-- any operators or mutate published AST. The canonical evaluator decides.
+-- Numeric coercion follows nucleo_eval_v1's parameter leaf semantics.
+CREATE FUNCTION plataforma.nucleo_condicion_parametros_fijados_v1(c jsonb,p_refs jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE k text;ref text;scope0 text;key0 text;pr jsonb;value0 text;v jsonb;out0 jsonb:=c;ts timestamptz;
+BEGIN
+ IF jsonb_typeof(c) IS DISTINCT FROM 'object' OR jsonb_typeof(p_refs) IS DISTINCT FROM 'object'
+ THEN RAISE EXCEPTION 'NUCLEO_HISTORICAL_BINDING_INVALID';END IF;
+ IF c ? 'lit' OR c ? 'hecho' THEN RETURN c;END IF;
+ IF c ? 'param' THEN
+  ref:=c->>'param';scope0:=split_part(ref,'.',1);key0:=substr(ref,length(scope0)+2);pr:=p_refs->ref;
+  IF jsonb_typeof(pr) IS DISTINCT FROM 'object' OR pr->>'domain' IS DISTINCT FROM 'plataforma'
+    OR pr->>'scope' IS DISTINCT FROM scope0 OR pr->>'config_key' IS DISTINCT FROM key0
+    OR NOT coalesce(pr->>'digest' ~ '^[a-f0-9]{64}$',false) OR nullif(pr->>'valid_from','') IS NULL
+  THEN RAISE EXCEPTION 'NUCLEO_HISTORICAL_PARAM_REF_REQUIRED: %',ref;END IF;
+  ts:=(pr->>'valid_from')::timestamptz;
+  IF plataforma.nucleo_parametro_historico_ref_v1(scope0,key0,ts,pr->>'digest') IS NULL
+  THEN RAISE EXCEPTION 'NUCLEO_HISTORICAL_PARAM_DIGEST_MISMATCH: %',ref;END IF;
+  SELECT config_value INTO STRICT value0 FROM plataforma.config_global
+    WHERE scope=scope0 AND config_key=key0 AND valid_from=ts;
+  v:=to_jsonb(value0);
+  v:=CASE WHEN (v #>> '{}') ~ '^-?[0-9]+(\.[0-9]+)?$' THEN to_jsonb((v #>> '{}')::numeric) ELSE v END;
+  RETURN jsonb_build_object('lit',v);
+ END IF;
+ FOREACH k IN ARRAY ARRAY['izq','der','lista','decimales'] LOOP
+  IF c ? k THEN out0:=jsonb_set(out0,ARRAY[k],plataforma.nucleo_condicion_parametros_fijados_v1(c->k,p_refs));END IF;
+ END LOOP;
+ RETURN out0;
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_condicion_parametros_fijados_v1(jsonb,jsonb) FROM PUBLIC;
+
+-- A replay is a historical calculation, not a permission or an atested PIP.
+-- Until a real ledger pin is bound, parameter refs and facts are untrusted
+-- for authority. Fixture-relative facts are deliberately not accepted.
+CREATE FUNCTION plataforma.nucleo_evaluacion_historica_v1(p_regla text,p_version integer,p_digest text,p_refs jsonb,p_hechos jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE d jsonb;c jsonb;v jsonb;
+BEGIN
+ d:=plataforma.nucleo_detalle_historico_v1(p_regla,p_version,p_digest);
+ IF d IS NULL THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','HISTORICAL_PACKAGE_UNKNOWN','effect_authority',false);END IF;
+ IF jsonb_typeof(p_refs) IS DISTINCT FROM 'object' OR jsonb_typeof(p_hechos) IS DISTINCT FROM 'object' THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','HISTORICAL_INPUT_INVALID','effect_authority',false);END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_each(p_hechos) h WHERE jsonb_typeof(h.value)='object' AND h.value ? 'param') THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','RELATIVE_FACT_NOT_OBSERVED','effect_authority',false);END IF;
+ BEGIN
+ c:=plataforma.nucleo_condicion_parametros_fijados_v1(d->'condition',p_refs);
+ v:=plataforma.nucleo_eval_v1(c,p_hechos);
+ EXCEPTION WHEN OTHERS THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason',split_part(SQLERRM,':',1),'effect_authority',false);
+ END;
+ RETURN jsonb_build_object('status','HISTORICAL_EVALUATED','result',v,'rule',p_regla,'version',p_version,'digest',p_digest,
+ 'historical_only',true,'fact_authority_verified',false,'pin_authority_verified',false,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_evaluacion_historica_v1(text,integer,text,jsonb,jsonb) FROM PUBLIC;
+
+DO $test$
+DECLARE rule0 text:='NATIVE_EXECUTOR_PROVENANCE';v0 int;h text;c jsonb;d jsonb;g record;refs jsonb:='{}';pr jsonb;
+ facts jsonb;result0 jsonb;bad jsonb;digest0 text;before0 text;n int:=0;
+BEGIN
+ SELECT version,condicion INTO STRICT v0,c FROM plataforma.nucleo_regla_versiones WHERE regla=rule0 AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+ h:=plataforma.nucleo_hash_paquete_v1(rule0,v0);
+ d:=plataforma.nucleo_detalle_historico_v1(rule0,v0,h);
+ IF d IS NULL OR d->'condition' IS DISTINCT FROM c OR jsonb_array_length(d->'parameter_refs_required')<>4 OR d->>'effect_authority' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'MN2_HIST_DETAIL %',d;END IF;n:=n+1;
+ IF plataforma.nucleo_detalle_historico_v1(rule0,v0,repeat('0',64)) IS NOT NULL THEN RAISE EXCEPTION 'MN2_HIST_BAD_PACKAGE';END IF;n:=n+1;
+ FOR g IN SELECT DISTINCT ON (scope,config_key) * FROM plataforma.config_global WHERE scope='NATIVE_EXECUTOR' AND valid_from<=now() ORDER BY scope,config_key,valid_from DESC LOOP
+  digest0:=encode(sha256(convert_to(jsonb_build_object('scope',g.scope,'config_key',g.config_key,
+   'valid_from_utc',to_char(g.valid_from AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+   'config_value',g.config_value,'value_type',g.value_type,'value_status',g.value_status)::text,'UTF8')),'hex');
+  pr:=plataforma.nucleo_parametro_historico_ref_v1(g.scope,g.config_key,g.valid_from,digest0);
+  refs:=refs||jsonb_build_object(g.scope||'.'||g.config_key,pr);
+ END LOOP;
+ facts:=jsonb_build_object('native_execution_bound',true,'native_remote_fallback_used',false,'native_provenance_valid',true,
+ 'native_session_current',true,'native_executor_mode',plataforma.nucleo_param_valor_v1('NATIVE_EXECUTOR.GPT_MODE'),
+ 'native_executor_provider',plataforma.nucleo_param_valor_v1('NATIVE_EXECUTOR.GPT_PROVIDER'));
+ result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,refs,facts);
+ IF result0->>'status' IS DISTINCT FROM 'HISTORICAL_EVALUATED' OR result0->'result' IS DISTINCT FROM 'false'::jsonb OR result0->'result' IS DISTINCT FROM plataforma.nucleo_eval_v1(c,facts) THEN RAISE EXCEPTION 'MN2_HIST_PARITY %',result0;END IF;n:=n+1;
+ bad:=refs-'NATIVE_EXECUTOR.GPT_MODE';result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,bad,facts);
+ IF result0->>'reason' IS DISTINCT FROM 'NUCLEO_HISTORICAL_PARAM_REF_REQUIRED' THEN RAISE EXCEPTION 'MN2_HIST_MISSING_REF %',result0;END IF;n:=n+1;
+ bad:=jsonb_set(refs,ARRAY['NATIVE_EXECUTOR.GPT_MODE','digest'],to_jsonb(repeat('0',64)));result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,bad,facts);
+ IF result0->>'reason' IS DISTINCT FROM 'NUCLEO_HISTORICAL_PARAM_DIGEST_MISMATCH' THEN RAISE EXCEPTION 'MN2_HIST_TAMPER %',result0;END IF;n:=n+1;
+ bad:=jsonb_set(refs,ARRAY['NATIVE_EXECUTOR.GPT_MODE','domain'],'"lf_ops"'::jsonb);result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,bad,facts);
+ IF result0->>'reason' IS DISTINCT FROM 'NUCLEO_HISTORICAL_PARAM_REF_REQUIRED' THEN RAISE EXCEPTION 'MN2_HIST_WRONG_DOMAIN %',result0;END IF;n:=n+1;
+ before0:=plataforma.nucleo_param_valor_v1('NATIVE_EXECUTOR.GPT_MODE');
+ -- Simulate a different configuration revision in this rollback only.
+ -- The new row must be strictly newer than the pinned row yet <= now().
+ INSERT INTO plataforma.config_global(scope,config_key,config_value,value_type,value_status,description,valid_from)
+ VALUES('NATIVE_EXECUTOR','GPT_MODE','MN2_FIXTURE_DIFFERENT_MODE','TEXT','REAL','rollback-only historical test',now());
+ IF plataforma.nucleo_param_valor_v1('NATIVE_EXECUTOR.GPT_MODE') IS NOT DISTINCT FROM before0 OR plataforma.nucleo_eval_v1(c,facts) IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'MN2_HIST_CURRENT_CHANGE';END IF;n:=n+1;
+ result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,refs,facts);
+ IF result0->'result' IS DISTINCT FROM 'false'::jsonb OR result0->>'effect_authority' IS DISTINCT FROM 'false' OR result0->>'pin_authority_verified' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'MN2_HIST_REPLAY %',result0;END IF;n:=n+1;
+ IF plataforma.nucleo_hash_paquete_v1(rule0,v0) IS DISTINCT FROM h THEN RAISE EXCEPTION 'MN2_HIST_HASH_DRIFT';END IF;n:=n+1;
+ result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,refs,jsonb_set(facts,ARRAY['native_executor_mode'],'{"param":"NATIVE_EXECUTOR.GPT_MODE"}'::jsonb));
+ IF result0->>'reason' IS DISTINCT FROM 'RELATIVE_FACT_NOT_OBSERVED' THEN RAISE EXCEPTION 'MN2_HIST_RELATIVE_FACT %',result0;END IF;n:=n+1;
+ IF n<>10 THEN RAISE EXCEPTION 'MN2_HIST_COUNT %',n;END IF;
+ RAISE NOTICE 'MN2_HISTORICAL_PASS %/10',n;
+END $test$;
+
+ROLLBACK;
+
+ AND plataforma.nucleo_hash_paquete_v1(v.regla,v.version)=p_digest
+ AND EXISTS(SELECT 1 FROM plataforma.nucleo_evaluaciones e JOIN plataforma.nucleo_juicios j ON j.id=e.juicio_id
+ WHERE e.regla=v.regla AND e.version=v.version AND e.hash_paquete=p_digest AND j.regla=v.regla AND j.version=v.version
+ AND j.hash_evaluado=p_digest AND j.veredicto='PASS' AND (e.decision='AUTO' OR (e.decision='MANUAL' AND EXISTS(
+ SELECT 1 FROM plataforma.nucleo_decisiones d WHERE d.evaluacion_id=e.id AND d.regla=v.regla AND d.version=v.version
+ AND d.hash_paquete=p_digest AND d.decision='APROBAR'))));
+$fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_paquete_historico_ref_v1(text,integer,text) FROM PUBLIC;
+
+CREATE FUNCTION plataforma.nucleo_parametro_historico_ref_v1(p_scope text,p_key text,p_valid_from timestamptz,p_digest text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+WITH g AS (SELECT scope,config_key,valid_from,
+ encode(sha256(convert_to(jsonb_build_object('scope',scope,'config_key',config_key,
+ 'valid_from_utc',to_char(valid_from AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+ 'config_value',config_value,'value_type',value_type,'value_status',value_status)::text,'UTF8')),'hex') digest
+ FROM plataforma.config_global WHERE scope=p_scope AND config_key=p_key AND valid_from=p_valid_from)
+SELECT jsonb_build_object('domain','plataforma','scope',scope,'config_key',config_key,'valid_from',valid_from,'digest',digest)
+FROM g WHERE digest=p_digest;
+$fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_parametro_historico_ref_v1(text,text,timestamptz,text) FROM PUBLIC;
+
 CREATE FUNCTION plataforma.nucleo_detalle_historico_v1(p_regla text,p_version integer,p_digest text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
 SELECT h.ref||jsonb_build_object('condition',v.condicion,'effect',v.efecto,
@@ -658,6 +799,90 @@ BEGIN
  IF result0->>'reason' IS DISTINCT FROM 'RELATIVE_FACT_NOT_OBSERVED' THEN RAISE EXCEPTION 'MN2_HIST_RELATIVE_FACT %',result0;END IF;n:=n+1;
  IF n<>10 THEN RAISE EXCEPTION 'MN2_HIST_COUNT %',n;END IF;
  RAISE NOTICE 'MN2_HISTORICAL_PASS %/10',n;
+END $test$;
+
+
+-- MN2-H: progressive compact list; consumer sees identifiers and obligations
+-- without condition AST, evidence payload or parameter values. Cursor binds
+-- the exact resolved set and context; it is a consistency token, not authority.
+CREATE FUNCTION plataforma.nucleo_consumo_listar_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb,
+ p_limit integer,p_cursor jsonb DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE items jsonb;page0 jsonb;h text;off0 int:=0;n int;next0 jsonb;
+BEGIN
+ -- Page bounds are transport safety bounds for this isolated contract test.
+ IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 OR p_fecha IS NULL
+ OR jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' THEN
+ RETURN jsonb_build_object('status','INVALID_REQUEST','effect_authority',false);END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('domain','plataforma','rule_code',a.regla,
+ 'revision',a.version,'digest',a.digest,'applicability',a.estado_aplicabilidad,
+ 'reason',a.detalle->'reason','transition',a.detalle->'transition',
+ 'groups',coalesce((SELECT jsonb_agg(jsonb_build_object('condition_path',g->'condition_path',
+ 'disposition',g->'disposition','required_facts',g->'required_facts') ORDER BY g->'condition_path')
+ FROM jsonb_array_elements(coalesce(a.detalle->'groups','[]'::jsonb)) g),'[]'::jsonb))
+ ORDER BY a.regla COLLATE "C",a.version,a.digest,a.estado_aplicabilidad),'[]'::jsonb)
+ INTO items FROM plataforma.nucleo_aplicabilidad_current_v1(p_nodo,p_fecha,p_contexto) a;
+ n:=jsonb_array_length(items);
+ h:=encode(sha256(convert_to(jsonb_build_object('contract','NUCLEO_CONSUMPTION_LIST_V1','domain','plataforma',
+ 'node_ref',p_nodo,'at_utc',to_char(p_fecha AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+ 'context',p_contexto,'items',items)::text,'UTF8')),'hex');
+ IF p_cursor IS NOT NULL THEN
+  IF jsonb_typeof(p_cursor) IS DISTINCT FROM 'object' OR p_cursor->>'snapshot_digest' IS DISTINCT FROM h
+   OR jsonb_typeof(p_cursor->'offset') IS DISTINCT FROM 'number'
+   OR NOT coalesce(p_cursor->>'offset' ~ '^[0-9]{1,9}$',false) THEN
+   RETURN jsonb_build_object('status','STALE_OR_INVALID_CURSOR','effect_authority',false);END IF;
+  off0:=(p_cursor->>'offset')::int;
+  IF off0<=0 OR off0>=n THEN RETURN jsonb_build_object('status','STALE_OR_INVALID_CURSOR','effect_authority',false);END IF;
+ END IF;
+ SELECT coalesce(jsonb_agg(x.value ORDER BY x.ord),'[]'::jsonb) INTO page0
+ FROM jsonb_array_elements(items) WITH ORDINALITY x(value,ord) WHERE x.ord>off0 AND x.ord<=off0+p_limit;
+ IF off0+p_limit<n THEN next0:=jsonb_build_object('snapshot_digest',h,'offset',off0+p_limit);END IF;
+ RETURN jsonb_build_object('status','LISTED','snapshot_digest',h,'total',n,'items',page0,'next_cursor',next0,
+ 'context_authority_verified',false,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_consumo_listar_v1(text,timestamptz,jsonb,integer,jsonb) FROM PUBLIC;
+
+DO $test$
+DECLARE ctx jsonb;first0 jsonb;res jsonb;all0 jsonb:='[]';cursor0 jsonb;d jsonb;item0 jsonb;total0 int;n int:=0;
+BEGIN
+ ctx:=jsonb_build_object('operation_code','FIXTURE_OP','operation_revision_sha256',repeat('a',64),
+ 'lifecycle_stage','DISPATCH','event_contract_ref','FIXTURE/DISPATCH','effect_scope','FIXTURE_ISOLATED');
+ first0:=plataforma.nucleo_consumo_listar_v1('GLOBAL',now(),ctx,2,NULL);
+ total0:=(first0->>'total')::int;
+ IF first0->>'status' IS DISTINCT FROM 'LISTED' OR total0<3 OR jsonb_array_length(first0->'items')<>2
+ OR first0->>'effect_authority' IS DISTINCT FROM 'false' OR first0->>'context_authority_verified' IS DISTINCT FROM 'false'
+ THEN RAISE EXCEPTION 'MN2_LIST_FIRST %',first0;END IF;n:=n+1;
+ all0:=first0->'items';cursor0:=first0->'next_cursor';
+ WHILE cursor0 IS NOT NULL AND cursor0<>'null'::jsonb LOOP
+  res:=plataforma.nucleo_consumo_listar_v1('GLOBAL',now(),ctx,2,cursor0);
+  IF res->>'status' IS DISTINCT FROM 'LISTED' OR res->>'snapshot_digest' IS DISTINCT FROM first0->>'snapshot_digest' OR jsonb_array_length(res->'items')=0
+  THEN RAISE EXCEPTION 'MN2_LIST_PAGE %',res;END IF;
+  all0:=all0||res->'items';cursor0:=res->'next_cursor';
+  IF jsonb_array_length(all0)>total0 THEN RAISE EXCEPTION 'MN2_LIST_PAGE_OVERFLOW';END IF;
+ END LOOP;
+ IF jsonb_array_length(all0)<>total0 OR (SELECT count(*) FROM plataforma.nucleo_aplicabilidad_current_v1('GLOBAL',now(),ctx))<>total0
+ THEN RAISE EXCEPTION 'MN2_LIST_COVERAGE';END IF;n:=n+1;
+ IF (SELECT count(*) FROM (SELECT DISTINCT value->>'rule_code',value->>'revision',value->>'digest' FROM jsonb_array_elements(all0)) x)<>total0
+ THEN RAISE EXCEPTION 'MN2_LIST_DUPLICATE';END IF;n:=n+1;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(all0) x WHERE x ?| ARRAY['condition','ficha','config_value','fact_resolver_refs'])
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(all0) x CROSS JOIN LATERAL jsonb_array_elements(x->'groups') g WHERE g ?| ARRAY['condition','fact_resolver_refs','config_value'])
+ THEN RAISE EXCEPTION 'MN2_LIST_OVERDISCLOSURE';END IF;n:=n+1;
+ SELECT value INTO STRICT item0 FROM jsonb_array_elements(all0) WHERE value->>'rule_code'='CONTINUOUS_EXECUTION_ENFORCEMENT';
+ IF item0->>'applicability' IS DISTINCT FROM 'SELECTED' OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(item0->'groups') g
+ WHERE g->>'disposition'='APPLICABLE_DUE' AND g->'required_facts'='["next_eligible_step_dispatched"]'::jsonb)
+ OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(all0) x WHERE x->>'applicability'='UNDETERMINED')
+ THEN RAISE EXCEPTION 'MN2_LIST_APPLICABILITY %',item0;END IF;n:=n+1;
+ d:=plataforma.nucleo_detalle_historico_v1(item0->>'rule_code',(item0->>'revision')::int,item0->>'digest');
+ IF d IS NULL OR d->>'digest' IS DISTINCT FROM item0->>'digest' OR jsonb_typeof(d->'condition') IS DISTINCT FROM 'object'
+ THEN RAISE EXCEPTION 'MN2_LIST_DETAIL %',d;END IF;n:=n+1;
+ res:=plataforma.nucleo_consumo_listar_v1('GLOBAL',now(),ctx||'{"event_contract_ref":"FIXTURE/UNKNOWN"}'::jsonb,2,first0->'next_cursor');
+ IF res->>'status' IS DISTINCT FROM 'STALE_OR_INVALID_CURSOR' THEN RAISE EXCEPTION 'MN2_LIST_CURSOR_CONTEXT %',res;END IF;n:=n+1;
+ res:=plataforma.nucleo_consumo_listar_v1('GLOBAL',now(),ctx,2,jsonb_set(first0->'next_cursor','{offset}','999999999'::jsonb));
+ IF res->>'status' IS DISTINCT FROM 'STALE_OR_INVALID_CURSOR' THEN RAISE EXCEPTION 'MN2_LIST_CURSOR_OFFSET %',res;END IF;n:=n+1;
+ IF plataforma.nucleo_consumo_listar_v1('GLOBAL',now(),ctx,0,NULL)->>'status' IS DISTINCT FROM 'INVALID_REQUEST'
+ THEN RAISE EXCEPTION 'MN2_LIST_PAGE_LIMIT';END IF;n:=n+1;
+ IF n<>9 THEN RAISE EXCEPTION 'MN2_LIST_COUNT %',n;END IF;
+ RAISE NOTICE 'MN2_LIST_PASS %/9',n;
 END $test$;
 
 ROLLBACK;
