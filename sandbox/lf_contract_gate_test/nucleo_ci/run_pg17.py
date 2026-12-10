@@ -182,6 +182,9 @@ def main():
             if mn2_campaign and path in mn2_autonomous:
                 continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            if path.name.endswith("_lf_normative_direct_consumption_v1.sql"):
+                psql(name, "CREATE SCHEMA IF NOT EXISTS private;")
+
             # A consumer migration outside the Núcleo replays on the minimal LF execution surface, with a
             # synthetic Train execution for its exact file name so its own authority block runs unchanged.
             if not CORE_NAME.fullmatch(path.name) and "lf_router_downstream_authority_validate_v1" in path.read_text():
@@ -1463,6 +1466,11 @@ END $normative_promote$;
                        WHERE estado='PUBLICADA' AND vigente_hasta IS NULL AND ficha->'aplicabilidad'->>'binding_state'='UNBOUND';""").stdout.strip() != "t"):
                 raise RuntimeError("MN2_AUTONOMOUS_COMMITTED_READBACK_FAILED")
             print("MN2_AUTONOMOUS_COMMITTED_READBACK_PASS 41/41 isolated", flush=True)
+        if any(p.name.endswith("_lf_normative_direct_consumption_v1.sql") for p in replay):
+            direct = psql(name, (HERE / "normative_direct_consumption_pg17.sql").read_text(), check=False)
+            print(direct.stdout + direct.stderr, flush=True)
+            if direct.returncode or "LF_NORMATIVE_DIRECT_CONSUMPTION_PASS 7/7" not in direct.stderr:
+                raise RuntimeError("LF_NORMATIVE_DIRECT_CONSUMPTION_FAILED")
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)
