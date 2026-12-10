@@ -192,7 +192,7 @@ BEGIN
  ('["der"]'::jsonb,'terminal_or_blocker_claim_valid','CLOSE')) g(path,fact,at_event))
  SELECT jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','groups',jsonb_agg(
  jsonb_build_object('condition_path',path,'fact_resolver_refs',jsonb_build_object(fact,'FIXTURE_RESOLVER/'||fact),
- 'moments',(SELECT jsonb_agg(jsonb_build_object('context',ctx,'disposition',CASE WHEN e=at_event THEN 'APPLICABLE_DUE' ELSE 'NOT_DUE' END) ORDER BY e) FROM contexts)) ORDER BY path)) INTO meta FROM groups;
+ 'moments',(SELECT jsonb_agg(jsonb_build_object('context',contexts.ctx,'disposition',CASE WHEN contexts.e=groups.at_event THEN 'APPLICABLE_DUE' ELSE 'NOT_DUE' END) ORDER BY contexts.e) FROM contexts)) ORDER BY path)) INTO meta FROM groups;
  FOR z IN SELECT * FROM (VALUES ('ADMISSION',0,0),('DISPATCH',1,0),('RESUME',1,0),('CLOSE',1,0),('UNKNOWN',0,3)) t(event,expected_due,expected_unknown) LOOP
  ctx:=jsonb_build_object('operation_code','FIXTURE_OP','operation_revision_sha256',repeat('a',64),'lifecycle_stage',z.event,'event_contract_ref','FIXTURE/'||z.event,'effect_scope','FIXTURE_ISOLATED');
  r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,meta,ctx);
