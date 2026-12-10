@@ -102,18 +102,30 @@ try {
   await db.query("INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,manifest,lease_fence) VALUES($1,'ORQUESTACION_PIPELINE_LF','IN_PROGRESS','{}',0)",[orch]);
   const invoker='private.lf_sandbox_run_record_v2(text,jsonb,jsonb)';
   const writerHash=await scalar("SELECT encode(sha256(convert_to(pg_get_functiondef($1::regprocedure),'UTF8')),'hex') AS value",[invoker]);
+  const effectContracts=JSON.parse(await readFile(new URL('./sandbox_run_effect_contracts_candidate.json',import.meta.url),'utf8'));
+  assert.equal(effectContracts.status,'CANDIDATE_ONLY_NOT_AUTHORITY');
+  assert.equal(effectContracts.entries.length,2);
   async function setup(domain,operation){
     const execution='EXEC-ISOLATED-'+domain, rowId=randomUUID(), code='REGISTER_RUN_'+domain;
     const payload={run_id:rowId,operation_code:operation,execution_mode:'DRY_RUN',production_blocked:true,run_status:'OPEN',
       created_by:execution,updated_by_execution_id:execution,run_notes:'SANDBOX_DOMAIN:'+domain};
     const columns=Object.keys(payload).sort(), request={target_code:code,action:'REGISTER_RUN',columns,limit:1};
-    const policy={domain_code:domain,targets:[{code,schema:'public',relation:'lf_sandbox_runs',invoker_ref:invoker,
-      actions:{REGISTER_RUN:{effect:'MUTATION',mutation_kind:'INSERT_NEW',invoker_definition_sha256:writerHash,
-        columns,max_rows:1,row_constraint:{key:'run_id',fixed_equals:{operation_code:operation,execution_mode:'DRY_RUN',production_blocked:true,run_notes:'SANDBOX_DOMAIN:'+domain}}}}}]};
-    const contractCode='FIXTURE_SANDBOX_'+domain, allowed={runtime_effect_enabled:true,sandbox_construction:policy};
-    const contractHash=await digest({operation_code:operation,contract_code:contractCode,allowed});
-    await db.query(`INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_sha,status,allowed)
-      VALUES($1,$2,$3,'ACTIVE_ENFORCEMENT',$4)`,[operation,contractCode,contractHash,allowed]);
+    const proposal=effectContracts.entries.find(e=>e.domain===domain);
+    assert.ok(proposal);
+    const contract=proposal.proposed_contract;
+    assert.equal(contract.operation_code,operation);
+    const {allowed,contract_code:contractCode}=contract,policy=allowed.sandbox_construction;
+    const contractHash=await digest(contract);
+    assert.equal(contractHash,proposal.contract_sha256);
+    assert.equal(await digest(policy),proposal.policy_sha256);
+    assert.equal(policy.targets[0].invoker_ref,invoker);
+    assert.equal(policy.targets[0].actions.REGISTER_RUN.invoker_definition_sha256,writerHash);
+    assert.equal(allowed.production_allowed,false);
+    assert.equal(allowed.sandbox_only,true);
+    // ACTIVE_ENFORCEMENT below exists only inside the disposable transaction.
+    // It exercises the exact proposed contract material, not live approval.
+    await db.query(`INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_path,contract_sha,status,allowed,required_before_write,blocked,required_after_write)
+      VALUES($1,$2,$3,$4,'ACTIVE_ENFORCEMENT',$5,$6,$7,$8)`,[operation,contractCode,contract.contract_path,contractHash,allowed,contract.required_before_write,contract.blocked,contract.required_after_write]);
     const pin={scope:'SANDBOX_ONLY',cost_policy:'ZERO_COST_ONLY',executor_mode:'GPT_NATIVE',domain_code:domain,
       target_code:code,action:'REGISTER_RUN',invoker_ref:invoker,row_ref:rowId,
       manifest_sha256:revision,contract_code:contractCode,contract_sha256:contractHash,policy_sha256:await digest(policy),
@@ -160,7 +172,7 @@ try {
   cases.push({case:'ROLLBACK_AND_NO_BUSINESS_EFFECTS',status:'PASS'});
   const evidence={scope:'PG17_ISOLATED',engine,source_sha:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
     adapter_sha256:sha(adapter),candidate_manifest_sha256:revision,installation_sha256:sha(installation),exact_candidate_manifest:true,cases,router_authority:'EXPLICIT_FIXTURE_ONLY',
-    native_carrier_authorized:false,live_writes:0,production_authority:false,additional_model_calls:0};
+    exact_proposed_contracts:true,contract_authority:'ISOLATED_FIXTURE_ONLY',native_carrier_authorized:false,live_writes:0,production_authority:false,additional_model_calls:0};
   if(report)await writeFile(report,JSON.stringify(evidence,null,2)+'\n');
   console.log(JSON.stringify(evidence));
 }finally{await db.close();}
