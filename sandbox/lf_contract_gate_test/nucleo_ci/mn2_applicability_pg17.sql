@@ -361,7 +361,7 @@ REVOKE ALL ON FUNCTION plataforma.nucleo_aplicabilidad_grupos_v1(jsonb,jsonb,jso
 CREATE FUNCTION plataforma.nucleo_aplicabilidad_current_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb)
 RETURNS TABLE(regla text,version integer,digest text,estado_aplicabilidad text,detalle jsonb)
 LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
-DECLARE v record; r jsonb; h text; reason text;
+DECLARE v record; v_prev record; nprev int; r jsonb; h text; reason text;
 BEGIN
  IF p_fecha IS NULL THEN RAISE EXCEPTION 'MN2_CLOCK_REQUIRED';END IF;
  FOR v IN SELECT e.regla,e.version,e.conflicto,x.estado,x.exigible_desde,x.condicion,x.ficha,x.publicada_desde
@@ -375,12 +375,29 @@ BEGIN
   IF v.conflicto='MISMO_NIVEL' THEN reason:='SPATIAL_CONFLICT';
   ELSIF v.exigible_desde IS NULL THEN reason:='ENFORCEABILITY_UNKNOWN';
   ELSIF v.exigible_desde>p_fecha THEN
-   IF EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones prev
+   -- Same rule identity/node; walk only the exact prior publication chain.
+   -- No reinstatement across retirement or an ambiguous predecessor.
+   LOOP
+    SELECT count(*) INTO nprev FROM plataforma.nucleo_regla_versiones prev
      WHERE prev.regla=v.regla AND prev.version<v.version AND prev.estado='PUBLICADA'
-       AND prev.exigible_desde<=p_fecha AND prev.vigente_hasta=v.publicada_desde)
-   THEN reason:='PREDECESSOR_TRANSITION_REQUIRED';
-   ELSE r:=jsonb_build_object('status','NOT_DUE','reason','BEFORE_ENFORCEABLE_AT','effect_authority',false);
-   END IF;
+       AND prev.publicada_desde<=p_fecha AND prev.vigente_hasta=v.publicada_desde;
+    IF nprev=0 THEN
+     r:=jsonb_build_object('status','NOT_DUE','reason','BEFORE_ENFORCEABLE_AT','effect_authority',false);EXIT;
+    ELSIF nprev<>1 THEN reason:='AMBIGUOUS_PREDECESSOR';EXIT;END IF;
+    SELECT prev.regla,prev.version,v.conflicto,prev.estado,prev.exigible_desde,
+      prev.condicion,prev.ficha,prev.publicada_desde INTO v_prev
+    FROM plataforma.nucleo_regla_versiones prev
+    WHERE prev.regla=v.regla AND prev.version<v.version AND prev.estado='PUBLICADA'
+      AND prev.publicada_desde<=p_fecha AND prev.vigente_hasta=v.publicada_desde;
+    v:=v_prev;h:=plataforma.nucleo_hash_paquete_v1(v.regla,v.version);
+    IF v.exigible_desde IS NULL THEN reason:='ENFORCEABILITY_UNKNOWN';EXIT;END IF;
+    IF v.exigible_desde<=p_fecha THEN
+     IF NOT v.ficha ? 'aplicabilidad' THEN reason:='APPLICABILITY_NOT_BOUND';
+     ELSE r:=plataforma.nucleo_aplicabilidad_grupos_v1(v.condicion,v.ficha->'aplicabilidad',p_contexto)
+       ||jsonb_build_object('transition','PREDECESSOR_UNTIL_SUCCESSOR_DUE','effect_authority',false);
+     END IF;EXIT;
+    END IF;
+   END LOOP;
   ELSIF NOT v.ficha ? 'aplicabilidad' THEN reason:='APPLICABILITY_NOT_BOUND';
   ELSE r:=plataforma.nucleo_aplicabilidad_grupos_v1(v.condicion,v.ficha->'aplicabilidad',p_contexto);
   END IF;
@@ -435,5 +452,88 @@ BEGIN
  IF plataforma.nucleo_hash_paquete_v1(base->>'codigo',before_version) IS DISTINCT FROM before_digest THEN RAISE EXCEPTION 'MN2_CURRENT_HISTORIC_DRIFT';END IF;n:=n+1;
  IF n<>8 THEN RAISE EXCEPTION 'MN2_CURRENT_COUNT %',n;END IF;
  RAISE NOTICE 'MN2_CURRENT_PASS %/8',n;
+END $test$;
+
+-- MN2-F: positive transition and type-checked consumption of facts.
+-- Selection and evaluator run only against a version read from the nucleus.
+-- Input values below are test fixtures, not verified provider receipts.
+CREATE FUNCTION plataforma.nucleo_aplicabilidad_resultado_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb,
+ p_regla text,p_version integer,p_digest text,p_path jsonb,p_hechos jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE x record; g jsonb; c jsonb; fact text; typ text; val jsonb;
+BEGIN
+ SELECT * INTO x FROM plataforma.nucleo_aplicabilidad_current_v1(p_nodo,p_fecha,p_contexto) a
+ WHERE a.regla=p_regla AND a.version=p_version AND a.digest=p_digest;
+ IF NOT FOUND OR x.estado_aplicabilidad IS DISTINCT FROM 'SELECTED' THEN
+  RETURN jsonb_build_object('status','UNDETERMINED','reason','EXACT_CURRENT_SELECTION_REQUIRED','effect_authority',false);END IF;
+ SELECT value INTO g FROM jsonb_array_elements(x.detalle->'groups') WHERE value->'condition_path'=p_path;
+ IF g IS NULL THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','GROUP_UNKNOWN','effect_authority',false);END IF;
+ IF g->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE' THEN
+  RETURN jsonb_build_object('status',g->>'disposition','effect_authority',false);END IF;
+ IF jsonb_typeof(p_hechos) IS DISTINCT FROM 'object' THEN
+  RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_OBJECT_REQUIRED','effect_authority',false);END IF;
+ SELECT condicion#>ARRAY(SELECT jsonb_array_elements_text(p_path)) INTO STRICT c
+ FROM plataforma.nucleo_regla_versiones WHERE regla=p_regla AND version=p_version AND estado='PUBLICADA';
+ -- No latest-parameter substitution for a pinned/reference evaluation.
+ IF jsonb_path_exists(c,'$.**.param') THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PARAMETER_REFERENCE_REQUIRED','effect_authority',false);END IF;
+ FOR fact IN SELECT jsonb_array_elements_text(g->'required_facts') LOOP
+  SELECT tipo_dato INTO typ FROM plataforma.nucleo_hechos WHERE codigo=fact;
+  val:=p_hechos->fact;
+  IF typ IS NULL OR val IS NULL OR val='null'::jsonb OR
+      jsonb_typeof(val) IS DISTINCT FROM CASE typ WHEN 'text' THEN 'string' ELSE typ END
+  THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_MISSING_OR_TYPE_INVALID','fact',fact,'effect_authority',false);END IF;
+ END LOOP;
+ val:=plataforma.nucleo_eval_v1(c,p_hechos);
+ IF jsonb_typeof(val) IS DISTINCT FROM 'boolean' THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','NON_BOOLEAN_CONDUCTA','effect_authority',false);END IF;
+ RETURN jsonb_build_object('status',CASE WHEN val='true'::jsonb THEN 'VIOLATION' ELSE 'GROUP_COMPLIANT' END,
+ 'rule',p_regla,'version',p_version,'digest',p_digest,'condition_path',p_path,
+ 'fact_authority_verified',false,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_aplicabilidad_resultado_v1(text,timestamptz,jsonb,text,integer,text,jsonb,jsonb) FROM PUBLIC;
+DO $test$
+DECLARE base jsonb;meta jsonb;ctx jsonb;ctx_adm jsonb;e jsonb;r jsonb;pts jsonb;v record;
+ ver int;h text;future_ver int;future_h text;due_at timestamptz;n int:=0;z record;
+BEGIN
+ ctx:=jsonb_build_object('operation_code','FIXTURE_OP','operation_revision_sha256',repeat('a',64),
+ 'lifecycle_stage','DISPATCH','event_contract_ref','FIXTURE/DISPATCH','effect_scope','FIXTURE_ISOLATED');
+ ctx_adm:=ctx||'{"lifecycle_stage":"ADMISSION","event_contract_ref":"FIXTURE/ADMISSION"}'::jsonb;
+ SELECT x.version,x.ficha||jsonb_build_object('tipo','CAMBIO','pruebas',(SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n) FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=x.regla AND t.version=x.version))
+ INTO STRICT ver,base FROM plataforma.nucleo_regla_versiones x WHERE x.regla='CONTINUOUS_EXECUTION_ENFORCEMENT' AND x.estado='PUBLICADA' AND x.vigente_hasta IS NULL;
+ h:=plataforma.nucleo_hash_paquete_v1(base->>'codigo',ver);meta:=base->'aplicabilidad';
+ FOR z IN SELECT * FROM (VALUES
+ ('observed_true','{"next_eligible_step_dispatched":true}'::jsonb,'GROUP_COMPLIANT'),
+ ('observed_false','{"next_eligible_step_dispatched":false}'::jsonb,'VIOLATION'),
+ ('missing','{}'::jsonb,'UNDETERMINED'),
+ ('null','{"next_eligible_step_dispatched":null}'::jsonb,'UNDETERMINED'),
+ ('wrong_type','{"next_eligible_step_dispatched":"true"}'::jsonb,'UNDETERMINED')) t(id,facts,expected)
+ LOOP
+  r:=plataforma.nucleo_aplicabilidad_resultado_v1('GLOBAL',now(),ctx,base->>'codigo',ver,h,'["izq","izq"]',z.facts);
+  IF r->>'status' IS DISTINCT FROM z.expected OR r->>'effect_authority' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'MN2_FACT_% %',z.id,r;END IF;n:=n+1;
+ END LOOP;
+ r:=plataforma.nucleo_aplicabilidad_resultado_v1('GLOBAL',now(),ctx_adm,base->>'codigo',ver,h,'["izq","izq"]','{}');
+ IF r->>'status' IS DISTINCT FROM 'NOT_DUE' THEN RAISE EXCEPTION 'MN2_FUTURE_FACT_REQUIRED %',r;END IF;n:=n+1;
+ r:=plataforma.nucleo_aplicabilidad_resultado_v1('GLOBAL',now(),ctx,base->>'codigo',ver,repeat('0',64),'["izq","izq"]','{"next_eligible_step_dispatched":true}');
+ IF r->>'status' IS DISTINCT FROM 'UNDETERMINED' THEN RAISE EXCEPTION 'MN2_FACT_DIGEST_INVALID %',r;END IF;n:=n+1;
+ -- The changed metadata is intentionally test-only. New version is published
+ -- via actual fixture gates but not immediately enforceable.
+ meta:=meta||jsonb_build_object('fixture_revision','FUTURE');
+ r:=plataforma.nucleo_regla_proponer_v1(base||jsonb_build_object('aplicabilidad',meta,'plazo_dias',1),true);
+ IF r->>'resultado' IS DISTINCT FROM 'CANDIDATA' THEN RAISE EXCEPTION 'MN2_FUTURE_CANDIDATE %',r;END IF;
+ future_ver:=(r->>'version')::int;
+ e:=plataforma.nucleo_regla_evaluar_v1(base->>'codigo',false);
+ SELECT jsonb_object_agg(codigo,jsonb_build_object('puntaje',1)) INTO pts FROM plataforma.nucleo_rubrica WHERE estado='ACTIVO';
+ PERFORM plataforma.nucleo_juicio_registrar_v1(jsonb_build_object('regla',base->>'codigo','hash_evaluado',e->>'hash_paquete','veredicto','PASS','juez','AUTOTEST','modo','CONTEXTO_ACTUAL','revisor_es_productor',true,'llamadas_modelo',0,'evidencia_ref','sandbox fixture MN2-F','puntajes',pts));
+ e:=plataforma.nucleo_regla_promover_v1(base->>'codigo');
+ IF e->>'resultado' IS DISTINCT FROM 'PROMOVIDA_AUTO' THEN RAISE EXCEPTION 'MN2_FUTURE_PROMOTION %',e;END IF;
+ SELECT exigible_desde INTO STRICT due_at FROM plataforma.nucleo_regla_versiones WHERE regla=base->>'codigo' AND version=future_ver;
+ future_h:=plataforma.nucleo_hash_paquete_v1(base->>'codigo',future_ver);
+ IF due_at<=now() THEN RAISE EXCEPTION 'MN2_FUTURE_FIXTURE_NOT_FUTURE';END IF;
+ SELECT * INTO STRICT v FROM plataforma.nucleo_aplicabilidad_current_v1('GLOBAL',now(),ctx) a WHERE a.regla=base->>'codigo';
+ IF v.version<>ver OR v.digest IS DISTINCT FROM h OR v.detalle->>'transition' IS DISTINCT FROM 'PREDECESSOR_UNTIL_SUCCESSOR_DUE' THEN RAISE EXCEPTION 'MN2_PREDECESSOR_COVERAGE %',row_to_json(v);END IF;n:=n+1;
+ SELECT * INTO STRICT v FROM plataforma.nucleo_aplicabilidad_current_v1('GLOBAL',due_at,ctx) a WHERE a.regla=base->>'codigo';
+ IF v.version<>future_ver OR v.digest IS DISTINCT FROM future_h OR v.estado_aplicabilidad IS DISTINCT FROM 'SELECTED' THEN RAISE EXCEPTION 'MN2_SUCCESSOR_DUE %',row_to_json(v);END IF;n:=n+1;
+ IF plataforma.nucleo_hash_paquete_v1(base->>'codigo',ver) IS DISTINCT FROM h THEN RAISE EXCEPTION 'MN2_TRANSITION_HASH_DRIFT';END IF;n:=n+1;
+ IF n<>10 THEN RAISE EXCEPTION 'MN2_FACT_TRANSITION_COUNT %',n;END IF;
+ RAISE NOTICE 'MN2_FACT_TRANSITION_PASS %/10',n;
 END $test$;
 ROLLBACK;
