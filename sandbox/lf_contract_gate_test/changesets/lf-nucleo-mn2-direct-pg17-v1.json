@@ -3,6 +3,7 @@
   "paths": {
     "sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql": "PASE_SUPPORT",
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "PASE_SUPPORT",
-    "sandbox/lf_contract_gate_test/changesets/lf-nucleo-mn2-direct-pg17-v1.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-nucleo-mn2-direct-pg17-v1.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/nucleo_ci/mn2_release_candidate_rollback.sql": "PASE_SUPPORT"
   }
 }
