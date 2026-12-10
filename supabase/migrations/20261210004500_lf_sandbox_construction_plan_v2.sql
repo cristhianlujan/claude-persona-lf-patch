@@ -537,3 +537,96 @@ BEGIN
   RETURN projected||jsonb_build_object('manifest_sha256',material->>'manifest_sha256');
 END $read$;
 REVOKE ALL ON FUNCTION private.lf_sandbox_operation_descriptor_read_v2(text,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Read-only candidate successor. Exact base and delta are pinned in the
+-- existing dispatch; the existing BUILD handler validates the derived bytes.
+-- This is integrity/impact evidence, not registration or historic authority.
+CREATE FUNCTION private.lf_sandbox_prepare_successor_v2(p_execution_id text,p_dispatch_receipt_id uuid,p_base jsonb,p_base_sha256 text,p_delta jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,private AS $successor$
+DECLARE material jsonb; pin jsonb; item jsonb; path text; files jsonb:='{}'; original jsonb;
+  seen text[]:=ARRAY[]::text[]; removals text[]:=ARRAY[]::text[]; changed text[]:=ARRAY[]::text[];
+  added text[]:=ARRAY[]::text[]; removed text[]:=ARRAY[]::text[]; unchanged text[]:=ARRAY[]::text[];
+  request jsonb; result jsonb; bytes bigint:=0;
+BEGIN
+  material:=private.lf_sandbox_bound_material_v2(p_execution_id,p_dispatch_receipt_id);
+  IF material IS NULL THEN RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_BOUND_CONTEXT_UNATTESTED'); END IF;
+  pin:=material->'pin';
+  IF jsonb_typeof(p_base) IS DISTINCT FROM 'object' OR jsonb_typeof(p_delta) IS DISTINCT FROM 'object'
+     OR coalesce(p_base_sha256,'') !~ '^[0-9a-f]{64}$'
+     OR octet_length(p_base::text)>3000000 OR octet_length(p_delta::text)>3000000
+     OR private.lf_component_digest_v1(p_base) IS DISTINCT FROM p_base_sha256
+     OR pin->>'base_bundle_sha256' IS DISTINCT FROM p_base_sha256
+     OR pin->>'delta_sha256' IS DISTINCT FROM private.lf_component_digest_v1(p_delta)
+     OR p_base->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_CANDIDATE_BUNDLE_V1'
+     OR p_base->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+     OR p_base->>'domain_code' IS DISTINCT FROM pin->>'domain_code'
+     OR p_base->>'operation_code' IS DISTINCT FROM material->>'operation_code'
+     OR p_base->>'target_kind' IS DISTINCT FROM pin->>'target_kind'
+     OR p_base->>'target_code' IS DISTINCT FROM pin->>'target_code'
+     OR nullif(p_base->>'execution_id','') IS NULL
+     OR p_base->>'execution_id'=p_execution_id
+     OR p_base->>'dispatch_receipt_id' IS NOT DISTINCT FROM p_dispatch_receipt_id::text
+     OR coalesce(p_base->>'dispatch_receipt_id','') !~ '^[0-9a-fA-F-]{36}$'
+     OR coalesce(p_base->>'contract_sha256','') !~ '^[0-9a-f]{64}$'
+     OR coalesce(p_base->>'manifest_sha256','') !~ '^[0-9a-f]{64}$'
+     OR jsonb_typeof(p_base->'artifacts') IS DISTINCT FROM 'array'
+     OR jsonb_typeof(p_delta->'upserts') IS DISTINCT FROM 'array'
+     OR jsonb_typeof(p_delta->'remove_paths') IS DISTINCT FROM 'array'
+     OR (p_delta-ARRAY['upserts','remove_paths']) <> '{}'::jsonb THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_SUCCESSOR_SCOPE_OR_PIN_DENIED');
+  END IF;
+  IF jsonb_array_length(p_base->'artifacts') NOT BETWEEN 1 AND 100
+     OR jsonb_array_length(p_delta->'upserts')>100 OR jsonb_array_length(p_delta->'remove_paths')>100 THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_SUCCESSOR_LIMIT_DENIED');
+  END IF;
+  FOR item IN SELECT value FROM jsonb_array_elements(p_base->'artifacts') LOOP
+    path:=item->>'path';
+    IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR (item-ARRAY['path','content','sha256'])<>'{}'::jsonb
+       OR jsonb_typeof(item->'path') IS DISTINCT FROM 'string' OR jsonb_typeof(item->'content') IS DISTINCT FROM 'string'
+       OR path !~ '^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$'
+       OR length(path)>512 OR path=ANY(seen)
+       OR encode(sha256(convert_to(item->>'content','UTF8')),'hex') IS DISTINCT FROM item->>'sha256' THEN
+      RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_SUCCESSOR_BASE_INVALID');
+    END IF;
+    bytes:=bytes+octet_length(convert_to(item->>'content','UTF8'));
+    seen:=array_append(seen,path); files:=files||jsonb_build_object(path,item);
+  END LOOP;
+  IF bytes>1000000 OR to_jsonb(bytes) IS DISTINCT FROM p_base->'byte_count' THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_SUCCESSOR_BASE_INVALID');
+  END IF;
+  original:=files;
+  FOR item IN SELECT value FROM jsonb_array_elements(p_delta->'remove_paths') LOOP
+    IF jsonb_typeof(item) IS DISTINCT FROM 'string' THEN
+      RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_SUCCESSOR_DELTA_INVALID');
+    END IF;
+    path:=item#>>'{}';
+    IF NOT (files ? path) OR path=ANY(removals) THEN
+      RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_SUCCESSOR_DELTA_INVALID');
+    END IF;
+    removals:=array_append(removals,path); removed:=array_append(removed,path); files:=files-path;
+  END LOOP;
+  seen:=ARRAY[]::text[];
+  FOR item IN SELECT value FROM jsonb_array_elements(p_delta->'upserts') LOOP
+    path:=item->>'path';
+    IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR jsonb_typeof(item->'path') IS DISTINCT FROM 'string'
+       OR path=ANY(seen) OR path=ANY(removals) THEN
+      RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_SUCCESSOR_DELTA_INVALID');
+    END IF;
+    seen:=array_append(seen,path); files:=files||jsonb_build_object(path,item);
+  END LOOP;
+  IF files=original THEN RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_SUCCESSOR_NO_CHANGE'); END IF;
+  FOR path IN SELECT key FROM jsonb_each(files) ORDER BY key LOOP
+    IF NOT (original ? path) THEN added:=array_append(added,path);
+    ELSIF files->path IS DISTINCT FROM original->path THEN changed:=array_append(changed,path);
+    ELSE unchanged:=array_append(unchanged,path); END IF;
+  END LOOP;
+  SELECT jsonb_build_object('target_kind',pin->>'target_kind','target_code',pin->>'target_code',
+    'artifacts',coalesce(jsonb_agg(value ORDER BY key),'[]'::jsonb)) INTO request FROM jsonb_each(files);
+  result:=private.lf_sandbox_prepare_bundle_v2(p_execution_id,p_dispatch_receipt_id,request);
+  IF result->>'state' IS DISTINCT FROM 'CANDIDATE_PREPARED' THEN RETURN result; END IF;
+  RETURN jsonb_build_object('state','SUCCESSOR_CANDIDATE_PREPARED','base_bundle_sha256',p_base_sha256,
+    'delta_sha256',private.lf_component_digest_v1(p_delta),'successor',result,
+    'impact',jsonb_build_object('added',to_jsonb(added),'changed',to_jsonb(changed),'removed',to_jsonb(removed),'unchanged',to_jsonb(unchanged)),
+    'base_material_verified',true,'lineage_authority_verified',false,'publication_authorized',false,'effect_authority',false);
+END $successor$;
+REVOKE ALL ON FUNCTION private.lf_sandbox_prepare_successor_v2(text,uuid,jsonb,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;

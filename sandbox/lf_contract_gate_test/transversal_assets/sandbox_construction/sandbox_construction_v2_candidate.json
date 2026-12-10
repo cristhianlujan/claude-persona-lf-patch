@@ -331,8 +331,10 @@
           "stage": "CONSTRUCTION",
           "deterministic": {
             "required_current_inputs": [
-              "base_revision_ref",
-              "base_revision_sha256",
+              "execution_id",
+              "dispatch_receipt_id",
+              "base_bundle",
+              "base_bundle_sha256",
               "authorized_delta"
             ],
             "additional_stage_material": [],
@@ -351,13 +353,13 @@
             "impact_readback"
           ],
           "handler": {
-            "state": "HANDLER_REQUIRED",
-            "ref": null,
+            "state": "IMPLEMENTED_CANDIDATE",
+            "ref": "private.lf_sandbox_prepare_successor_v2",
             "dependencies": []
           },
-          "effect": "NO_EFFECT",
-          "transition": "Environment update or successor artifact preparation requires a qualified handler",
-          "availability": "UNAVAILABLE_NO_HANDLER",
+          "effect": "READ_ONLY",
+          "transition": "Prepare an unregistered successor bundle from exact pinned base and delta; no overwrite, registration or authorization",
+          "availability": "EXPERIMENTAL_CANDIDATE_ONLY",
           "owner": "SANDBOX_ENVIRONMENT"
         },
         "VALIDATE": {
@@ -890,13 +892,41 @@
       "reservation": false,
       "usage": "Authenticated integration resolves exact identity and direct normative decision; apply recomputes the same identity under locks before reservation. An identity packet alone never authorizes effects.",
       "activation_blocked_until": "APPLICABLE_NORMATIVE_CONTROL"
+    },
+    "artifact_successor": {
+      "schema_version": "LF_SANDBOX_ARTIFACT_SUCCESSOR_V1",
+      "scope": "SANDBOX_ONLY",
+      "input": {
+        "execution_id": "TEXT",
+        "dispatch_receipt_id": "UUID",
+        "base_bundle": "EXACT_BUILD_BUNDLE",
+        "base_bundle_sha256": "SHA256",
+        "delta": {
+          "upserts": "ARTIFACT_ARRAY",
+          "remove_paths": "EXISTING_RELATIVE_PATH_ARRAY"
+        }
+      },
+      "pins": [
+        "base_bundle_sha256",
+        "delta_sha256",
+        "payload_sha256"
+      ],
+      "output": [
+        "successor",
+        "impact",
+        "base_bundle_sha256",
+        "delta_sha256"
+      ],
+      "authority": "EXACT_BOUND_BUILD_POLICY_AND_DERIVED_REQUEST; HISTORICAL_LINEAGE_UNATTESTED",
+      "publication_authorized": false,
+      "effect_authority": false
     }
   },
   "delivery": {
     "mode": "SUPABASE_NATIVE_TRANSVERSAL_CAPABILITY",
     "implementation": "private.lf_sandbox_construction_apply_v2",
     "implementation_ref": "supabase://private/lf_sandbox_construction_apply_v2",
-    "implementation_sha256": "f49df3d8950f730c535fe1a2811cdbdaf7a561161a8698b870d255c1877970a2",
+    "implementation_sha256": "013cdc8b1abde63a31199618a216ecba123eebdc336ffd2c6ed8f37e9e087741",
     "planner": "private.lf_sandbox_construction_plan_v2",
     "operation_authority": "public.lf_operation_contracts.allowed.sandbox_construction",
     "carrier_state": "UNATTESTED",
@@ -914,12 +944,12 @@
       "build": "private.lf_sandbox_prepare_bundle_v2",
       "inspect": "private.lf_sandbox_run_inspect_v2",
       "unsupported": [
-        "UPDATE",
         "REVERT",
         "CLOSE"
       ],
       "progressive_descriptor": "private.lf_sandbox_operation_descriptor_read_v2",
-      "generic_projection": "private.lf_capability_operation_descriptor_project_v1"
+      "generic_projection": "private.lf_capability_operation_descriptor_project_v1",
+      "update": "private.lf_sandbox_prepare_successor_v2"
     },
     "pre_effect_identity": "private.lf_sandbox_effect_identity_v2"
   },
@@ -927,7 +957,7 @@
     "required": true,
     "route": "LF_MIGRATION_MERGE_TRAIN",
     "source_ref": "supabase/migrations/20261210004500_lf_sandbox_construction_plan_v2.sql",
-    "source_sha256": "f18398797df7fcf7a4e3ea4346b64bd0697b5ce475f2792d0edb397a3ac26765",
+    "source_sha256": "260fb2c6db54755671009d0387c4de02f2eb18c1c25337d0a89058b7389291f4",
     "grants_added": false
   },
   "dependencies": {

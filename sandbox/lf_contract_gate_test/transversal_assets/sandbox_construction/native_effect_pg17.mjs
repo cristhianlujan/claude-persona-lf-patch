@@ -155,7 +155,7 @@ try {
   assert.ok(summary.descriptor.semantic_signals.includes(manifest.contract.operation_catalog.operations.BUILD.semantic_signals[0]));
   assert.equal(list.descriptor.length,13);
   assert.ok(list.descriptor.every(x=>!Object.hasOwn(x,'deterministic')));
-  assert.equal(list.descriptor.find(x=>x.operation_code==='UPDATE').availability,'UNAVAILABLE_NO_HANDLER');
+  assert.equal(list.descriptor.find(x=>x.operation_code==='UPDATE').availability,'EXPERIMENTAL_CANDIDATE_ONLY');
   assert.equal(detail.descriptor.stage,'ADMISSION');assert.equal(detail.effect_authority,false);
   assert.equal(detail.manifest_sha256,revision);
   assert.equal((await progressive(lf,'L2','MISSING')).state,'BLOCK');
@@ -171,7 +171,7 @@ try {
   assert.equal(admission.state,'DECLARED');
   assert.equal(admission.effect_authority,false);
   assert.ok(!admission.operation_descriptor.deterministic.required_current_inputs.some(k=>/candidate|artifact/i.test(k)));
-  assert.equal((await describe(lf,'UPDATE')).handler_state,'HANDLER_REQUIRED');
+  assert.equal((await describe(lf,'UPDATE')).handler_state,'IMPLEMENTED_CANDIDATE');
   assert.equal((await describe(lf,'UNDECLARED')).state,'BLOCK');
   assert.equal((await describe(lf,'CONSULT',saly.receipt)).state,'UNDETERMINED');
   assert.equal((await inspect(lf)).state,'NOT_STARTED');
@@ -227,18 +227,18 @@ try {
     VALUES ('CREACION_SKILL_LF','1','PRODUCCION_CONTROLADA_READ_ONLY','GOVERNANCE','OP_OPERATIONAL');`);
   const buildOffer=manifest.compatibility.provided_interfaces.find(x=>x.interface_code==='SANDBOX_ARTIFACT_BUILD_V1');
   assert.equal(buildOffer.contract_sha256,await digest(manifest.contract.artifact_build));
-  async function buildSetup(suffix,kind,artifacts){
-    const e='EXEC-ISOLATED-BUILD-'+suffix, operation='CREACION_SKILL_LF', target='NEW-'+suffix;
+  async function buildSetup(suffix,kind,artifacts,options={}){
+    const e='EXEC-ISOLATED-BUILD-'+suffix, operation='CREACION_SKILL_LF', target=options.target??'NEW-'+suffix;
     const req={target_kind:kind,target_code:target,artifacts};
     const policy={domain_code:'LF',candidate_build_enabled:true,target_kinds:[kind],target_code:target,
-      path_prefix:'candidate/'+suffix+'/',max_files:3,max_bytes:10000};
+      path_prefix:options.prefix??'candidate/'+suffix+'/',max_files:3,max_bytes:10000};
     const contractCode='FIXTURE_BUILD_'+suffix,allowed={artifact_construction:policy,production_allowed:false};
     const contractHash=await digest({operation_code:operation,contract_code:contractCode,allowed});
     await db.query(`INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_sha,status,allowed)
       VALUES($1,$2,$3,'ACTIVE_ENFORCEMENT',$4)`,[operation,contractCode,contractHash,allowed]);
     const pin={scope:'SANDBOX_ONLY',cost_policy:'ZERO_COST_ONLY',executor_mode:'GPT_NATIVE',domain_code:'LF',
       action:'BUILD_CANDIDATE',target_kind:kind,target_code:target,manifest_sha256:revision,
-      contract_code:contractCode,contract_sha256:contractHash,policy_sha256:await digest(policy),payload_sha256:await digest(req)};
+      contract_code:contractCode,contract_sha256:contractHash,policy_sha256:await digest(policy),payload_sha256:await digest(req),...(options.pins??{})};
     const scope={sandbox_construction:pin},plan=await digest({e,scope});
     await db.query(`INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,manifest,lease_fence)
       VALUES($1,$2,'IN_PROGRESS',$3,0)`,[e,operation,{orchestrator_execution_id:orch,capability_code:cap,plan_digest:plan,sandbox_construction:pin,router_fixture:'valid'}]);
@@ -273,6 +273,58 @@ try {
   assert.equal((await build(unsafe)).code,'SANDBOX_BUILD_ARTIFACT_DENIED');
   cases.push({case:'BUILD_PATH_ESCAPE_DENIED',status:'PASS'});
   assert.equal(await scalar("SELECT count(*)::int AS value FROM public.lf_capability_registry"),1);
+
+
+  // Candidate-only successor consumes exact BUILD output and pins the delta.
+  const baseOut=await build(capBuild), base=baseOut.bundle, baseHash=baseOut.bundle_sha256;
+  const changedArtifact=artifact('candidate/capability/implementation.mjs','export const verify = x => x === true; // revised');
+  const changedManifest=artifact('candidate/capability/manifest.json',JSON.stringify({...newManifest,delivery:{...newManifest.delivery,source_sha256:changedArtifact.sha256}}));
+  const delta={upserts:[changedArtifact,changedManifest],remove_paths:[]};
+  const options={target:base.target_code,prefix:'candidate/capability/',pins:{base_bundle_sha256:baseHash,delta_sha256:await digest(delta)}};
+  const next=await buildSetup('successor','CAPABILITY',[changedManifest,changedArtifact],options);
+  const successor=(x,prior=base,hash=baseHash,change=delta)=>scalar("SELECT private.lf_sandbox_prepare_successor_v2($1,$2,$3,$4,$5) AS value",[x.e,x.receipt,prior,hash,change]);
+  const out=await successor(next);
+  assert.equal(out.state,'SUCCESSOR_CANDIDATE_PREPARED',JSON.stringify(out));
+  assert.equal(out.successor.bundle_sha256,await digest(out.successor.bundle));
+  assert.equal(out.base_bundle_sha256,baseHash);
+  assert.equal(out.impact.changed.length,2);assert.equal(out.impact.added.length,0);
+  assert.equal(out.lineage_authority_verified,false);assert.equal(out.publication_authorized,false);assert.equal(out.effect_authority,false);
+  assert.equal(await digest(base),baseHash);assert.deepEqual(await build(capBuild),baseOut);
+  cases.push({case:'UPDATE_EXACT_SUCCESSOR_PRESERVES_BASE',status:'PASS'});
+  assert.equal((await successor(next,{...base,domain_code:'SALY'})).code,'SANDBOX_SUCCESSOR_SCOPE_OR_PIN_DENIED');
+  assert.equal((await successor(next,base,'0'.repeat(64))).code,'SANDBOX_SUCCESSOR_SCOPE_OR_PIN_DENIED');
+  assert.equal((await successor(next,base,baseHash,{upserts:[],remove_paths:[]})).code,'SANDBOX_SUCCESSOR_SCOPE_OR_PIN_DENIED');
+  cases.push({case:'UPDATE_TAMPER_AND_UNPINNED_DELTA_DENIED',status:'PASS'});
+  async function updateFixture(suffix,change,artifacts,prior=base){
+    const hash=await digest(prior);
+    return buildSetup(suffix,'CAPABILITY',artifacts,{target:base.target_code,prefix:'candidate/capability/',pins:{base_bundle_sha256:hash,delta_sha256:await digest(change)}});
+  }
+  const cross={...base,domain_code:'SALY'};
+  const crossFixture=await updateFixture('successor-cross',delta,[changedManifest,changedArtifact],cross);
+  assert.equal((await successor(crossFixture,cross,await digest(cross),delta)).code,'SANDBOX_SUCCESSOR_SCOPE_OR_PIN_DENIED');
+  cases.push({case:'UPDATE_CROSS_DOMAIN_EVEN_PINNED_DENIED',status:'PASS'});
+  const conflict={upserts:[changedArtifact],remove_paths:[changedArtifact.path]};
+  const conflictFixture=await updateFixture('successor-conflict',conflict,[changedManifest,changedArtifact]);
+  assert.equal((await successor(conflictFixture,base,baseHash,conflict)).code,'SANDBOX_SUCCESSOR_DELTA_INVALID');
+  const noop={upserts:[],remove_paths:[]},noopFixture=await updateFixture('successor-noop',noop,base.artifacts);
+  assert.equal((await successor(noopFixture,base,baseHash,noop)).code,'SANDBOX_SUCCESSOR_NO_CHANGE');
+  cases.push({case:'UPDATE_CONFLICT_AND_NOOP_DENIED',status:'PASS'});
+  const remove={upserts:[],remove_paths:[base.artifacts[0].path]},remaining=base.artifacts.slice(1);
+  const removeFixture=await updateFixture('successor-remove',remove,remaining);
+  const reduced=await successor(removeFixture,base,baseHash,remove);
+  assert.equal(reduced.state,'SUCCESSOR_CANDIDATE_PREPARED');assert.equal(reduced.impact.removed.length,1);assert.equal(reduced.impact.unchanged.length,1);
+  cases.push({case:'UPDATE_REMOVE_AND_UNCHANGED_IMPACT',status:'PASS'});
+  const unsafeDelta={upserts:[artifact('candidate/capability/../escape.sql','SELECT 1')],remove_paths:[]};
+  const unsafeUpdate=await updateFixture('successor-unsafe',unsafeDelta,[...base.artifacts,...unsafeDelta.upserts]);
+  assert.equal((await successor(unsafeUpdate,base,baseHash,unsafeDelta)).code,'SANDBOX_BUILD_ARTIFACT_DENIED');
+  cases.push({case:'UPDATE_REUSES_BUILD_PATH_GUARD',status:'PASS'});
+  const mismatched=await updateFixture('successor-mismatch',delta,base.artifacts);
+  assert.equal((await successor(mismatched)).code,'SANDBOX_BUILD_REQUEST_DENIED');
+  cases.push({case:'UPDATE_DERIVED_REQUEST_MUST_MATCH_DISPATCH',status:'PASS'});
+  assert.equal(await scalar("SELECT count(*)::int AS value FROM public.lf_capability_registry"),1);
+  for(const role of ['anon','authenticated','service_role'])
+    assert.equal(await scalar("SELECT has_function_privilege($1,'private.lf_sandbox_prepare_successor_v2(text,uuid,jsonb,text,jsonb)','EXECUTE') AS value",[role]),false);
+  cases.push({case:'UPDATE_NO_REGISTRATION_OR_PUBLIC_GRANT',status:'PASS'});
 
   // One end-to-end isolated registration proof: consume exact BUILD output,
   // not a second manifest authored at registration. No production authority.
