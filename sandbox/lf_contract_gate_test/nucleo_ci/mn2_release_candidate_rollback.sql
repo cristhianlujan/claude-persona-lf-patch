@@ -503,6 +503,105 @@ BEGIN
 END $fn$;
 REVOKE ALL ON FUNCTION plataforma.nucleo_consumo_decision_calcular_v1(text,timestamptz,jsonb,jsonb,jsonb) FROM PUBLIC;
 
+
+-- MN2-Q: validate applicability structure at the existing proposal door.
+-- Shape checking is not a producer authorization or an independent judgment.
+CREATE FUNCTION plataforma.nucleo_aplicabilidad_metadata_problema_v1(c jsonb,m jsonb)
+RETURNS text LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE g jsonb;moment0 jsonb;ctx jsonb;r jsonb;matching int;
+BEGIN
+ IF jsonb_typeof(m) IS DISTINCT FROM 'object' OR m->>'schema_version' IS DISTINCT FROM 'NUCLEO_APPLICABILITY_V1'
+ OR jsonb_typeof(m->'groups') IS DISTINCT FROM 'array' OR jsonb_array_length(m->'groups')=0
+ THEN RETURN 'INVALID_APPLICABILITY_METADATA';END IF;
+ FOR g IN SELECT value FROM jsonb_array_elements(m->'groups') LOOP
+  IF jsonb_typeof(g->'moments') IS DISTINCT FROM 'array' OR jsonb_array_length(g->'moments')=0
+  THEN RETURN 'MOMENTS_MISSING';END IF;
+  FOR moment0 IN SELECT value FROM jsonb_array_elements(g->'moments') LOOP
+   ctx:=moment0->'context';
+   IF jsonb_typeof(ctx) IS DISTINCT FROM 'object' THEN RETURN 'INVALID_MOMENT_CONTEXT';END IF;
+   IF ctx ? 'selector_kind' THEN
+    ctx:=(ctx-'selector_kind')||jsonb_build_object('operation_code','SHAPE_ONLY','operation_revision_sha256',repeat('0',64));
+   END IF;
+   r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,m,ctx);
+   IF r ? 'reason' THEN RETURN r->>'reason';END IF;
+   SELECT count(*) INTO matching FROM jsonb_array_elements(r->'groups') x
+   WHERE x->'condition_path'=g->'condition_path' AND x->>'disposition'=moment0->>'disposition';
+   IF matching<>1 THEN RETURN 'AMBIGUOUS_OR_UNMATCHED_MOMENT';END IF;
+  END LOOP;
+ END LOOP;
+ RETURN NULL;
+EXCEPTION WHEN invalid_parameter_value OR invalid_text_representation THEN
+ RETURN 'INVALID_APPLICABILITY_METADATA';
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_aplicabilidad_metadata_problema_v1(jsonb,jsonb) FROM PUBLIC;
+
+DO $proposal_metadata$
+DECLARE f text;anchor text:=$anchor$  SELECT count(*) INTO v_bloq FROM jsonb_array_elements(ctl) x WHERE (x->>'ok')::boolean IS NOT TRUE AND (x->>'bloqueante')::boolean;$anchor$;
+patch text:=$patch$  IF p ? 'aplicabilidad' THEN
+    v_txt := plataforma.nucleo_aplicabilidad_metadata_problema_v1(p->'condicion',p->'aplicabilidad');
+    ctl := ctl || jsonb_build_object('n',2,'control','Metadatos de aplicabilidad','ok',v_txt IS NULL,'bloqueante',true,'detalle',coalesce(v_txt,''));
+  END IF;
+
+$patch$;
+BEGIN
+ f:=pg_get_functiondef('plataforma.nucleo_regla_proponer_v1(jsonb,boolean)'::regprocedure);
+ IF (length(f)-length(replace(f,anchor,'')))/length(anchor)<>1 THEN RAISE EXCEPTION 'MN2_PROPOSAL_METADATA_ANCHOR';END IF;
+ EXECUTE replace(f,anchor,patch||anchor);
+END $proposal_metadata$;
+
+-- Rehearsal only: reuse nucleo_contratos; preserve LECTURA v1 and all other
+-- gates. PROPUESTA v3 extends the existing door. No registry is added.
+UPDATE plataforma.nucleo_contratos SET estado='REEMPLAZADO' WHERE puerta='PROPUESTA' AND version=2 AND estado='VIGENTE';
+INSERT INTO plataforma.nucleo_contratos(puerta,version,funcion,descripcion,entrada,salida,estado)
+SELECT puerta,3,funcion,'Propuesta con validación estructural opcional de metadatos de aplicabilidad, sin sustituir juicio ni promoción.',
+ entrada||jsonb_build_object('aplicabilidad','NUCLEO_APPLICABILITY_V1 opcional; partición AST, momentos y referencias de resolutor; autoridad por verificar'),
+ salida,'VIGENTE' FROM plataforma.nucleo_contratos WHERE puerta='PROPUESTA' AND version=2;
+INSERT INTO plataforma.nucleo_contratos(puerta,version,funcion,descripcion,entrada,salida,estado) VALUES
+('LECTURA_APLICABILIDAD',1,'nucleo_consumo_listar_v1','Lista compacta de reglas y obligaciones con contexto, referencia exacta y cursor.',
+ '{"nodo":"text","fecha":"timestamptz","contexto":"jsonb","limit":"integer","cursor":"jsonb opcional"}',
+ '{"items":"referencias compactas y grupos","next_cursor":"jsonb","snapshot_digest":"sha256","effect_authority":false}','VIGENTE'),
+('LECTURA_DETALLE',1,'nucleo_detalle_historico_v1','Detalle de versión exacta y referencias de parámetros sujetos a hash de paquete.',
+ '{"regla":"text","version":"integer","digest":"sha256"}','{"condition":"AST","parameter_refs_required":"array","effect_authority":false}','VIGENTE'),
+('LECTURA_PAQUETE',1,'nucleo_consumo_paquete_v1','Composición recuperable de referencias normativas, contexto y parámetros fijados.',
+ '{"nodo":"text","fecha":"timestamptz","contexto":"jsonb"}','{"status":"COMPOSED|UNDETERMINED|INVALID_REQUEST","manifest":"jsonb","digest":"sha256","effect_authority":false}','VIGENTE'),
+('RELECTURA_PAQUETE',1,'nucleo_consumo_paquete_releer_v1','Verificación histórica de referencias exactas sin habilitar nuevos efectos.',
+ '{"manifest":"jsonb","expected_digest":"sha256"}','{"status":"REPLAYABLE_REFERENCES|UNDETERMINED","pin_authority_verified":false,"effect_authority":false}','VIGENTE'),
+('EVALUACION_HISTORICA',1,'nucleo_evaluacion_historica_v1','Cálculo histórico con versión y parámetros exactos, no decisión de autorización.',
+ '{"regla":"text","version":"integer","digest":"sha256","refs":"jsonb","hechos":"jsonb"}','{"status":"HISTORICAL_EVALUATED|UNDETERMINED","effect_authority":false}','VIGENTE'),
+('CALCULO_CONSUMO',1,'nucleo_consumo_decision_calcular_v1','Cálculo de obligaciones por ocurrencia; no acredita autoridad de ejecución.',
+ '{"nodo":"text","fecha":"timestamptz","contexto":"jsonb","ocurrencia":"jsonb","observaciones":"jsonb"}','{"status":"CALCULATED_COMPLIANT|VIOLATION|UNDETERMINED","fact_authority_verified":false,"effect_authority":false}','VIGENTE');
+
+DO $contract_readback$
+DECLARE c jsonb;base jsonb;m jsonb;r jsonb;sel jsonb;cnt int;
+BEGIN
+ SELECT condicion,ficha||jsonb_build_object('tipo','CAMBIO','pruebas',
+  (SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n)
+   FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=v.regla AND t.version=v.version))
+ INTO STRICT c,base FROM plataforma.nucleo_regla_versiones v
+ WHERE regla='CONTINUOUS_EXECUTION_ENFORCEMENT' AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+ sel:=jsonb_build_object('selector_kind','SHARED_EVENT_CONTRACT','lifecycle_stage','E4','event_contract_ref','fixture/event',
+  'event_contract_sha256',repeat('c',64),'domain','PLATAFORMA','effect_scope','FIXTURE_EFFECT');
+ m:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','groups',jsonb_build_array(jsonb_build_object('condition_path','[]'::jsonb,
+ 'fact_resolver_refs',(SELECT jsonb_object_agg(x.v#>>'{}','FIXTURE_RESOLVER') FROM (SELECT DISTINCT v FROM jsonb_path_query(c,'$.**.hecho') x(v)) x),
+ 'moments',jsonb_build_array(jsonb_build_object('context',sel,'disposition','APPLICABLE_DUE')))));
+ IF plataforma.nucleo_aplicabilidad_metadata_problema_v1(c,m) IS NOT NULL THEN RAISE EXCEPTION 'MN2_CONTRACT_VALID_SHAPE';END IF;
+ r:=plataforma.nucleo_regla_proponer_v1(base||jsonb_build_object('aplicabilidad',m),false);
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r->'controles') x WHERE x->>'control'='Metadatos de aplicabilidad' AND x->'ok'='true'::jsonb)
+ THEN RAISE EXCEPTION 'MN2_CONTRACT_PROPOSAL_VALID';END IF;
+ r:=plataforma.nucleo_regla_proponer_v1(base||'{"aplicabilidad":{}}'::jsonb,false);
+ IF r->>'resultado' IS DISTINCT FROM 'RECHAZADA' OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r->'controles') x
+ WHERE x->>'control'='Metadatos de aplicabilidad' AND x->'ok'='false'::jsonb AND x->'bloqueante'='true'::jsonb)
+ THEN RAISE EXCEPTION 'MN2_CONTRACT_PROPOSAL_INVALID';END IF;
+ IF plataforma.nucleo_aplicabilidad_metadata_problema_v1(c,jsonb_set(m,'{groups,0,moments}',(m#>'{groups,0,moments}')||(m#>'{groups,0,moments}'))) IS NULL
+ THEN RAISE EXCEPTION 'MN2_CONTRACT_AMBIGUOUS_SELECTOR';END IF;
+ SELECT count(*) INTO cnt FROM plataforma.nucleo_contratos WHERE estado='VIGENTE';
+ IF cnt<>14 OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_contratos WHERE puerta='LECTURA' AND version=1 AND estado='VIGENTE')
+ OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_contratos WHERE puerta='PROPUESTA' AND version=2 AND estado='REEMPLAZADO')
+ OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_contratos WHERE puerta='PROPUESTA' AND version=3 AND estado='VIGENTE')
+ THEN RAISE EXCEPTION 'MN2_CONTRACT_REGISTRY %',cnt;END IF;
+ RAISE NOTICE 'MN2_CONTRACT_REGISTRY_PASS 5/5';
+END $contract_readback$;
+
 DO $release_readback$
 BEGIN
  IF EXISTS(SELECT 1 FROM mn2_hash_before b WHERE plataforma.nucleo_hash_paquete_v1(b.regla,b.version) IS DISTINCT FROM b.digest) THEN RAISE EXCEPTION 'MN2_RELEASE_EXISTING_HASH_DRIFT';END IF;
