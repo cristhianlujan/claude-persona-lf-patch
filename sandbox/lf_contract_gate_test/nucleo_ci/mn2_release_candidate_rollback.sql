@@ -731,6 +731,80 @@ BEGIN
  RAISE NOTICE 'MN2_SOURCE_BINDING_PASS; real provider samples %; no authority claimed',n;
 END $source_readback$;
 
+
+-- MN2-T / deliverable 8: read actual existing child invocation identity.
+-- This adapter covers skill invocations, not unregistered generic flow links.
+-- It does not close a child or parent, nor infer scope or inherited permission.
+CREATE FUNCTION plataforma.nucleo_vinculo_hijo_releer_v1(p_parent text,p_child text,p_invocation text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma,public AS $fn$
+DECLARE n int;body0 jsonb;
+BEGIN
+ IF nullif(btrim(p_parent),'') IS NULL OR nullif(btrim(p_child),'') IS NULL OR nullif(btrim(p_invocation),'') IS NULL
+ OR p_parent=p_child THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','RELATION_REF_INVALID','effect_authority',false);END IF;
+ SELECT count(*),jsonb_agg(jsonb_build_object('source','public.lf_skill_invocation_v1','parent_execution_id',p.execution_id,
+ 'parent_operation_code',p.operation_code,'parent_request_sha256',p.request_sha256,'child_execution_id',c.execution_id,
+ 'child_operation_code',c.operation_code,'child_request_sha256',c.request_sha256,'child_created_by_execution_id',c.created_by_execution_id,
+ 'invocation_ref',i.skill_run_id,'skill_code',i.skill_code,'invocation_input_sha256',i.input_sha256,'invocation_evidence_ref',i.evidence_ref))->0
+ INTO n,body0
+ FROM public.lf_skill_invocation_v1 i JOIN public.lf_operation_execution p ON p.execution_id=i.parent_execution_id
+ JOIN public.lf_operation_execution c ON c.execution_id=i.child_execution_id
+ WHERE i.skill_run_id=p_invocation AND i.parent_execution_id=p_parent AND i.child_execution_id=p_child
+ AND c.created_by_execution_id=p.execution_id;
+ IF n<>1 THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','RELATION_NOT_UNIQUE_OR_MISSING','effect_authority',false);END IF;
+ RETURN jsonb_build_object('status','RELATION_READBACK','relation',body0,
+ 'relation_sha256',encode(sha256(convert_to(body0::text,'UTF8')),'hex'),
+ 'parent_status',(SELECT status FROM public.lf_operation_execution WHERE execution_id=p_parent),
+ 'child_status',(SELECT status FROM public.lf_operation_execution WHERE execution_id=p_child),
+ 'invocation_status',(SELECT status FROM public.lf_skill_invocation_v1 WHERE skill_run_id=p_invocation),
+ 'scope_authority_verified',false,'return_authority_verified',false,'join_authority_verified',false,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_vinculo_hijo_releer_v1(text,text,text) FROM PUBLIC;
+
+-- Composition preview for exact parent and child package references. It never
+-- promotes inherited obligations to APPLICABLE_DUE without a scope contract.
+-- Same rule with different versions stays distinguishable. Child permission
+-- cannot be broadened by parent package or invocation COMPLETED.
+CREATE FUNCTION plataforma.nucleo_paquetes_padre_hijo_v1(p_parent text,p_child text,p_invocation text,
+ p_parent_manifest jsonb,p_parent_digest text,p_child_manifest jsonb,p_child_digest text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE rel jsonb;pr jsonb;cr jsonb;refs jsonb;
+BEGIN
+ rel:=plataforma.nucleo_vinculo_hijo_releer_v1(p_parent,p_child,p_invocation);
+ IF rel->>'status' IS DISTINCT FROM 'RELATION_READBACK' THEN RETURN rel;END IF;
+ pr:=plataforma.nucleo_consumo_paquete_releer_v1(p_parent_manifest,p_parent_digest);
+ cr:=plataforma.nucleo_consumo_paquete_releer_v1(p_child_manifest,p_child_digest);
+ IF pr->>'status' IS DISTINCT FROM 'REPLAYABLE_REFERENCES' OR cr->>'status' IS DISTINCT FROM 'REPLAYABLE_REFERENCES'
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PACKAGE_REFERENCE_INVALID','effect_authority',false);END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('rule_code',p->>'rule_code','parent_revision',p->'revision','parent_digest',p->>'digest',
+ 'child_revision',c->'revision','child_digest',c->>'digest',
+ 'relation',CASE WHEN c IS NULL THEN 'PARENT_ONLY_REQUIRES_SCOPE_RESOLUTION' WHEN p->'revision'=c->'revision' AND p->>'digest'=c->>'digest'
+ THEN 'SHARED_EXACT_REFERENCE' ELSE 'DISTINCT_REVISIONS_REQUIRE_TRANSITION_RESOLUTION' END) ORDER BY p->>'rule_code'),'[]'::jsonb)
+ INTO refs FROM jsonb_array_elements(p_parent_manifest->'rules') p
+ LEFT JOIN LATERAL (SELECT value c FROM jsonb_array_elements(p_child_manifest->'rules') WHERE value->>'rule_code'=p->>'rule_code') x ON true;
+ RETURN jsonb_build_object('status','RELATION_PACKAGE_PREVIEW','relation_sha256',rel->>'relation_sha256',
+ 'parent_package_digest',p_parent_digest,'child_package_digest',p_child_digest,'reference_comparison',refs,
+ 'pin_authority_verified',false,'scope_authority_verified',false,'return_authority_verified',false,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_paquetes_padre_hijo_v1(text,text,text,jsonb,text,jsonb,text) FROM PUBLIC;
+
+DO $relation_readback$
+DECLARE l record;r jsonb;n int:=0;
+BEGIN
+ FOR l IN SELECT i.parent_execution_id,i.child_execution_id,i.skill_run_id
+ FROM public.lf_skill_invocation_v1 i JOIN public.lf_operation_execution c ON c.execution_id=i.child_execution_id
+ WHERE c.created_by_execution_id=i.parent_execution_id ORDER BY i.created_at DESC LIMIT 1 LOOP
+  r:=plataforma.nucleo_vinculo_hijo_releer_v1(l.parent_execution_id,l.child_execution_id,l.skill_run_id);
+  IF r->>'status' IS DISTINCT FROM 'RELATION_READBACK' OR r->>'effect_authority' IS DISTINCT FROM 'false'
+   OR r->>'return_authority_verified' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'MN2_RELATION_READBACK %',r;END IF;
+  IF plataforma.nucleo_vinculo_hijo_releer_v1(l.child_execution_id,l.parent_execution_id,l.skill_run_id)->>'status' IS DISTINCT FROM 'UNDETERMINED'
+   THEN RAISE EXCEPTION 'MN2_RELATION_WRONG_DIRECTION';END IF;
+  n:=n+1;
+ END LOOP;
+ IF plataforma.nucleo_vinculo_hijo_releer_v1(NULL,NULL,NULL)->>'reason' IS DISTINCT FROM 'RELATION_REF_INVALID'
+ THEN RAISE EXCEPTION 'MN2_RELATION_INVALID_REF';END IF;
+ RAISE NOTICE 'MN2_RELATION_READBACK_PASS; real invocation samples %; no closure claimed',n;
+END $relation_readback$;
+
 DO $release_readback$
 BEGIN
  IF EXISTS(SELECT 1 FROM mn2_hash_before b WHERE plataforma.nucleo_hash_paquete_v1(b.regla,b.version) IS DISTINCT FROM b.digest) THEN RAISE EXCEPTION 'MN2_RELEASE_EXISTING_HASH_DRIFT';END IF;
