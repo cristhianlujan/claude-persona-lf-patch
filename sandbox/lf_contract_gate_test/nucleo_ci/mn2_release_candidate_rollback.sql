@@ -1012,6 +1012,112 @@ BEGIN
  RAISE NOTICE 'MN2_RELATION_READBACK_PASS; real invocation samples %; no closure claimed',n;
 END $relation_readback$;
 
+
+-- MN2-U / gate 9: common consumer calculation using only references to
+-- producer receipts, not caller-supplied fact values. Stage readback and
+-- effect identity are input from existing carrier. Neither is proof of
+-- occurrence authority merely because the JSON matches. No effect permission.
+CREATE FUNCTION plataforma.nucleo_consumo_desde_recibos_v1(p_nodo text,p_stage jsonb,p_identity jsonb,
+ p_occurrence jsonb,p_refs jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE mapped jsonb;ctx jsonb;pkg jsonb;item0 jsonb;g jsonb;ref0 jsonb;fact0 text;r jsonb;
+ observations jsonb:='[]';facts jsonb;refs jsonb;problems jsonb:='[]';cnt int;at0 timestamptz:=now();result0 jsonb;
+BEGIN
+ IF jsonb_typeof(p_stage) IS DISTINCT FROM 'object' OR jsonb_typeof(p_identity) IS DISTINCT FROM 'object'
+ OR jsonb_typeof(p_occurrence) IS DISTINCT FROM 'object' OR jsonb_typeof(p_refs) IS DISTINCT FROM 'array'
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','CONSUMPTION_INPUT_INVALID','effect_authority',false);END IF;
+ mapped:=plataforma.nucleo_contexto_consumo_v1(p_stage,p_identity->>'effect_scope');
+ IF mapped->>'status' IS DISTINCT FROM 'CONTEXT_MAPPED' THEN RETURN mapped;END IF;
+ ctx:=mapped->'context';
+ IF nullif(btrim(p_identity->>'execution_id'),'') IS NULL
+ OR p_identity->>'execution_id' IS DISTINCT FROM p_stage->>'execution_id'
+ OR p_identity->>'operation_code' IS DISTINCT FROM ctx->>'operation_code'
+ OR p_identity->>'domain_code' IS DISTINCT FROM ctx->>'domain'
+ OR nullif(btrim(p_identity->>'dispatch_receipt_id'),'') IS NULL
+ OR coalesce(p_identity->>'request_sha256','') !~ '^[0-9a-f]{64}$'
+ OR p_occurrence->>'execution_id' IS DISTINCT FROM p_identity->>'execution_id'
+ OR p_occurrence->>'dispatch_receipt_id' IS DISTINCT FROM p_identity->>'dispatch_receipt_id'
+ OR p_occurrence->>'request_sha256' IS DISTINCT FROM p_identity->>'request_sha256'
+ OR p_occurrence->>'effect_scope' IS DISTINCT FROM p_identity->>'effect_scope'
+ OR p_occurrence->>'operation_revision_sha256' IS DISTINCT FROM ctx->>'operation_revision_sha256'
+ OR p_occurrence->>'event_contract_ref' IS DISTINCT FROM ctx->>'event_contract_ref'
+ OR p_occurrence->>'event_contract_sha256' IS DISTINCT FROM ctx->>'event_contract_sha256'
+ OR p_occurrence->>'step_contract_sha256' IS DISTINCT FROM mapped->>'step_contract_sha256'
+ OR p_occurrence->>'domain' IS DISTINCT FROM ctx->>'domain'
+ OR nullif(btrim(p_occurrence->>'event_id'),'') IS NULL
+ OR nullif(btrim(p_occurrence->>'authority_receipt_ref'),'') IS NULL
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','CONSUMPTION_IDENTITY_MISMATCH','effect_authority',false);END IF;
+ -- Reference-only input; no arbitrary observations or claims.
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_refs) x WHERE jsonb_typeof(x.value) IS DISTINCT FROM 'object'
+ OR NOT x.value ?& ARRAY['rule_code','revision','digest','condition_path','fact_code','output_code','receipt_id','receipt_sha256']
+ OR (SELECT count(*) FROM jsonb_object_keys(CASE WHEN jsonb_typeof(x.value)='object' THEN x.value ELSE '{}'::jsonb END))<>8
+ OR coalesce(x.value->>'receipt_id','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+ OR coalesce(x.value->>'receipt_sha256','') !~ '^[0-9a-f]{64}$')
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_REFERENCE_INPUT_INVALID','effect_authority',false);END IF;
+ pkg:=plataforma.nucleo_consumo_paquete_v1(p_nodo,at0,ctx);
+ IF pkg->>'status' IS DISTINCT FROM 'COMPOSED' THEN RETURN pkg;END IF;
+ FOR item0 IN SELECT value FROM jsonb_array_elements(pkg#>'{manifest,rules}') LOOP
+  FOR g IN SELECT value FROM jsonb_array_elements(coalesce(item0#>'{disposition,groups}','[]'::jsonb)) LOOP
+   IF g->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE' THEN CONTINUE;END IF;
+   facts:='{}';refs:='{}';
+   FOR fact0 IN SELECT value FROM jsonb_array_elements_text(g->'required_facts') LOOP
+    SELECT count(*),jsonb_agg(x.value)->0 INTO cnt,ref0 FROM jsonb_array_elements(p_refs) x
+    WHERE x.value->>'rule_code'=item0->>'rule_code' AND x.value->'revision'=item0->'revision'
+     AND x.value->>'digest'=item0->>'digest' AND x.value->'condition_path'=g->'condition_path'
+     AND x.value->>'fact_code'=fact0;
+    IF cnt<>1 THEN
+     problems:=problems||jsonb_build_array(jsonb_build_object('rule_code',item0->>'rule_code','fact_code',fact0,'reason','FACT_REFERENCE_MISSING_OR_AMBIGUOUS'));CONTINUE;
+    END IF;
+    r:=plataforma.nucleo_hecho_fuente_resolver_v1(p_nodo,at0,ctx,item0->>'rule_code',(item0->>'revision')::int,
+      item0->>'digest',g->'condition_path',fact0,ref0->>'output_code',(ref0->>'receipt_id')::uuid,ref0->>'receipt_sha256',p_occurrence);
+    IF r->>'status' IS DISTINCT FROM 'FACT_SOURCE_BOUND' THEN
+     problems:=problems||jsonb_build_array(jsonb_build_object('rule_code',item0->>'rule_code','fact_code',fact0,'reason',coalesce(r->>'reason','FACT_SOURCE_UNRESOLVED')));CONTINUE;
+    END IF;
+    facts:=facts||jsonb_build_object(fact0,r->'value');
+    refs:=refs||jsonb_build_object(fact0,(ref0->>'receipt_id')||'@'||(ref0->>'receipt_sha256'));
+   END LOOP;
+   observations:=observations||jsonb_build_array(jsonb_build_object('rule_code',item0->>'rule_code','revision',item0->'revision',
+    'digest',item0->>'digest','condition_path',g->'condition_path','occurrence',p_occurrence,'facts',facts,'evidence_refs',refs));
+  END LOOP;
+ END LOOP;
+ result0:=plataforma.nucleo_consumo_decision_calcular_v1(p_nodo,at0,ctx,p_occurrence,observations);
+ RETURN jsonb_build_object('schema_version','NUCLEO_RECEIPT_CONSUMPTION_V1',
+ 'status',CASE WHEN result0->>'status'='VIOLATION' THEN 'VIOLATION' ELSE 'UNDETERMINED' END,
+ 'reason','OCCURRENCE_AUTHORITY_REQUIRES_CARRIER_READBACK','calculation',result0,
+ 'unresolved_sources',problems,'package_digest',pkg->>'digest',
+ 'identity_sha256',encode(sha256(convert_to(p_identity::text,'UTF8')),'hex'),
+ 'occurrence_sha256',encode(sha256(convert_to(p_occurrence::text,'UTF8')),'hex'),
+ 'context_authority_verified',false,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_consumo_desde_recibos_v1(text,jsonb,jsonb,jsonb,jsonb) FROM PUBLIC;
+
+DO $consumer_readback$
+DECLARE stage0 jsonb;identity0 jsonb;occ jsonb;r jsonb;n int:=0;
+BEGIN
+ -- Structural inputs for interface checks, not real event/authority receipts.
+ stage0:=jsonb_build_object('schema_version','LF_OPERATION_STAGE_CONTEXT_V1','state','PRESENT','mode','CURRENT',
+ 'operation_code','FIXTURE','operation_revision_sha256',repeat('a',64),'execution_id','FIXTURE_EXEC','domain','LF',
+ 'stage',jsonb_build_object('step_id','FIXTURE_STEP','contract_code','FIXTURE','contract_ref','fixture/step','contract_sha256',repeat('b',64),'lifecycle_stage','E4'),
+ 'event',jsonb_build_object('state','PRESENT','event_code','FIXTURE_EVENT','contract_ref','fixture/event','contract_sha256',repeat('c',64),'contract_version',1));
+ identity0:=jsonb_build_object('execution_id','FIXTURE_EXEC','operation_code','FIXTURE','domain_code','LF',
+ 'dispatch_receipt_id','FIXTURE_DISPATCH','effect_scope','FIXTURE_SCOPE','request_sha256',repeat('d',64));
+ occ:=jsonb_build_object('execution_id','FIXTURE_EXEC','dispatch_receipt_id','FIXTURE_DISPATCH','request_sha256',repeat('d',64),
+ 'effect_scope','FIXTURE_SCOPE','operation_revision_sha256',repeat('a',64),'step_contract_sha256',repeat('b',64),
+ 'event_contract_ref','fixture/event','event_contract_sha256',repeat('c',64),'domain','LF','event_id','FIXTURE_OCCURRENCE','authority_receipt_ref','FIXTURE_REF');
+ r:=plataforma.nucleo_consumo_desde_recibos_v1('GLOBAL',stage0,identity0,occ,'[]');
+ IF r->>'status' IS DISTINCT FROM 'UNDETERMINED' OR r->>'effect_authority' IS DISTINCT FROM 'false'
+ THEN RAISE EXCEPTION 'MN2_CONSUMER_UNATTESTED_PASS %',r;END IF;n:=n+1;
+ r:=plataforma.nucleo_consumo_desde_recibos_v1('GLOBAL',stage0,identity0,occ||'{"effect_scope":"OTHER"}','[]');
+ IF r->>'reason' IS DISTINCT FROM 'CONSUMPTION_IDENTITY_MISMATCH' THEN RAISE EXCEPTION 'MN2_CONSUMER_SCOPE';END IF;n:=n+1;
+ r:=plataforma.nucleo_consumo_desde_recibos_v1('GLOBAL',stage0,identity0||'{"domain_code":"SALY"}',occ,'[]');
+ IF r->>'reason' IS DISTINCT FROM 'CONSUMPTION_IDENTITY_MISMATCH' THEN RAISE EXCEPTION 'MN2_CONSUMER_DOMAIN';END IF;n:=n+1;
+ r:=plataforma.nucleo_consumo_desde_recibos_v1('GLOBAL',stage0,identity0,occ,'[{"value":true}]');
+ IF r->>'reason' IS DISTINCT FROM 'FACT_REFERENCE_INPUT_INVALID' THEN RAISE EXCEPTION 'MN2_CONSUMER_CALLER_FACT';END IF;n:=n+1;
+ r:=plataforma.nucleo_consumo_desde_recibos_v1('GLOBAL',stage0||'{"mode":"PINNED"}',identity0,occ,'[]');
+ IF r->>'reason' IS DISTINCT FROM 'STAGE_CONTEXT_UNATTESTED' THEN RAISE EXCEPTION 'MN2_CONSUMER_HISTORICAL_EFFECT';END IF;n:=n+1;
+ RAISE NOTICE 'MN2_CONSUMER_INTERFACE_PASS %/5; no live authority claimed',n;
+END $consumer_readback$;
+
 DO $release_readback$
 BEGIN
  IF EXISTS(SELECT 1 FROM mn2_hash_before b WHERE plataforma.nucleo_hash_paquete_v1(b.regla,b.version) IS DISTINCT FROM b.digest) THEN RAISE EXCEPTION 'MN2_RELEASE_EXISTING_HASH_DRIFT';END IF;
