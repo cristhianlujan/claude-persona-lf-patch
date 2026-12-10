@@ -100,7 +100,7 @@ try{
  await db.exec("UPDATE public.lf_test_suite_runs SET metadata=metadata-ARRAY['subject_type','subject_code','revision_sha256','suite_revision_sha256']");
  check('normalized metadata reproduces legacy readback failure',!await curr(r1)&&!await curr(r2)&&await proof(r1,d1,[run1])&&await proof(r2,d2,[run2]));
  // Exact live proof ACL and invoker-role prerequisite fixture.
- await db.exec("CREATE ROLE supabase_read_only_user; REVOKE ALL ON FUNCTION private.lf_component_proof_v1(text,text,text,text,uuid[]) FROM PUBLIC; GRANT USAGE ON SCHEMA private TO service_role,supabase_read_only_user; GRANT SELECT ON ALL TABLES IN SCHEMA public TO service_role,supabase_read_only_user");
+ await db.exec("CREATE ROLE supabase_read_only_user; REVOKE ALL ON FUNCTION private.lf_component_proof_v1(text,text,text,text,uuid[]) FROM PUBLIC; GRANT USAGE ON SCHEMA private,extensions TO service_role,supabase_read_only_user; GRANT SELECT ON ALL TABLES IN SCHEMA public TO service_role,supabase_read_only_user");
  const next=(await readdir(migrations)).filter(x=>x.endsWith('_lf_component_normalized_currentness_v1.sql'));
  assert.equal(next.length,1);
  const nextCode=next[0].slice(0,-4),nextTrain='EXEC-DB-TRAIN-PR1-'+nextCode.slice(0,14)+'-R2';
