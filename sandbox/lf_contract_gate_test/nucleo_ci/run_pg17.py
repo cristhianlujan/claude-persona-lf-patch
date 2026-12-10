@@ -221,7 +221,8 @@ def main():
                 if psql(name, "SELECT count(*) FROM plataforma.nucleo_nodos WHERE codigo LIKE 'ETAPA.%';").stdout.strip() != "13":
                     raise RuntimeError("MN3_STAGE_COMMITTED_READBACK_FAILED")
                 print("MN3_STAGE_COMMITTED_READBACK_PASS 13/13", flush=True)
-                psql(name, "DROP TABLE private.lf_lifecycle_stages_v1;")
+                if not stage_present:
+                    psql(name, "DROP TABLE private.lf_lifecycle_stages_v1;")
                 continue
             # A consumer migration outside the Núcleo replays on the minimal LF execution surface, with a
             # synthetic Train execution for its exact file name so its own authority block runs unchanged.
