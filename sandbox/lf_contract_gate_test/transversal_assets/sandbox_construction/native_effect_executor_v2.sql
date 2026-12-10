@@ -29,17 +29,16 @@ BEGIN
   RETURN jsonb_build_object('affected_rows',1,'row_sha256',private.lf_component_digest_v1(to_jsonb(row_record)));
 END $writer$;
 
-CREATE FUNCTION private.lf_sandbox_construction_apply_v2(
+CREATE FUNCTION private.lf_sandbox_effect_identity_v2(
   p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
   p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
-) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,public,private AS $apply$
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,public,private AS $identity$
 DECLARE
   plan jsonb; guard jsonb; pin jsonb; action_policy jsonb; contract_policy jsonb;
   dispatch private.lf_orchestrator_dispatch_receipts_v1%ROWTYPE;
   execution public.lf_operation_execution%ROWTYPE;
   writer_oid oid; writer_hash text;
-  effect_scope text; request_hash text; dispatch_key text; reservation jsonb;
-  rows_read jsonb; observed jsonb; result jsonb; receipt jsonb; completion jsonb;
+  effect_scope text; request_hash text; dispatch_key text;
   row_key uuid;
 BEGIN
   SELECT * INTO STRICT execution FROM public.lf_operation_execution
@@ -103,6 +102,35 @@ BEGIN
   effect_scope:='SANDBOX:'||private.lf_component_digest_v1(jsonb_build_array(p_dispatch_receipt_id,plan->'target_code',plan->'action',plan->'row_equals'));
   request_hash:=private.lf_component_digest_v1(jsonb_build_object('plan',plan,'payload',p_payload,'actor',p_actor_execution_id,'writer_sha256',writer_hash));
   dispatch_key:='SANDBOX:'||private.lf_component_digest_v1(jsonb_build_array(p_execution_id,p_dispatch_receipt_id,effect_scope));
+  RETURN jsonb_build_object('schema_version','LF_SANDBOX_PRE_EFFECT_IDENTITY_V1',
+    'execution_id',p_execution_id,'dispatch_receipt_id',p_dispatch_receipt_id,
+    'operation_code',execution.operation_code,'actor_execution_id',p_actor_execution_id,
+    'domain_code',plan->>'domain_code','manifest_sha256',plan->>'manifest_sha256',
+    'contract_sha256',plan->>'contract_sha256','policy_sha256',plan->>'policy_sha256',
+    'effect_scope',effect_scope,'request_sha256',request_hash,'dispatch_key',dispatch_key,
+    'writer_sha256',writer_hash,'row_key',row_key,'plan',plan,'effect_authority',false);
+END $identity$;
+REVOKE ALL ON FUNCTION private.lf_sandbox_effect_identity_v2(text,uuid,jsonb,jsonb,text,bigint,text) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION private.lf_sandbox_construction_apply_v2(
+  p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+  p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,public,private AS $apply$
+DECLARE
+  identity jsonb; plan jsonb; writer_hash text;
+  effect_scope text; request_hash text; dispatch_key text; reservation jsonb;
+  rows_read jsonb; observed jsonb; result jsonb; receipt jsonb; completion jsonb;
+  row_key uuid;
+BEGIN
+  identity:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+  plan:=identity->'plan';
+  writer_hash:=identity->>'writer_sha256';
+  effect_scope:=identity->>'effect_scope';
+  request_hash:=identity->>'request_sha256';
+  dispatch_key:=identity->>'dispatch_key';
+  row_key:=(identity->>'row_key')::uuid;
+  -- Normative enforcement attaches here, before the existing reservation.
+  -- Identity is binding material, never authorization.
   reservation:=public.fn_lf_operation_reserve_effect_v1(p_execution_id,p_lease_owner,p_lease_fence,effect_scope,request_hash,dispatch_key,p_actor_execution_id);
   SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) INTO rows_read
     FROM public.lf_sandbox_runs t WHERE t.run_id=row_key AND to_jsonb(t) @> (plan->'row_equals');
@@ -125,7 +153,7 @@ BEGIN
     RAISE EXCEPTION 'SANDBOX_EFFECT_READBACK_MISMATCH';
   END IF;
   receipt:=jsonb_build_object('schema_version','LF_SANDBOX_EFFECT_RECEIPT_V2','execution_id',p_execution_id,
-    'dispatch_receipt_id',p_dispatch_receipt_id,'operation_code',execution.operation_code,'domain_code',plan->>'domain_code',
+    'dispatch_receipt_id',p_dispatch_receipt_id,'operation_code',identity->>'operation_code','domain_code',plan->>'domain_code',
     'scope','SANDBOX_ONLY','effect_scope',effect_scope,'request_sha256',request_hash,'manifest_sha256',plan->>'manifest_sha256',
     'contract_sha256',plan->>'contract_sha256','policy_sha256',plan->>'policy_sha256','writer_sha256',writer_hash,
     'target_schema',plan->>'target_schema','target_relation',plan->>'target_relation','row_equals',plan->'row_equals',

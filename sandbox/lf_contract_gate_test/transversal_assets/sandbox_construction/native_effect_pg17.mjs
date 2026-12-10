@@ -85,6 +85,7 @@ try {
   assert.deepEqual(offer.consumer_scopes,['OPERATION/ANALISIS_RIESGO_CONTENIDO_LF','OPERATION/INGESTA_EMPRESARIAL_SALY']);
   for(const role of ['anon','authenticated','service_role']){
     assert.equal(await scalar("SELECT has_function_privilege($1,'private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text)','EXECUTE') AS value",[role]),false);
+    assert.equal(await scalar("SELECT has_function_privilege($1,'private.lf_sandbox_effect_identity_v2(text,uuid,jsonb,jsonb,text,bigint,text)','EXECUTE') AS value",[role]),false);
   }
   await db.query(`INSERT INTO public.lf_capability_registry(capability_code,capability_name,owner_scope,description,created_by_execution_id)
       VALUES ($1,$1,'ISOLATED_CI','Fixture effect contract',$2)`,[cap,orch]);
@@ -185,8 +186,24 @@ try {
   await negative('PAYLOAD_DRIFT',()=>run(lf,{payload:{...lf.payload,production_blocked:false}}),/SANDBOX_ACTOR_OR_PAYLOAD_MISMATCH/);
   await negative('STALE_LEASE',()=>run(lf,{fence:-1}),/SANDBOX_STALE_LEASE/);
   assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_sandbox_runs'),0);
+  const identityFor=(x,receipt=x.receipt)=>scalar("SELECT private.lf_sandbox_effect_identity_v2($1,$2,$3,$4,$5,$6,$7) AS value",[x.execution,receipt,x.request,x.payload,x.execution,x.fence,x.execution]);
+  await negative('PRE_EFFECT_IDENTITY_CROSS_DOMAIN_DENIED',()=>identityFor(lf,saly.receipt),/SANDBOX_DISPATCH_DENIED/);
   for(const x of [lf,saly]){
-    const out=await run(x);assert.equal(out.state,'EFFECT_SUCCEEDED');assert.equal(out.receipt.domain_code,x.domain);
+    const identity=await identityFor(x);
+    assert.equal(identity.effect_authority,false);
+    assert.equal(identity.execution_id,x.execution);
+    assert.equal(identity.dispatch_receipt_id,x.receipt);
+    assert.equal(identity.domain_code,x.domain);
+    assert.equal(identity.effect_scope,'SANDBOX:'+await digest([x.receipt,identity.plan.target_code,identity.plan.action,identity.plan.row_equals]));
+    assert.equal(identity.request_sha256,await digest({plan:identity.plan,payload:x.payload,actor:x.execution,writer_sha256:identity.writer_sha256}));
+    assert.equal(identity.dispatch_key,'SANDBOX:'+await digest([x.execution,x.receipt,identity.effect_scope]));
+    assert.equal(await scalar("SELECT count(*)::int AS value FROM public.lf_operation_effect_guard WHERE execution_id=$1",[x.execution]),0);
+    assert.equal(await scalar("SELECT count(*)::int AS value FROM public.lf_sandbox_runs WHERE run_id=$1",[x.payload.run_id]),0);
+    const out=await run(x);
+    assert.equal(out.receipt.effect_scope,identity.effect_scope);
+    assert.equal(out.receipt.request_sha256,identity.request_sha256);
+    assert.equal(out.receipt.writer_sha256,identity.writer_sha256);
+    cases.push({case:x.domain+'_PRE_EFFECT_IDENTITY_MATCHES_RECEIPT',status:'PASS'});assert.equal(out.state,'EFFECT_SUCCEEDED');assert.equal(out.receipt.domain_code,x.domain);
     assert.equal(out.receipt.affected_rows,1);assert.equal(out.receipt.production_effect_authorized,false);
     const read=await scalar("SELECT to_jsonb(r) AS value FROM public.lf_sandbox_runs r WHERE run_id=$1",[x.payload.run_id]);
     for(const [k,v] of Object.entries(x.payload))assert.deepEqual(read[k],v);

@@ -843,13 +843,40 @@
         "runtime_authority": "REQUIRES_CANONICAL_AUTHENTICATED_SUCCESSOR_RECEIPT",
         "publication_authorized": false
       }
+    },
+    "pre_effect_identity": {
+      "schema_version": "LF_SANDBOX_PRE_EFFECT_IDENTITY_V1",
+      "implementation": "private.lf_sandbox_effect_identity_v2(text,uuid,jsonb,jsonb,text,bigint,text)",
+      "availability": "CANDIDATE_INTERNAL_ONLY",
+      "input_ref": "manifest.contract.effect_invocation.input",
+      "outputs": [
+        "execution_id",
+        "dispatch_receipt_id",
+        "operation_code",
+        "actor_execution_id",
+        "domain_code",
+        "manifest_sha256",
+        "contract_sha256",
+        "policy_sha256",
+        "effect_scope",
+        "request_sha256",
+        "dispatch_key",
+        "writer_sha256",
+        "row_key",
+        "plan"
+      ],
+      "authority": false,
+      "locks": "EXISTING_EXECUTION_AND_CONTRACT_LOCKS_SAME_TRANSACTION",
+      "reservation": false,
+      "usage": "Authenticated integration resolves exact identity and direct normative decision; apply recomputes the same identity under locks before reservation. An identity packet alone never authorizes effects.",
+      "activation_blocked_until": "APPLICABLE_NORMATIVE_CONTROL"
     }
   },
   "delivery": {
     "mode": "SUPABASE_NATIVE_TRANSVERSAL_CAPABILITY",
     "implementation": "private.lf_sandbox_construction_apply_v2",
     "implementation_ref": "supabase://private/lf_sandbox_construction_apply_v2",
-    "implementation_sha256": "c5fa16a863f2b941984ba3d40b9e5e7355916220f18cccce1f688db46dacf0a7",
+    "implementation_sha256": "f49df3d8950f730c535fe1a2811cdbdaf7a561161a8698b870d255c1877970a2",
     "planner": "private.lf_sandbox_construction_plan_v2",
     "operation_authority": "public.lf_operation_contracts.allowed.sandbox_construction",
     "carrier_state": "UNATTESTED",
@@ -873,13 +900,14 @@
       ],
       "progressive_descriptor": "private.lf_sandbox_operation_descriptor_read_v2",
       "generic_projection": "private.lf_capability_operation_descriptor_project_v1"
-    }
+    },
+    "pre_effect_identity": "private.lf_sandbox_effect_identity_v2"
   },
   "installation": {
     "required": true,
     "route": "LF_MIGRATION_MERGE_TRAIN",
     "source_ref": "supabase/migrations/20261210004500_lf_sandbox_construction_plan_v2.sql",
-    "source_sha256": "95eef4a3d347dbd1037fe3ec9edfbf3c8c62d4f72a8eb0c780fff2de8016ab33",
+    "source_sha256": "f18398797df7fcf7a4e3ea4346b64bd0697b5ce475f2792d0edb397a3ac26765",
     "grants_added": false
   },
   "dependencies": {
