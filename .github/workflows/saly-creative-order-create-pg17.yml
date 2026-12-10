@@ -162,6 +162,9 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+      checkpoint_sha256: ${{ steps.environment.outputs.checkpoint_sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -173,7 +176,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git diff --name-only "$BASE"...HEAD | grep -E '^sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/(native_effect_|environment_lifecycle_pg17\\.py$)|^supabase/migrations/[0-9]+_lf_sandbox_construction_plan_v2\.sql$'; then
+          if git diff --name-only "$BASE"...HEAD | grep -E '^sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/(native_effect_|environment_lifecycle_pg17\.py$)|^supabase/migrations/[0-9]+_lf_sandbox_construction_plan_v2\.sql$'; then
             echo 'run=true' >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@v4
@@ -189,13 +192,22 @@ jobs:
           (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
           node sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_effect_pg17.mjs /tmp/pglite/node_modules/@electric-sql/pglite/dist "$RUNNER_TEMP/lf-sandbox-native-effect.json"
       - name: Rehearse environment lifecycle with disposable no-network PostgreSQL
+        id: environment
         if: steps.changed.outputs.run == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          docker pull postgres:17.6
-          image="$(docker image inspect postgres:17.6 --format '{{index .RepoDigests 0}}')"
-          python3 sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/environment_lifecycle_pg17.py "$image" "$RUNNER_TEMP/lf-sandbox-environment.json"
+          image="postgres@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929"
+          docker pull "$image"
+          python3 sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/environment_lifecycle_pg17.py "$image" "$RUNNER_TEMP/lf-sandbox-environment.json" "$RUNNER_TEMP/lf-sandbox-checkpoint.json" "${{ github.run_id }}:${{ github.run_attempt }}"
+          echo "checkpoint_sha256=$(sha256sum "$RUNNER_TEMP/lf-sandbox-checkpoint.json" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.changed.outputs.run == 'true'
+        with:
+          name: lf-sandbox-checkpoint-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lf-sandbox-checkpoint.json
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         if: steps.changed.outputs.run == 'true'
         with:
@@ -208,6 +220,41 @@ jobs:
         with:
           name: lf-sandbox-native-effect-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/lf-sandbox-native-effect.json
+          if-no-files-found: error
+          retention-days: 30
+
+
+  lf-sandbox-environment-recovery:
+    name: LF sandbox environment recovery (separate job)
+    needs: lf-sandbox-native-effect-v2
+    if: needs.lf-sandbox-native-effect-v2.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: lf-sandbox-checkpoint-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lf-checkpoint
+      - name: Restore exact checkpoint into a new no-network environment
+        shell: bash
+        env:
+          EXPECTED_CHECKPOINT_SHA: ${{ needs.lf-sandbox-native-effect-v2.outputs.checkpoint_sha256 }}
+          FIXTURE_SCOPE: ${{ github.run_id }}:${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          image="postgres@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929"
+          docker pull "$image"
+          python3 sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/environment_lifecycle_pg17.py recover "$image" "$RUNNER_TEMP/lf-sandbox-recovery.json" "$RUNNER_TEMP/lf-checkpoint/lf-sandbox-checkpoint.json" "$EXPECTED_CHECKPOINT_SHA" "$FIXTURE_SCOPE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lf-sandbox-recovery-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/lf-sandbox-recovery.json
           if-no-files-found: error
           retention-days: 30
 

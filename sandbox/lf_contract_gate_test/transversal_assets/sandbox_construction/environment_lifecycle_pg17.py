@@ -78,11 +78,78 @@ class Environment:
         return {"artifact":current["rows"],"sha256":current["sha256"],"publication_authorized":False}
     def release(self):
         call(["docker","rm","-f","-v",self.name],check=False)
+        # Verify absence through a successful daemon query, not any inspect error.
+        names=call(["docker","ps","-a","--filter","name=^/"+self.name+"$","--format","{{.Names}}"]).stdout.splitlines()
+        assert self.name not in names
         self.closed=True
-        assert call(["docker","inspect",self.name],check=False).returncode!=0
+
+def checkpoint_envelope(environment,snapshot,source_sha,fixture_scope):
+    return {"schema_version":"LF_SANDBOX_DURABLE_CHECKPOINT_FIXTURE_V1",
+            "scope":"DISPOSABLE_PG17_CI_ONLY","fixture_scope":fixture_scope,
+            "source_sha":source_sha,"image":environment.image,
+            "source_environment_ref":snapshot["environment_ref"],
+            "rows":snapshot["rows"],"state_sha256":snapshot["sha256"]}
+
+def read_checkpoint(path,expected_sha,expected_scope,expected_source,expected_image):
+    raw=Path(path).read_bytes()
+    if len(raw)>100000 or hashlib.sha256(raw).hexdigest()!=expected_sha:
+        raise ValueError("CHECKPOINT_ARTIFACT_DIGEST_DENIED")
+    envelope=json.loads(raw)
+    if (set(envelope)!={"schema_version","scope","fixture_scope","source_sha","image","source_environment_ref","rows","state_sha256"}
+        or envelope["schema_version"]!="LF_SANDBOX_DURABLE_CHECKPOINT_FIXTURE_V1"
+        or envelope["scope"]!="DISPOSABLE_PG17_CI_ONLY"
+        or envelope["fixture_scope"]!=expected_scope or envelope["source_sha"]!=expected_source
+        or envelope["image"]!=expected_image
+        or not re.fullmatch(r"lf-sandbox-[0-9a-f]{32}",envelope["source_environment_ref"])):
+        raise ValueError("CHECKPOINT_LINEAGE_DENIED")
+    Environment._validate(envelope["rows"])
+    if digest(envelope["rows"])!=envelope["state_sha256"]:
+        raise ValueError("CHECKPOINT_STATE_DIGEST_DENIED")
+    return envelope
+
+def recover_job(image,report,checkpoint_path,expected_sha,expected_scope):
+    source=call(["git","rev-parse","HEAD"]).stdout.strip()
+    cases=[]
+    def record(name): cases.append({"case":name,"status":"PASS"})
+    def deny(name,fn,expected):
+        try: fn()
+        except ValueError as e: assert str(e)==expected,(name,str(e))
+        else: raise AssertionError(name)
+        record(name)
+    envelope=read_checkpoint(checkpoint_path,expected_sha,expected_scope,source,image)
+    record("PERSISTED_ARTIFACT_EXACT_DIGEST_AND_LINEAGE")
+    deny("ARTIFACT_DIGEST_MISMATCH_DENIED",lambda:read_checkpoint(checkpoint_path,"0"*64,expected_scope,source,image),"CHECKPOINT_ARTIFACT_DIGEST_DENIED")
+    deny("CROSS_EXECUTION_CHECKPOINT_DENIED",lambda:read_checkpoint(checkpoint_path,expected_sha,expected_scope+"-other",source,image),"CHECKPOINT_LINEAGE_DENIED")
+    deny("SOURCE_REVISION_DRIFT_DENIED",lambda:read_checkpoint(checkpoint_path,expected_sha,expected_scope,"0"*40,image),"CHECKPOINT_LINEAGE_DENIED")
+    a=Environment(image)
+    try:
+        iso=a.create()
+        assert a.name!=envelope["source_environment_ref"]
+        empty=a.inspect()
+        assert empty["rows"]==[]
+        # Successor is an isolated test fixture allocated by this exact CI job.
+        # In production, a canonical authenticated successor receipt is required;
+        # an artifact or matching digest does not establish that authority.
+        state=a.replace(envelope["rows"],empty["sha256"])
+        assert state["sha256"]==envelope["state_sha256"]
+        record("RESTORE_IN_NEW_CONTAINER_AND_PROCESS")
+        exported=a.export(state["sha256"])
+        assert exported["sha256"]==envelope["state_sha256"]
+        record("RECOVERED_EXPORT_READBACK")
+    finally: a.release()
+    record("SUCCESSOR_RELEASE_VERIFIED")
+    result={"scope":"DISPOSABLE_PG17_CI_ONLY","source_sha":source,"fixture_scope":expected_scope,
+            "checkpoint_sha256":expected_sha,"predecessor_environment":envelope["source_environment_ref"],
+            "successor_environment":a.name,"observed_isolation":iso,"cases":cases,
+            "live_writes":0,"runtime_carrier_authorized":False,"successor_authority":"CI_FIXTURE_ONLY"}
+    Path(report).write_text(json.dumps(result,indent=2)+"\n")
+    print(json.dumps(result))
 
 def main():
-    image,report=sys.argv[1:]
+    if len(sys.argv)>1 and sys.argv[1]=="recover":
+        recover_job(*sys.argv[2:])
+        return
+    image,report,checkpoint_path,fixture_scope=sys.argv[1:]
     a,b=Environment(image),Environment(image)
     cases=[]
     def record(name): cases.append({"case":name,"status":"PASS"})
@@ -97,6 +164,13 @@ def main():
         loaded=a.replace([{"id":"candidate","material":{"kind":"CAPABILITY","version":"0.1.0"}}],initial)
         assert b.inspect()["rows"]==[];record("LOAD_AND_ENVIRONMENT_ISOLATION")
         snap=a.checkpoint();assert snap["sha256"]==loaded["sha256"];record("CHECKPOINT_EXACT_BYTES")
+        source=call(["git","rev-parse","HEAD"]).stdout.strip()
+        envelope=checkpoint_envelope(a,snap,source,fixture_scope)
+        raw=json.dumps(envelope,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()
+        Path(checkpoint_path).write_bytes(raw)
+        checkpoint_sha=hashlib.sha256(raw).hexdigest()
+        assert read_checkpoint(checkpoint_path,checkpoint_sha,fixture_scope,source,image)==envelope
+        record("DURABLE_CHECKPOINT_SERIALIZED")
         updated=a.replace([{"id":"candidate","material":{"kind":"CAPABILITY","version":"0.2.0"}},{"id":"new","material":{"kind":"OTHER_SOLUTION"}}],loaded["sha256"])
         assert updated["sha256"]!=snap["sha256"];record("UPDATE_NEW_KIND_NO_ADAPTER_CHANGE")
         denied("STALE_UPDATE_DENIED",lambda:a.replace([],initial),"STALE_ENVIRONMENT_STATE")
@@ -109,7 +183,7 @@ def main():
         try: a.release()
         finally: b.release()
     record("RELEASE_BOTH_ENVIRONMENTS")
-    output={"scope":"DISPOSABLE_PG17_CI_ONLY","source_sha":call(["git","rev-parse","HEAD"]).stdout.strip(),"observed_isolation":iso,"cases":cases,"live_writes":0,"runtime_carrier_authorized":False,"additional_model_calls":0}
+    output={"scope":"DISPOSABLE_PG17_CI_ONLY","source_sha":call(["git","rev-parse","HEAD"]).stdout.strip(),"observed_isolation":iso,"cases":cases,"checkpoint_sha256":checkpoint_sha,"fixture_scope":fixture_scope,"live_writes":0,"runtime_carrier_authorized":False,"additional_model_calls":0}
     Path(report).write_text(json.dumps(output,indent=2)+"\n")
     print(json.dumps(output))
 if __name__=="__main__": main()

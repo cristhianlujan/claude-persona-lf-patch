@@ -62,3 +62,5 @@ The same immutable manifest now declares an operation catalog, stage-specific in
 
 ## F2 conservative environment rehearsal
 Disposable PostgreSQL, no network/host mounts/hosted credentials, fixed typed dataset adapter, observed container settings, bounded input, checkpoints with exact digest, stale/cross-environment/tampered rejection, export and verified release. CI experiment only; no runtime carrier, no arbitrary SQL, no production authorization. Snapshot is an in-memory test artifact; durable recovery across runs remains unimplemented.
+
+F2 recovery extension: pin the observed PostgreSQL image digest; upload bounded checkpoint JSON using the existing CI artifact service and pass its SHA from the producer job output. The downstream job downloads the exact run/attempt artifact, checks source/image/scope/state hashes, provisions a separate container, restores and exports it, and verifies release. This is a cross-job fixture, not an authenticated production successor or durable platform recovery service.

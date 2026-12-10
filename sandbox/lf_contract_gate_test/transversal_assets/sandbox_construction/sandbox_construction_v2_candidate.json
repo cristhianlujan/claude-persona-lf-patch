@@ -818,6 +818,22 @@
         "privileged": false,
         "production_authorized": false,
         "operational_carrier_authorized": false
+      },
+      "image_ref": "postgres@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929",
+      "checkpoint_persistence": {
+        "mode": "EXISTING_GITHUB_ACTIONS_ARTIFACT",
+        "retention_days": 30,
+        "lineage": [
+          "exact_source_sha",
+          "workflow_run_id_and_attempt",
+          "source_environment_ref",
+          "image_digest",
+          "artifact_sha256",
+          "state_sha256"
+        ],
+        "successor_restore": "CI_FIXTURE_ONLY_NEW_CONTAINER",
+        "runtime_authority": "REQUIRES_CANONICAL_AUTHENTICATED_SUCCESSOR_RECEIPT",
+        "publication_authorized": false
       }
     }
   },
