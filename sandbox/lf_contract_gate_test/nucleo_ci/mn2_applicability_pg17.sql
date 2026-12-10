@@ -303,6 +303,27 @@ END $fn$;
 REVOKE ALL ON FUNCTION plataforma.nucleo_particion_condicion_valida_v1(jsonb,jsonb) FROM PUBLIC;
 
 
+-- Generic selectors are explicit, not implicit wildcard inference.
+-- Match shared stage/event contract digest and domain/effect. Operation
+-- identity/revision is still carried and hashed by the request/package.
+-- Existing exact selector format is preserved unchanged.
+CREATE FUNCTION plataforma.nucleo_momento_coincide_v1(p_selector jsonb,p_contexto jsonb)
+RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path TO pg_catalog AS $fn$
+DECLARE required0 text[]:=ARRAY['lifecycle_stage','event_contract_ref','event_contract_sha256','domain','effect_scope'];
+BEGIN
+ IF jsonb_typeof(p_selector) IS DISTINCT FROM 'object' OR jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' THEN RETURN false;END IF;
+ IF NOT p_selector ? 'selector_kind' THEN RETURN p_selector=p_contexto;END IF;
+ IF p_selector->>'selector_kind' IS DISTINCT FROM 'SHARED_EVENT_CONTRACT'
+ OR NOT p_selector ?& required0 OR (SELECT count(*) FROM jsonb_object_keys(p_selector))<>6
+ OR EXISTS(SELECT 1 FROM unnest(required0) k WHERE jsonb_typeof(p_selector->k) IS DISTINCT FROM 'string' OR nullif(btrim(p_selector->>k),'') IS NULL)
+ OR coalesce(p_selector->>'event_contract_sha256','') !~ '^[0-9a-f]{64}$'
+ OR coalesce(p_contexto->>'operation_revision_sha256','') !~ '^[0-9a-f]{64}$'
+ OR nullif(btrim(p_contexto->>'operation_code'),'') IS NULL
+ THEN RETURN false;END IF;
+ RETURN NOT EXISTS(SELECT 1 FROM unnest(required0) k WHERE p_selector->k IS DISTINCT FROM p_contexto->k);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_momento_coincide_v1(jsonb,jsonb) FROM PUBLIC;
+
 CREATE FUNCTION plataforma.nucleo_aplicabilidad_grupos_v1(p_condicion jsonb,p_metadata jsonb,p_contexto jsonb)
 RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER
 SET search_path TO pg_catalog,plataforma AS $fn$
@@ -339,12 +360,16 @@ BEGIN
   matches:=0;disposition:='UNDETERMINED';
   FOR m IN SELECT value FROM jsonb_array_elements(g->'moments') LOOP
    ctx:=m->'context';
-   IF jsonb_typeof(ctx) IS DISTINCT FROM 'object' OR NOT ctx ?& required_keys
-     OR EXISTS(SELECT 1 FROM unnest(required_keys) k WHERE jsonb_typeof(ctx->k) IS DISTINCT FROM 'string' OR btrim(ctx->>k)='')
-     OR (ctx->>'operation_revision_sha256') !~ '^[0-9a-f]{64}$'
-     OR coalesce(m->>'disposition','') NOT IN ('APPLICABLE_DUE','NOT_DUE')
+   IF jsonb_typeof(ctx) IS DISTINCT FROM 'object' OR coalesce(m->>'disposition','') NOT IN ('APPLICABLE_DUE','NOT_DUE')
    THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENT_INVALID');END IF;
-   IF ctx=p_contexto THEN matches:=matches+1;disposition:=m->>'disposition';END IF;
+   IF ctx ? 'selector_kind' THEN
+    -- Validate declared selector shape without relying on the current caller.
+    IF NOT plataforma.nucleo_momento_coincide_v1(ctx,ctx||jsonb_build_object('operation_code','SHAPE_ONLY','operation_revision_sha256',repeat('0',64)))
+    THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENT_INVALID');END IF;
+   ELSIF NOT ctx ?& required_keys OR EXISTS(SELECT 1 FROM unnest(required_keys) k WHERE jsonb_typeof(ctx->k) IS DISTINCT FROM 'string' OR btrim(ctx->>k)='')
+     OR (ctx->>'operation_revision_sha256') !~ '^[0-9a-f]{64}$'
+   THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENT_INVALID');END IF;
+   IF plataforma.nucleo_momento_coincide_v1(ctx,p_contexto) THEN matches:=matches+1;disposition:=m->>'disposition';END IF;
   END LOOP;
   IF matches<>1 THEN disposition:='UNDETERMINED';END IF;
   outcome:=outcome||jsonb_build_array(jsonb_build_object('condition_path',g->'condition_path',
@@ -907,29 +932,9 @@ BEGIN
 END $fn$;
 REVOKE ALL ON FUNCTION plataforma.nucleo_contexto_consumo_v1(jsonb,text) FROM PUBLIC;
 
--- Generic selectors are explicit, not implicit wildcard inference.
--- Match shared stage/event contract digest and domain/effect. Operation
--- identity/revision is still carried and hashed by the request/package.
--- Existing exact selector format is preserved unchanged.
-CREATE FUNCTION plataforma.nucleo_momento_coincide_v1(p_selector jsonb,p_contexto jsonb)
-RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path TO pg_catalog AS $fn$
-DECLARE required0 text[]:=ARRAY['lifecycle_stage','event_contract_ref','event_contract_sha256','domain','effect_scope'];
-BEGIN
- IF jsonb_typeof(p_selector) IS DISTINCT FROM 'object' OR jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' THEN RETURN false;END IF;
- IF NOT p_selector ? 'selector_kind' THEN RETURN p_selector=p_contexto;END IF;
- IF p_selector->>'selector_kind' IS DISTINCT FROM 'SHARED_EVENT_CONTRACT'
- OR NOT p_selector ?& required0 OR (SELECT count(*) FROM jsonb_object_keys(p_selector))<>6
- OR EXISTS(SELECT 1 FROM unnest(required0) k WHERE jsonb_typeof(p_selector->k) IS DISTINCT FROM 'string' OR nullif(btrim(p_selector->>k),'') IS NULL)
- OR coalesce(p_selector->>'event_contract_sha256','') !~ '^[0-9a-f]{64}$'
- OR coalesce(p_contexto->>'operation_revision_sha256','') !~ '^[0-9a-f]{64}$'
- OR nullif(btrim(p_contexto->>'operation_code'),'') IS NULL
- THEN RETURN false;END IF;
- RETURN NOT EXISTS(SELECT 1 FROM unnest(required0) k WHERE p_selector->k IS DISTINCT FROM p_contexto->k);
-END $fn$;
-REVOKE ALL ON FUNCTION plataforma.nucleo_momento_coincide_v1(jsonb,jsonb) FROM PUBLIC;
 
 DO $test$
-DECLARE s jsonb;ctx jsonb;other0 jsonb;sel jsonb;r jsonb;n int:=0;
+DECLARE s jsonb;ctx jsonb;other0 jsonb;sel jsonb;r jsonb;n int:=0;c jsonb;meta jsonb;
 BEGIN
  -- Synthetic #5695-shaped contexts only. No claim of live producer receipt.
  s:=jsonb_build_object('schema_version','LF_OPERATION_STAGE_CONTEXT_V1','state','PRESENT','mode','CURRENT',
@@ -957,8 +962,17 @@ BEGIN
  OR plataforma.nucleo_contexto_consumo_v1(s||'{"mode":"PINNED"}'::jsonb,'FIXTURE_EFFECT')->>'status' IS DISTINCT FROM 'UNDETERMINED'
  OR plataforma.nucleo_contexto_consumo_v1(s-'request_ref','FIXTURE_EFFECT')->>'status' IS DISTINCT FROM 'UNDETERMINED'
  THEN RAISE EXCEPTION 'MN2_ADAPTER_UNKNOWN';END IF;n:=n+1;
- IF n<>5 THEN RAISE EXCEPTION 'MN2_ADAPTER_COUNT';END IF;
- RAISE NOTICE 'MN2_ADAPTER_PASS %/5',n;
+ SELECT condicion INTO STRICT c FROM plataforma.nucleo_regla_versiones WHERE regla='CONTINUOUS_EXECUTION_ENFORCEMENT' AND version=1;
+ meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','groups',jsonb_build_array(jsonb_build_object('condition_path','[]'::jsonb,
+ 'fact_resolver_refs',(SELECT jsonb_object_agg(x.v#>>'{}','FIXTURE_RESOLVER') FROM (SELECT DISTINCT v FROM jsonb_path_query(c,'$.**.hecho') x(v)) x),
+ 'moments',jsonb_build_array(jsonb_build_object('context',sel,'disposition','APPLICABLE_DUE')))));
+ r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,meta,other0);
+ IF r->>'status' IS DISTINCT FROM 'SELECTED' OR r#>>'{groups,0,disposition}' IS DISTINCT FROM 'APPLICABLE_DUE'
+ THEN RAISE EXCEPTION 'MN2_GENERIC_GROUP_REUSE %',r;END IF;n:=n+1;
+ r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,meta,other0||'{"domain":"SALY"}'::jsonb);
+ IF r->>'status' IS DISTINCT FROM 'UNDETERMINED' THEN RAISE EXCEPTION 'MN2_GENERIC_GROUP_CROSS_DOMAIN %',r;END IF;n:=n+1;
+ IF n<>7 THEN RAISE EXCEPTION 'MN2_ADAPTER_COUNT';END IF;
+ RAISE NOTICE 'MN2_ADAPTER_PASS %/7',n;
 END $test$;
 
 ROLLBACK;
