@@ -123,7 +123,8 @@
           },
           "effect": "NONE",
           "transition": "No crea ni reserva ejecución",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "availability": "DELEGATED_DEPENDENCY_NOT_EFFECT_AUTHORITY",
+          "owner": "EXISTING_CATALOG_OR_HARNESS"
         },
         "ADMIT": {
           "purpose": "Determinar si la solicitud puede iniciar desde cero",
@@ -163,7 +164,8 @@
           },
           "effect": "NONE",
           "transition": "Admisión del consumidor permanece en Harness; no exige candidato",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "availability": "DELEGATED_DEPENDENCY_NOT_EFFECT_AUTHORITY",
+          "owner": "EXISTING_CATALOG_OR_HARNESS"
         },
         "DEEPEN": {
           "purpose": "Resolver destino, acción, límites y recursos necesarios",
@@ -201,7 +203,8 @@
           },
           "effect": "READ_ONLY",
           "transition": "Resolución no equivale a permiso de efecto",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION",
+          "owner": "SANDBOX_ENVIRONMENT"
         },
         "INITIALIZE": {
           "purpose": "Registrar una corrida aislada nueva si corresponde al contrato",
@@ -242,8 +245,9 @@
             "dependencies": []
           },
           "effect": "BOUNDED_MUTATION",
-          "transition": "INSERT_NEW único; run_status OPEN",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "transition": "Register an audit run only; does not provision an isolated environment",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION",
+          "owner": "SANDBOX_ENVIRONMENT"
         },
         "BUILD": {
           "purpose": "Ensamblar material nativo en un candidato verificable de cualquier clase acreditada",
@@ -282,8 +286,9 @@
             "dependencies": []
           },
           "effect": "READ_ONLY",
-          "transition": "No ejecuta el código, no persiste ni publica",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "transition": "Assemble candidate bytes only; does not execute, persist or register a solution",
+          "availability": "EXPERIMENTAL_CANDIDATE_ONLY",
+          "owner": "SANDBOX_ENVIRONMENT"
         },
         "EXECUTE": {
           "purpose": "Aplicar un efecto permitido por contrato y adaptador tipado",
@@ -325,7 +330,8 @@
           },
           "effect": "BOUNDED_MUTATION",
           "transition": "Por ahora únicamente INSERT_NEW en registro de corrida",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION",
+          "owner": "SANDBOX_ENVIRONMENT"
         },
         "UPDATE": {
           "purpose": "Construir una revisión sucesora de una construcción existente",
@@ -362,8 +368,9 @@
             "dependencies": []
           },
           "effect": "NO_EFFECT",
-          "transition": "Exige fuente base acreditada, no reescribe revisión",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "transition": "Environment update or successor artifact preparation requires a qualified handler",
+          "availability": "UNAVAILABLE_NO_HANDLER",
+          "owner": "SANDBOX_ENVIRONMENT"
         },
         "VALIDATE": {
           "purpose": "Validar material y readback contra evidencias de la etapa",
@@ -400,7 +407,8 @@
           },
           "effect": "READ_ONLY",
           "transition": "Valida registro/recibo; no califica solución",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "availability": "EXPERIMENTAL_CANDIDATE_ONLY",
+          "owner": "SANDBOX_ENVIRONMENT"
         },
         "RECOVER": {
           "purpose": "Consultar evidencia y recuperar efecto interrumpido sin duplicarlo",
@@ -436,8 +444,9 @@
             "dependencies": []
           },
           "effect": "READ_ONLY",
-          "transition": "Recuperación de coordinación por Harness; replay idéntico por apply",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "transition": "Inspect effect receipt; does not restore an environment or coordinate work",
+          "availability": "EXPERIMENTAL_CANDIDATE_ONLY",
+          "owner": "SANDBOX_ENVIRONMENT"
         },
         "REUSE": {
           "purpose": "Obtener referencia verificable de resultado para evaluar reutilización",
@@ -474,7 +483,8 @@
           },
           "effect": "READ_ONLY",
           "transition": "No autoriza reutilización entre ejecuciones; compatibilidad se acredita aparte",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "availability": "EXPERIMENTAL_CANDIDATE_ONLY",
+          "owner": "SANDBOX_ENVIRONMENT"
         },
         "REVERT": {
           "purpose": "Compensar o revertir un efecto con autorización específica",
@@ -510,8 +520,9 @@
             "dependencies": []
           },
           "effect": "NO_EFFECT",
-          "transition": "No borrar ni revertir sin contrato y adaptador",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "transition": "Only an explicitly authorized compensation or restore handler may run",
+          "availability": "UNAVAILABLE_NO_HANDLER",
+          "owner": "SANDBOX_ENVIRONMENT"
         },
         "CONSULT": {
           "purpose": "Consultar estado observado, resultados y evidencias",
@@ -548,7 +559,8 @@
           },
           "effect": "READ_ONLY",
           "transition": "No actualiza estado",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "availability": "EXPERIMENTAL_CANDIDATE_ONLY",
+          "owner": "SANDBOX_ENVIRONMENT"
         },
         "CLOSE": {
           "purpose": "Entregar cierre de construcción con evidencias de calidad y efectos",
@@ -584,9 +596,60 @@
             "dependencies": []
           },
           "effect": "NO_EFFECT",
-          "transition": "Cierre del motor distinto de cierre de ejecución general y publicación",
-          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+          "transition": "Export verified environment result when handler exists; Harness closes overall work",
+          "availability": "UNAVAILABLE_NO_HANDLER",
+          "owner": "SANDBOX_RESULT_EXPORT_AND_HARNESS_CLOSURE"
         }
+      },
+      "progressive_disclosure": {
+        "schema_version": "LF_CAPABILITY_DESCRIPTOR_LEVELS_V1",
+        "L0": {
+          "purpose": "Identify a possible capability",
+          "fields": [
+            "purpose",
+            "semantic_signals",
+            "effect_authority"
+          ],
+          "source": "EXACT_MANIFEST_SUMMARY"
+        },
+        "L1": {
+          "purpose": "Select an operation and check handler availability",
+          "fields": [
+            "operation_code",
+            "purpose",
+            "stage",
+            "owner",
+            "handler_state",
+            "effect",
+            "availability"
+          ],
+          "source": "EXACT_MANIFEST_SUMMARY"
+        },
+        "L2": {
+          "purpose": "Read only the selected operation contract",
+          "source": "EXACT_MANIFEST_OPERATION",
+          "requires": [
+            "operation_code"
+          ]
+        },
+        "L3": {
+          "purpose": "Execute using accredited inputs and authority",
+          "source": "EXISTING_AUTHENTICATED_TRANSPORT_AND_OPERATION_CONTRACT",
+          "descriptor_authorizes": false
+        },
+        "L4": {
+          "purpose": "Read observed evidence and receipts",
+          "source": "EXISTING_CANONICAL_READBACK",
+          "descriptor_authorizes": false
+        }
+      },
+      "adoption": {
+        "mode": "INCREMENTAL_CONSERVATIVE",
+        "phase_1": "DESCRIPTORS_AND_READ_ONLY_PROJECTION",
+        "phase_2": "ISOLATED_ENVIRONMENT_ADAPTERS_AND_LIFECYCLE",
+        "phase_3": "GOVERNED_OPERATIONAL_ACTIVATION",
+        "preserve_existing_execution": true,
+        "semantic_authorizes_effect": false
       }
     },
     "operation_descriptor": {
@@ -594,15 +657,21 @@
       "input": {
         "execution_id": "TEXT",
         "dispatch_receipt_id": "UUID",
-        "operation_code": "TEXT"
+        "operation_code": "TEXT_REQUIRED_ONLY_FOR_L2",
+        "level": [
+          "L0",
+          "L1",
+          "L2"
+        ]
       },
       "output": {
         "operation_descriptor": "JSON_OBJECT",
         "bound_revision_sha256": "SHA256",
         "availability": "DECLARED_HANDLER_STATE",
-        "effect_authority": false
+        "effect_authority": false,
+        "level": "L0_L1_L2"
       },
-      "authority": "EXACT_BOUND_MANIFEST_AND_ENTRY_GUARD"
+      "authority": "EXACT_BOUND_MANIFEST_AND_ENTRY_GUARD; PRE_BIND_DISCOVERY_USES_EXISTING_CATALOG_SOURCE"
     },
     "artifact_build": {
       "schema_version": "LF_SANDBOX_ARTIFACT_BUILD_V1",
@@ -655,7 +724,7 @@
     "mode": "SUPABASE_NATIVE_TRANSVERSAL_CAPABILITY",
     "implementation": "private.lf_sandbox_construction_apply_v2",
     "implementation_ref": "supabase://private/lf_sandbox_construction_apply_v2",
-    "implementation_sha256": "8aa3d3ab68ec13c7d669836d9fd3c5f71537499fb32f0b22186b582eeaa7ffd0",
+    "implementation_sha256": "c5fa16a863f2b941984ba3d40b9e5e7355916220f18cccce1f688db46dacf0a7",
     "planner": "private.lf_sandbox_construction_plan_v2",
     "operation_authority": "public.lf_operation_contracts.allowed.sandbox_construction",
     "carrier_state": "UNATTESTED",
@@ -676,14 +745,16 @@
         "UPDATE",
         "REVERT",
         "CLOSE"
-      ]
+      ],
+      "progressive_descriptor": "private.lf_sandbox_operation_descriptor_read_v2",
+      "generic_projection": "private.lf_capability_operation_descriptor_project_v1"
     }
   },
   "installation": {
     "required": true,
     "route": "LF_MIGRATION_MERGE_TRAIN",
     "source_ref": "supabase/migrations/20261210004500_lf_sandbox_construction_plan_v2.sql",
-    "source_sha256": "9af827f1f101e3646c640778b41aa56a8ef46a732edcd76dcd088cc32e46422e",
+    "source_sha256": "95eef4a3d347dbd1037fe3ec9edfbf3c8c62d4f72a8eb0c780fff2de8016ab33",
     "grants_added": false
   },
   "dependencies": {
@@ -717,7 +788,7 @@
       },
       {
         "interface_code": "SANDBOX_OPERATION_DESCRIPTOR_V1",
-        "contract_sha256": "7c3b0603e8da29d33146ec837b3030a7a39ea31ddb10331e5390cbdeba02ed4d",
+        "contract_sha256": "d74b6e9ce08cd4dc44dd874f527a5c510a1b158aa788c3ba6c9790ade027f75a",
         "consumer_scopes": [
           "OPERATION/ANALISIS_RIESGO_CONTENIDO_LF",
           "OPERATION/INGESTA_EMPRESARIAL_SALY",

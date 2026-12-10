@@ -457,3 +457,55 @@ REVOKE ALL ON FUNCTION private.lf_sandbox_bound_material_v2(text,uuid) FROM PUBL
 REVOKE ALL ON FUNCTION private.lf_sandbox_operation_describe_v2(text,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION private.lf_sandbox_run_inspect_v2(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION private.lf_sandbox_prepare_bundle_v2(text,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Pure, capability-agnostic descriptor projection. Never selects a revision,
+-- authenticates a caller or grants an effect. The trusted reader supplies the
+-- exact manifest; L3/L4 stay with the existing transport and evidence ledger.
+CREATE FUNCTION private.lf_capability_operation_descriptor_project_v1(p_manifest jsonb,p_level text,p_operation_code text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path=pg_catalog,public,private AS $projection$
+DECLARE c jsonb; op jsonb; result jsonb;
+BEGIN
+  c:=p_manifest#>'{contract,operation_catalog}';
+  IF c->>'schema_version' IS DISTINCT FROM 'LF_CAPABILITY_OPERATION_CATALOG_V1'
+     OR jsonb_typeof(c->'operations') IS DISTINCT FROM 'object'
+     OR c->'semantic_signals_authority' IS DISTINCT FROM 'false'::jsonb
+     OR nullif(p_manifest->>'capability_code','') IS NULL
+     OR nullif(p_manifest->>'version','') IS NULL THEN
+    RETURN jsonb_build_object('state','BLOCK','code','CAPABILITY_DESCRIPTOR_INVALID','effect_authority',false);
+  END IF;
+  IF p_level='L0' AND p_operation_code IS NULL THEN
+    SELECT jsonb_build_object('purpose',c->>'purpose','semantic_signals',
+      coalesce((SELECT jsonb_agg(DISTINCT s.value) FROM jsonb_each(c->'operations') x
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(x.value->'semantic_signals')='array' THEN x.value->'semantic_signals' ELSE '[]'::jsonb END) s(value)),'[]'::jsonb))
+      INTO result;
+  ELSIF p_level='L1' AND p_operation_code IS NULL THEN
+    SELECT coalesce(jsonb_agg(jsonb_build_object('operation_code',x.key,'purpose',x.value->>'purpose',
+      'stage',x.value->>'stage','owner',x.value->>'owner','handler_state',x.value#>>'{handler,state}',
+      'effect',x.value->>'effect','availability',x.value->>'availability') ORDER BY x.key),'[]'::jsonb)
+      INTO result FROM jsonb_each(c->'operations') x;
+  ELSIF p_level='L2' AND p_operation_code IS NOT NULL THEN
+    op:=c->'operations'->p_operation_code;
+    IF jsonb_typeof(op) IS DISTINCT FROM 'object' THEN
+      RETURN jsonb_build_object('state','BLOCK','code','CAPABILITY_OPERATION_UNDECLARED','effect_authority',false);
+    END IF;
+    result:=op;
+  ELSE
+    RETURN jsonb_build_object('state','BLOCK','code','CAPABILITY_DESCRIPTOR_LEVEL_DENIED','effect_authority',false);
+  END IF;
+  RETURN jsonb_build_object('state','DECLARED','level',p_level,'capability_code',p_manifest->>'capability_code',
+    'version',p_manifest->>'version','descriptor',result,'effect_authority',false);
+END $projection$;
+REVOKE ALL ON FUNCTION private.lf_capability_operation_descriptor_project_v1(jsonb,text,text) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION private.lf_sandbox_operation_descriptor_read_v2(p_execution_id text,p_dispatch_receipt_id uuid,p_level text,p_operation_code text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,private AS $read$
+DECLARE material jsonb; projected jsonb;
+BEGIN
+  material:=private.lf_sandbox_bound_material_v2(p_execution_id,p_dispatch_receipt_id);
+  IF material IS NULL THEN
+    RETURN jsonb_build_object('state','UNDETERMINED','code','SANDBOX_BOUND_CONTEXT_UNATTESTED','effect_authority',false);
+  END IF;
+  projected:=private.lf_capability_operation_descriptor_project_v1(material->'manifest',p_level,p_operation_code);
+  RETURN projected||jsonb_build_object('manifest_sha256',material->>'manifest_sha256');
+END $read$;
+REVOKE ALL ON FUNCTION private.lf_sandbox_operation_descriptor_read_v2(text,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
