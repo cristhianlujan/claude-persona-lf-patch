@@ -1227,7 +1227,7 @@ BEGIN
   FOR g IN SELECT value FROM jsonb_array_elements(r->'groups') LOOP
    sub0:=v.condicion#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
    SELECT coalesce(jsonb_agg(k ORDER BY k COLLATE "C"),'[]'::jsonb) INTO actual
-    FROM (SELECT DISTINCT value#>>'{}' AS k FROM jsonb_path_query(sub0,'$.**.hecho')) a;
+    FROM (SELECT DISTINCT x.value#>>'{}' AS k FROM jsonb_path_query(sub0,'$.**.hecho') AS x(value)) a;
    IF actual IS DISTINCT FROM g->'required_facts' OR jsonb_array_length(g->'requirements')<>jsonb_array_length(actual)
    OR (SELECT count(DISTINCT x->>'fact_code') FROM jsonb_array_elements(g->'requirements') x)<>jsonb_array_length(actual)
    THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_FACT_COVERAGE % %',v.regla,g->'condition_path';END IF;
