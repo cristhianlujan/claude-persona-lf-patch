@@ -229,7 +229,10 @@ try {
   assert.equal(buildOffer.contract_sha256,await digest(manifest.contract.artifact_build));
   async function buildSetup(suffix,kind,artifacts,options={}){
     const e='EXEC-ISOLATED-BUILD-'+suffix, operation='CREACION_SKILL_LF', target=options.target??'NEW-'+suffix;
-    const req={target_kind:kind,target_code:target,artifacts};
+    // Successor derives its full BUILD request in database path order.
+    // Pin that exact order, not the original caller's arbitrary array order.
+    const ordered=options.pins ? await scalar("SELECT coalesce(jsonb_agg(value ORDER BY value->>'path'),'[]'::jsonb) AS value FROM jsonb_array_elements($1::jsonb)",[JSON.stringify(artifacts)]) : artifacts;
+    const req={target_kind:kind,target_code:target,artifacts:ordered};
     const policy={domain_code:'LF',candidate_build_enabled:true,target_kinds:[kind],target_code:target,
       path_prefix:options.prefix??'candidate/'+suffix+'/',max_files:3,max_bytes:10000};
     const contractCode='FIXTURE_BUILD_'+suffix,allowed={artifact_construction:policy,production_allowed:false};
