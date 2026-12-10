@@ -173,7 +173,7 @@ permissions:
 jobs:
   lf-capability-interface-source:
     name: LF capability interface source PG17
-    if: ${{ github.head_ref == 'codex/lf-capability-interface-discovery-v1' || github.head_ref == 'codex/lf-evaluation-material-readback-v1' }}
+    if: ${{ github.head_ref == 'codex/lf-capability-interface-discovery-v1' || github.head_ref == 'codex/lf-evaluation-material-readback-v1' || github.head_ref == 'codex/lf-evaluation-material-qualification-v1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -192,7 +192,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/pglite
           (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
-          if [[ "DOLLAR{{ github.head_ref == 'codex/lf-evaluation-material-readback-v1' }}" == "true" ]]; then
+          if [[ "$GITHUB_HEAD_REF" == "codex/lf-evaluation-material-readback-v1" || "$GITHUB_HEAD_REF" == "codex/lf-evaluation-material-qualification-v1" ]]; then
             node supabase/tests/lf_evaluation_material_readback_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-capability-interface-source.json"
             python3 sandbox/lf_contract_gate_test/transversal_assets/capability_selector/test_interface_catalog_v1.py -k test_evaluation_material_projection
           else
