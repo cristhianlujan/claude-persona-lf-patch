@@ -7,6 +7,33 @@
   "properties": {
     "schema_version": {"const": "LF_COMPONENT_READBACK_V1"},
     "authority_execution_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{10,127}$"},
-    "query": {"$ref": "component_readback_request.schema.json"}
+    "query": {"$ref": "component_readback_request.schema.json"},
+    "modular_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "stage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["step_id"],
+          "dependentRequired": {"event_code": ["operation_contract_code"], "operation_contract_code": ["event_code"]},
+          "properties": {
+            "step_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,95}$"},
+            "operation_contract_code": {"type": "string", "minLength": 1, "maxLength": 256},
+            "event_code": {"type": "string", "minLength": 1, "maxLength": 256}
+          }
+        },
+        "interface": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["interface_code", "contract_sha256"],
+          "properties": {
+            "interface_code": {"type": "string", "minLength": 1, "maxLength": 256},
+            "contract_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        }
+      }
+    }
   }
 }

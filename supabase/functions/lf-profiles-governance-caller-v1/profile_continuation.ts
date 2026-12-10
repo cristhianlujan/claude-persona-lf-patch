@@ -1542,10 +1542,17 @@ async function recordSkillChildSteps(
  if(directCreator){
    if(child.execution_id!==childId)return blocked("CREATOR_CONTINUITY_EXECUTION_INVALID",403);
    const grant=child.manifest?.creator_continuity_binding as Payload|undefined;
+   if(grant&&readback?.modularContext)return blocked("READBACK_SCOPE_REQUIRED",403);
    if(!grant){
      const ineligible=genericCreatorEligible(child,identity,config.repository);
      if(ineligible)return respond({outcome:"BLOCKED",code:"CREATOR_CONTINUITY_BINDING_REQUIRED",generic_route_code:ineligible},403);
      const call=async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;};
+     if(readback?.modularContext){
+       const result=await readProfileComponents(readback,childId,identity,call,()=>null,1);
+       const consumed=result.status===200?consumeComponentReadback((result.body as Payload).component_readback,childId):null;
+       return respond({...(consumed?{...result.body,harness_consumption:consumed}:result.body),
+         lifecycle:{route:"GENERIC_LIFECYCLE_V1",admitted_now:false}},result.status);
+     }
      let admitted;
      try{admitted=await genericCreatorAdmit(call,childId);}catch{return blocked("LIFECYCLE_GENERIC_ADMISSION_UNAVAILABLE",502);}
      if(!admitted.ok)return respond({outcome:"BLOCKED",code:admitted.code,lifecycle:admitted.detail,execution_id:childId,write_executed:false},409);
