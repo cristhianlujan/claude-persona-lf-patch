@@ -1,0 +1,192 @@
+{
+  "schema_version": "LF_SANDBOX_RUN_EFFECT_CONTRACT_PROPOSAL_V1",
+  "status": "CANDIDATE_ONLY_NOT_AUTHORITY",
+  "owner_mandate_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5680#issuecomment-7573026766",
+  "purpose": "One new dry-run audit row per admitted execution. No business effect, no change to existing operation state or contracts.",
+  "hash_basis": "SHA256 PostgreSQL JSONB canonical text of proposed_contract and its allowed.sandbox_construction; not current operation revision or proof of registration.",
+  "registration_requirements": [
+    "Use existing operation contract governance and Train; preserve preexisting contract rows and historical revision hashes.",
+    "Accredit authenticated carrier and normative decision before registering effect authority; candidate file is never accepted as live contract.",
+    "At actual dispatch pin the new operation revision and exact contract, execution-derived domain, actor, payload, row id, writer fingerprint and lease; derive from trusted sources.",
+    "No broad grant or new user; no effect against saly.ventas_* or EKB; do not enable original business writer."
+  ],
+  "entries": [
+    {
+      "domain": "LF",
+      "observed_operation_status": "APROBADO_PRODUCCION_CONTROLADA",
+      "observed_lifecycle": "OP_OPERATIONAL",
+      "preexisting_contracts": [
+        {
+          "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+          "contract_sha": "pending-git-pr",
+          "observed_row_digest": "cf713edf5da638c01b3d5cc28d58f3d6d9c4384390d1fb4fc90026fad00b8f06"
+        }
+      ],
+      "proposed_contract": {
+        "operation_code": "ANALISIS_RIESGO_CONTENIDO_LF",
+        "contract_code": "CONTRACT-SANDBOX-RUN-REGISTER-LF-V1",
+        "contract_path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/sandbox_run_effect_contracts_candidate.json",
+        "required_before_write": [
+          "AUTHENTICATED_NATIVE_TRANSPORT",
+          "EXACT_OPERATION_REVISION",
+          "CANONICAL_DISPATCH_RECEIPT_AND_BINDING",
+          "APPLICABLE_NUCLEUS_EFFECT_DECISION",
+          "LIVE_LEASE_AND_FENCE",
+          "PINNED_PAYLOAD_SHA256",
+          "INSERT_TARGET_ABSENT"
+        ],
+        "allowed": {
+          "runtime_effect_enabled": true,
+          "sandbox_only": true,
+          "production_allowed": false,
+          "sandbox_construction": {
+            "domain_code": "LF",
+            "targets": [
+              {
+                "code": "REGISTER_RUN_LF",
+                "schema": "public",
+                "relation": "lf_sandbox_runs",
+                "invoker_ref": "private.lf_sandbox_run_record_v2(text,jsonb,jsonb)",
+                "actions": {
+                  "REGISTER_RUN": {
+                    "effect": "MUTATION",
+                    "mutation_kind": "INSERT_NEW",
+                    "invoker_definition_sha256": "00891d6640d440487801ac668861feca6b3380e0dbb88883684ce59ebb123a5a",
+                    "columns": [
+                      "created_by",
+                      "execution_mode",
+                      "operation_code",
+                      "production_blocked",
+                      "run_id",
+                      "run_notes",
+                      "run_status",
+                      "updated_by_execution_id"
+                    ],
+                    "max_rows": 1,
+                    "row_constraint": {
+                      "key": "run_id",
+                      "fixed_equals": {
+                        "operation_code": "ANALISIS_RIESGO_CONTENIDO_LF",
+                        "execution_mode": "DRY_RUN",
+                        "production_blocked": true,
+                        "run_notes": "SANDBOX_DOMAIN:LF"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "blocked": [
+          "BUSINESS_TABLE_EFFECT",
+          "CROSS_DOMAIN",
+          "UPDATE",
+          "DELETE",
+          "DDL",
+          "UNREGISTERED_WRITER",
+          "UNAUTHORIZED_PUBLICATION",
+          "REUSE_EXISTING_ROW"
+        ],
+        "required_after_write": [
+          "EXACT_ONE_ROW_READBACK",
+          "CANONICAL_EFFECT_RECEIPT",
+          "NO_BUSINESS_EFFECT"
+        ]
+      },
+      "contract_sha256": "765e19d6cac71e15bdf9d69aaa8fef5dfb2ac3ecf921061ec372d53da7a33ef8",
+      "policy_sha256": "55dd096b8f34b800ff413933e396a5dc7bf977922ae0038aaa4ed15b24e417c1"
+    },
+    {
+      "domain": "SALY",
+      "observed_operation_status": "SANDBOX_ACTIVE",
+      "observed_lifecycle": "OP_CANDIDATE",
+      "preexisting_contracts": [
+        {
+          "contract_code": "SALY_BUSINESS_INGESTION_V1",
+          "contract_sha": null,
+          "observed_row_digest": "92be6bce1fdf97236faccfa96d756c896d182ad9a05049d098b19ef6f4a7e7f8"
+        },
+        {
+          "contract_code": "SALY_SOCIAL_INGESTION_V1",
+          "contract_sha": null,
+          "observed_row_digest": "cf1d1e1f88106114922e82532c9c17bf8cee765b7c4528f2799a1edfb0856a5e"
+        }
+      ],
+      "proposed_contract": {
+        "operation_code": "INGESTA_EMPRESARIAL_SALY",
+        "contract_code": "CONTRACT-SANDBOX-RUN-REGISTER-SALY-V1",
+        "contract_path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/sandbox_run_effect_contracts_candidate.json",
+        "required_before_write": [
+          "AUTHENTICATED_NATIVE_TRANSPORT",
+          "EXACT_OPERATION_REVISION",
+          "CANONICAL_DISPATCH_RECEIPT_AND_BINDING",
+          "APPLICABLE_NUCLEUS_EFFECT_DECISION",
+          "LIVE_LEASE_AND_FENCE",
+          "PINNED_PAYLOAD_SHA256",
+          "INSERT_TARGET_ABSENT"
+        ],
+        "allowed": {
+          "runtime_effect_enabled": true,
+          "sandbox_only": true,
+          "production_allowed": false,
+          "sandbox_construction": {
+            "domain_code": "SALY",
+            "targets": [
+              {
+                "code": "REGISTER_RUN_SALY",
+                "schema": "public",
+                "relation": "lf_sandbox_runs",
+                "invoker_ref": "private.lf_sandbox_run_record_v2(text,jsonb,jsonb)",
+                "actions": {
+                  "REGISTER_RUN": {
+                    "effect": "MUTATION",
+                    "mutation_kind": "INSERT_NEW",
+                    "invoker_definition_sha256": "00891d6640d440487801ac668861feca6b3380e0dbb88883684ce59ebb123a5a",
+                    "columns": [
+                      "created_by",
+                      "execution_mode",
+                      "operation_code",
+                      "production_blocked",
+                      "run_id",
+                      "run_notes",
+                      "run_status",
+                      "updated_by_execution_id"
+                    ],
+                    "max_rows": 1,
+                    "row_constraint": {
+                      "key": "run_id",
+                      "fixed_equals": {
+                        "operation_code": "INGESTA_EMPRESARIAL_SALY",
+                        "execution_mode": "DRY_RUN",
+                        "production_blocked": true,
+                        "run_notes": "SANDBOX_DOMAIN:SALY"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "blocked": [
+          "BUSINESS_TABLE_EFFECT",
+          "CROSS_DOMAIN",
+          "UPDATE",
+          "DELETE",
+          "DDL",
+          "UNREGISTERED_WRITER",
+          "UNAUTHORIZED_PUBLICATION",
+          "REUSE_EXISTING_ROW"
+        ],
+        "required_after_write": [
+          "EXACT_ONE_ROW_READBACK",
+          "CANONICAL_EFFECT_RECEIPT",
+          "NO_BUSINESS_EFFECT"
+        ]
+      },
+      "contract_sha256": "565bdc38111195fd7497296d1166ad51f225bba3bf37758b2074f27332f5d025",
+      "policy_sha256": "09d4fceb305dd3b9a747b10b9b9ee2f5278effa7f186bd3c3c72def3e8317ad2"
+    }
+  ]
+}
