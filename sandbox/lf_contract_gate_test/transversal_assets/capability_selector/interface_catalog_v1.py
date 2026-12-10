@@ -173,4 +173,20 @@ def discover_from_readback(requirement: dict, source: Any, mode: str, execution_
     } for item in historical]
     if state == "HISTORICAL_ONLY":
         selection["state"] = "HISTORICAL_ONLY"
+    if requirement["interface_code"] == "EVALUATION_CRITERIA_MATERIAL_V1":
+        materials = {record["capability_code"]: record.get("evaluation_material") for record in records}
+        selection["material"] = []
+        for offer in selection["candidates"]:
+            material = materials.get(offer["capability_code"])
+            if (not isinstance(material, dict) or material.get("schema_version") != "LF_EVALUATION_CRITERIA_MATERIAL_V1"
+                    or material.get("interface_code") != offer["interface_code"]
+                    or material.get("contract_sha256") != offer["contract_sha256"]
+                    or not isinstance(material.get("criteria"), list) or not material["criteria"]
+                    or not _sha(material.get("material_sha256"))):
+                return unknown("EVALUATION_MATERIAL_UNATTESTED")
+            selection["material"].append({
+                "offer": offer, "criteria": material["criteria"], "material_sha256": material["material_sha256"],
+                "material_jsonb_sha256": material.get("material_jsonb_sha256"),
+                "material_digest_basis": material.get("material_digest_basis"), "source": material.get("source"),
+            })
     return selection
