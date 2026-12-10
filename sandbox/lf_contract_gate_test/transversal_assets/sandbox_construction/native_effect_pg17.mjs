@@ -64,19 +64,28 @@ try {
   const migrations=new URL('../../../../supabase/migrations/',import.meta.url);
   const files=(await readdir(migrations)).filter(n=>/^\d{14}_lf_sandbox_construction_plan_v2\.sql$/.test(n));
   assert.equal(files.length,1);
-  await db.exec(await readFile(new URL(files[0],migrations),'utf8'));
+  const installation=await readFile(new URL(files[0],migrations),'utf8');
   const adapter=await readFile(new URL('./native_effect_executor_v2.sql',import.meta.url),'utf8');
-  await db.exec(adapter);
+  assert.ok(installation.endsWith(adapter),'exact integrated adapter');
+  await db.exec(installation);
   await db.exec('COMMIT');
   // Everything below is a real isolated DB transaction. The explicit Router
   // fixture and contract policies are not live authorization or qualification.
   await db.exec('BEGIN');
   const cap='SANDBOX_CONSTRUCTION', orch='EXEC-ISOLATED-SANDBOX-ORCHESTRATOR';
   const candidate=JSON.parse(await readFile(new URL('./sandbox_construction_v2_candidate.json',import.meta.url),'utf8'));
-  const manifest={...candidate,delivery:{...candidate.delivery,mode:'SUPABASE_NATIVE_TRANSVERSAL_CAPABILITY',
-    implementation:'private.lf_sandbox_construction_apply_v2',isolated_adapter_sha256:sha(adapter)},
-    usage:{...candidate.usage,entrypoint:'public.fn_lf_capability_bind_from_orchestrator_v1',
-      implementation:'private.lf_sandbox_construction_apply_v2'}};
+  const manifest=candidate;
+  assert.equal(manifest.installation.source_sha256,sha(installation));
+  assert.equal(manifest.delivery.implementation_sha256,sha(adapter));
+  assert.equal(manifest.delivery.mode,'SUPABASE_NATIVE_TRANSVERSAL_CAPABILITY');
+  assert.equal(manifest.usage.implementation,'private.lf_sandbox_construction_apply_v2');
+  const offer=manifest.compatibility.provided_interfaces[0];
+  assert.equal(offer.contract_sha256,await digest(manifest.contract.effect_invocation));
+  assert.equal(offer.interface_code,'SANDBOX_ISOLATED_INSERT_V1');
+  assert.deepEqual(offer.consumer_scopes,['OPERATION/ANALISIS_RIESGO_CONTENIDO_LF','OPERATION/INGESTA_EMPRESARIAL_SALY']);
+  for(const role of ['anon','authenticated','service_role']){
+    assert.equal(await scalar("SELECT has_function_privilege($1,'private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text)','EXECUTE') AS value",[role]),false);
+  }
   await db.query(`INSERT INTO public.lf_capability_registry(capability_code,capability_name,owner_scope,description,created_by_execution_id)
       VALUES ($1,$1,'ISOLATED_CI','Fixture effect contract',$2)`,[cap,orch]);
   const revision=await scalar(`INSERT INTO public.lf_capability_version_registry
@@ -150,7 +159,7 @@ try {
   assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_capability_current'),0);
   cases.push({case:'ROLLBACK_AND_NO_BUSINESS_EFFECTS',status:'PASS'});
   const evidence={scope:'PG17_ISOLATED',engine,source_sha:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
-    adapter_sha256:sha(adapter),fixture_manifest_sha256:revision,cases,router_authority:'EXPLICIT_FIXTURE_ONLY',
+    adapter_sha256:sha(adapter),candidate_manifest_sha256:revision,installation_sha256:sha(installation),exact_candidate_manifest:true,cases,router_authority:'EXPLICIT_FIXTURE_ONLY',
     native_carrier_authorized:false,live_writes:0,production_authority:false,additional_model_calls:0};
   if(report)await writeFile(report,JSON.stringify(evidence,null,2)+'\n');
   console.log(JSON.stringify(evidence));
