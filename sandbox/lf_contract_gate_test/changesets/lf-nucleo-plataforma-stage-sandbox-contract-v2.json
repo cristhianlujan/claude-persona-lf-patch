@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-nucleo-plataforma-stage-sandbox-contract-v2",
+  "paths": {
+    "supabase/migrations/20261210014500_lf_nucleo_plataforma_stage_sandbox_contract_v2.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-nucleo-plataforma-stage-sandbox-contract-v2.json": "CHANGESET_MANIFEST"
+  }
+}
