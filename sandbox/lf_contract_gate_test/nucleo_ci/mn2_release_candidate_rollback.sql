@@ -603,6 +603,213 @@ BEGIN
 END $contract_readback$;
 
 
+-- MN2 isolated PG17 dependency surface, derived from live pg_attribute/format_type.
+-- Structural fixture ONLY: no copied operational rows, no grants, no trust guard bypass.
+-- Apply inside rollback transaction only. Missing real samples are explicitly reported as 0.
+CREATE SCHEMA IF NOT EXISTS private;
+CREATE TABLE IF NOT EXISTS private.lf_evidence_ledger_v1 (
+ receipt_id uuid,
+ execution_id text,
+ capability_code text,
+ gate_code text,
+ receipt_kind text,
+ subject_type text,
+ subject_ref text,
+ subject_sha256 text,
+ source_head_sha text,
+ authority_ref text,
+ resolver_id text,
+ provider text,
+ provider_ref text,
+ verification_method text,
+ verification_state text,
+ verification_payload jsonb,
+ receipt_payload jsonb,
+ receipt_sha256 text,
+ created_by_execution_id text,
+ verified_at timestamp with time zone,
+ created_at timestamp with time zone
+);
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS receipt_id uuid;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS execution_id text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS capability_code text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS gate_code text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS receipt_kind text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS subject_type text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS subject_ref text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS subject_sha256 text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS source_head_sha text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS authority_ref text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS resolver_id text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS provider text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS provider_ref text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS verification_method text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS verification_state text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS verification_payload jsonb;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS receipt_payload jsonb;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS receipt_sha256 text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS created_by_execution_id text;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS verified_at timestamp with time zone;
+ALTER TABLE private.lf_evidence_ledger_v1 ADD COLUMN IF NOT EXISTS created_at timestamp with time zone;
+CREATE TABLE IF NOT EXISTS private.lf_evidence_resolver_registry_v1 (
+ resolver_id text,
+ provider text,
+ verification_method text,
+ trust_level text,
+ active boolean,
+ description text,
+ created_by_execution_id text,
+ created_at timestamp with time zone
+);
+ALTER TABLE private.lf_evidence_resolver_registry_v1 ADD COLUMN IF NOT EXISTS resolver_id text;
+ALTER TABLE private.lf_evidence_resolver_registry_v1 ADD COLUMN IF NOT EXISTS provider text;
+ALTER TABLE private.lf_evidence_resolver_registry_v1 ADD COLUMN IF NOT EXISTS verification_method text;
+ALTER TABLE private.lf_evidence_resolver_registry_v1 ADD COLUMN IF NOT EXISTS trust_level text;
+ALTER TABLE private.lf_evidence_resolver_registry_v1 ADD COLUMN IF NOT EXISTS active boolean;
+ALTER TABLE private.lf_evidence_resolver_registry_v1 ADD COLUMN IF NOT EXISTS description text;
+ALTER TABLE private.lf_evidence_resolver_registry_v1 ADD COLUMN IF NOT EXISTS created_by_execution_id text;
+ALTER TABLE private.lf_evidence_resolver_registry_v1 ADD COLUMN IF NOT EXISTS created_at timestamp with time zone;
+CREATE TABLE IF NOT EXISTS public.lf_capability_binding (
+ execution_id text,
+ capability_code text,
+ bound_version text,
+ bound_manifest_sha256 text,
+ binding_mode text,
+ binding_state text,
+ step_count_at_bind integer,
+ rebind_count integer,
+ bound_at timestamp with time zone,
+ last_checked_at timestamp with time zone,
+ bound_by_execution_id text,
+ last_checked_by_execution_id text
+);
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS execution_id text;
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS capability_code text;
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS bound_version text;
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS bound_manifest_sha256 text;
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS binding_mode text;
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS binding_state text;
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS step_count_at_bind integer;
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS rebind_count integer;
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS bound_at timestamp with time zone;
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS last_checked_at timestamp with time zone;
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS bound_by_execution_id text;
+ALTER TABLE public.lf_capability_binding ADD COLUMN IF NOT EXISTS last_checked_by_execution_id text;
+CREATE TABLE IF NOT EXISTS public.lf_capability_current (
+ capability_code text,
+ version text,
+ manifest_sha256 text,
+ previous_version text,
+ promoted_at timestamp with time zone,
+ promoted_by_execution_id text,
+ promotion_reason text
+);
+ALTER TABLE public.lf_capability_current ADD COLUMN IF NOT EXISTS capability_code text;
+ALTER TABLE public.lf_capability_current ADD COLUMN IF NOT EXISTS version text;
+ALTER TABLE public.lf_capability_current ADD COLUMN IF NOT EXISTS manifest_sha256 text;
+ALTER TABLE public.lf_capability_current ADD COLUMN IF NOT EXISTS previous_version text;
+ALTER TABLE public.lf_capability_current ADD COLUMN IF NOT EXISTS promoted_at timestamp with time zone;
+ALTER TABLE public.lf_capability_current ADD COLUMN IF NOT EXISTS promoted_by_execution_id text;
+ALTER TABLE public.lf_capability_current ADD COLUMN IF NOT EXISTS promotion_reason text;
+CREATE TABLE IF NOT EXISTS public.lf_capability_version_registry (
+ capability_code text,
+ version text,
+ version_major integer,
+ version_minor integer,
+ version_patch integer,
+ release_state text,
+ supersedes_version text,
+ manifest jsonb,
+ manifest_sha256 text,
+ source_ref text,
+ docs_ref text,
+ validator_ref text,
+ created_at timestamp with time zone,
+ created_by_execution_id text
+);
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS capability_code text;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS version text;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS version_major integer;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS version_minor integer;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS version_patch integer;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS release_state text;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS supersedes_version text;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS manifest jsonb;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS manifest_sha256 text;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS source_ref text;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS docs_ref text;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS validator_ref text;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS created_at timestamp with time zone;
+ALTER TABLE public.lf_capability_version_registry ADD COLUMN IF NOT EXISTS created_by_execution_id text;
+CREATE TABLE IF NOT EXISTS public.lf_operation_execution (
+ execution_id text,
+ operation_code text,
+ target_type text,
+ target_code text,
+ target_repo text,
+ target_path text,
+ status text,
+ started_at timestamp with time zone,
+ completed_at timestamp with time zone,
+ manifest jsonb,
+ created_at timestamp with time zone,
+ updated_at timestamp with time zone,
+ created_by_execution_id text,
+ updated_by_execution_id text,
+ idempotency_key text,
+ request_sha256 text,
+ lease_owner text,
+ lease_expires_at timestamp with time zone,
+ lease_fence bigint,
+ checkpoint_seq bigint,
+ checkpoint_payload jsonb
+);
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS execution_id text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS operation_code text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS target_type text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS target_code text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS target_repo text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS target_path text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS started_at timestamp with time zone;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS completed_at timestamp with time zone;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS manifest jsonb;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS created_at timestamp with time zone;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS updated_at timestamp with time zone;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS created_by_execution_id text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS updated_by_execution_id text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS idempotency_key text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS request_sha256 text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS lease_owner text;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS lease_expires_at timestamp with time zone;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS lease_fence bigint;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS checkpoint_seq bigint;
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS checkpoint_payload jsonb;
+CREATE TABLE IF NOT EXISTS public.lf_skill_invocation_v1 (
+ skill_run_id text,
+ skill_code text,
+ parent_execution_id text,
+ profile_code text,
+ status text,
+ blocking_code text,
+ input_sha256 text,
+ output jsonb,
+ evidence_ref text,
+ child_execution_id text,
+ created_at timestamp with time zone
+);
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS skill_run_id text;
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS skill_code text;
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS parent_execution_id text;
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS profile_code text;
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS blocking_code text;
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS input_sha256 text;
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS output jsonb;
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS evidence_ref text;
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS child_execution_id text;
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS created_at timestamp with time zone;
+
 -- MN2-S / deliverable 7: resolve evidence from the existing immutable ledger,
 -- never from a caller's fact value or boolean claiming verification.
 -- Candidate only. No new registry or grant. Receipt integrity is not fact authority.
