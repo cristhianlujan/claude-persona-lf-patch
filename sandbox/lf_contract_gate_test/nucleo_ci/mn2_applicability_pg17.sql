@@ -774,4 +774,102 @@ BEGIN
  RAISE NOTICE 'MN2_LIST_PASS %/9',n;
 END $test$;
 
+
+-- MN2-I: a recoverable composition, not a second rule registry.
+-- Existing execution ledger may pin this compact manifest and its digest.
+-- It contains references and applicability outcomes, never rule AST or values.
+CREATE FUNCTION plataforma.nucleo_consumo_paquete_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE a record;g record;d jsonb;ref text;scope0 text;key0 text;refs jsonb;items jsonb:='[]';m jsonb;digest0 text;pr jsonb;
+BEGIN
+ IF p_fecha IS NULL OR jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' THEN
+  RETURN jsonb_build_object('status','INVALID_REQUEST','effect_authority',false);END IF;
+ FOR a IN SELECT * FROM plataforma.nucleo_aplicabilidad_current_v1(p_nodo,p_fecha,p_contexto) x ORDER BY x.regla COLLATE "C",x.version,x.digest LOOP
+  d:=plataforma.nucleo_detalle_historico_v1(a.regla,a.version,a.digest);
+  IF d IS NULL THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','RULE_REFERENCE_NOT_REPLAYABLE','rule',a.regla,'effect_authority',false);END IF;
+  refs:='{}';
+  FOR ref IN SELECT jsonb_array_elements_text(d->'parameter_refs_required') LOOP
+   scope0:=split_part(ref,'.',1);key0:=substr(ref,length(scope0)+2);
+   SELECT * INTO g FROM plataforma.config_global WHERE scope=scope0 AND config_key=key0 AND valid_from<=p_fecha ORDER BY valid_from DESC LIMIT 1;
+   IF NOT FOUND THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PARAMETER_REFERENCE_MISSING','parameter',ref,'effect_authority',false);END IF;
+   digest0:=encode(sha256(convert_to(jsonb_build_object('scope',g.scope,'config_key',g.config_key,
+    'valid_from_utc',to_char(g.valid_from AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+    'config_value',g.config_value,'value_type',g.value_type,'value_status',g.value_status)::text,'UTF8')),'hex');
+   pr:=plataforma.nucleo_parametro_historico_ref_v1(scope0,key0,g.valid_from,digest0);
+   IF pr IS NULL THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PARAMETER_REFERENCE_INVALID','parameter',ref,'effect_authority',false);END IF;
+   -- Canonical timestamp representation independent of DB session timezone.
+   pr:=jsonb_set(pr,'{valid_from}',to_jsonb(to_char(g.valid_from AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')));
+   refs:=refs||jsonb_build_object(ref,pr);
+  END LOOP;
+  items:=items||jsonb_build_array(jsonb_build_object('rule_code',a.regla,'revision',a.version,'digest',a.digest,
+    'applicability',a.estado_aplicabilidad,'disposition',a.detalle,'parameter_refs',refs));
+ END LOOP;
+ m:=jsonb_build_object('schema_version','NUCLEO_PACKAGE_MANIFEST_V1','domain','plataforma','node_ref',p_nodo,
+  'at_utc',to_char(p_fecha AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'context',p_contexto,'rules',items);
+ digest0:=encode(sha256(convert_to(m::text,'UTF8')),'hex');
+ RETURN jsonb_build_object('status','COMPOSED','manifest',m,'digest',digest0,'context_authority_verified',false,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_consumo_paquete_v1(text,timestamptz,jsonb) FROM PUBLIC;
+
+-- p_expected_digest must eventually come from the authorized execution pin,
+-- not a user claim. Here it checks integrity only, never authority.
+CREATE FUNCTION plataforma.nucleo_consumo_paquete_releer_v1(p_manifest jsonb,p_expected_digest text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE item0 jsonb;d jsonb;ref text;pr jsonb;scope0 text;key0 text;seen jsonb:='{}';n int:=0;
+BEGIN
+ IF jsonb_typeof(p_manifest) IS DISTINCT FROM 'object' OR p_manifest->>'schema_version' IS DISTINCT FROM 'NUCLEO_PACKAGE_MANIFEST_V1'
+  OR p_manifest->>'domain' IS DISTINCT FROM 'plataforma' OR jsonb_typeof(p_manifest->'rules') IS DISTINCT FROM 'array'
+  OR p_expected_digest IS DISTINCT FROM encode(sha256(convert_to(p_manifest::text,'UTF8')),'hex')
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PACKAGE_DIGEST_OR_DOMAIN_INVALID','effect_authority',false);END IF;
+ FOR item0 IN SELECT value FROM jsonb_array_elements(p_manifest->'rules') LOOP
+  IF item0->>'rule_code' IS NULL OR seen ? (item0->>'rule_code') THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','RULE_IDENTITY_DUPLICATE_OR_MISSING','effect_authority',false);END IF;
+  seen:=seen||jsonb_build_object(item0->>'rule_code',true);
+  d:=plataforma.nucleo_detalle_historico_v1(item0->>'rule_code',(item0->>'revision')::int,item0->>'digest');
+  IF d IS NULL OR jsonb_typeof(item0->'parameter_refs') IS DISTINCT FROM 'object'
+   OR (SELECT count(*) FROM jsonb_object_keys(item0->'parameter_refs'))<>jsonb_array_length(d->'parameter_refs_required')
+  THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','RULE_OR_PARAM_REFERENCE_INVALID','effect_authority',false);END IF;
+  FOR ref IN SELECT jsonb_array_elements_text(d->'parameter_refs_required') LOOP
+   pr:=item0->'parameter_refs'->ref;scope0:=split_part(ref,'.',1);key0:=substr(ref,length(scope0)+2);
+   IF pr->>'domain' IS DISTINCT FROM 'plataforma' OR pr->>'scope' IS DISTINCT FROM scope0 OR pr->>'config_key' IS DISTINCT FROM key0
+    OR plataforma.nucleo_parametro_historico_ref_v1(scope0,key0,(pr->>'valid_from')::timestamptz,pr->>'digest') IS NULL
+   THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PARAMETER_REFERENCE_INVALID','parameter',ref,'effect_authority',false);END IF;
+  END LOOP;
+  n:=n+1;
+ END LOOP;
+ RETURN jsonb_build_object('status','REPLAYABLE_REFERENCES','digest',p_expected_digest,'rule_count',n,
+ 'historical_only',true,'pin_authority_verified',false,'effect_authority',false);
+EXCEPTION WHEN invalid_text_representation OR invalid_datetime_format OR datetime_field_overflow OR numeric_value_out_of_range THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','REFERENCE_FORMAT_INVALID','effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_consumo_paquete_releer_v1(jsonb,text) FROM PUBLIC;
+
+DO $test$
+DECLARE ctx jsonb;pkg jsonb;m jsonb;h text;res jsonb;bad jsonb;n int:=0;native0 jsonb;
+BEGIN
+ ctx:=jsonb_build_object('operation_code','FIXTURE_OP','operation_revision_sha256',repeat('a',64),
+ 'lifecycle_stage','DISPATCH','event_contract_ref','FIXTURE/DISPATCH','effect_scope','FIXTURE_ISOLATED');
+ pkg:=plataforma.nucleo_consumo_paquete_v1('GLOBAL',now(),ctx);m:=pkg->'manifest';h:=pkg->>'digest';
+ IF pkg->>'status' IS DISTINCT FROM 'COMPOSED' OR jsonb_array_length(m->'rules') IS DISTINCT FROM (SELECT count(*)::int FROM plataforma.nucleo_aplicabilidad_current_v1('GLOBAL',now(),ctx))
+ THEN RAISE EXCEPTION 'MN2_PACKAGE_COMPOSE %',pkg;END IF;n:=n+1;
+ SELECT value INTO STRICT native0 FROM jsonb_array_elements(m->'rules') WHERE value->>'rule_code'='NATIVE_EXECUTOR_PROVENANCE';
+ IF (SELECT count(*) FROM jsonb_object_keys(native0->'parameter_refs'))<>4 OR jsonb_path_exists(m,'$.**.config_value') OR jsonb_path_exists(m,'$.**.condition')
+ THEN RAISE EXCEPTION 'MN2_PACKAGE_NOT_REFS_ONLY';END IF;n:=n+1;
+ res:=plataforma.nucleo_consumo_paquete_releer_v1(m,h);
+ IF res->>'status' IS DISTINCT FROM 'REPLAYABLE_REFERENCES' OR res->>'pin_authority_verified' IS DISTINCT FROM 'false' OR res->>'effect_authority' IS DISTINCT FROM 'false'
+ THEN RAISE EXCEPTION 'MN2_PACKAGE_READBACK %',res;END IF;n:=n+1;
+ res:=plataforma.nucleo_consumo_paquete_releer_v1(m||'{"domain":"lf_ops"}'::jsonb,h);
+ IF res->>'status' IS DISTINCT FROM 'UNDETERMINED' THEN RAISE EXCEPTION 'MN2_PACKAGE_WRONG_DOMAIN';END IF;n:=n+1;
+ bad:=jsonb_set(m,'{rules,0,digest}',to_jsonb(repeat('0',64)));
+ res:=plataforma.nucleo_consumo_paquete_releer_v1(bad,encode(sha256(convert_to(bad::text,'UTF8')),'hex'));
+ IF res->>'status' IS DISTINCT FROM 'UNDETERMINED' THEN RAISE EXCEPTION 'MN2_PACKAGE_RULE_REF_TAMPER';END IF;n:=n+1;
+ INSERT INTO plataforma.config_global(scope,config_key,config_value,value_type,value_status,description,valid_from)
+ VALUES('NATIVE_EXECUTOR','GPT_PROVIDER','MN2_FIXTURE_PROVIDER_NEXT','TEXT','REAL','rollback-only package test',now());
+ pkg:=plataforma.nucleo_consumo_paquete_v1('GLOBAL',now(),ctx);
+ IF pkg->>'status' IS DISTINCT FROM 'COMPOSED' OR pkg->>'digest' IS NOT DISTINCT FROM h THEN RAISE EXCEPTION 'MN2_PACKAGE_PARAM_CHANGE';END IF;n:=n+1;
+ res:=plataforma.nucleo_consumo_paquete_releer_v1(m,h);
+ IF res->>'status' IS DISTINCT FROM 'REPLAYABLE_REFERENCES' OR res->>'digest' IS DISTINCT FROM h THEN RAISE EXCEPTION 'MN2_PACKAGE_HISTORY_DRIFT %',res;END IF;n:=n+1;
+ IF n<>7 THEN RAISE EXCEPTION 'MN2_PACKAGE_COUNT %',n;END IF;
+ RAISE NOTICE 'MN2_PACKAGE_PASS %/7',n;
+END $test$;
+
 ROLLBACK;
