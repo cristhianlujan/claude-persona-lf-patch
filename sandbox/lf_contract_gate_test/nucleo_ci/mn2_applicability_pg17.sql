@@ -1,0 +1,150 @@
+-- MN2 isolated proof. No migration or production authority.
+-- #5663; consume the existing condition and evaluator, never a second catalog.
+BEGIN;
+CREATE FUNCTION plataforma.nucleo_particion_condicion_valida_v1(p_condicion jsonb,p_paths jsonb)
+RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER
+SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE x jsonb;k jsonb;
+BEGIN
+ IF jsonb_typeof(p_condicion) IS DISTINCT FROM 'object' OR jsonb_typeof(p_paths) IS DISTINCT FROM 'array' THEN RETURN false; END IF;
+ IF jsonb_array_length(p_paths)=0 THEN RETURN false; END IF;
+ FOR x IN SELECT value FROM jsonb_array_elements(p_paths) LOOP
+  IF jsonb_typeof(x) IS DISTINCT FROM 'array' THEN RETURN false; END IF;
+  FOR k IN SELECT value FROM jsonb_array_elements(x) LOOP
+   IF k NOT IN ('"izq"'::jsonb,'"der"'::jsonb) THEN RETURN false; END IF;
+  END LOOP;
+ END LOOP;
+ RETURN (WITH RECURSIVE tree(path,ast) AS (
+ SELECT ARRAY[]::text[],p_condicion UNION ALL
+ SELECT t.path||e.k,t.ast->e.k FROM tree t CROSS JOIN (VALUES ('izq'),('der')) e(k) WHERE t.ast->>'op'='o'
+ ), leaves AS (SELECT path FROM tree WHERE ast->>'op' IS DISTINCT FROM 'o'),
+ b AS (SELECT ARRAY(SELECT jsonb_array_elements_text(x.p)) path FROM jsonb_array_elements(p_paths) x(p))
+ SELECT NOT EXISTS(SELECT 1 FROM tree WHERE jsonb_typeof(ast) IS DISTINCT FROM 'object')
+ AND NOT EXISTS(SELECT 1 FROM b WHERE NOT EXISTS(SELECT 1 FROM tree t WHERE t.path=b.path))
+ AND NOT EXISTS(SELECT 1 FROM leaves l WHERE (SELECT count(*) FROM b WHERE cardinality(b.path)=0 OR l.path[1:cardinality(b.path)]=b.path)<>1));
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_particion_condicion_valida_v1(jsonb,jsonb) FROM PUBLIC;
+
+CREATE FUNCTION plataforma.nucleo_paquete_historico_ref_v1(p_regla text,p_version integer,p_digest text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+SELECT jsonb_build_object('domain','plataforma','rule_code',v.regla,'revision',v.version,'digest',p_digest,
+ 'version_hash',v.hash,'node_ref',v.ficha->>'alcance','mode',v.ficha->>'modo','published_at',v.publicada_desde,
+ 'enforceable_at',v.exigible_desde,'valid_until',v.vigente_hasta,'authority_ref',v.autoridad,'historical_only',true)
+FROM plataforma.nucleo_regla_versiones v
+WHERE v.regla=p_regla AND v.version=p_version AND v.estado='PUBLICADA' AND p_digest ~ '^[a-f0-9]{64}$'
+ AND plataforma.nucleo_hash_paquete_v1(v.regla,v.version)=p_digest
+ AND EXISTS(SELECT 1 FROM plataforma.nucleo_evaluaciones e JOIN plataforma.nucleo_juicios j ON j.id=e.juicio_id
+ WHERE e.regla=v.regla AND e.version=v.version AND e.hash_paquete=p_digest AND j.regla=v.regla AND j.version=v.version
+ AND j.hash_evaluado=p_digest AND j.veredicto='PASS' AND (e.decision='AUTO' OR (e.decision='MANUAL' AND EXISTS(
+ SELECT 1 FROM plataforma.nucleo_decisiones d WHERE d.evaluacion_id=e.id AND d.regla=v.regla AND d.version=v.version
+ AND d.hash_paquete=p_digest AND d.decision='APROBAR'))));
+$fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_paquete_historico_ref_v1(text,integer,text) FROM PUBLIC;
+
+CREATE FUNCTION plataforma.nucleo_parametro_historico_ref_v1(p_scope text,p_key text,p_valid_from timestamptz,p_digest text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+WITH g AS (SELECT scope,config_key,valid_from,
+ encode(sha256(convert_to(jsonb_build_object('scope',scope,'config_key',config_key,
+ 'valid_from_utc',to_char(valid_from AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+ 'config_value',config_value,'value_type',value_type,'value_status',value_status)::text,'UTF8')),'hex') digest
+ FROM plataforma.config_global WHERE scope=p_scope AND config_key=p_key AND valid_from=p_valid_from)
+SELECT jsonb_build_object('domain','plataforma','scope',scope,'config_key',config_key,'valid_from',valid_from,'digest',digest)
+FROM g WHERE digest=p_digest;
+$fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_parametro_historico_ref_v1(text,text,timestamptz,text) FROM PUBLIC;
+
+DO $test$
+DECLARE c jsonb;h text;p record;d text;rejected boolean;n int:=0;z record;
+BEGIN
+ SELECT condicion INTO STRICT c FROM plataforma.nucleo_regla_versiones WHERE regla='CONTINUOUS_EXECUTION_ENFORCEMENT' AND version=1;
+ FOR z IN SELECT * FROM (VALUES
+ ('exact','[["izq","izq"],["izq","der"],["der"]]'::jsonb,true),
+ ('incomplete','[["izq","izq"],["izq","der"]]'::jsonb,false),
+ ('overlap','[["izq"],["izq","izq"],["der"]]'::jsonb,false),
+ ('duplicate','[["izq","izq"],["izq","der"],["der"],["der"]]'::jsonb,false),
+ ('invalid_path','[["izq","izq"],["izq","der"],["der","izq"]]'::jsonb,false),
+ ('group','[["izq"],["der"]]'::jsonb,true),
+ ('whole','[[]]'::jsonb,true),
+ ('invalid_shape','[null]'::jsonb,false)) AS t(id,paths,expected)
+ LOOP
+ IF plataforma.nucleo_particion_condicion_valida_v1(c,z.paths) IS DISTINCT FROM z.expected THEN RAISE EXCEPTION 'MN2_PARTITION %',z.id; END IF;n:=n+1;
+ END LOOP;
+ FOR z IN SELECT * FROM (VALUES
+ ('true','{"next_eligible_step_dispatched":true}'::jsonb,'false'::jsonb),
+ ('false','{"next_eligible_step_dispatched":false}'::jsonb,'true'::jsonb),
+ ('null','{"next_eligible_step_dispatched":null}'::jsonb,'true'::jsonb),
+ ('type','{"next_eligible_step_dispatched":"true"}'::jsonb,'true'::jsonb)) AS t(id,facts,expected)
+ LOOP
+ IF plataforma.nucleo_eval_v1(c#>'{izq,izq}',z.facts) IS DISTINCT FROM z.expected THEN RAISE EXCEPTION 'MN2_EVAL %',z.id; END IF;n:=n+1;
+ END LOOP;
+ rejected:=false;
+ BEGIN PERFORM plataforma.nucleo_eval_v1(c#>'{izq,izq}','{}');
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM NOT LIKE 'NUCLEO_EVAL_HECHO_SIN_VALOR:%' THEN RAISE; END IF;rejected:=true;END;
+ IF NOT rejected THEN RAISE EXCEPTION 'MN2_MISSING'; END IF;n:=n+1;
+ h:=plataforma.nucleo_hash_paquete_v1('ZERO_COST_ONLY',1);
+ IF plataforma.nucleo_paquete_historico_ref_v1('ZERO_COST_ONLY',1,h) IS NULL THEN RAISE EXCEPTION 'MN2_HISTORY';END IF;n:=n+1;
+ IF plataforma.nucleo_paquete_historico_ref_v1('ZERO_COST_ONLY',2,h) IS NOT NULL THEN RAISE EXCEPTION 'MN2_WRONG_VERSION';END IF;n:=n+1;
+ IF plataforma.nucleo_paquete_historico_ref_v1('ZERO_COST_ONLY',1,repeat('0',64)) IS NOT NULL THEN RAISE EXCEPTION 'MN2_WRONG_HASH';END IF;n:=n+1;
+ SELECT * INTO STRICT p FROM plataforma.config_global WHERE scope='NATIVE_EXECUTOR' AND config_key='GPT_MODE' ORDER BY valid_from LIMIT 1;
+ d:=encode(sha256(convert_to(jsonb_build_object('scope',p.scope,'config_key',p.config_key,'valid_from_utc',to_char(p.valid_from AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'config_value',p.config_value,'value_type',p.value_type,'value_status',p.value_status)::text,'UTF8')),'hex');
+ IF plataforma.nucleo_parametro_historico_ref_v1(p.scope,p.config_key,p.valid_from,d) IS NULL THEN RAISE EXCEPTION 'MN2_PARAM'; END IF;n:=n+1;
+ IF plataforma.nucleo_parametro_historico_ref_v1(p.scope,p.config_key,p.valid_from,repeat('0',64)) IS NOT NULL THEN RAISE EXCEPTION 'MN2_PARAM_DRIFT';END IF;n:=n+1;
+ IF n<>18 THEN RAISE EXCEPTION 'MN2_COUNT %',n;END IF;
+ RAISE NOTICE 'MN2_HELPERS_PASS %/18',n;
+END $test$;
+ROLLBACK;
+
+-- Version hash binding experiment (only on this disposable PG17).
+BEGIN;
+DO $preflight$
+BEGIN
+ IF encode(sha256(convert_to(pg_get_functiondef('plataforma.nucleo_hash_paquete_v1(text,integer)'::regprocedure),'UTF8')),'hex') IS DISTINCT FROM 'ff49e2076d7e9fa34cf9dc34ddd3a3c151ec4921b8e8cd9cefdd751693f011d2' THEN RAISE EXCEPTION 'MN2_HASH_SOURCE_DRIFT';END IF;
+ IF encode(sha256(convert_to(pg_get_functiondef('plataforma.nucleo_regla_proponer_v1(jsonb,boolean)'::regprocedure),'UTF8')),'hex') IS DISTINCT FROM 'b7377f9fae26d3527e5424b493b05ed48c71caaef521066c7b93e63e1a8c29e0' THEN RAISE EXCEPTION 'MN2_PROPOSAL_SOURCE_DRIFT';END IF;
+ IF EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones WHERE ficha ? 'aplicabilidad') THEN RAISE EXCEPTION 'MN2_EXISTING_METADATA';END IF;
+END $preflight$;
+CREATE TEMP TABLE mn2_hash_before ON COMMIT DROP AS SELECT regla,version,plataforma.nucleo_hash_paquete_v1(regla,version) digest FROM plataforma.nucleo_regla_versiones;
+CREATE OR REPLACE FUNCTION plataforma.nucleo_hash_paquete_v1(p_regla text,p_version integer)
+RETURNS text LANGUAGE sql STABLE SET search_path TO pg_catalog,plataforma AS $fn$
+WITH base AS (
+ SELECT v.ficha,v.plazo_dias,encode(sha256(convert_to(v.hash||'|'||COALESCE((SELECT string_agg(t.n||':'||COALESCE(t.casuistica,'')||':'||t.entrada::text||':'||t.esperado::text,'|' ORDER BY t.n) FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=v.regla AND t.version=v.version),''),'UTF8')),'hex') legacy_digest
+ FROM plataforma.nucleo_regla_versiones v WHERE v.regla=p_regla AND v.version=p_version)
+SELECT CASE WHEN ficha ? 'aplicabilidad' THEN encode(sha256(convert_to(jsonb_build_object('hash_contract','NUCLEO_PACKAGE_APPLICABILITY_V1','domain','plataforma','legacy_digest',legacy_digest,'ficha',ficha,'plazo_dias',plazo_dias)::text,'UTF8')),'hex') ELSE legacy_digest END FROM base
+$fn$;
+DO $patch$
+DECLARE f text;old_anchor text:=$old$        AND (v_tipo='CAMBIO' OR (v_nodo0 IS NOT DISTINCT FROM v_alc AND v_modo0 IS NOT DISTINCT FROM upper(p->>'modo'))) THEN$old$;
+new_anchor text:=$new$        AND (v_tipo='CAMBIO' OR (v_nodo0 IS NOT DISTINCT FROM v_alc AND v_modo0 IS NOT DISTINCT FROM upper(p->>'modo')))
+        AND (v_ultima.ficha->'aplicabilidad') IS NOT DISTINCT FROM (p->'aplicabilidad') THEN$new$;
+BEGIN
+ f:=pg_get_functiondef('plataforma.nucleo_regla_proponer_v1(jsonb,boolean)'::regprocedure);
+ IF (length(f)-length(replace(f,old_anchor,'')))/length(old_anchor)<>1 THEN RAISE EXCEPTION 'MN2_PATCH_ANCHOR_NOT_UNIQUE';END IF;
+ EXECUTE replace(f,old_anchor,new_anchor);
+END $patch$;
+DO $test$
+DECLARE p jsonb;a jsonb;r jsonb;h1 text;h2 text;vh1 text;vh2 text;v1 int;v2 int;n int:=0;
+BEGIN
+ IF EXISTS(SELECT 1 FROM mn2_hash_before b WHERE plataforma.nucleo_hash_paquete_v1(b.regla,b.version) IS DISTINCT FROM b.digest) THEN RAISE EXCEPTION 'MN2_LEGACY_HASH_DRIFT';END IF;n:=n+1;
+ SELECT v.ficha||jsonb_build_object('tipo','CAMBIO','pruebas',(SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n) FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=v.regla AND t.version=v.version)) INTO STRICT p FROM plataforma.nucleo_regla_versiones v WHERE v.regla='CONTINUOUS_EXECUTION_ENFORCEMENT' AND v.version=1;
+ r:=plataforma.nucleo_regla_proponer_v1(p,false);
+ IF r->>'resultado' IS DISTINCT FROM 'RECHAZADA' OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r->'controles') c WHERE c->>'detalle' LIKE 'SIN_CAMBIOS:%') THEN RAISE EXCEPTION 'MN2_IDENTICAL_CHANGE_NOT_REJECTED %',r;END IF;n:=n+1;
+ a:=jsonb_build_object('fixture_only',true,'marker','A');
+ BEGIN
+ r:=plataforma.nucleo_regla_proponer_v1(p||jsonb_build_object('aplicabilidad',a),true);
+ IF r->>'resultado' IS DISTINCT FROM 'CANDIDATA' THEN RAISE EXCEPTION 'MN2_FIXTURE_A %',r;END IF;
+ v1:=(r->>'version')::int;SELECT hash INTO STRICT vh1 FROM plataforma.nucleo_regla_versiones WHERE regla=p->>'codigo' AND version=v1;
+ h1:=plataforma.nucleo_hash_paquete_v1(p->>'codigo',v1);
+ RAISE EXCEPTION USING ERRCODE='PZ001',MESSAGE='ROLLBACK_FIXTURE_A';
+ EXCEPTION WHEN SQLSTATE 'PZ001' THEN NULL;END;n:=n+1;
+ BEGIN
+ r:=plataforma.nucleo_regla_proponer_v1(p||jsonb_build_object('aplicabilidad',a||'{"marker":"B"}'::jsonb),true);
+ IF r->>'resultado' IS DISTINCT FROM 'CANDIDATA' THEN RAISE EXCEPTION 'MN2_FIXTURE_B %',r;END IF;
+ v2:=(r->>'version')::int;SELECT hash INTO STRICT vh2 FROM plataforma.nucleo_regla_versiones WHERE regla=p->>'codigo' AND version=v2;
+ h2:=plataforma.nucleo_hash_paquete_v1(p->>'codigo',v2);
+ RAISE EXCEPTION USING ERRCODE='PZ002',MESSAGE='ROLLBACK_FIXTURE_B';
+ EXCEPTION WHEN SQLSTATE 'PZ002' THEN NULL;END;n:=n+1;
+ IF v1 IS NULL OR v2 IS DISTINCT FROM v1 OR vh1 IS NULL OR vh2 IS DISTINCT FROM vh1 OR h1 IS NULL OR h2 IS NULL OR h1=h2 THEN RAISE EXCEPTION 'MN2_METADATA_HASH_NOT_BOUND';END IF;n:=n+1;
+ IF EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones v WHERE v.regla=p->>'codigo' AND v.estado='CANDIDATA') THEN RAISE EXCEPTION 'MN2_FIXTURE_RESIDUE';END IF;n:=n+1;
+ IF EXISTS(SELECT 1 FROM mn2_hash_before b WHERE plataforma.nucleo_hash_paquete_v1(b.regla,b.version) IS DISTINCT FROM b.digest) THEN RAISE EXCEPTION 'MN2_POST_TEST_HASH_DRIFT';END IF;n:=n+1;
+ IF n<>7 THEN RAISE EXCEPTION 'MN2_HASH_COUNT';END IF;
+ RAISE NOTICE 'MN2_HASH_BINDING_PASS %/7',n;
+END $test$;
+ROLLBACK;
