@@ -858,7 +858,7 @@ INSERT INTO transversal.decision_log VALUES
                     raise RuntimeError("SAFEGUARDS_TRIAL_FAILED")
                 if psql(name, fingerprint_query).stdout.strip() != before:
                     raise RuntimeError("SAFEGUARDS_OUTER_ROLLBACK_RESIDUE")
-                print("SAFEGUARDS_OUTER_ROLLBACK_PASS 28 rules / 325 cases / 99 missing facts; authority tampering rejected", flush=True)
+                print("SAFEGUARDS_OUTER_ROLLBACK_PASS 28 rules / 349 cases / 107 missing facts; authority tampering rejected", flush=True)
             replay = psql(name, path.read_text())
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
