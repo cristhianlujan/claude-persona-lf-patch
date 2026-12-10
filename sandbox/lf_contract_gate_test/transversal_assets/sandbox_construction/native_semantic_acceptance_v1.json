@@ -132,6 +132,40 @@
       "existing_scope": "registered operation_code/judge_code with ACTIVE_ENFORCEMENT step binding",
       "constraint": "Do not fabricate a registered operation/judge or copy another operation's binding. The candidate rubric is not an ACTIVE evaluator. Use shared Harness/modular route once compatible.",
       "reference": "supabase/migrations/20261208211000_lf_evaluator_independent_revision_v1.sql"
+    },
+    "judge_evolution_policy": {
+      "status": "CANDIDATE_POLICY_PENDING_EXISTING_LIFECYCLE_BINDING",
+      "principle": "The judge has its own versioned evaluation specification and method. Evolve against material changes, not merely because a new component revision exists; never change criteria mid-judgment.",
+      "triggers": [
+        "Component purpose, behavior, interface, stage or evidence contract changes",
+        "Applicable normative package, authority or safety requirement changes",
+        "New technology or effect type changes evaluation obligations",
+        "Confirmed false PASS, false FAIL, missing coverage or validated EKB learning"
+      ],
+      "impact_analysis": {
+        "inputs": [
+          "old and new exact component/contract/rule references",
+          "pinned judge specification and method revision",
+          "affected criteria and evidence",
+          "verified learning references when applicable"
+        ],
+        "outcomes": [
+          "COMPATIBLE_REUSE_WITH_JUSTIFICATION",
+          "JUDGE_REVISION_REQUIRED",
+          "BLOCKED_MISSING_EVIDENCE"
+        ],
+        "principle": "Assess material differences by specialty and stage. Retain unaffected criteria and valid evidence; do not infer compatibility merely from version labels or absence of errors."
+      },
+      "on_revision_required": [
+        "Prepare successor through existing governed judge/component update mechanism; change only affected specifications, applicability, examples, evidence and method as necessary.",
+        "Retain source obligations; add discriminating positive/negative and boundary cases for material changes; run affected tests and relevant regression, including false-PASS and false-FAIL checks.",
+        "Qualify and activate the exact compatible successor through existing authority; no self-publication, new registry, or mandatory additional LLM.",
+        "New executions use the compatible authorized revision; in-flight executions retain their pin unless the governed successor/rebind mechanism permits change. If the old pin is invalid or unsafe, block only the affected judgment/effect and recover via existing Harness."
+      ],
+      "evidence_reuse": "Historical judgments remain bound to original component, judge, applicable rule and evidence revisions. Reuse only with documented compatibility of the affected criteria and evidence; rejudge affected criteria, not the entire construction by default.",
+      "learning": "Use the existing EKB path for verified errors and prevention; a learning candidate is not an active criterion or authority until governed qualification and activation.",
+      "enforcement": "Check compatibility before evaluation and before reusing a historical verdict. Missing applicable coverage or invalid revision blocks that judgment; continue independent eligible work. Do not weaken a judge to make its producer pass.",
+      "scope": "This candidate declares requirements only. Existing modular registry, Harness, Nucleus and EKB remain authoritative; no claim of live binding or automatic upgrade."
     }
   },
   "scenarios": [
