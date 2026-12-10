@@ -50,3 +50,9 @@ El 9 de diciembre de 2026, hora de Lima, se ejecutó el mismo cuerpo SQL en el S
 | Límites | Ocho rechazos esperados, incluidos cruces de dominio, acción e invocador, exceso de filas, columna ajena, predicado sobre columna inexistente, alcance de producción y falta de autoridad. |
 
 `node sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/transversal_engine_probe.mjs` genera la consulta de casos. Agregar el argumento `live` genera la consulta de autoridad sin despacho. Ejecutar ambas con el transporte de solo lectura del proyecto existente. La fecha de la migración candidata puede cambiar en el Train. La escritura positiva por dominio, la adaptación del invocador y la promoción siguen pendientes.
+
+### Admisión de operaciones en sandbox
+
+El planificador admite `OP_CANDIDATE` con estado `SANDBOX_ACTIVE` dentro del alcance `SANDBOX_ONLY`. El contrato fijado determina el tipo de efecto. Una mutación requiere `runtime_effect_enabled=true` en ese contrato. El sandbox operativo de SUNAT ya distingue su estado de catálogo, su contrato activo y su autorización por lease y plan exacto. [Contexto nativo de SUNAT](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/bf5ded7a/supabase/migrations/20261122133400_lf_saly_ventas_sunat_native_install_v1.sql)
+
+El ensayo usa los estados reales de LF y SALY. Conserva los diez casos anteriores y agrega candidato sin sandbox, operación retirada, cruce de SALY hacia LF y escritura deshabilitada por el contrato real de ventas. El candidato SALY resuelve la lectura. `SALY_BUSINESS_INGESTION_V1` conserva `runtime_effect_enabled=false` y `new_writer_allowed=false`. Su preparador nativo abarca cuatro tablas. El contrato de riesgo de contenido LF acredita la escritura de EKB. Para los dos ensayos de escritura quedan pendientes la autorización exacta del efecto, el alcance acreditado del invocador y el recibo operativo.

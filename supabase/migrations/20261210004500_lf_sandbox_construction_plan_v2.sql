@@ -12,6 +12,7 @@ WITH input AS (
   SELECT p_request AS request
 ), authority AS (
   SELECT e.execution_id, e.operation_code, d.receipt_id, b.bound_version,
+         r.status AS operation_status,r.lifecycle_state_code,c.allowed->'runtime_effect_enabled' AS runtime_effect_enabled,
          d.dispatch_scope->'sandbox_construction' AS pin,
          c.allowed->'sandbox_construction' AS policy
   FROM private.lf_orchestrator_dispatch_receipts_v1 d
@@ -30,7 +31,6 @@ WITH input AS (
     AND d.capability_code='SANDBOX_CONSTRUCTION'
     AND d.guard_code='ORCHESTRATOR_EXECUTION_GUARD_V1'
     AND e.status='IN_PROGRESS' AND o.status='IN_PROGRESS'
-    AND r.lifecycle_state_code='OP_OPERATIONAL'
     AND e.manifest->>'orchestrator_execution_id'=d.orchestrator_execution_id
     AND e.manifest->>'plan_digest'=d.plan_digest
     AND e.manifest->>'capability_code'=d.capability_code
@@ -74,12 +74,19 @@ targets AS MATERIALIZED (
         OR pin->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
         OR coalesce(pin->>'executor_mode','') NOT IN ('GPT_NATIVE','CLAUDE_NATIVE')
         THEN 'SANDBOX_EXECUTION_SCOPE_DENIED'
+      WHEN (lifecycle_state_code='OP_OPERATIONAL'
+          OR (lifecycle_state_code='OP_CANDIDATE' AND operation_status='SANDBOX_ACTIVE')) IS NOT TRUE
+        THEN 'SANDBOX_OPERATION_LIFECYCLE_DENIED'
       WHEN relation_oid IS NULL OR row_security IS NOT TRUE THEN 'SANDBOX_DESTINATION_UNVERIFIED'
       WHEN nullif(btrim(target->>'invoker_ref'),'') IS NULL
         OR target->>'invoker_ref' IS DISTINCT FROM pin->>'invoker_ref'
         OR request->>'action' IS DISTINCT FROM pin->>'action'
         OR jsonb_typeof(action) IS DISTINCT FROM 'object'
         THEN 'SANDBOX_ACTION_OR_INVOKER_DENIED'
+      WHEN coalesce(action->>'effect','') NOT IN ('READ_ONLY','MUTATION')
+        THEN 'SANDBOX_EFFECT_UNDETERMINED'
+      WHEN action->>'effect'='MUTATION' AND runtime_effect_enabled IS DISTINCT FROM 'true'::jsonb
+        THEN 'SANDBOX_CONTRACT_EFFECT_DISABLED'
       WHEN requested_rows IS NULL OR maximum_rows IS NULL OR requested_rows>maximum_rows
         THEN 'SANDBOX_ROW_LIMIT_DENIED'
       WHEN jsonb_typeof(action->'row_constraint') IS DISTINCT FROM 'object'
@@ -138,7 +145,8 @@ targets AS MATERIALIZED (
           'state','READY_FOR_NATIVE_INVOKER','execution_id',execution_id,'dispatch_receipt_id',receipt_id,
           'operation_code',operation_code,'domain_code',policy->>'domain_code','version',bound_version,
           'target_code',target->>'code','target_schema',target->>'schema','target_relation',target->>'relation',
-          'invoker_ref',target->>'invoker_ref','action',request->>'action','columns',request->'columns',
+          'invoker_ref',target->>'invoker_ref','action',request->>'action','effect',action->>'effect',
+          'columns',request->'columns',
           'row_equals',(action#>'{row_constraint,fixed_equals}')
             || jsonb_build_object(action#>>'{row_constraint,key}',pin->'row_ref'),'limit',requested_rows,
           'scope',pin->>'scope','cost_policy',pin->>'cost_policy',

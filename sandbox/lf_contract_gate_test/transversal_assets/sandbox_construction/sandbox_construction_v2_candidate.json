@@ -26,7 +26,7 @@
   "delivery": {
     "mode": "SUPABASE_NATIVE_CONTRACT_PLANNER",
     "implementation_ref": "supabase://private/lf_sandbox_construction_plan_v2",
-    "implementation_sha256": "bafec91dcd2f65042c716dfc46374a17609fa27ca9a9ba9e409afef4c98cf762",
+    "implementation_sha256": "dd8716599f5d4d1727e5835a82de22cb2c6e8284c0ce67233ddea06f582a7d3e",
     "operation_authority": "public.lf_operation_contracts.allowed.sandbox_construction"
   },
   "installation": {
