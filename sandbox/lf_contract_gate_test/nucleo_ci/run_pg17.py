@@ -1183,11 +1183,12 @@ INSERT INTO transversal.decision_log VALUES
             fingerprint = """SELECT encode(sha256(convert_to(jsonb_build_object(
               'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
               'config',(SELECT jsonb_agg(to_jsonb(g) ORDER BY scope,config_key,valid_from) FROM plataforma.config_global g),
+              'contracts',(SELECT jsonb_agg(to_jsonb(c) ORDER BY puerta,version) FROM plataforma.nucleo_contratos c),
               'eval_fn',pg_get_functiondef('plataforma.nucleo_eval_v1(jsonb,jsonb)'::regprocedure),
               'hash_fn',pg_get_functiondef('plataforma.nucleo_hash_paquete_v1(text,integer)'::regprocedure),
               'proposal_fn',pg_get_functiondef('plataforma.nucleo_regla_proponer_v1(jsonb,boolean)'::regprocedure),
               'helpers',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-                WHERE n.nspname='plataforma' AND p.proname IN ('nucleo_particion_condicion_valida_v1','nucleo_paquete_historico_ref_v1','nucleo_parametro_historico_ref_v1','nucleo_aplicabilidad_grupos_v1','nucleo_aplicabilidad_current_v1','nucleo_aplicabilidad_resultado_v1','nucleo_detalle_historico_v1','nucleo_condicion_parametros_fijados_v1','nucleo_evaluacion_historica_v1','nucleo_consumo_listar_v1','nucleo_consumo_paquete_v1','nucleo_consumo_paquete_releer_v1','nucleo_contexto_consumo_v1','nucleo_momento_coincide_v1','nucleo_consumo_decision_calcular_v1'))
+                WHERE n.nspname='plataforma' AND p.proname IN ('nucleo_particion_condicion_valida_v1','nucleo_paquete_historico_ref_v1','nucleo_parametro_historico_ref_v1','nucleo_aplicabilidad_grupos_v1','nucleo_aplicabilidad_current_v1','nucleo_aplicabilidad_resultado_v1','nucleo_detalle_historico_v1','nucleo_condicion_parametros_fijados_v1','nucleo_evaluacion_historica_v1','nucleo_consumo_listar_v1','nucleo_consumo_paquete_v1','nucleo_consumo_paquete_releer_v1','nucleo_contexto_consumo_v1','nucleo_momento_coincide_v1','nucleo_consumo_decision_calcular_v1','nucleo_aplicabilidad_metadata_problema_v1'))
             )::text,'UTF8')),'hex');"""
             before_mn2 = psql(name, fingerprint).stdout.strip()
             trial = psql(name, mn2.read_text(), check=False)
@@ -1200,11 +1201,11 @@ INSERT INTO transversal.decision_log VALUES
             release = HERE / "mn2_release_candidate_rollback.sql"
             trial = psql(name, release.read_text(), check=False)
             print(trial.stdout + trial.stderr, flush=True)
-            if trial.returncode or "MN2_RELEASE_DEFINITIONS_PASS" not in trial.stderr:
+            if trial.returncode or "MN2_RELEASE_DEFINITIONS_PASS" not in trial.stderr or "MN2_CONTRACT_REGISTRY_PASS 5/5" not in trial.stderr:
                 raise RuntimeError("MN2_RELEASE_DEFINITIONS_FAILED")
             if psql(name, fingerprint).stdout.strip() != before_mn2:
                 raise RuntimeError("MN2_RELEASE_ROLLBACK_RESIDUE")
-            print("MN2_RELEASE_ROLLBACK_PASS; 15 new definitions and 2 canonical adjustments", flush=True)
+            print("MN2_RELEASE_ROLLBACK_PASS; 16 new definitions, proposal/hash adjustments, contract rehearsal 5/5", flush=True)
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)
