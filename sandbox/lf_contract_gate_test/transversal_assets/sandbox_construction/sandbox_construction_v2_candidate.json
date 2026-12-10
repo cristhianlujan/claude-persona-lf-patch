@@ -61,16 +61,25 @@
     "mode": "SUPABASE_NATIVE_TRANSVERSAL_CAPABILITY",
     "implementation": "private.lf_sandbox_construction_apply_v2",
     "implementation_ref": "supabase://private/lf_sandbox_construction_apply_v2",
-    "implementation_sha256": "63a15b14a46c20165c0fefbfc3a9e43f3d3fdb4093842ba79f693a017000b029",
+    "implementation_sha256": "d23ddc3ddc9b693369996b8eb7cd0c91eb7c08423477012f7d106757a0f519cc",
     "planner": "private.lf_sandbox_construction_plan_v2",
     "operation_authority": "public.lf_operation_contracts.allowed.sandbox_construction",
-    "carrier_state": "UNATTESTED"
+    "carrier_state": "UNATTESTED",
+    "supported_effect_handlers": [
+      {
+        "invoker_ref": "private.lf_sandbox_run_record_v2(text,jsonb,jsonb)",
+        "target": "public.lf_sandbox_runs",
+        "kind": "INSERT_NEW",
+        "dispatch": "STATIC_TYPED_ADAPTER",
+        "other_handlers": "BLOCK_UNSUPPORTED"
+      }
+    ]
   },
   "installation": {
     "required": true,
     "route": "LF_MIGRATION_MERGE_TRAIN",
     "source_ref": "supabase/migrations/20261210004500_lf_sandbox_construction_plan_v2.sql",
-    "source_sha256": "4b8d516b60561d7618dba991338e036b1f2c985999f541cb929ab9a05f119b50",
+    "source_sha256": "2b3340f063b5755dea7dd1ac0ddbdce960e50c6a05aff71bcc6635e20970f447",
     "grants_added": false
   },
   "dependencies": {
