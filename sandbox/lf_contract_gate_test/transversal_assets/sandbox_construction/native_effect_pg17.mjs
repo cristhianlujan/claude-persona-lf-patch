@@ -230,7 +230,17 @@ try {
   }
   const artifact=(path,content)=>({path,content,sha256:sha(content)});
   const build=(x,req=x.req)=>scalar("SELECT private.lf_sandbox_prepare_bundle_v2($1,$2,$3) AS value",[x.e,x.receipt,req]);
-  const capBuild=await buildSetup('capability','CAPABILITY',[artifact('candidate/capability/manifest.json','{"capability_code":"NEW_TEST_CAPABILITY","version":"0.1.0"}'),artifact('candidate/capability/implementation.mjs','export const verify = x => x === true;')]);
+  const newCode='NEW_TEST_CAPABILITY';
+  const newInterface={interface_code:'LF_TEST_BOOLEAN_VERIFY_V1',contract_sha256:await digest({input:'BOOLEAN',output:'BOOLEAN'})};
+  const newSource='export const verify = x => x === true;';
+  const newManifest={
+    schema_version:'LF_CAPABILITY_MANIFEST_V1',capability_code:newCode,version:'0.1.0',
+    contract:{input:'BOOLEAN',output:'BOOLEAN'},delivery:{mode:'ISOLATED_FIXTURE',source_sha256:sha(newSource)},
+    installation:{required:false},dependencies:{packages:[]},
+    compatibility:{provided_interfaces:[{...newInterface,consumer_scopes:['OPERATION/CREACION_PERFIL_LF']}]},
+    migration:{mode:'CANDIDATE_ONLY'},rollback:{mode:'DISCARD_FIXTURE'},usage:{effect:'READ_ONLY'},currentness:{basis:'EXACT_MANIFEST'}
+  };
+  const capBuild=await buildSetup('capability','CAPABILITY',[artifact('candidate/capability/manifest.json',JSON.stringify(newManifest)),artifact('candidate/capability/implementation.mjs',newSource)]);
   const solutionBuild=await buildSetup('solution','NEW_SOLUTION_KIND',[artifact('candidate/solution/solution.json','{"kind":"document_pipeline","steps":["read","validate","evidence"]}')]);
   for(const x of [capBuild,solutionBuild]){
     const out=await build(x);assert.equal(out.state,'CANDIDATE_PREPARED');
@@ -243,6 +253,67 @@ try {
   assert.equal((await build(unsafe)).code,'SANDBOX_BUILD_ARTIFACT_DENIED');
   cases.push({case:'BUILD_PATH_ESCAPE_DENIED',status:'PASS'});
   assert.equal(await scalar("SELECT count(*)::int AS value FROM public.lf_capability_registry"),1);
+
+  // One end-to-end isolated registration proof: consume exact BUILD output,
+  // not a second manifest authored at registration. No production authority.
+  const bundle=(await build(capBuild)).bundle;
+  const producedManifest=JSON.parse(bundle.artifacts.find(a=>a.path.endsWith('/manifest.json')).content);
+  const producedSource=bundle.artifacts.find(a=>a.path.endsWith('/implementation.mjs'));
+  assert.equal(producedManifest.delivery.source_sha256,sha(producedSource.content));
+  assert.equal(producedSource.content,newSource); // fixed, known test code; never arbitrary user source
+  await db.query(`INSERT INTO public.lf_capability_registry(capability_code,capability_name,owner_scope,description,created_by_execution_id)
+    VALUES($1,$1,'ISOLATED_CI','New capability from exact sandbox bundle',$2)`,[newCode,orch]);
+  const newRevision=await scalar(`INSERT INTO public.lf_capability_version_registry
+    (capability_code,version,version_major,version_minor,version_patch,release_state,manifest,source_ref,docs_ref,validator_ref,created_by_execution_id)
+    VALUES($1,'0.1.0',0,1,0,'RELEASED',$2,$3,$4,'fixture:fixed-boolean-verifier',$5)
+    RETURNING manifest_sha256 AS value`,[newCode,producedManifest,'fixture:sha256:'+producedSource.sha256,'fixture:bundle:'+await digest(bundle),orch]);
+  assert.equal(newRevision,await digest(producedManifest));
+  assert.equal(await scalar("SELECT count(*)::int AS value FROM public.lf_capability_current WHERE capability_code=$1",[newCode]),0);
+  cases.push({case:'NEW_CAPABILITY_REGISTERED_FROM_EXACT_BUNDLE_WITHOUT_CURRENT',status:'PASS',revision:newRevision});
+  const newCurrent=await scalar("SELECT public.fn_lf_capability_promote_v1($1,'0.1.0',NULL,$2,'ISOLATED_FIXTURE_ONLY') AS value",[newCode,orch]);
+  assert.equal(newCurrent.manifest_sha256,newRevision);
+
+  // Reuse the exact official #5691 readback/discovery source and its established
+  // fixture. Transfer only observed registry records from the first database.
+  // This is a cross-fixture integration, not live catalog registration.
+  const observed=(await db.query(`SELECT v.capability_code,v.version,v.manifest_sha256,v.release_state,v.source_ref,v.docs_ref,v.validator_ref,v.manifest
+    FROM public.lf_capability_version_registry v JOIN public.lf_capability_current c USING(capability_code,version,manifest_sha256)
+    WHERE v.capability_code=$1`,[newCode])).rows[0];
+  assert.equal(observed.manifest_sha256,newRevision);
+  const readDb=new PGlite({extensions:{pgcrypto}});
+  try {
+    await readDb.exec(fixture.setup);
+    await readDb.exec('CREATE SCHEMA private; CREATE ROLE supabase_read_only_user;');
+    await readDb.exec(git('supabase/tests/fixtures/lf_component_readback_transport_fixture_v1.sql'));
+    await readDb.exec(`CREATE FUNCTION public.lf_creator_pinned_revision_read_v1(text) RETURNS text LANGUAGE sql STABLE AS $$
+      SELECT public.lf_creator_pinned_context_v1($1)->>'revision_sha256' $$`);
+    const projectionFiles=await readdir(migrations);
+    const projectionFile=projectionFiles.filter(n=>n.endsWith('_lf_component_capability_projection_v1.sql'));
+    assert.equal(projectionFile.length,1);
+    const projection=source(projectionFile[0]);
+    for(const fn of ['private.lf_component_manifest_dependency_refs_v1','private.lf_component_readback_projection_v1'])
+      await readDb.exec(ddl(projection,fn));
+    await readDb.exec(source('20261210040801_lf_capability_interface_discovery_v1.sql'));
+    await readDb.query("INSERT INTO public.lf_capability_registry VALUES($1,'ACTIVE')",[observed.capability_code]);
+    await readDb.query("INSERT INTO public.lf_capability_version_registry VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[observed.capability_code,observed.version,observed.manifest_sha256,observed.release_state,observed.source_ref,observed.docs_ref,observed.validator_ref,observed.manifest]);
+    const query={schema_version:'LF_CAPABILITY_INTERFACE_QUERY_V1',mode:'CURRENT',execution_id:'FIXTURE-OLD',...newInterface};
+    const discover=async q=>(await readDb.query('SELECT private.lf_capability_interface_discovery_v1($1) AS value',[q])).rows[0].value;
+    assert.equal((await discover(query)).state,'UNDETERMINED');
+    await readDb.query('INSERT INTO public.lf_capability_current VALUES($1,$2,$3)',[observed.capability_code,observed.version,observed.manifest_sha256]);
+    const found=await discover(query);
+    assert.equal(found.state,'PRESENT',JSON.stringify(found));
+    assert.equal(found.records.length,1);
+    assert.equal(found.records[0].capability_code,newCode);
+    assert.equal(found.records[0].manifest_sha256,newRevision);
+    assert.equal((await discover({...query,contract_sha256:'0'.repeat(64)})).state,'UNDETERMINED');
+    assert.equal((await discover({...query,execution_id:'MISSING-EXECUTION'})).state,'UNDETERMINED');
+    cases.push({case:'NEW_CAPABILITY_DISCOVERED_BY_EXISTING_INTERFACE_SOURCE',status:'PASS',revision:newRevision,interface:newInterface.interface_code});
+  } finally { await readDb.close(); }
+  // Only the fixed authored verifier is run, with no general code-execution
+  // surface. Demonstrate its positive/negative result after registry readback.
+  const verifier=await import('data:text/javascript;base64,'+Buffer.from(newSource).toString('base64'));
+  assert.equal(verifier.verify(true),true);assert.equal(verifier.verify(false),false);
+  cases.push({case:'NEW_FIXED_VERIFIER_EXECUTED_FROM_VERIFIED_SOURCE_FIXTURE',status:'PASS'});
   await db.exec('ROLLBACK');
   assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_sandbox_runs'),0);
   assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_operation_effect_guard'),0);
@@ -250,7 +321,7 @@ try {
   cases.push({case:'ROLLBACK_AND_NO_BUSINESS_EFFECTS',status:'PASS'});
   const evidence={scope:'PG17_ISOLATED',engine,source_sha:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
     adapter_sha256:sha(adapter),candidate_manifest_sha256:revision,installation_sha256:sha(installation),exact_candidate_manifest:true,cases,router_authority:'EXPLICIT_FIXTURE_ONLY',
-    lifecycle_descriptor_verified:true,source_only_candidate_build_verified:true,exact_proposed_contracts:true,contract_authority:'ISOLATED_FIXTURE_ONLY',native_carrier_authorized:false,live_writes:0,production_authority:false,additional_model_calls:0};
+    lifecycle_descriptor_verified:true,source_only_candidate_build_verified:true,registry_discovery_fixture_verified:true,exact_proposed_contracts:true,contract_authority:'ISOLATED_FIXTURE_ONLY',native_carrier_authorized:false,live_writes:0,production_authority:false,additional_model_calls:0};
   if(report)await writeFile(report,JSON.stringify(evidence,null,2)+'\n');
   console.log(JSON.stringify(evidence));
 }finally{await db.close();}
