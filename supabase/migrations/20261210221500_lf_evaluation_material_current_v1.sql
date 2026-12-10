@@ -34,7 +34,8 @@ BEGIN
     OR private.lf_component_digest_v1(candidate->'contract') IS DISTINCT FROM contract_digest
     OR candidate - ARRAY['version','contract','compatibility'] IS DISTINCT FROM baseline - ARRAY['version','contract','compatibility']
     OR (candidate->'contract') - 'evaluation_material' IS DISTINCT FROM baseline->'contract'
-    OR (candidate->'compatibility') - 'provided_interfaces' IS DISTINCT FROM (baseline->'compatibility') - 'provided_interfaces'
+    OR (candidate->'compatibility') - 'provided_interfaces' IS DISTINCT FROM
+      ((baseline->'compatibility') - 'provided_interfaces') || jsonb_build_object('supersedes','2.0.0')
     OR (candidate#>'{compatibility,provided_interfaces}') IS DISTINCT FROM (baseline#>'{compatibility,provided_interfaces}')
       || jsonb_build_array(jsonb_build_object('interface_code','EVALUATION_CRITERIA_MATERIAL_V1','contract_sha256',offer_contract,
         'consumer_scopes',jsonb_build_array('OPERATION/CREACION_PERFIL_LF')))
