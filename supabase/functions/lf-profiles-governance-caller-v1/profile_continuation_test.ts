@@ -2076,3 +2076,56 @@ Deno.test("successor replay: governed Reparador binding reaches real recorder; l
    else{eq(response.status,403);eq(recorded,false);eq(out.code,mode==="stale"?"CREATOR_CONTINUITY_QUALIFICATION_STALE":mode==="write"?"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED":"CREATOR_CONTINUITY_SUCCESSOR_RECEIPT_INVALID");}
  }
 });
+
+// Generic lifecycle route (Macrolote 1): a creation from scratch continues without predecessor, binding or candidate.
+Deno.test("creator generic lifecycle: fresh creation is admitted, checked per step and never reads the pilot qualification",async()=>{
+ const R="cristhianlujan/claude-persona-lf-patch";
+ const identity={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:R,
+  workflow_ref:R+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",run_id:"48000000001",workflow_sha:"a".repeat(40)};
+ const child={execution_id:"EXEC-SKILL-0123456789ABCDEF",operation_code:"CREACION_PERFIL_LF",target_type:"PERFIL",status:"IN_PROGRESS",
+  target_repo:R,target_code:"PERFIL-NUEVO-LF",target_path:"profiles/nuevo",created_by_execution_id:"EXEC-PROFILE-GATE2-0123456789ABCDEF01234567",
+  manifest:{governed_caller_method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1",caller_repository:R,caller_workflow_ref:identity.workflow_ref,
+   production_authorized:false,promotion_authorized:false,runtime_enabled:false,github_write_executed:false}};
+ const contract=[
+  {step_id:"init_execution",step_order:0,execution_order:null,required_evidence_keys:[]},
+  {step_id:"operational_evidence_pack_check",step_order:16,execution_order:160,required_evidence_keys:["required_files"]},
+  {step_id:"pre_write_execution_binding_gate",step_order:30,execution_order:320,required_evidence_keys:[]},
+  {step_id:"github_write",step_order:24,execution_order:330,required_evidence_keys:[]},
+  {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
+  {step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}];
+ for(const mode of ["accepted","already-admitted","transition-blocked","successor","opener-mismatch"]){
+  const calls:string[]=[];let recorded=false;let decides=0;
+  const c=mode==="opener-mismatch"?{...child,manifest:{...child.manifest,governed_caller_method:"OTHER"}}:child;
+  const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+   const url=String(input);calls.push(url);let out:unknown;
+   if(url.includes("lf_operation_execution?"))out=[c];
+   else if(url.endsWith("/lf_execution_continuation_decide_v1")){decides++;
+    out=mode==="successor"?{decision:"SUCCESSOR_REQUIRED",code:"OPERATION_REVISION_INCOMPATIBLE"}:
+     (mode==="already-admitted"||decides>1)?{decision:"SAME_EXECUTION",code:"RESUMABLE"}:{decision:"ADMIT_REQUIRED",code:"EXECUTION_NOT_PINNED"};}
+   else if(url.endsWith("/lf_execution_admit_v1"))out={outcome:"ADMITTED",idempotent:false,pins:[]};
+   else if(url.endsWith("/lf_execution_step_transition_check_v1")){const q=JSON.parse(String(init?.body));eq(q.p_step_id,"operational_evidence_pack_check");
+    out={decision:mode==="transition-blocked"?"BLOCK":"ALLOW_NORMATIVE_NODE_UNDECLARED",stage:"E5",codes:mode==="transition-blocked"?["LIFECYCLE_NORMATIVE_VIOLATION"]:[],
+     receipt_sha256:"c".repeat(64),normative:{undetermined_count:0}};}
+   else if(url.includes("lf_operation_step_contracts?"))out=contract;
+   else if(/\/lf_creator_record_step_leased_v1$/.test(url)){recorded=true;out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:"operational_evidence_pack_check"};}
+   else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
+   else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));out={result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
+   else if(url.endsWith("/fn_lf_operation_release_lease_v1"))out={result:"LEASE_RELEASED"};
+   else throw Error("UNEXPECTED_URL "+url);
+   return new Response(JSON.stringify(out),{status:200});
+  };
+  const response=await handleProfileContinuation("profile_native_creator_step_batch_v1",{execution_id:child.execution_id,
+   steps:[{step_id:"operational_evidence_pack_check",evidence_ref:"fixture://only",evidence_payload:{required_files:["fixture.md"]}}]},
+   {...config,repository:R},fetchFn,identity.workflow_sha,identity);
+  const out=await response.json();
+  // The generic route never reads the historical continuity qualification, a binding actor or the live revision.
+  eq(calls.some(u=>/continuity_qualification|lf_creator_pinned_revision_read_v1|lf_operation_revision_sha256_v1/.test(u)),false);
+  if(mode==="accepted"||mode==="already-admitted"){
+   eq([mode,response.status,out.code??null],[mode,200,null]);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(recorded,true);eq(out.lifecycle.route,"GENERIC_LIFECYCLE_V1");
+   eq(out.lifecycle.admitted_now,mode==="accepted");eq(out.lifecycle.transitions[0].stage,"E5");eq(out.continuation_disposition,"CONTINUE");
+   eq(calls.filter(u=>u.endsWith("/lf_execution_admit_v1")).length,mode==="accepted"?1:0);
+  }else if(mode==="transition-blocked"){eq(response.status,409);eq(out.code,"LIFECYCLE_TRANSITION_BLOCKED");eq(recorded,false);}
+  else if(mode==="successor"){eq(response.status,409);eq(out.code,"LIFECYCLE_OPERATION_REVISION_INCOMPATIBLE");eq(recorded,false);}
+  else{eq(response.status,403);eq(out.code,"CREATOR_CONTINUITY_BINDING_REQUIRED");eq(out.generic_route_code,"LIFECYCLE_GENERIC_OPENER_MISMATCH");eq(recorded,false);}
+ }
+});
