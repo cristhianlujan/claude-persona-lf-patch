@@ -86,6 +86,7 @@ try {
   assert.equal(manifest.compatibility.provided_interfaces[0].interface_code,'SANDBOX_OPERATION_DESCRIPTOR_V1');
   assert.equal(manifest.compatibility.provided_interfaces[0].contract_sha256,await digest(manifest.contract.operation_descriptor));
   cases.push({case:'SAFE_DESCRIPTOR_OFFER_ONLY',status:'PASS'});
+  const cap='SANDBOX_CONSTRUCTION', orch='EXEC-ISOLATED-SANDBOX-ORCHESTRATOR';
   // A valid isolated dispatch is used ONLY to prove a negative: even with
   // the entire previous mechanical identity valid, no effect is reserved.
   await db.query(`INSERT INTO public.lf_capability_registry(capability_code,capability_name,owner_scope,description,created_by_execution_id)
