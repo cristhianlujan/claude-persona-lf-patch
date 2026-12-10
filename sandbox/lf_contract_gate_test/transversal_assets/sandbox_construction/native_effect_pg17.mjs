@@ -157,10 +157,6 @@ try {
   assert.ok(list.descriptor.every(x=>!Object.hasOwn(x,'deterministic')));
   assert.equal(list.descriptor.find(x=>x.operation_code==='UPDATE').availability,'UNAVAILABLE_NO_HANDLER');
   assert.equal(detail.descriptor.stage,'ADMISSION');assert.equal(detail.effect_authority,false);
-  assert.equal(detail.descriptor.enforcement.effect_authority,false);
-  assert.equal(detail.descriptor.enforcement.on_unavailable,'BLOCK_DEPENDENT_EFFECT_ONLY');
-  assert.ok(Object.values(manifest.contract.operation_catalog.operations).every(op=>op.enforcement?.before?.length===2 && op.enforcement.effect_authority===false && op.enforcement.expected_outputs_ref==='outputs'));
-  assert.equal(manifest.contract.operation_catalog.step_enforcement.state,'DECLARED_PENDING_HARNESS_BINDING');
   assert.equal(detail.manifest_sha256,revision);
   assert.equal((await progressive(lf,'L2','MISSING')).state,'BLOCK');
   assert.equal((await progressive(lf,'L3')).state,'BLOCK');

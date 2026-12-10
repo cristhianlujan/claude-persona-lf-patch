@@ -1,7 +1,7 @@
 {
   "schema_version": "LF_NATIVE_SEMANTIC_ACCEPTANCE_SUITE_V1",
-  "source_revision": "9ef576f48bc20b6b879b660ddbc421af7bf0fd86",
-  "source_manifest_blob": "fc88c32522ae12bb1f12ed48c59a500c0e8a101c",
+  "source_revision": "6847f201a7880212b407a2e88ac751dbb73b8123",
+  "source_manifest_blob": "86b2bb5f3e613ae4b90e3a31dee90f2c1d2d38db",
   "scope": "CANDIDATE_DESCRIPTOR_ONLY",
   "status": "CASES_DEFINED_NATIVE_JUDGMENT_PENDING",
   "procedure": {
@@ -328,5 +328,10 @@
   "historical_source": {
     "source_revision": "5ed0f30825660a324ebdc2a712be4da2e6c15c30",
     "source_manifest_blob": "19a358a2e3422689a01c9c3e23e2d4c55d94477b"
+  },
+  "prior_candidate_source": {
+    "source_revision": "9ef576f48bc20b6b879b660ddbc421af7bf0fd86",
+    "source_manifest_blob": "fc88c32522ae12bb1f12ed48c59a500c0e8a101c",
+    "reason": "Preserve historical evaluation provenance. Withdraw only the technical step-enforcement descriptor added by misinterpreting the owner's operational instruction; functional catalog and case set unchanged."
   }
 }
