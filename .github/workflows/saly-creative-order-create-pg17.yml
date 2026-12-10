@@ -238,6 +238,20 @@ jobs:
           persist-credentials: false
       - run: python3 sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_native_evaluation_plan_check.py
 
+  lf-sandbox-native-judge-consumer-v1:
+    name: LF sandbox native judge consumer checks
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-sandbox-native-judge-consumer-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: python3 sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_sandbox_native_judge_consumer_v1.py -v
+
   lf-sandbox-evaluation-seed-v1:
     name: LF sandbox reusable evaluation source integrity
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-sandbox-evaluation-seed-v1' }}
