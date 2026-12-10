@@ -30,6 +30,10 @@ on:
       - 'supabase/functions/run-creacion-perfil-lf/harness_typed*'
       - 'supabase/functions/run-creacion-perfil-lf/harness_context*'
       - 'supabase/functions/run-creacion-perfil-lf/harness_component*'
+      - 'supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_generic_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_lifecycle_generic_readback_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
       - 'supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
@@ -4163,3 +4167,61 @@ jobs:
           python3 -B -m py_compile scripts/lf_profile_update_run.py
           python3 -B -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p 'test_profile_update_native_plan.py'
           python3 -B -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p 'test_profile_update_interrupted_batch.py'
+
+  lf-harness-lifecycle-generic-pg17:
+    name: LF Harness generic lifecycle PG17
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_harness_lifecycle_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_harness_lifecycle_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGDATABASE: lf_harness_lifecycle_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Generic lifecycle (admission, pins, transition, successor, sweep, dispatch)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          if [ "${#m[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          sha256sum "${m[0]}" supabase/tests/lf_harness_lifecycle_generic_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${m[0]}"
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_generic_pg17.sql 2>&1 | tee /tmp/lf_harness_lifecycle.log
+          grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_PG17_PASS' /tmp/lf_harness_lifecycle.log
+          grep -F 'LIFECYCLE_OVERHEAD' /tmp/lf_harness_lifecycle.log
+      - name: Generic lifecycle component readback (creation admitted without successor binding)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          b=(supabase/migrations/*_lf_harness_lifecycle_generic_readback_v1.sql)
+          if [ "${#b[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1 && test "${#b[@]}" = 1
+          sha256sum "${b[0]}" supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${b[0]}"
+          psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -v migration_readback="${b[0]}" -v migration_readback_code="$(basename "${b[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql 2>&1 | tee /tmp/lf_harness_readback.log
+          grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_READBACK_PG17_PASS' /tmp/lf_harness_readback.log
