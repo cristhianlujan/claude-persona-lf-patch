@@ -1,0 +1,31 @@
+import {handleHarnessLifecycle,requestSha256} from "./harness_lifecycle.ts";
+const respond=(b:Record<string,unknown>,s=200)=>new Response(JSON.stringify(b),{status:s});
+const id={repository:"o/r",run_id:"77",workflow_sha:"a"};
+function eq(a:unknown,b:unknown,m=""){if(JSON.stringify(a)!==JSON.stringify(b))throw new Error(`${m}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);}
+function mk(){const calls:{name:string,args:Record<string,unknown>}[]=[];
+ return {calls,rpc:async(name:string,args:Record<string,unknown>)=>{calls.push({name,args});return {result:{ok:name}};}};}
+
+Deno.test("harness lifecycle transport: ops route to Supabase RPCs only",async()=>{
+ const m=mk();
+ let r=await handleHarnessLifecycle({op:"dispatch_status"},m.rpc,id,respond);eq(r.status,200);eq(m.calls[0].name,"lf_harness_dispatch_status_v1");
+ r=await handleHarnessLifecycle({op:"dispatch_claim",lane:"CLAUDE_NATIVE",owner:"claude:s1"},m.rpc,id,respond);eq(m.calls[1].args,{p_lane:"CLAUDE_NATIVE",p_owner:"claude:s1"});
+ r=await handleHarnessLifecycle({op:"owner_declare",execution_id:"EXEC-X",lane:"GPT_NATIVE",owner:"gpt:s1"},m.rpc,id,respond);eq(m.calls[2].name,"lf_execution_owner_declare_v1");
+ r=await handleHarnessLifecycle({op:"stage_context",execution_id:"EXEC-X",step_id:"intake",event:"PRODUCE"},m.rpc,id,respond);eq(m.calls[3].args,{p_execution_id:"EXEC-X",p_step_id:"intake",p_event:"PRODUCE"});
+ const body={op:"transition_decide",execution_id:"EXEC-X",step_id:"intake",event:"PRODUCE",facts:{f:true},evidence_refs:{f:"github://o/r/issues/1"},
+  authority_receipt_ref:"forged://x",request_sha256:"0".repeat(64)};
+ r=await handleHarnessLifecycle(body,m.rpc,id,respond);const b=await r.json();eq(b.effect_authority,false);
+ const occ=m.calls[4].args.p_occurrence as Record<string,unknown>;
+ eq(occ.authority_receipt_ref,"github-oidc://o/r/actions/runs/77","authority from OIDC, not body");eq(occ.request_sha256,await requestSha256(body));
+});
+
+Deno.test("harness lifecycle transport: fail closed",async()=>{
+ const m=mk();const code=async(b:Record<string,unknown>,i:unknown=id)=>(await (await handleHarnessLifecycle(b,m.rpc,i as typeof id,respond)).json()).code;
+ eq(await code({op:"drop"}),"HARNESS_LIFECYCLE_OP_UNSUPPORTED");
+ eq(await code({op:"dispatch_status"},{}),"HARNESS_LIFECYCLE_OIDC_IDENTITY_REQUIRED");
+ eq(await code({op:"dispatch_claim",lane:"TRAIN",owner:"x:y1"}),"HARNESS_LIFECYCLE_NATIVE_LANE_REQUIRED");
+ eq(await code({op:"dispatch_claim",lane:"GPT_NATIVE",owner:"a b"}),"HARNESS_LIFECYCLE_OWNER_INVALID");
+ eq(await code({op:"transition_decide",execution_id:"EXEC-X",step_id:"intake"}),"HARNESS_LIFECYCLE_EVENT_INVALID");
+ eq(await code({op:"transition_decide",execution_id:"EXEC-X",step_id:"intake",event:"PRODUCE",evidence_refs:{f:"no ref"}}),"HARNESS_LIFECYCLE_EVIDENCE_REF_INVALID");
+ eq(await code({op:"stage_context",execution_id:"EXEC-X",step_id:"Bad Step"}),"HARNESS_LIFECYCLE_STEP_ID_INVALID");
+ eq(m.calls.length,0);
+});

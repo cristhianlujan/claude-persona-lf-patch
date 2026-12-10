@@ -352,6 +352,18 @@ def governed_request():
     # Reuse the SAME profile Issue/OIDC/Edge lane for one bounded,
     # sequential batch of the ALREADY OPENED governed skill child.
     # This never opens another RUN and cannot provide signer/role credentials.
+    # Adaptive Harness lifecycle (claim, owner, status, stage context, transition decision) through the
+    # same native lane. Edge binds the OIDC run as authority and hashes the request; the body cannot.
+    if isinstance(data, dict) and data.get("schema_version") == "LF_HARNESS_LIFECYCLE_REQUEST_V1":
+        allowed = {"schema_version", "op", "execution_id", "step_id", "event", "lane", "owner",
+                   "facts", "evidence_refs", "event_id"}
+        if set(data) - allowed or data.get("op") not in (
+                "dispatch_status", "dispatch_claim", "owner_declare", "stage_context", "transition_decide"):
+            raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
+        if len(json.dumps(data)) > 30000:
+            raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_TOO_LARGE")
+        return {"kind": "HARNESS_LIFECYCLE",
+                "payload": {k: v for k, v in data.items() if k != "schema_version"}}
     if isinstance(data, dict) and data.get("schema_version") == "LF_CREATOR_PHASE4_CHECKPOINT_REQUEST_V1":
         if set(data) != {"schema_version", "execution_id", "checkpoint"}:
             raise ValueError("CREATOR_PHASE4_CHECKPOINT_SCHEMA_INVALID")
@@ -1551,6 +1563,19 @@ def main(request=None, parent_handoff=None):
             return 1
     token = oidc()
     headers = {"authorization": f"Bearer {token}"}
+    if isinstance(request, dict) and request.get("kind") == "HARNESS_LIFECYCLE":
+        payload = {"action": "harness_lifecycle_v1", **request["payload"]}
+        code, reply = call_json(EDGE_URL, payload, headers)
+        result = reply if isinstance(reply, dict) else {}
+        valid = code == 200 and result.get("outcome") == "OK" and result.get("effect_authority") is False
+        receipt = {"phase": "HARNESS_LIFECYCLE", "op": payload.get("op"), "http_status": code, "verified": valid,
+                   "execution_id": payload.get("execution_id"),
+                   "workflow_run_id": os.environ.get("GITHUB_RUN_ID"), "workflow_sha": os.environ.get("GITHUB_SHA"),
+                   "reply": result}
+        (Path.cwd() / "profile-native-continuation.json").write_text(
+            json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps(receipt, ensure_ascii=False, sort_keys=True))
+        return 0 if valid else 1
     if isinstance(request, dict) and request.get("kind") == "CREATOR_COMPONENT_READBACK":
         payload = {"action": "profile_native_creator_step_batch_v1",
                    "execution_id": request["execution_id"], "component_readback": request["component_readback"]}

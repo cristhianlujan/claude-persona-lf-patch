@@ -182,6 +182,8 @@ def main():
             if mn2_campaign and path in mn2_autonomous:
                 continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            if path.name.endswith("_lf_normative_direct_consumption_v1.sql"):
+                psql(name, "CREATE SCHEMA IF NOT EXISTS private;")
             # The actual governed stage catalog is not part of the Núcleo-only
             # replay. Hydrate only its exact DDL/seed in isolated PG17, never a
             # second production catalog. Drop only the disposable source fixture.
@@ -194,9 +196,12 @@ def main():
                 end = "-- 2. Step -> stage"
                 if stage_text.count(start) != 1 or stage_text.count(end) != 1:
                     raise RuntimeError("MN3_STAGE_SOURCE_ANCHOR")
-                if psql(name, "SELECT to_regclass('private.lf_lifecycle_stages_v1') IS NOT NULL;").stdout.strip() != "f":
+                # A Harness lifecycle extension in the same PR already replayed the real stage source.
+                stage_present = psql(name, "SELECT to_regclass('private.lf_lifecycle_stages_v1') IS NOT NULL;").stdout.strip() != "f"
+                if stage_present and stage_sources[0].name not in replayed_names:
                     raise RuntimeError("MN3_STAGE_FIXTURE_ALREADY_PRESENT")
-                psql(name, "CREATE SCHEMA IF NOT EXISTS private;\n" + stage_text[stage_text.index(start):stage_text.index(end)])
+                if not stage_present:
+                    psql(name, "CREATE SCHEMA IF NOT EXISTS private;\n" + stage_text[stage_text.index(start):stage_text.index(end)])
                 stage_sql = path.read_text().rstrip()
                 if not stage_sql.startswith("--") or stage_sql.count("\nBEGIN;") != 1 or not stage_sql.endswith("\nCOMMIT;"):
                     raise RuntimeError("MN3_STAGE_TRANSACTION_BOUNDARY")
@@ -218,7 +223,8 @@ def main():
                 if psql(name, "SELECT count(*) FROM plataforma.nucleo_nodos WHERE codigo LIKE 'ETAPA.%';").stdout.strip() != "13":
                     raise RuntimeError("MN3_STAGE_COMMITTED_READBACK_FAILED")
                 print("MN3_STAGE_COMMITTED_READBACK_PASS 13/13", flush=True)
-                psql(name, "DROP TABLE private.lf_lifecycle_stages_v1;")
+                if not stage_present:
+                    psql(name, "DROP TABLE private.lf_lifecycle_stages_v1;")
                 continue
             # A consumer migration outside the Núcleo replays on the minimal LF execution surface, with a
             # synthetic Train execution for its exact file name so its own authority block runs unchanged.
@@ -1501,6 +1507,11 @@ END $normative_promote$;
                        WHERE estado='PUBLICADA' AND vigente_hasta IS NULL AND ficha->'aplicabilidad'->>'binding_state'='UNBOUND';""").stdout.strip() != "t"):
                 raise RuntimeError("MN2_AUTONOMOUS_COMMITTED_READBACK_FAILED")
             print("MN2_AUTONOMOUS_COMMITTED_READBACK_PASS 41/41 isolated", flush=True)
+        if any(name.endswith("_lf_normative_direct_consumption_v1.sql") for name in replayed_names):
+            direct = psql(name, (HERE / "normative_direct_consumption_pg17.sql").read_text(), check=False)
+            print(direct.stdout + direct.stderr, flush=True)
+            if direct.returncode or "LF_NORMATIVE_DIRECT_CONSUMPTION_PASS 7/7" not in direct.stderr or "LF_NORMATIVE_EVIDENCE_READBACK_PASS 5/5" not in direct.stderr or "LF_NORMATIVE_RECEIPTS_FLOW_PASS 1/1" not in direct.stderr:
+                raise RuntimeError("LF_NORMATIVE_DIRECT_CONSUMPTION_FAILED")
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)
