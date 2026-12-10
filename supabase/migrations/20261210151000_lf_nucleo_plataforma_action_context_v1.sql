@@ -9,21 +9,13 @@ BEGIN
  IF p_selector->>'selector_kind'='SHARED_EVENT_ACTION_CONTRACT' THEN
   required0:=required0||ARRAY['harness_action','occurrence_schema_version'];
   IF p_selector->>'occurrence_schema_version' IS DISTINCT FROM 'LF_HARNESS_OCCURRENCE_BINDING_V1'
-    OR coalesce(p_selector->>'harness_action','') !~ '^[A-Z][A-Z_]* OR NOT p_selector ?& required0 OR (SELECT count(*) FROM jsonb_object_keys(p_selector))<>cardinality(required0)+1
+   OR coalesce(p_selector->>'harness_action','') !~ '^[A-Z][A-Z_]*$' THEN RETURN false;END IF;
+ ELSIF p_selector->>'selector_kind' IS DISTINCT FROM 'SHARED_EVENT_CONTRACT' THEN RETURN false;END IF;
+ IF NOT p_selector ?& required0 OR (SELECT count(*) FROM jsonb_object_keys(p_selector))<>cardinality(required0)+1
  OR EXISTS(SELECT 1 FROM unnest(required0) k WHERE jsonb_typeof(p_selector->k) IS DISTINCT FROM 'string' OR nullif(btrim(p_selector->>k),'') IS NULL)
  OR coalesce(p_selector->>'event_contract_sha256','') !~ '^[0-9a-f]{64}$'
  OR coalesce(p_contexto->>'operation_revision_sha256','') !~ '^[0-9a-f]{64}$'
- OR nullif(btrim(p_contexto->>'operation_code'),'') IS NULL
- THEN RETURN false;END IF;
- RETURN NOT EXISTS(SELECT 1 FROM unnest(required0) k WHERE p_selector->k IS DISTINCT FROM p_contexto->k);
-END $fn$; THEN RETURN false; END IF;
- ELSIF p_selector->>'selector_kind' IS DISTINCT FROM 'SHARED_EVENT_CONTRACT' THEN RETURN false; END IF;
- IF NOT p_selector ?& required0 OR (SELECT count(*) FROM jsonb_object_keys(p_selector))<>6
- OR EXISTS(SELECT 1 FROM unnest(required0) k WHERE jsonb_typeof(p_selector->k) IS DISTINCT FROM 'string' OR nullif(btrim(p_selector->>k),'') IS NULL)
- OR coalesce(p_selector->>'event_contract_sha256','') !~ '^[0-9a-f]{64}$'
- OR coalesce(p_contexto->>'operation_revision_sha256','') !~ '^[0-9a-f]{64}$'
- OR nullif(btrim(p_contexto->>'operation_code'),'') IS NULL
- THEN RETURN false;END IF;
+ OR nullif(btrim(p_contexto->>'operation_code'),'') IS NULL THEN RETURN false;END IF;
  RETURN NOT EXISTS(SELECT 1 FROM unnest(required0) k WHERE p_selector->k IS DISTINCT FROM p_contexto->k);
 END $fn$;
 CREATE OR REPLACE FUNCTION plataforma.nucleo_contexto_consumo_v1(p_stage jsonb,p_effect_scope text)
@@ -56,10 +48,7 @@ BEGIN
   o:=p_stage->'occurrence';
   IF jsonb_typeof(o) IS DISTINCT FROM 'object'
    OR o->>'schema_version' IS DISTINCT FROM 'LF_HARNESS_OCCURRENCE_BINDING_V1'
-   OR coalesce(o->>'harness_action','') !~ '^[A-Z][A-Z_]*'step_contract_ref',s->>'contract_ref','step_contract_sha256',s->>'contract_sha256',
- 'request_ref',p_stage->'request_ref','execution_id',p_stage->'execution_id','event_id',e->'event_id',
- 'context_authority_verified',false,'effect_authority',false);
-END $fn$;
+   OR coalesce(o->>'harness_action','') !~ '^[A-Z][A-Z_]*$'
    OR nullif(btrim(o->>'event_id'),'') IS NULL
    OR nullif(btrim(p_stage->>'execution_id'),'') IS NULL
    OR o->>'execution_id' IS DISTINCT FROM p_stage->>'execution_id'
