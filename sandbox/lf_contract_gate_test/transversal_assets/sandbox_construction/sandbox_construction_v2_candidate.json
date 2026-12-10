@@ -55,13 +55,607 @@
         "cost_policy": "ZERO_COST_ONLY",
         "native_transport": "AUTHENTICATED_REQUIRED"
       }
+    },
+    "operation_catalog": {
+      "schema_version": "LF_CAPABILITY_OPERATION_CATALOG_V1",
+      "purpose": "Self-description of callable operations, not another orchestrator or authorization catalog",
+      "consumer_model": "ANY_AUTHORIZED_COMPONENT_VIA_OPERATION_CONTRACT",
+      "consumer_examples": [
+        "PROFILE",
+        "SKILL",
+        "CAPABILITY",
+        "SOLUTION",
+        "AUTOMATION",
+        "OTHER"
+      ],
+      "semantic_signals_authority": false,
+      "deterministic_authority": "EXISTING_CONTRACTS_GUARDS_AND_NUCLEUS",
+      "state_authority": {
+        "coordination": "ADAPTIVE_HARNESS",
+        "run_record": "public.lf_sandbox_runs",
+        "effect_receipt": "public.lf_operation_effect_guard",
+        "version": "public.lf_capability_version_registry",
+        "activation": "public.lf_capability_current"
+      },
+      "sequence": "CONTRACT_DEPENDENT_NOT_UNIVERSAL",
+      "extension": {
+        "same_handler_new_case": "GOVERNED_OPERATION_CONTRACT_CONFIGURATION",
+        "new_consumer": "VERSIONED_EXPLICIT_COMPATIBILITY_SCOPE_NO_CORE_CHANGE",
+        "new_effect_kind": "QUALIFIED_TYPED_ADAPTER_AND_NEW_COMPATIBLE_REVISION",
+        "unsupported": "BLOCK_NO_EFFECT",
+        "no_new_registry": true
+      },
+      "operations": {
+        "DISCOVER": {
+          "purpose": "Identificar una capacidad que permite construir, ensayar o aislar una solución",
+          "semantic_signals": [
+            "sandbox",
+            "prototipo",
+            "construcción aislada"
+          ],
+          "stage": "DISCOVERY",
+          "deterministic": {
+            "required_current_inputs": [
+              "interface_requirement",
+              "authenticated_consumer_context"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "compatible_interface",
+            "manifest_revision"
+          ],
+          "handler": {
+            "state": "EXISTING_DEPENDENCY",
+            "ref": "private.lf_capability_interface_discovery_v1",
+            "dependencies": [
+              "CAPABILITY_SELECTOR"
+            ]
+          },
+          "effect": "NONE",
+          "transition": "No crea ni reserva ejecución",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "ADMIT": {
+          "purpose": "Determinar si la solicitud puede iniciar desde cero",
+          "semantic_signals": [
+            "ingresar",
+            "iniciar",
+            "crear desde cero"
+          ],
+          "stage": "ADMISSION",
+          "deterministic": {
+            "required_current_inputs": [
+              "request_ref",
+              "operation_authority",
+              "scope"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "admission_decision",
+            "missing_current_inputs"
+          ],
+          "handler": {
+            "state": "EXISTING_DEPENDENCY",
+            "ref": "public.lf_consumer_admission_evaluate_v1",
+            "dependencies": [
+              "CONSUMER_ADMISSION"
+            ]
+          },
+          "effect": "NONE",
+          "transition": "Admisión del consumidor permanece en Harness; no exige candidato",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "DEEPEN": {
+          "purpose": "Resolver destino, acción, límites y recursos necesarios",
+          "semantic_signals": [
+            "profundizar",
+            "resolver dependencias",
+            "destino ambiguo"
+          ],
+          "stage": "CONTEXT_RESOLUTION",
+          "deterministic": {
+            "required_current_inputs": [
+              "execution_id",
+              "dispatch_receipt_id",
+              "request"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "bounded_plan",
+            "block_or_undetermined"
+          ],
+          "handler": {
+            "state": "IMPLEMENTED_CANDIDATE",
+            "ref": "private.lf_sandbox_construction_plan_v2",
+            "dependencies": []
+          },
+          "effect": "READ_ONLY",
+          "transition": "Resolución no equivale a permiso de efecto",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "INITIALIZE": {
+          "purpose": "Registrar una corrida aislada nueva si corresponde al contrato",
+          "semantic_signals": [
+            "inicializar",
+            "abrir corrida",
+            "preparar contexto"
+          ],
+          "stage": "INITIALIZATION",
+          "deterministic": {
+            "required_current_inputs": [
+              "execution_id",
+              "dispatch_receipt_id",
+              "request",
+              "payload",
+              "lease_owner",
+              "lease_fence",
+              "actor_execution_id"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "effect_receipt",
+            "row_sha256"
+          ],
+          "handler": {
+            "state": "IMPLEMENTED_CANDIDATE",
+            "ref": "private.lf_sandbox_construction_apply_v2",
+            "dependencies": []
+          },
+          "effect": "BOUNDED_MUTATION",
+          "transition": "INSERT_NEW único; run_status OPEN",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "BUILD": {
+          "purpose": "Ensamblar material nativo en un candidato verificable de cualquier clase acreditada",
+          "semantic_signals": [
+            "construir",
+            "generar candidato",
+            "ensamblar solución"
+          ],
+          "stage": "CONSTRUCTION",
+          "deterministic": {
+            "required_current_inputs": [
+              "execution_id",
+              "dispatch_receipt_id",
+              "request"
+            ],
+            "additional_stage_material": [
+              "native_artifact_material"
+            ],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "candidate_bundle",
+            "bundle_sha256"
+          ],
+          "handler": {
+            "state": "IMPLEMENTED_CANDIDATE",
+            "ref": "private.lf_sandbox_prepare_bundle_v2",
+            "dependencies": []
+          },
+          "effect": "READ_ONLY",
+          "transition": "No ejecuta el código, no persiste ni publica",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "EXECUTE": {
+          "purpose": "Aplicar un efecto permitido por contrato y adaptador tipado",
+          "semantic_signals": [
+            "ejecutar",
+            "escribir",
+            "aplicar efecto"
+          ],
+          "stage": "EFFECT",
+          "deterministic": {
+            "required_current_inputs": [
+              "execution_id",
+              "dispatch_receipt_id",
+              "request",
+              "payload",
+              "lease_owner",
+              "lease_fence",
+              "actor_execution_id"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "effect_receipt",
+            "readback"
+          ],
+          "handler": {
+            "state": "IMPLEMENTED_CANDIDATE",
+            "ref": "private.lf_sandbox_construction_apply_v2",
+            "dependencies": []
+          },
+          "effect": "BOUNDED_MUTATION",
+          "transition": "Por ahora únicamente INSERT_NEW en registro de corrida",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "UPDATE": {
+          "purpose": "Construir una revisión sucesora de una construcción existente",
+          "semantic_signals": [
+            "actualizar",
+            "modificar",
+            "mejorar existente"
+          ],
+          "stage": "CONSTRUCTION",
+          "deterministic": {
+            "required_current_inputs": [
+              "base_revision_ref",
+              "base_revision_sha256",
+              "authorized_delta"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "successor_candidate",
+            "impact_readback"
+          ],
+          "handler": {
+            "state": "HANDLER_REQUIRED",
+            "ref": null,
+            "dependencies": []
+          },
+          "effect": "NO_EFFECT",
+          "transition": "Exige fuente base acreditada, no reescribe revisión",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "VALIDATE": {
+          "purpose": "Validar material y readback contra evidencias de la etapa",
+          "semantic_signals": [
+            "validar",
+            "comprobar",
+            "verificar"
+          ],
+          "stage": "VALIDATION",
+          "deterministic": {
+            "required_current_inputs": [
+              "execution_id",
+              "dispatch_receipt_id"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "run_record_verification",
+            "construction_validation_pending"
+          ],
+          "handler": {
+            "state": "IMPLEMENTED_CANDIDATE",
+            "ref": "private.lf_sandbox_run_inspect_v2",
+            "dependencies": []
+          },
+          "effect": "READ_ONLY",
+          "transition": "Valida registro/recibo; no califica solución",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "RECOVER": {
+          "purpose": "Consultar evidencia y recuperar efecto interrumpido sin duplicarlo",
+          "semantic_signals": [
+            "recuperar",
+            "reanudar",
+            "reintentar"
+          ],
+          "stage": "RECOVERY",
+          "deterministic": {
+            "required_current_inputs": [
+              "execution_id",
+              "dispatch_receipt_id"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "observed_effect_state",
+            "receipt_or_pending"
+          ],
+          "handler": {
+            "state": "IMPLEMENTED_CANDIDATE",
+            "ref": "private.lf_sandbox_run_inspect_v2",
+            "dependencies": []
+          },
+          "effect": "READ_ONLY",
+          "transition": "Recuperación de coordinación por Harness; replay idéntico por apply",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "REUSE": {
+          "purpose": "Obtener referencia verificable de resultado para evaluar reutilización",
+          "semantic_signals": [
+            "reutilizar",
+            "aprovechar",
+            "evitar reconstruir"
+          ],
+          "stage": "REUSE",
+          "deterministic": {
+            "required_current_inputs": [
+              "execution_id",
+              "dispatch_receipt_id"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "existing_effect_receipt",
+            "row_sha256"
+          ],
+          "handler": {
+            "state": "IMPLEMENTED_CANDIDATE",
+            "ref": "private.lf_sandbox_run_inspect_v2",
+            "dependencies": []
+          },
+          "effect": "READ_ONLY",
+          "transition": "No autoriza reutilización entre ejecuciones; compatibilidad se acredita aparte",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "REVERT": {
+          "purpose": "Compensar o revertir un efecto con autorización específica",
+          "semantic_signals": [
+            "revertir",
+            "compensar",
+            "deshacer"
+          ],
+          "stage": "COMPENSATION",
+          "deterministic": {
+            "required_current_inputs": [
+              "effect_receipt_ref",
+              "compensation_contract",
+              "authority_receipt"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "compensation_receipt"
+          ],
+          "handler": {
+            "state": "HANDLER_REQUIRED",
+            "ref": null,
+            "dependencies": []
+          },
+          "effect": "NO_EFFECT",
+          "transition": "No borrar ni revertir sin contrato y adaptador",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "CONSULT": {
+          "purpose": "Consultar estado observado, resultados y evidencias",
+          "semantic_signals": [
+            "consultar",
+            "estado",
+            "readback"
+          ],
+          "stage": "QUERY",
+          "deterministic": {
+            "required_current_inputs": [
+              "execution_id",
+              "dispatch_receipt_id"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "observed_run_state",
+            "receipt"
+          ],
+          "handler": {
+            "state": "IMPLEMENTED_CANDIDATE",
+            "ref": "private.lf_sandbox_run_inspect_v2",
+            "dependencies": []
+          },
+          "effect": "READ_ONLY",
+          "transition": "No actualiza estado",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        },
+        "CLOSE": {
+          "purpose": "Entregar cierre de construcción con evidencias de calidad y efectos",
+          "semantic_signals": [
+            "cerrar",
+            "finalizar",
+            "entregar"
+          ],
+          "stage": "CLOSURE",
+          "deterministic": {
+            "required_current_inputs": [
+              "construction_result_ref",
+              "validation_receipt",
+              "effect_receipts_when_applicable"
+            ],
+            "additional_stage_material": [],
+            "authority": "EXACT_OPERATION_AND_STAGE_CONTRACT; APPLICABLE_NORMATIVE_DECISION_BEFORE_EFFECT",
+            "signals": [
+              "IDENTITY_AND_REVISION_ATTESTED",
+              "CURRENT_STAGE_INPUTS_PRESENT",
+              "HANDLER_COMPATIBLE",
+              "EFFECT_AUTHORITY_WHEN_APPLICABLE"
+            ],
+            "on_missing": "UNDETERMINED_OR_BLOCK_DEPENDENT_OPERATION",
+            "no_future_artifact_requirement": true
+          },
+          "outputs": [
+            "terminal_construction_receipt"
+          ],
+          "handler": {
+            "state": "HANDLER_REQUIRED",
+            "ref": null,
+            "dependencies": []
+          },
+          "effect": "NO_EFFECT",
+          "transition": "Cierre del motor distinto de cierre de ejecución general y publicación",
+          "availability": "CANDIDATE_ONLY_UNTIL_GOVERNED_ACTIVATION"
+        }
+      }
+    },
+    "operation_descriptor": {
+      "schema_version": "LF_SANDBOX_OPERATION_DESCRIPTOR_V1",
+      "input": {
+        "execution_id": "TEXT",
+        "dispatch_receipt_id": "UUID",
+        "operation_code": "TEXT"
+      },
+      "output": {
+        "operation_descriptor": "JSON_OBJECT",
+        "bound_revision_sha256": "SHA256",
+        "availability": "DECLARED_HANDLER_STATE",
+        "effect_authority": false
+      },
+      "authority": "EXACT_BOUND_MANIFEST_AND_ENTRY_GUARD"
+    },
+    "artifact_build": {
+      "schema_version": "LF_SANDBOX_ARTIFACT_BUILD_V1",
+      "scope": "SANDBOX_ONLY",
+      "input": {
+        "execution_id": "TEXT",
+        "dispatch_receipt_id": "UUID",
+        "request": {
+          "target_kind": "CONTRACT_DEFINED_TEXT",
+          "target_code": "CONTRACT_DEFINED_TEXT",
+          "artifacts": [
+            {
+              "path": "SAFE_RELATIVE_PATH",
+              "content": "UTF8_TEXT",
+              "sha256": "SHA256"
+            }
+          ]
+        }
+      },
+      "output": {
+        "state": "CANDIDATE_PREPARED",
+        "bundle_sha256": "SHA256",
+        "bundle": "JSON_OBJECT",
+        "publication_authorized": false
+      },
+      "authority": "EXACT_BOUND_MANIFEST_OPERATION_CONTRACT_DISPATCH_PIN",
+      "effect": "READ_ONLY_CANDIDATE_ASSEMBLY"
+    },
+    "run_inspection": {
+      "schema_version": "LF_SANDBOX_RUN_INSPECTION_V1",
+      "input": {
+        "execution_id": "TEXT",
+        "dispatch_receipt_id": "UUID"
+      },
+      "output": {
+        "state": [
+          "NOT_STARTED",
+          "EFFECT_RESERVED",
+          "VERIFIED_RUN_RECORD",
+          "BLOCK"
+        ],
+        "receipt": "EXACT_EFFECT_RECEIPT_IF_PRESENT",
+        "construction_verified": false,
+        "effect_authority": false
+      },
+      "authority": "EXACT_BOUND_MANIFEST_AND_DISPATCHED_RUN"
     }
   },
   "delivery": {
     "mode": "SUPABASE_NATIVE_TRANSVERSAL_CAPABILITY",
     "implementation": "private.lf_sandbox_construction_apply_v2",
     "implementation_ref": "supabase://private/lf_sandbox_construction_apply_v2",
-    "implementation_sha256": "d23ddc3ddc9b693369996b8eb7cd0c91eb7c08423477012f7d106757a0f519cc",
+    "implementation_sha256": "8aa3d3ab68ec13c7d669836d9fd3c5f71537499fb32f0b22186b582eeaa7ffd0",
     "planner": "private.lf_sandbox_construction_plan_v2",
     "operation_authority": "public.lf_operation_contracts.allowed.sandbox_construction",
     "carrier_state": "UNATTESTED",
@@ -73,13 +667,23 @@
         "dispatch": "STATIC_TYPED_ADAPTER",
         "other_handlers": "BLOCK_UNSUPPORTED"
       }
-    ]
+    ],
+    "lifecycle_handlers": {
+      "descriptor": "private.lf_sandbox_operation_describe_v2",
+      "build": "private.lf_sandbox_prepare_bundle_v2",
+      "inspect": "private.lf_sandbox_run_inspect_v2",
+      "unsupported": [
+        "UPDATE",
+        "REVERT",
+        "CLOSE"
+      ]
+    }
   },
   "installation": {
     "required": true,
     "route": "LF_MIGRATION_MERGE_TRAIN",
     "source_ref": "supabase/migrations/20261210004500_lf_sandbox_construction_plan_v2.sql",
-    "source_sha256": "2b3340f063b5755dea7dd1ac0ddbdce960e50c6a05aff71bcc6635e20970f447",
+    "source_sha256": "9af827f1f101e3646c640778b41aa56a8ef46a732edcd76dcd088cc32e46422e",
     "grants_added": false
   },
   "dependencies": {
@@ -106,6 +710,32 @@
       {
         "interface_code": "SANDBOX_ISOLATED_INSERT_V1",
         "contract_sha256": "115f320f0b6770623ff798f4d1c88c93b15e13af97777f885ef6f648f79b25b8",
+        "consumer_scopes": [
+          "OPERATION/ANALISIS_RIESGO_CONTENIDO_LF",
+          "OPERATION/INGESTA_EMPRESARIAL_SALY"
+        ]
+      },
+      {
+        "interface_code": "SANDBOX_OPERATION_DESCRIPTOR_V1",
+        "contract_sha256": "7c3b0603e8da29d33146ec837b3030a7a39ea31ddb10331e5390cbdeba02ed4d",
+        "consumer_scopes": [
+          "OPERATION/ANALISIS_RIESGO_CONTENIDO_LF",
+          "OPERATION/INGESTA_EMPRESARIAL_SALY",
+          "OPERATION/CREACION_SKILL_LF",
+          "OPERATION/CREACION_PERFIL_LF"
+        ]
+      },
+      {
+        "interface_code": "SANDBOX_ARTIFACT_BUILD_V1",
+        "contract_sha256": "b86502719e24d009809bb94dd65026c0c43016859e1ee68d1e6d702b3b4b8db7",
+        "consumer_scopes": [
+          "OPERATION/CREACION_SKILL_LF",
+          "OPERATION/CREACION_PERFIL_LF"
+        ]
+      },
+      {
+        "interface_code": "SANDBOX_RUN_INSPECTION_V1",
+        "contract_sha256": "3bd20e62d39030892ee7063b130f9005e60a220f185fc9266139afd4f3f2b015",
         "consumer_scopes": [
           "OPERATION/ANALISIS_RIESGO_CONTENIDO_LF",
           "OPERATION/INGESTA_EMPRESARIAL_SALY"

@@ -143,6 +143,19 @@ try {
     return {domain,execution,request,payload,receipt:issued.receipt_id,fence:lease.lease_fence};
   }
   const lf=await setup('LF','ANALISIS_RIESGO_CONTENIDO_LF'), saly=await setup('SALY','INGESTA_EMPRESARIAL_SALY');
+  const describe=(x,code,receipt=x.receipt)=>scalar("SELECT private.lf_sandbox_operation_describe_v2($1,$2,$3) AS value",[x.execution,receipt,code]);
+  const inspect=(x,receipt=x.receipt)=>scalar("SELECT private.lf_sandbox_run_inspect_v2($1,$2) AS value",[x.execution,receipt]);
+  const admission=await describe(lf,'ADMIT');
+  assert.equal(admission.state,'DECLARED');
+  assert.equal(admission.effect_authority,false);
+  assert.ok(!admission.operation_descriptor.deterministic.required_current_inputs.some(k=>/candidate|artifact/i.test(k)));
+  assert.equal((await describe(lf,'UPDATE')).handler_state,'HANDLER_REQUIRED');
+  assert.equal((await describe(lf,'UNDECLARED')).state,'BLOCK');
+  assert.equal((await describe(lf,'CONSULT',saly.receipt)).state,'UNDETERMINED');
+  assert.equal((await inspect(lf)).state,'NOT_STARTED');
+  assert.equal((await inspect(lf,saly.receipt)).state,'BLOCK');
+  cases.push({case:'DESCRIPTOR_EXACT_STAGE_AND_UNSUPPORTED',status:'PASS'},{case:'INSPECTION_BEFORE_EFFECT_AND_CROSS_DOMAIN',status:'PASS'});
+
   const run=(x,over={})=>scalar("SELECT private.lf_sandbox_construction_apply_v2($1,$2,$3,$4,$5,$6,$7) AS value",
     [x.execution,over.receipt??x.receipt,over.request??x.request,over.payload??x.payload,x.execution,over.fence??x.fence,x.execution]);
   await negative('LF_TO_SALY_RECEIPT',()=>run(lf,{receipt:saly.receipt}),/SANDBOX_DISPATCH_DENIED/);
@@ -160,11 +173,58 @@ try {
     cases.push({case:x.domain+'_WRITE',status:'PASS',observed:out.receipt});
     const replay=await run(x);assert.equal(replay.state,'REPLAY_SUCCEEDED_EFFECT');assert.deepEqual(replay.receipt,out.receipt);
     cases.push({case:x.domain+'_REPLAY',status:'PASS'});
+    const inspected=await inspect(x);assert.equal(inspected.state,'VERIFIED_RUN_RECORD');
+    assert.deepEqual(inspected.receipt,out.receipt);assert.equal(inspected.construction_verified,false);
+    cases.push({case:x.domain+'_INSPECTION',status:'PASS'});
+
   }
   assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_sandbox_runs'),2);
   assert.equal(await scalar("SELECT count(*)::int AS value FROM public.lf_operation_effect_guard WHERE state='SUCCEEDED'"),2);
   assert.equal(await scalar("SELECT count(*)::int AS value FROM saly.ventas_discovery_runs WHERE run_ref='fixture-existing-sales' AND estado='CERRADO'"),1);
   assert.equal(await scalar('SELECT count(*)::int AS value FROM saly.ventas_discovery_runs'),1);
+
+  // A new artifact kind is a contract value, not a branch in motor code.
+  // Creation operations are synthetic authority fixtures; bundle assembly is real.
+  await db.exec(`INSERT INTO public.lf_operation_registry(operation_code,version,status,operation_family,lifecycle_state_code)
+    VALUES ('CREACION_SKILL_LF','1','PRODUCCION_CONTROLADA_READ_ONLY','GOVERNANCE','OP_OPERATIONAL');`);
+  const buildOffer=manifest.compatibility.provided_interfaces.find(x=>x.interface_code==='SANDBOX_ARTIFACT_BUILD_V1');
+  assert.equal(buildOffer.contract_sha256,await digest(manifest.contract.artifact_build));
+  async function buildSetup(suffix,kind,artifacts){
+    const e='EXEC-ISOLATED-BUILD-'+suffix, operation='CREACION_SKILL_LF', target='NEW-'+suffix;
+    const req={target_kind:kind,target_code:target,artifacts};
+    const policy={domain_code:'LF',candidate_build_enabled:true,target_kinds:[kind],target_code:target,
+      path_prefix:'candidate/'+suffix+'/',max_files:3,max_bytes:10000};
+    const contractCode='FIXTURE_BUILD_'+suffix,allowed={artifact_construction:policy,production_allowed:false};
+    const contractHash=await digest({operation_code:operation,contract_code:contractCode,allowed});
+    await db.query(`INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_sha,status,allowed)
+      VALUES($1,$2,$3,'ACTIVE_ENFORCEMENT',$4)`,[operation,contractCode,contractHash,allowed]);
+    const pin={scope:'SANDBOX_ONLY',cost_policy:'ZERO_COST_ONLY',executor_mode:'GPT_NATIVE',domain_code:'LF',
+      action:'BUILD_CANDIDATE',target_kind:kind,target_code:target,manifest_sha256:revision,
+      contract_code:contractCode,contract_sha256:contractHash,policy_sha256:await digest(policy),payload_sha256:await digest(req)};
+    const scope={sandbox_construction:pin},plan=await digest({e,scope});
+    await db.query(`INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,manifest,lease_fence)
+      VALUES($1,$2,'IN_PROGRESS',$3,0)`,[e,operation,{orchestrator_execution_id:orch,capability_code:cap,plan_digest:plan,sandbox_construction:pin,router_fixture:'valid'}]);
+    const issued=await scalar("SELECT public.fn_lf_orchestrator_dispatch_receipt_v1($1,$2,$3,$4,$5,$1) AS value",[orch,e,cap,plan,scope]);
+    assert.equal(issued.decision,'DISPATCH_RECEIPT_ISSUED');
+    const binding=await scalar("SELECT public.fn_lf_capability_bind_from_orchestrator_v1($1,$2,$3,$4,$5,$6) AS value",[e,cap,revision,plan,issued.receipt_id,orch]);
+    assert.equal(binding.ready,true);
+    return {e,receipt:issued.receipt_id,req};
+  }
+  const artifact=(path,content)=>({path,content,sha256:sha(content)});
+  const build=(x,req=x.req)=>scalar("SELECT private.lf_sandbox_prepare_bundle_v2($1,$2,$3) AS value",[x.e,x.receipt,req]);
+  const capBuild=await buildSetup('capability','CAPABILITY',[artifact('candidate/capability/manifest.json','{"capability_code":"NEW_TEST_CAPABILITY","version":"0.1.0"}'),artifact('candidate/capability/implementation.mjs','export const verify = x => x === true;')]);
+  const solutionBuild=await buildSetup('solution','NEW_SOLUTION_KIND',[artifact('candidate/solution/solution.json','{"kind":"document_pipeline","steps":["read","validate","evidence"]}')]);
+  for(const x of [capBuild,solutionBuild]){
+    const out=await build(x);assert.equal(out.state,'CANDIDATE_PREPARED');
+    assert.equal(out.bundle_sha256,await digest(out.bundle));
+    assert.equal(out.registered,false);assert.equal(out.publication_authorized,false);
+    assert.equal((await build(x,{...x.req,target_code:'UNAUTHORIZED'})).state,'BLOCK');
+    cases.push({case:'BUILD_'+x.req.target_kind,status:'PASS',bundle_sha256:out.bundle_sha256});
+  }
+  const unsafe=await buildSetup('unsafe','CAPABILITY',[artifact('candidate/unsafe/../escape.sql','SELECT 1')]);
+  assert.equal((await build(unsafe)).code,'SANDBOX_BUILD_ARTIFACT_DENIED');
+  cases.push({case:'BUILD_PATH_ESCAPE_DENIED',status:'PASS'});
+  assert.equal(await scalar("SELECT count(*)::int AS value FROM public.lf_capability_registry"),1);
   await db.exec('ROLLBACK');
   assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_sandbox_runs'),0);
   assert.equal(await scalar('SELECT count(*)::int AS value FROM public.lf_operation_effect_guard'),0);
@@ -172,7 +232,7 @@ try {
   cases.push({case:'ROLLBACK_AND_NO_BUSINESS_EFFECTS',status:'PASS'});
   const evidence={scope:'PG17_ISOLATED',engine,source_sha:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),
     adapter_sha256:sha(adapter),candidate_manifest_sha256:revision,installation_sha256:sha(installation),exact_candidate_manifest:true,cases,router_authority:'EXPLICIT_FIXTURE_ONLY',
-    exact_proposed_contracts:true,contract_authority:'ISOLATED_FIXTURE_ONLY',native_carrier_authorized:false,live_writes:0,production_authority:false,additional_model_calls:0};
+    lifecycle_descriptor_verified:true,source_only_candidate_build_verified:true,exact_proposed_contracts:true,contract_authority:'ISOLATED_FIXTURE_ONLY',native_carrier_authorized:false,live_writes:0,production_authority:false,additional_model_calls:0};
   if(report)await writeFile(report,JSON.stringify(evidence,null,2)+'\n');
   console.log(JSON.stringify(evidence));
 }finally{await db.close();}

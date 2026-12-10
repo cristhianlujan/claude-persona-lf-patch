@@ -137,3 +137,157 @@ END $apply$;
 
 REVOKE ALL ON FUNCTION private.lf_sandbox_run_record_v2(text,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Self-description comes from the same immutable capability version, not a new
+-- catalog. The carrier still owns caller authentication; these helpers are private.
+CREATE FUNCTION private.lf_sandbox_bound_material_v2(p_execution_id text,p_dispatch_receipt_id uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,private AS $context$
+ SELECT jsonb_build_object('manifest',v.manifest,'manifest_sha256',v.manifest_sha256,
+   'operation_code',e.operation_code,'pin',d.dispatch_scope->'sandbox_construction',
+   'dispatch_scope',d.dispatch_scope,'receipt_id',d.receipt_id)
+ FROM private.lf_orchestrator_dispatch_receipts_v1 d
+ JOIN public.lf_operation_execution e ON e.execution_id=d.consumer_execution_id
+ JOIN public.lf_capability_binding b ON b.execution_id=e.execution_id AND b.capability_code=d.capability_code
+ JOIN public.lf_capability_version_registry v ON v.capability_code=b.capability_code
+   AND v.version=b.bound_version AND v.manifest_sha256=b.bound_manifest_sha256
+ WHERE d.receipt_id=p_dispatch_receipt_id AND e.execution_id=p_execution_id
+   AND d.capability_code='SANDBOX_CONSTRUCTION' AND b.binding_state IN ('BOUND','PINNED')
+   AND v.release_state='RELEASED'
+   AND v.manifest#>>'{contract,operation_catalog,schema_version}'='LF_CAPABILITY_OPERATION_CATALOG_V1'
+   AND v.manifest_sha256=d.dispatch_scope#>>'{sandbox_construction,manifest_sha256}'
+   AND e.manifest->'sandbox_construction'=d.dispatch_scope->'sandbox_construction'
+   AND public.fn_lf_capability_orchestrator_entry_guard_v1(e.execution_id,d.capability_code,d.plan_digest,d.receipt_id)->'ready'='true'::jsonb;
+$context$;
+
+CREATE FUNCTION private.lf_sandbox_operation_describe_v2(p_execution_id text,p_dispatch_receipt_id uuid,p_operation_code text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,private AS $describe$
+DECLARE material jsonb; descriptor jsonb;
+BEGIN
+  material:=private.lf_sandbox_bound_material_v2(p_execution_id,p_dispatch_receipt_id);
+  IF material IS NULL THEN RETURN jsonb_build_object('state','UNDETERMINED','code','SANDBOX_BOUND_CONTEXT_UNATTESTED','effect_authority',false); END IF;
+  descriptor:=material#>ARRAY['manifest','contract','operation_catalog','operations',p_operation_code];
+  IF jsonb_typeof(descriptor) IS DISTINCT FROM 'object' THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_OPERATION_UNDECLARED','effect_authority',false);
+  END IF;
+  RETURN jsonb_build_object('state','DECLARED','operation_code',p_operation_code,
+    'manifest_sha256',material->>'manifest_sha256','operation_descriptor',descriptor,
+    'handler_state',descriptor#>>'{handler,state}','effect_authority',false);
+END $describe$;
+
+-- Read the actual existing run and canonical effect ledger. No self-certified
+-- state and no claim that an audit row proves construction or publication.
+CREATE FUNCTION private.lf_sandbox_run_inspect_v2(p_execution_id text,p_dispatch_receipt_id uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,private AS $inspect$
+DECLARE material jsonb; pin jsonb; run_row jsonb; proof jsonb; n integer; pending integer; row_key uuid;
+BEGIN
+  material:=private.lf_sandbox_bound_material_v2(p_execution_id,p_dispatch_receipt_id);
+  IF material IS NULL THEN RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_BOUND_CONTEXT_UNATTESTED','effect_authority',false); END IF;
+  pin:=material->'pin';
+  IF pin->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY' OR pin->>'action' IS DISTINCT FROM 'REGISTER_RUN'
+     OR pin->>'invoker_ref' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+     OR coalesce(pin->>'row_ref','') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_INSPECTION_SCOPE_DENIED','effect_authority',false);
+  END IF;
+  row_key:=(pin->>'row_ref')::uuid;
+  SELECT to_jsonb(r) INTO run_row FROM public.lf_sandbox_runs r WHERE r.run_id=row_key
+    AND r.operation_code=material->>'operation_code' AND r.created_by=p_execution_id
+    AND r.updated_by_execution_id=p_execution_id AND r.production_blocked AND r.execution_mode='DRY_RUN'
+    AND r.run_notes=('SANDBOX_DOMAIN:'||(pin->>'domain_code'));
+  SELECT count(*), (jsonb_agg(g.receipt)->0) INTO n,proof FROM public.lf_operation_effect_guard g
+    WHERE g.execution_id=p_execution_id AND g.state='SUCCEEDED'
+      AND g.receipt->>'dispatch_receipt_id'=p_dispatch_receipt_id::text
+      AND g.receipt->>'schema_version'='LF_SANDBOX_EFFECT_RECEIPT_V2'
+      AND g.receipt->>'manifest_sha256'=material->>'manifest_sha256'
+      AND g.receipt->>'operation_code'=material->>'operation_code'
+      AND g.receipt->>'domain_code'=pin->>'domain_code'
+      AND g.receipt->>'contract_sha256'=pin->>'contract_sha256'
+      AND g.receipt->>'policy_sha256'=pin->>'policy_sha256'
+      AND g.receipt#>>'{row_equals,run_id}'=row_key::text
+      AND g.receipt->'production_effect_authorized'='false'::jsonb
+      AND g.receipt->>'request_sha256'=g.effect_request_sha256;
+  IF n=0 AND run_row IS NULL THEN
+    SELECT count(*) INTO pending FROM public.lf_operation_effect_guard g
+      WHERE g.execution_id=p_execution_id AND g.state='RESERVED'
+      AND g.effect_scope LIKE 'SANDBOX:%';
+    RETURN jsonb_build_object('state',CASE WHEN pending=0 THEN 'NOT_STARTED' ELSE 'EFFECT_RESERVED' END,
+      'execution_id',p_execution_id,'construction_verified',false,'effect_authority',false);
+  END IF;
+  IF n<>1 OR run_row IS NULL OR private.lf_component_digest_v1(run_row) IS DISTINCT FROM proof->>'row_sha256' THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_RUN_READBACK_MISMATCH','construction_verified',false,'effect_authority',false);
+  END IF;
+  RETURN jsonb_build_object('state','VERIFIED_RUN_RECORD','execution_id',p_execution_id,
+    'run_id',row_key,'run_status',run_row->>'run_status','receipt',proof,
+    'construction_verified',false,'publication_authorized',false,'effect_authority',false);
+END $inspect$;
+
+-- Native cognition supplies artifact bytes. This deterministic assembler verifies
+-- the exact dispatched input, scoped contract, safe paths, size and content hashes.
+-- It does not execute code, mutate a repository, register or publish a revision.
+CREATE FUNCTION private.lf_sandbox_prepare_bundle_v2(p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,private AS $build$
+DECLARE material jsonb; pin jsonb; policy jsonb; item jsonb; normalized jsonb:='[]'::jsonb;
+  path text; content text; seen text[]:=ARRAY[]::text[]; byte_count bigint:=0; bundle jsonb;
+  max_files integer; max_bytes bigint; prefix text;
+BEGIN
+  material:=private.lf_sandbox_bound_material_v2(p_execution_id,p_dispatch_receipt_id);
+  IF material IS NULL THEN RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_BOUND_CONTEXT_UNATTESTED'); END IF;
+  pin:=material->'pin';
+  IF pin->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY' OR pin->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
+     OR coalesce(pin->>'executor_mode','') NOT IN ('GPT_NATIVE','CLAUDE_NATIVE')
+     OR pin->>'action' IS DISTINCT FROM 'BUILD_CANDIDATE'
+     OR private.lf_component_digest_v1(p_request) IS DISTINCT FROM pin->>'payload_sha256'
+     OR jsonb_typeof(p_request) IS DISTINCT FROM 'object'
+     OR (p_request-ARRAY['target_kind','target_code','artifacts']) <> '{}'::jsonb
+     OR jsonb_typeof(p_request->'artifacts') IS DISTINCT FROM 'array'
+     OR jsonb_typeof(p_request->'target_kind') IS DISTINCT FROM 'string'
+     OR jsonb_typeof(p_request->'target_code') IS DISTINCT FROM 'string'
+     OR p_request->>'target_kind' IS DISTINCT FROM pin->>'target_kind'
+     OR p_request->>'target_code' IS DISTINCT FROM pin->>'target_code' THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_BUILD_REQUEST_DENIED');
+  END IF;
+  SELECT c.allowed->'artifact_construction' INTO policy FROM public.lf_operation_contracts c
+    JOIN public.lf_operation_registry o USING(operation_code)
+    WHERE c.operation_code=material->>'operation_code' AND c.contract_code=pin->>'contract_code'
+      AND c.contract_sha=pin->>'contract_sha256' AND c.contract_sha ~ '^[0-9a-f]{64}$' AND c.status='ACTIVE_ENFORCEMENT'
+      AND (o.lifecycle_state_code='OP_OPERATIONAL' OR (o.lifecycle_state_code='OP_CANDIDATE' AND o.status='SANDBOX_ACTIVE'));
+  IF policy IS NULL OR private.lf_component_digest_v1(policy) IS DISTINCT FROM pin->>'policy_sha256'
+     OR policy->>'domain_code' IS DISTINCT FROM pin->>'domain_code'
+     OR policy->'candidate_build_enabled' IS DISTINCT FROM 'true'::jsonb
+     OR NOT coalesce(policy->'target_kinds' @> jsonb_build_array(p_request->>'target_kind'),false)
+     OR policy->>'target_code' IS DISTINCT FROM p_request->>'target_code'
+     OR coalesce(policy->>'max_files','') !~ '^[1-9][0-9]{0,2}$'
+     OR coalesce(policy->>'max_bytes','') !~ '^[1-9][0-9]{0,6}$' THEN
+    RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_BUILD_POLICY_DENIED');
+  END IF;
+  max_files:=(policy->>'max_files')::integer; max_bytes:=(policy->>'max_bytes')::bigint; prefix:=policy->>'path_prefix';
+  IF prefix IS NULL OR prefix !~ '^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*/$'
+     OR jsonb_array_length(p_request->'artifacts') NOT BETWEEN 1 AND least(max_files,100)
+     OR max_bytes>1000000 THEN RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_BUILD_LIMIT_DENIED'); END IF;
+  FOR item IN SELECT value FROM jsonb_array_elements(p_request->'artifacts') LOOP
+    path:=item->>'path'; content:=item->>'content';
+    IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR (item-ARRAY['path','content','sha256']) <> '{}'::jsonb
+       OR jsonb_typeof(item->'path') IS DISTINCT FROM 'string' OR jsonb_typeof(item->'content') IS DISTINCT FROM 'string'
+       OR path !~ '^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$'
+       OR left(path,length(prefix)) IS DISTINCT FROM prefix OR length(path)>512 OR path=ANY(seen)
+       OR encode(sha256(convert_to(content,'UTF8')),'hex') IS DISTINCT FROM item->>'sha256' THEN
+      RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_BUILD_ARTIFACT_DENIED');
+    END IF;
+    seen:=array_append(seen,path); byte_count:=byte_count+octet_length(convert_to(content,'UTF8'));
+    IF byte_count>max_bytes THEN RETURN jsonb_build_object('state','BLOCK','code','SANDBOX_BUILD_LIMIT_DENIED'); END IF;
+    normalized:=normalized||jsonb_build_array(item);
+  END LOOP;
+  SELECT jsonb_agg(value ORDER BY value->>'path') INTO normalized FROM jsonb_array_elements(normalized);
+  bundle:=jsonb_build_object('schema_version','LF_SANDBOX_CANDIDATE_BUNDLE_V1','scope','SANDBOX_ONLY',
+    'execution_id',p_execution_id,'dispatch_receipt_id',p_dispatch_receipt_id,'operation_code',material->>'operation_code',
+    'domain_code',pin->>'domain_code','target_kind',p_request->>'target_kind','target_code',p_request->>'target_code',
+    'contract_sha256',pin->>'contract_sha256','manifest_sha256',material->>'manifest_sha256',
+    'artifacts',normalized,'byte_count',byte_count);
+  RETURN jsonb_build_object('state','CANDIDATE_PREPARED','bundle',bundle,
+    'bundle_sha256',private.lf_component_digest_v1(bundle),'quality_state','QUALITY_PENDING',
+    'registered',false,'publication_authorized',false,'effect_authority',false);
+END $build$;
+
+REVOKE ALL ON FUNCTION private.lf_sandbox_bound_material_v2(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION private.lf_sandbox_operation_describe_v2(text,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION private.lf_sandbox_run_inspect_v2(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION private.lf_sandbox_prepare_bundle_v2(text,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
