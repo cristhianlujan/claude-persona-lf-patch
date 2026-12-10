@@ -743,10 +743,10 @@ BEGIN
   res:=plataforma.nucleo_consumo_listar_v1('GLOBAL',now(),ctx,2,cursor0);
   IF res->>'status' IS DISTINCT FROM 'LISTED' OR res->>'snapshot_digest' IS DISTINCT FROM first0->>'snapshot_digest' OR jsonb_array_length(res->'items')=0
   THEN RAISE EXCEPTION 'MN2_LIST_PAGE %',res;END IF;
-  all0:=all0||res->'items';cursor0:=res->'next_cursor';
+  all0:=all0||(res->'items');cursor0:=res->'next_cursor';
   IF jsonb_array_length(all0)>total0 THEN RAISE EXCEPTION 'MN2_LIST_PAGE_OVERFLOW';END IF;
  END LOOP;
- IF jsonb_array_length(all0)<>total0 OR (SELECT count(*) FROM plataforma.nucleo_aplicabilidad_current_v1('GLOBAL',now(),ctx))<>total0
+ IF jsonb_array_length(all0) IS DISTINCT FROM total0 OR (SELECT count(*) FROM plataforma.nucleo_aplicabilidad_current_v1('GLOBAL',now(),ctx))<>total0
  THEN RAISE EXCEPTION 'MN2_LIST_COVERAGE';END IF;n:=n+1;
  IF (SELECT count(*) FROM (SELECT DISTINCT value->>'rule_code',value->>'revision',value->>'digest' FROM jsonb_array_elements(all0)) x)<>total0
  THEN RAISE EXCEPTION 'MN2_LIST_DUPLICATE total=% duplicates=% canonical=%',total0,
