@@ -71,3 +71,6 @@ The motor declares its semantic consumption/evaluation contract in the same vers
 ## F4 internal pre-effect integration seam
 The existing apply path and normative integration use one exact identity calculation, including all existing lease, dispatch, payload, policy and typed writer checks. The private helper locks the same execution and contract, computes request/effect/dispatch digests and returns `effect_authority=false`, without reservation or mutation. Apply recomputes this material using the same helper. A future direct authoritative normative decision must be validated before the existing reservation. No public RPC or new grants; candidate is not activated.
 
+
+## Internal lifecycle closure, separated from integration
+The existing disposable environment adapter owns typed incremental UPDATE (upserts/removals with retained exact base checkpoint), RESTORE of that local base, and CLOSE (verified export then verified release). A stale close leaves the environment intact. These handlers are scoped to isolated datasets, not artifact revision registration, compensation of persisted effects, functional quality approval or overall Harness closure. The existing generic operation catalog retains those unsupported external paths as unavailable until their distinct contracts are satisfied. No new registry or production carrier.

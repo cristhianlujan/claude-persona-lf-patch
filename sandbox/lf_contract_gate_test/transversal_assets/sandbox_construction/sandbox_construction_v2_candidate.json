@@ -775,11 +775,15 @@
           "input": [
             "environment_ref",
             "expected_state_sha256",
-            "typed_delta"
+            "typed_delta:{upserts,remove_ids}"
           ],
           "output": [
-            "state_sha256"
-          ]
+            "state_sha256",
+            "base_checkpoint",
+            "rows"
+          ],
+          "handler_ref": "environment_lifecycle_pg17.py:Environment.update",
+          "scope": "DISPOSABLE_ENVIRONMENT_ONLY"
         },
         "RESTORE": {
           "input": [
@@ -789,7 +793,8 @@
           ],
           "output": [
             "state_sha256"
-          ]
+          ],
+          "handler_ref": "environment_lifecycle_pg17.py:Environment.restore"
         },
         "INSPECT": {
           "input": [
@@ -817,6 +822,20 @@
           "output": [
             "verified_absent"
           ]
+        },
+        "CLOSE": {
+          "input": [
+            "environment_ref",
+            "expected_state_sha256"
+          ],
+          "output": [
+            "artifact",
+            "artifact_sha256",
+            "verified_absent"
+          ],
+          "handler_ref": "environment_lifecycle_pg17.py:Environment.close",
+          "quality_verified": false,
+          "publication_authorized": false
         }
       },
       "constraints": {
@@ -842,7 +861,8 @@
         "successor_restore": "CI_FIXTURE_ONLY_NEW_CONTAINER",
         "runtime_authority": "REQUIRES_CANONICAL_AUTHENTICATED_SUCCESSOR_RECEIPT",
         "publication_authorized": false
-      }
+      },
+      "concurrent_update": "EXACT_OBSERVED_BASE_RECHECK_UNDER_TABLE_LOCK"
     },
     "pre_effect_identity": {
       "schema_version": "LF_SANDBOX_PRE_EFFECT_IDENTITY_V1",

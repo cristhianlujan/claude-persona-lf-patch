@@ -333,5 +333,11 @@
     "source_revision": "9ef576f48bc20b6b879b660ddbc421af7bf0fd86",
     "source_manifest_blob": "fc88c32522ae12bb1f12ed48c59a500c0e8a101c",
     "reason": "Preserve historical evaluation provenance. Withdraw only the technical step-enforcement descriptor added by misinterpreting the owner's operational instruction; functional catalog and case set unchanged."
+  },
+  "internal_lifecycle_delta": {
+    "scope": "DISPOSABLE_ENVIRONMENT_ONLY",
+    "prior_source_revision": "7fb179cf12dba5d632098e02154282f77a1c9cfb",
+    "prior_source_manifest_blob": "86b2bb5f3e613ae4b90e3a31dee90f2c1d2d38db",
+    "compatibility": "Generic operation catalog, existing effect and artifact interfaces, ten semantic scenarios and judge specification unchanged. Experimental environment adds typed UPDATE and CLOSE; re-evaluate only the affected internal lifecycle evidence. Does not change S04 artifact successor availability."
   }
 }

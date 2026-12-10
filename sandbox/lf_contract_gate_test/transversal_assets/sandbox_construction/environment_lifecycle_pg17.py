@@ -60,11 +60,59 @@ class Environment:
         return raw
     def replace(self,rows,expected):
         raw=self._validate(rows)
-        if self.inspect()["sha256"]!=expected: raise ValueError("STALE_ENVIRONMENT_STATE")
-        # Fixed SQL; hex transport is data only, never executable SQL supplied by caller.
+        base=self.inspect()
+        if base["sha256"]!=expected: raise ValueError("STALE_ENVIRONMENT_STATE")
+        # Fixed SQL; hex transport is data only. Recheck the exact observed base
+        # under a table lock before mutation, to deny concurrent stale updates.
         literal=raw.encode().hex()
-        self._sql("BEGIN; DELETE FROM workspace; INSERT INTO workspace SELECT r.id,r.material FROM jsonb_to_recordset(convert_from(decode('"+literal+"','hex'),'UTF8')::jsonb) r(id text,material jsonb); COMMIT;")
+        prior=json.dumps(base["rows"],ensure_ascii=True,separators=(",",":")).encode().hex()
+        statement=("BEGIN; LOCK TABLE workspace IN ACCESS EXCLUSIVE MODE; "
+            "DO $guard$ BEGIN IF (SELECT coalesce(jsonb_agg(jsonb_build_object('id',item_id,'material',material) ORDER BY item_id),'[]'::jsonb) FROM workspace) "
+            "IS DISTINCT FROM convert_from(decode('"+prior+"','hex'),'UTF8')::jsonb "
+            "THEN RAISE EXCEPTION 'STALE_ENVIRONMENT_STATE'; END IF; END $guard$; "
+            "DELETE FROM workspace; INSERT INTO workspace SELECT r.id,r.material FROM jsonb_to_recordset(convert_from(decode('"+literal+"','hex'),'UTF8')::jsonb) r(id text,material jsonb); COMMIT;")
+        try: self._sql(statement)
+        except subprocess.CalledProcessError as exc:
+            if "STALE_ENVIRONMENT_STATE" in (exc.stderr or ""):
+                raise ValueError("STALE_ENVIRONMENT_STATE") from exc
+            raise
         return self.inspect()
+
+    def update(self,delta,expected):
+        # Only typed dataset changes; preserve a checkpoint of the exact base.
+        if not isinstance(delta,dict) or set(delta)!={"upserts","remove_ids"}:
+            raise ValueError("INVALID_TYPED_DELTA")
+        self._validate(delta["upserts"])
+        removals=delta["remove_ids"]
+        if (not isinstance(removals,list) or len(removals)>20
+            or any(not isinstance(x,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}",x) for x in removals)
+            or len(set(removals))!=len(removals)):
+            raise ValueError("INVALID_TYPED_DELTA")
+        base=self.checkpoint()
+        if base["sha256"]!=expected:
+            raise ValueError("STALE_ENVIRONMENT_STATE")
+        rows={r["id"]:r for r in base["rows"]}
+        upserts={r["id"]:r for r in delta["upserts"]}
+        if set(removals)&set(upserts) or any(x not in rows for x in removals):
+            raise ValueError("DELTA_CONFLICT_OR_UNKNOWN_ROW")
+        for key in removals: del rows[key]
+        rows.update(upserts)
+        candidate=[rows[key] for key in sorted(rows)]
+        self._validate(candidate)
+        if digest(candidate)==expected:
+            raise ValueError("NO_MATERIAL_CHANGE")
+        result=self.replace(candidate,expected)
+        return {"state":"UPDATED_ISOLATED","base_checkpoint":base,
+                "state_sha256":result["sha256"],"rows":result["rows"],
+                "publication_authorized":False}
+    def close(self,expected):
+        # Do not release the environment when the intended export is stale.
+        result=self.export(expected)
+        self.release()
+        return {"state":"CLOSED_ISOLATED","environment_ref":self.name,
+                "artifact":result["artifact"],"artifact_sha256":result["sha256"],
+                "verified_absent":self.closed,"quality_verified":False,
+                "publication_authorized":False,"effect_authority":False}
     def checkpoint(self):
         current=self.inspect()
         return {"environment_ref":self.name,"rows":current["rows"],"sha256":current["sha256"]}
@@ -171,14 +219,35 @@ def main():
         checkpoint_sha=hashlib.sha256(raw).hexdigest()
         assert read_checkpoint(checkpoint_path,checkpoint_sha,fixture_scope,source,image)==envelope
         record("DURABLE_CHECKPOINT_SERIALIZED")
-        updated=a.replace([{"id":"candidate","material":{"kind":"CAPABILITY","version":"0.2.0"}},{"id":"new","material":{"kind":"OTHER_SOLUTION"}}],loaded["sha256"])
-        assert updated["sha256"]!=snap["sha256"];record("UPDATE_NEW_KIND_NO_ADAPTER_CHANGE")
+        updated=a.update({"upserts":[{"id":"candidate","material":{"kind":"CAPABILITY","version":"0.2.0"}},{"id":"new","material":{"kind":"OTHER_SOLUTION"}}],"remove_ids":[]},loaded["sha256"])
+        assert updated["state_sha256"]!=snap["sha256"] and updated["base_checkpoint"]==snap
+        assert not updated["publication_authorized"];record("UPDATE_NEW_KIND_NO_ADAPTER_CHANGE")
+        updated={"sha256":updated["state_sha256"],"rows":updated["rows"]}
+        denied("TYPED_DELTA_CONFLICT_DENIED",lambda:a.update({"upserts":[{"id":"new","material":0}],"remove_ids":["new"]},updated["sha256"]),"DELTA_CONFLICT_OR_UNKNOWN_ROW")
+        denied("UNKNOWN_REMOVAL_DENIED",lambda:a.update({"upserts":[],"remove_ids":["absent"]},updated["sha256"]),"DELTA_CONFLICT_OR_UNKNOWN_ROW")
+        denied("NOOP_UPDATE_DENIED",lambda:a.update({"upserts":[],"remove_ids":[]},updated["sha256"]),"NO_MATERIAL_CHANGE")
+        assert a.inspect()==updated;record("REJECTED_DELTA_PRESERVES_STATE")
+        reduced=a.update({"upserts":[],"remove_ids":["new"]},updated["sha256"])
+        assert [x["id"] for x in reduced["rows"]]==["candidate"];record("TYPED_REMOVE_ISOLATED_ROW")
+        restored_update=a.restore(reduced["base_checkpoint"],reduced["state_sha256"])
+        assert restored_update==updated;record("REVERT_TYPED_DELTA_EXACT_BASE")
         denied("STALE_UPDATE_DENIED",lambda:a.replace([],initial),"STALE_ENVIRONMENT_STATE")
         denied("CROSS_ENVIRONMENT_RESTORE_DENIED",lambda:b.restore(snap,b.inspect()["sha256"]),"SNAPSHOT_SCOPE_OR_DIGEST_DENIED")
         denied("TAMPERED_SNAPSHOT_DENIED",lambda:a.restore({**snap,"rows":[]},updated["sha256"]),"SNAPSHOT_SCOPE_OR_DIGEST_DENIED")
         restored=a.restore(snap,updated["sha256"]);assert restored["sha256"]==snap["sha256"];record("RESTORE_EXACT_STATE")
         exported=a.export(restored["sha256"]);assert digest(exported["artifact"])==exported["sha256"] and not exported["publication_authorized"];record("EXPORT_VERIFIED_UNPUBLISHED")
         denied("INVALID_DATASET_DENIED",lambda:a.replace([{"id":"../escape","material":1}],restored["sha256"]),"INVALID_DATASET_ROW")
+        denied("STALE_CLOSE_PRESERVES_ENVIRONMENT",lambda:a.close(updated["sha256"]),"EXPORT_STATE_DRIFT")
+        assert a.inspect()==restored
+        terminal=a.close(restored["sha256"])
+        assert terminal["state"]=="CLOSED_ISOLATED" and terminal["verified_absent"]
+        assert terminal["artifact_sha256"]==snap["sha256"] and digest(terminal["artifact"])==snap["sha256"]
+        assert not terminal["quality_verified"] and not terminal["publication_authorized"] and not terminal["effect_authority"]
+        record("CLOSE_EXPORT_AND_RELEASE_VERIFIED")
+        try: a.inspect()
+        except RuntimeError as exc: assert str(exc)=="ENVIRONMENT_RELEASED"
+        else: raise AssertionError("closed environment readable")
+        record("CLOSED_ENVIRONMENT_DENIED")
     finally:
         try: a.release()
         finally: b.release()
