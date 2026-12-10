@@ -83,6 +83,11 @@ BEGIN
  OR jsonb_typeof(p_contexto) IS DISTINCT FROM 'object'
  OR p_metadata->>'schema_version' IS DISTINCT FROM 'NUCLEO_APPLICABILITY_V1'
  THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','INVALID_CONTRACT_OR_CONTEXT');END IF;
+ -- Internal normative definition may be complete before the integration binding.
+ -- Unbound never selects an event, asserts NOT_DUE or grants effect authority.
+ IF p_metadata->>'binding_state'='UNBOUND' THEN
+  RETURN jsonb_build_object('status','UNDETERMINED','reason','INTEGRATION_BINDING_PENDING','effect_authority',false);
+ END IF;
  IF NOT p_contexto ?& required_keys OR EXISTS(SELECT 1 FROM unnest(required_keys) k
  WHERE jsonb_typeof(p_contexto->k) IS DISTINCT FROM 'string' OR btrim(p_contexto->>k)='')
  THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','INCOMPLETE_CONTEXT');END IF;
@@ -507,12 +512,44 @@ REVOKE ALL ON FUNCTION plataforma.nucleo_consumo_decision_calcular_v1(text,times
 -- MN2-Q: validate applicability structure at the existing proposal door.
 -- Shape checking is not a producer authorization or an independent judgment.
 CREATE FUNCTION plataforma.nucleo_aplicabilidad_metadata_problema_v1(c jsonb,m jsonb)
-RETURNS text LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
-DECLARE g jsonb;moment0 jsonb;ctx jsonb;r jsonb;matching int;
+RETURNS text LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE g jsonb;moment0 jsonb;ctx jsonb;r jsonb;matching int;paths jsonb;sub0 jsonb;actual jsonb;req jsonb;
 BEGIN
  IF jsonb_typeof(m) IS DISTINCT FROM 'object' OR m->>'schema_version' IS DISTINCT FROM 'NUCLEO_APPLICABILITY_V1'
  OR jsonb_typeof(m->'groups') IS DISTINCT FROM 'array' OR jsonb_array_length(m->'groups')=0
  THEN RETURN 'INVALID_APPLICABILITY_METADATA';END IF;
+ -- The same versioned ficha may carry a complete internal definition
+ -- before the external contracts and producer bindings are agreed.
+ IF m->>'binding_state'='UNBOUND' THEN
+  IF NOT m ?& ARRAY['schema_version','binding_state','scope_semantic','groups'] OR
+     (SELECT count(*) FROM jsonb_object_keys(m))<>4
+     OR jsonb_typeof(m->'scope_semantic') IS DISTINCT FROM 'string' OR nullif(btrim(m->>'scope_semantic'),'') IS NULL
+  THEN RETURN 'UNBOUND_SCOPE_INVALID';END IF;
+  SELECT jsonb_agg(value->'condition_path') INTO paths FROM jsonb_array_elements(m->'groups');
+  IF plataforma.nucleo_particion_condicion_valida_v1(c,paths) IS NOT TRUE THEN RETURN 'INVALID_PARTITION';END IF;
+  FOR g IN SELECT value FROM jsonb_array_elements(m->'groups') LOOP
+   IF jsonb_typeof(g) IS DISTINCT FROM 'object' OR NOT g ?& ARRAY['condition_path','required_facts','requirements']
+    OR (SELECT count(*) FROM jsonb_object_keys(g))<>3 OR jsonb_typeof(g->'required_facts') IS DISTINCT FROM 'array'
+    OR jsonb_typeof(g->'requirements') IS DISTINCT FROM 'array' THEN RETURN 'UNBOUND_GROUP_INVALID';END IF;
+   sub0:=c#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+   SELECT coalesce(jsonb_agg(k ORDER BY k COLLATE "C"),'[]'::jsonb) INTO actual
+    FROM (SELECT DISTINCT x.value#>>'{}' AS k FROM jsonb_path_query(sub0,'$.**.hecho') AS x(value)) a;
+   IF actual IS DISTINCT FROM g->'required_facts'
+    OR jsonb_array_length(g->'requirements')<>jsonb_array_length(actual)
+    OR (SELECT count(DISTINCT x->>'fact_code') FROM jsonb_array_elements(g->'requirements') x)<>jsonb_array_length(actual)
+   THEN RETURN 'UNBOUND_FACT_COVERAGE_INVALID';END IF;
+   FOR req IN SELECT value FROM jsonb_array_elements(g->'requirements') LOOP
+    IF jsonb_typeof(req) IS DISTINCT FROM 'object' OR NOT req ?& ARRAY['fact_code','value_type','when_due_semantic']
+     OR (SELECT count(*) FROM jsonb_object_keys(req))<>3
+     OR NOT actual ? (req->>'fact_code') OR jsonb_typeof(req->'when_due_semantic') IS DISTINCT FROM 'string'
+     OR nullif(btrim(req->>'when_due_semantic'),'') IS NULL
+     OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=req->>'fact_code' AND h.tipo_dato=req->>'value_type')
+    THEN RETURN 'UNBOUND_FACT_REQUIREMENT_INVALID';END IF;
+   END LOOP;
+  END LOOP;
+  RETURN NULL;
+ END IF;
+ IF m ? 'binding_state' AND m->>'binding_state' IS DISTINCT FROM 'BOUND' THEN RETURN 'BINDING_STATE_INVALID';END IF;
  FOR g IN SELECT value FROM jsonb_array_elements(m->'groups') LOOP
   IF jsonb_typeof(g->'moments') IS DISTINCT FROM 'array' OR jsonb_array_length(g->'moments')=0
   THEN RETURN 'MOMENTS_MISSING';END IF;
@@ -539,6 +576,11 @@ DO $proposal_metadata$
 DECLARE f text;anchor text:=$anchor$  SELECT count(*) INTO v_bloq FROM jsonb_array_elements(ctl) x WHERE (x->>'ok')::boolean IS NOT TRUE AND (x->>'bloqueante')::boolean;$anchor$;
 patch text:=$patch$  IF p ? 'aplicabilidad' THEN
     v_txt := plataforma.nucleo_aplicabilidad_metadata_problema_v1(p->'condicion',p->'aplicabilidad');
+    IF v_txt IS NULL AND p->'aplicabilidad'->>'binding_state'='UNBOUND' AND EXISTS(
+       SELECT 1 FROM plataforma.nucleo_regla_versiones v
+       WHERE v.regla=p->>'codigo' AND v.estado='PUBLICADA' AND v.vigente_hasta IS NULL
+         AND v.ficha ? 'aplicabilidad' AND v.ficha->'aplicabilidad'->>'binding_state' IS DISTINCT FROM 'UNBOUND')
+    THEN v_txt:='BOUND_TO_UNBOUND_DOWNGRADE_FORBIDDEN';END IF;
     ctl := ctl || jsonb_build_object('n',2,'control','Metadatos de aplicabilidad','ok',v_txt IS NULL,'bloqueante',true,'detalle',coalesce(v_txt,''));
   END IF;
 
@@ -554,7 +596,7 @@ END $proposal_metadata$;
 UPDATE plataforma.nucleo_contratos SET estado='REEMPLAZADO' WHERE puerta='PROPUESTA' AND version=2 AND estado='VIGENTE';
 INSERT INTO plataforma.nucleo_contratos(puerta,version,funcion,descripcion,entrada,salida,estado)
 SELECT puerta,3,funcion,'Propuesta con validación estructural opcional de metadatos de aplicabilidad, sin sustituir juicio ni promoción.',
- entrada||jsonb_build_object('aplicabilidad','NUCLEO_APPLICABILITY_V1 opcional; partición AST, momentos y referencias de resolutor; autoridad por verificar'),
+ entrada||jsonb_build_object('aplicabilidad','NUCLEO_APPLICABILITY_V1 opcional; definición semántica UNBOUND o momentos y resolutores vinculados; no concede efecto'),
  salida,'VIGENTE' FROM plataforma.nucleo_contratos WHERE puerta='PROPUESTA' AND version=2;
 INSERT INTO plataforma.nucleo_contratos(puerta,version,funcion,descripcion,entrada,salida,estado) VALUES
 ('LECTURA_APLICABILIDAD',1,'nucleo_consumo_listar_v1','Lista compacta de reglas y obligaciones con contexto, referencia exacta y cursor.',
