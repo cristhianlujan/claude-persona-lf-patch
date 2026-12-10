@@ -1,3 +1,21 @@
+-- Installation-only revision: no authority registration, no CURRENT pointer,
+-- no grants or enabled effect. Preserve historical candidate evidence.
+BEGIN;
+DO $authority$
+DECLARE n integer; train text;
+BEGIN
+ SELECT count(*),min(e.execution_id) INTO n,train
+ FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+ AND e.target_repo='cristhianlujan/claude-persona-lf-patch'
+ AND e.target_code='20261210171000_lf_sandbox_construction_install_safe_v2'
+ AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+ AND e.manifest->>'producer'='lf-migration-merge-train'
+ AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+ IF n<>1 OR public.lf_router_downstream_authority_validate_v1(train)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID' THEN
+  RAISE EXCEPTION 'SANDBOX_INSTALL_TRAIN_AUTHORITY_REQUIRED';
+ END IF;
+END $authority$;
 -- One contract-driven planner for the existing sandbox invoker.
 -- Registry, canonical receipt and binding stay in the existing LF authorities.
 CREATE FUNCTION private.lf_sandbox_construction_plan_v2(
@@ -295,8 +313,11 @@ BEGIN
   request_hash:=identity->>'request_sha256';
   dispatch_key:=identity->>'dispatch_key';
   row_key:=(identity->>'row_key')::uuid;
-  -- Normative enforcement attaches here, before the existing reservation.
-  -- Identity is binding material, never authorization.
+  -- Installation-only hold. The agreed typed effect identity is produced above.
+  -- A later governed revision must connect the real carrier/ledger authority
+  -- here, in this transaction. Neither an OIDC envelope digest nor a computed
+  -- normative status is authority. Do not remove this hold before that link.
+  RAISE EXCEPTION 'SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED';
   reservation:=public.fn_lf_operation_reserve_effect_v1(p_execution_id,p_lease_owner,p_lease_fence,effect_scope,request_hash,dispatch_key,p_actor_execution_id);
   SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) INTO rows_read
     FROM public.lf_sandbox_runs t WHERE t.run_id=row_key AND to_jsonb(t) @> (plan->'row_equals');
@@ -728,3 +749,17 @@ BEGIN
     'overall_closed',false,'publication_authorized',false,'effect_authority',false);
 END $close$;
 REVOKE ALL ON FUNCTION private.lf_sandbox_close_material_v2(text,uuid,jsonb,text) FROM PUBLIC,anon,authenticated,service_role;
+
+REVOKE ALL ON FUNCTION private.lf_sandbox_effect_identity_v2(text,uuid,jsonb,jsonb,text,bigint,text) FROM supabase_read_only_user;
+REVOKE ALL ON FUNCTION private.lf_sandbox_run_record_v2(text,jsonb,jsonb) FROM supabase_read_only_user;
+REVOKE ALL ON FUNCTION private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text) FROM supabase_read_only_user;
+REVOKE ALL ON FUNCTION private.lf_sandbox_bound_material_v2(text,uuid) FROM supabase_read_only_user;
+REVOKE ALL ON FUNCTION private.lf_sandbox_operation_describe_v2(text,uuid,text) FROM supabase_read_only_user;
+REVOKE ALL ON FUNCTION private.lf_sandbox_run_inspect_v2(text,uuid) FROM supabase_read_only_user;
+REVOKE ALL ON FUNCTION private.lf_sandbox_prepare_bundle_v2(text,uuid,jsonb) FROM supabase_read_only_user;
+REVOKE ALL ON FUNCTION private.lf_capability_operation_descriptor_project_v1(jsonb,text,text) FROM supabase_read_only_user;
+REVOKE ALL ON FUNCTION private.lf_sandbox_operation_descriptor_read_v2(text,uuid,text,text) FROM supabase_read_only_user;
+REVOKE ALL ON FUNCTION private.lf_sandbox_prepare_successor_v2(text,uuid,jsonb,text,jsonb) FROM supabase_read_only_user;
+REVOKE ALL ON FUNCTION private.lf_sandbox_prepare_restore_v2(text,uuid,jsonb,text,jsonb,text) FROM supabase_read_only_user;
+REVOKE ALL ON FUNCTION private.lf_sandbox_close_material_v2(text,uuid,jsonb,text) FROM supabase_read_only_user;
+COMMIT;

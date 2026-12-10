@@ -26,6 +26,22 @@ ALLOWED_ISSUE_FOOTER = re.compile(
 )
 
 
+def resolve_readback_interface(readback, result):
+    """Select a compatible interface from the response of the same OIDC read."""
+    selector_dir = Path(__file__).resolve().parents[1] / (
+        "sandbox/lf_contract_gate_test/transversal_assets/capability_selector"
+    )
+    sys.path.insert(0, str(selector_dir))
+    try:
+        adapter = runpy.run_path(str(selector_dir / "interface_catalog_v1.py"))
+    finally:
+        sys.path.pop(0)
+    return adapter["discover_from_readback"](
+        readback["modular_context"]["interface"], result["modular_context"].get("discovery"),
+        readback["query"]["mode"], readback["authority_execution_id"],
+    )
+
+
 def parse_issue_body(raw):
     """Parse exactly one JSON value; allow only whitespace or the known platform footer after it."""
     raw = raw.lstrip(" \t\r\n")
@@ -352,6 +368,18 @@ def governed_request():
     # Reuse the SAME profile Issue/OIDC/Edge lane for one bounded,
     # sequential batch of the ALREADY OPENED governed skill child.
     # This never opens another RUN and cannot provide signer/role credentials.
+    # Adaptive Harness lifecycle (claim, owner, status, stage context, transition decision) through the
+    # same native lane. Edge binds the OIDC run as authority and hashes the request; the body cannot.
+    if isinstance(data, dict) and data.get("schema_version") == "LF_HARNESS_LIFECYCLE_REQUEST_V1":
+        allowed = {"schema_version", "op", "execution_id", "step_id", "event", "lane", "owner",
+                   "facts", "evidence_refs", "event_id"}
+        if set(data) - allowed or data.get("op") not in (
+                "dispatch_status", "dispatch_claim", "owner_declare", "stage_context", "transition_decide"):
+            raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
+        if len(json.dumps(data)) > 30000:
+            raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_TOO_LARGE")
+        return {"kind": "HARNESS_LIFECYCLE",
+                "payload": {k: v for k, v in data.items() if k != "schema_version"}}
     if isinstance(data, dict) and data.get("schema_version") == "LF_CREATOR_PHASE4_CHECKPOINT_REQUEST_V1":
         if set(data) != {"schema_version", "execution_id", "checkpoint"}:
             raise ValueError("CREATOR_PHASE4_CHECKPOINT_SCHEMA_INVALID")
@@ -1551,6 +1579,19 @@ def main(request=None, parent_handoff=None):
             return 1
     token = oidc()
     headers = {"authorization": f"Bearer {token}"}
+    if isinstance(request, dict) and request.get("kind") == "HARNESS_LIFECYCLE":
+        payload = {"action": "harness_lifecycle_v1", **request["payload"]}
+        code, reply = call_json(EDGE_URL, payload, headers)
+        result = reply if isinstance(reply, dict) else {}
+        valid = code == 200 and result.get("outcome") == "OK" and result.get("effect_authority") is False
+        receipt = {"phase": "HARNESS_LIFECYCLE", "op": payload.get("op"), "http_status": code, "verified": valid,
+                   "execution_id": payload.get("execution_id"),
+                   "workflow_run_id": os.environ.get("GITHUB_RUN_ID"), "workflow_sha": os.environ.get("GITHUB_SHA"),
+                   "reply": result}
+        (Path.cwd() / "profile-native-continuation.json").write_text(
+            json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps(receipt, ensure_ascii=False, sort_keys=True))
+        return 0 if valid else 1
     if isinstance(request, dict) and request.get("kind") == "CREATOR_COMPONENT_READBACK":
         payload = {"action": "profile_native_creator_step_batch_v1",
                    "execution_id": request["execution_id"], "component_readback": request["component_readback"]}
@@ -1559,20 +1600,25 @@ def main(request=None, parent_handoff=None):
         elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
         result = reply if isinstance(reply, dict) else {}
         transport = result.get("transport")
+        modular = "modular_context" in payload["component_readback"]
         valid = (code == 200 and result.get("outcome") == "COMPONENT_READBACK_READY"
                  and result.get("execution_id") == request["execution_id"]
                  and result.get("write_executed") is False
                  and isinstance(result.get("component_readback"), dict)
-                 and isinstance(transport, dict) and transport.get("database_queries") == 3
+                 and (not modular or isinstance(result.get("modular_context"), dict))
+                 and isinstance(transport, dict) and transport.get("database_queries") == (2 if modular else 3)
                  and transport.get("projection_rpcs") == 1 and transport.get("additional_model_calls") == 0)
         receipt = {"phase": "CREATOR_COMPONENT_READBACK", "http_status": code,
                    "execution_id": request["execution_id"], "verified": valid,
                    "workflow_run_id": os.environ.get("GITHUB_RUN_ID"), "workflow_sha": os.environ.get("GITHUB_SHA"),
                    "request_bytes": len(json.dumps(payload).encode("utf-8")), "transport_ms": elapsed_ms,
                    "reply": result}
+        readback = payload["component_readback"]
+        if valid and "interface" in readback.get("modular_context", {}):
+            receipt["interface_selection"] = resolve_readback_interface(readback, result)
         (Path.cwd() / "profile-native-continuation.json").write_text(
             json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
-        print(json.dumps({k: v for k, v in receipt.items() if k != "reply"}))
+        print(json.dumps({k: v for k, v in receipt.items() if k not in {"reply", "interface_selection"}}))
         return 0 if valid else 1
     if isinstance(request, dict) and request.get("kind") == "CREATOR_CONTEXT_READ":
         # Adaptive Harness context on demand through the same native lane: read-only, logged by LF.

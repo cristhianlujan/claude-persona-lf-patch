@@ -1,0 +1,1700 @@
+{
+  "schema_version": "MN2_CONTEXTUAL_JUDGMENTS_V1",
+  "state": "CONTEXTUAL_REVIEW_EVIDENCE_NOT_REGISTERED",
+  "review_scope": "Delta semántico de ficha.aplicabilidad UNBOUND; no acredita integración, fuente real, permiso, ejecución ni independencia. Criterios oficiales de nucleo_rubrica vigentes. Revisión efectuada por productor GPT en contexto actual; no se transfieren juicios previos. Sólo registrar por puerta JUICIO contra hash exacto de candidata, después de verificar estado/versiones concurrentes.",
+  "design_blob": "393364134f0fe3b48f9318c9ee0500374c013d87",
+  "package_replay_run": 48540250260,
+  "judgments": [
+    {
+      "regla": "ATOMIC_CHANGE_MANIFEST_EQUIVALENCE",
+      "version": 2,
+      "hash_evaluado": "469212bbea4f79612b51d413c4144abb214af6431b71b51da3b269a2bfbc12ea",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Manifiesto/pines al preparar el cambio; equivalencia de llamadores sólo si existen, prueba y CI exacta antes de admitir; base confiable para self-change."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Cambio de artefacto gobernado; antes de admitir cambio y al acreditar prueba exacta."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Manifiesto/pines al preparar el cambio; equivalencia de llamadores sólo si existen, prueba y CI exacta antes de admitir; base confiable para self-change."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Manifiesto/pines al preparar el cambio; equivalencia de llamadores sólo si existen, prueba y CI exacta antes de admitir; base confiable para self-change."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "GOVERNED_SINGLE_WRITE_ROUTE gobierna el canal; MIGRATION_REPLAY_SOURCE_PARITY gobierna paridad de fuente, no esta prueba de cambio."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. GOVERNED_SINGLE_WRITE_ROUTE gobierna el canal; MIGRATION_REPLAY_SOURCE_PARITY gobierna paridad de fuente, no esta prueba de cambio."
+        }
+      }
+    },
+    {
+      "regla": "ATOMIC_QUEUE_ADMISSION_FAIRNESS",
+      "version": 2,
+      "hash_evaluado": "b379f2af243a38952e434170f1393e59318022b6dde4bd6023ebde3a1b195dbc",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Capacidad antes de insertar, claim atómico al tomar, aging al diseñar y excepción sólo al recuperar claim vencido; no presume timeout universal."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Diseño, admisión, claim o recuperación de cola durable."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Capacidad antes de insertar, claim atómico al tomar, aging al diseñar y excepción sólo al recuperar claim vencido; no presume timeout universal."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Capacidad antes de insertar, claim atómico al tomar, aging al diseñar y excepción sólo al recuperar claim vencido; no presume timeout universal."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "ATOMIC_VERSION_LOCK_ORDER regula escrituras generales; DURABLE_RECOVERY_SINGLE_WRITER protege propietario y recuperación, no capacidad/prioridad de cola."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. ATOMIC_VERSION_LOCK_ORDER regula escrituras generales; DURABLE_RECOVERY_SINGLE_WRITER protege propietario y recuperación, no capacidad/prioridad de cola."
+        }
+      }
+    },
+    {
+      "regla": "ATOMIC_VERSION_LOCK_ORDER",
+      "version": 2,
+      "hash_evaluado": "763eee66fe25c68d0b031ec439019323597e5c8a71d6e6b8b5f8d6f883bc109d",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Distingue escritura compartida, límite/contador transaccional y orden de locks con backoff al contender."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Escritura compartida, contador, límite o lock concurrente."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Distingue escritura compartida, límite/contador transaccional y orden de locks con backoff al contender."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Distingue escritura compartida, límite/contador transaccional y orden de locks con backoff al contender."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "ATOMIC_QUEUE_ADMISSION_FAIRNESS especializa cola; no sustituye la obligación general de serializar límites."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. ATOMIC_QUEUE_ADMISSION_FAIRNESS especializa cola; no sustituye la obligación general de serializar límites."
+        }
+      }
+    },
+    {
+      "regla": "BOUNDED_TIMEOUT_GUARANTEED_EXIT",
+      "version": 2,
+      "hash_evaluado": "d12b51946ddd8f34c281dcf5b3bc5982f6aa56f477b2892b55c80e6bd4288813",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Timeout antes de esperar; cambio justificado, salida/abandono y clasificación literal de fallo al ocurrir; no exigir prueba futura al admitir."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Operación o espera sujeta a plazo, error o recuperación."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Timeout antes de esperar; cambio justificado, salida/abandono y clasificación literal de fallo al ocurrir; no exigir prueba futura al admitir."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Timeout antes de esperar; cambio justificado, salida/abandono y clasificación literal de fallo al ocurrir; no exigir prueba futura al admitir."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "CANONICAL_OPERATION_CLOCK resuelve reloj, DURABLE_RECOVERY_SINGLE_WRITER protege titular del efecto; esta regla preserva salida."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. CANONICAL_OPERATION_CLOCK resuelve reloj, DURABLE_RECOVERY_SINGLE_WRITER protege titular del efecto; esta regla preserva salida."
+        }
+      }
+    },
+    {
+      "regla": "CANONICAL_OPERATION_CLOCK",
+      "version": 2,
+      "hash_evaluado": "8a64b055c650b11645524c99c58c8146d86cf514653b026fec6351e495a73406",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Vigencia por reloj de operación, visibilidad de transacción, pruebas de límites y deadline real bajo lock cuando corresponde."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Operación con vigencia, vencimiento o umbral temporal."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Vigencia por reloj de operación, visibilidad de transacción, pruebas de límites y deadline real bajo lock cuando corresponde."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Vigencia por reloj de operación, visibilidad de transacción, pruebas de límites y deadline real bajo lock cuando corresponde."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "BOUNDED_TIMEOUT_GUARANTEED_EXIT exige plazo y salida; no impone un segundo reloj de vigencia."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. BOUNDED_TIMEOUT_GUARANTEED_EXIT exige plazo y salida; no impone un segundo reloj de vigencia."
+        }
+      }
+    },
+    {
+      "regla": "CAPABILITY_PREFLIGHT_OBSERVED",
+      "version": 2,
+      "hash_evaluado": "305b6d6fd30fb4cca0916899c3bfd5ca3c380422c36af4759285604373c82a25",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Descubre objetivo/acción y preflight antes del trabajo dependiente; ante fallo acredita causa y alcance."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Trabajo dependiente de herramienta, recurso o canal."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Descubre objetivo/acción y preflight antes del trabajo dependiente; ante fallo acredita causa y alcance."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Descubre objetivo/acción y preflight antes del trabajo dependiente; ante fallo acredita causa y alcance."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "LEAST_PRIVILEGE_EXECUTION_BOUNDARY decide permiso de efecto; una lectura exitosa no lo sustituye."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. LEAST_PRIVILEGE_EXECUTION_BOUNDARY decide permiso de efecto; una lectura exitosa no lo sustituye."
+        }
+      }
+    },
+    {
+      "regla": "CAUSAL_EXPERIMENT_BEFORE_REPAIR",
+      "version": 2,
+      "hash_evaluado": "b21d34ec18d707bb5c119decfe06b254994810cb9bb91c152e6612a28386a1be",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Hipótesis y primera causa antes de reparar, cambio causal antes de modificar y regresión después; reutilizar evidencia existente."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Reparación cuando causa o solución requiere acreditación."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Hipótesis y primera causa antes de reparar, cambio causal antes de modificar y regresión después; reutilizar evidencia existente."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Hipótesis y primera causa antes de reparar, cambio causal antes de modificar y regresión después; reutilizar evidencia existente."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "INCREMENTAL_REUSE_FOCUSED_REPAIR delimita impacto/reuso, no reemplaza acreditación de causa."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. INCREMENTAL_REUSE_FOCUSED_REPAIR delimita impacto/reuso, no reemplaza acreditación de causa."
+        }
+      }
+    },
+    {
+      "regla": "CONTENT_FINDING_NONBLOCKING_FLOW",
+      "version": 2,
+      "hash_evaluado": "aaa5f25a321430eb3e2d58060b7a96ba5f82ff53a8acd9d1aa1e136f64467df1",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Clasifica hallazgo, limita bloqueo, continúa unidades independientes y preserva gate material de aceptación."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Diagnóstico con defectos, bloqueos o trabajo independiente."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Clasifica hallazgo, limita bloqueo, continúa unidades independientes y preserva gate material de aceptación."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Clasifica hallazgo, limita bloqueo, continúa unidades independientes y preserva gate material de aceptación."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "CONTINUOUS_EXECUTION_ENFORCEMENT exige continuidad elegible, no autoriza promover contenido incumplido."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. CONTINUOUS_EXECUTION_ENFORCEMENT exige continuidad elegible, no autoriza promover contenido incumplido."
+        }
+      }
+    },
+    {
+      "regla": "CONTEXT_BUDGET_JIT",
+      "version": 2,
+      "hash_evaluado": "68413befa71d391f06117fed1ecd79b1d5ebcab5fba90b86c0c99d307cd66c20",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Pin de política al resolver, mínimo JIT al seleccionar detalle y presupuesto antes de distribuir/reanudar."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Resolución, distribución y reanudación de contexto de operación."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Pin de política al resolver, mínimo JIT al seleccionar detalle y presupuesto antes de distribuir/reanudar."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Pin de política al resolver, mínimo JIT al seleccionar detalle y presupuesto antes de distribuir/reanudar."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "LOTIZATION_DURABLE_HANDOFF trata cursor y dependencias, no límites de contexto; INSTANCE_CONFIG_NO_HARDCODE evita parámetros duplicados."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. LOTIZATION_DURABLE_HANDOFF trata cursor y dependencias, no límites de contexto; INSTANCE_CONFIG_NO_HARDCODE evita parámetros duplicados."
+        }
+      }
+    },
+    {
+      "regla": "CONTINUOUS_EXECUTION_ENFORCEMENT",
+      "version": 2,
+      "hash_evaluado": "f3f4fc90972e0b7091ced5b62356fc0c54a7d43f9cc0a2dae9842e0105f030ef",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Ejecutor/espera/reanudación cuando se resuelve entrada, dispatch cuando existe siguiente elegible, recibo o bloqueo sólo al pretender terminar."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Ejecución autorizada y su continuidad, incluyendo retorno y tarea programada."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Ejecutor/espera/reanudación cuando se resuelve entrada, dispatch cuando existe siguiente elegible, recibo o bloqueo sólo al pretender terminar."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Ejecutor/espera/reanudación cuando se resuelve entrada, dispatch cuando existe siguiente elegible, recibo o bloqueo sólo al pretender terminar."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "PARENT_CHILD_RETURN_JOIN gobierna retorno y join; SCHEDULED_AUTOMATION_LIVENESS particulariza programación. No exige recibo terminal en admisión."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. PARENT_CHILD_RETURN_JOIN gobierna retorno y join; SCHEDULED_AUTOMATION_LIVENESS particulariza programación. No exige recibo terminal en admisión."
+        }
+      }
+    },
+    {
+      "regla": "DATABASE_ACCESS_ISOLATION",
+      "version": 2,
+      "hash_evaluado": "d8a5ef7303a96d4888a0fd141417c99461175c62dad91601f1a5aee8bd6821cf",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Permisos efectivos al definir/usar acceso; inmutabilidad si ledger y aislamiento si frontera multi-tenant."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Diseño, cambio o verificación de acceso a BD."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Permisos efectivos al definir/usar acceso; inmutabilidad si ledger y aislamiento si frontera multi-tenant."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Permisos efectivos al definir/usar acceso; inmutabilidad si ledger y aislamiento si frontera multi-tenant."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "LEAST_PRIVILEGE_EXECUTION_BOUNDARY resuelve alcance de efecto; esta regla verifica controles de BD."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. LEAST_PRIVILEGE_EXECUTION_BOUNDARY resuelve alcance de efecto; esta regla verifica controles de BD."
+        }
+      }
+    },
+    {
+      "regla": "DERIVED_RELATION_SINGLE_SOURCE",
+      "version": 2,
+      "hash_evaluado": "ce51e3e3cb71f58c4c0979ebb38af9ab2842dbf6c6318c662fb33b5e408c05ca",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Fuente al elegir origen; relación derivable al diseñar; equivalencia/conflicto si identidad repetida."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Diseño de relación, persistencia derivable o identidad repetida."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Fuente al elegir origen; relación derivable al diseñar; equivalencia/conflicto si identidad repetida."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Fuente al elegir origen; relación derivable al diseñar; equivalencia/conflicto si identidad repetida."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "DURABLE_GIT_SUPABASE_PERSISTENCE conserva artefacto y estado sin duplicar relaciones derivables."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. DURABLE_GIT_SUPABASE_PERSISTENCE conserva artefacto y estado sin duplicar relaciones derivables."
+        }
+      }
+    },
+    {
+      "regla": "DURABLE_GIT_SUPABASE_PERSISTENCE",
+      "version": 2,
+      "hash_evaluado": "49e06a32edb045e43db6a6cc7cca95486687bf1c7c3429625259e3a8eaa40a9b",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Vínculo artefacto/estado al persistir, recuperación independiente de almacén local al transferir y readback al cerrar."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Persistencia o traspaso de artefacto y estado operativo."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Vínculo artefacto/estado al persistir, recuperación independiente de almacén local al transferir y readback al cerrar."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Vínculo artefacto/estado al persistir, recuperación independiente de almacén local al transferir y readback al cerrar."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "LOTIZATION_DURABLE_HANDOFF define cursor; SCHEMA_FIRST_DURABLE_READBACK verifica efecto de BD, no política de persistencia."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. LOTIZATION_DURABLE_HANDOFF define cursor; SCHEMA_FIRST_DURABLE_READBACK verifica efecto de BD, no política de persistencia."
+        }
+      }
+    },
+    {
+      "regla": "DURABLE_RECOVERY_SINGLE_WRITER",
+      "version": 2,
+      "hash_evaluado": "846af1625f9f574b997ca049ac8ca86308d6b3060c3c458e3cc8c86fe7fb88f4",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Identidad/claim único antes de efecto, revisión y cursor al recuperar, salida ante timeout/abandono."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Tarea con efecto, claim, recuperación o cierre por fallo."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Identidad/claim único antes de efecto, revisión y cursor al recuperar, salida ante timeout/abandono."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Identidad/claim único antes de efecto, revisión y cursor al recuperar, salida ante timeout/abandono."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "ATOMIC_VERSION_LOCK_ORDER regula locks; CONTINUOUS_EXECUTION_ENFORCEMENT continuidad; esta regla evita doble escritor."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. ATOMIC_VERSION_LOCK_ORDER regula locks; CONTINUOUS_EXECUTION_ENFORCEMENT continuidad; esta regla evita doble escritor."
+        }
+      }
+    },
+    {
+      "regla": "EFFECTIVE_VERDICT_TRANSITIVE_INVALIDATION",
+      "version": 2,
+      "hash_evaluado": "9c52350cd559f66d49ec3bbd8de0f511354a18ab9cb3cbd295a365991477e7be",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Vigencia al usar veredicto, propagación por dependencia ante cambio material e historial al invalidar."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Lectura de veredicto efectivo, cambio material o invalidación."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Vigencia al usar veredicto, propagación por dependencia ante cambio material e historial al invalidar."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Vigencia al usar veredicto, propagación por dependencia ante cambio material e historial al invalidar."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "INCREMENTAL_REUSE_FOCUSED_REPAIR evita reconstrucción innecesaria; no permite conservar aprobación incompatible."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. INCREMENTAL_REUSE_FOCUSED_REPAIR evita reconstrucción innecesaria; no permite conservar aprobación incompatible."
+        }
+      }
+    },
+    {
+      "regla": "EKB_PREVENTION_CLOSURE",
+      "version": 2,
+      "hash_evaluado": "d622dea30f7c9826ceb5fcbd4818d832dd9ca7263dd717e6bd4477d802458b38",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Preflight EKB antes de ejecutar y recibo de aprendizaje al cerrar bloque con error, no durante admisión de error futuro."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Inicio de ejecución y cierre de bloque con errores."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Preflight EKB antes de ejecutar y recibo de aprendizaje al cerrar bloque con error, no durante admisión de error futuro."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Preflight EKB antes de ejecutar y recibo de aprendizaje al cerrar bloque con error, no durante admisión de error futuro."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "CAUSAL_EXPERIMENT_BEFORE_REPAIR acredita causa; esta regla conserva prevención reutilizable."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. CAUSAL_EXPERIMENT_BEFORE_REPAIR acredita causa; esta regla conserva prevención reutilizable."
+        }
+      }
+    },
+    {
+      "regla": "EVIDENCE_ENVELOPE_INTEGRITY",
+      "version": 2,
+      "hash_evaluado": "15ed6170077b749327a77065ed8782db811818434d9052246c15b69c4131f825",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Digest e identidad al usar evidencia; transporte cuando se transfiere, modo de prueba al interpretar recibo y linaje al acreditar procedencia."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Acreditación, transporte o uso de evidencia."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Digest e identidad al usar evidencia; transporte cuando se transfiere, modo de prueba al interpretar recibo y linaje al acreditar procedencia."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Digest e identidad al usar evidencia; transporte cuando se transfiere, modo de prueba al interpretar recibo y linaje al acreditar procedencia."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "GROUNDED_JUDGMENT_EVIDENCE distingue calidad de procedencia; no convierte integridad del envelope en calidad."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. GROUNDED_JUDGMENT_EVIDENCE distingue calidad de procedencia; no convierte integridad del envelope en calidad."
+        }
+      }
+    },
+    {
+      "regla": "FROZEN_OBLIGATION_COVERAGE",
+      "version": 2,
+      "hash_evaluado": "4bdc88507f69f89146285ded1093b67bb36d5259d6f59acd6195e9f91d91459c",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Universo antes de evaluar, mapeo al reconciliar cobertura y autoridad si se excluye requisito."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Definición y evaluación del universo de controles."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Universo antes de evaluar, mapeo al reconciliar cobertura y autoridad si se excluye requisito."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Universo antes de evaluar, mapeo al reconciliar cobertura y autoridad si se excluye requisito."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "UNBIASED_E2E_MUTATION_ORACLE regula pruebas específicas; no permite derivar universo de resultados."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. UNBIASED_E2E_MUTATION_ORACLE regula pruebas específicas; no permite derivar universo de resultados."
+        }
+      }
+    },
+    {
+      "regla": "GOVERNED_ACTIVATION_CUTOVER",
+      "version": 2,
+      "hash_evaluado": "b12bd915aef76ac6c50bcb4d3cf550380b1c63274a813133529c0d433fb680b4",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Dentro de activación/reemplazo: autoridad y consumidor antes del efecto de activación; E2E al acreditar reemplazo; retiro sólo cuando corresponde."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Activación, binding o retiro de control reemplazado."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Dentro de activación/reemplazo: autoridad y consumidor antes del efecto de activación; E2E al acreditar reemplazo; retiro sólo cuando corresponde."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Dentro de activación/reemplazo: autoridad y consumidor antes del efecto de activación; E2E al acreditar reemplazo; retiro sólo cuando corresponde."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "OPERATION_TERMINAL_READBACK separa estados y cierre; LIVE_RULE_REFERENCE_REPLACEMENT regula identidades de reglas, no corte runtime."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. OPERATION_TERMINAL_READBACK separa estados y cierre; LIVE_RULE_REFERENCE_REPLACEMENT regula identidades de reglas, no corte runtime."
+        }
+      }
+    },
+    {
+      "regla": "GOVERNED_SINGLE_WRITE_ROUTE",
+      "version": 2,
+      "hash_evaluado": "feeb0f04e3d709b78fde9b9342bd5ef0c7b566c4ffedc0bf89174baaf0bd956c",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Identidad antes de crear tarea/PR, scope y puerta antes de escribir, nombre/recuperación según migración, exclusividad al encolar y HEAD/identidad durante Train."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Escritura gobernada, tarea/PR o migración y merge."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Identidad antes de crear tarea/PR, scope y puerta antes de escribir, nombre/recuperación según migración, exclusividad al encolar y HEAD/identidad durante Train."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Identidad antes de crear tarea/PR, scope y puerta antes de escribir, nombre/recuperación según migración, exclusividad al encolar y HEAD/identidad durante Train."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "ATOMIC_CHANGE_MANIFEST_EQUIVALENCE acredita pruebas/pines; no sustituye ruta de escritura autorizada."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. ATOMIC_CHANGE_MANIFEST_EQUIVALENCE acredita pruebas/pines; no sustituye ruta de escritura autorizada."
+        }
+      }
+    },
+    {
+      "regla": "GROUNDED_JUDGMENT_EVIDENCE",
+      "version": 2,
+      "hash_evaluado": "4021cf8cfca073bb2abc57e8a2d69d03eb487f9aeb064881daf685c4604a7fba",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Sujeto exacto antes de juicio, separar procedencia/calidad al interpretar y oráculo específico al afirmar prueba."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Juicio o afirmación de comportamiento de prueba."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Sujeto exacto antes de juicio, separar procedencia/calidad al interpretar y oráculo específico al afirmar prueba."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Sujeto exacto antes de juicio, separar procedencia/calidad al interpretar y oráculo específico al afirmar prueba."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "EVIDENCE_ENVELOPE_INTEGRITY acredita identidad, UNBIASED_E2E_MUTATION_ORACLE regula casos; ninguno reemplaza evaluación cognitiva."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. EVIDENCE_ENVELOPE_INTEGRITY acredita identidad, UNBIASED_E2E_MUTATION_ORACLE regula casos; ninguno reemplaza evaluación cognitiva."
+        }
+      }
+    },
+    {
+      "regla": "INCREMENTAL_REUSE_FOCUSED_REPAIR",
+      "version": 2,
+      "hash_evaluado": "6400dc78e37eda342c7c1ee40c5b4682f8546d79a601e6fcde057a1e9adf0c72",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Compatibilidad al reutilizar, vigencia de aprobación al transferir y alcance de impacto antes de reparar."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Reutilización, cambio incremental o reparación."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Compatibilidad al reutilizar, vigencia de aprobación al transferir y alcance de impacto antes de reparar."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Compatibilidad al reutilizar, vigencia de aprobación al transferir y alcance de impacto antes de reparar."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "EFFECTIVE_VERDICT_TRANSITIVE_INVALIDATION define degradación; CAUSAL_EXPERIMENT_BEFORE_REPAIR causa. Esta regla limita reconstrucción."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. EFFECTIVE_VERDICT_TRANSITIVE_INVALIDATION define degradación; CAUSAL_EXPERIMENT_BEFORE_REPAIR causa. Esta regla limita reconstrucción."
+        }
+      }
+    },
+    {
+      "regla": "INSTANCE_CONFIG_NO_HARDCODE",
+      "version": 2,
+      "hash_evaluado": "3cd7d5cecfae693dcae96dc6527e97d45a2f7dafa1c70571b392ae300876efa0",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Neutralidad y ownership al construir compartido, destino/umbral al resolver, paridad al cambiar motor."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Diseño de componente común, parámetro o destino ambiental."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Neutralidad y ownership al construir compartido, destino/umbral al resolver, paridad al cambiar motor."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Neutralidad y ownership al construir compartido, destino/umbral al resolver, paridad al cambiar motor."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "STAGE_APPROPRIATE_GENERIC_CONTRACT regula cuándo exigir evidencia; esta regla evita valores y destinos embebidos."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. STAGE_APPROPRIATE_GENERIC_CONTRACT regula cuándo exigir evidencia; esta regla evita valores y destinos embebidos."
+        }
+      }
+    },
+    {
+      "regla": "ISOLATED_THREAD_TRANSPORT",
+      "version": 2,
+      "hash_evaluado": "db5df8bf9c580371cb30126835ce719795ac565a1fc94bd325da418021464bd3",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Aislamiento al transferir datos, cola/sentinel al coordinar hilos y conservación al acreditar transporte."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Transporte entre hilos o pasos con riesgo de referencia mutable."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Aislamiento al transferir datos, cola/sentinel al coordinar hilos y conservación al acreditar transporte."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Aislamiento al transferir datos, cola/sentinel al coordinar hilos y conservación al acreditar transporte."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "ORDERED_IDEMPOTENT_CALLBACK regula eventos asíncronos, no referencias mutables entre hilos."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. ORDERED_IDEMPOTENT_CALLBACK regula eventos asíncronos, no referencias mutables entre hilos."
+        }
+      }
+    },
+    {
+      "regla": "LEAST_PRIVILEGE_EXECUTION_BOUNDARY",
+      "version": 2,
+      "hash_evaluado": "f1bd958025386d2a4d1a4d162a88db85141a70d3cb7c1062335ca3a59ea1c5fe",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Autoridad antes de efecto, entorno mínimo antes de ejecutar código, secretos al transportar/usar resultados."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Selección de herramienta, comando o efecto autorizado."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Autoridad antes de efecto, entorno mínimo antes de ejecutar código, secretos al transportar/usar resultados."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Autoridad antes de efecto, entorno mínimo antes de ejecutar código, secretos al transportar/usar resultados."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "CAPABILITY_PREFLIGHT_OBSERVED no confiere permisos; DATABASE_ACCESS_ISOLATION especializa frontera BD."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. CAPABILITY_PREFLIGHT_OBSERVED no confiere permisos; DATABASE_ACCESS_ISOLATION especializa frontera BD."
+        }
+      }
+    },
+    {
+      "regla": "LIVE_RULE_REFERENCE_REPLACEMENT",
+      "version": 2,
+      "hash_evaluado": "65812bb778c4692e870342b7bf4f8a6d114a20185424ef04de661be059ab1900",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Dependencias al promover, cobertura al reemplazar identidad y consumidor antes de retirar; versión misma identidad conserva historial."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Promoción, modificación, reemplazo o retiro de regla."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Dependencias al promover, cobertura al reemplazar identidad y consumidor antes de retirar; versión misma identidad conserva historial."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Dependencias al promover, cobertura al reemplazar identidad y consumidor antes de retirar; versión misma identidad conserva historial."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "GOVERNED_ACTIVATION_CUTOVER controla corte operativo, no renombra identidades ni autoriza borrado."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. GOVERNED_ACTIVATION_CUTOVER controla corte operativo, no renombra identidades ni autoriza borrado."
+        }
+      }
+    },
+    {
+      "regla": "LOTIZATION_DURABLE_HANDOFF",
+      "version": 2,
+      "hash_evaluado": "e48d6e850638ec10a4d4a49075ca4f19b65de03445a1c8e98a31b3a91eea46ba",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Alcance/evidencia al definir lote, cursor al guardar/recuperar y predecesor al continuar dependencias."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Trabajo extenso, cierre de lote o recuperación de checkpoint."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Alcance/evidencia al definir lote, cursor al guardar/recuperar y predecesor al continuar dependencias."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Alcance/evidencia al definir lote, cursor al guardar/recuperar y predecesor al continuar dependencias."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "CONTEXT_BUDGET_JIT regula tamaño y material, no posición canónica del lote."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. CONTEXT_BUDGET_JIT regula tamaño y material, no posición canónica del lote."
+        }
+      }
+    },
+    {
+      "regla": "MIGRATION_REPLAY_SOURCE_PARITY",
+      "version": 2,
+      "hash_evaluado": "111b1552497c3b50a0f5e75a446d8ad9e2973c3df2184428b5412d163f45106f",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Replay aislado antes de admitir, rollback/recovery al afirmarlo, paridad al acreditar fuente y ledger."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Preparación, aplicación, recuperación o cierre de migración."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Replay aislado antes de admitir, rollback/recovery al afirmarlo, paridad al acreditar fuente y ledger."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Replay aislado antes de admitir, rollback/recovery al afirmarlo, paridad al acreditar fuente y ledger."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "NO_ZIP_MIGRATIONS regula búsqueda de fuente; GOVERNED_SINGLE_WRITE_ROUTE regula canal, no prueba de migración."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. NO_ZIP_MIGRATIONS regula búsqueda de fuente; GOVERNED_SINGLE_WRITE_ROUTE regula canal, no prueba de migración."
+        }
+      }
+    },
+    {
+      "regla": "NATIVE_EXECUTOR_PROVENANCE",
+      "version": 3,
+      "hash_evaluado": "88c0216e38752d0311bc87dc5c17277b8d19bc8db3d1e8f6e640cd5e8d864c3c",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Pareja modo/proveedor indivisible, sesión/procedencia y ausencia de fallback para ruta seleccionada nativa; vínculo de ejecución/recibo cuando corresponda."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Ejecución seleccionada como nativa; antes de ejecutar y al registrar recibo."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Pareja modo/proveedor indivisible, sesión/procedencia y ausencia de fallback para ruta seleccionada nativa; vínculo de ejecución/recibo cuando corresponda."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Pareja modo/proveedor indivisible, sesión/procedencia y ausencia de fallback para ruta seleccionada nativa; vínculo de ejecución/recibo cuando corresponda."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "ZERO_COST_ONLY limita costo del runtime, no sustituye procedencia; no prohíbe globalmente rutas remotas autorizadas."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. ZERO_COST_ONLY limita costo del runtime, no sustituye procedencia; no prohíbe globalmente rutas remotas autorizadas."
+        }
+      }
+    },
+    {
+      "regla": "NO_ZIP_MIGRATIONS",
+      "version": 3,
+      "hash_evaluado": "64a72a58adf05f2828f6223c459751d9ca766c88a67cefee261a567d970a46d5",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Una sola expresión compuesta: prioridad Supabase/directa y alternativa de archivo con excepción y repetición justificada. No fabricar hechos cuando no se usa archivo."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Resolución de fuente de familia MIGRATION, incluida tarea programada. Una obligación compuesta conserva la alternativa ruta directa / excepción de archivo. Si no se usa archivo, sus controles de excepción no aplican; ello no exime de probar prioridad Supabase y rutas directas, ni permite fabricar hechos."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Una sola expresión compuesta: prioridad Supabase/directa y alternativa de archivo con excepción y repetición justificada. No fabricar hechos cuando no se usa archivo."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Una sola expresión compuesta: prioridad Supabase/directa y alternativa de archivo con excepción y repetición justificada. No fabricar hechos cuando no se usa archivo."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "SOURCE_AUTHORITY_RESOLUTION define orden canónico general; esta regla especializa migraciones y no prohíbe otros ZIP."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. SOURCE_AUTHORITY_RESOLUTION define orden canónico general; esta regla especializa migraciones y no prohíbe otros ZIP."
+        }
+      }
+    },
+    {
+      "regla": "OPERATION_TERMINAL_READBACK",
+      "version": 2,
+      "hash_evaluado": "ad3423394a579b6073c7af5f661384b447274d7666c14470e5cb1dba4fd2c392",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Capas al interpretar transición, promoción cuando aplicable y readback al declarar cierre."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Transición de estado, promoción o afirmación de cierre."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Capas al interpretar transición, promoción cuando aplicable y readback al declarar cierre."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Capas al interpretar transición, promoción cuando aplicable y readback al declarar cierre."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "GOVERNED_ACTIVATION_CUTOVER exige consumidor antes de activar; no confundir publicación con activación."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. GOVERNED_ACTIVATION_CUTOVER exige consumidor antes de activar; no confundir publicación con activación."
+        }
+      }
+    },
+    {
+      "regla": "OPTIMIZATION_GATES_PARITY",
+      "version": 2,
+      "hash_evaluado": "1b130537fc76d85fa9232a3c3833ffa01ff4d3d6bd2b2a8ba429b1376a5daa99",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Paridad antes de activar optimización, medición al afirmar mejora y vigencia al reutilizar cache."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Cambio de runtime o activación de fast/batch/cache."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Paridad antes de activar optimización, medición al afirmar mejora y vigencia al reutilizar cache."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Paridad antes de activar optimización, medición al afirmar mejora y vigencia al reutilizar cache."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "INCREMENTAL_REUSE_FOCUSED_REPAIR permite reuso compatible, no acredita mejora de rendimiento."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. INCREMENTAL_REUSE_FOCUSED_REPAIR permite reuso compatible, no acredita mejora de rendimiento."
+        }
+      }
+    },
+    {
+      "regla": "ORDERED_IDEMPOTENT_CALLBACK",
+      "version": 2,
+      "hash_evaluado": "89806c72588dc9dd3192a236bf2b2f739df001c9ccdcfbc3c92e18027902f1fb",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Identidad/timeout al esperar callback, ACK al acreditar dispatch, secuencia al recibir, drenaje tras precedente y output antes de consumir."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Callback, dispatch asíncrono o evento secuenciado."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Identidad/timeout al esperar callback, ACK al acreditar dispatch, secuencia al recibir, drenaje tras precedente y output antes de consumir."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Identidad/timeout al esperar callback, ACK al acreditar dispatch, secuencia al recibir, drenaje tras precedente y output antes de consumir."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "ISOLATED_THREAD_TRANSPORT protege valores de hilos; esta regla protege orden/correlación asíncrona."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. ISOLATED_THREAD_TRANSPORT protege valores de hilos; esta regla protege orden/correlación asíncrona."
+        }
+      }
+    },
+    {
+      "regla": "PARENT_CHILD_RETURN_JOIN",
+      "version": 2,
+      "hash_evaluado": "ce2817dbfa5176a2b27cdee8cf49d67e0d8f3d3a5ae9affccdd9dd81fadbd485",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Vínculo al invocar, retorno/recibo al terminar hijo, join al pretender cierre del padre con hijos requeridos."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Invocación hija, retorno de control o cierre coordinado."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Vínculo al invocar, retorno/recibo al terminar hijo, join al pretender cierre del padre con hijos requeridos."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Vínculo al invocar, retorno/recibo al terminar hijo, join al pretender cierre del padre con hijos requeridos."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "CONTINUOUS_EXECUTION_ENFORCEMENT exige seguir desde retorno; no usa cierre del hijo como cierre del padre."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. CONTINUOUS_EXECUTION_ENFORCEMENT exige seguir desde retorno; no usa cierre del hijo como cierre del padre."
+        }
+      }
+    },
+    {
+      "regla": "SCHEDULED_AUTOMATION_LIVENESS",
+      "version": 2,
+      "hash_evaluado": "597cfd3f5da18d3382f4f614fd4717ca89f6b510ece719c0de0aaa5c8b70587b",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Inicio durable cuando contrato exige, evidencia de trabajo al reportar, agotamiento al cerrar/suspender y autorización antes de mutar scheduler."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Inicio, ejecución, suspensión o cierre de automatización autorizada."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Inicio durable cuando contrato exige, evidencia de trabajo al reportar, agotamiento al cerrar/suspender y autorización antes de mutar scheduler."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Inicio durable cuando contrato exige, evidencia de trabajo al reportar, agotamiento al cerrar/suspender y autorización antes de mutar scheduler."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "CONTINUOUS_EXECUTION_ENFORCEMENT regula ejecución; esta regla programa continuidad sin exigir backlog agotado antes de trabajar."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. CONTINUOUS_EXECUTION_ENFORCEMENT regula ejecución; esta regla programa continuidad sin exigir backlog agotado antes de trabajar."
+        }
+      }
+    },
+    {
+      "regla": "SCHEMA_FIRST_DURABLE_READBACK",
+      "version": 2,
+      "hash_evaluado": "7aa1a6481046b1ac74e917f4dd28a451b928474c93017967d708f6c96a0a073d",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Inspección antes de consulta no revisada, resultado al interpretarlo y readback después del último writer."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Inspección de objeto y verificación de efecto de BD."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Inspección antes de consulta no revisada, resultado al interpretarlo y readback después del último writer."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Inspección antes de consulta no revisada, resultado al interpretarlo y readback después del último writer."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "MIGRATION_REPLAY_SOURCE_PARITY exige replay/ledger; esta regla evita inferencia de persistencia por ID."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. MIGRATION_REPLAY_SOURCE_PARITY exige replay/ledger; esta regla evita inferencia de persistencia por ID."
+        }
+      }
+    },
+    {
+      "regla": "SOURCE_AUTHORITY_RESOLUTION",
+      "version": 3,
+      "hash_evaluado": "350bb8eae8d5dcf88d9ec587690199088f09762ecf9dabdb5b8feeeab064def4",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Familia antes de hidratar, orden y autoridad antes de usar, soporte visual/GitHub/fallback/artefacto existente según condición; no aplicación positiva también acreditada."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Resolución y uso de fuente operativa, soporte visual o artefacto existente. Los controles condicionales también requieren acreditar positivamente su no aplicación según la regla fuente; ausencia o falla de evidencia no equivale a exclusión."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Familia antes de hidratar, orden y autoridad antes de usar, soporte visual/GitHub/fallback/artefacto existente según condición; no aplicación positiva también acreditada."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Familia antes de hidratar, orden y autoridad antes de usar, soporte visual/GitHub/fallback/artefacto existente según condición; no aplicación positiva también acreditada."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "NO_ZIP_MIGRATIONS especializa migraciones; GitHub no sustituye Supabase como autoridad y soporte visual no se amplía a Docs."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. NO_ZIP_MIGRATIONS especializa migraciones; GitHub no sustituye Supabase como autoridad y soporte visual no se amplía a Docs."
+        }
+      }
+    },
+    {
+      "regla": "SQL_EFFECT_SINGLE_INVOCATION",
+      "version": 2,
+      "hash_evaluado": "8a59a08609a359c9e7cd79f7aae46c39052737b780e37fc7c49379344ce6b38c",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Invocación aislada antes del efecto, cardinalidad después y sentencias distintas para mutación secuencial misma fila."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Invocación de función SQL con efecto o mutación secuencial."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Invocación aislada antes del efecto, cardinalidad después y sentencias distintas para mutación secuencial misma fila."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Invocación aislada antes del efecto, cardinalidad después y sentencias distintas para mutación secuencial misma fila."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "ATOMIC_VERSION_LOCK_ORDER serializa concurrencia; esta regla evita duplicar evaluación de función SQL."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. ATOMIC_VERSION_LOCK_ORDER serializa concurrencia; esta regla evita duplicar evaluación de función SQL."
+        }
+      }
+    },
+    {
+      "regla": "UNBIASED_E2E_MUTATION_ORACLE",
+      "version": 2,
+      "hash_evaluado": "0a60fefa513322e8ccc7b97e77603fafe513215c737c531ef098dadeedb1f9f5",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Entrada mínima al preparar E2E, baseline antes de negativo, aserción exacta al probar, mutación si se afirma resistencia y oráculo independiente sólo si contrato exige."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Diseño y ejecución de pruebas E2E, negativos o mutaciones exigibles."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Entrada mínima al preparar E2E, baseline antes de negativo, aserción exacta al probar, mutación si se afirma resistencia y oráculo independiente sólo si contrato exige."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Entrada mínima al preparar E2E, baseline antes de negativo, aserción exacta al probar, mutación si se afirma resistencia y oráculo independiente sólo si contrato exige."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "FROZEN_OBLIGATION_COVERAGE fija universo; GROUNDED_JUDGMENT_EVIDENCE no obliga independencia universal."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. FROZEN_OBLIGATION_COVERAGE fija universo; GROUNDED_JUDGMENT_EVIDENCE no obliga independencia universal."
+        }
+      }
+    },
+    {
+      "regla": "VERSIONED_CONTRACT_BOUNDARY",
+      "version": 2,
+      "hash_evaluado": "4c7f10ded3c931c3b4ba9b1819c2a321bcff27cee3ba795510358acbe1f7d124",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Forma antes de procesar, salida al validar, vocabulario y modo de efecto al resolver, compatibilidad al versionar y pin al continuar."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Admisión, salida, cambio de contrato o transición de ejecución."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Forma antes de procesar, salida al validar, vocabulario y modo de efecto al resolver, compatibilidad al versionar y pin al continuar."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Forma antes de procesar, salida al validar, vocabulario y modo de efecto al resolver, compatibilidad al versionar y pin al continuar."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "STAGE_APPROPRIATE_GENERIC_CONTRACT sitúa evidencia por etapa; esta regla protege versión, forma y frontera de efecto."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. STAGE_APPROPRIATE_GENERIC_CONTRACT sitúa evidencia por etapa; esta regla protege versión, forma y frontera de efecto."
+        }
+      }
+    },
+    {
+      "regla": "ZERO_COST_ONLY",
+      "version": 3,
+      "hash_evaluado": "20b134fef63b70f97f2b2eace62e29149783c41dfcb58ea29cbceaffd163f932",
+      "veredicto": "PASS",
+      "juez": "GPT-6.2",
+      "modo": "CONTEXTO_ACTUAL",
+      "revisor_es_productor": true,
+      "llamadas_modelo": 0,
+      "evidencia_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48540250260",
+      "puntajes": {
+        "CAL_ACCIONABLE": {
+          "puntaje": 1,
+          "observacion": "El efecto BLOQUEAR original y las obligaciones por momento se preservan. Una obligación indivisible antes de cada invocación; todos los seis hechos seguros a la vez; ni falta de atestación, API live, evidencia sustituta ni bypass admiten parcialidad."
+        },
+        "CAL_ALCANCE": {
+          "puntaje": 1,
+          "observacion": "GLOBAL de Plataforma con aplicabilidad restringida a: Antes de cada invocación de runtime operativo de perfiles: los seis hechos se evalúan en una sola obligación indivisible. No se admite invocación por cumplimiento parcial, evidencia ausente ni fallback pagado."
+        },
+        "CAL_CLARIDAD": {
+          "puntaje": 1,
+          "observacion": "Revisado el delta de ficha: Una obligación indivisible antes de cada invocación; todos los seis hechos seguros a la vez; ni falta de atestación, API live, evidencia sustituta ni bypass admiten parcialidad."
+        },
+        "COH_EFECTO": {
+          "puntaje": 1,
+          "observacion": "La definición no modifica el efecto original ni convierte UNBOUND en permiso o exclusión. Los grupos conservan el disparador de infracción."
+        },
+        "COH_TEXTO_CONDICION": {
+          "puntaje": 1,
+          "observacion": "AST original y hechos tipados preservados; partición sólo por OR superior (o grupo compuesto). Una obligación indivisible antes de cada invocación; todos los seis hechos seguros a la vez; ni falta de atestación, API live, evidencia sustituta ni bypass admiten parcialidad."
+        },
+        "SEM_NO_CONTRADICE": {
+          "puntaje": 1,
+          "observacion": "NATIVE_EXECUTOR_PROVENANCE distingue modo/proveedor y sesión; costo cero no sustituye procedencia ni viceversa."
+        },
+        "SEM_NO_DUPLICA": {
+          "puntaje": 1,
+          "observacion": "Cambio de ficha de identidad existente, sin nueva regla. NATIVE_EXECUTOR_PROVENANCE distingue modo/proveedor y sesión; costo cero no sustituye procedencia ni viceversa."
+        }
+      }
+    }
+  ],
+  "pending": [
+    {
+      "rule": "AUTHORIZED_RESTRICTION_PROVENANCE",
+      "reason": "#5686 contiene precisión v2 aprobada sobre identidad técnica/humana; conciliar con versión resultante y recalcular hash, sin sobreescribir."
+    },
+    {
+      "rule": "STAGE_APPROPRIATE_GENERIC_CONTRACT",
+      "reason": "#5682 contiene precisión v2 aprobada sobre sandbox/contrato/etapa; conciliar con versión resultante y recalcular hash, sin sobreescribir."
+    }
+  ]
+}

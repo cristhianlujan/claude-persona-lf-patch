@@ -5,6 +5,7 @@ import {readRecoveryView,staleRevisionRecovery} from "../run-creacion-perfil-lf/
 import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typed.ts";
 import {parseContextRead,readContext,readContextIndex} from "../run-creacion-perfil-lf/harness_context.ts";
 import {consumeComponentReadback} from "../run-creacion-perfil-lf/harness_component.ts";
+import {HARNESS_LIFECYCLE_ACTION,handleHarnessLifecycle} from "./harness_lifecycle.ts";
 import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
@@ -42,7 +43,7 @@ export const PROFILE_CONTINUE_ACTION = "profile_native_continue_v1";
 export const PROFILE_SKILL_INVOKE_ACTION = "profile_native_skill_invoke_v1";
 export const PROFILE_SKILL_STEP_BATCH_ACTION = "profile_native_skill_step_batch_v1";
 export const PROFILE_CREATOR_STEP_BATCH_ACTION = "profile_native_creator_step_batch_v1";
-export const PROFILE_CONTINUATION_ACTIONS = [PROFILE_SOURCE_BIND_ACTION, PROFILE_CONTINUE_ACTION, PROFILE_SKILL_INVOKE_ACTION, PROFILE_SKILL_STEP_BATCH_ACTION, PROFILE_CREATOR_STEP_BATCH_ACTION] as const;
+export const PROFILE_CONTINUATION_ACTIONS = [PROFILE_SOURCE_BIND_ACTION, PROFILE_CONTINUE_ACTION, PROFILE_SKILL_INVOKE_ACTION, PROFILE_SKILL_STEP_BATCH_ACTION, PROFILE_CREATOR_STEP_BATCH_ACTION, HARNESS_LIFECYCLE_ACTION] as const;
 const SKILL_CODE_RE = /^[A-Z][A-Z0-9_]{2,63}$/;
 const SKILL_TARGET_PATH_RE = /^profiles\/[A-Za-z0-9][A-Za-z0-9_./-]*$/;
 // Extra GitHub path type is *only* allowed for SKILL_UPDATE_APPLY; the invoker
@@ -1541,10 +1542,17 @@ async function recordSkillChildSteps(
  if(directCreator){
    if(child.execution_id!==childId)return blocked("CREATOR_CONTINUITY_EXECUTION_INVALID",403);
    const grant=child.manifest?.creator_continuity_binding as Payload|undefined;
+   if(grant&&readback?.modularContext)return blocked("READBACK_SCOPE_REQUIRED",403);
    if(!grant){
      const ineligible=genericCreatorEligible(child,identity,config.repository);
      if(ineligible)return respond({outcome:"BLOCKED",code:"CREATOR_CONTINUITY_BINDING_REQUIRED",generic_route_code:ineligible},403);
      const call=async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;};
+     if(readback?.modularContext){
+       const result=await readProfileComponents(readback,childId,identity,call,()=>null,1);
+       const consumed=result.status===200?consumeComponentReadback((result.body as Payload).component_readback,childId):null;
+       return respond({...(consumed?{...result.body,harness_consumption:consumed}:result.body),
+         lifecycle:{route:"GENERIC_LIFECYCLE_V1",admitted_now:false}},result.status);
+     }
      let admitted;
      try{admitted=await genericCreatorAdmit(call,childId);}catch{return blocked("LIFECYCLE_GENERIC_ADMISSION_UNAVAILABLE",502);}
      if(!admitted.ok)return respond({outcome:"BLOCKED",code:admitted.code,lifecycle:admitted.detail,execution_id:childId,write_executed:false},409);
@@ -1877,6 +1885,8 @@ export async function handleProfileContinuation(
 ): Promise<Response> {
   const executionId = typeof body.execution_id === "string" ? body.execution_id : "";
   if(action===PROFILE_CREATOR_STEP_BATCH_ACTION)return await recordSkillChildSteps(null,body,config,fetchFn,callerIdentity);
+  // Harness lifecycle transport: same OIDC route; Supabase decides, the OIDC run is the authority reference.
+  if(action===HARNESS_LIFECYCLE_ACTION)return await handleHarnessLifecycle(body,(n,a)=>rpc(config,fetchFn,n,a),callerIdentity,respond);
   const allowGovernedRepair = action === PROFILE_SOURCE_BIND_ACTION || action === PROFILE_CONTINUE_ACTION;
   const { execution: e, error } = await authorizedExecution(config, fetchFn, executionId, allowGovernedRepair);
   if (error || !e) return error ?? blocked("PROFILE_CONTINUATION_EXECUTION_NOT_FOUND");

@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-nucleo-plataforma-chat-service-authority-v2",
+  "paths": {
+    "supabase/migrations/20261210020000_lf_nucleo_plataforma_chat_service_authority_v2.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-nucleo-plataforma-chat-service-authority-v2.json": "CHANGESET_MANIFEST"
+  }
+}
