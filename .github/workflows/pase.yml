@@ -233,6 +233,22 @@ jobs:
           fi
           PYTHONPATH=. python3 sandbox/lf_contract_gate_test/post_pase_e2e/test_post_pase_multi_scenario_e2e_v1.py
 
+      - name: Validate capability interface discovery when changed
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          LF_MODULAR_BASE_SHA: ${{ steps.pase_plan.outputs.resolved_base_sha }}
+          LF_MODULAR_HEAD_SHA: ${{ steps.pase_plan.outputs.resolved_head_sha }}
+        run: |
+          set -euo pipefail
+          if ! git diff --name-only "$LF_MODULAR_BASE_SHA" "$LF_MODULAR_HEAD_SHA" | grep -q '^sandbox/lf_contract_gate_test/transversal_assets/capability_selector/'; then
+            echo "SKIP_MODULAR_INTERFACE_NOT_CHANGED"
+            exit 0
+          fi
+          python3 sandbox/lf_contract_gate_test/transversal_assets/capability_selector/test_capability_selector_v1.py
+          python3 sandbox/lf_contract_gate_test/transversal_assets/capability_selector/test_interface_catalog_v1.py
+          echo "PASS_MODULAR_INTERFACE_DISCOVERY_FIXTURE"
+
       - name: A4 guard against new direct LF legacy rule readers
         if: github.event_name == 'pull_request'
         shell: bash
