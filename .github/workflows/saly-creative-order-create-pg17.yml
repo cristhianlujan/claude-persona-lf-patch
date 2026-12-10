@@ -198,7 +198,7 @@ jobs:
 
   lf-sandbox-safe-install-v2:
     name: LF sandbox safe installation PG17
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-sandbox-construction-transversal-design' }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'codex/lf-sandbox-construction-transversal-design' || github.head_ref == 'codex/lf-sandbox-5680-safe-install-v2') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
