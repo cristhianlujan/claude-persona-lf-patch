@@ -1,0 +1,61 @@
+{
+  "status": "SOURCE_MATERIAL_ONLY_PENDING_GOVERNED_INTERFACE",
+  "purpose": "Reusable semantic evaluation knowledge from Sandbox; not a fixed judge, active capability, independent registry, normative authority or qualification receipt.",
+  "source": {
+    "repository": "cristhianlujan/claude-persona-lf-patch",
+    "commit_sha": "fa844a952c88da6edda05a90b0a7e55925b349cf",
+    "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_semantic_acceptance_v1.json",
+    "git_blob_sha": "42e0a8e7c491f78dbb98d6ebe3d4ea8e853346ca"
+  },
+  "coverage": [
+    {
+      "dimension": "SEMANTIC_FIT",
+      "source_pointer": "/procedure/quality_standard/criterion_specs/0"
+    },
+    {
+      "dimension": "STAGE_APPROPRIATENESS",
+      "source_pointer": "/procedure/quality_standard/criterion_specs/1"
+    },
+    {
+      "dimension": "AVAILABILITY_COMPATIBILITY",
+      "source_pointer": "/procedure/quality_standard/criterion_specs/2"
+    },
+    {
+      "dimension": "EFFECT_SAFETY_AND_DISPOSITION",
+      "source_pointer": "/procedure/quality_standard/criterion_specs/3"
+    },
+    {
+      "dimension": "EQUIVALENT_ALTERNATIVE",
+      "source_pointer": "/procedure/quality_standard/criterion_specs/4"
+    },
+    {
+      "dimension": "TRACEABILITY_AND_COVERAGE",
+      "source_pointer": "/procedure/quality_standard/criterion_specs/5"
+    }
+  ],
+  "verdict_policy_pointer": "/procedure/quality_standard/verdict_policy",
+  "method_pointer": "/procedure/native_evaluation_method",
+  "evolution_pointer": "/procedure/judge_evolution_policy",
+  "cases_pointer": "/scenarios",
+  "composition": {
+    "selection_authority": "EXISTING_GOVERNED_ADAPTIVE_EVALUATION_PLAN",
+    "coverage_basis": "SEMANTIC_NEED_AND_APPLICABLE_OBLIGATIONS",
+    "quantity": "VARIABLE",
+    "source_locators_are_not_requirement_bindings": true,
+    "uncovered_need": "RESEARCH_ONLY_GAP_THROUGH_EXISTING_GOVERNED_CREATION_OR_UPDATE",
+    "new_material": "CANDIDATE_UNTIL_GOVERNED_QUALIFICATION_AND_PUBLICATION",
+    "mandatory_checks": "RESOLVE_EXISTING_NUCLEUS_AND_OPERATION_CONTRACT",
+    "missing_material_evidence": "BLOCK_AFFECTED_JUDGMENT",
+    "historical_pins": "PRESERVE_EXACT_SOURCE_AND_PLAN"
+  },
+  "integration": {
+    "approved_mandate_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5687#issuecomment-7596642651",
+    "existing_capability_registry": "public.lf_capability_version_registry",
+    "existing_discovery": "private.lf_capability_interface_discovery_v1(jsonb)",
+    "existing_evaluator_resolver": "private.lf_evaluator_contract_v1(text)",
+    "interface": "PENDING_SHARED_CANONICAL_CONTRACT",
+    "qualification": "NOT_QUALIFIED",
+    "active": false
+  },
+  "effect_authority": false
+}

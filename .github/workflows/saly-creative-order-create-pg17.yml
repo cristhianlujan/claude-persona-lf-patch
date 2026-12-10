@@ -196,6 +196,24 @@ jobs:
           name: lf-capability-interface-source-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/lf-capability-interface-source.json
 
+  lf-sandbox-evaluation-seed-v1:
+    name: LF sandbox reusable evaluation source integrity
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-sandbox-evaluation-seed-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_seed.test.mjs
+
   lf-sandbox-descriptor-offer-v2:
     name: LF sandbox descriptor offer PG17
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-sandbox-descriptor-qualification-v2' }}
