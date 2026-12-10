@@ -3,13 +3,48 @@ import sys
 import unittest
 from pathlib import Path
 
-ASSETS = Path(__file__).resolve().parents[1] / "transversal_assets"
+ASSETS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ASSETS / "sandbox_construction"))
 sys.path.insert(0, str(ASSETS / "capability_selector"))
 from native_evaluation_consumer import (prepare_need, accept_need, prepare_composition,
     accept_composition, prepare_judgment, accept_judgment, prepare_learning)
 from native_evaluation_plan_check import digest, check_composition
-from test_native_evaluation_plan_check import fixture, judgment_fixture
+from test_native_evaluation_plan_check import fixture as base_fixture, judgment_fixture as base_judgment_fixture
+from interface_catalog_v1 import discover_from_readback
+
+
+def fixture(n=3, mode="CURRENT"):
+    # Test-only sample of the currently published material protocol. Production
+    # consumer has no dependency on this interface identifier or provider.
+    x = base_fixture(n, mode)
+    batch = x["discovery"][0]
+    interface = "EVALUATION_CRITERIA_MATERIAL_V1"
+    batch["requirement"]["interface_code"] = interface
+    row = batch["source"]["records"][0]
+    row["manifest"]["compatibility"]["provided_interfaces"][0]["interface_code"] = interface
+    m = x["material"][0]
+    m["offer"]["interface_code"] = interface
+    for c in x["decision"]["criteria"]:
+        c["offer"]["interface_code"] = interface
+    row["evaluation_material"] = {**batch["requirement"],
+        "schema_version": "LF_EVALUATION_CRITERIA_MATERIAL_V1",
+        "criteria": m["criteria"], "material_sha256": m["material_sha256"]}
+    x["material"] = discover_from_readback(batch["requirement"], batch["source"],
+        mode, x["context"]["execution_id"])["material"]
+    return x
+
+
+def judgment_fixture():
+    x = base_judgment_fixture()
+    pin = fixture(mode="PINNED")
+    current = check_composition(**fixture())
+    pin["expected_plan_sha256"] = current["plan_sha256"]
+    x["pinned_composition_inputs"] = pin
+    x["trusted_provenance"]["plan_sha256"] = current["plan_sha256"]
+    x["native_result"]["plan_sha256"] = current["plan_sha256"]
+    for c, selected in zip(x["native_result"]["results"], current["plan"]["criteria"]):
+        c["offer"] = selected["offer"]
+    return x
 
 
 def composition_fixture(n=3):
@@ -37,11 +72,11 @@ class CognitiveHandoff(unittest.TestCase):
 
     def test_composition_contains_actual_definitions(self):
         x, a, sources, response = composition_fixture()
-        task = prepare_composition(x["context"], a, x["obligations"], x["material"], sources)
+        task = prepare_composition(x["context"], a, x["obligations"], x["discovery"], sources)
         self.assertEqual(task["input"]["discovered_criteria"][0]["definition"]["applies"], "fixture")
         sources.pop(x["material"][0]["criteria"][0]["source_ref"])
         with self.assertRaisesRegex(ValueError, "SEMANTIC_SOURCE_NOT_RESOLVED"):
-            prepare_composition(x["context"], a, x["obligations"], x["material"], sources)
+            prepare_composition(x["context"], a, x["obligations"], x["discovery"], sources)
 
     def test_exclusions_persist_as_rationale_and_gap_blocks(self):
         x, a, sources, response = composition_fixture()
@@ -50,7 +85,7 @@ class CognitiveHandoff(unittest.TestCase):
                                  "reason": "fixture exclusion"}]
         response["gaps"] = [{"id": c["covers"][0], "reason": "fixture gap"}]
         kwargs = dict(context=x["context"], need_assessment=a, obligations=x["obligations"],
-                      discovery=x["discovery"], material=x["material"], resolved_sources=sources,
+                      discovery=x["discovery"], resolved_sources=sources,
                       native_response=response)
         out = accept_composition(**kwargs)
         self.assertEqual(out["composition"]["code"], "COVERAGE_INSUFFICIENT")
@@ -63,7 +98,7 @@ class CognitiveHandoff(unittest.TestCase):
         x, a, sources, response = composition_fixture()
         out = accept_composition(context=x["context"], need_assessment=a,
                                   obligations=x["obligations"], discovery=x["discovery"],
-                                  material=x["material"], resolved_sources=sources, native_response=response)
+                                  resolved_sources=sources, native_response=response)
         self.assertEqual(out["composition"]["state"], "COMPOSITION_CONSISTENT")
         self.assertFalse(out["composition"]["pin_created"])
 
@@ -111,6 +146,45 @@ class CognitiveHandoff(unittest.TestCase):
         self.assertEqual(task["input"]["selected_criteria"][0]["contextual_evidence_requirements"],
                          ["contextual requirement"])
         self.assertNotIn("judge_record_ref", task["response_shape"])
+
+    def test_new_provider_consumed_without_consumer_change(self):
+        import copy
+        x, a, sources, response = composition_fixture()
+        batch = x["discovery"][0]
+        other = copy.deepcopy(batch["source"]["records"][0])
+        other["capability_code"] = "NEW_EVALUATION_PROVIDER"
+        other["manifest"]["capability_code"] = other["capability_code"]
+        other["readback"]["key"]["code"] = other["capability_code"]
+        other["version"] = "9.8.7"
+        other["manifest"]["version"] = other["version"]
+        other["readback"]["revision"]["version"] = other["version"]
+        batch["source"]["records"].append(other)
+        task = prepare_composition(x["context"], a, x["obligations"], x["discovery"], sources)
+        rows = task["input"]["discovered_criteria"]
+        self.assertEqual(len(rows), 6)
+        added = [c for c in rows if c["offer"]["capability_code"] == other["capability_code"]]
+        self.assertEqual(len(added), 3)
+        for c in added:
+            response["excluded"].append({"offer": c["offer"], "criterion_ref": c["criterion_ref"],
+                                         "reason": "duplicate coverage in fixture"})
+        # Substitute one criterion from the newly discovered provider.
+        old = response["criteria"][0]["offer"]
+        replacement = response["excluded"].pop(0)
+        response["criteria"][0]["offer"] = replacement["offer"]
+        response["excluded"].append({"offer": old, "criterion_ref": replacement["criterion_ref"],
+                                     "reason": "equivalent coverage"})
+        out = accept_composition(context=x["context"], need_assessment=a,
+            obligations=x["obligations"], discovery=x["discovery"], resolved_sources=sources,
+            native_response=response)
+        self.assertEqual(out["composition"]["state"], "COMPOSITION_CONSISTENT")
+        self.assertEqual(out["composition"]["plan"]["criteria"][0]["offer"]["capability_code"],
+                         "NEW_EVALUATION_PROVIDER")
+
+    def test_generic_interface_without_material_reports_contract_gap(self):
+        x = base_fixture()
+        a = {"needs": x["needs"], "rationale": "fixture"}
+        with self.assertRaisesRegex(ValueError, "SEMANTIC_MATERIAL_CONTRACT_UNAVAILABLE"):
+            prepare_composition(x["context"], a, x["obligations"], x["discovery"], {})
 
     def test_learning_is_candidate_and_not_prerequisite(self):
         t = prepare_learning({"state": "BLOCKED", "code": "COVERAGE_INSUFFICIENT"}, "fixture:gap")
