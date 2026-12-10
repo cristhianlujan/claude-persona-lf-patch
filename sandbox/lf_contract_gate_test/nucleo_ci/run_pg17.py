@@ -890,7 +890,37 @@ INSERT INTO transversal.decision_log VALUES
                 print("SAFEGUARDS_OUTER_ROLLBACK_PASS 28 promotions / 370 cases / 114 missing facts; authority tampering rejected", flush=True)
             if "_lf_nucleo_plataforma_construction_safeguards_v1.sql" in path.name:
                 before_safeguards_predecessors = psql(name, """SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;""").stdout.strip()
+            # Final MN2 delta: exact transaction rollback and isolated commit, no new consumer activation.
+            mn2_final_focal = (path.name.endswith("_lf_nucleo_plataforma_aplicabilidad_final_v1.sql")
+                               and str(path.relative_to(ROOT)) in relevant)
+            if mn2_final_focal:
+                snapshot = """SELECT jsonb_build_object(
+                    'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
+                    'tests',(SELECT jsonb_agg(to_jsonb(t) ORDER BY regla,version,n) FROM plataforma.nucleo_regla_pruebas t),
+                    'judgments',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM plataforma.nucleo_juicios j),
+                    'evaluations',(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM plataforma.nucleo_evaluaciones e));"""
+                prior = psql(name, snapshot).stdout
+                source = path.read_text().rstrip()
+                if not source.endswith("\nCOMMIT;") or source.count("\nCOMMIT;") != 1:
+                    raise RuntimeError("MN2_FINAL_TRANSACTION_BOUNDARY")
+                trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(trial.stdout + trial.stderr, flush=True)
+                if (trial.returncode or trial.stderr.count("MN2_FINAL_PUBLISHED ") != 2
+                        or "MN2_FINAL_PUBLICATION_PASS rules=2 cases=23 current=43" not in trial.stderr
+                        or psql(name, snapshot).stdout != prior):
+                    raise RuntimeError("MN2_FINAL_OUTER_ROLLBACK_FAILED")
+                print("MN2_FINAL_OUTER_ROLLBACK_PASS 2/2, 23/23", flush=True)
             replay = psql(name, path.read_text())
+            if mn2_final_focal:
+                print(replay.stdout + replay.stderr, flush=True)
+                if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2
+                        or "MN2_FINAL_PUBLICATION_PASS rules=2 cases=23 current=43" not in replay.stderr):
+                    raise RuntimeError("MN2_FINAL_COMMITTED_REPLAY_FAILED")
+                committed = psql(name, """SELECT count(*)=43 AND count(*) FILTER(WHERE ficha->'aplicabilidad'->>'binding_state'='UNBOUND')=43
+                    FROM plataforma.nucleo_regla_versiones WHERE estado='PUBLICADA' AND vigente_hasta IS NULL;""").stdout.strip()
+                if committed != "t":
+                    raise RuntimeError("MN2_FINAL_COMMITTED_READBACK_FAILED")
+                print("MN2_FINAL_COMMITTED_READBACK_PASS 43/43 isolated", flush=True)
             if "_lf_nucleo_plataforma_construction_safeguards_v1.sql" in path.name:
                 print(replay.stdout + replay.stderr, flush=True)
                 if replay.stderr.count("SAFEGUARDS_PROMOTION_PASS ") != 28:
