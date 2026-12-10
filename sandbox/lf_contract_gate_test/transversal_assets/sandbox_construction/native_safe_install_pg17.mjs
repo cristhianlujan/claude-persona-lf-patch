@@ -63,7 +63,7 @@ try {
   await db.exec(ddl(source('20260917224500_s30_router_downstream_authority_enforcement_v1.sql'),'public.fn_lf_operation_reserve_effect_v1'));
 
   // Technical installation fixture, never a carrier/effect authority.
-  await db.exec('CREATE ROLE supabase_read_only_user');
+  await db.exec('CREATE ROLE supabase_read_only_user; COMMIT');
   const migrationCode='20261210171000_lf_sandbox_construction_install_safe_v2';
   const installation=await readFile(new URL('../../../../supabase/migrations/'+migrationCode+'.sql',import.meta.url),'utf8');
   const manifest=JSON.parse(await readFile(new URL('./sandbox_construction_v2_installable.json',import.meta.url),'utf8'));
@@ -75,7 +75,7 @@ try {
     VALUES('EXEC-DB-TRAIN-PR5680-20261210171000-R1','ACTUALIZACION_DB_LF','MIGRATION',$1,'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||$1||'.sql','IN_PROGRESS','{"producer":"lf-migration-merge-train","pr":"5680","train_run_id":"1","router_fixture":"valid"}')`,[migrationCode]);
   await db.exec(installation);
   cases.push({case:'EXACT_PRIVATE_INSTALL',status:'PASS'});
-  for(const signature of ["private.lf_sandbox_effect_identity_v2(text,uuid,jsonb,jsonb,text,bigint,text)","private.lf_sandbox_run_record_v2(text,jsonb,jsonb)","private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text)","private.lf_sandbox_bound_material_v2(text,uuid)","private.lf_sandbox_operation_describe_v2(text,uuid,text)","private.lf_sandbox_run_inspect_v2(text,uuid)","private.lf_sandbox_prepare_bundle_v2(text,uuid,jsonb)","private.lf_capability_operation_descriptor_project_v1(jsonb,text,text)","private.lf_sandbox_operation_descriptor_read_v2(text,uuid,text,text)","private.lf_sandbox_prepare_successor_v2(text,uuid,jsonb,text,jsonb)","private.lf_sandbox_prepare_restore_v2(text,uuid,jsonb,text,jsonb,text)","private.lf_sandbox_close_material_v2(text,uuid,jsonb,text)"])
+  for(const signature of ["private.lf_sandbox_construction_plan_v2(text,uuid,jsonb)","private.lf_sandbox_effect_identity_v2(text,uuid,jsonb,jsonb,text,bigint,text)","private.lf_sandbox_run_record_v2(text,jsonb,jsonb)","private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text)","private.lf_sandbox_bound_material_v2(text,uuid)","private.lf_sandbox_operation_describe_v2(text,uuid,text)","private.lf_sandbox_run_inspect_v2(text,uuid)","private.lf_sandbox_prepare_bundle_v2(text,uuid,jsonb)","private.lf_capability_operation_descriptor_project_v1(jsonb,text,text)","private.lf_sandbox_operation_descriptor_read_v2(text,uuid,text,text)","private.lf_sandbox_prepare_successor_v2(text,uuid,jsonb,text,jsonb)","private.lf_sandbox_prepare_restore_v2(text,uuid,jsonb,text,jsonb,text)","private.lf_sandbox_close_material_v2(text,uuid,jsonb,text)"])
     for(const role of ['anon','authenticated','service_role','supabase_read_only_user'])
       assert.equal(await scalar("SELECT has_function_privilege($1,$2,'EXECUTE') AS value",[role,signature]),false);
   cases.push({case:'NO_BROAD_EXECUTE_GRANTS',status:'PASS'});

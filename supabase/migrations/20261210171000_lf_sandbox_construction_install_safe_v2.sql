@@ -180,6 +180,7 @@ $engine$;
 
 REVOKE ALL ON FUNCTION private.lf_sandbox_construction_plan_v2(text,uuid,jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION private.lf_sandbox_construction_plan_v2(text,uuid,jsonb) FROM supabase_read_only_user;
 
 -- Begin native effect adapter (exact source mirror, no grants)
 -- SOURCE-ONLY until installed by the governed Train together with the exact manifest.

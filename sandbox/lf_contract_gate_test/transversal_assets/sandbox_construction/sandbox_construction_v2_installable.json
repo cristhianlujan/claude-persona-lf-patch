@@ -1034,7 +1034,7 @@
     "required": true,
     "route": "LF_MIGRATION_MERGE_TRAIN",
     "source_ref": "supabase/migrations/20261210171000_lf_sandbox_construction_install_safe_v2.sql",
-    "source_sha256": "bf94218eeeef55003ffb050a02067966521604ea47f699af47d83c9290711c6a",
+    "source_sha256": "bbf70d199355e654cf365607cda4d8e60415fb79a644a65e8d13ce5f76080dcc",
     "grants_added": false
   },
   "dependencies": {
