@@ -1177,6 +1177,24 @@ INSERT INTO transversal.decision_log VALUES
             if psql(name, clean).stdout.strip() != "t" or psql(name, "SELECT NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='zzt_external_fk');").stdout.strip() != "t":
                 raise RuntimeError("PLATAFORMA_NEGATIVE_ROLLBACK_RESIDUE")
             print("PLATAFORMA_PG17_PASS 7/7 core suites; RLS 23/23; lifecycle isolation; external FK rejected; rollback clean", flush=True)
+        if "sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql" in relevant:
+            # Candidate proof only: no deploy and no grants outside the disposable DB.
+            mn2 = HERE / "mn2_applicability_pg17.sql"
+            fingerprint = """SELECT encode(sha256(convert_to(jsonb_build_object(
+              'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
+              'hash_fn',pg_get_functiondef('plataforma.nucleo_hash_paquete_v1(text,integer)'::regprocedure),
+              'proposal_fn',pg_get_functiondef('plataforma.nucleo_regla_proponer_v1(jsonb,boolean)'::regprocedure),
+              'helpers',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='plataforma' AND p.proname IN ('nucleo_particion_condicion_valida_v1','nucleo_paquete_historico_ref_v1','nucleo_parametro_historico_ref_v1'))
+            )::text,'UTF8')),'hex');"""
+            before_mn2 = psql(name, fingerprint).stdout.strip()
+            trial = psql(name, mn2.read_text(), check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            if trial.returncode or "MN2_HELPERS_PASS 18/18" not in trial.stderr or "MN2_HASH_BINDING_PASS 7/7" not in trial.stderr:
+                raise RuntimeError("MN2_PG17_FAILED")
+            if psql(name, fingerprint).stdout.strip() != before_mn2:
+                raise RuntimeError("MN2_ROLLBACK_RESIDUE")
+            print("MN2_PG17_PASS 25/25; isolated rollback", flush=True)
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)
