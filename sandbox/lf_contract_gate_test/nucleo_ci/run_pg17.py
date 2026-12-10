@@ -171,7 +171,16 @@ def main():
                 raise RuntimeError("DPIG03_ORACLE_FIXTURE_MISSING")
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
+        # When this PR qualifies the autonomous publication, preserve the exact
+        # preimage for the established MN2 campaign, then replay the actual
+        # migration (rollback and commit) before the final LF/SALY regression.
+        mn2_autonomous = [p for p in replay if p.name.endswith("_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql")]
+        mn2_campaign = "sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql" in relevant
+        if len(mn2_autonomous) > 1:
+            raise RuntimeError("MN2_AUTONOMOUS_MIGRATION_NOT_UNIQUE")
         for path in replay:
+            if mn2_campaign and path in mn2_autonomous:
+                continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
             # A consumer migration outside the Núcleo replays on the minimal LF execution surface, with a
             # synthetic Train execution for its exact file name so its own authority block runs unchanged.
@@ -1183,6 +1192,247 @@ INSERT INTO transversal.decision_log VALUES
             if psql(name, clean).stdout.strip() != "t" or psql(name, "SELECT NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='zzt_external_fk');").stdout.strip() != "t":
                 raise RuntimeError("PLATAFORMA_NEGATIVE_ROLLBACK_RESIDUE")
             print("PLATAFORMA_PG17_PASS 7/7 core suites; RLS 23/23; lifecycle isolation; external FK rejected; rollback clean", flush=True)
+        if "sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql" in relevant:
+            # Candidate proof only: no deploy and no grants outside the disposable DB.
+            mn2 = HERE / "mn2_applicability_pg17.sql"
+            fingerprint = """SELECT encode(sha256(convert_to(jsonb_build_object(
+              'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
+              'config',(SELECT jsonb_agg(to_jsonb(g) ORDER BY scope,config_key,valid_from) FROM plataforma.config_global g),
+              'contracts',(SELECT jsonb_agg(to_jsonb(c) ORDER BY puerta,version) FROM plataforma.nucleo_contratos c),
+              'eval_fn',pg_get_functiondef('plataforma.nucleo_eval_v1(jsonb,jsonb)'::regprocedure),
+              'hash_fn',pg_get_functiondef('plataforma.nucleo_hash_paquete_v1(text,integer)'::regprocedure),
+              'proposal_fn',pg_get_functiondef('plataforma.nucleo_regla_proponer_v1(jsonb,boolean)'::regprocedure),
+              'helpers',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='plataforma' AND p.proname IN ('nucleo_particion_condicion_valida_v1','nucleo_paquete_historico_ref_v1','nucleo_parametro_historico_ref_v1','nucleo_aplicabilidad_grupos_v1','nucleo_aplicabilidad_current_v1','nucleo_aplicabilidad_resultado_v1','nucleo_detalle_historico_v1','nucleo_condicion_parametros_fijados_v1','nucleo_evaluacion_historica_v1','nucleo_consumo_listar_v1','nucleo_consumo_paquete_v1','nucleo_consumo_paquete_releer_v1','nucleo_contexto_consumo_v1','nucleo_momento_coincide_v1','nucleo_consumo_decision_calcular_v1','nucleo_aplicabilidad_metadata_problema_v1','nucleo_recibo_fuente_releer_v1','nucleo_hecho_fuente_resolver_v1','nucleo_vinculo_hijo_releer_v1','nucleo_paquetes_padre_hijo_v1','nucleo_consumo_desde_recibos_v1'))
+            )::text,'UTF8')),'hex');"""
+            before_mn2 = psql(name, fingerprint).stdout.strip()
+            trial = psql(name, mn2.read_text(), check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            if trial.returncode or "MN2_HELPERS_PASS 18/18" not in trial.stderr or "MN2_HASH_BINDING_PASS 7/7" not in trial.stderr or "MN2_SELECTION_PASS 10/10" not in trial.stderr or "MN2_CURRENT_PASS 8/8" not in trial.stderr or "MN2_FACT_TRANSITION_PASS 10/10" not in trial.stderr or "MN2_HISTORICAL_PASS 10/10" not in trial.stderr or "MN2_LIST_PASS 9/9" not in trial.stderr or "MN2_PACKAGE_PASS 7/7" not in trial.stderr or "MN2_ADAPTER_PASS 7/7" not in trial.stderr or "MN2_DECISION_PASS 6/6" not in trial.stderr:
+                raise RuntimeError("MN2_PG17_FAILED")
+            if psql(name, fingerprint).stdout.strip() != before_mn2:
+                raise RuntimeError("MN2_ROLLBACK_RESIDUE")
+            print("MN2_PG17_PASS 92/92; isolated rollback", flush=True)
+            release = HERE / "mn2_release_candidate_rollback.sql"
+            # Verify the standalone normative design against the real Núcleo replay,
+            # without a producer, carrier, event mapping or fabricated authority.
+            design = HERE / "mn2_normative_obligations_design_v1.json"
+            design_sql = "CREATE TEMP TABLE mn2_design_doc(doc jsonb) ON COMMIT DROP;\nINSERT INTO mn2_design_doc VALUES (" + sql_literal(design.read_text()) + "::jsonb);\n"
+            design_sql += r"""
+DO $normative_design$
+DECLARE d jsonb;r jsonb;g jsonb;req jsonb;sub0 jsonb;v record;paths jsonb;actual jsonb;
+ rc int:=0;gc int:=0;fc int:=0;nrules int;tc int:=0;pc int:=0;meta jsonb;proposal jsonb;result0 jsonb;
+ t record;original jsonb;group_value jsonb;combined boolean;negative0 jsonb;
+ candidate record; prior_digest text;candidate_digest text; candidate_tests jsonb;old_tests jsonb;registered int:=0;blocked_count int:=0;
+BEGIN
+ SELECT doc INTO STRICT d FROM mn2_design_doc;
+ IF d->>'schema_version' IS DISTINCT FROM 'MN2_NORMATIVE_OBLIGATIONS_DESIGN_V1'
+ OR d->>'state' IS DISTINCT FROM 'CANDIDATE_DESIGN_NOT_PUBLISHED'
+ OR jsonb_typeof(d->'rules') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_CONTRACT';END IF;
+ SELECT count(*) INTO nrules FROM plataforma.nucleo_regla_versiones WHERE estado='PUBLICADA' AND vigente_hasta IS NULL;
+ IF jsonb_array_length(d->'rules')<>nrules OR nrules<>(SELECT count(DISTINCT x->>'rule_code') FROM jsonb_array_elements(d->'rules') x)
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_COVERAGE %',nrules;END IF;
+ FOR r IN SELECT value FROM jsonb_array_elements(d->'rules') LOOP
+  SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones WHERE regla=r->>'rule_code'
+   AND version=(r->>'revision')::int AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+  IF v.hash IS DISTINCT FROM r->>'version_hash' OR v.condicion IS DISTINCT FROM r->'condition_tree'
+   OR v.efecto IS DISTINCT FROM r->>'effect' OR nullif(btrim(r->>'rule_scope_semantic'),'') IS NULL
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_SOURCE_DRIFT %',v.regla;END IF;
+  SELECT jsonb_agg(value->'condition_path') INTO paths FROM jsonb_array_elements(r->'groups');
+  IF plataforma.nucleo_particion_condicion_valida_v1(v.condicion,paths) IS NOT TRUE
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_PARTITION %',v.regla;END IF;
+  FOR g IN SELECT value FROM jsonb_array_elements(r->'groups') LOOP
+   sub0:=v.condicion#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+   SELECT coalesce(jsonb_agg(k ORDER BY k COLLATE "C"),'[]'::jsonb) INTO actual
+    FROM (SELECT DISTINCT x.value#>>'{}' AS k FROM jsonb_path_query(sub0,'$.**.hecho') AS x(value)) a;
+   IF actual IS DISTINCT FROM g->'required_facts' OR jsonb_array_length(g->'requirements')<>jsonb_array_length(actual)
+   OR (SELECT count(DISTINCT x->>'fact_code') FROM jsonb_array_elements(g->'requirements') x)<>jsonb_array_length(actual)
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_FACT_COVERAGE % %',v.regla,g->'condition_path';END IF;
+   FOR req IN SELECT value FROM jsonb_array_elements(g->'requirements') LOOP
+    IF NOT actual ? (req->>'fact_code') OR nullif(btrim(req->>'when_due_semantic'),'') IS NULL
+    OR NOT EXISTS (SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=req->>'fact_code' AND h.tipo_dato=req->>'value_type')
+    THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_FACT % %',v.regla,req;END IF;
+    fc:=fc+1;
+   END LOOP;
+   gc:=gc+1;
+  END LOOP;
+  -- Existing rule tests are the normative oracle, not invented caller observations.
+  FOR t IN SELECT * FROM plataforma.nucleo_regla_pruebas WHERE regla=v.regla AND version=v.version ORDER BY n LOOP
+   original:=plataforma.nucleo_eval_v1(v.condicion,t.entrada);
+   IF original IS DISTINCT FROM t.esperado OR jsonb_typeof(original) IS DISTINCT FROM 'boolean'
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_ORACLE_DRIFT % %',v.regla,t.n;END IF;
+   combined:=false;
+   FOR g IN SELECT value FROM jsonb_array_elements(r->'groups') LOOP
+    sub0:=v.condicion#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+    group_value:=plataforma.nucleo_eval_v1(sub0,t.entrada);
+    IF jsonb_typeof(group_value) IS DISTINCT FROM 'boolean'
+     THEN RAISE EXCEPTION 'MN2_NORMATIVE_GROUP_TYPE % %',v.regla,t.n;END IF;
+    combined:=combined OR (group_value='true'::jsonb);
+   END LOOP;
+   IF to_jsonb(combined) IS DISTINCT FROM original THEN RAISE EXCEPTION 'MN2_NORMATIVE_GROUP_PARITY % %',v.regla,t.n;END IF;
+   tc:=tc+1;
+  END LOOP;
+  meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','UNBOUND',
+   'scope_semantic',r->>'rule_scope_semantic','groups',r->'groups');
+  IF plataforma.nucleo_aplicabilidad_metadata_problema_v1(v.condicion,meta) IS NOT NULL
+  THEN RAISE EXCEPTION 'MN2_NORMATIVE_INTERNAL_METADATA %',v.regla;END IF;
+  -- Submit to the actual proposal door without persisting or claiming judgment.
+  proposal:=v.ficha||jsonb_build_object('tipo','CAMBIO','aplicabilidad',meta,
+   'pruebas',(SELECT jsonb_agg(jsonb_build_object('casuistica',casuistica,'entrada',entrada,'esperado',esperado) ORDER BY n)
+    FROM plataforma.nucleo_regla_pruebas WHERE regla=v.regla AND version=v.version));
+  result0:=plataforma.nucleo_regla_proponer_v1(proposal,false);
+  IF result0->>'resultado' IS DISTINCT FROM 'EVALUADA_SIN_ESCRIBIR' OR result0->'bloqueantes' IS DISTINCT FROM '0'::jsonb
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_INTERNAL_PROPOSAL % %',v.regla,result0;END IF;
+  IF plataforma.nucleo_aplicabilidad_grupos_v1(v.condicion,meta,'{}')->>'reason' IS DISTINCT FROM 'INTEGRATION_BINDING_PENDING'
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_UNBOUND_NOT_CLOSED %',v.regla;END IF;
+  pc:=pc+1;
+  rc:=rc+1;
+ END LOOP;
+ -- Mutate one field of a real rule's metadata; the canonical proposal door
+ -- must reject it for the exact expected control, not an unrelated SQL error.
+ SELECT value INTO STRICT r FROM jsonb_array_elements(d->'rules') WHERE value->>'rule_code'='ZERO_COST_ONLY';
+ SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones WHERE regla=r->>'rule_code' AND version=(r->>'revision')::int;
+ meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','UNBOUND',
+ 'scope_semantic',r->>'rule_scope_semantic','groups',r->'groups');
+ negative0:=jsonb_set(meta,'{groups,0,requirements,0,value_type}','"text"'::jsonb);
+ IF plataforma.nucleo_aplicabilidad_metadata_problema_v1(v.condicion,negative0) IS DISTINCT FROM 'UNBOUND_FACT_REQUIREMENT_INVALID'
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_TYPE_MUTANT_SURVIVED';END IF;
+ proposal:=v.ficha||jsonb_build_object('tipo','CAMBIO','aplicabilidad',negative0,
+  'pruebas',(SELECT jsonb_agg(jsonb_build_object('casuistica',casuistica,'entrada',entrada,'esperado',esperado) ORDER BY n)
+   FROM plataforma.nucleo_regla_pruebas WHERE regla=v.regla AND version=v.version));
+ result0:=plataforma.nucleo_regla_proponer_v1(proposal,false);
+ IF result0->>'resultado' IS DISTINCT FROM 'RECHAZADA' OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(result0->'controles') x
+ WHERE x->>'control'='Metadatos de aplicabilidad' AND x->'ok'='false'::jsonb AND x->>'detalle'='UNBOUND_FACT_REQUIREMENT_INVALID')
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_PROPOSAL_TYPE_MUTANT_SURVIVED';END IF;
+ RAISE NOTICE 'MN2_NORMATIVE_DESIGN_STRUCTURAL_PASS rules=% groups=% requirements=%',rc,gc,fc;
+ RAISE NOTICE 'MN2_NORMATIVE_INTERNAL_PASS oracle=% proposals=%; unbound fail closed; mutant rejected',tc,pc;
+ -- Rehearse actual candidate insertion through the established proposal door.
+ -- No synthetic judge or human decision; confirm that promotion is denied.
+ FOR r IN SELECT value FROM jsonb_array_elements(d->'rules') LOOP
+  SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones
+   WHERE regla=r->>'rule_code' AND version=(r->>'revision')::int AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+  prior_digest:=plataforma.nucleo_hash_paquete_v1(v.regla,v.version);
+  SELECT jsonb_agg(jsonb_build_object('casuistica',p.casuistica,'entrada',p.entrada,'esperado',p.esperado) ORDER BY p.n)
+    INTO old_tests FROM plataforma.nucleo_regla_pruebas p WHERE p.regla=v.regla AND p.version=v.version;
+  meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','UNBOUND',
+   'scope_semantic',r->>'rule_scope_semantic','groups',r->'groups');
+  proposal:=v.ficha||jsonb_build_object('tipo','CAMBIO','aplicabilidad',meta,'pruebas',old_tests);
+  result0:=plataforma.nucleo_regla_proponer_v1(proposal,true);
+  IF result0->>'resultado' IS DISTINCT FROM 'CANDIDATA' OR result0->'bloqueantes' IS DISTINCT FROM '0'::jsonb
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_REGISTER % %',v.regla,result0;END IF;
+  SELECT * INTO STRICT candidate FROM plataforma.nucleo_regla_versiones
+   WHERE regla=v.regla AND version=(result0->>'version')::int AND estado='CANDIDATA';
+  candidate_digest:=plataforma.nucleo_hash_paquete_v1(candidate.regla,candidate.version);
+  SELECT jsonb_agg(jsonb_build_object('casuistica',p.casuistica,'entrada',p.entrada,'esperado',p.esperado) ORDER BY p.n)
+    INTO candidate_tests FROM plataforma.nucleo_regla_pruebas p WHERE p.regla=candidate.regla AND p.version=candidate.version;
+  IF candidate.version<=v.version OR candidate.publicada_desde IS NOT NULL OR candidate.exigible_desde IS NOT NULL
+   OR candidate.vigente_hasta IS NOT NULL OR candidate.ficha->'aplicabilidad' IS DISTINCT FROM meta
+   OR candidate.condicion IS DISTINCT FROM v.condicion OR candidate.efecto IS DISTINCT FROM v.efecto
+   OR candidate.autoridad IS DISTINCT FROM v.autoridad OR candidate_tests IS DISTINCT FROM old_tests
+   OR candidate_digest IS NULL OR candidate_digest=prior_digest
+   OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones old
+    WHERE old.regla=v.regla AND old.version=v.version AND old.estado='PUBLICADA' AND old.vigente_hasta IS NULL
+      AND old.hash=v.hash AND plataforma.nucleo_hash_paquete_v1(old.regla,old.version)=prior_digest)
+  THEN RAISE EXCEPTION 'MN2_NORMATIVE_REGISTER_READBACK %',v.regla;END IF;
+  result0:=plataforma.nucleo_regla_promover_v1(v.regla,NULL);
+  IF result0->>'resultado' IS DISTINCT FROM 'BLOQUEADA' OR result0->>'hash_paquete' IS DISTINCT FROM candidate_digest
+    OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(result0->'motivos') x WHERE x->>'dimension'='JUICIO')
+    OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones x WHERE x.regla=candidate.regla AND x.version=candidate.version AND x.estado='CANDIDATA' AND x.publicada_desde IS NULL)
+  THEN RAISE EXCEPTION 'MN2_NORMATIVE_PREMATURE_PROMOTION % %',v.regla,result0;END IF;
+  RAISE NOTICE 'MN2_NORMATIVE_CANDIDATE % % %',candidate.regla,candidate.version,candidate_digest;
+  registered:=registered+1;blocked_count:=blocked_count+1;
+ END LOOP;
+ RAISE NOTICE 'MN2_NORMATIVE_REGISTRATION_PASS candidates=% promotion_denied_without_judgment=%',registered,blocked_count;
+END $normative_design$;
+"""
+            # Real contextual judgments by GPT in the current conversation, not fixture PASSes.
+            # Bind to exact observed package and keep concurrent rules unpromoted.
+            judgments = HERE / "mn2_normative_contextual_judgments_v1.json"
+            design_sql += "\nCREATE TEMP TABLE mn2_judgment_doc(doc jsonb) ON COMMIT DROP;\nINSERT INTO mn2_judgment_doc VALUES (" + sql_literal(judgments.read_text()) + "::jsonb);\n"
+            design_sql += r"""
+DO $normative_promote$
+DECLARE d jsonb;j jsonb;e jsonb;v record;old record;count0 int:=0;auto0 int:=0;manual0 int:=0;blocked0 int:=0;
+ old_digest text;actual_digest text;
+BEGIN
+ SELECT doc INTO STRICT d FROM mn2_judgment_doc;
+ IF d->>'schema_version' IS DISTINCT FROM 'MN2_CONTEXTUAL_JUDGMENTS_V1'
+ OR d->>'state' IS DISTINCT FROM 'CONTEXTUAL_REVIEW_EVIDENCE_NOT_REGISTERED'
+ OR jsonb_array_length(d->'judgments')<>41 OR jsonb_array_length(d->'pending')<>2
+ OR (SELECT count(DISTINCT x->>'regla') FROM jsonb_array_elements(d->'judgments') x)<>41
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_JUDGMENT_INVENTORY';END IF;
+ FOR j IN SELECT value FROM jsonb_array_elements(d->'judgments') LOOP
+  SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones WHERE regla=j->>'regla' AND estado='CANDIDATA';
+  actual_digest:=plataforma.nucleo_hash_paquete_v1(v.regla,v.version);
+  IF v.version IS DISTINCT FROM (j->>'version')::int OR actual_digest IS DISTINCT FROM j->>'hash_evaluado'
+   OR j->>'modo' IS DISTINCT FROM 'CONTEXTO_ACTUAL' OR j->'revisor_es_productor' IS DISTINCT FROM 'true'::jsonb
+   OR j->>'veredicto' IS DISTINCT FROM 'PASS' OR v.regla IN ('AUTHORIZED_RESTRICTION_PROVENANCE','STAGE_APPROPRIATE_GENERIC_CONTRACT')
+  THEN RAISE EXCEPTION 'MN2_NORMATIVE_JUDGMENT_BINDING % %',v.regla,actual_digest;END IF;
+  SELECT * INTO STRICT old FROM plataforma.nucleo_regla_versiones WHERE regla=v.regla AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+  old_digest:=plataforma.nucleo_hash_paquete_v1(old.regla,old.version);
+  PERFORM plataforma.nucleo_juicio_registrar_v1(j);
+  e:=plataforma.nucleo_regla_promover_v1(v.regla,NULL);
+  IF e->>'hash_paquete' IS DISTINCT FROM actual_digest THEN RAISE EXCEPTION 'MN2_NORMATIVE_PROMOTE_HASH %',v.regla;END IF;
+  IF e->>'resultado'='PROMOVIDA_AUTO' THEN
+   IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones x WHERE x.regla=v.regla AND x.version=v.version
+    AND x.estado='PUBLICADA' AND x.publicada_desde IS NOT NULL AND x.exigible_desde IS NOT NULL AND x.vigente_hasta IS NULL
+    AND x.ficha->'aplicabilidad' IS NOT DISTINCT FROM v.ficha->'aplicabilidad'
+    AND plataforma.nucleo_hash_paquete_v1(x.regla,x.version)=actual_digest)
+   OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones x WHERE x.regla=old.regla AND x.version=old.version
+    AND x.estado='PUBLICADA' AND x.vigente_hasta IS NOT NULL
+    AND plataforma.nucleo_hash_paquete_v1(x.regla,x.version)=old_digest)
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_PROMOTE_READBACK %',v.regla;END IF;
+   auto0:=auto0+1;
+  ELSIF e->>'resultado'='PENDIENTE_DECISION' THEN manual0:=manual0+1;
+  ELSE blocked0:=blocked0+1;RAISE NOTICE 'MN2_NORMATIVE_PROMOTION_NOT_AUTO % %',v.regla,e;END IF;
+  count0:=count0+1;
+ END LOOP;
+ IF (SELECT count(*) FROM plataforma.nucleo_regla_versiones WHERE estado='CANDIDATA'
+ AND regla IN ('AUTHORIZED_RESTRICTION_PROVENANCE','STAGE_APPROPRIATE_GENERIC_CONTRACT'))<>2
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_CONCURRENT_SCOPE_CHANGED';END IF;
+ RAISE NOTICE 'MN2_NORMATIVE_PROMOTION_REHEARSAL judgments=% auto=% manual=% other=%; concurrent=2',count0,auto0,manual0,blocked0;
+END $normative_promote$;
+"""
+            release_sql = release.read_text()
+            anchor = "DO $release_readback$"
+            if release_sql.count(anchor) != 1:
+                raise RuntimeError("MN2_NORMATIVE_DESIGN_RELEASE_ANCHOR")
+            trial = psql(name, release_sql.replace(anchor, design_sql + "\n" + anchor, 1), check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            if trial.returncode or "MN2_RELEASE_DEFINITIONS_PASS" not in trial.stderr or "MN2_CONTRACT_REGISTRY_PASS 5/5" not in trial.stderr or "MN2_SOURCE_BINDING_PASS" not in trial.stderr or "MN2_RELATION_READBACK_PASS" not in trial.stderr or "MN2_CONSUMER_INTERFACE_PASS 5/5" not in trial.stderr or "MN2_NORMATIVE_DESIGN_STRUCTURAL_PASS rules=43 groups=160 requirements=171" not in trial.stderr or "MN2_NORMATIVE_INTERNAL_PASS oracle=514 proposals=43" not in trial.stderr or "MN2_NORMATIVE_REGISTRATION_PASS candidates=43 promotion_denied_without_judgment=43" not in trial.stderr or "MN2_NORMATIVE_PROMOTION_REHEARSAL judgments=41 auto=41 manual=0 other=0; concurrent=2" not in trial.stderr:
+                raise RuntimeError("MN2_RELEASE_DEFINITIONS_FAILED")
+            if psql(name, fingerprint).stdout.strip() != before_mn2:
+                raise RuntimeError("MN2_RELEASE_ROLLBACK_RESIDUE")
+            print("MN2_RELEASE_ROLLBACK_PASS; 21 new definitions, proposal/hash adjustments, contract/source/relationship/consumer rehearsal", flush=True)
+        if mn2_campaign and mn2_autonomous:
+            path = mn2_autonomous[0]
+            source = path.read_text().rstrip()
+            if not source.endswith("\nCOMMIT;") or source.count("\nCOMMIT;") != 1:
+                raise RuntimeError("MN2_AUTONOMOUS_TRANSACTION_BOUNDARY")
+            snapshot = """SELECT encode(sha256(convert_to(jsonb_build_object(
+              'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
+              'tests',(SELECT jsonb_agg(to_jsonb(t) ORDER BY regla,version,n) FROM plataforma.nucleo_regla_pruebas t),
+              'judges',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM plataforma.nucleo_juicios j),
+              'eval',(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM plataforma.nucleo_evaluaciones e),
+              'contracts',(SELECT jsonb_agg(to_jsonb(c) ORDER BY puerta,version) FROM plataforma.nucleo_contratos c),
+              'functions',(SELECT jsonb_agg(pg_get_functiondef(p.oid) ORDER BY p.proname,p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='plataforma' AND p.prokind='f')
+            )::text,'UTF8')),'hex');"""
+            before = psql(name, snapshot).stdout.strip()
+            trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            if (trial.returncode or trial.stderr.count("NOTICE:  MN2_AUTONOMOUS_PUBLISHED ") != 41
+                    or "MN2_AUTONOMOUS_PUBLICATION_PASS rules=41" not in trial.stderr
+                    or psql(name, snapshot).stdout.strip() != before):
+                raise RuntimeError("MN2_AUTONOMOUS_EXACT_ROLLBACK_FAILED")
+            print("MN2_AUTONOMOUS_EXACT_ROLLBACK_PASS 41/41", flush=True)
+            committed = psql(name, source, check=False)
+            print(committed.stdout + committed.stderr, flush=True)
+            if (committed.returncode or committed.stderr.count("NOTICE:  MN2_AUTONOMOUS_PUBLISHED ") != 41
+                    or "MN2_AUTONOMOUS_PUBLICATION_PASS rules=41" not in committed.stderr
+                    or psql(name, """SELECT count(*)=41 FROM plataforma.nucleo_regla_versiones
+                       WHERE estado='PUBLICADA' AND vigente_hasta IS NULL AND ficha->'aplicabilidad'->>'binding_state'='UNBOUND';""").stdout.strip() != "t"):
+                raise RuntimeError("MN2_AUTONOMOUS_COMMITTED_READBACK_FAILED")
+            print("MN2_AUTONOMOUS_COMMITTED_READBACK_PASS 41/41 isolated", flush=True)
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)
