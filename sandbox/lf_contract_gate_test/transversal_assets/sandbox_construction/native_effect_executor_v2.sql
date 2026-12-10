@@ -17,9 +17,10 @@ BEGIN
      OR p_payload->>'run_status' IS DISTINCT FROM 'OPEN'
      OR p_payload->>'created_by' IS DISTINCT FROM p_execution_id
      OR p_payload->>'updated_by_execution_id' IS DISTINCT FROM p_execution_id
-     OR p_payload->>'run_notes' IS DISTINCT FROM ('SANDBOX_DOMAIN:'||p_plan->>'domain_code')
+     OR p_payload->>'run_notes' IS DISTINCT FROM ('SANDBOX_DOMAIN:'||(p_plan->>'domain_code'))
+     OR NOT (p_payload ?& ARRAY['run_id','operation_code','execution_mode','production_blocked','run_status','created_by','updated_by_execution_id','run_notes'])
      OR (p_payload-ARRAY['run_id','operation_code','execution_mode','production_blocked','run_status','created_by','updated_by_execution_id','run_notes']) <> '{}'::jsonb
-     OR NOT (p_payload @> (p_plan->'row_equals')) THEN
+     OR (p_payload @> (p_plan->'row_equals')) IS NOT TRUE THEN
     RAISE EXCEPTION 'SANDBOX_RUN_RECORD_SCOPE_DENIED';
   END IF;
   INSERT INTO public.lf_sandbox_runs(run_id,operation_code,execution_mode,production_blocked,run_status,created_by,updated_by_execution_id,run_notes)
@@ -68,7 +69,7 @@ BEGIN
   plan:=private.lf_sandbox_construction_plan_v2(p_execution_id,p_dispatch_receipt_id,p_request);
   IF plan->>'state' IS DISTINCT FROM 'READY_FOR_NATIVE_INVOKER' OR plan->>'effect' IS DISTINCT FROM 'MUTATION'
      OR plan->'limit' IS DISTINCT FROM '1'::jsonb OR plan->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
-     OR NOT (p_payload @> (plan->'row_equals'))
+     OR (p_payload @> (plan->'row_equals')) IS NOT TRUE
      OR (SELECT jsonb_agg(k ORDER BY k) FROM jsonb_object_keys(p_payload) k)
         IS DISTINCT FROM (SELECT jsonb_agg(k ORDER BY k) FROM jsonb_array_elements_text(plan->'columns') k) THEN
     RAISE EXCEPTION 'SANDBOX_PLAN_OR_PAYLOAD_DENIED: %',coalesce(plan->>'code','INVALID_MUTATION_SCOPE');
@@ -107,7 +108,7 @@ BEGIN
     INTO result USING p_execution_id,plan,p_payload;
   EXECUTE select_sql INTO rows_read USING plan->'row_equals';
   observed:=rows_read->0;
-  IF jsonb_array_length(rows_read)<>1 OR NOT (observed @> p_payload)
+  IF jsonb_array_length(rows_read)<>1 OR (observed @> p_payload) IS NOT TRUE
      OR result->'affected_rows' IS DISTINCT FROM '1'::jsonb
      OR result->>'row_sha256' IS DISTINCT FROM private.lf_component_digest_v1(observed) THEN
     RAISE EXCEPTION 'SANDBOX_EFFECT_READBACK_MISMATCH';
