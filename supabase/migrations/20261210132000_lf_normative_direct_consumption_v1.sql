@@ -82,7 +82,7 @@ BEGIN
  IF jsonb_array_length(p_receipt_ids)>256 OR EXISTS(
   SELECT 1 FROM jsonb_array_elements(p_receipt_ids) x
   WHERE jsonb_typeof(x.value) IS DISTINCT FROM 'string'
-    OR x.value#>>'{}' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})
+    OR x.value#>>'{}' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
  OR (SELECT count(DISTINCT value) FROM jsonb_array_elements(p_receipt_ids))<>jsonb_array_length(p_receipt_ids)
  THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','NORMATIVE_EVIDENCE_REFS_INVALID','observations','[]'::jsonb,'effect_authority',false);END IF;
  FOR item0 IN SELECT value FROM jsonb_array_elements(p_manifest->'rules') LOOP
@@ -103,7 +103,7 @@ BEGIN
         AND l.verification_payload->'provider_readback_verified'='true'::jsonb
         AND l.verification_payload->'digest_recomputed'='true'::jsonb
         AND l.receipt_payload->>'resolver_id'=l.resolver_id
-        AND l.receipt_sha256 ~ '^[0-9a-f]{64}
+        AND l.receipt_sha256 ~ '^[0-9a-f]{64}$'
      LOOP
       material:=rr.receipt_payload->'normative_fact_material';
       IF jsonb_typeof(material) IS DISTINCT FROM 'object'
@@ -111,7 +111,7 @@ BEGIN
        OR material->>'resolver_id' IS DISTINCT FROM rr.resolver_id
        OR nullif(btrim(material->>'output_code'),'') IS NULL
        OR nullif(btrim(material->>'producer_revision'),'') IS NULL
-       OR coalesce(material->>'producer_digest','') !~ '^[0-9a-f]{64}
+       OR coalesce(material->>'producer_digest','') !~ '^[0-9a-f]{64}$'
        OR rr.subject_sha256 IS DISTINCT FROM encode(sha256(convert_to(material::text,'UTF8')),'hex')
       THEN CONTINUE;END IF;
       entry0:=material->'facts'->fact0;
