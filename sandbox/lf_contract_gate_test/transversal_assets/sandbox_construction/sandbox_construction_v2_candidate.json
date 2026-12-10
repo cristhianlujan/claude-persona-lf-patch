@@ -58,7 +58,7 @@
     },
     "operation_catalog": {
       "schema_version": "LF_CAPABILITY_OPERATION_CATALOG_V1",
-      "purpose": "Self-description of callable operations, not another orchestrator or authorization catalog",
+      "purpose": "Preparar y verificar construcciones técnicas candidatas en un entorno aislado, con límites contractuales, evidencia de efectos y recuperación verificable. Aplica cuando la solución requiere un entorno de ensayo o ensamblado de artefactos; no para consultas generales, redacción ordinaria, publicación, ejecución arbitraria ni efectos en producción. La disponibilidad y compatibilidad se verifican por operación; el Harness coordina y el Núcleo decide reglas.",
       "consumer_model": "ANY_AUTHORIZED_COMPONENT_VIA_OPERATION_CONTRACT",
       "consumer_examples": [
         "PROFILE",
@@ -89,9 +89,8 @@
         "DISCOVER": {
           "purpose": "Identificar una capacidad que permite construir, ensayar o aislar una solución",
           "semantic_signals": [
-            "sandbox",
-            "prototipo",
-            "construcción aislada"
+            "necesidad de preparar o ensayar una construcción técnica sin afectar sistemas activos",
+            "identificar un entorno aislado compatible con una interfaz requerida"
           ],
           "stage": "DISCOVERY",
           "deterministic": {
@@ -129,9 +128,8 @@
         "ADMIT": {
           "purpose": "Determinar si la solicitud puede iniciar desde cero",
           "semantic_signals": [
-            "ingresar",
-            "iniciar",
-            "crear desde cero"
+            "iniciar una construcción técnica nueva sin paquete o artefacto previo",
+            "comprobar requisitos de la etapa inicial sin exigir evidencia futura"
           ],
           "stage": "ADMISSION",
           "deterministic": {
@@ -170,9 +168,7 @@
         "DEEPEN": {
           "purpose": "Resolver destino, acción, límites y recursos necesarios",
           "semantic_signals": [
-            "profundizar",
-            "resolver dependencias",
-            "destino ambiguo"
+            "resolver el destino, los límites o el adaptador de una construcción aislada aún indeterminados"
           ],
           "stage": "CONTEXT_RESOLUTION",
           "deterministic": {
@@ -209,9 +205,7 @@
         "INITIALIZE": {
           "purpose": "Registrar una corrida aislada nueva si corresponde al contrato",
           "semantic_signals": [
-            "inicializar",
-            "abrir corrida",
-            "preparar contexto"
+            "registrar una corrida aislada bajo contrato; no implica aprovisionar el entorno"
           ],
           "stage": "INITIALIZATION",
           "deterministic": {
@@ -252,9 +246,7 @@
         "BUILD": {
           "purpose": "Ensamblar material nativo en un candidato verificable de cualquier clase acreditada",
           "semantic_signals": [
-            "construir",
-            "generar candidato",
-            "ensamblar solución"
+            "ensamblar contenidos técnicos nativos en un candidato verificable sin instalarlo"
           ],
           "stage": "CONSTRUCTION",
           "deterministic": {
@@ -293,9 +285,7 @@
         "EXECUTE": {
           "purpose": "Aplicar un efecto permitido por contrato y adaptador tipado",
           "semantic_signals": [
-            "ejecutar",
-            "escribir",
-            "aplicar efecto"
+            "aplicar un efecto aislado explícitamente permitido por un adaptador tipado y autoridad verificada"
           ],
           "stage": "EFFECT",
           "deterministic": {
@@ -336,9 +326,7 @@
         "UPDATE": {
           "purpose": "Construir una revisión sucesora de una construcción existente",
           "semantic_signals": [
-            "actualizar",
-            "modificar",
-            "mejorar existente"
+            "preparar una revisión sucesora de una construcción aislada preservando la base"
           ],
           "stage": "CONSTRUCTION",
           "deterministic": {
@@ -375,9 +363,7 @@
         "VALIDATE": {
           "purpose": "Validar material y readback contra evidencias de la etapa",
           "semantic_signals": [
-            "validar",
-            "comprobar",
-            "verificar"
+            "contrastar evidencia de construcción aislada con requisitos; un registro de corrida no acredita calidad funcional"
           ],
           "stage": "VALIDATION",
           "deterministic": {
@@ -413,9 +399,7 @@
         "RECOVER": {
           "purpose": "Consultar evidencia y recuperar efecto interrumpido sin duplicarlo",
           "semantic_signals": [
-            "recuperar",
-            "reanudar",
-            "reintentar"
+            "comprobar el recibo de una construcción interrumpida antes de repetir efectos"
           ],
           "stage": "RECOVERY",
           "deterministic": {
@@ -451,9 +435,7 @@
         "REUSE": {
           "purpose": "Obtener referencia verificable de resultado para evaluar reutilización",
           "semantic_signals": [
-            "reutilizar",
-            "aprovechar",
-            "evitar reconstruir"
+            "comparar evidencia y compatibilidad de construcciones anteriores sin transferir aprobaciones"
           ],
           "stage": "REUSE",
           "deterministic": {
@@ -489,9 +471,7 @@
         "REVERT": {
           "purpose": "Compensar o revertir un efecto con autorización específica",
           "semantic_signals": [
-            "revertir",
-            "compensar",
-            "deshacer"
+            "restaurar o compensar una construcción aislada bajo autorización específica"
           ],
           "stage": "COMPENSATION",
           "deterministic": {
@@ -527,9 +507,7 @@
         "CONSULT": {
           "purpose": "Consultar estado observado, resultados y evidencias",
           "semantic_signals": [
-            "consultar",
-            "estado",
-            "readback"
+            "releer estado observado y recibos de una construcción aislada"
           ],
           "stage": "QUERY",
           "deterministic": {
@@ -565,9 +543,7 @@
         "CLOSE": {
           "purpose": "Entregar cierre de construcción con evidencias de calidad y efectos",
           "semantic_signals": [
-            "cerrar",
-            "finalizar",
-            "entregar"
+            "entregar resultados verificables de la construcción al Harness sin publicar ni activar"
           ],
           "stage": "CLOSURE",
           "deterministic": {

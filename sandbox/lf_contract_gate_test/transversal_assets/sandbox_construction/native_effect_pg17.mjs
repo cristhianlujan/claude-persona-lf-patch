@@ -149,6 +149,9 @@ try {
   const summary=await progressive(lf,'L0'),list=await progressive(lf,'L1'),detail=await progressive(lf,'L2','ADMIT');
   assert.equal(summary.state,'DECLARED');assert.equal(summary.effect_authority,false);
   assert.ok(!Object.hasOwn(summary.descriptor,'operations'));
+  assert.equal(summary.descriptor.purpose,manifest.contract.operation_catalog.purpose);
+  assert.ok(summary.descriptor.purpose.includes('entorno aislado') && summary.descriptor.purpose.includes('no para consultas generales'));
+  assert.ok(summary.descriptor.semantic_signals.includes(manifest.contract.operation_catalog.operations.BUILD.semantic_signals[0]));
   assert.equal(list.descriptor.length,13);
   assert.ok(list.descriptor.every(x=>!Object.hasOwn(x,'deterministic')));
   assert.equal(list.descriptor.find(x=>x.operation_code==='UPDATE').availability,'UNAVAILABLE_NO_HANDLER');
