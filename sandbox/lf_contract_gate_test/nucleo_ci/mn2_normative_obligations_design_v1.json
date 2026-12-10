@@ -1,0 +1,5150 @@
+{
+  "schema_version": "MN2_NORMATIVE_OBLIGATIONS_DESIGN_V1",
+  "state": "CANDIDATE_DESIGN_NOT_PUBLISHED",
+  "scope": "PLATAFORMA",
+  "source": "plataforma.nucleo_regla_versiones + nucleo_reglas + nucleo_hechos; current published rows exact version hashes",
+  "purpose": "Inputs semánticos para homologar aplicabilidad por grupo AST en la propia regla. No es catálogo operativo, fuente normativa nueva ni metadata de ejecución. Cada declaración se deriva del texto y condición de la versión fuente; revisión por ciclo vigente antes de incorporar a ficha.",
+  "interpretation": "Conservar condición y efecto exactos. Separar solo ramas OR superiores; no dividir NOT, AND ni expresiones compuestas. La ausencia de un dato no prueba exclusión. Las frases cuando son obligaciones semánticas de evaluación, no códigos de eventos, permisos ni contrato de productor. Los hechos condicionales dentro de un grupo compuesto se evalúan conforme a su AST; no sustituir por N/A arbitrario. No publicar metadatos ni modificar regla vigente sin propuesta, juicio y promoción. El equipo de integración asociará momentos y fuentes acreditadas a contratos existentes después de cerrar diseño interno.",
+  "rules": [
+    {
+      "rule_code": "ATOMIC_CHANGE_MANIFEST_EQUIVALENCE",
+      "revision": 1,
+      "version_hash": "026fe8248390f59629ec822ce79f2b8415b679cb069f39b613c516c042701d89",
+      "family": "TESTING_OBLIGATIONS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Cambio de artefacto gobernado; antes de admitir cambio y al acreditar prueba exacta.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "change_manifest_pins_aligned"
+          ],
+          "requirements": [
+            {
+              "fact_code": "change_manifest_pins_aligned",
+              "value_type": "boolean",
+              "when_due_semantic": "al preparar cambio gobernado"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "caller_equivalence_or_delta_verified"
+          ],
+          "requirements": [
+            {
+              "fact_code": "caller_equivalence_or_delta_verified",
+              "value_type": "boolean",
+              "when_due_semantic": "cambio de función con llamadores, antes de admitir el cambio"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "change_checks_exact_head"
+          ],
+          "requirements": [
+            {
+              "fact_code": "change_checks_exact_head",
+              "value_type": "boolean",
+              "when_due_semantic": "al acreditar checks del cambio"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "ci_executed_revision_and_channel_exact"
+          ],
+          "requirements": [
+            {
+              "fact_code": "ci_executed_revision_and_channel_exact",
+              "value_type": "boolean",
+              "when_due_semantic": "al acreditar CI exacta"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "structured_edit_boundaries_and_parse_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "structured_edit_boundaries_and_parse_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al modificar código estructurado"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "protected_self_change_trusted_base_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "protected_self_change_trusted_base_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "cambio que gobierna su propio gate de autorización"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "protected_self_change_trusted_base_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "structured_edit_boundaries_and_parse_valid"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "ci_executed_revision_and_channel_exact"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "change_checks_exact_head"
+                }
+              },
+              "izq": {
+                "op": "o",
+                "der": {
+                  "op": "!=",
+                  "der": {
+                    "lit": true
+                  },
+                  "izq": {
+                    "hecho": "caller_equivalence_or_delta_verified"
+                  }
+                },
+                "izq": {
+                  "op": "!=",
+                  "der": {
+                    "lit": true
+                  },
+                  "izq": {
+                    "hecho": "change_manifest_pins_aligned"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "ATOMIC_QUEUE_ADMISSION_FAIRNESS",
+      "revision": 1,
+      "version_hash": "ae4940c71f5e90d6a82f271c9a4d36ce44e06e764dc91041bdceab404371edf2",
+      "family": "IDEMPOTENCY_CONCURRENCY",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Diseño, admisión, claim o recuperación de cola durable.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "queue_claim_atomic_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "queue_claim_atomic_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al tomar un ítem"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "queue_capacity_backpressure_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "queue_capacity_backpressure_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de insertar en cola acotada"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "queue_aging_calibrated"
+          ],
+          "requirements": [
+            {
+              "fact_code": "queue_aging_calibrated",
+              "value_type": "boolean",
+              "when_due_semantic": "al diseñar o revisar prioridad de cola"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "queue_expired_claim_and_exception_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "queue_expired_claim_and_exception_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al recuperar claim vencido o aplicar excepción de intentos"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "queue_expired_claim_and_exception_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "queue_aging_calibrated"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "queue_capacity_backpressure_valid"
+              }
+            },
+            "izq": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "queue_claim_atomic_valid"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "ATOMIC_VERSION_LOCK_ORDER",
+      "revision": 1,
+      "version_hash": "1cafe4596c7d02114ea9f83c95d264420fa0b7df9fcc61a70ffc45b0971277fb",
+      "family": "IDEMPOTENCY_CONCURRENCY",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Escritura compartida, contador, límite o lock concurrente.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "shared_write_version_or_lock_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "shared_write_version_or_lock_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de escritura compartida"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "shared_limit_transaction_atomic"
+          ],
+          "requirements": [
+            {
+              "fact_code": "shared_limit_transaction_atomic",
+              "value_type": "boolean",
+              "when_due_semantic": "al modificar contador o límite compartido"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "lock_order_and_backoff_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "lock_order_and_backoff_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al adquirir múltiples locks o reintentar conflicto"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "lock_order_and_backoff_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "shared_limit_transaction_atomic"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "shared_write_version_or_lock_valid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "AUTHORIZED_RESTRICTION_PROVENANCE",
+      "revision": 1,
+      "version_hash": "3ac5dd52b5ffe592d7d605cf96bfa09d9d38118e7084415b447a8bbcaeb99c51",
+      "family": "GOVERNANCE_APPROVAL",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Introducción, interpretación, exclusión o cambio de una restricción normativa.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "restriction_approval_and_origin_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "restriction_approval_and_origin_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al incorporar restricción"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "restriction_scope_and_existing_controls_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "restriction_scope_and_existing_controls_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al aplicar o cambiar alcance"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "applicability_exclusion_positive_authority"
+          ],
+          "requirements": [
+            {
+              "fact_code": "applicability_exclusion_positive_authority",
+              "value_type": "boolean",
+              "when_due_semantic": "al afirmar no aplicabilidad"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "restriction_decision_semantic_parity"
+          ],
+          "requirements": [
+            {
+              "fact_code": "restriction_decision_semantic_parity",
+              "value_type": "boolean",
+              "when_due_semantic": "al homologar o sustituir obligación"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "human_decision_authority_receipt_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "human_decision_authority_receipt_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "cuando el contrato exige decisión humana"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "human_decision_authority_receipt_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "restriction_decision_semantic_parity"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "applicability_exclusion_positive_authority"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "restriction_scope_and_existing_controls_valid"
+                }
+              },
+              "izq": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "restriction_approval_and_origin_valid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "BOUNDED_TIMEOUT_GUARANTEED_EXIT",
+      "revision": 1,
+      "version_hash": "9231895733a9ce92cc331de4492865b706de3b8c585b0eb14972e54d7a1b49c3",
+      "family": "TIMEOUT_RETRY",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Operación o espera sujeta a plazo, error o recuperación.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "operation_timeout_configured"
+          ],
+          "requirements": [
+            {
+              "fact_code": "operation_timeout_configured",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de espera u operación"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "timeout_change_causally_supported"
+          ],
+          "requirements": [
+            {
+              "fact_code": "timeout_change_causally_supported",
+              "value_type": "boolean",
+              "when_due_semantic": "al alterar timeout"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "guaranteed_exit_and_abandonment_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "guaranteed_exit_and_abandonment_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al diseñar salida o resolver estado abandonado"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "retryability_and_literal_failure_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "retryability_and_literal_failure_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al clasificar fallo o reintentar"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "retryability_and_literal_failure_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "guaranteed_exit_and_abandonment_valid"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "timeout_change_causally_supported"
+              }
+            },
+            "izq": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "operation_timeout_configured"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "CANONICAL_OPERATION_CLOCK",
+      "revision": 1,
+      "version_hash": "07c7476bd1b758a8df9f192be39442f3f4a5a8e1fcd653731bdb38051201c7cf",
+      "family": "RUNTIME_CONFIG",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Operación con vigencia, vencimiento o umbral temporal.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "operation_clock_consistent"
+          ],
+          "requirements": [
+            {
+              "fact_code": "operation_clock_consistent",
+              "value_type": "boolean",
+              "when_due_semantic": "al resolver vigencia de la operación"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "same_transaction_visibility_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "same_transaction_visibility_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al publicar y resolver vigencia en transacción"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "temporal_threshold_boundary_tested"
+          ],
+          "requirements": [
+            {
+              "fact_code": "temporal_threshold_boundary_tested",
+              "value_type": "boolean",
+              "when_due_semantic": "al probar umbral de tiempo"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "real_deadline_under_lock_verified"
+          ],
+          "requirements": [
+            {
+              "fact_code": "real_deadline_under_lock_verified",
+              "value_type": "boolean",
+              "when_due_semantic": "al autorizar efecto con deadline bajo lock"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "real_deadline_under_lock_verified"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "temporal_threshold_boundary_tested"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "same_transaction_visibility_valid"
+              }
+            },
+            "izq": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "operation_clock_consistent"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "CAPABILITY_PREFLIGHT_OBSERVED",
+      "revision": 1,
+      "version_hash": "d6b04e61fd143d3ea1af13a15480f0961ddc20197478fbc6ba0532b8e9a67b5c",
+      "family": "APPLICABILITY_READINESS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Trabajo dependiente de herramienta, recurso o canal.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "capability_target_and_action_resolved"
+          ],
+          "requirements": [
+            {
+              "fact_code": "capability_target_and_action_resolved",
+              "value_type": "boolean",
+              "when_due_semantic": "al descubrir acción y recurso"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "capability_preflight_observed"
+          ],
+          "requirements": [
+            {
+              "fact_code": "capability_preflight_observed",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de trabajo dependiente"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "capability_failure_causality_scoped"
+          ],
+          "requirements": [
+            {
+              "fact_code": "capability_failure_causality_scoped",
+              "value_type": "boolean",
+              "when_due_semantic": "ante fallo de capacidad"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "capability_failure_causality_scoped"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "capability_preflight_observed"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "capability_target_and_action_resolved"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "CAUSAL_EXPERIMENT_BEFORE_REPAIR",
+      "revision": 1,
+      "version_hash": "55cec221273d29f29ed8e0ebb41a7f1a4e08a3dc0029fd2656cfe5fa40635b81",
+      "family": "TESTING_OBLIGATIONS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Reparación cuando causa o solución requiere acreditación.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "repair_hypothesis_and_first_cause_evidenced"
+          ],
+          "requirements": [
+            {
+              "fact_code": "repair_hypothesis_and_first_cause_evidenced",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de reparar causa no demostrada"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "repair_proposed_change_causally_supported"
+          ],
+          "requirements": [
+            {
+              "fact_code": "repair_proposed_change_causally_supported",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de modificar"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "repair_causal_regression_readback"
+          ],
+          "requirements": [
+            {
+              "fact_code": "repair_causal_regression_readback",
+              "value_type": "boolean",
+              "when_due_semantic": "después de corrección"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "repair_causal_regression_readback"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "repair_proposed_change_causally_supported"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "repair_hypothesis_and_first_cause_evidenced"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "CONTENT_FINDING_NONBLOCKING_FLOW",
+      "revision": 1,
+      "version_hash": "7fbeb94c5640ca8329f3e1d0f4e5bef0e011801d91d12e871a2262c2f12bbe63",
+      "family": "APPLICABILITY_READINESS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Diagnóstico con defectos, bloqueos o trabajo independiente.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "flow_error_vs_content_distinguished"
+          ],
+          "requirements": [
+            {
+              "fact_code": "flow_error_vs_content_distinguished",
+              "value_type": "boolean",
+              "when_due_semantic": "al clasificar hallazgo"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "eligible_independent_steps_continue"
+          ],
+          "requirements": [
+            {
+              "fact_code": "eligible_independent_steps_continue",
+              "value_type": "boolean",
+              "when_due_semantic": "cuando quedan unidades independientes elegibles"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "material_acceptance_gate_preserved"
+          ],
+          "requirements": [
+            {
+              "fact_code": "material_acceptance_gate_preserved",
+              "value_type": "boolean",
+              "when_due_semantic": "al decidir promoción, efecto o aceptación"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "local_blocker_effective_scope_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "local_blocker_effective_scope_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al declarar o reconciliar bloqueo"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "local_blocker_effective_scope_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "material_acceptance_gate_preserved"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "eligible_independent_steps_continue"
+              }
+            },
+            "izq": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "flow_error_vs_content_distinguished"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "CONTEXT_BUDGET_JIT",
+      "revision": 1,
+      "version_hash": "8d4d0d70314cc56c38655b34bbfff280a2c55e9d62a7ae5289364ddf5e797d81",
+      "family": "CONTEXT_BUDGET_RETRIEVAL_POLICY",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Resolución, distribución y reanudación de contexto de operación.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "context_policy_pin_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "context_policy_pin_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al resolver y fijar políticas"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "context_budget_compliant"
+          ],
+          "requirements": [
+            {
+              "fact_code": "context_budget_compliant",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de distribuir o reanudar contexto"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "context_minimum_jit_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "context_minimum_jit_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al seleccionar material o resolver detalle"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "context_minimum_jit_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "context_budget_compliant"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "context_policy_pin_valid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "CONTINUOUS_EXECUTION_ENFORCEMENT",
+      "revision": 1,
+      "version_hash": "fd3f8e914cc3c1a5fed11da57ddff6a1824afebdea473eba8d50ee9525ed36bc",
+      "family": "APPLICABILITY_READINESS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Ejecución autorizada y su continuidad, incluyendo retorno y tarea programada.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "next_eligible_step_dispatched"
+          ],
+          "requirements": [
+            {
+              "fact_code": "next_eligible_step_dispatched",
+              "value_type": "boolean",
+              "when_due_semantic": "cuando existe siguiente paso elegible"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "authorized_executor_and_resume_bound"
+          ],
+          "requirements": [
+            {
+              "fact_code": "authorized_executor_and_resume_bound",
+              "value_type": "boolean",
+              "when_due_semantic": "al resolver ejecutor, espera externa o reanudación"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "terminal_or_blocker_claim_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "terminal_or_blocker_claim_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al afirmar cierre o bloqueo terminal"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "terminal_or_blocker_claim_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "authorized_executor_and_resume_bound"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "next_eligible_step_dispatched"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "DATABASE_ACCESS_ISOLATION",
+      "revision": 1,
+      "version_hash": "45f4401511f7f4da698440254b9db83f14766df426d0d10699278127eec13de3",
+      "family": "SECURITY",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Diseño, cambio o verificación de acceso a BD.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "database_effective_grants_minimal"
+          ],
+          "requirements": [
+            {
+              "fact_code": "database_effective_grants_minimal",
+              "value_type": "boolean",
+              "when_due_semantic": "al definir o usar permisos efectivos"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "database_tenant_boundary_verified"
+          ],
+          "requirements": [
+            {
+              "fact_code": "database_tenant_boundary_verified",
+              "value_type": "boolean",
+              "when_due_semantic": "si existe frontera multi-tenant"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "database_immutable_ledger_protected"
+          ],
+          "requirements": [
+            {
+              "fact_code": "database_immutable_ledger_protected",
+              "value_type": "boolean",
+              "when_due_semantic": "si el objeto es ledger declarado inmutable"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "database_immutable_ledger_protected"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "database_tenant_boundary_verified"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "database_effective_grants_minimal"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "DERIVED_RELATION_SINGLE_SOURCE",
+      "revision": 1,
+      "version_hash": "7312fcfc758624dfed5657a0ab0f04867cba1306805e91be01a0b03541d7b6d9",
+      "family": "DEPENDENCIES",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Diseño de relación, persistencia derivable o identidad repetida.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "relation_canonical_source_unique"
+          ],
+          "requirements": [
+            {
+              "fact_code": "relation_canonical_source_unique",
+              "value_type": "boolean",
+              "when_due_semantic": "al elegir fuente"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "relation_derived_not_duplicated"
+          ],
+          "requirements": [
+            {
+              "fact_code": "relation_derived_not_duplicated",
+              "value_type": "boolean",
+              "when_due_semantic": "al diseñar relación o persistencia auxiliar"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "duplicate_identity_semantic_conflict_resolved"
+          ],
+          "requirements": [
+            {
+              "fact_code": "duplicate_identity_semantic_conflict_resolved",
+              "value_type": "boolean",
+              "when_due_semantic": "ante identidad estable repetida"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "duplicate_identity_semantic_conflict_resolved"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "relation_derived_not_duplicated"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "relation_canonical_source_unique"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "DURABLE_GIT_SUPABASE_PERSISTENCE",
+      "revision": 1,
+      "version_hash": "911db53b254694007f1f6c3b96979cfc135e47b8a7a852ed551661a35e2f5e97",
+      "family": "AUDIT",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Persistencia o traspaso de artefacto y estado operativo.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "durable_artifact_and_state_bound"
+          ],
+          "requirements": [
+            {
+              "fact_code": "durable_artifact_and_state_bound",
+              "value_type": "boolean",
+              "when_due_semantic": "al persistir artefacto y estado"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "durable_readback_verified"
+          ],
+          "requirements": [
+            {
+              "fact_code": "durable_readback_verified",
+              "value_type": "boolean",
+              "when_due_semantic": "al afirmar cierre durable"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "durable_handoff_independent_local_storage"
+          ],
+          "requirements": [
+            {
+              "fact_code": "durable_handoff_independent_local_storage",
+              "value_type": "boolean",
+              "when_due_semantic": "al traspasar o recuperar"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "durable_handoff_independent_local_storage"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "durable_readback_verified"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "durable_artifact_and_state_bound"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "DURABLE_RECOVERY_SINGLE_WRITER",
+      "revision": 1,
+      "version_hash": "ee17d95be8a16e06317d64f7ced4ba42f6957d79cf1d1bc882cd2e76ce4a018e",
+      "family": "IDEMPOTENCY_CONCURRENCY",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Tarea con efecto, claim, recuperación o cierre por fallo.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "recovery_single_writer_idempotent"
+          ],
+          "requirements": [
+            {
+              "fact_code": "recovery_single_writer_idempotent",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de ejecutar efecto o reclamar"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "recovery_cursor_and_revision_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "recovery_cursor_and_revision_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al recuperar o elegir sucesora"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "recovery_timeout_terminal_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "recovery_timeout_terminal_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "ante timeout o abandono y al declarar salida"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "recovery_timeout_terminal_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "recovery_cursor_and_revision_valid"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "recovery_single_writer_idempotent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "EFFECTIVE_VERDICT_TRANSITIVE_INVALIDATION",
+      "revision": 1,
+      "version_hash": "31115622c860900dbf1884241a73da893039c18c1e09c3691a47121afb64f008",
+      "family": "FRESHNESS_INVALIDATION",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Lectura de veredicto efectivo, cambio material o invalidación.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "effective_verdict_current_evidence"
+          ],
+          "requirements": [
+            {
+              "fact_code": "effective_verdict_current_evidence",
+              "value_type": "boolean",
+              "when_due_semantic": "al usar veredicto"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "invalidation_material_graph_propagated"
+          ],
+          "requirements": [
+            {
+              "fact_code": "invalidation_material_graph_propagated",
+              "value_type": "boolean",
+              "when_due_semantic": "ante cambio material de dependencia"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "invalidated_history_preserved"
+          ],
+          "requirements": [
+            {
+              "fact_code": "invalidated_history_preserved",
+              "value_type": "boolean",
+              "when_due_semantic": "al invalidar o revalidar"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "invalidated_history_preserved"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "invalidation_material_graph_propagated"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "effective_verdict_current_evidence"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "EKB_PREVENTION_CLOSURE",
+      "revision": 1,
+      "version_hash": "0a6216bfcfe79231556aa67316c054d7482c1e52fb0bbabe1e4124c68823de06",
+      "family": "EKB",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Inicio de ejecución y cierre de bloque con errores.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq"
+          ],
+          "required_facts": [
+            "ekb_preflight_relevant_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "ekb_preflight_relevant_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de ejecutar"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "ekb_error_learning_receipt_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "ekb_error_learning_receipt_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al cerrar bloque con error nuevo o recurrente"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "ekb_error_learning_receipt_valid"
+          }
+        },
+        "izq": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "ekb_preflight_relevant_valid"
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "EVIDENCE_ENVELOPE_INTEGRITY",
+      "revision": 1,
+      "version_hash": "f369512fefe4503f56289b79b450576dd70dfbc2bc878a46f8d40905b38418e3",
+      "family": "AUDIT",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Acreditación, transporte o uso de evidencia.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "evidence_canonical_digest_verified"
+          ],
+          "requirements": [
+            {
+              "fact_code": "evidence_canonical_digest_verified",
+              "value_type": "boolean",
+              "when_due_semantic": "al verificar envelope"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "evidence_identity_and_status_coherent"
+          ],
+          "requirements": [
+            {
+              "fact_code": "evidence_identity_and_status_coherent",
+              "value_type": "boolean",
+              "when_due_semantic": "al usar evidencia para decisión"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "evidence_material_transport_verified"
+          ],
+          "requirements": [
+            {
+              "fact_code": "evidence_material_transport_verified",
+              "value_type": "boolean",
+              "when_due_semantic": "al transferir o recibir artefacto"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "test_receipt_mode_and_failure_preserved"
+          ],
+          "requirements": [
+            {
+              "fact_code": "test_receipt_mode_and_failure_preserved",
+              "value_type": "boolean",
+              "when_due_semantic": "al interpretar recibo de prueba"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "causal_lineage_and_execution_layers_proven"
+          ],
+          "requirements": [
+            {
+              "fact_code": "causal_lineage_and_execution_layers_proven",
+              "value_type": "boolean",
+              "when_due_semantic": "al acreditar procedencia y ejecución"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "causal_lineage_and_execution_layers_proven"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "test_receipt_mode_and_failure_preserved"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "evidence_material_transport_verified"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "evidence_identity_and_status_coherent"
+                }
+              },
+              "izq": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "evidence_canonical_digest_verified"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "FROZEN_OBLIGATION_COVERAGE",
+      "revision": 1,
+      "version_hash": "0a2744341333ef7bf0fb5ab9f8e49e1fd97df0e8f6dd3bfca5af4db70267e2c8",
+      "family": "TESTING_OBLIGATIONS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Definición y evaluación del universo de controles.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "coverage_universe_canonical_frozen"
+          ],
+          "requirements": [
+            {
+              "fact_code": "coverage_universe_canonical_frozen",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de evaluar"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "coverage_mapping_and_residual_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "coverage_mapping_and_residual_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al reconciliar cobertura"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "coverage_exclusions_authorized"
+          ],
+          "requirements": [
+            {
+              "fact_code": "coverage_exclusions_authorized",
+              "value_type": "boolean",
+              "when_due_semantic": "al excluir requisito"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "coverage_exclusions_authorized"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "coverage_mapping_and_residual_valid"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "coverage_universe_canonical_frozen"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "GOVERNED_ACTIVATION_CUTOVER",
+      "revision": 1,
+      "version_hash": "b7b6784e6b6c7fb75ff07aa3c02b3c1efd6e9e06e1be62b2c3db69ac081d4058",
+      "family": "ROLLOUT_PRODUCTION_GATES",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Activación, binding o retiro de control reemplazado.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "activation_scope_and_authority_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "activation_scope_and_authority_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de habilitar efecto"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "activation_live_consumer_evidence_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "activation_live_consumer_evidence_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de activar consumidor"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "cutover_predecessor_retirement_safe"
+          ],
+          "requirements": [
+            {
+              "fact_code": "cutover_predecessor_retirement_safe",
+              "value_type": "boolean",
+              "when_due_semantic": "al retirar predecesor"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "replacement_capability_preservation_real_e2e"
+          ],
+          "requirements": [
+            {
+              "fact_code": "replacement_capability_preservation_real_e2e",
+              "value_type": "boolean",
+              "when_due_semantic": "al acreditar reemplazo efectivo"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "replacement_capability_preservation_real_e2e"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "cutover_predecessor_retirement_safe"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "activation_live_consumer_evidence_valid"
+              }
+            },
+            "izq": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "activation_scope_and_authority_valid"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "GOVERNED_SINGLE_WRITE_ROUTE",
+      "revision": 1,
+      "version_hash": "0a6d09a3e1b56159cd96f222e89f97065d15b881c3f58b89e4636a1affe6befb",
+      "family": "GOVERNANCE_APPROVAL",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Escritura gobernada, tarea/PR o migración y merge.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "canonical_write_route_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "canonical_write_route_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al resolver writer"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "migration_train_exclusive_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "migration_train_exclusive_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de encolar Train"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "merge_tracking_exact_identity"
+          ],
+          "requirements": [
+            {
+              "fact_code": "merge_tracking_exact_identity",
+              "value_type": "boolean",
+              "when_due_semantic": "al seguir merge"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "canonical_task_identity_owner_unique"
+          ],
+          "requirements": [
+            {
+              "fact_code": "canonical_task_identity_owner_unique",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de crear tarea, issue o PR"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "canonical_write_effect_scope_attested"
+          ],
+          "requirements": [
+            {
+              "fact_code": "canonical_write_effect_scope_attested",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de efecto de escritura"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "migration_naming_and_applied_recovery_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "migration_naming_and_applied_recovery_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al nombrar migración o recuperar aplicada"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "mutation_target_explicit_and_read_only_preserved"
+          ],
+          "requirements": [
+            {
+              "fact_code": "mutation_target_explicit_and_read_only_preserved",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de mutar superficie"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "admitted_train_head_immutable"
+          ],
+          "requirements": [
+            {
+              "fact_code": "admitted_train_head_immutable",
+              "value_type": "boolean",
+              "when_due_semantic": "desde admisión hasta merge"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "admitted_train_head_immutable"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "mutation_target_explicit_and_read_only_preserved"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "migration_naming_and_applied_recovery_valid"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "canonical_write_effect_scope_attested"
+                }
+              },
+              "izq": {
+                "op": "o",
+                "der": {
+                  "op": "!=",
+                  "der": {
+                    "lit": true
+                  },
+                  "izq": {
+                    "hecho": "canonical_task_identity_owner_unique"
+                  }
+                },
+                "izq": {
+                  "op": "o",
+                  "der": {
+                    "op": "!=",
+                    "der": {
+                      "lit": true
+                    },
+                    "izq": {
+                      "hecho": "merge_tracking_exact_identity"
+                    }
+                  },
+                  "izq": {
+                    "op": "o",
+                    "der": {
+                      "op": "!=",
+                      "der": {
+                        "lit": true
+                      },
+                      "izq": {
+                        "hecho": "migration_train_exclusive_valid"
+                      }
+                    },
+                    "izq": {
+                      "op": "!=",
+                      "der": {
+                        "lit": true
+                      },
+                      "izq": {
+                        "hecho": "canonical_write_route_valid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "GROUNDED_JUDGMENT_EVIDENCE",
+      "revision": 1,
+      "version_hash": "ecd524efeae81873e2d6ea227dc8ed24310dea27d5467c77f3c9be695403c941",
+      "family": "TESTING_OBLIGATIONS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Juicio o afirmación de comportamiento de prueba.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "judgment_exact_subject_and_evidence_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "judgment_exact_subject_and_evidence_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de emitir juicio"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "judgment_provenance_quality_separate"
+          ],
+          "requirements": [
+            {
+              "fact_code": "judgment_provenance_quality_separate",
+              "value_type": "boolean",
+              "when_due_semantic": "al interpretar procedencia y calidad"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "test_claim_control_specific_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "test_claim_control_specific_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al afirmar resultado de prueba"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "test_claim_control_specific_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "judgment_provenance_quality_separate"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "judgment_exact_subject_and_evidence_valid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "INCREMENTAL_REUSE_FOCUSED_REPAIR",
+      "revision": 1,
+      "version_hash": "7825a73aa36d74f4fcc7c5dd8963868cec2aef1ca7f409b1ba5d3118704fb50d",
+      "family": "DEPENDENCIES",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Reutilización, cambio incremental o reparación.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "reuse_compatibility_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "reuse_compatibility_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al seleccionar material existente"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "repair_scope_impact_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "repair_scope_impact_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de reparar y reevaluar delta"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "reused_approval_currentness_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "reused_approval_currentness_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al reutilizar aprobación"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "reused_approval_currentness_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "repair_scope_impact_valid"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "reuse_compatibility_valid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "INSTANCE_CONFIG_NO_HARDCODE",
+      "revision": 1,
+      "version_hash": "1cdb00fd4c62177e513d6e720eaaa4d6eec4143d2464f414513f4a37f8af8ad5",
+      "family": "RUNTIME_CONFIG",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Diseño de componente común, parámetro o destino ambiental.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "thresholds_from_canonical_config"
+          ],
+          "requirements": [
+            {
+              "fact_code": "thresholds_from_canonical_config",
+              "value_type": "boolean",
+              "when_due_semantic": "al resolver umbral o valor de instancia"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "engine_instance_neutral"
+          ],
+          "requirements": [
+            {
+              "fact_code": "engine_instance_neutral",
+              "value_type": "boolean",
+              "when_due_semantic": "al construir motor compartido"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "instance_parity_test_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "instance_parity_test_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al modificar motor compartido"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "environment_destinations_canonical"
+          ],
+          "requirements": [
+            {
+              "fact_code": "environment_destinations_canonical",
+              "value_type": "boolean",
+              "when_due_semantic": "al resolver destino"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "shared_component_ownership_scope_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "shared_component_ownership_scope_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al definir o cambiar componente común"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "shared_component_ownership_scope_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "environment_destinations_canonical"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "instance_parity_test_valid"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "engine_instance_neutral"
+                }
+              },
+              "izq": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "thresholds_from_canonical_config"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "ISOLATED_THREAD_TRANSPORT",
+      "revision": 1,
+      "version_hash": "32634b6418fdf6c44da4a3ab69a4bcc93225dc1ba06652fefc91ce316a4d8f38",
+      "family": "IDEMPOTENCY_CONCURRENCY",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Transporte entre hilos o pasos con riesgo de referencia mutable.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "thread_queue_and_stop_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "thread_queue_and_stop_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al coordinar hilos o cerrar cola"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "step_value_isolation_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "step_value_isolation_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al transferir dato entre pasos"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "transport_no_loss_verified"
+          ],
+          "requirements": [
+            {
+              "fact_code": "transport_no_loss_verified",
+              "value_type": "boolean",
+              "when_due_semantic": "al acreditar conservación y aislamiento"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "transport_no_loss_verified"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "step_value_isolation_valid"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "thread_queue_and_stop_valid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "LEAST_PRIVILEGE_EXECUTION_BOUNDARY",
+      "revision": 1,
+      "version_hash": "c80345a5e5c252b824e95a2c7b3360fefa67c88627e9d659015260b5512d8183",
+      "family": "SECURITY",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Selección de herramienta, comando o efecto autorizado.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "execution_effect_authority_scoped"
+          ],
+          "requirements": [
+            {
+              "fact_code": "execution_effect_authority_scoped",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de producir efecto"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "execution_environment_minimal_isolated"
+          ],
+          "requirements": [
+            {
+              "fact_code": "execution_environment_minimal_isolated",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de ejecutar comando o código"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "secret_and_safety_boundary_preserved"
+          ],
+          "requirements": [
+            {
+              "fact_code": "secret_and_safety_boundary_preserved",
+              "value_type": "boolean",
+              "when_due_semantic": "al usar o transportar credenciales y resultados"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "secret_and_safety_boundary_preserved"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "execution_environment_minimal_isolated"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "execution_effect_authority_scoped"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "LIVE_RULE_REFERENCE_REPLACEMENT",
+      "revision": 1,
+      "version_hash": "634caad3bfb0751d35def79869ecd293da3d4f9d64b785d8c5a06d0f62d8047a",
+      "family": "DEPENDENCIES",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Promoción, modificación, reemplazo o retiro de regla.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "live_rule_dependencies_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "live_rule_dependencies_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de promover o cambiar referencias"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "replacement_coverage_and_trace_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "replacement_coverage_and_trace_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al sustituir identidad"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "retirement_consumer_verified"
+          ],
+          "requirements": [
+            {
+              "fact_code": "retirement_consumer_verified",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de retirar regla o control anterior"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "retirement_consumer_verified"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "replacement_coverage_and_trace_valid"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "live_rule_dependencies_valid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "LOTIZATION_DURABLE_HANDOFF",
+      "revision": 1,
+      "version_hash": "e1fefe0c9a6e51e595ca0d93caa858e57f742f33c06834ddfb762a7513a35e00",
+      "family": "CONTEXT_BUDGET_RETRIEVAL_POLICY",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Trabajo extenso, cierre de lote o recuperación de checkpoint.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "lot_scope_and_evidence_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "lot_scope_and_evidence_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al definir lote y comprobar evidencia"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "lot_durable_cursor_current"
+          ],
+          "requirements": [
+            {
+              "fact_code": "lot_durable_cursor_current",
+              "value_type": "boolean",
+              "when_due_semantic": "al guardar o recuperar checkpoint"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "lot_dependency_and_rediscovery_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "lot_dependency_and_rediscovery_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de continuar lote dependiente o redescubrir"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "lot_dependency_and_rediscovery_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "lot_durable_cursor_current"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "lot_scope_and_evidence_valid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "MIGRATION_REPLAY_SOURCE_PARITY",
+      "revision": 1,
+      "version_hash": "24717632965c5ee5a3c86256707e9ad1771edad587ccc111db81e17d21955f3d",
+      "family": "TESTING_OBLIGATIONS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Preparación, aplicación, recuperación o cierre de migración.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "migration_isolated_replay_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "migration_isolated_replay_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de admitir migración"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "migration_rollback_readback_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "migration_rollback_readback_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al afirmar rollback o recuperación"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "migration_source_ledger_parity_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "migration_source_ledger_parity_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al acreditar fuente, ledger y estado"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "migration_source_ledger_parity_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "migration_rollback_readback_valid"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "migration_isolated_replay_valid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "NATIVE_EXECUTOR_PROVENANCE",
+      "revision": 2,
+      "version_hash": "e84eb7787a40ab282c74f4c11be506ba97bcb6f917c8530a88e9b1989de80f9d",
+      "family": "RUNTIME_CONFIG",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Ejecución seleccionada como nativa; antes de ejecutar y al registrar recibo.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "native_executor_mode",
+            "native_executor_provider"
+          ],
+          "requirements": [
+            {
+              "fact_code": "native_executor_mode",
+              "value_type": "text",
+              "when_due_semantic": "al comprobar par nativo modo/proveedor"
+            },
+            {
+              "fact_code": "native_executor_provider",
+              "value_type": "text",
+              "when_due_semantic": "al comprobar par nativo modo/proveedor"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "native_session_current"
+          ],
+          "requirements": [
+            {
+              "fact_code": "native_session_current",
+              "value_type": "boolean",
+              "when_due_semantic": "al ejecutar o reanudar conversación propietaria"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "native_provenance_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "native_provenance_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al acreditar procedencia real"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "native_remote_fallback_used"
+          ],
+          "requirements": [
+            {
+              "fact_code": "native_remote_fallback_used",
+              "value_type": "boolean",
+              "when_due_semantic": "al seleccionar o sustituir ejecutor nativo"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "native_execution_bound"
+          ],
+          "requirements": [
+            {
+              "fact_code": "native_execution_bound",
+              "value_type": "boolean",
+              "when_due_semantic": "al vincular ejecución y recibo a request/etapa"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "native_execution_bound"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": false
+            },
+            "izq": {
+              "hecho": "native_remote_fallback_used"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "native_provenance_valid"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "native_session_current"
+                }
+              },
+              "izq": {
+                "op": "no",
+                "izq": {
+                  "op": "o",
+                  "der": {
+                    "op": "y",
+                    "der": {
+                      "op": "=",
+                      "der": {
+                        "param": "NATIVE_EXECUTOR.CLAUDE_PROVIDER"
+                      },
+                      "izq": {
+                        "hecho": "native_executor_provider"
+                      }
+                    },
+                    "izq": {
+                      "op": "=",
+                      "der": {
+                        "param": "NATIVE_EXECUTOR.CLAUDE_MODE"
+                      },
+                      "izq": {
+                        "hecho": "native_executor_mode"
+                      }
+                    }
+                  },
+                  "izq": {
+                    "op": "y",
+                    "der": {
+                      "op": "=",
+                      "der": {
+                        "param": "NATIVE_EXECUTOR.GPT_PROVIDER"
+                      },
+                      "izq": {
+                        "hecho": "native_executor_provider"
+                      }
+                    },
+                    "izq": {
+                      "op": "=",
+                      "der": {
+                        "param": "NATIVE_EXECUTOR.GPT_MODE"
+                      },
+                      "izq": {
+                        "hecho": "native_executor_mode"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "NO_ZIP_MIGRATIONS",
+      "revision": 2,
+      "version_hash": "f749f1ddf4880483b7254ca7e83535be6b4dba5ceb525cf4615c4151fb5eaeb2",
+      "family": "SOURCE_AUTHORITY_PROVENANCE",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Resolución de fuente de familia MIGRATION, incluida tarea programada; conservar expresión compuesta de excepción.",
+      "groups": [
+        {
+          "condition_path": [],
+          "required_facts": [
+            "migration_archive_exception_complete",
+            "migration_archive_last_resort",
+            "migration_archive_repeat_justified",
+            "migration_archive_used",
+            "migration_direct_route_priority",
+            "migration_supabase_first"
+          ],
+          "requirements": [
+            {
+              "fact_code": "migration_archive_exception_complete",
+              "value_type": "boolean",
+              "when_due_semantic": "si se usa archivo comprimido"
+            },
+            {
+              "fact_code": "migration_archive_last_resort",
+              "value_type": "boolean",
+              "when_due_semantic": "si se usa archivo comprimido"
+            },
+            {
+              "fact_code": "migration_archive_repeat_justified",
+              "value_type": "boolean",
+              "when_due_semantic": "si se repite descarga de archivo comprimido"
+            },
+            {
+              "fact_code": "migration_archive_used",
+              "value_type": "boolean",
+              "when_due_semantic": "al elegir ruta de fuente"
+            },
+            {
+              "fact_code": "migration_direct_route_priority",
+              "value_type": "boolean",
+              "when_due_semantic": "al resolver fuente de migración"
+            },
+            {
+              "fact_code": "migration_supabase_first",
+              "value_type": "boolean",
+              "when_due_semantic": "al iniciar resolución de migración"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "no",
+        "izq": {
+          "op": "y",
+          "der": {
+            "op": "o",
+            "der": {
+              "op": "y",
+              "der": {
+                "op": "=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "migration_archive_repeat_justified"
+                }
+              },
+              "izq": {
+                "op": "y",
+                "der": {
+                  "op": "=",
+                  "der": {
+                    "lit": true
+                  },
+                  "izq": {
+                    "hecho": "migration_archive_exception_complete"
+                  }
+                },
+                "izq": {
+                  "op": "y",
+                  "der": {
+                    "op": "=",
+                    "der": {
+                      "lit": true
+                    },
+                    "izq": {
+                      "hecho": "migration_archive_last_resort"
+                    }
+                  },
+                  "izq": {
+                    "op": "=",
+                    "der": {
+                      "lit": true
+                    },
+                    "izq": {
+                      "hecho": "migration_archive_used"
+                    }
+                  }
+                }
+              }
+            },
+            "izq": {
+              "op": "=",
+              "der": {
+                "lit": false
+              },
+              "izq": {
+                "hecho": "migration_archive_used"
+              }
+            }
+          },
+          "izq": {
+            "op": "y",
+            "der": {
+              "op": "=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "migration_direct_route_priority"
+              }
+            },
+            "izq": {
+              "op": "=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "migration_supabase_first"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "OPERATION_TERMINAL_READBACK",
+      "revision": 1,
+      "version_hash": "155b4dc21a7bd62b005d3fcaf416342a8d45ea047c554a506a2e10a5129f15db",
+      "family": "APPLICABILITY_READINESS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Transición de estado, promoción o afirmación de cierre.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "operation_lifecycle_layers_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "operation_lifecycle_layers_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al interpretar transición y estados"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "operation_terminal_readback_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "operation_terminal_readback_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al declarar cierre"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "operation_applicable_promotion_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "operation_applicable_promotion_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al promover cuando corresponda"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "operation_applicable_promotion_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "operation_terminal_readback_valid"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "operation_lifecycle_layers_valid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "OPTIMIZATION_GATES_PARITY",
+      "revision": 1,
+      "version_hash": "6570f3f7ad1502c5df76e60ef4f16a3fd8a3da05745d77ca3deadaa798aa0f2a",
+      "family": "PERFORMANCE",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Cambio de runtime o activación de fast/batch/cache.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "optimized_route_gate_parity"
+          ],
+          "requirements": [
+            {
+              "fact_code": "optimized_route_gate_parity",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de activar ruta optimizada"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "optimization_measurement_real_comparable"
+          ],
+          "requirements": [
+            {
+              "fact_code": "optimization_measurement_real_comparable",
+              "value_type": "boolean",
+              "when_due_semantic": "al afirmar mejora real"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "optimization_reuse_currentness_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "optimization_reuse_currentness_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al reutilizar cache o resultado"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "optimization_reuse_currentness_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "optimization_measurement_real_comparable"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "optimized_route_gate_parity"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "ORDERED_IDEMPOTENT_CALLBACK",
+      "revision": 1,
+      "version_hash": "4972ec1b276409ffc8f3937104bdc982d430ba077058fa1e19ad51ffeff30cc4",
+      "family": "API_DATA_CONTRACT",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Callback, dispatch asíncrono o evento secuenciado.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "callback_identity_and_timeout_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "callback_identity_and_timeout_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al registrar callback o espera"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "event_sequence_enforced"
+          ],
+          "requirements": [
+            {
+              "fact_code": "event_sequence_enforced",
+              "value_type": "boolean",
+              "when_due_semantic": "al recibir evento secuenciado"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "pending_events_drain_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "pending_events_drain_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al completar precedente con eventos pendientes"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "async_dispatch_ack_correlated"
+          ],
+          "requirements": [
+            {
+              "fact_code": "async_dispatch_ack_correlated",
+              "value_type": "boolean",
+              "when_due_semantic": "al acreditar dispatch"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "async_upstream_output_materialized"
+          ],
+          "requirements": [
+            {
+              "fact_code": "async_upstream_output_materialized",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de consumir salida upstream"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "async_upstream_output_materialized"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "async_dispatch_ack_correlated"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "pending_events_drain_valid"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "event_sequence_enforced"
+                }
+              },
+              "izq": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "callback_identity_and_timeout_valid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "PARENT_CHILD_RETURN_JOIN",
+      "revision": 1,
+      "version_hash": "54ecf7902db1ea33d4470f0340d518ac67470263d8bbf8d63b683ad124aeb6bd",
+      "family": "DEPENDENCIES",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Invocación hija, retorno de control o cierre coordinado.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "parent_child_binding_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "parent_child_binding_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al invocar hijo y vincular contexto"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "child_return_and_receipt_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "child_return_and_receipt_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al retornar hijo completado"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "parent_join_closure_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "parent_join_closure_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "cuando se pretende cerrar padre con join"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "parent_join_closure_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "child_return_and_receipt_valid"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "parent_child_binding_valid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "SCHEDULED_AUTOMATION_LIVENESS",
+      "revision": 1,
+      "version_hash": "4800f41a065a6312d2edb876c554d921f6bb80ef0bd8d8f044b905914576fad0",
+      "family": "APPLICABILITY_READINESS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Inicio, ejecución, suspensión o cierre de automatización autorizada.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "schedule_preservation_authorized"
+          ],
+          "requirements": [
+            {
+              "fact_code": "schedule_preservation_authorized",
+              "value_type": "boolean",
+              "when_due_semantic": "al mantener o suspender programación"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "safe_work_exhaustion_evidenced"
+          ],
+          "requirements": [
+            {
+              "fact_code": "safe_work_exhaustion_evidenced",
+              "value_type": "boolean",
+              "when_due_semantic": "al pretender cierre o suspensión por agotamiento"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "run_material_work_attribution_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "run_material_work_attribution_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al reportar trabajo de corrida"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "scheduled_start_checkpoint_bound"
+          ],
+          "requirements": [
+            {
+              "fact_code": "scheduled_start_checkpoint_bound",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de cambio material si contrato exige inicio durable"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "scheduler_mutation_scope_authorized"
+          ],
+          "requirements": [
+            {
+              "fact_code": "scheduler_mutation_scope_authorized",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de cambiar scheduler"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "scheduler_mutation_scope_authorized"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "scheduled_start_checkpoint_bound"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "run_material_work_attribution_valid"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "safe_work_exhaustion_evidenced"
+                }
+              },
+              "izq": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "schedule_preservation_authorized"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "SCHEMA_FIRST_DURABLE_READBACK",
+      "revision": 1,
+      "version_hash": "f6c88fb78b5e1089a5b976556145b71f57146e35453485c1dc135c445c621d36",
+      "family": "AUDIT",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Inspección de objeto y verificación de efecto de BD.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "schema_inspection_current"
+          ],
+          "requirements": [
+            {
+              "fact_code": "schema_inspection_current",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de consultar objeto no revisado"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "query_result_not_hidden"
+          ],
+          "requirements": [
+            {
+              "fact_code": "query_result_not_hidden",
+              "value_type": "boolean",
+              "when_due_semantic": "al interpretar consulta o error"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "row_effect_readback_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "row_effect_readback_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "después del último writer"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "row_effect_readback_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "query_result_not_hidden"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "schema_inspection_current"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "SOURCE_AUTHORITY_RESOLUTION",
+      "revision": 2,
+      "version_hash": "57658d5d6ba7a5ef5e96f4ca9fd8f75b9798310203faa7334b0bcee407582831",
+      "family": "SOURCE_AUTHORITY_PROVENANCE",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Resolución y uso de fuente operativa, soporte visual o artefacto existente.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "source_authority_supabase"
+          ],
+          "requirements": [
+            {
+              "fact_code": "source_authority_supabase",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de usar fuente como autoridad"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "source_canonical_resolution_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "source_canonical_resolution_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al resolver fuente canónica"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "source_family_classified"
+          ],
+          "requirements": [
+            {
+              "fact_code": "source_family_classified",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de hidratar fuente"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "source_fallback_controlled"
+          ],
+          "requirements": [
+            {
+              "fact_code": "source_fallback_controlled",
+              "value_type": "boolean",
+              "when_due_semantic": "si se necesita fallback"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "source_repository_binding_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "source_repository_binding_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "si se usa GitHub como implementación"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "source_visual_support_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "source_visual_support_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "si se usa soporte visual"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "source_existing_artifact_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "source_existing_artifact_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "en EVALUATE_EXISTING o REMEDIATE_EXISTING"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "source_existing_artifact_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "source_visual_support_valid"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "source_repository_binding_valid"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "source_fallback_controlled"
+                }
+              },
+              "izq": {
+                "op": "o",
+                "der": {
+                  "op": "!=",
+                  "der": {
+                    "lit": true
+                  },
+                  "izq": {
+                    "hecho": "source_family_classified"
+                  }
+                },
+                "izq": {
+                  "op": "o",
+                  "der": {
+                    "op": "!=",
+                    "der": {
+                      "lit": true
+                    },
+                    "izq": {
+                      "hecho": "source_canonical_resolution_valid"
+                    }
+                  },
+                  "izq": {
+                    "op": "!=",
+                    "der": {
+                      "lit": true
+                    },
+                    "izq": {
+                      "hecho": "source_authority_supabase"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "SQL_EFFECT_SINGLE_INVOCATION",
+      "revision": 1,
+      "version_hash": "4fec2bf9c27f676b1cef1503e62af0437b3f6cbc4c1db7e4553db9bdc12da5f9",
+      "family": "API_DATA_CONTRACT",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Invocación de función SQL con efecto o mutación secuencial.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "sql_effect_invocation_isolated"
+          ],
+          "requirements": [
+            {
+              "fact_code": "sql_effect_invocation_isolated",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de invocar función con efecto"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "sql_effect_cardinality_verified"
+          ],
+          "requirements": [
+            {
+              "fact_code": "sql_effect_cardinality_verified",
+              "value_type": "boolean",
+              "when_due_semantic": "después de invocar efecto"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "sql_same_row_mutation_statement_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "sql_same_row_mutation_statement_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al modificar misma fila secuencialmente"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "sql_same_row_mutation_statement_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "sql_effect_cardinality_verified"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "sql_effect_invocation_isolated"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "STAGE_APPROPRIATE_GENERIC_CONTRACT",
+      "revision": 1,
+      "version_hash": "5ab239ffedcf7677eb9669abe6e18adfd15aa78e0de962d1a1ba47926b1a7938",
+      "family": "APPLICABILITY_READINESS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Construcción y consumo de contrato compartido según etapa y clase.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "generic_contract_authority_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "generic_contract_authority_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al resolver parámetros, operación y autoridad"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "stage_evidence_applicable"
+          ],
+          "requirements": [
+            {
+              "fact_code": "stage_evidence_applicable",
+              "value_type": "boolean",
+              "when_due_semantic": "al exigir evidencia según etapa"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "cross_class_control_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "cross_class_control_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al probar clases aplicables"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "cross_class_control_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "stage_evidence_applicable"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "generic_contract_authority_valid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "UNBIASED_E2E_MUTATION_ORACLE",
+      "revision": 1,
+      "version_hash": "fdd209413ef4d0723a7d2952e1253367ea04e1a8fb2678b968509fdb6710c632",
+      "family": "TESTING_OBLIGATIONS",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Diseño y ejecución de pruebas E2E, negativos o mutaciones exigibles.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "e2e_input_unbiased_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "e2e_input_unbiased_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al preparar E2E"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "negative_asserts_exact_control"
+          ],
+          "requirements": [
+            {
+              "fact_code": "negative_asserts_exact_control",
+              "value_type": "boolean",
+              "when_due_semantic": "al ejecutar negativo"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "mutation_oracle_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "mutation_oracle_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al afirmar resistencia al contraejemplo por mutación"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "negative_fixture_baseline_precondition_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "negative_fixture_baseline_precondition_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de negativo"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "oracle_independence_and_protection_as_required"
+          ],
+          "requirements": [
+            {
+              "fact_code": "oracle_independence_and_protection_as_required",
+              "value_type": "boolean",
+              "when_due_semantic": "cuando contrato exige oráculo independiente u oculto"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "test_assertions_null_and_cardinality_fail_closed"
+          ],
+          "requirements": [
+            {
+              "fact_code": "test_assertions_null_and_cardinality_fail_closed",
+              "value_type": "boolean",
+              "when_due_semantic": "al definir y ejecutar aserción"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "test_assertions_null_and_cardinality_fail_closed"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "oracle_independence_and_protection_as_required"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "negative_fixture_baseline_precondition_valid"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "mutation_oracle_valid"
+                }
+              },
+              "izq": {
+                "op": "o",
+                "der": {
+                  "op": "!=",
+                  "der": {
+                    "lit": true
+                  },
+                  "izq": {
+                    "hecho": "negative_asserts_exact_control"
+                  }
+                },
+                "izq": {
+                  "op": "!=",
+                  "der": {
+                    "lit": true
+                  },
+                  "izq": {
+                    "hecho": "e2e_input_unbiased_valid"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "VERSIONED_CONTRACT_BOUNDARY",
+      "revision": 1,
+      "version_hash": "614645c2401ad7273b3f4af15e282ee1546e0f458373f515b28c0a0a69bef679",
+      "family": "API_DATA_CONTRACT",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Admisión, salida, cambio de contrato o transición de ejecución.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "contract_input_shape_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "contract_input_shape_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de procesar o producir efecto"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "contract_required_output_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "contract_required_output_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al validar salida"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "contract_version_compatibility_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "contract_version_compatibility_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al cambiar versión"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "contract_canonical_vocabulary_and_binding_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "contract_canonical_vocabulary_and_binding_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al resolver tipos, estado o binding"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "contract_structured_output_quality_separated"
+          ],
+          "requirements": [
+            {
+              "fact_code": "contract_structured_output_quality_separated",
+              "value_type": "boolean",
+              "when_due_semantic": "al interpretar salida gobernada"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "execution_pinned_required_contract_preserved"
+          ],
+          "requirements": [
+            {
+              "fact_code": "execution_pinned_required_contract_preserved",
+              "value_type": "boolean",
+              "when_due_semantic": "al continuar ejecución o revisar contrato"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "operation_effect_mode_contract_valid"
+          ],
+          "requirements": [
+            {
+              "fact_code": "operation_effect_mode_contract_valid",
+              "value_type": "boolean",
+              "when_due_semantic": "al clasificar lectura, prueba o efecto"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "operation_effect_mode_contract_valid"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "execution_pinned_required_contract_preserved"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "contract_structured_output_quality_separated"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": true
+                },
+                "izq": {
+                  "hecho": "contract_canonical_vocabulary_and_binding_valid"
+                }
+              },
+              "izq": {
+                "op": "o",
+                "der": {
+                  "op": "!=",
+                  "der": {
+                    "lit": true
+                  },
+                  "izq": {
+                    "hecho": "contract_version_compatibility_valid"
+                  }
+                },
+                "izq": {
+                  "op": "o",
+                  "der": {
+                    "op": "!=",
+                    "der": {
+                      "lit": true
+                    },
+                    "izq": {
+                      "hecho": "contract_required_output_valid"
+                    }
+                  },
+                  "izq": {
+                    "op": "!=",
+                    "der": {
+                      "lit": true
+                    },
+                    "izq": {
+                      "hecho": "contract_input_shape_valid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule_code": "ZERO_COST_ONLY",
+      "revision": 2,
+      "version_hash": "3003c8ff56354d54a2feeec8e41b2e5bfd2d7a57dab7dd14115f7ee50a50672a",
+      "family": "RUNTIME_CONFIG",
+      "effect": "BLOQUEAR",
+      "rule_scope_semantic": "Antes de invocar runtime operativo de perfiles; los seis hechos deben acreditarse conjuntamente, sin fallback pagado.",
+      "groups": [
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "izq"
+          ],
+          "required_facts": [
+            "runtime_real_autorizado"
+          ],
+          "requirements": [
+            {
+              "fact_code": "runtime_real_autorizado",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de invocar runtime"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "costo_cero_acreditado"
+          ],
+          "requirements": [
+            {
+              "fact_code": "costo_cero_acreditado",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de invocar runtime"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "openai_api_live"
+          ],
+          "requirements": [
+            {
+              "fact_code": "openai_api_live",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de invocar runtime"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "evidencia_sustituta"
+          ],
+          "requirements": [
+            {
+              "fact_code": "evidencia_sustituta",
+              "value_type": "boolean",
+              "when_due_semantic": "al acreditar runtime y evidencia"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "izq",
+            "der"
+          ],
+          "required_facts": [
+            "bypass_generador"
+          ],
+          "requirements": [
+            {
+              "fact_code": "bypass_generador",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de invocar o continuar runtime"
+            }
+          ]
+        },
+        {
+          "condition_path": [
+            "der"
+          ],
+          "required_facts": [
+            "atestacion_requerida_disponible"
+          ],
+          "requirements": [
+            {
+              "fact_code": "atestacion_requerida_disponible",
+              "value_type": "boolean",
+              "when_due_semantic": "antes de invocar runtime si contrato exige atestación, conservar valor seguro exigido"
+            }
+          ]
+        }
+      ],
+      "condition_tree": {
+        "op": "o",
+        "der": {
+          "op": "!=",
+          "der": {
+            "lit": true
+          },
+          "izq": {
+            "hecho": "atestacion_requerida_disponible"
+          }
+        },
+        "izq": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": false
+            },
+            "izq": {
+              "hecho": "bypass_generador"
+            }
+          },
+          "izq": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": false
+              },
+              "izq": {
+                "hecho": "evidencia_sustituta"
+              }
+            },
+            "izq": {
+              "op": "o",
+              "der": {
+                "op": "!=",
+                "der": {
+                  "lit": false
+                },
+                "izq": {
+                  "hecho": "openai_api_live"
+                }
+              },
+              "izq": {
+                "op": "o",
+                "der": {
+                  "op": "!=",
+                  "der": {
+                    "lit": true
+                  },
+                  "izq": {
+                    "hecho": "costo_cero_acreditado"
+                  }
+                },
+                "izq": {
+                  "op": "!=",
+                  "der": {
+                    "lit": true
+                  },
+                  "izq": {
+                    "hecho": "runtime_real_autorizado"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
