@@ -194,9 +194,12 @@ def main():
                 end = "-- 2. Step -> stage"
                 if stage_text.count(start) != 1 or stage_text.count(end) != 1:
                     raise RuntimeError("MN3_STAGE_SOURCE_ANCHOR")
-                if psql(name, "SELECT to_regclass('private.lf_lifecycle_stages_v1') IS NOT NULL;").stdout.strip() != "f":
+                # A Harness lifecycle extension in the same PR already replayed the real stage source.
+                stage_present = psql(name, "SELECT to_regclass('private.lf_lifecycle_stages_v1') IS NOT NULL;").stdout.strip() != "f"
+                if stage_present and stage_sources[0].name not in replayed_names:
                     raise RuntimeError("MN3_STAGE_FIXTURE_ALREADY_PRESENT")
-                psql(name, "CREATE SCHEMA IF NOT EXISTS private;\n" + stage_text[stage_text.index(start):stage_text.index(end)])
+                if not stage_present:
+                    psql(name, "CREATE SCHEMA IF NOT EXISTS private;\n" + stage_text[stage_text.index(start):stage_text.index(end)])
                 stage_sql = path.read_text().rstrip()
                 if not stage_sql.startswith("--") or stage_sql.count("\nBEGIN;") != 1 or not stage_sql.endswith("\nCOMMIT;"):
                     raise RuntimeError("MN3_STAGE_TRANSACTION_BOUNDARY")
