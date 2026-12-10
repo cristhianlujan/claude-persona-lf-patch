@@ -545,4 +545,119 @@ BEGIN
  IF n<>10 THEN RAISE EXCEPTION 'MN2_FACT_TRANSITION_COUNT %',n;END IF;
  RAISE NOTICE 'MN2_FACT_TRANSITION_PASS %/10',n;
 END $test$;
+
+-- MN2-G: progressive historical readback. The package is checked against the
+-- original promotion/decision, not a current lookup. Parameter bindings below
+-- are read-only; a caller-supplied reference never authorizes a new effect.
+CREATE FUNCTION plataforma.nucleo_detalle_historico_v1(p_regla text,p_version integer,p_digest text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+SELECT h.ref||jsonb_build_object('condition',v.condicion,'effect',v.efecto,
+ 'applicability',v.ficha->'aplicabilidad','parameter_refs_required',
+ (SELECT coalesce(jsonb_agg(p.ref ORDER BY p.ref),'[]'::jsonb)
+  FROM (SELECT DISTINCT x.n#>>'{}' ref FROM jsonb_path_query(v.condicion,'$.**.param') x(n)) p),
+ 'effect_authority',false)
+FROM plataforma.nucleo_regla_versiones v
+CROSS JOIN LATERAL (SELECT plataforma.nucleo_paquete_historico_ref_v1(p_regla,p_version,p_digest) ref) h
+WHERE v.regla=p_regla AND v.version=p_version AND h.ref IS NOT NULL;
+$fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_detalle_historico_v1(text,integer,text) FROM PUBLIC;
+
+-- Bind a copy of the canonical AST to exact historical rows. Do not duplicate
+-- any operators or mutate published AST. The canonical evaluator decides.
+-- Numeric coercion follows nucleo_eval_v1's parameter leaf semantics.
+CREATE FUNCTION plataforma.nucleo_condicion_parametros_fijados_v1(c jsonb,p_refs jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE k text;ref text;scope0 text;key0 text;pr jsonb;value0 text;v jsonb;out0 jsonb:=c;ts timestamptz;
+BEGIN
+ IF jsonb_typeof(c) IS DISTINCT FROM 'object' OR jsonb_typeof(p_refs) IS DISTINCT FROM 'object'
+ THEN RAISE EXCEPTION 'NUCLEO_HISTORICAL_BINDING_INVALID';END IF;
+ IF c ? 'lit' OR c ? 'hecho' THEN RETURN c;END IF;
+ IF c ? 'param' THEN
+  ref:=c->>'param';scope0:=split_part(ref,'.',1);key0:=substr(ref,length(scope0)+2);pr:=p_refs->ref;
+  IF jsonb_typeof(pr) IS DISTINCT FROM 'object' OR pr->>'domain' IS DISTINCT FROM 'plataforma'
+    OR pr->>'scope' IS DISTINCT FROM scope0 OR pr->>'config_key' IS DISTINCT FROM key0
+    OR NOT coalesce(pr->>'digest' ~ '^[a-f0-9]{64}$',false) OR nullif(pr->>'valid_from','') IS NULL
+  THEN RAISE EXCEPTION 'NUCLEO_HISTORICAL_PARAM_REF_REQUIRED: %',ref;END IF;
+  ts:=(pr->>'valid_from')::timestamptz;
+  IF plataforma.nucleo_parametro_historico_ref_v1(scope0,key0,ts,pr->>'digest') IS NULL
+  THEN RAISE EXCEPTION 'NUCLEO_HISTORICAL_PARAM_DIGEST_MISMATCH: %',ref;END IF;
+  SELECT config_value INTO STRICT value0 FROM plataforma.config_global
+    WHERE scope=scope0 AND config_key=key0 AND valid_from=ts;
+  v:=to_jsonb(value0);
+  v:=CASE WHEN (v #>> '{}') ~ '^-?[0-9]+(\.[0-9]+)?$' THEN to_jsonb((v #>> '{}')::numeric) ELSE v END;
+  RETURN jsonb_build_object('lit',v);
+ END IF;
+ FOREACH k IN ARRAY ARRAY['izq','der','lista','decimales'] LOOP
+  IF c ? k THEN out0:=jsonb_set(out0,ARRAY[k],plataforma.nucleo_condicion_parametros_fijados_v1(c->k,p_refs));END IF;
+ END LOOP;
+ RETURN out0;
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_condicion_parametros_fijados_v1(jsonb,jsonb) FROM PUBLIC;
+
+-- A replay is a historical calculation, not a permission or an atested PIP.
+-- Until a real ledger pin is bound, parameter refs and facts are untrusted
+-- for authority. Fixture-relative facts are deliberately not accepted.
+CREATE FUNCTION plataforma.nucleo_evaluacion_historica_v1(p_regla text,p_version integer,p_digest text,p_refs jsonb,p_hechos jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE d jsonb;c jsonb;v jsonb;
+BEGIN
+ d:=plataforma.nucleo_detalle_historico_v1(p_regla,p_version,p_digest);
+ IF d IS NULL THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','HISTORICAL_PACKAGE_UNKNOWN','effect_authority',false);END IF;
+ IF jsonb_typeof(p_refs) IS DISTINCT FROM 'object' OR jsonb_typeof(p_hechos) IS DISTINCT FROM 'object' THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','HISTORICAL_INPUT_INVALID','effect_authority',false);END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_each(p_hechos) h WHERE jsonb_typeof(h.value)='object' AND h.value ? 'param') THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','RELATIVE_FACT_NOT_OBSERVED','effect_authority',false);END IF;
+ BEGIN
+ c:=plataforma.nucleo_condicion_parametros_fijados_v1(d->'condition',p_refs);
+ v:=plataforma.nucleo_eval_v1(c,p_hechos);
+ EXCEPTION WHEN OTHERS THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason',split_part(SQLERRM,':',1),'effect_authority',false);
+ END;
+ RETURN jsonb_build_object('status','HISTORICAL_EVALUATED','result',v,'rule',p_regla,'version',p_version,'digest',p_digest,
+ 'historical_only',true,'fact_authority_verified',false,'pin_authority_verified',false,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_evaluacion_historica_v1(text,integer,text,jsonb,jsonb) FROM PUBLIC;
+
+DO $test$
+DECLARE rule0 text:='NATIVE_EXECUTOR_PROVENANCE';v0 int;h text;c jsonb;d jsonb;g record;refs jsonb:='{}';pr jsonb;
+ facts jsonb;result0 jsonb;bad jsonb;digest0 text;before0 text;n int:=0;
+BEGIN
+ SELECT version,condicion INTO STRICT v0,c FROM plataforma.nucleo_regla_versiones WHERE regla=rule0 AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+ h:=plataforma.nucleo_hash_paquete_v1(rule0,v0);
+ d:=plataforma.nucleo_detalle_historico_v1(rule0,v0,h);
+ IF d IS NULL OR d->'condition' IS DISTINCT FROM c OR jsonb_array_length(d->'parameter_refs_required')<>4 OR d->>'effect_authority' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'MN2_HIST_DETAIL %',d;END IF;n:=n+1;
+ IF plataforma.nucleo_detalle_historico_v1(rule0,v0,repeat('0',64)) IS NOT NULL THEN RAISE EXCEPTION 'MN2_HIST_BAD_PACKAGE';END IF;n:=n+1;
+ FOR g IN SELECT DISTINCT ON (scope,config_key) * FROM plataforma.config_global WHERE scope='NATIVE_EXECUTOR' AND valid_from<=now() ORDER BY scope,config_key,valid_from DESC LOOP
+  digest0:=encode(sha256(convert_to(jsonb_build_object('scope',g.scope,'config_key',g.config_key,
+   'valid_from_utc',to_char(g.valid_from AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+   'config_value',g.config_value,'value_type',g.value_type,'value_status',g.value_status)::text,'UTF8')),'hex');
+  pr:=plataforma.nucleo_parametro_historico_ref_v1(g.scope,g.config_key,g.valid_from,digest0);
+  refs:=refs||jsonb_build_object(g.scope||'.'||g.config_key,pr);
+ END LOOP;
+ facts:=jsonb_build_object('native_execution_bound',true,'native_remote_fallback_used',false,'native_provenance_valid',true,
+ 'native_session_current',true,'native_executor_mode',plataforma.nucleo_param_valor_v1('NATIVE_EXECUTOR.GPT_MODE'),
+ 'native_executor_provider',plataforma.nucleo_param_valor_v1('NATIVE_EXECUTOR.GPT_PROVIDER'));
+ result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,refs,facts);
+ IF result0->>'status' IS DISTINCT FROM 'HISTORICAL_EVALUATED' OR result0->'result' IS DISTINCT FROM 'false'::jsonb OR result0->'result' IS DISTINCT FROM plataforma.nucleo_eval_v1(c,facts) THEN RAISE EXCEPTION 'MN2_HIST_PARITY %',result0;END IF;n:=n+1;
+ bad:=refs-'NATIVE_EXECUTOR.GPT_MODE';result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,bad,facts);
+ IF result0->>'reason' IS DISTINCT FROM 'NUCLEO_HISTORICAL_PARAM_REF_REQUIRED' THEN RAISE EXCEPTION 'MN2_HIST_MISSING_REF %',result0;END IF;n:=n+1;
+ bad:=jsonb_set(refs,ARRAY['NATIVE_EXECUTOR.GPT_MODE','digest'],to_jsonb(repeat('0',64)));result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,bad,facts);
+ IF result0->>'reason' IS DISTINCT FROM 'NUCLEO_HISTORICAL_PARAM_DIGEST_MISMATCH' THEN RAISE EXCEPTION 'MN2_HIST_TAMPER %',result0;END IF;n:=n+1;
+ bad:=jsonb_set(refs,ARRAY['NATIVE_EXECUTOR.GPT_MODE','domain'],'"lf_ops"'::jsonb);result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,bad,facts);
+ IF result0->>'reason' IS DISTINCT FROM 'NUCLEO_HISTORICAL_PARAM_REF_REQUIRED' THEN RAISE EXCEPTION 'MN2_HIST_WRONG_DOMAIN %',result0;END IF;n:=n+1;
+ before0:=plataforma.nucleo_param_valor_v1('NATIVE_EXECUTOR.GPT_MODE');
+ -- Simulate a different configuration revision in this rollback only.
+ -- The new row must be strictly newer than the pinned row yet <= now().
+ INSERT INTO plataforma.config_global(scope,config_key,config_value,value_type,value_status,description,valid_from)
+ VALUES('NATIVE_EXECUTOR','GPT_MODE','MN2_FIXTURE_DIFFERENT_MODE','TEXT','REAL','rollback-only historical test',now());
+ IF plataforma.nucleo_param_valor_v1('NATIVE_EXECUTOR.GPT_MODE') IS NOT DISTINCT FROM before0 OR plataforma.nucleo_eval_v1(c,facts) IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'MN2_HIST_CURRENT_CHANGE';END IF;n:=n+1;
+ result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,refs,facts);
+ IF result0->'result' IS DISTINCT FROM 'false'::jsonb OR result0->>'effect_authority' IS DISTINCT FROM 'false' OR result0->>'pin_authority_verified' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'MN2_HIST_REPLAY %',result0;END IF;n:=n+1;
+ IF plataforma.nucleo_hash_paquete_v1(rule0,v0) IS DISTINCT FROM h THEN RAISE EXCEPTION 'MN2_HIST_HASH_DRIFT';END IF;n:=n+1;
+ result0:=plataforma.nucleo_evaluacion_historica_v1(rule0,v0,h,refs,jsonb_set(facts,ARRAY['native_executor_mode'],'{"param":"NATIVE_EXECUTOR.GPT_MODE"}'::jsonb));
+ IF result0->>'reason' IS DISTINCT FROM 'RELATIVE_FACT_NOT_OBSERVED' THEN RAISE EXCEPTION 'MN2_HIST_RELATIVE_FACT %',result0;END IF;n:=n+1;
+ IF n<>10 THEN RAISE EXCEPTION 'MN2_HIST_COUNT %',n;END IF;
+ RAISE NOTICE 'MN2_HISTORICAL_PASS %/10',n;
+END $test$;
+
 ROLLBACK;
