@@ -602,6 +602,135 @@ BEGIN
  RAISE NOTICE 'MN2_CONTRACT_REGISTRY_PASS 5/5';
 END $contract_readback$;
 
+
+-- MN2-S / deliverable 7: resolve evidence from the existing immutable ledger,
+-- never from a caller's fact value or boolean claiming verification.
+-- Candidate only. No new registry or grant. Receipt integrity is not fact authority.
+CREATE FUNCTION plataforma.nucleo_recibo_fuente_releer_v1(p_receipt_id uuid,p_receipt_sha256 text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma,private,public AS $fn$
+DECLARE l private.lf_evidence_ledger_v1%ROWTYPE;env jsonb;composition jsonb;
+BEGIN
+ IF p_receipt_id IS NULL OR coalesce(p_receipt_sha256,'') !~ '^[0-9a-f]{64}$' THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','RECEIPT_REF_INVALID','effect_authority',false);END IF;
+ SELECT * INTO l FROM private.lf_evidence_ledger_v1 WHERE receipt_id=p_receipt_id;
+ IF NOT FOUND OR l.receipt_sha256 IS DISTINCT FROM p_receipt_sha256 OR l.verification_state IS DISTINCT FROM 'VERIFIED'
+ OR l.verified_at IS NULL OR l.verification_payload->'provider_readback_verified' IS DISTINCT FROM 'true'::jsonb
+ OR l.verification_payload->'digest_recomputed' IS DISTINCT FROM 'true'::jsonb THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','RECEIPT_NOT_VERIFIED','effect_authority',false);END IF;
+ IF (SELECT count(*) FROM private.lf_evidence_resolver_registry_v1 r WHERE r.provider=l.provider
+ AND r.verification_method=l.verification_method AND r.trust_level='TRUSTED_PROVIDER_BOUND' AND r.active)<>1
+ OR NOT EXISTS(SELECT 1 FROM private.lf_evidence_resolver_registry_v1 r WHERE r.resolver_id=l.resolver_id
+ AND r.provider=l.provider AND r.verification_method=l.verification_method AND r.trust_level='TRUSTED_PROVIDER_BOUND' AND r.active)
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','RESOLVER_NOT_CURRENT','effect_authority',false);END IF;
+ env:=jsonb_build_object('schema_version','LF_EVIDENCE_LEDGER_RECEIPT_V1','execution_id',l.execution_id,
+ 'capability_code',l.capability_code,'gate_code',l.gate_code,'receipt_kind',l.receipt_kind,'subject_type',l.subject_type,
+ 'subject_ref',l.subject_ref,'subject_sha256',l.subject_sha256,'source_head_sha',l.source_head_sha,'authority_ref',l.authority_ref,
+ 'resolver_id',l.resolver_id,'provider',l.provider,'provider_ref',l.provider_ref,'verification_method',l.verification_method,
+ 'verification_state',l.verification_state,'verification_payload',l.verification_payload,'receipt_payload',l.receipt_payload,
+ 'created_by_execution_id',l.created_by_execution_id);
+ composition:=jsonb_build_object('schema_version','LF_EVIDENCE_COMPOSITION_V1',
+ 'orchestrator_execution_id',l.receipt_payload->>'orchestrator_execution_id','plan_digest',l.receipt_payload->>'plan_digest',
+ 'ledger_execution_id',l.created_by_execution_id,'producer_execution_id',l.execution_id,'producer_capability_code',l.capability_code,
+ 'gate_code',l.gate_code,'receipt_kind',l.receipt_kind,'subject_type',l.subject_type,'subject_ref',l.subject_ref,
+ 'subject_sha256',l.subject_sha256,'source_head_sha',l.source_head_sha,'authority_ref',l.authority_ref,'resolver_id',l.resolver_id,
+ 'provider',l.provider,'provider_ref',l.provider_ref,'verification_method',l.verification_method);
+ IF encode(sha256(convert_to(env::text,'UTF8')),'hex') IS DISTINCT FROM l.receipt_sha256
+ OR encode(sha256(convert_to(composition::text,'UTF8')),'hex') IS DISTINCT FROM l.receipt_payload->>'composition_sha256'
+ OR l.receipt_payload->>'producer_execution_id' IS DISTINCT FROM l.execution_id
+ OR l.receipt_payload->>'ledger_execution_id' IS DISTINCT FROM l.created_by_execution_id
+ OR l.receipt_payload->>'producer_capability_code' IS DISTINCT FROM l.capability_code
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','RECEIPT_BINDING_INVALID','effect_authority',false);END IF;
+ RETURN jsonb_build_object('status','SOURCE_RECEIPT_VERIFIED','receipt_id',l.receipt_id,'receipt_sha256',l.receipt_sha256,
+ 'producer_execution_id',l.execution_id,'producer_capability_code',l.capability_code,'resolver_id',l.resolver_id,
+ 'subject_ref',l.subject_ref,'subject_sha256',l.subject_sha256,'authority_ref',l.authority_ref,
+ 'fact_authority_verified',false,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_recibo_fuente_releer_v1(uuid,text) FROM PUBLIC;
+
+-- The producer mapping is supplied by an existing versioned capability
+-- manifest, never a new master registry. Proposed extension:
+-- manifest.contract.normative_fact_outputs[output_code] = descriptor.
+-- The group fact_resolver_refs value must equal SHA256(canonical reference).
+-- An undeclared output does not become an authorized fact by naming it.
+CREATE FUNCTION plataforma.nucleo_hecho_fuente_resolver_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb,
+ p_regla text,p_revision integer,p_digest text,p_path jsonb,p_fact text,
+ p_output_code text,p_receipt_id uuid,p_receipt_sha256 text,p_ocurrencia jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog,plataforma,private,public AS $fn$
+DECLARE pkg jsonb;item0 jsonb;g jsonb;expected text;r jsonb;l private.lf_evidence_ledger_v1%ROWTYPE;
+ v public.lf_capability_version_registry%ROWTYPE;out0 jsonb;ref0 jsonb;obs jsonb;val jsonb;typ text;n int;
+BEGIN
+ IF p_fecha IS NULL OR jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' OR jsonb_typeof(p_ocurrencia) IS DISTINCT FROM 'object'
+ OR nullif(btrim(p_fact),'') IS NULL OR nullif(btrim(p_output_code),'') IS NULL THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_REQUEST_INVALID','effect_authority',false);END IF;
+ pkg:=plataforma.nucleo_consumo_paquete_v1(p_nodo,p_fecha,p_contexto);
+ IF pkg->>'status' IS DISTINCT FROM 'COMPOSED' THEN RETURN pkg;END IF;
+ SELECT count(*),jsonb_agg(x.value)->0 INTO n,item0 FROM jsonb_array_elements(pkg#>'{manifest,rules}') x
+ WHERE x.value->>'rule_code'=p_regla AND x.value->'revision'=to_jsonb(p_revision) AND x.value->>'digest'=p_digest;
+ IF n<>1 THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','RULE_NOT_SELECTED','effect_authority',false);END IF;
+ SELECT count(*),jsonb_agg(x.value)->0 INTO n,g FROM jsonb_array_elements(coalesce(item0#>'{disposition,groups}','[]'::jsonb)) x
+ WHERE x.value->'condition_path'=p_path AND x.value->>'disposition'='APPLICABLE_DUE' AND x.value->'required_facts' ? p_fact;
+ IF n<>1 THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_NOT_DUE','effect_authority',false);END IF;
+ expected:=g->'fact_resolver_refs'->>p_fact;
+ r:=plataforma.nucleo_recibo_fuente_releer_v1(p_receipt_id,p_receipt_sha256);
+ IF r->>'status' IS DISTINCT FROM 'SOURCE_RECEIPT_VERIFIED' THEN RETURN r;END IF;
+ SELECT * INTO STRICT l FROM private.lf_evidence_ledger_v1 WHERE receipt_id=p_receipt_id;
+ SELECT count(*) INTO n FROM public.lf_capability_binding b JOIN public.lf_capability_version_registry vr
+ ON vr.capability_code=b.capability_code AND vr.version=b.bound_version AND vr.manifest_sha256=b.bound_manifest_sha256
+ JOIN public.lf_capability_current cur ON cur.capability_code=vr.capability_code AND cur.version=vr.version AND cur.manifest_sha256=vr.manifest_sha256
+ WHERE b.execution_id=l.execution_id AND b.capability_code=l.capability_code AND b.binding_state IN ('BOUND','PINNED');
+ IF n<>1 THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PRODUCER_BINDING_UNRESOLVED','effect_authority',false);END IF;
+ SELECT vr.* INTO STRICT v FROM public.lf_capability_binding b JOIN public.lf_capability_version_registry vr
+ ON vr.capability_code=b.capability_code AND vr.version=b.bound_version AND vr.manifest_sha256=b.bound_manifest_sha256
+ JOIN public.lf_capability_current cur ON cur.capability_code=vr.capability_code AND cur.version=vr.version AND cur.manifest_sha256=vr.manifest_sha256
+ WHERE b.execution_id=l.execution_id AND b.capability_code=l.capability_code AND b.binding_state IN ('BOUND','PINNED');
+ ref0:=jsonb_build_object('capability_code',v.capability_code,'version',v.version,'manifest_sha256',v.manifest_sha256,'output_code',p_output_code);
+ out0:=v.manifest#>ARRAY['contract','normative_fact_outputs',p_output_code];
+ IF expected IS DISTINCT FROM encode(sha256(convert_to(ref0::text,'UTF8')),'hex')
+ OR jsonb_typeof(out0) IS DISTINCT FROM 'object' OR out0->>'fact_code' IS DISTINCT FROM p_fact
+ OR out0->>'receipt_kind' IS DISTINCT FROM l.receipt_kind OR out0->>'subject_type' IS DISTINCT FROM l.subject_type
+ OR out0->>'resolver_id' IS DISTINCT FROM l.resolver_id OR out0->>'gate_code' IS DISTINCT FROM l.gate_code
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PRODUCER_OUTPUT_CONTRACT_UNRESOLVED','effect_authority',false);END IF;
+ obs:=l.receipt_payload->'normative_observation';
+ IF jsonb_typeof(obs) IS DISTINCT FROM 'object' OR obs->>'fact_code' IS DISTINCT FROM p_fact
+ OR obs->'occurrence' IS DISTINCT FROM p_ocurrencia OR obs->'producer_ref' IS DISTINCT FROM ref0
+ OR encode(sha256(convert_to(obs::text,'UTF8')),'hex') IS DISTINCT FROM l.subject_sha256
+ OR p_ocurrencia->>'operation_revision_sha256' IS DISTINCT FROM p_contexto->>'operation_revision_sha256'
+ OR p_ocurrencia->>'event_contract_ref' IS DISTINCT FROM p_contexto->>'event_contract_ref'
+ OR p_ocurrencia->>'effect_scope' IS DISTINCT FROM p_contexto->>'effect_scope'
+ OR p_ocurrencia->>'authority_receipt_ref' IS DISTINCT FROM l.authority_ref
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_OCCURRENCE_BINDING_INVALID','effect_authority',false);END IF;
+ SELECT CASE tipo_dato WHEN 'text' THEN 'string' ELSE tipo_dato END INTO typ FROM plataforma.nucleo_hechos WHERE codigo=p_fact;
+ val:=obs->'value';
+ IF typ IS NULL OR jsonb_typeof(val) IS DISTINCT FROM typ OR out0->>'value_type' IS DISTINCT FROM typ
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_TYPE_INVALID','effect_authority',false);END IF;
+ -- Source binding only: event occurrence and authority still require independent
+ -- readback by their authoritative producer; never infer effect permission.
+ RETURN jsonb_build_object('status','FACT_SOURCE_BOUND','fact_code',p_fact,'value',val,'receipt',r,
+ 'producer_ref',ref0,'occurrence',p_ocurrencia,'context_authority_verified',false,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_hecho_fuente_resolver_v1(text,timestamptz,jsonb,text,integer,text,jsonb,text,text,uuid,text,jsonb) FROM PUBLIC;
+
+DO $source_readback$
+DECLARE l record;r jsonb;n int:=0;
+BEGIN
+ -- Existing ledger rows only. A replay with no retained operational receipts
+ -- reports 0, not a fabricated successful producer proof.
+ FOR l IN SELECT DISTINCT ON (provider) receipt_id,receipt_sha256,provider
+ FROM private.lf_evidence_ledger_v1 WHERE verification_state='VERIFIED' ORDER BY provider,created_at DESC LOOP
+  r:=plataforma.nucleo_recibo_fuente_releer_v1(l.receipt_id,l.receipt_sha256);
+  IF r->>'status' IS DISTINCT FROM 'SOURCE_RECEIPT_VERIFIED' OR r->>'effect_authority' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'MN2_SOURCE_RECEIPT_READBACK % %',l.provider,r;END IF;
+  IF plataforma.nucleo_recibo_fuente_releer_v1(l.receipt_id,repeat('0',64))->>'status' IS DISTINCT FROM 'UNDETERMINED'
+  THEN RAISE EXCEPTION 'MN2_SOURCE_WRONG_DIGEST';END IF;
+  n:=n+1;
+ END LOOP;
+ IF plataforma.nucleo_recibo_fuente_releer_v1(NULL,repeat('0',64))->>'reason' IS DISTINCT FROM 'RECEIPT_REF_INVALID'
+ THEN RAISE EXCEPTION 'MN2_SOURCE_INVALID_REF';END IF;
+ IF plataforma.nucleo_hecho_fuente_resolver_v1('GLOBAL',now(),'{}','UNKNOWN',1,repeat('0',64),'[]','unknown','unknown',NULL,repeat('0',64),'{}')->>'status' IS DISTINCT FROM 'UNDETERMINED'
+ THEN RAISE EXCEPTION 'MN2_SOURCE_UNDECLARED_FACT';END IF;
+ RAISE NOTICE 'MN2_SOURCE_BINDING_PASS; real provider samples %; no authority claimed',n;
+END $source_readback$;
+
 DO $release_readback$
 BEGIN
  IF EXISTS(SELECT 1 FROM mn2_hash_before b WHERE plataforma.nucleo_hash_paquete_v1(b.regla,b.version) IS DISTINCT FROM b.digest) THEN RAISE EXCEPTION 'MN2_RELEASE_EXISTING_HASH_DRIFT';END IF;
