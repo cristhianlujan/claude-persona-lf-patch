@@ -4,7 +4,7 @@ BEGIN;
 DO $register$
 DECLARE
   train text; n integer; observed text; matched integer;
-  manifest constant jsonb := $manifest${
+  v_manifest constant jsonb := $manifest${
   "schema_version": "LF_CAPABILITY_MANIFEST_V1",
   "capability_code": "SANDBOX_CONSTRUCTION",
   "version": "2.0.0",
@@ -1143,21 +1143,21 @@ BEGIN
     RAISE EXCEPTION 'SANDBOX_REGISTER_TRAIN_AUTHORITY_REQUIRED';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('SANDBOX_CONSTRUCTION',0));
-  IF private.lf_component_digest_v1(manifest) IS DISTINCT FROM expected
-     OR private.lf_component_digest_v1(manifest->'contract') IS DISTINCT FROM expected_contract
-     OR manifest#>>'{delivery,pre_reservation,state}' IS DISTINCT FROM 'INSTALLATION_HOLD'
-     OR manifest#>>'{installation,source_sha256}' IS DISTINCT FROM 'bbf70d199355e654cf365607cda4d8e60415fb79a644a65e8d13ce5f76080dcc'
-     OR jsonb_array_length(manifest#>'{compatibility,provided_interfaces}')<>1
-     OR manifest#>>'{compatibility,provided_interfaces,0,interface_code}' IS DISTINCT FROM 'SANDBOX_OPERATION_DESCRIPTOR_V1'
-     OR private.lf_component_digest_v1(manifest#>'{contract,operation_descriptor}') IS DISTINCT FROM manifest#>>'{compatibility,provided_interfaces,0,contract_sha256}'
+  IF private.lf_component_digest_v1(v_manifest) IS DISTINCT FROM expected
+     OR private.lf_component_digest_v1(v_manifest->'contract') IS DISTINCT FROM expected_contract
+     OR v_manifest#>>'{delivery,pre_reservation,state}' IS DISTINCT FROM 'INSTALLATION_HOLD'
+     OR v_manifest#>>'{installation,source_sha256}' IS DISTINCT FROM 'bbf70d199355e654cf365607cda4d8e60415fb79a644a65e8d13ce5f76080dcc'
+     OR jsonb_array_length(v_manifest#>'{compatibility,provided_interfaces}')<>1
+     OR v_manifest#>>'{compatibility,provided_interfaces,0,interface_code}' IS DISTINCT FROM 'SANDBOX_OPERATION_DESCRIPTOR_V1'
+     OR private.lf_component_digest_v1(v_manifest#>'{contract,operation_descriptor}') IS DISTINCT FROM v_manifest#>>'{compatibility,provided_interfaces,0,contract_sha256}'
   THEN RAISE EXCEPTION 'SANDBOX_REGISTER_MANIFEST_DRIFT'; END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.lf_operation_execution e
     JOIN public.lf_operation_execution_steps s ON s.execution_id=e.execution_id AND s.step_id='preflight' AND s.status='PASS_CLEAN'
     WHERE e.execution_id='EXEC-DB-TRAIN-PR5720-20261210171000-R48605415088' AND e.status='COMPLETED'
-    AND s.evidence_payload#>>'{exact_target,source_sha256}'=manifest#>>'{installation,source_sha256}'
+    AND s.evidence_payload#>>'{exact_target,source_sha256}'=v_manifest#>>'{installation,source_sha256}'
     AND s.evidence_payload#>>'{exact_target,head_sha}'='01e121b1a34bd93cf6f9731ea6a0170fcfd7bf04'
-    AND s.evidence_payload#>>'{exact_target,target_path}'=manifest#>>'{installation,source_ref}'
+    AND s.evidence_payload#>>'{exact_target,target_path}'=v_manifest#>>'{installation,source_ref}'
   ) THEN RAISE EXCEPTION 'SANDBOX_INSTALLATION_TRAIN_EVIDENCE_REQUIRED'; END IF;
   SELECT count(*) INTO matched FROM jsonb_each_text(installed_functions) i(name,sha)
    JOIN pg_proc p ON p.proname=i.name JOIN pg_namespace ns ON ns.oid=p.pronamespace AND ns.nspname='private'
@@ -1174,7 +1174,7 @@ BEGIN
      OR EXISTS (SELECT 1 FROM public.lf_capability_version_registry WHERE capability_code='SANDBOX_CONSTRUCTION' AND version='2.0.0')
      OR EXISTS (SELECT 1 FROM public.lf_capability_current WHERE capability_code='SANDBOX_CONSTRUCTION')
      OR EXISTS (SELECT 1 FROM public.lf_operation_contracts WHERE status='ACTIVE_ENFORCEMENT' AND allowed ? 'sandbox_construction')
-     OR EXISTS (SELECT 1 FROM jsonb_each(manifest->'dependencies') d(key,value)
+     OR EXISTS (SELECT 1 FROM jsonb_each(v_manifest->'dependencies') d(key,value)
           WHERE d.key IN ('selector','admission') AND NOT EXISTS (
             SELECT 1 FROM public.lf_capability_current c WHERE c.capability_code=d.value->>'capability_code'
             AND c.version=d.value->>'version' AND c.manifest_sha256=d.value->>'manifest_sha256'))
@@ -1182,8 +1182,8 @@ BEGIN
   INSERT INTO public.lf_capability_version_registry(
     capability_code,version,version_major,version_minor,version_patch,release_state,
     manifest,manifest_sha256,source_ref,docs_ref,validator_ref,created_by_execution_id)
-  VALUES('SANDBOX_CONSTRUCTION','2.0.0',2,0,0,'RELEASED',manifest,expected,
-    'github://cristhianlujan/claude-persona-lf-patch@05be843d4c39991520b7b6bc2cd879360ae8ebea/' || (manifest#>>'{installation,source_ref}'),
+  VALUES('SANDBOX_CONSTRUCTION','2.0.0',2,0,0,'RELEASED',v_manifest,expected,
+    'github://cristhianlujan/claude-persona-lf-patch@05be843d4c39991520b7b6bc2cd879360ae8ebea/' || (v_manifest#>>'{installation,source_ref}'),
     'github://cristhianlujan/claude-persona-lf-patch@05be843d4c39991520b7b6bc2cd879360ae8ebea/sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/SANDBOX_CONSTRUCTION_TRANSVERSAL_DESIGN.md',
     'github://cristhianlujan/claude-persona-lf-patch@05be843d4c39991520b7b6bc2cd879360ae8ebea/sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_safe_install_pg17.mjs',train)
   RETURNING manifest_sha256 INTO observed;
