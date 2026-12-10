@@ -1206,7 +1206,8 @@ INSERT INTO transversal.decision_log VALUES
             design_sql += r"""
 DO $normative_design$
 DECLARE d jsonb;r jsonb;g jsonb;req jsonb;sub0 jsonb;v record;paths jsonb;actual jsonb;
- rc int:=0;gc int:=0;fc int:=0;n int;
+ rc int:=0;gc int:=0;fc int:=0;n int;tc int:=0;pc int:=0;meta jsonb;proposal jsonb;result0 jsonb;
+ t record;original jsonb;group_value jsonb;combined boolean;negative0 jsonb;
 BEGIN
  SELECT doc INTO STRICT d FROM mn2_design_doc;
  IF d->>'schema_version' IS DISTINCT FROM 'MN2_NORMATIVE_OBLIGATIONS_DESIGN_V1'
@@ -1239,9 +1240,56 @@ BEGIN
    END LOOP;
    gc:=gc+1;
   END LOOP;
+  -- Existing rule tests are the normative oracle, not invented caller observations.
+  FOR t IN SELECT * FROM plataforma.nucleo_regla_pruebas WHERE regla=v.regla AND version=v.version ORDER BY n LOOP
+   original:=plataforma.nucleo_eval_v1(v.condicion,t.entrada);
+   IF original IS DISTINCT FROM t.esperado OR jsonb_typeof(original) IS DISTINCT FROM 'boolean'
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_ORACLE_DRIFT % %',v.regla,t.n;END IF;
+   combined:=false;
+   FOR g IN SELECT value FROM jsonb_array_elements(r->'groups') LOOP
+    sub0:=v.condicion#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+    group_value:=plataforma.nucleo_eval_v1(sub0,t.entrada);
+    IF jsonb_typeof(group_value) IS DISTINCT FROM 'boolean'
+     THEN RAISE EXCEPTION 'MN2_NORMATIVE_GROUP_TYPE % %',v.regla,t.n;END IF;
+    combined:=combined OR (group_value='true'::jsonb);
+   END LOOP;
+   IF to_jsonb(combined) IS DISTINCT FROM original THEN RAISE EXCEPTION 'MN2_NORMATIVE_GROUP_PARITY % %',v.regla,t.n;END IF;
+   tc:=tc+1;
+  END LOOP;
+  meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','UNBOUND',
+   'scope_semantic',r->>'rule_scope_semantic','groups',r->'groups');
+  IF plataforma.nucleo_aplicabilidad_metadata_problema_v1(v.condicion,meta) IS NOT NULL
+  THEN RAISE EXCEPTION 'MN2_NORMATIVE_INTERNAL_METADATA %',v.regla;END IF;
+  -- Submit to the actual proposal door without persisting or claiming judgment.
+  proposal:=v.ficha||jsonb_build_object('tipo','CAMBIO','aplicabilidad',meta,
+   'pruebas',(SELECT jsonb_agg(jsonb_build_object('casuistica',casuistica,'entrada',entrada,'esperado',esperado) ORDER BY n)
+    FROM plataforma.nucleo_regla_pruebas WHERE regla=v.regla AND version=v.version));
+  result0:=plataforma.nucleo_regla_proponer_v1(proposal,false);
+  IF result0->>'resultado' IS DISTINCT FROM 'EVALUADA_SIN_ESCRIBIR' OR result0->'bloqueantes' IS DISTINCT FROM '0'::jsonb
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_INTERNAL_PROPOSAL % %',v.regla,result0;END IF;
+  IF plataforma.nucleo_aplicabilidad_grupos_v1(v.condicion,meta,'{}')->>'reason' IS DISTINCT FROM 'INTEGRATION_BINDING_PENDING'
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_UNBOUND_NOT_CLOSED %',v.regla;END IF;
+  pc:=pc+1;
   rc:=rc+1;
  END LOOP;
+ -- Mutate one field of a real rule's metadata; the canonical proposal door
+ -- must reject it for the exact expected control, not an unrelated SQL error.
+ SELECT value INTO STRICT r FROM jsonb_array_elements(d->'rules') WHERE value->>'rule_code'='ZERO_COST_ONLY';
+ SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones WHERE regla=r->>'rule_code' AND version=(r->>'revision')::int;
+ meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','UNBOUND',
+ 'scope_semantic',r->>'rule_scope_semantic','groups',r->'groups');
+ negative0:=jsonb_set(meta,'{groups,0,requirements,0,value_type}','"text"'::jsonb);
+ IF plataforma.nucleo_aplicabilidad_metadata_problema_v1(v.condicion,negative0) IS DISTINCT FROM 'UNBOUND_FACT_REQUIREMENT_INVALID'
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_TYPE_MUTANT_SURVIVED';END IF;
+ proposal:=v.ficha||jsonb_build_object('tipo','CAMBIO','aplicabilidad',negative0,
+  'pruebas',(SELECT jsonb_agg(jsonb_build_object('casuistica',casuistica,'entrada',entrada,'esperado',esperado) ORDER BY n)
+   FROM plataforma.nucleo_regla_pruebas WHERE regla=v.regla AND version=v.version));
+ result0:=plataforma.nucleo_regla_proponer_v1(proposal,false);
+ IF result0->>'resultado' IS DISTINCT FROM 'RECHAZADA' OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(result0->'controles') x
+ WHERE x->>'control'='Metadatos de aplicabilidad' AND x->'ok'='false'::jsonb AND x->>'detalle'='UNBOUND_FACT_REQUIREMENT_INVALID')
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_PROPOSAL_TYPE_MUTANT_SURVIVED';END IF;
  RAISE NOTICE 'MN2_NORMATIVE_DESIGN_STRUCTURAL_PASS rules=% groups=% requirements=%',rc,gc,fc;
+ RAISE NOTICE 'MN2_NORMATIVE_INTERNAL_PASS oracle=% proposals=%; unbound fail closed; mutant rejected',tc,pc;
 END $normative_design$;
 """
             release_sql = release.read_text()
@@ -1250,7 +1298,7 @@ END $normative_design$;
                 raise RuntimeError("MN2_NORMATIVE_DESIGN_RELEASE_ANCHOR")
             trial = psql(name, release_sql.replace(anchor, design_sql + "\n" + anchor, 1), check=False)
             print(trial.stdout + trial.stderr, flush=True)
-            if trial.returncode or "MN2_RELEASE_DEFINITIONS_PASS" not in trial.stderr or "MN2_CONTRACT_REGISTRY_PASS 5/5" not in trial.stderr or "MN2_SOURCE_BINDING_PASS" not in trial.stderr or "MN2_RELATION_READBACK_PASS" not in trial.stderr or "MN2_CONSUMER_INTERFACE_PASS 5/5" not in trial.stderr or "MN2_NORMATIVE_DESIGN_STRUCTURAL_PASS rules=43 groups=165 requirements=171" not in trial.stderr:
+            if trial.returncode or "MN2_RELEASE_DEFINITIONS_PASS" not in trial.stderr or "MN2_CONTRACT_REGISTRY_PASS 5/5" not in trial.stderr or "MN2_SOURCE_BINDING_PASS" not in trial.stderr or "MN2_RELATION_READBACK_PASS" not in trial.stderr or "MN2_CONSUMER_INTERFACE_PASS 5/5" not in trial.stderr or "MN2_NORMATIVE_DESIGN_STRUCTURAL_PASS rules=43 groups=165 requirements=171" not in trial.stderr or "MN2_NORMATIVE_INTERNAL_PASS oracle=514 proposals=43" not in trial.stderr:
                 raise RuntimeError("MN2_RELEASE_DEFINITIONS_FAILED")
             if psql(name, fingerprint).stdout.strip() != before_mn2:
                 raise RuntimeError("MN2_RELEASE_ROLLBACK_RESIDUE")
