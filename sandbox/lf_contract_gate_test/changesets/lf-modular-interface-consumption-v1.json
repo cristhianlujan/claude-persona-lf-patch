@@ -5,6 +5,7 @@
     "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/test_interface_catalog_v1.py": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/INTERFACE_DISCOVERY.md": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/changesets/lf-modular-interface-consumption-v1.json": "CHANGESET_MANIFEST",
-    ".github/workflows/pase.yml": "WORKFLOW"
+    ".github/workflows/pase.yml": "WORKFLOW",
+    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME"
   }
 }

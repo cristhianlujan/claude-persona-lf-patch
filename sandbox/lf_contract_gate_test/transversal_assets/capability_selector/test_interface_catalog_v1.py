@@ -102,5 +102,48 @@ class Discovery(unittest.TestCase):
         self.assertEqual(self.resolve([provider("C", "*")])["candidates"], [])
 
 
+class OidcInterfaceReceiptTest(unittest.TestCase):
+    def test_authenticated_source_envelope(self):
+        import os
+        import runpy
+        from pathlib import Path
+        from unittest.mock import patch
+
+        repo = Path(__file__).resolve().parents[4]
+        with patch.dict(os.environ, {"LF_PROFILE_EDGE_URL": "https://fixture.invalid"}):
+            consume = runpy.run_path(str(repo / "scripts" / "lf_profile_native_resume.py"))["resolve_readback_interface"]
+
+        row = provider("CAP_READ")
+        readback = {"authority_execution_id": CTX["execution_id"], "query": {"mode": "CURRENT"},
+                    "modular_context": {"interface": NEED}}
+        envelope = {"schema_version": "LF_CAPABILITY_INTERFACE_SOURCE_V1", "state": "PRESENT",
+                    "context": CTX, "records": [row], "historical_references": []}
+
+        def resolve(source):
+            return consume(readback, {"modular_context": {"discovery": source}})
+
+        current = resolve(envelope)
+        self.assertEqual(current["state"], "CLEAR")
+        self.assertEqual(current["candidates"][0]["capability_code"], "CAP_READ")
+        self.assertEqual(current["candidates"][0]["execution_id"], CTX["execution_id"])
+        self.assertIs(current["effect_authority"], False)
+
+        missing = resolve({**envelope, "state": "UNDETERMINED", "records": [],
+                           "code": "INTERFACE_EVIDENCE_MISSING"})
+        self.assertEqual(missing["state"], "UNDETERMINED")
+        self.assertEqual(missing["unresolved"], [{"reason": "INTERFACE_EVIDENCE_MISSING"}])
+        self.assertEqual(resolve({**envelope, "context": {**CTX, "execution_id": "OTHER"}})["candidates"], [])
+
+        readback["query"]["mode"] = "PINNED"
+        historic = resolve({**envelope, "state": "HISTORICAL_ONLY", "records": [],
+                            "context": {**CTX, "mode": "PINNED"},
+                            "historical_references": [{"capability_code": "CAP_READ", "version": row["version"],
+                                                       "manifest_sha256": row["manifest_sha256"], "release_state": "RETIRED"}]})
+        self.assertEqual(historic["state"], "HISTORICAL_ONLY")
+        self.assertEqual(historic["candidates"], [])
+        self.assertIs(historic["historical_refs"][0]["historical_only"], True)
+        self.assertIs(historic["effect_authority"], False)
+
+
 if __name__ == "__main__":
     unittest.main()

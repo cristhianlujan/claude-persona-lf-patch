@@ -26,6 +26,22 @@ ALLOWED_ISSUE_FOOTER = re.compile(
 )
 
 
+def resolve_readback_interface(readback, result):
+    """Select a compatible interface from the response of the same OIDC read."""
+    selector_dir = Path(__file__).resolve().parents[1] / (
+        "sandbox/lf_contract_gate_test/transversal_assets/capability_selector"
+    )
+    sys.path.insert(0, str(selector_dir))
+    try:
+        adapter = runpy.run_path(str(selector_dir / "interface_catalog_v1.py"))
+    finally:
+        sys.path.pop(0)
+    return adapter["discover_from_readback"](
+        readback["modular_context"]["interface"], result["modular_context"].get("discovery"),
+        readback["query"]["mode"], readback["authority_execution_id"],
+    )
+
+
 def parse_issue_body(raw):
     """Parse exactly one JSON value; allow only whitespace or the known platform footer after it."""
     raw = raw.lstrip(" \t\r\n")
@@ -1597,9 +1613,12 @@ def main(request=None, parent_handoff=None):
                    "workflow_run_id": os.environ.get("GITHUB_RUN_ID"), "workflow_sha": os.environ.get("GITHUB_SHA"),
                    "request_bytes": len(json.dumps(payload).encode("utf-8")), "transport_ms": elapsed_ms,
                    "reply": result}
+        readback = payload["component_readback"]
+        if valid and "interface" in readback.get("modular_context", {}):
+            receipt["interface_selection"] = resolve_readback_interface(readback, result)
         (Path.cwd() / "profile-native-continuation.json").write_text(
             json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
-        print(json.dumps({k: v for k, v in receipt.items() if k != "reply"}))
+        print(json.dumps({k: v for k, v in receipt.items() if k not in {"reply", "interface_selection"}}))
         return 0 if valid else 1
     if isinstance(request, dict) and request.get("kind") == "CREATOR_CONTEXT_READ":
         # Adaptive Harness context on demand through the same native lane: read-only, logged by LF.

@@ -130,3 +130,47 @@ def discover_interface(
         state = "UNDETERMINED" if unresolved else ("HISTORICAL_ONLY" if historical_refs else selection["fallback_state"])
         return result(state, unresolved=unresolved, historical_refs=historical_refs)
     return result(selection["fallback_state"], (refs[c] for c in selected), unresolved, historical_refs)
+
+
+def discover_from_readback(requirement: dict, source: Any, mode: str, execution_id: str) -> dict:
+    """Consume the single LF discovery envelope without resolving it again."""
+    def unknown(reason: str) -> dict:
+        return {"state": "UNDETERMINED", "candidates": [], "historical_refs": [],
+                "unresolved": [{"reason": reason}], "effect_authority": False}
+
+    if not isinstance(source, dict) or source.get("schema_version") != "LF_CAPABILITY_INTERFACE_SOURCE_V1":
+        return unknown("DISCOVERY_SOURCE_UNATTESTED")
+    context = source.get("context")
+    if (not isinstance(context, dict) or context.get("mode") != mode
+            or context.get("execution_id") != execution_id):
+        return unknown("READBACK_CONTEXT_MISMATCH")
+    scope = context.get("consumer_scope")
+    if mode not in ("CURRENT", "PINNED") or not _text(scope) or not re.fullmatch(r"OPERATION/[^/\s*]+", scope):
+        return unknown("DISCOVERY_SCOPE_UNATTESTED")
+    state = source.get("state")
+    if state not in ("PRESENT", "HISTORICAL_ONLY"):
+        reason = source.get("code")
+        return unknown(reason if _text(reason) else "DISCOVERY_SOURCE_UNATTESTED")
+    records = source.get("records")
+    historical = source.get("historical_references")
+    if not isinstance(records, list) or not isinstance(historical, list):
+        return unknown("DISCOVERY_SOURCE_UNATTESTED")
+    if (mode == "CURRENT" and historical) or (state == "HISTORICAL_ONLY" and (records or not historical)):
+        return unknown("DISCOVERY_SOURCE_UNATTESTED")
+    selection = discover_interface(requirement, context, records)
+    if selection["state"] == "INVALID_REQUIREMENT":
+        return selection
+    if any(not isinstance(item, dict) or not _text(item.get("capability_code"))
+           or not _text(item.get("version")) or not _sha(item.get("manifest_sha256"))
+           or item.get("release_state") != "RETIRED" for item in historical):
+        return unknown("DISCOVERY_HISTORY_UNATTESTED")
+    if state == "PRESENT" and not selection["candidates"]:
+        return unknown("DISCOVERY_READBACK_UNATTESTED")
+    selection["historical_refs"] = [{
+        "capability_code": item["capability_code"], "version": item["version"],
+        "manifest_sha256": item["manifest_sha256"], **requirement,
+        "mode": mode, "execution_id": execution_id, "historical_only": True,
+    } for item in historical]
+    if state == "HISTORICAL_ONLY":
+        selection["state"] = "HISTORICAL_ONLY"
+    return selection
