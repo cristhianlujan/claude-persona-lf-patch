@@ -196,6 +196,27 @@ jobs:
           name: lf-capability-interface-source-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/lf-capability-interface-source.json
 
+  lf-component-revision-requirements-v1:
+    name: LF component revision requirements PG17
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-component-revision-requirements-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          set -euo pipefail
+          mkdir -p /tmp/pglite
+          (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
+          node supabase/tests/lf_component_revision_requirements_pg17.mjs /tmp/pglite/node_modules/@electric-sql/pglite/dist
+
   lf-sandbox-evaluation-seed-v1:
     name: LF sandbox reusable evaluation source integrity
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-sandbox-evaluation-seed-v1' }}
