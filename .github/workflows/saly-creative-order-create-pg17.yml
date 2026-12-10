@@ -36,6 +36,8 @@ on:
       - 'supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql'
       - 'supabase/migrations/*_lf_harness_lifecycle_facts_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_facts_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_continuity_producer_readback_v1.sql'
+      - 'supabase/tests/lf_harness_continuity_producer_readback_pg17.sql'
       - 'supabase/migrations/*_lf_harness_lifecycle_dispatch_schedule_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_dispatch_schedule_pg17.sql'
       - 'supabase/migrations/*_lf_harness_lifecycle_owner_lane_v1.sql'
@@ -4283,10 +4285,19 @@ jobs:
           sha256sum "${f[0]}" supabase/tests/lf_harness_lifecycle_facts_pg17.sql
           ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${f[0]}"
           psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          p=(supabase/migrations/*_lf_harness_continuity_producer_readback_v1.sql)
+          extra=()
+          if [ "${#p[@]}" -gt 0 ]; then
+            o=(supabase/migrations/*_lf_harness_lifecycle_owner_lane_v1.sql)
+            test "${#p[@]}" = 1 && test "${#o[@]}" = 1
+            sha256sum "${p[0]}" "${o[0]}" supabase/tests/lf_harness_continuity_producer_readback_pg17.sql
+            extra=(-v migration_producer="${p[0]}" -v migration_producer_code="$(basename "${p[0]}" .sql)" -v migration_owner="${o[0]}" -v migration_owner_code="$(basename "${o[0]}" .sql)" -f supabase/tests/lf_harness_continuity_producer_readback_pg17.sql)
+          fi
           psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
             -v migration_facts="${f[0]}" -v migration_facts_code="$(basename "${f[0]}" .sql)" \
-            -f supabase/tests/lf_harness_lifecycle_facts_pg17.sql 2>&1 | tee /tmp/lf_harness_facts.log
+            -f supabase/tests/lf_harness_lifecycle_facts_pg17.sql "${extra[@]}" 2>&1 | tee /tmp/lf_harness_facts.log
           grep -F 'LF_HARNESS_LIFECYCLE_FACTS_PG17_PASS' /tmp/lf_harness_facts.log
+          if [ "${#p[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_CONTINUITY_PRODUCER_READBACK_PG17_PASS' /tmp/lf_harness_facts.log; fi
       - name: Scheduled continuity sweep and dispatch tick
         shell: bash
         run: |
