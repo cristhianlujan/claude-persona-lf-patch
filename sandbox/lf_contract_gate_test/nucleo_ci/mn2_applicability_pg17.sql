@@ -872,4 +872,93 @@ BEGIN
  RAISE NOTICE 'MN2_PACKAGE_PASS %/7',n;
 END $test$;
 
+
+-- MN2-J: adapt the published LF_OPERATION_STAGE_CONTEXT_V1 (#5695).
+-- This pure mapping is NOT a resolver and does not authenticate its input.
+-- Production caller must obtain the context from the private readback
+-- function and bind the effect/occurrence to an authorized receipt.
+CREATE FUNCTION plataforma.nucleo_contexto_consumo_v1(p_stage jsonb,p_effect_scope text)
+RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path TO pg_catalog AS $fn$
+DECLARE s jsonb;e jsonb;ctx jsonb;
+BEGIN
+ IF jsonb_typeof(p_stage) IS DISTINCT FROM 'object' OR p_stage->>'schema_version' IS DISTINCT FROM 'LF_OPERATION_STAGE_CONTEXT_V1'
+ OR p_stage->>'state' IS DISTINCT FROM 'PRESENT' OR p_stage->>'mode' IS DISTINCT FROM 'CURRENT'
+ OR coalesce(p_stage->>'operation_revision_sha256','') !~ '^[0-9a-f]{64}$'
+ OR nullif(btrim(p_stage->>'operation_code'),'') IS NULL OR nullif(btrim(p_stage->>'domain'),'') IS NULL
+ OR (nullif(btrim(p_stage->>'execution_id'),'') IS NULL AND nullif(btrim(p_stage->>'request_ref'),'') IS NULL)
+ OR nullif(btrim(p_effect_scope),'') IS NULL
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','STAGE_CONTEXT_UNATTESTED','effect_authority',false);END IF;
+ s:=p_stage->'stage';e:=p_stage->'event';
+ IF jsonb_typeof(s) IS DISTINCT FROM 'object' OR nullif(btrim(s->>'lifecycle_stage'),'') IS NULL
+ OR nullif(btrim(s->>'step_id'),'') IS NULL OR nullif(btrim(s->>'contract_code'),'') IS NULL
+ OR nullif(btrim(s->>'contract_ref'),'') IS NULL OR coalesce(s->>'contract_sha256','') !~ '^[0-9a-f]{64}$'
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','STEP_CONTRACT_UNATTESTED','effect_authority',false);END IF;
+ IF jsonb_typeof(e) IS DISTINCT FROM 'object' OR e->>'state' IS DISTINCT FROM 'PRESENT'
+ OR nullif(btrim(e->>'event_code'),'') IS NULL OR nullif(btrim(e->>'contract_ref'),'') IS NULL
+ OR coalesce(e->>'contract_sha256','') !~ '^[0-9a-f]{64}$'
+ OR coalesce(e->>'contract_version','') !~ '^[1-9][0-9]*$'
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','EVENT_CONTRACT_UNATTESTED','effect_authority',false);END IF;
+ ctx:=jsonb_build_object('operation_code',p_stage->>'operation_code','operation_revision_sha256',p_stage->>'operation_revision_sha256',
+ 'lifecycle_stage',s->>'lifecycle_stage','event_contract_ref',e->>'contract_ref','effect_scope',p_effect_scope,
+ 'event_contract_sha256',e->>'contract_sha256','event_contract_version',e->'contract_version','domain',p_stage->>'domain');
+ RETURN jsonb_build_object('status','CONTEXT_MAPPED','context',ctx,'step_contract_ref',s->>'contract_ref','step_contract_sha256',s->>'contract_sha256',
+ 'request_ref',p_stage->'request_ref','execution_id',p_stage->'execution_id','event_id',e->'event_id',
+ 'context_authority_verified',false,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_contexto_consumo_v1(jsonb,text) FROM PUBLIC;
+
+-- Generic selectors are explicit, not implicit wildcard inference.
+-- Match shared stage/event contract digest and domain/effect. Operation
+-- identity/revision is still carried and hashed by the request/package.
+-- Existing exact selector format is preserved unchanged.
+CREATE FUNCTION plataforma.nucleo_momento_coincide_v1(p_selector jsonb,p_contexto jsonb)
+RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path TO pg_catalog AS $fn$
+DECLARE required0 text[]:=ARRAY['lifecycle_stage','event_contract_ref','event_contract_sha256','domain','effect_scope'];
+BEGIN
+ IF jsonb_typeof(p_selector) IS DISTINCT FROM 'object' OR jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' THEN RETURN false;END IF;
+ IF NOT p_selector ? 'selector_kind' THEN RETURN p_selector=p_contexto;END IF;
+ IF p_selector->>'selector_kind' IS DISTINCT FROM 'SHARED_EVENT_CONTRACT'
+ OR NOT p_selector ?& required0 OR (SELECT count(*) FROM jsonb_object_keys(p_selector))<>6
+ OR EXISTS(SELECT 1 FROM unnest(required0) k WHERE jsonb_typeof(p_selector->k) IS DISTINCT FROM 'string' OR nullif(btrim(p_selector->>k),'') IS NULL)
+ OR coalesce(p_selector->>'event_contract_sha256','') !~ '^[0-9a-f]{64}$'
+ OR coalesce(p_contexto->>'operation_revision_sha256','') !~ '^[0-9a-f]{64}$'
+ OR nullif(btrim(p_contexto->>'operation_code'),'') IS NULL
+ THEN RETURN false;END IF;
+ RETURN NOT EXISTS(SELECT 1 FROM unnest(required0) k WHERE p_selector->k IS DISTINCT FROM p_contexto->k);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_momento_coincide_v1(jsonb,jsonb) FROM PUBLIC;
+
+DO $test$
+DECLARE s jsonb;ctx jsonb;other0 jsonb;sel jsonb;r jsonb;n int:=0;
+BEGIN
+ -- Synthetic #5695-shaped contexts only. No claim of live producer receipt.
+ s:=jsonb_build_object('schema_version','LF_OPERATION_STAGE_CONTEXT_V1','state','PRESENT','mode','CURRENT',
+ 'operation_code','FIXTURE_FLOW','operation_revision_sha256',repeat('a',64),'domain','PLATAFORMA',
+ 'request_ref','FIXTURE_REQUEST','stage',jsonb_build_object('step_id','fixture_step','contract_code','FIXTURE_CONTRACT',
+ 'contract_ref','fixture/step','contract_sha256',repeat('b',64),'lifecycle_stage','E4'),
+ 'event',jsonb_build_object('state','PRESENT','event_code','FIXTURE_SHARED_EVENT','contract_version',1,
+ 'contract_ref','fixture/event','contract_sha256',repeat('c',64)));
+ r:=plataforma.nucleo_contexto_consumo_v1(s,'FIXTURE_EFFECT');ctx:=r->'context';
+ IF r->>'status' IS DISTINCT FROM 'CONTEXT_MAPPED' OR r->>'effect_authority' IS DISTINCT FROM 'false' OR r->>'context_authority_verified' IS DISTINCT FROM 'false'
+ THEN RAISE EXCEPTION 'MN2_ADAPTER_CURRENT %',r;END IF;n:=n+1;
+ other0:=plataforma.nucleo_contexto_consumo_v1(s||jsonb_build_object('operation_code','FIXTURE_SUBFLOW','operation_revision_sha256',repeat('d',64)),'FIXTURE_EFFECT')->'context';
+ sel:=jsonb_build_object('selector_kind','SHARED_EVENT_CONTRACT','lifecycle_stage','E4','event_contract_ref','fixture/event',
+ 'event_contract_sha256',repeat('c',64),'domain','PLATAFORMA','effect_scope','FIXTURE_EFFECT');
+ IF NOT plataforma.nucleo_momento_coincide_v1(sel,ctx) OR NOT plataforma.nucleo_momento_coincide_v1(sel,other0)
+ THEN RAISE EXCEPTION 'MN2_SHARED_EVENT_REUSE';END IF;n:=n+1;
+ IF plataforma.nucleo_momento_coincide_v1(sel,other0||'{"domain":"SALY"}'::jsonb)
+ OR plataforma.nucleo_momento_coincide_v1(sel,other0||'{"effect_scope":"OTHER"}'::jsonb)
+ OR plataforma.nucleo_momento_coincide_v1(sel,other0||jsonb_build_object('event_contract_sha256',repeat('e',64)))
+ THEN RAISE EXCEPTION 'MN2_SHARED_EVENT_SCOPE';END IF;n:=n+1;
+ IF NOT plataforma.nucleo_momento_coincide_v1(ctx,ctx) OR plataforma.nucleo_momento_coincide_v1(ctx,other0)
+ OR plataforma.nucleo_momento_coincide_v1(sel-'event_contract_sha256',ctx)
+ THEN RAISE EXCEPTION 'MN2_SHARED_EVENT_EXACT_COMPAT';END IF;n:=n+1;
+ IF plataforma.nucleo_contexto_consumo_v1(s-'event','FIXTURE_EFFECT')->>'status' IS DISTINCT FROM 'UNDETERMINED'
+ OR plataforma.nucleo_contexto_consumo_v1(s||'{"mode":"PINNED"}'::jsonb,'FIXTURE_EFFECT')->>'status' IS DISTINCT FROM 'UNDETERMINED'
+ OR plataforma.nucleo_contexto_consumo_v1(s-'request_ref','FIXTURE_EFFECT')->>'status' IS DISTINCT FROM 'UNDETERMINED'
+ THEN RAISE EXCEPTION 'MN2_ADAPTER_UNKNOWN';END IF;n:=n+1;
+ IF n<>5 THEN RAISE EXCEPTION 'MN2_ADAPTER_COUNT';END IF;
+ RAISE NOTICE 'MN2_ADAPTER_PASS %/5',n;
+END $test$;
+
 ROLLBACK;
