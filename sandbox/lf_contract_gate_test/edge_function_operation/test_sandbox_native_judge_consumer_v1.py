@@ -85,9 +85,32 @@ class CognitiveHandoff(unittest.TestCase):
         x = judgment_fixture()
         result = accept_judgment(pinned_composition_inputs=x["pinned_composition_inputs"],
             frozen_subject=x["trusted_output"], trusted_provenance=x["trusted_provenance"],
-            trusted_evidence=x["trusted_evidence"], native_response=x["native_result"])
+            trusted_evidence=x["trusted_evidence"],
+            native_response={k: x["native_result"][k] for k in
+                             ("independent_review_claimed", "verdict", "results")})
         self.assertEqual(result["state"], "JUDGMENT_CONSISTENT")
         self.assertFalse(result["native_execution_attested"])
+        with self.assertRaisesRegex(ValueError, "SEMANTIC_JUDGMENT_RESPONSE_INVALID"):
+            accept_judgment(pinned_composition_inputs=x["pinned_composition_inputs"],
+                frozen_subject=x["trusted_output"], trusted_provenance=x["trusted_provenance"],
+                trusted_evidence=x["trusted_evidence"], native_response=x["native_result"])
+
+    def test_contextual_requirement_is_not_an_invented_source_locator(self):
+        x = judgment_fixture()
+        pin = x["pinned_composition_inputs"]
+        pin["decision"]["criteria"][0]["evidence_requirements"].append("contextual requirement")
+        current = fixture()
+        current["decision"]["criteria"][0]["evidence_requirements"].append("contextual requirement")
+        pin["expected_plan_sha256"] = check_composition(**current)["plan_sha256"]
+        sources = {}
+        for c in pin["material"][0]["criteria"]:
+            sources[c["source_ref"]] = "fixture criterion"
+            sources.update({k: "fixture method" for k in c["methods"]})
+            sources.update({k: "fixture evidence" for k in c["required_evidence"]})
+        task = prepare_judgment(pin, x["trusted_output"], x["trusted_evidence"], sources)
+        self.assertEqual(task["input"]["selected_criteria"][0]["contextual_evidence_requirements"],
+                         ["contextual requirement"])
+        self.assertNotIn("judge_record_ref", task["response_shape"])
 
     def test_learning_is_candidate_and_not_prerequisite(self):
         t = prepare_learning({"state": "BLOCKED", "code": "COVERAGE_INSUFFICIENT"}, "fixture:gap")
