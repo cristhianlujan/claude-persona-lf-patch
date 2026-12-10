@@ -658,6 +658,38 @@
         "coordination_owner": "ADAPTIVE_HARNESS",
         "scope": "DISPOSABLE_PG17_CI_ONLY",
         "does_not_replace_effect_ledger": true
+      },
+      "native_semantic_acceptance": {
+        "schema_version": "LF_NATIVE_SEMANTIC_ACCEPTANCE_V1",
+        "scope": "SANDBOX_ONLY",
+        "status": "REQUIRED_BEFORE_OPERATIONAL_ACTIVATION",
+        "model_calls": "NATIVE_ONLY_NO_PAID_API",
+        "execution_owner": "ADAPTIVE_HARNESS",
+        "decision_authority": false,
+        "selection_method": "COMPARE_REQUEST_MEANING_AGAINST_ALL_ELIGIBLE_L0_L1_DESCRIPTORS; NO_KEYWORD_ONLY_ROUTING",
+        "progressive_read": "L2_ONLY_FOR_SELECTED_OPERATION_OR_MATERIAL_AMBIGUITY",
+        "outcomes": [
+          "PROPOSE_OPERATION",
+          "DEEPEN",
+          "REUSE_OR_RECOVER",
+          "NO_MATCH",
+          "BLOCK_DEPENDENT_EFFECT"
+        ],
+        "required_evidence": [
+          "literal_request",
+          "exact_catalog_and_manifest_revision",
+          "candidate_set_ref",
+          "selected_operation_or_no_match",
+          "reason_with_descriptor_refs",
+          "requested_deeper_reads",
+          "missing_stage_inputs",
+          "unavailable_handler_disposition",
+          "native_executor_provenance",
+          "effect_authority_false"
+        ],
+        "validation": "Existing deterministic selector, admission, stage contract, authority and effect guard remain authoritative. Native semantic proposal cannot grant effects or claim execution. A different native provider must independently evaluate blind cases; fixtures and same-model replay cannot substitute.",
+        "suite_ref": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_semantic_acceptance_v1.json",
+        "requirement": "Both GPT_NATIVE and CLAUDE_NATIVE independent evaluation; actual discovery through authenticated carrier and complete catalog required for operational acceptance."
       }
     },
     "operation_descriptor": {
@@ -938,7 +970,8 @@
       "AUTHENTICATED_CARRIER",
       "EXACT_OPERATION_EFFECT_AUTHORITY",
       "APPLICABLE_NORMATIVE_CONTROL",
-      "EXACT_REVISION_QUALIFICATION"
+      "EXACT_REVISION_QUALIFICATION",
+      "NATIVE_SEMANTIC_ACCEPTANCE_GPT_AND_CLAUDE"
     ]
   },
   "rollback": {
