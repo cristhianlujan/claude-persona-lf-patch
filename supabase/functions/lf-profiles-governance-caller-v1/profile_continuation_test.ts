@@ -2091,6 +2091,7 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
   {step_id:"operational_evidence_pack_check",step_order:16,execution_order:160,required_evidence_keys:["required_files"]},
   {step_id:"pre_write_execution_binding_gate",step_order:30,execution_order:320,required_evidence_keys:[]},
   {step_id:"github_write",step_order:24,execution_order:330,required_evidence_keys:[]},
+  {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
   {step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}];
  for(const mode of ["accepted","already-admitted","transition-blocked","successor","opener-mismatch"]){
   const calls:string[]=[];let recorded=false;let decides=0;
@@ -2120,7 +2121,7 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
   // The generic route never reads the historical continuity qualification, a binding actor or the live revision.
   eq(calls.some(u=>/continuity_qualification|lf_creator_pinned_revision_read_v1|lf_operation_revision_sha256_v1/.test(u)),false);
   if(mode==="accepted"||mode==="already-admitted"){
-   eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(recorded,true);eq(out.lifecycle.route,"GENERIC_LIFECYCLE_V1");
+   eq([mode,response.status,out.code??null],[mode,200,null]);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(recorded,true);eq(out.lifecycle.route,"GENERIC_LIFECYCLE_V1");
    eq(out.lifecycle.admitted_now,mode==="accepted");eq(out.lifecycle.transitions[0].stage,"E5");eq(out.continuation_disposition,"CONTINUE");
    eq(calls.filter(u=>u.endsWith("/lf_execution_admit_v1")).length,mode==="accepted"?1:0);
   }else if(mode==="transition-blocked"){eq(response.status,409);eq(out.code,"LIFECYCLE_TRANSITION_BLOCKED");eq(recorded,false);}
