@@ -1466,7 +1466,7 @@ END $normative_promote$;
                        WHERE estado='PUBLICADA' AND vigente_hasta IS NULL AND ficha->'aplicabilidad'->>'binding_state'='UNBOUND';""").stdout.strip() != "t"):
                 raise RuntimeError("MN2_AUTONOMOUS_COMMITTED_READBACK_FAILED")
             print("MN2_AUTONOMOUS_COMMITTED_READBACK_PASS 41/41 isolated", flush=True)
-        if any(p.name.endswith("_lf_normative_direct_consumption_v1.sql") for p in replay):
+        if any(name.endswith("_lf_normative_direct_consumption_v1.sql") for name in replayed_names):
             direct = psql(name, (HERE / "normative_direct_consumption_pg17.sql").read_text(), check=False)
             print(direct.stdout + direct.stderr, flush=True)
             if direct.returncode or "LF_NORMATIVE_DIRECT_CONSUMPTION_PASS 7/7" not in direct.stderr:
