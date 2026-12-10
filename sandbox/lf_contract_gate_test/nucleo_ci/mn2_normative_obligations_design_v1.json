@@ -3375,7 +3375,7 @@
       "version_hash": "f749f1ddf4880483b7254ca7e83535be6b4dba5ceb525cf4615c4151fb5eaeb2",
       "family": "SOURCE_AUTHORITY_PROVENANCE",
       "effect": "BLOQUEAR",
-      "rule_scope_semantic": "Resolución de fuente de familia MIGRATION, incluida tarea programada; conservar expresión compuesta de excepción.",
+      "rule_scope_semantic": "Resolución de fuente de familia MIGRATION, incluida tarea programada. Una obligación compuesta conserva la alternativa ruta directa / excepción de archivo. Si no se usa archivo, sus controles de excepción no aplican; ello no exime de probar prioridad Supabase y rutas directas, ni permite fabricar hechos.",
       "groups": [
         {
           "condition_path": [],
@@ -3391,17 +3391,17 @@
             {
               "fact_code": "migration_archive_exception_complete",
               "value_type": "boolean",
-              "when_due_semantic": "si se usa archivo comprimido"
+              "when_due_semantic": "Si se usa archivo comprimido, acreditar la excepción documentada; si no se usa, conservar la rama directa del AST sin inventar evidencia de excepción."
             },
             {
               "fact_code": "migration_archive_last_resort",
               "value_type": "boolean",
-              "when_due_semantic": "si se usa archivo comprimido"
+              "when_due_semantic": "Si se usa archivo comprimido, acreditar agotamiento de rutas directas pertinentes; no exigir esa excepción a la rama directa."
             },
             {
               "fact_code": "migration_archive_repeat_justified",
               "value_type": "boolean",
-              "when_due_semantic": "si se repite descarga de archivo comprimido"
+              "when_due_semantic": "Si se usa archivo comprimido, acreditar que no hay repetición injustificada: primera descarga o repetición respaldada por evidencia nueva."
             },
             {
               "fact_code": "migration_archive_used",
@@ -4174,7 +4174,7 @@
       "version_hash": "57658d5d6ba7a5ef5e96f4ca9fd8f75b9798310203faa7334b0bcee407582831",
       "family": "SOURCE_AUTHORITY_PROVENANCE",
       "effect": "BLOQUEAR",
-      "rule_scope_semantic": "Resolución y uso de fuente operativa, soporte visual o artefacto existente.",
+      "rule_scope_semantic": "Resolución y uso de fuente operativa, soporte visual o artefacto existente. Los controles condicionales también requieren acreditar positivamente su no aplicación según la regla fuente; ausencia o falla de evidencia no equivale a exclusión.",
       "groups": [
         {
           "condition_path": [
@@ -4249,7 +4249,7 @@
             {
               "fact_code": "source_fallback_controlled",
               "value_type": "boolean",
-              "when_due_semantic": "si se necesita fallback"
+              "when_due_semantic": "si se necesita fallback; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato."
             }
           ]
         },
@@ -4266,7 +4266,7 @@
             {
               "fact_code": "source_repository_binding_valid",
               "value_type": "boolean",
-              "when_due_semantic": "si se usa GitHub como implementación"
+              "when_due_semantic": "si se usa GitHub como implementación; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato."
             }
           ]
         },
@@ -4282,7 +4282,7 @@
             {
               "fact_code": "source_visual_support_valid",
               "value_type": "boolean",
-              "when_due_semantic": "si se usa soporte visual"
+              "when_due_semantic": "si se usa soporte visual; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato."
             }
           ]
         },
@@ -4297,7 +4297,7 @@
             {
               "fact_code": "source_existing_artifact_valid",
               "value_type": "boolean",
-              "when_due_semantic": "en EVALUATE_EXISTING o REMEDIATE_EXISTING"
+              "when_due_semantic": "en EVALUATE_EXISTING o REMEDIATE_EXISTING; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato."
             }
           ]
         }
@@ -4969,109 +4969,48 @@
       "version_hash": "3003c8ff56354d54a2feeec8e41b2e5bfd2d7a57dab7dd14115f7ee50a50672a",
       "family": "RUNTIME_CONFIG",
       "effect": "BLOQUEAR",
-      "rule_scope_semantic": "Antes de invocar runtime operativo de perfiles; los seis hechos deben acreditarse conjuntamente, sin fallback pagado.",
+      "rule_scope_semantic": "Antes de cada invocación de runtime operativo de perfiles: los seis hechos se evalúan en una sola obligación indivisible. No se admite invocación por cumplimiento parcial, evidencia ausente ni fallback pagado.",
       "groups": [
         {
-          "condition_path": [
-            "izq",
-            "izq",
-            "izq",
-            "izq",
-            "izq"
-          ],
+          "condition_path": [],
           "required_facts": [
+            "atestacion_requerida_disponible",
+            "bypass_generador",
+            "costo_cero_acreditado",
+            "evidencia_sustituta",
+            "openai_api_live",
             "runtime_real_autorizado"
-          ],
-          "requirements": [
-            {
-              "fact_code": "runtime_real_autorizado",
-              "value_type": "boolean",
-              "when_due_semantic": "antes de invocar runtime"
-            }
-          ]
-        },
-        {
-          "condition_path": [
-            "izq",
-            "izq",
-            "izq",
-            "izq",
-            "der"
-          ],
-          "required_facts": [
-            "costo_cero_acreditado"
-          ],
-          "requirements": [
-            {
-              "fact_code": "costo_cero_acreditado",
-              "value_type": "boolean",
-              "when_due_semantic": "antes de invocar runtime"
-            }
-          ]
-        },
-        {
-          "condition_path": [
-            "izq",
-            "izq",
-            "izq",
-            "der"
-          ],
-          "required_facts": [
-            "openai_api_live"
-          ],
-          "requirements": [
-            {
-              "fact_code": "openai_api_live",
-              "value_type": "boolean",
-              "when_due_semantic": "antes de invocar runtime"
-            }
-          ]
-        },
-        {
-          "condition_path": [
-            "izq",
-            "izq",
-            "der"
-          ],
-          "required_facts": [
-            "evidencia_sustituta"
-          ],
-          "requirements": [
-            {
-              "fact_code": "evidencia_sustituta",
-              "value_type": "boolean",
-              "when_due_semantic": "al acreditar runtime y evidencia"
-            }
-          ]
-        },
-        {
-          "condition_path": [
-            "izq",
-            "der"
-          ],
-          "required_facts": [
-            "bypass_generador"
-          ],
-          "requirements": [
-            {
-              "fact_code": "bypass_generador",
-              "value_type": "boolean",
-              "when_due_semantic": "antes de invocar o continuar runtime"
-            }
-          ]
-        },
-        {
-          "condition_path": [
-            "der"
-          ],
-          "required_facts": [
-            "atestacion_requerida_disponible"
           ],
           "requirements": [
             {
               "fact_code": "atestacion_requerida_disponible",
               "value_type": "boolean",
-              "when_due_semantic": "antes de invocar runtime si contrato exige atestación, conservar valor seguro exigido"
+              "when_due_semantic": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad."
+            },
+            {
+              "fact_code": "bypass_generador",
+              "value_type": "boolean",
+              "when_due_semantic": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad."
+            },
+            {
+              "fact_code": "costo_cero_acreditado",
+              "value_type": "boolean",
+              "when_due_semantic": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad."
+            },
+            {
+              "fact_code": "evidencia_sustituta",
+              "value_type": "boolean",
+              "when_due_semantic": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad."
+            },
+            {
+              "fact_code": "openai_api_live",
+              "value_type": "boolean",
+              "when_due_semantic": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad."
+            },
+            {
+              "fact_code": "runtime_real_autorizado",
+              "value_type": "boolean",
+              "when_due_semantic": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad."
             }
           ]
         }
