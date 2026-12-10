@@ -1662,7 +1662,7 @@ async function recordSkillChildSteps(
        return respond({outcome:"BLOCKED",code:check?"LIFECYCLE_TRANSITION_BLOCKED":"LIFECYCLE_TRANSITION_UNAVAILABLE",transition:check,
          execution_id:actorExecutionId,child_execution_id:childId,failed_step:step.step_id,steps_recorded:completed,write_executed:false},409);
      transitions.push({step_id:step.step_id,stage:check.stage,decision:check.decision,receipt_sha256:check.receipt_sha256,
-       undetermined:check.normative?.undetermined_count??0});
+       undetermined:(check.normative as Payload|undefined)?.undetermined_count??0});
    }
    if(creating){
      let evidence={...(step.evidence_payload as Payload)};
