@@ -205,3 +205,76 @@ BEGIN
     'rule_refs',scope_refs,'effect_authority',false);
 END
 $pin$;
+
+-- SANDBOX predicate bridge only. It does not decide applicability, trust facts,
+-- issue admission, grant effects or claim a runtime consumption receipt.
+-- A production caller must use an admitted event contract and source-bound facts.
+CREATE OR REPLACE FUNCTION pg_temp.lf_harness_platform_predicate_v1(
+  p_execution_id text,p_node text,p_rule_ref text,p_facts jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE
+SET search_path TO pg_catalog
+SET timezone TO 'UTC'
+AS $predicate$
+DECLARE pin jsonb; cap jsonb; rule_row record; f jsonb; fact_type text; val jsonb;
+  decision jsonb; evidence jsonb;
+BEGIN
+  pin:=pg_temp.lf_harness_platform_pin_read_v1(p_execution_id,p_node);
+  IF pin->>'status' IS DISTINCT FROM 'PIN_VALID_CURRENT' THEN
+    RETURN jsonb_build_object('status','REFUSED','code',coalesce(pin->>'code','PLATFORM_PIN_REVALIDATION_REQUIRED'),
+      'pin_status',pin->>'status','effect_authority',false);
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(pin->'rule_refs') x WHERE x->>'rule_ref'=p_rule_ref) THEN
+    RETURN jsonb_build_object('status','REFUSED','code','PLATFORM_RULE_OUTSIDE_PINNED_SCOPE','effect_authority',false);
+  END IF;
+  SELECT policy_payload#>ARRAY['projection','rules',p_rule_ref] INTO cap
+    FROM public.lf_policy_versions WHERE policy_code=pin->>'policy_code'
+      AND policy_version=pin->>'policy_version' AND policy_sha=pin->>'policy_sha';
+  IF jsonb_typeof(cap) IS DISTINCT FROM 'object' THEN
+    RETURN jsonb_build_object('status','REFUSED','code','PLATFORM_RULE_REF_INVALID','effect_authority',false);
+  END IF;
+  SELECT v.condicion,v.efecto,v.hash,v.exigible_desde INTO rule_row
+    FROM plataforma.nucleo_regla_versiones v
+    JOIN plataforma.nucleo_reglas r ON r.codigo=v.regla
+    WHERE v.regla=cap->>'rule_code' AND v.version=(cap->>'rule_version')::integer
+      AND r.estado='VIGENTE' AND v.estado='PUBLICADA' AND v.publicada_desde<=transaction_timestamp()
+      AND (v.vigente_hasta IS NULL OR v.vigente_hasta>transaction_timestamp());
+  IF NOT FOUND OR rule_row.hash IS DISTINCT FROM cap->>'version_sha'
+     OR rule_row.exigible_desde IS DISTINCT FROM (cap->>'enforceable_at')::timestamptz
+     OR plataforma.nucleo_hash_paquete_v1(cap->>'rule_code',(cap->>'rule_version')::integer)
+          IS DISTINCT FROM cap->>'package_sha'
+  THEN RETURN jsonb_build_object('status','REFUSED','code','PLATFORM_RULE_SOURCE_DRIFT','effect_authority',false); END IF;
+  evidence:=jsonb_build_object('execution_id',p_execution_id,'node',p_node,
+    'policy_sha',pin->>'policy_sha','rule_ref',p_rule_ref,'version_sha',cap->>'version_sha',
+    'package_sha',cap->>'package_sha','dependencies',cap->'dependencies','effect_authority',false);
+  IF rule_row.exigible_desde>transaction_timestamp() THEN
+    RETURN evidence||jsonb_build_object('status','PUBLISHED_NOT_DUE','predicate',null);
+  END IF;
+  IF jsonb_typeof(p_facts) IS DISTINCT FROM 'object' THEN
+    RETURN evidence||jsonb_build_object('status','REFUSED','code','PLATFORM_FACTS_INVALID');
+  END IF;
+  FOR f IN SELECT value FROM jsonb_array_elements(cap->'fact_refs') LOOP
+    IF NOT (p_facts ? (f->>'ref')) OR p_facts->(f->>'ref')='null'::jsonb THEN
+      RETURN evidence||jsonb_build_object('status','REFUSED','code','PLATFORM_FACT_MISSING','fact_ref',f->>'ref');
+    END IF;
+    fact_type:=CASE f->>'type' WHEN 'text' THEN 'string' WHEN 'boolean' THEN 'boolean'
+        WHEN 'numeric' THEN 'number' WHEN 'integer' THEN 'number' ELSE NULL END;
+    val:=p_facts->(f->>'ref');
+    IF fact_type IS NULL OR jsonb_typeof(val) IS DISTINCT FROM fact_type THEN
+      RETURN evidence||jsonb_build_object('status','REFUSED','code','PLATFORM_FACT_TYPE_INVALID','fact_ref',f->>'ref');
+    END IF;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM jsonb_object_keys(p_facts) k
+      WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(cap->'fact_refs') x WHERE x->>'ref'=k)) THEN
+    RETURN evidence||jsonb_build_object('status','REFUSED','code','PLATFORM_UNDECLARED_FACT');
+  END IF;
+  -- Pin validation re-resolves the live source and its parameter snapshot in the
+  -- same transaction. The evaluator is the existing Núcleo, never duplicated.
+  decision:=plataforma.nucleo_eval_v1(rule_row.condicion,p_facts);
+  IF jsonb_typeof(decision) IS DISTINCT FROM 'boolean' THEN
+    RETURN evidence||jsonb_build_object('status','REFUSED','code','PLATFORM_PREDICATE_NOT_BOOLEAN');
+  END IF;
+  RETURN evidence||jsonb_build_object('status','PREDICATE_OBSERVED','predicate',decision,
+    'normative_effect',rule_row.efecto,'facts_sha',encode(sha256(convert_to(p_facts::text,'UTF8')),'hex'),
+    'applicability_certified',false,'dependencies_certified',false,'fact_provenance_certified',false);
+END
+$predicate$;

@@ -1180,7 +1180,8 @@ INSERT INTO transversal.decision_log VALUES
             if (projection_result.returncode or
                     "LF_PLATFORM_PROJECTION_REFERENCE_PASS rules=43" not in projection_result.stderr or
                     "LF_PLATFORM_PROJECTION_REGISTRY_FIXTURE_PASS" not in projection_result.stderr or
-                    "LF_PLATFORM_PROJECTION_PIN_FIXTURE_PASS" not in projection_result.stderr):
+                    "LF_PLATFORM_PROJECTION_PIN_FIXTURE_PASS" not in projection_result.stderr or
+                    "LF_PLATFORM_PREDICATE_FIXTURE_PASS" not in projection_result.stderr):
                 raise RuntimeError("LF_PLATFORM_PROJECTION_PG17_FAILED")
             if psql(name, "SELECT to_regclass('public.lf_policy_versions') IS NULL AND to_regclass('public.lf_operation_execution') IS NULL AND NOT EXISTS(SELECT 1 FROM plataforma.nucleo_nodos WHERE codigo='ZZT-PROJECTION-NODE');").stdout.strip() != "t":
                 raise RuntimeError("LF_PLATFORM_PROJECTION_ROLLBACK_RESIDUE")

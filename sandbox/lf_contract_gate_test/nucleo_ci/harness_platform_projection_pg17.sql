@@ -30,6 +30,7 @@ CREATE TEMP TABLE zzt_platform_projection_init(x int);
 DO $test$
 DECLARE p jsonb; q jsonb; item record; r record; n record; expected jsonb; got jsonb;
   first_pin jsonb; repeat_pin jsonb; next_pin jsonb; old_payload jsonb; rejected boolean:=false; pin_result jsonb; snapshot jsonb;
+  continuity_ref text; facts jsonb; observed jsonb; native_ref text; native_facts jsonb;
 BEGIN
   p := pg_temp.lf_harness_platform_projection_v1();
   q := pg_temp.lf_harness_platform_projection_v1();
@@ -102,6 +103,40 @@ BEGIN
      OR pg_temp.lf_harness_platform_pin_read_v1('ZZT-NO-PIN','GLOBAL')->>'code' IS DISTINCT FROM 'PLATFORM_POLICY_PIN_MISSING'
      OR pg_temp.lf_harness_platform_pin_read_v1('ZZT-PIN','ZZT-ABSENT')->>'code' IS DISTINCT FROM 'PLATFORM_SCOPE_NOT_PINNED'
   THEN RAISE EXCEPTION 'PLATFORM_PIN_READ_OR_NEGATIVE_FAILED'; END IF;
+  -- Canonical rule conditions, test facts only. This verifies the adapter, not runtime truth.
+  SELECT key INTO STRICT continuity_ref FROM jsonb_each(p->'rules')
+    WHERE value->>'rule_code'='CONTINUOUS_EXECUTION_ENFORCEMENT';
+  SELECT entrada INTO STRICT facts FROM plataforma.nucleo_regla_pruebas
+    WHERE regla='CONTINUOUS_EXECUTION_ENFORCEMENT' AND version=(p#>>ARRAY['rules',continuity_ref,'rule_version'])::int
+      AND esperado='false'::jsonb ORDER BY n LIMIT 1;
+  observed:=pg_temp.lf_harness_platform_predicate_v1('ZZT-PIN','GLOBAL',continuity_ref,facts);
+  IF observed->>'status' IS DISTINCT FROM 'PREDICATE_OBSERVED' OR observed->'predicate' IS DISTINCT FROM 'false'::jsonb
+     OR observed->>'effect_authority' IS DISTINCT FROM 'false'
+     OR observed->>'applicability_certified' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'PLATFORM_CONTINUITY_PREDICATE_PASS_CASE %',observed; END IF;
+  observed:=pg_temp.lf_harness_platform_predicate_v1('ZZT-PIN','GLOBAL',continuity_ref,
+    facts||jsonb_build_object('next_eligible_step_dispatched',false));
+  IF observed->'predicate' IS DISTINCT FROM 'true'::jsonb OR observed->>'normative_effect' IS DISTINCT FROM 'BLOQUEAR'
+  THEN RAISE EXCEPTION 'PLATFORM_CONTINUITY_PREDICATE_NEGATIVE %',observed; END IF;
+  IF pg_temp.lf_harness_platform_predicate_v1('ZZT-PIN','GLOBAL',continuity_ref,
+       facts-'next_eligible_step_dispatched')->>'code' IS DISTINCT FROM 'PLATFORM_FACT_MISSING'
+     OR pg_temp.lf_harness_platform_predicate_v1('ZZT-PIN','GLOBAL',continuity_ref,
+       facts||jsonb_build_object('next_eligible_step_dispatched','true'))->>'code' IS DISTINCT FROM 'PLATFORM_FACT_TYPE_INVALID'
+     OR pg_temp.lf_harness_platform_predicate_v1('ZZT-PIN','GLOBAL',continuity_ref,
+       facts||jsonb_build_object('ZZT-unbound',true))->>'code' IS DISTINCT FROM 'PLATFORM_UNDECLARED_FACT'
+     OR pg_temp.lf_harness_platform_predicate_v1('ZZT-TAMPER','GLOBAL',continuity_ref,facts)->>'code' IS DISTINCT FROM 'PLATFORM_POLICY_PIN_INVALID'
+     OR pg_temp.lf_harness_platform_predicate_v1('ZZT-PIN','GLOBAL','ZZT-OUTSIDE:1',facts)->>'code' IS DISTINCT FROM 'PLATFORM_RULE_OUTSIDE_PINNED_SCOPE'
+  THEN RAISE EXCEPTION 'PLATFORM_PREDICATE_ADMISSION_NEGATIVES_FAILED'; END IF;
+  SELECT key INTO STRICT native_ref FROM jsonb_each(p->'rules')
+    WHERE value->>'rule_code'='NATIVE_EXECUTOR_PROVENANCE';
+  SELECT entrada INTO STRICT native_facts FROM plataforma.nucleo_regla_pruebas
+    WHERE regla='NATIVE_EXECUTOR_PROVENANCE' AND version=(p#>>ARRAY['rules',native_ref,'rule_version'])::int
+      AND esperado='false'::jsonb ORDER BY n LIMIT 1;
+  observed:=pg_temp.lf_harness_platform_predicate_v1('ZZT-PIN','GLOBAL',native_ref,native_facts);
+  IF observed->'predicate' IS DISTINCT FROM 'false'::jsonb
+     OR observed->'dependencies' IS DISTINCT FROM p#>ARRAY['rules',native_ref,'dependencies']
+     OR observed->>'dependencies_certified' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'PLATFORM_PARAMETER_PREDICATE_FAILED %',observed; END IF;
   -- New scope is a sandbox mutation only, rolled back. No policy or rule is published.
   INSERT INTO plataforma.nucleo_nodos(codigo,padre,nivel,nota)
      VALUES ('ZZT-PROJECTION-NODE','GLOBAL','AMBITO','PG17 sandbox only');
@@ -120,6 +155,10 @@ BEGIN
      OR pin_result->>'policy_sha' IS DISTINCT FROM first_pin->>'policy_sha'
      OR (SELECT manifest FROM public.lf_operation_execution WHERE execution_id='ZZT-PIN') IS DISTINCT FROM snapshot
   THEN RAISE EXCEPTION 'PLATFORM_HISTORICAL_PIN_REVALIDATION_FAILED'; END IF;
+  IF pg_temp.lf_harness_platform_predicate_v1('ZZT-PIN','GLOBAL',continuity_ref,facts)->>'code'
+      IS DISTINCT FROM 'PLATFORM_PIN_REVALIDATION_REQUIRED'
+  THEN RAISE EXCEPTION 'PLATFORM_HISTORICAL_PREDICATE_ACCEPTED'; END IF;
+  RAISE NOTICE 'LF_PLATFORM_PREDICATE_FIXTURE_PASS';
   RAISE NOTICE 'LF_PLATFORM_PROJECTION_PIN_FIXTURE_PASS';
   RAISE NOTICE 'LF_PLATFORM_PROJECTION_REGISTRY_FIXTURE_PASS';
 END
