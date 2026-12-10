@@ -30,6 +30,8 @@ on:
       - 'supabase/functions/run-creacion-perfil-lf/harness_component*'
       - 'supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_generic_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_lifecycle_generic_readback_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
       - 'supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
@@ -4178,3 +4180,19 @@ jobs:
             -f supabase/tests/lf_harness_lifecycle_generic_pg17.sql 2>&1 | tee /tmp/lf_harness_lifecycle.log
           grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_PG17_PASS' /tmp/lf_harness_lifecycle.log
           grep -F 'LIFECYCLE_OVERHEAD' /tmp/lf_harness_lifecycle.log
+      - name: Generic lifecycle component readback (creation admitted without successor binding)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          b=(supabase/migrations/*_lf_harness_lifecycle_generic_readback_v1.sql)
+          if [ "${#b[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1 && test "${#b[@]}" = 1
+          sha256sum "${b[0]}" supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${b[0]}"
+          psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -v migration_readback="${b[0]}" -v migration_readback_code="$(basename "${b[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql 2>&1 | tee /tmp/lf_harness_readback.log
+          grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_READBACK_PG17_PASS' /tmp/lf_harness_readback.log
