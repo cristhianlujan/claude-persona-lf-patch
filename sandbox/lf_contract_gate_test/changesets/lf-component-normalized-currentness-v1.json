@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-component-normalized-currentness-v1",
+  "paths": {
+    "supabase/migrations/20261210194000_lf_component_normalized_currentness_v1.sql": "MIGRATION",
+    "supabase/tests/lf_component_revision_requirements_pg17.mjs": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-component-normalized-currentness-v1.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -90,6 +90,33 @@ try{
  check('not qualified solely by proof',!await curr(r2));
  const qual=await val("SELECT private.lf_component_qualify_v1('CAPABILITY',$1,$2,$3::uuid[],'FIXTURE-QUALIFY-V2') value",[cap,r2,[run2]]);
  check('actual writer and guard record revision-specific fingerprint',Boolean(qual)&&await curr(r2)&&(await fp(r2))===await val('SELECT suite_set_fingerprint value FROM public.lf_qualification_receipts WHERE qualification_id=$1',[qual]));
+
+ // Real normalized recorder metadata has no subject/revision at suite level.
+ // Only case outputs have exact identity. Reproduce the live false negative.
+ const historicalAuthority='LF_COMPONENT_QUALIFICATION_V1';
+ await db.exec('ALTER TABLE public.lf_qualification_receipts DISABLE TRIGGER component_guard');
+ await db.query("UPDATE public.lf_qualification_receipts SET qualification_authority=$1 WHERE revision_sha256=$2",[historicalAuthority,r1]);
+ await db.exec('ALTER TABLE public.lf_qualification_receipts ENABLE TRIGGER component_guard');
+ await db.exec("UPDATE public.lf_test_suite_runs SET metadata=metadata-ARRAY['subject_type','subject_code','revision_sha256','suite_revision_sha256']");
+ check('normalized metadata reproduces legacy readback failure',!await curr(r1)&&!await curr(r2)&&await proof(r1,d1,[run1])&&await proof(r2,d2,[run2]));
+ // Exact live proof ACL and invoker-role prerequisite fixture.
+ await db.exec("CREATE ROLE supabase_read_only_user; REVOKE ALL ON FUNCTION private.lf_component_proof_v1(text,text,text,text,uuid[]) FROM PUBLIC; GRANT USAGE ON SCHEMA private TO service_role,supabase_read_only_user; GRANT SELECT ON ALL TABLES IN SCHEMA public TO service_role,supabase_read_only_user");
+ const next=(await readdir(migrations)).filter(x=>x.endsWith('_lf_component_normalized_currentness_v1.sql'));
+ assert.equal(next.length,1);
+ const nextCode=next[0].slice(0,-4),nextTrain='EXEC-DB-TRAIN-PR1-'+nextCode.slice(0,14)+'-R2';
+ await db.query("UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE execution_id=$1",[train]);
+ await db.query("INSERT INTO public.lf_operation_execution VALUES($1,'ACTUALIZACION_DB_LF','MIGRATION','IN_PROGRESS','cristhianlujan/claude-persona-lf-patch',$2,$3,$4)",[nextTrain,nextCode,'supabase/migrations/'+nextCode+'.sql',{producer:'lf-migration-merge-train',pr:'1',train_run_id:'2'}]);
+ await db.exec(await readFile(new URL(next[0],migrations),'utf8'));
+ check('normalized historical and exact successor readback use proof',await curr(r1)&&await curr(r2));
+ check('normalized evidence is not rewritten',(await val("SELECT count(*)::int value FROM public.lf_test_suite_runs WHERE metadata ? 'subject_code'"))===0);
+ for(const role of ['service_role','supabase_read_only_user']){
+   await db.exec('SET ROLE '+role);
+   try{check('invoker readback '+role,await curr(r1)&&await curr(r2));}finally{await db.exec('RESET ROLE');}
+ }
+ check('no proof grant to public roles',!await val("SELECT has_function_privilege('anon','private.lf_component_proof_v1(text,text,text,text,uuid[])','EXECUTE') value")&&!await val("SELECT has_function_privilege('authenticated','private.lf_component_proof_v1(text,text,text,text,uuid[])','EXECUTE') value"));
+ await db.query("UPDATE public.lf_test_runs SET actual_output=jsonb_set(actual_output,'{revision_sha256}',to_jsonb($1::text)) WHERE suite_run_id=$2 AND test_code='positive'",[r1,run2]);
+ check('crossed normalized evidence invalidates only successor',await curr(r1)&&!await curr(r2));
+ await db.query("UPDATE public.lf_test_runs SET actual_output=jsonb_set(actual_output,'{revision_sha256}',to_jsonb($1::text)) WHERE suite_run_id=$2 AND test_code='positive'",[r2,run2]);
  await binding('universal','universal-suite',old);
  check('universal obligation is not bypassed',!await proof(r1,d1,[run1])&&!await proof(r2,d2,[run2])&&!await curr(r1)&&!await curr(r2));
  console.log(JSON.stringify({scope:'DISPOSABLE_PG17_COMPONENT_REQUIREMENT_SELECTION_ONLY',server_version:await val("SELECT current_setting('server_version') value"),cases,live_writes:0,real_train_authority:false}));
