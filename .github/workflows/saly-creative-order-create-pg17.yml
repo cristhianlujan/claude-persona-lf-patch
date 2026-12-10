@@ -2,6 +2,8 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*_lf_capability_interface_discovery_v1.sql'
+      - 'supabase/tests/lf_capability_interface_source_pg17.mjs'
       - 'supabase/migrations/*_lf_evaluator_independent_revision_v1.sql'
       - 'supabase/tests/lf_evaluator_independent_revision_pg17.mjs'
       - 'supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json'
@@ -32,6 +34,8 @@ on:
       - 'supabase/tests/lf_harness_lifecycle_generic_pg17.sql'
       - 'supabase/migrations/*_lf_harness_lifecycle_generic_readback_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql'
+      - 'supabase/migrations/*_lf_operation_stage_contract_readback_v1.sql'
+      - 'supabase/tests/lf_operation_stage_contract_pg17.mjs'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
       - 'supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
@@ -190,6 +194,33 @@ jobs:
           path: ${{ runner.temp }}/lf-sandbox-native-effect.json
           if-no-files-found: error
           retention-days: 30
+
+  lf-capability-interface-source:
+    name: LF capability interface source PG17
+    if: ${{ github.head_ref == 'codex/lf-capability-interface-discovery-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify offers through the existing Readback projection
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pglite
+          (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
+          node supabase/tests/lf_capability_interface_source_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-capability-interface-source.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lf-capability-interface-source-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/lf-capability-interface-source.json
 
   lf-sandbox-construction-contract:
     name: LF sandbox construction exact contracts
@@ -4180,6 +4211,33 @@ jobs:
           python3 -B -m py_compile scripts/lf_profile_update_run.py
           python3 -B -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p 'test_profile_update_native_plan.py'
           python3 -B -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p 'test_profile_update_interrupted_batch.py'
+
+  lf-operation-stage-contract:
+    name: LF operation stage and event references PG17
+    if: ${{ github.head_ref == 'codex/lf-operation-stage-contract-readback-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify stage references against published lifecycle helpers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pglite
+          (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
+          node supabase/tests/lf_operation_stage_contract_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lf-operation-stage-contract-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/lf-operation-stage-contract.json
 
   lf-harness-lifecycle-generic-pg17:
     name: LF Harness generic lifecycle PG17
