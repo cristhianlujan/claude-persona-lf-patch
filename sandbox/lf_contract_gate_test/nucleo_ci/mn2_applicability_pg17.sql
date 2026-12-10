@@ -94,6 +94,133 @@ BEGIN
 END $test$;
 ROLLBACK;
 
+-- MN2-D: selection by declarative occurrence, fixture contract only.
+-- Internal primitive. Trusted context, publication and resolver authority are
+-- separate boundaries; this function returns no authorization or rule verdict.
+BEGIN;
+CREATE FUNCTION plataforma.nucleo_particion_condicion_valida_v1(p_condicion jsonb,p_paths jsonb)
+RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER
+SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE x jsonb;k jsonb;
+BEGIN
+ IF jsonb_typeof(p_condicion) IS DISTINCT FROM 'object' OR jsonb_typeof(p_paths) IS DISTINCT FROM 'array' THEN RETURN false; END IF;
+ IF jsonb_array_length(p_paths)=0 THEN RETURN false; END IF;
+ FOR x IN SELECT value FROM jsonb_array_elements(p_paths) LOOP
+  IF jsonb_typeof(x) IS DISTINCT FROM 'array' THEN RETURN false; END IF;
+  FOR k IN SELECT value FROM jsonb_array_elements(x) LOOP
+   IF k NOT IN ('"izq"'::jsonb,'"der"'::jsonb) THEN RETURN false; END IF;
+  END LOOP;
+ END LOOP;
+ RETURN (WITH RECURSIVE tree(path,ast) AS (
+ SELECT ARRAY[]::text[],p_condicion UNION ALL
+ SELECT t.path||e.k,t.ast->e.k FROM tree t CROSS JOIN (VALUES ('izq'),('der')) e(k) WHERE t.ast->>'op'='o'
+ ), leaves AS (SELECT path FROM tree WHERE ast->>'op' IS DISTINCT FROM 'o'),
+ b AS (SELECT ARRAY(SELECT jsonb_array_elements_text(x.p)) path FROM jsonb_array_elements(p_paths) x(p))
+ SELECT NOT EXISTS(SELECT 1 FROM tree WHERE jsonb_typeof(ast) IS DISTINCT FROM 'object')
+ AND NOT EXISTS(SELECT 1 FROM b WHERE NOT EXISTS(SELECT 1 FROM tree t WHERE t.path=b.path))
+ AND NOT EXISTS(SELECT 1 FROM leaves l WHERE (SELECT count(*) FROM b WHERE cardinality(b.path)=0 OR l.path[1:cardinality(b.path)]=b.path)<>1));
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_particion_condicion_valida_v1(jsonb,jsonb) FROM PUBLIC;
+
+CREATE FUNCTION plataforma.nucleo_aplicabilidad_grupos_v1(p_condicion jsonb,p_metadata jsonb,p_contexto jsonb)
+RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER
+SET search_path TO pg_catalog,plataforma AS $fn$
+DECLARE g jsonb;m jsonb;paths jsonb;sub jsonb;hechos jsonb;bindings jsonb;
+        ctx jsonb;matches int;disposition text;outcome jsonb:='[]'::jsonb;
+        required_keys text[]:=ARRAY['operation_code','operation_revision_sha256','lifecycle_stage','event_contract_ref','effect_scope'];
+BEGIN
+ IF jsonb_typeof(p_metadata) IS DISTINCT FROM 'object'
+ OR jsonb_typeof(p_metadata->'groups') IS DISTINCT FROM 'array'
+ OR jsonb_typeof(p_contexto) IS DISTINCT FROM 'object'
+ OR p_metadata->>'schema_version' IS DISTINCT FROM 'NUCLEO_APPLICABILITY_V1'
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','INVALID_CONTRACT_OR_CONTEXT');END IF;
+ IF NOT p_contexto ?& required_keys OR EXISTS(SELECT 1 FROM unnest(required_keys) k
+ WHERE jsonb_typeof(p_contexto->k) IS DISTINCT FROM 'string' OR btrim(p_contexto->>k)='')
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','INCOMPLETE_CONTEXT');END IF;
+ IF (p_contexto->>'operation_revision_sha256') !~ '^[0-9a-f]{64}$' THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','INVALID_REVISION');END IF;
+ SELECT jsonb_agg(value->'condition_path') INTO paths FROM jsonb_array_elements(p_metadata->'groups');
+ -- Use the same structural partition helper tested in MN2-B.
+ IF NOT plataforma.nucleo_particion_condicion_valida_v1(p_condicion,paths) THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','INVALID_PARTITION');END IF;
+ FOR g IN SELECT value FROM jsonb_array_elements(p_metadata->'groups') LOOP
+  sub:=p_condicion#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+  SELECT coalesce(jsonb_agg(DISTINCT value),'[]'::jsonb) INTO hechos
+  FROM jsonb_path_query(sub,'$.**.hecho') x(value);
+  bindings:=g->'fact_resolver_refs';
+  IF jsonb_typeof(bindings) IS DISTINCT FROM 'object' OR
+    EXISTS(SELECT 1 FROM jsonb_array_elements_text(hechos) h WHERE NOT bindings ? h) OR
+    EXISTS(SELECT 1 FROM jsonb_each(bindings) x WHERE NOT hechos ? x.key
+       OR jsonb_typeof(x.value) IS DISTINCT FROM 'string' OR btrim(x.value#>>'{}')='')
+  THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_RESOLVER_BINDING_INVALID');END IF;
+  IF jsonb_typeof(g->'moments') IS DISTINCT FROM 'array' OR jsonb_array_length(g->'moments')=0 THEN
+  RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENTS_MISSING');END IF;
+  matches:=0;disposition:='UNDETERMINED';
+  FOR m IN SELECT value FROM jsonb_array_elements(g->'moments') LOOP
+   ctx:=m->'context';
+   IF jsonb_typeof(ctx) IS DISTINCT FROM 'object' OR NOT ctx ?& required_keys
+     OR EXISTS(SELECT 1 FROM unnest(required_keys) k WHERE jsonb_typeof(ctx->k) IS DISTINCT FROM 'string' OR btrim(ctx->>k)='')
+     OR (ctx->>'operation_revision_sha256') !~ '^[0-9a-f]{64}$'
+     OR coalesce(m->>'disposition','') NOT IN ('APPLICABLE_DUE','NOT_DUE')
+   THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENT_INVALID');END IF;
+   IF ctx=p_contexto THEN matches:=matches+1;disposition:=m->>'disposition';END IF;
+  END LOOP;
+  IF matches<>1 THEN disposition:='UNDETERMINED';END IF;
+  outcome:=outcome||jsonb_build_array(jsonb_build_object('condition_path',g->'condition_path',
+    'disposition',disposition,'required_facts',CASE WHEN disposition='APPLICABLE_DUE' THEN hechos ELSE '[]'::jsonb END,
+    'fact_resolver_refs',CASE WHEN disposition='APPLICABLE_DUE' THEN bindings ELSE '{}'::jsonb END));
+ END LOOP;
+ RETURN jsonb_build_object('status',CASE WHEN EXISTS(SELECT 1 FROM jsonb_array_elements(outcome) x
+ WHERE x->>'disposition'='UNDETERMINED') THEN 'UNDETERMINED' ELSE 'SELECTED' END,
+ 'groups',outcome,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION plataforma.nucleo_aplicabilidad_grupos_v1(jsonb,jsonb,jsonb) FROM PUBLIC;
+
+DO $test$
+DECLARE c jsonb;meta jsonb;ctx jsonb;r jsonb;bad jsonb;z record;n int:=0;due int;u int;
+BEGIN
+ SELECT condicion INTO STRICT c FROM plataforma.nucleo_regla_versiones WHERE regla='CONTINUOUS_EXECUTION_ENFORCEMENT' AND version=1;
+ -- All identities below are synthetic, never operational event contracts or authority.
+ WITH contexts AS (
+ SELECT e, jsonb_build_object('operation_code','FIXTURE_OP','operation_revision_sha256',repeat('a',64),
+ 'lifecycle_stage',e,'event_contract_ref','FIXTURE/'||e,'effect_scope','FIXTURE_ISOLATED') ctx
+ FROM unnest(ARRAY['ADMISSION','DISPATCH','RESUME','CLOSE']) e),
+ groups AS (
+ SELECT path,fact,at_event FROM (VALUES
+ ('["izq","izq"]'::jsonb,'next_eligible_step_dispatched','DISPATCH'),
+ ('["izq","der"]'::jsonb,'authorized_executor_and_resume_bound','RESUME'),
+ ('["der"]'::jsonb,'terminal_or_blocker_claim_valid','CLOSE')) g(path,fact,at_event))
+ SELECT jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','groups',jsonb_agg(
+ jsonb_build_object('condition_path',path,'fact_resolver_refs',jsonb_build_object(fact,'FIXTURE_RESOLVER/'||fact),
+ 'moments',(SELECT jsonb_agg(jsonb_build_object('context',ctx,'disposition',CASE WHEN e=at_event THEN 'APPLICABLE_DUE' ELSE 'NOT_DUE' END) ORDER BY e) FROM contexts)) ORDER BY path)) INTO meta FROM groups;
+ FOR z IN SELECT * FROM (VALUES ('ADMISSION',0,0),('DISPATCH',1,0),('RESUME',1,0),('CLOSE',1,0),('UNKNOWN',0,3)) t(event,expected_due,expected_unknown) LOOP
+ ctx:=jsonb_build_object('operation_code','FIXTURE_OP','operation_revision_sha256',repeat('a',64),'lifecycle_stage',z.event,'event_contract_ref','FIXTURE/'||z.event,'effect_scope','FIXTURE_ISOLATED');
+ r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,meta,ctx);
+ SELECT count(*) FILTER(WHERE value->>'disposition'='APPLICABLE_DUE'),count(*) FILTER(WHERE value->>'disposition'='UNDETERMINED') INTO due,u FROM jsonb_array_elements(r->'groups');
+ IF due<>z.expected_due OR u<>z.expected_unknown OR r->>'effect_authority' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'MN2_SELECTION % %',z.event,r;END IF;
+ n:=n+1;
+ END LOOP;
+ ctx:=jsonb_build_object('operation_code','FIXTURE_OP','operation_revision_sha256',repeat('a',64),'lifecycle_stage','DISPATCH','event_contract_ref','FIXTURE/DISPATCH','effect_scope','FIXTURE_ISOLATED');
+ r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,meta,ctx-'event_contract_ref');
+ IF r->>'reason' IS DISTINCT FROM 'INCOMPLETE_CONTEXT' THEN RAISE EXCEPTION 'MN2_INCOMPLETE_CONTEXT %',r;END IF;n:=n+1;
+ r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,meta,jsonb_set(ctx,'{operation_revision_sha256}',to_jsonb(repeat('b',64))));
+ IF r->>'status' IS DISTINCT FROM 'UNDETERMINED' THEN RAISE EXCEPTION 'MN2_WRONG_REVISION %',r;END IF;n:=n+1;
+ bad:=jsonb_set(meta,'{groups,0,fact_resolver_refs}','{}'::jsonb);
+ r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,bad,ctx);
+ IF r->>'reason' IS DISTINCT FROM 'FACT_RESOLVER_BINDING_INVALID' THEN RAISE EXCEPTION 'MN2_MISSING_BINDING %',r;END IF;n:=n+1;
+ bad:=jsonb_set(meta,'{groups,0,moments}',(meta#>'{groups,0,moments}')||jsonb_build_array(jsonb_build_object('context',ctx,'disposition','APPLICABLE_DUE')));
+ r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,bad,ctx);
+ IF r->>'status' IS DISTINCT FROM 'UNDETERMINED' THEN RAISE EXCEPTION 'MN2_AMBIGUOUS_MOMENT %',r;END IF;n:=n+1;
+ -- Same selector, new declarative rule shape, no Harness change.
+ c:='{"op":"!=","izq":{"hecho":"new_fixture_fact"},"der":{"lit":true}}';
+ meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','groups',jsonb_build_array(jsonb_build_object('condition_path','[]'::jsonb,'fact_resolver_refs',jsonb_build_object('new_fixture_fact','FIXTURE_RESOLVER/NEW'),'moments',jsonb_build_array(jsonb_build_object('context',ctx,'disposition','APPLICABLE_DUE')))));
+ r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,meta,ctx);
+ IF r->>'status' IS DISTINCT FROM 'SELECTED' OR r#>>'{groups,0,required_facts,0}' IS DISTINCT FROM 'new_fixture_fact' OR plataforma.nucleo_eval_v1(c,'{"new_fixture_fact":false}') IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'MN2_NEW_DECLARATIVE_RULE %',r;END IF;n:=n+1;
+ IF n<>10 THEN RAISE EXCEPTION 'MN2_SELECTION_COUNT %',n;END IF;
+ RAISE NOTICE 'MN2_SELECTION_PASS %/10',n;
+END $test$;
+ROLLBACK;
+
 -- Version hash binding experiment (only on this disposable PG17).
 BEGIN;
 DO $preflight$
