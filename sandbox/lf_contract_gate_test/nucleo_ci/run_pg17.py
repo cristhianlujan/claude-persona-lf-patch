@@ -1187,16 +1187,16 @@ INSERT INTO transversal.decision_log VALUES
               'hash_fn',pg_get_functiondef('plataforma.nucleo_hash_paquete_v1(text,integer)'::regprocedure),
               'proposal_fn',pg_get_functiondef('plataforma.nucleo_regla_proponer_v1(jsonb,boolean)'::regprocedure),
               'helpers',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-                WHERE n.nspname='plataforma' AND p.proname IN ('nucleo_particion_condicion_valida_v1','nucleo_paquete_historico_ref_v1','nucleo_parametro_historico_ref_v1','nucleo_aplicabilidad_grupos_v1','nucleo_aplicabilidad_current_v1','nucleo_aplicabilidad_resultado_v1','nucleo_detalle_historico_v1','nucleo_condicion_parametros_fijados_v1','nucleo_evaluacion_historica_v1','nucleo_consumo_listar_v1','nucleo_consumo_paquete_v1','nucleo_consumo_paquete_releer_v1','nucleo_contexto_consumo_v1','nucleo_momento_coincide_v1'))
+                WHERE n.nspname='plataforma' AND p.proname IN ('nucleo_particion_condicion_valida_v1','nucleo_paquete_historico_ref_v1','nucleo_parametro_historico_ref_v1','nucleo_aplicabilidad_grupos_v1','nucleo_aplicabilidad_current_v1','nucleo_aplicabilidad_resultado_v1','nucleo_detalle_historico_v1','nucleo_condicion_parametros_fijados_v1','nucleo_evaluacion_historica_v1','nucleo_consumo_listar_v1','nucleo_consumo_paquete_v1','nucleo_consumo_paquete_releer_v1','nucleo_contexto_consumo_v1','nucleo_momento_coincide_v1','nucleo_consumo_decision_calcular_v1'))
             )::text,'UTF8')),'hex');"""
             before_mn2 = psql(name, fingerprint).stdout.strip()
             trial = psql(name, mn2.read_text(), check=False)
             print(trial.stdout + trial.stderr, flush=True)
-            if trial.returncode or "MN2_HELPERS_PASS 18/18" not in trial.stderr or "MN2_HASH_BINDING_PASS 7/7" not in trial.stderr or "MN2_SELECTION_PASS 10/10" not in trial.stderr or "MN2_CURRENT_PASS 8/8" not in trial.stderr or "MN2_FACT_TRANSITION_PASS 10/10" not in trial.stderr or "MN2_HISTORICAL_PASS 10/10" not in trial.stderr or "MN2_LIST_PASS 9/9" not in trial.stderr or "MN2_PACKAGE_PASS 7/7" not in trial.stderr or "MN2_ADAPTER_PASS 7/7" not in trial.stderr:
+            if trial.returncode or "MN2_HELPERS_PASS 18/18" not in trial.stderr or "MN2_HASH_BINDING_PASS 7/7" not in trial.stderr or "MN2_SELECTION_PASS 10/10" not in trial.stderr or "MN2_CURRENT_PASS 8/8" not in trial.stderr or "MN2_FACT_TRANSITION_PASS 10/10" not in trial.stderr or "MN2_HISTORICAL_PASS 10/10" not in trial.stderr or "MN2_LIST_PASS 9/9" not in trial.stderr or "MN2_PACKAGE_PASS 7/7" not in trial.stderr or "MN2_ADAPTER_PASS 7/7" not in trial.stderr or "MN2_DECISION_PASS 6/6" not in trial.stderr:
                 raise RuntimeError("MN2_PG17_FAILED")
             if psql(name, fingerprint).stdout.strip() != before_mn2:
                 raise RuntimeError("MN2_ROLLBACK_RESIDUE")
-            print("MN2_PG17_PASS 86/86; isolated rollback", flush=True)
+            print("MN2_PG17_PASS 92/92; isolated rollback", flush=True)
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)
