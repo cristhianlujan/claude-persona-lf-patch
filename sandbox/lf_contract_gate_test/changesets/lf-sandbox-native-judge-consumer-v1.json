@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-sandbox-native-judge-consumer-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/edge_function_operation/test_sandbox_native_judge_consumer_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-sandbox-native-judge-consumer-v1.json": "CHANGESET_MANIFEST"
+  }
+}
