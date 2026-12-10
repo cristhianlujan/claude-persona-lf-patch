@@ -165,7 +165,16 @@ def main():
                 raise RuntimeError("DPIG03_ORACLE_FIXTURE_MISSING")
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
+        # When this PR qualifies the autonomous publication, preserve the exact
+        # preimage for the established MN2 campaign, then replay the actual
+        # migration (rollback and commit) before the final LF/SALY regression.
+        mn2_autonomous = [p for p in replay if p.name.endswith("_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql")]
+        mn2_campaign = "sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql" in relevant
+        if len(mn2_autonomous) > 1:
+            raise RuntimeError("MN2_AUTONOMOUS_MIGRATION_NOT_UNIQUE")
         for path in replay:
+            if mn2_campaign and path in mn2_autonomous:
+                continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
             # A consumer migration outside the Núcleo replays on the minimal LF execution surface, with a
             # synthetic Train execution for its exact file name so its own authority block runs unchanged.
@@ -1388,6 +1397,36 @@ END $normative_promote$;
             if psql(name, fingerprint).stdout.strip() != before_mn2:
                 raise RuntimeError("MN2_RELEASE_ROLLBACK_RESIDUE")
             print("MN2_RELEASE_ROLLBACK_PASS; 21 new definitions, proposal/hash adjustments, contract/source/relationship/consumer rehearsal", flush=True)
+        if mn2_campaign and mn2_autonomous:
+            path = mn2_autonomous[0]
+            source = path.read_text().rstrip()
+            if not source.endswith("\nCOMMIT;") or source.count("\nCOMMIT;") != 1:
+                raise RuntimeError("MN2_AUTONOMOUS_TRANSACTION_BOUNDARY")
+            snapshot = """SELECT encode(sha256(convert_to(jsonb_build_object(
+              'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
+              'tests',(SELECT jsonb_agg(to_jsonb(t) ORDER BY regla,version,n) FROM plataforma.nucleo_regla_pruebas t),
+              'judges',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM plataforma.nucleo_juicios j),
+              'eval',(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM plataforma.nucleo_evaluaciones e),
+              'contracts',(SELECT jsonb_agg(to_jsonb(c) ORDER BY puerta,version) FROM plataforma.nucleo_contratos c),
+              'functions',(SELECT jsonb_agg(pg_get_functiondef(p.oid) ORDER BY p.proname,p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='plataforma' AND p.prokind='f')
+            )::text,'UTF8')),'hex');"""
+            before = psql(name, snapshot).stdout.strip()
+            trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            if (trial.returncode or trial.stderr.count("NOTICE:  MN2_AUTONOMOUS_PUBLISHED ") != 41
+                    or "MN2_AUTONOMOUS_PUBLICATION_PASS rules=41" not in trial.stderr
+                    or psql(name, snapshot).stdout.strip() != before):
+                raise RuntimeError("MN2_AUTONOMOUS_EXACT_ROLLBACK_FAILED")
+            print("MN2_AUTONOMOUS_EXACT_ROLLBACK_PASS 41/41", flush=True)
+            committed = psql(name, source, check=False)
+            print(committed.stdout + committed.stderr, flush=True)
+            if (committed.returncode or committed.stderr.count("NOTICE:  MN2_AUTONOMOUS_PUBLISHED ") != 41
+                    or "MN2_AUTONOMOUS_PUBLICATION_PASS rules=41" not in committed.stderr
+                    or psql(name, """SELECT count(*)=41 FROM plataforma.nucleo_regla_versiones
+                       WHERE estado='PUBLICADA' AND vigente_hasta IS NULL AND ficha->'aplicabilidad'->>'binding_state'='UNBOUND';""").stdout.strip() != "t"):
+                raise RuntimeError("MN2_AUTONOMOUS_COMMITTED_READBACK_FAILED")
+            print("MN2_AUTONOMOUS_COMMITTED_READBACK_PASS 41/41 isolated", flush=True)
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)
