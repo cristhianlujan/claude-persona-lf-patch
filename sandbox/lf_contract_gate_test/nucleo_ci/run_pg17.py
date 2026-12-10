@@ -1469,7 +1469,7 @@ END $normative_promote$;
         if any(name.endswith("_lf_normative_direct_consumption_v1.sql") for name in replayed_names):
             direct = psql(name, (HERE / "normative_direct_consumption_pg17.sql").read_text(), check=False)
             print(direct.stdout + direct.stderr, flush=True)
-            if direct.returncode or "LF_NORMATIVE_DIRECT_CONSUMPTION_PASS 7/7" not in direct.stderr or "LF_NORMATIVE_EVIDENCE_READBACK_PASS 5/5" not in direct.stderr:
+            if direct.returncode or "LF_NORMATIVE_DIRECT_CONSUMPTION_PASS 7/7" not in direct.stderr or "LF_NORMATIVE_EVIDENCE_READBACK_PASS 5/5" not in direct.stderr or "LF_NORMATIVE_RECEIPTS_FLOW_PASS 1/1" not in direct.stderr:
                 raise RuntimeError("LF_NORMATIVE_DIRECT_CONSUMPTION_FAILED")
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")

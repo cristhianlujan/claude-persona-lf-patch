@@ -141,4 +141,39 @@ BEGIN
 END $obs$;
 REVOKE ALL ON FUNCTION private.lf_normative_observations_readback_v1(jsonb,jsonb,jsonb)
  FROM PUBLIC, anon, authenticated, service_role, supabase_read_only_user;
+-- End-to-end CURRENT calculation from ledger references. The PEP owns the
+-- authenticated occurrence and the semantic authority of each producer output.
+-- The initial calculation supplies the canonical package, not a caller manifest.
+-- Both calls share transaction_timestamp(); a drift can never be accepted.
+CREATE FUNCTION private.lf_normative_consume_receipts_current_v1(
+ p_stage_query jsonb,p_occurrence jsonb,p_receipt_ids jsonb
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path TO pg_catalog AS $flow$
+DECLARE first0 jsonb; facts0 jsonb; final0 jsonb; material0 jsonb;
+BEGIN
+ first0:=private.lf_normative_consume_current_v1(p_stage_query,p_occurrence,'[]'::jsonb);
+ IF jsonb_typeof(first0#>'{calculation,manifest}') IS DISTINCT FROM 'object'
+ OR first0#>>'{historical_readback,status}' IS DISTINCT FROM 'REPLAYABLE_REFERENCES'
+ THEN RETURN first0;END IF;
+ facts0:=private.lf_normative_observations_readback_v1(first0#>'{calculation,manifest}',p_occurrence,p_receipt_ids);
+ IF jsonb_array_length(coalesce(facts0->'observations','[]'::jsonb))>0 THEN
+  final0:=private.lf_normative_consume_current_v1(p_stage_query,p_occurrence,facts0->'observations');
+ ELSE final0:=first0;END IF;
+ IF final0#>>'{calculation,package_digest}' IS DISTINCT FROM first0#>>'{calculation,package_digest}'
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','NORMATIVE_PACKAGE_DRIFT','effect_authority',false);END IF;
+ -- Invalid/ambiguous evidence can never become a successful compliance claim.
+ IF facts0->>'status' IS DISTINCT FROM 'OBSERVATIONS_READBACK'
+ AND final0->>'status'='CALCULATED_COMPLIANT'
+ THEN final0:=final0||jsonb_build_object('status','UNDETERMINED','reason','NORMATIVE_EVIDENCE_UNRESOLVED');END IF;
+ material0:=jsonb_build_object('occurrence',p_occurrence,'stage_context',final0->'stage_context',
+ 'calculation',final0->'calculation','historical_readback',final0->'historical_readback',
+ 'observation_readback',facts0,'status',final0->>'status','effect_authority',false);
+ -- Evidence material for the existing authorized EVIDENCE_LEDGER actor, or
+ -- the authenticated PEP's existing receipt. This is NOT an anchored receipt.
+ RETURN final0||jsonb_build_object('observation_readback',facts0,
+ 'evidence_material',material0,'evidence_material_sha256',encode(sha256(convert_to(material0::text,'UTF8')),'hex'),
+ 'evidence_registered',false,'occurrence_authority_verified',false,'fact_authority_verified',false,'effect_authority',false);
+END $flow$;
+REVOKE ALL ON FUNCTION private.lf_normative_consume_receipts_current_v1(jsonb,jsonb,jsonb)
+ FROM PUBLIC, anon, authenticated, service_role, supabase_read_only_user;
 COMMIT;

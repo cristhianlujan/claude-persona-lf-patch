@@ -87,4 +87,19 @@ BEGIN
  IF jsonb_array_length(r->'observations')<>0 THEN RAISE EXCEPTION 'NORMATIVE_EVIDENCE_UNVERIFIED';END IF;n:=n+1;
  RAISE NOTICE 'LF_NORMATIVE_EVIDENCE_READBACK_PASS %/5 (isolated producer receipt shape)',n;
 END $evidence_test$;
+DO $flow_test$
+DECLARE q jsonb;occ jsonb;r jsonb;
+BEGIN
+ q:='{"schema_version":"LF_OPERATION_STAGE_QUERY_V1","mode":"CURRENT","operation_code":"FIXTURE_OP","execution_id":"ZZT-EXEC","step_id":"fixture_step","event_code":"FIXTURE_EVENT"}';
+ occ:=jsonb_build_object('execution_id','ZZT-EXEC','event_id','ZZT-OCC','authority_receipt_ref','fixture/authority',
+ 'request_sha256',repeat('d',64),'effect_scope','FIXTURE_EFFECT','operation_revision_sha256',repeat('a',64),'event_contract_ref','fixture/event');
+ r:=private.lf_normative_consume_receipts_current_v1(q,occ,'[]');
+ IF r->>'status' IS DISTINCT FROM 'UNDETERMINED'
+ OR r->>'evidence_registered' IS DISTINCT FROM 'false'
+ OR r->>'effect_authority' IS DISTINCT FROM 'false'
+ OR r->>'evidence_material_sha256' IS DISTINCT FROM encode(sha256(convert_to((r->'evidence_material')::text,'UTF8')),'hex')
+ OR r#>>'{historical_readback,status}' IS DISTINCT FROM 'REPLAYABLE_REFERENCES'
+ THEN RAISE EXCEPTION 'NORMATIVE_RECEIPTS_FLOW %',r;END IF;
+ RAISE NOTICE 'LF_NORMATIVE_RECEIPTS_FLOW_PASS 1/1 (no effect or ledger authorization)';
+END $flow_test$;
 ROLLBACK;
