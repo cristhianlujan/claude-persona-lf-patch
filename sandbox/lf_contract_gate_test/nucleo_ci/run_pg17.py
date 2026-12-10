@@ -1206,16 +1206,16 @@ INSERT INTO transversal.decision_log VALUES
             design_sql += r"""
 DO $normative_design$
 DECLARE d jsonb;r jsonb;g jsonb;req jsonb;sub0 jsonb;v record;paths jsonb;actual jsonb;
- rc int:=0;gc int:=0;fc int:=0;n int;tc int:=0;pc int:=0;meta jsonb;proposal jsonb;result0 jsonb;
+ rc int:=0;gc int:=0;fc int:=0;nrules int;tc int:=0;pc int:=0;meta jsonb;proposal jsonb;result0 jsonb;
  t record;original jsonb;group_value jsonb;combined boolean;negative0 jsonb;
 BEGIN
  SELECT doc INTO STRICT d FROM mn2_design_doc;
  IF d->>'schema_version' IS DISTINCT FROM 'MN2_NORMATIVE_OBLIGATIONS_DESIGN_V1'
  OR d->>'state' IS DISTINCT FROM 'CANDIDATE_DESIGN_NOT_PUBLISHED'
  OR jsonb_typeof(d->'rules') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_CONTRACT';END IF;
- SELECT count(*) INTO n FROM plataforma.nucleo_regla_versiones WHERE estado='PUBLICADA' AND vigente_hasta IS NULL;
- IF jsonb_array_length(d->'rules')<>n OR n<>(SELECT count(DISTINCT x->>'rule_code') FROM jsonb_array_elements(d->'rules') x)
- THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_COVERAGE %',n;END IF;
+ SELECT count(*) INTO nrules FROM plataforma.nucleo_regla_versiones WHERE estado='PUBLICADA' AND vigente_hasta IS NULL;
+ IF jsonb_array_length(d->'rules')<>nrules OR nrules<>(SELECT count(DISTINCT x->>'rule_code') FROM jsonb_array_elements(d->'rules') x)
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_COVERAGE %',nrules;END IF;
  FOR r IN SELECT value FROM jsonb_array_elements(d->'rules') LOOP
   SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones WHERE regla=r->>'rule_code'
    AND version=(r->>'revision')::int AND estado='PUBLICADA' AND vigente_hasta IS NULL;
