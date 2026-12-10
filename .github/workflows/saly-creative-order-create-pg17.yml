@@ -219,7 +219,7 @@ jobs:
 
   lf-sandbox-native-plan-check-v1:
     name: LF sandbox native plan composition checks
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-sandbox-native-plan-check-v1' }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'codex/lf-sandbox-native-plan-check-v1' || github.head_ref == 'codex/lf-sandbox-native-judgment-check-v1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
