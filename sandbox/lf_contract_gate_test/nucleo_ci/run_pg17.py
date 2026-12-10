@@ -856,9 +856,14 @@ INSERT INTO transversal.decision_log VALUES
                 if (trial.returncode or trial.stderr.count("SAFEGUARDS_PACKAGE_HASH ") != 28
                         or trial.stderr.count("SAFEGUARDS_PROPOSAL_PASS ") != 28):
                     raise RuntimeError("SAFEGUARDS_TRIAL_FAILED")
+                observed_cases = [line.split()[-1] for line in trial.stderr.splitlines()
+                                  if "NOTICE:  SAFEGUARDS_PROPOSAL_PASS " in line]
+                if (len(observed_cases) != 28 or any(int(c.split("/")[0]) != int(c.split("/")[1]) for c in observed_cases)
+                        or sum(int(c.split("/")[0]) for c in observed_cases) != 370):
+                    raise RuntimeError("SAFEGUARDS_CASE_CENSUS_MISMATCH")
                 if psql(name, fingerprint_query).stdout.strip() != before:
                     raise RuntimeError("SAFEGUARDS_OUTER_ROLLBACK_RESIDUE")
-                print("SAFEGUARDS_OUTER_ROLLBACK_PASS 28 rules / 349 cases / 107 missing facts; authority tampering rejected", flush=True)
+                print("SAFEGUARDS_OUTER_ROLLBACK_PASS 28 rules / 370 cases / 114 missing facts; authority tampering rejected", flush=True)
             replay = psql(name, path.read_text())
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
