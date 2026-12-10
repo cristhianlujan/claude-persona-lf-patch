@@ -285,6 +285,13 @@ BEGIN
  RETURN core||jsonb_build_object('receipt_sha256',private.lf_sha256_jsonb_v1(core));
 END $fn$;
 
+-- Step-level entry for PEP callers: the stage of a step comes from contract data, not from the caller.
+CREATE FUNCTION public.lf_execution_step_transition_check_v1(p_execution_id text,p_step_id text,p_event text,p_facts jsonb DEFAULT '{}'::jsonb)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+ SELECT public.lf_execution_transition_check_v1(p_execution_id,private.lf_step_stage_v1(e.operation_code,p_step_id),p_event,p_facts)
+  ||jsonb_build_object('step_id',p_step_id)
+ FROM public.lf_operation_execution e WHERE e.execution_id=p_execution_id $fn$;
+
 -- 8. Admission (E1): pins what exists now. Idempotent: a retry or interruption returns the same pins.
 CREATE FUNCTION public.lf_execution_admit_v1(p_execution_id text,p_facts jsonb DEFAULT '{}'::jsonb) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
@@ -428,7 +435,7 @@ DO $grants$
 DECLARE f text;
 BEGIN
  FOREACH f IN ARRAY ARRAY['public.lf_execution_continuation_decide_v1(text)','public.lf_execution_transition_check_v1(text,text,text,jsonb)',
-  'public.lf_execution_admit_v1(text,jsonb)','public.lf_execution_pin_produce_v1(text,text,text,text,text,jsonb)',
+  'public.lf_execution_step_transition_check_v1(text,text,text,jsonb)','public.lf_execution_admit_v1(text,jsonb)','public.lf_execution_pin_produce_v1(text,text,text,text,text,jsonb)',
   'public.lf_harness_continuity_sweep_v1(integer)','public.lf_harness_dispatch_enqueue_v1(integer)','public.lf_harness_dispatch_claim_v1(text,text)'] LOOP
   EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated',f);
   EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role',f);

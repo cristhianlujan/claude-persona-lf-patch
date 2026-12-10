@@ -103,6 +103,8 @@ BEGIN
  r := public.lf_execution_transition_check_v1('EXEC-NEW','E3','PRODUCE'); PERFORM pg_temp.ok(r->>'decision'='ALLOW_WITH_UNDETERMINED' AND r#>>'{normative,undetermined,0,hecho}'='costo_cero_acreditado','E3 undetermined '||r::text);
  r := public.lf_execution_transition_check_v1('EXEC-NEW','E3','PRODUCE','{"costo_cero_acreditado":false}'); PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'LIFECYCLE_NORMATIVE_VIOLATION','E3 violation');
  r := public.lf_execution_transition_check_v1('EXEC-NEW','E3','PRODUCE','{"costo_cero_acreditado":true,"not_registered":1}'); PERFORM pg_temp.ok(r->>'decision'='ALLOW' AND (r#>>'{normative,satisfied}')::int=1,'E3 allow');
+ r := public.lf_execution_step_transition_check_v1('EXEC-NEW','design','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'stage'='E4' AND r->>'step_id'='design' AND r->>'decision'='ALLOW_NORMATIVE_NODE_UNDECLARED','step default stage '||r::text);
  -- 4. Pin-on-produce: receipts bind to the current candidate; repeat is a no-op; pins are append-only.
  r := public.lf_execution_pin_produce_v1('EXEC-NEW','CANDIDATE','tree',repeat('c',64),'E4'); PERFORM pg_temp.ok(r->>'outcome'='PINNED','candidate');
  r := public.lf_execution_pin_produce_v1('EXEC-NEW','CANDIDATE','tree',repeat('c',64),'E4'); PERFORM pg_temp.ok((r->>'idempotent')::boolean,'candidate idempotent');
