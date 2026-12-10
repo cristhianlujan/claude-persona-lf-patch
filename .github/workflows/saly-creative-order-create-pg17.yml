@@ -198,7 +198,7 @@ jobs:
 
   lf-component-revision-requirements-v1:
     name: LF component revision requirements PG17
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-component-revision-requirements-v1' }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'codex/lf-component-revision-requirements-v1' || github.head_ref == 'codex/lf-component-normalized-currentness-v1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
