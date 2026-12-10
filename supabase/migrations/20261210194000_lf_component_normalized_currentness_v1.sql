@@ -51,27 +51,7 @@ BEGIN
  -- suite-run metadata level. Reuse the exact proof predicate used on issuance.
  IF p_subject_type='CAPABILITY' THEN
    IF q.qualification_authority IS DISTINCT FROM 'LF_COMPONENT_QUALIFICATION_V1'
-      OR q.qualified_at IS NULL OR q.classification_fingerprint !~ '^[0-9a-f]{64}
-   SELECT id INTO sid FROM public.lf_strategy_snapshots WHERE snapshot_code=p_subject_code ORDER BY id DESC LIMIT 1;
-   IF sid IS NULL OR q.classification_fingerprint IS DISTINCT FROM public.lf_strategy_classification_fingerprint_v1(sid) THEN RETURN false; END IF;
- END IF;
- IF EXISTS(
-   SELECT 1 FROM public.lf_test_requirement_bindings b
-   WHERE b.status='ACTIVE' AND b.required AND b.effective_from<=clock_timestamp()
-     AND b.subject_type=p_subject_type AND (b.subject_code='*' OR b.subject_code=p_subject_code)
-     AND public.lf_test_requirement_applies_v1(b.binding_code,p_subject_type,p_subject_code,p_revision_sha256)
-     AND NOT EXISTS(
-       SELECT 1 FROM public.lf_test_suite_runs sr
-       WHERE sr.suite_run_id=ANY(q.suite_run_ids) AND sr.suite_code=b.suite_code AND sr.status='PASSED'
-         AND sr.metadata->>'subject_type'=p_subject_type
-         AND sr.metadata->>'subject_code'=p_subject_code
-         AND sr.metadata->>'revision_sha256'=p_revision_sha256
-         AND sr.metadata->>'suite_revision_sha256'=public.lf_test_suite_revision_sha256_v1(b.suite_code)
-     )
- ) THEN RETURN false; END IF;
- RETURN true;
-END $function$
-
+      OR q.qualified_at IS NULL OR q.classification_fingerprint !~ '^[0-9a-f]{64}$'
       OR q.suite_run_ids IS NULL THEN RETURN false; END IF;
    RETURN private.lf_component_proof_v1(p_subject_type,p_subject_code,p_revision_sha256,
      q.classification_fingerprint,q.suite_run_ids) IS TRUE;
