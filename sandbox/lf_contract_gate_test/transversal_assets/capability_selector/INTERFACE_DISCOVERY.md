@@ -14,3 +14,6 @@ Authoritative records must be assembled server-side from the existing capability
 
 ## Validation
 Run `python sandbox/lf_contract_gate_test/transversal_assets/capability_selector/test_interface_catalog_v1.py` in the repository. Synthetic fixture only. M1 still needs source-adapter integration in the existing authenticated transport, contract agreement and qualified publication. No DB migration, activation, production effect or paid API in this candidate.
+
+## Shared interface agreement (#5687)
+`consumer_scope` is `OPERATION/<operation_code>` derived server-side from the authenticated execution, never accepted as authorization from an LLM or caller. The source adapter in #5691 must provide the exact manifest, revision and attested readback record, not a second selector or separate catalog. RETIRED revisions may only appear as historical references in PINNED mode with exact historical evidence; they never appear in selection candidates. The existing live readback filters RETIRED, so this fixture path remains unverified end to end until the canonical reader provides that evidence. The Sandbox effect interface is owned by #5680; no hardcoded provider or interface in the consumer.

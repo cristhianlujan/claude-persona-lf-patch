@@ -9,10 +9,10 @@ from interface_catalog_v1 import discover_interface
 DIGEST = "a" * 64
 CONTRACT = "b" * 64
 NEED = {"interface_code": "DOCUMENT_BUILD", "contract_sha256": CONTRACT}
-CTX = {"mode": "CURRENT", "execution_id": "E1", "consumer_scope": "LF"}
+CTX = {"mode": "CURRENT", "execution_id": "E1", "consumer_scope": "OPERATION/LF_DOCUMENT_BUILD"}
 
 
-def provider(code, scope="LF", version="1.0.0", mode="CURRENT"):
+def provider(code, scope="OPERATION/LF_DOCUMENT_BUILD", version="1.0.0", mode="CURRENT"):
     return {
         "capability_code": code, "version": version, "manifest_sha256": DIGEST,
         "release_state": "RELEASED", "mode": mode, "execution_id": "E1",
@@ -45,9 +45,9 @@ class Discovery(unittest.TestCase):
                          ["PROVIDER_A", "PROVIDER_B"])
 
     def test_cross_scope(self):
-        self.assertEqual(self.resolve([provider("OTHER", "SALY")])["candidates"], [])
-        self.assertEqual(self.resolve([provider("OTHER", "SALY")],
-            {**CTX, "consumer_scope": "SALY"})["state"], "CLEAR")
+        self.assertEqual(self.resolve([provider("OTHER", "OPERATION/SALY_DOCUMENT_BUILD")])["candidates"], [])
+        self.assertEqual(self.resolve([provider("OTHER", "OPERATION/SALY_DOCUMENT_BUILD")],
+            {**CTX, "consumer_scope": "OPERATION/SALY_DOCUMENT_BUILD"})["state"], "CLEAR")
 
     def test_release_is_not_activation(self):
         row = provider("C")
@@ -76,6 +76,18 @@ class Discovery(unittest.TestCase):
         self.assertEqual(self.resolve([row])["candidates"], [])
         row["execution_id"] = "OTHER"
         self.assertEqual(self.resolve([row], ctx)["candidates"], [])
+
+    def test_retired_pin_historical_only(self):
+        row = provider("C", version="0.9.0", mode="PINNED")
+        row["release_state"] = "RETIRED"
+        out = self.resolve([row], {**CTX, "mode": "PINNED"})
+        self.assertEqual(out["state"], "HISTORICAL_ONLY")
+        self.assertEqual(out["candidates"], [])
+        self.assertIs(out["historical_refs"][0]["historical_only"], True)
+        self.assertEqual(self.resolve([row])["historical_refs"], [])
+
+    def test_unscoped_operation_rejected(self):
+        self.assertEqual(self.resolve([provider("C")], {**CTX, "consumer_scope": "LF"})["state"], "UNDETERMINED")
 
     def test_duplicate_identity_refused(self):
         row = provider("C")

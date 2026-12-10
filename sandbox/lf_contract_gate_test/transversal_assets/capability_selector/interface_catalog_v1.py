@@ -28,11 +28,12 @@ def discover_interface(
     CURRENT and PINNED attestations originate in LF_COMPONENT_READBACK_V1.
     Result is discovery only, never admission, activation, pin creation or effect.
     """
-    def result(state, candidates=(), unresolved=()):
+    def result(state, candidates=(), unresolved=(), historical_refs=()):
         return {
             "state": state,
             "candidates": list(candidates),
             "unresolved": list(unresolved),
+            "historical_refs": list(historical_refs),
             "effect_authority": False,
         }
 
@@ -49,9 +50,9 @@ def discover_interface(
     execution = context.get("execution_id")
     if mode not in ("CURRENT", "PINNED") or not _text(scope) or not _text(execution):
         return result("UNDETERMINED")
-    if scope == "*":
+    if not re.fullmatch(r"OPERATION/[^/\s*]+", scope):
         return result("UNDETERMINED")
-    catalog, refs, unresolved = [], {}, []
+    catalog, refs, unresolved, historical_refs = [], {}, [], []
     seen = set()
     for record in records:
         if not isinstance(record, dict):
@@ -73,7 +74,7 @@ def discover_interface(
             "interface_code", "contract_sha256", "consumer_scopes"
         } and _text(x["interface_code"]) and _sha(x["contract_sha256"])
             and isinstance(x["consumer_scopes"], list) and x["consumer_scopes"]
-            and all(_text(s) and s != "*" for s in x["consumer_scopes"])
+            and all(_text(s) and re.fullmatch(r"OPERATION/[^/\s*]+", s) for s in x["consumer_scopes"])
             for x in declared):
             unresolved.append({"code": code, "reason": "INTERFACE_CONTRACT_INVALID"})
             continue
@@ -87,7 +88,8 @@ def discover_interface(
         if not isinstance(rb, dict) or not _text(version) or not _sha(digest) or manifest.get("version") != version:
             unresolved.append({"code": code, "reason": "REVISION_UNATTESTED"})
             continue
-        if record.get("release_state") != "RELEASED":
+        release_state = record.get("release_state")
+        if release_state != "RELEASED" and not (mode == "PINNED" and release_state == "RETIRED"):
             unresolved.append({"code": code, "reason": "NOT_RELEASED"})
             continue
         revision = rb.get("revision")
@@ -114,6 +116,9 @@ def discover_interface(
             "interface_code": interface, "contract_sha256": contract,
             "mode": mode, "execution_id": execution,
         }
+        if release_state == "RETIRED":
+            historical_refs.append({**refs.pop(code), "historical_only": True})
+            continue
         catalog.append({"capability_code": code, "signal_type": "interface_contract",
                         "accepted_values": [contract], "state": "AVAILABLE"})
     selection = select_capabilities(
@@ -122,6 +127,6 @@ def discover_interface(
     )
     selected = selection["selected_capabilities"]
     if not selected:
-        return result("UNDETERMINED" if unresolved else selection["fallback_state"],
-                      unresolved=unresolved)
-    return result(selection["fallback_state"], (refs[c] for c in selected), unresolved)
+        state = "UNDETERMINED" if unresolved else ("HISTORICAL_ONLY" if historical_refs else selection["fallback_state"])
+        return result(state, unresolved=unresolved, historical_refs=historical_refs)
+    return result(selection["fallback_state"], (refs[c] for c in selected), unresolved, historical_refs)
