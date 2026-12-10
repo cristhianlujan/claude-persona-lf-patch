@@ -34,6 +34,12 @@ on:
       - 'supabase/tests/lf_harness_lifecycle_generic_pg17.sql'
       - 'supabase/migrations/*_lf_harness_lifecycle_generic_readback_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_lifecycle_facts_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_facts_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_lifecycle_dispatch_schedule_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_dispatch_schedule_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_lifecycle_owner_lane_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_owner_lane_pg17.sql'
       - 'supabase/migrations/*_lf_operation_stage_contract_readback_v1.sql'
       - 'supabase/tests/lf_operation_stage_contract_pg17.mjs'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
@@ -4254,3 +4260,51 @@ jobs:
             -v migration_readback="${b[0]}" -v migration_readback_code="$(basename "${b[0]}" .sql)" \
             -f supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql 2>&1 | tee /tmp/lf_harness_readback.log
           grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_READBACK_PG17_PASS' /tmp/lf_harness_readback.log
+      - name: Harness-owned facts and per-stage rule package
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          f=(supabase/migrations/*_lf_harness_lifecycle_facts_v1.sql)
+          if [ "${#f[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1 && test "${#f[@]}" = 1
+          sha256sum "${f[0]}" supabase/tests/lf_harness_lifecycle_facts_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${f[0]}"
+          psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -v migration_facts="${f[0]}" -v migration_facts_code="$(basename "${f[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_facts_pg17.sql 2>&1 | tee /tmp/lf_harness_facts.log
+          grep -F 'LF_HARNESS_LIFECYCLE_FACTS_PG17_PASS' /tmp/lf_harness_facts.log
+      - name: Scheduled continuity sweep and dispatch tick
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          d=(supabase/migrations/*_lf_harness_lifecycle_dispatch_schedule_v1.sql)
+          if [ "${#d[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1 && test "${#d[@]}" = 1
+          sha256sum "${d[0]}" supabase/tests/lf_harness_lifecycle_dispatch_schedule_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}|net\.http|http_post' "${d[0]}"
+          psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS cron CASCADE; DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -v migration_dispatch="${d[0]}" -v migration_dispatch_code="$(basename "${d[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_dispatch_schedule_pg17.sql 2>&1 | tee /tmp/lf_harness_dispatch.log
+          grep -F 'LF_HARNESS_LIFECYCLE_DISPATCH_SCHEDULE_PG17_PASS' /tmp/lf_harness_dispatch.log
+      - name: Dispatch lane is the native owner
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          o=(supabase/migrations/*_lf_harness_lifecycle_owner_lane_v1.sql)
+          if [ "${#o[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1 && test "${#o[@]}" = 1
+          sha256sum "${o[0]}" supabase/tests/lf_harness_lifecycle_owner_lane_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${o[0]}"
+          psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS cron CASCADE; DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -v migration_owner="${o[0]}" -v migration_owner_code="$(basename "${o[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_owner_lane_pg17.sql 2>&1 | tee /tmp/lf_harness_owner.log
+          grep -F 'LF_HARNESS_LIFECYCLE_OWNER_LANE_PG17_PASS' /tmp/lf_harness_owner.log
