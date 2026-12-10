@@ -5,6 +5,7 @@ import {readRecoveryView,staleRevisionRecovery} from "../run-creacion-perfil-lf/
 import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typed.ts";
 import {parseContextRead,readContext,readContextIndex} from "../run-creacion-perfil-lf/harness_context.ts";
 import {consumeComponentReadback} from "../run-creacion-perfil-lf/harness_component.ts";
+import {HARNESS_LIFECYCLE_ACTION,handleHarnessLifecycle} from "./harness_lifecycle.ts";
 import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
@@ -42,7 +43,7 @@ export const PROFILE_CONTINUE_ACTION = "profile_native_continue_v1";
 export const PROFILE_SKILL_INVOKE_ACTION = "profile_native_skill_invoke_v1";
 export const PROFILE_SKILL_STEP_BATCH_ACTION = "profile_native_skill_step_batch_v1";
 export const PROFILE_CREATOR_STEP_BATCH_ACTION = "profile_native_creator_step_batch_v1";
-export const PROFILE_CONTINUATION_ACTIONS = [PROFILE_SOURCE_BIND_ACTION, PROFILE_CONTINUE_ACTION, PROFILE_SKILL_INVOKE_ACTION, PROFILE_SKILL_STEP_BATCH_ACTION, PROFILE_CREATOR_STEP_BATCH_ACTION] as const;
+export const PROFILE_CONTINUATION_ACTIONS = [PROFILE_SOURCE_BIND_ACTION, PROFILE_CONTINUE_ACTION, PROFILE_SKILL_INVOKE_ACTION, PROFILE_SKILL_STEP_BATCH_ACTION, PROFILE_CREATOR_STEP_BATCH_ACTION, HARNESS_LIFECYCLE_ACTION] as const;
 const SKILL_CODE_RE = /^[A-Z][A-Z0-9_]{2,63}$/;
 const SKILL_TARGET_PATH_RE = /^profiles\/[A-Za-z0-9][A-Za-z0-9_./-]*$/;
 // Extra GitHub path type is *only* allowed for SKILL_UPDATE_APPLY; the invoker
@@ -1024,6 +1025,36 @@ export function resolveSkillCreationCursor(ordered: readonly string[], entries: 
 // A legacy Creator execution has historical provenance, not a fictitious live parent.
 // A continuation grant must be attached by a completed governed migration;
 // it cannot be supplied by the issue body or inferred from documentary preflight.
+// Generic lifecycle route (Adaptive Harness, Macrolote 1). An execution opened by the governed native profile
+// creator continues by its own pins: the database admits it (pins what exists), decides same execution vs successor
+// and checks every step transition against the Núcleo. No predecessor, candidate, Git tree or binding is required.
+export const GENERIC_CREATOR_OPENER_METHOD="GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1";
+export function genericCreatorEligible(child:any,identity:CallerIdentity|undefined,repository:string):string|null{
+ const m=child?.manifest??{};
+ if(child?.operation_code!=="CREACION_PERFIL_LF"||child?.target_type!=="PERFIL"||child?.status!=="IN_PROGRESS"||child?.target_repo!==repository)
+  return "LIFECYCLE_GENERIC_EXECUTION_INVALID";
+ if(!identity||identity.method!=="GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1"||identity.repository!==repository)
+  return "LIFECYCLE_GENERIC_IDENTITY_INVALID";
+ if(m.governed_caller_method!==GENERIC_CREATOR_OPENER_METHOD||m.caller_repository!==repository||m.caller_workflow_ref!==identity.workflow_ref)
+  return "LIFECYCLE_GENERIC_OPENER_MISMATCH";
+ if(m.promotion_authorized===true||m.production_authorized===true||m.runtime_enabled===true)
+  return "LIFECYCLE_GENERIC_EFFECT_AUTHORITY_PRESENT";
+ return null;
+}
+export async function genericCreatorAdmit(call:(name:string,args:Payload)=>Promise<any>,executionId:string):
+ Promise<{ok:true;continuity:Payload;admission:Payload|null}|{ok:false;code:string;detail:unknown}>{
+ let decision=await call("lf_execution_continuation_decide_v1",{p_execution_id:executionId});
+ let admission:Payload|null=null;
+ if(decision?.decision==="ADMIT_REQUIRED"){
+  admission=await call("lf_execution_admit_v1",{p_execution_id:executionId,p_facts:{}});
+  if(admission?.outcome!=="ADMITTED")return {ok:false,code:String(admission?.code??"LIFECYCLE_ADMISSION_FAILED"),detail:admission};
+  decision=await call("lf_execution_continuation_decide_v1",{p_execution_id:executionId});
+ }
+ if(decision?.decision!=="SAME_EXECUTION")
+  return {ok:false,code:"LIFECYCLE_"+String(decision?.code??decision?.decision??"CONTINUITY_UNRESOLVED"),detail:decision};
+ return {ok:true,continuity:decision,admission};
+}
+
 export function creatorContinuityBlockCode(child: any, grant: any, actor: any, identity: CallerIdentity|undefined, repository: string, revision: unknown, qualified: unknown): string|null {
  if(!identity||identity.method!=="GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1"||
     identity.repository!==repository||identity.workflow_ref!==repository+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main"||
@@ -1486,6 +1517,7 @@ async function recordSkillChildSteps(
  const child=rows[0] as Execution & {created_by_execution_id?:string};
  const handoff=child.manifest?.profile_handoff as Payload|undefined;
  const creating=child.operation_code==="CREACION_SKILL_LF"||directCreator;
+ let generic:Payload|null=null;
  const ph=parent?.manifest?.router_profile_handoff as Payload|undefined;
  const absence=child.manifest?.github_target_absence as Payload|undefined;
  const updateAuthority=child.operation_code==="ACTUALIZACION_SKILL_LF"&&
@@ -1510,7 +1542,32 @@ async function recordSkillChildSteps(
  if(directCreator){
    if(child.execution_id!==childId)return blocked("CREATOR_CONTINUITY_EXECUTION_INVALID",403);
    const grant=child.manifest?.creator_continuity_binding as Payload|undefined;
-   if(!grant)return blocked("CREATOR_CONTINUITY_BINDING_REQUIRED",403);
+   if(grant&&readback?.modularContext)return blocked("READBACK_SCOPE_REQUIRED",403);
+   if(!grant){
+     const ineligible=genericCreatorEligible(child,identity,config.repository);
+     if(ineligible)return respond({outcome:"BLOCKED",code:"CREATOR_CONTINUITY_BINDING_REQUIRED",generic_route_code:ineligible},403);
+     const call=async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;};
+     if(readback?.modularContext){
+       const result=await readProfileComponents(readback,childId,identity,call,()=>null,1);
+       const consumed=result.status===200?consumeComponentReadback((result.body as Payload).component_readback,childId):null;
+       return respond({...(consumed?{...result.body,harness_consumption:consumed}:result.body),
+         lifecycle:{route:"GENERIC_LIFECYCLE_V1",admitted_now:false}},result.status);
+     }
+     let admitted;
+     try{admitted=await genericCreatorAdmit(call,childId);}catch{return blocked("LIFECYCLE_GENERIC_ADMISSION_UNAVAILABLE",502);}
+     if(!admitted.ok)return respond({outcome:"BLOCKED",code:admitted.code,lifecycle:admitted.detail,execution_id:childId,write_executed:false},409);
+     generic={route:"GENERIC_LIFECYCLE_V1",continuity:admitted.continuity,admitted_now:admitted.admission!==null};
+     if(readback){
+       const result=await readProfileComponents(readback,childId,identity,call,()=>null);
+       const consumed=result.status===200?consumeComponentReadback((result.body as Payload).component_readback,childId):null;
+       return respond({...(consumed?{...result.body,harness_consumption:consumed}:result.body),lifecycle:generic},result.status);
+     }
+     if(contextRequest?.ok){
+       const read=await readContext(call,childId,contextRequest.req).catch(()=>({status:"BLOCKED",code:"CONTEXT_READ_UNAVAILABLE"}));
+       return respond({outcome:read.status==="OK"?"CREATOR_CONTEXT_READ_READY":"BLOCKED",...(read.status==="OK"?{}:{code:read.code}),
+         execution_id:childId,context_read:read,write_executed:false,additional_model_calls:0,lifecycle:generic},read.status==="OK"?200:409);
+     }
+   }else{
    const actor=await readCreatorBindingActor(config,fetchFn,grant.bound_by_execution_id,grant.source_kind);
    if(readback){
      const result=await readProfileComponents(readback,childId,identity,
@@ -1539,6 +1596,7 @@ async function recordSkillChildSteps(
        if(r.error)throw new Error("RPC_"+name);return r.result;},childId,contextRequest.req).catch(()=>({status:"BLOCKED",code:"CONTEXT_READ_UNAVAILABLE"}));
      return respond({outcome:read.status==="OK"?"CREATOR_CONTEXT_READ_READY":"BLOCKED",...(read.status==="OK"?{}:{code:read.code}),
        execution_id:childId,context_read:read,write_executed:false,additional_model_calls:0},read.status==="OK"?200:409);
+   }
    }
  }else if(child.execution_id!==childId||child.target_type!=="SKILL"||
    child.status!=="IN_PROGRESS"||child.target_repo!==config.repository||
@@ -1575,7 +1633,8 @@ async function recordSkillChildSteps(
     (creating&&steps.some((item,i)=>(item as Payload).step_id==="close"&&i!==steps.length-1)))
    return blocked("SKILL_CHILD_STEP_BATCH_ORDER_INVALID",400);
  // This continuity binding authorizes evidence before the write gate only.
- if(directCreator&&positions.some(pos=>pos>=boundary-1))
+ // The generic route checks every transition (including the write gate) against its own pins and the Núcleo.
+ if(directCreator&&!generic&&positions.some(pos=>pos>=boundary-1))
    return blocked("CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED",403);
  if(!creating&&positions[0]>=boundary)
    return recordSkillPostWriteSteps(parent!,child,steps as Payload[],config,fetchFn);
@@ -1590,6 +1649,7 @@ async function recordSkillChildSteps(
  let creationClosed=false;
  let completed=0;
  const receipts:Payload[]=[];
+ const transitions:Payload[]=[];
  // Adaptive Harness durable execution: one existing execution lease per Creator batch; every step goes through the
  // leased recorder (single writer, no-progress stop) and the lease is always released or expires.
  const harnessRpc=async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;};
@@ -1604,6 +1664,14 @@ async function recordSkillChildSteps(
  for(const item of steps){
    const step=item as Payload;
    let recorded:{result?:Payload;error?:Response};
+   if(generic){
+     const check=await harnessRpc("lf_execution_step_transition_check_v1",{p_execution_id:childId,p_step_id:step.step_id,p_event:"PRODUCE",p_facts:{}}).catch(()=>null);
+     if(!check||check.decision==="BLOCK")
+       return respond({outcome:"BLOCKED",code:check?"LIFECYCLE_TRANSITION_BLOCKED":"LIFECYCLE_TRANSITION_UNAVAILABLE",transition:check,
+         execution_id:actorExecutionId,child_execution_id:childId,failed_step:step.step_id,steps_recorded:completed,write_executed:false},409);
+     transitions.push({step_id:step.step_id,stage:check.stage,decision:check.decision,receipt_sha256:check.receipt_sha256,
+       undetermined:(check.normative as Payload|undefined)?.undetermined_count??0});
+   }
    if(creating){
      let evidence={...(step.evidence_payload as Payload)};
      let verifiedRef=step.evidence_ref;
@@ -1645,7 +1713,7 @@ async function recordSkillChildSteps(
        if(!Array.isArray(evidence.write_plan)||!evidence.write_plan.length||
          evidence.write_plan.some(x=>!x||typeof x!=="object"||!insideRoot((x as Payload).path)))
          return blocked("SKILL_CREATE_STEP_WRITE_PLAN_SCOPE_INVALID",400);
-       const current=await trustedCreationContext(config,fetchFn,child.target_code,child.target_path,identity,"SKILL");
+       const current=await trustedCreationContext(config,fetchFn,child.target_code,child.target_path,identity,generic?"PROFILE":"SKILL");
        if(current.error||!current.context)return current.error??blocked("SKILL_CHILD_STEP_CONTEXT_UNRESOLVED");
      }
      if(step.step_id==="github_write"||step.step_id==="github_readback"){
@@ -1797,6 +1865,7 @@ async function recordSkillChildSteps(
    execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
    steps:receipts,next_step:nextStep,
+   ...(generic?{lifecycle:{...generic,transitions}}:{}),
    ...(creationCursor?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
       cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    ...(sourceInput?{source_snapshot_input:sourceInput}:{}),
@@ -1816,6 +1885,8 @@ export async function handleProfileContinuation(
 ): Promise<Response> {
   const executionId = typeof body.execution_id === "string" ? body.execution_id : "";
   if(action===PROFILE_CREATOR_STEP_BATCH_ACTION)return await recordSkillChildSteps(null,body,config,fetchFn,callerIdentity);
+  // Harness lifecycle transport: same OIDC route; Supabase decides, the OIDC run is the authority reference.
+  if(action===HARNESS_LIFECYCLE_ACTION)return await handleHarnessLifecycle(body,(n,a)=>rpc(config,fetchFn,n,a),callerIdentity,respond);
   const allowGovernedRepair = action === PROFILE_SOURCE_BIND_ACTION || action === PROFILE_CONTINUE_ACTION;
   const { execution: e, error } = await authorizedExecution(config, fetchFn, executionId, allowGovernedRepair);
   if (error || !e) return error ?? blocked("PROFILE_CONTINUATION_EXECUTION_NOT_FOUND");

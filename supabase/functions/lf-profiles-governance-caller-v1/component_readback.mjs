@@ -25,7 +25,13 @@ export function prepareCreatorReadback(readback, executionId, identity) {
     if (input.execution_id !== undefined && input.execution_id !== executionId) {
       return { error: blocked('READBACK_SCOPE_REQUIRED', 403) };
     }
-    return { input, requestBytes: byteLength(readback), started: performance.now() };
+    const modularContext = readback.modular_context;
+    if (modularContext !== undefined &&
+        (!modularContext || typeof modularContext !== 'object' || Array.isArray(modularContext) ||
+          byteLength(modularContext) > 4096)) {
+      return { error: blocked('READBACK_QUERY_INVALID', 400) };
+    }
+    return { input, modularContext, requestBytes: byteLength(readback), started: performance.now() };
   } catch {
     return { error: blocked('READBACK_QUERY_INVALID', 400) };
   }
@@ -34,14 +40,15 @@ export function prepareCreatorReadback(readback, executionId, identity) {
 // Called only by the existing native Creator branch. The Edge continuity
 // validator sees the proof produced by the canonical qualification reader
 // before any projection is sent to the client.
-export async function readProfileComponents(prepared, executionId, identity, rpc, authorize) {
+export async function readProfileComponents(prepared, executionId, identity, rpc, authorize, authorityReads = 2) {
   let rejection;
+  let modularContext;
   try {
     const view = await runComponentQuery(async (query) => {
       const receipt = await rpc('lf_component_readback_v1', {
         p_authority_execution_id: executionId,
         p_caller: identity,
-        p_query: query,
+        p_query: prepared.modularContext ? { ...query, modular_context: prepared.modularContext } : query,
       });
       if (receipt?.outcome !== 'COMPONENT_READBACK_READY' && receipt?.outcome !== 'COMPONENT_READBACK_PROOF') {
         if (receipt?.code === 'READBACK_SCOPE_REQUIRED') rejection = blocked(receipt.code, 403);
@@ -56,6 +63,13 @@ export async function readProfileComponents(prepared, executionId, identity, rpc
       if (receipt.outcome !== 'COMPONENT_READBACK_READY' || !receipt.projection) {
         throw new Error('READBACK_PROJECTION_MISSING');
       }
+      if (prepared.modularContext) {
+        if (!receipt.modular_context || typeof receipt.modular_context !== 'object' ||
+            Array.isArray(receipt.modular_context)) {
+          throw new Error('MODULAR_READBACK_MISSING');
+        }
+        modularContext = receipt.modular_context;
+      }
       return receipt.projection;
     }, prepared.input);
     return {
@@ -64,11 +78,12 @@ export async function readProfileComponents(prepared, executionId, identity, rpc
         outcome: 'COMPONENT_READBACK_READY',
         execution_id: executionId,
         component_readback: view,
+        ...(modularContext ? { modular_context: modularContext } : {}),
         transport: {
-          database_queries: 3,
+          database_queries: authorityReads + 1,
           projection_rpcs: 1,
           query_body_bytes: prepared.requestBytes,
-          context_bytes: byteLength(view),
+          context_bytes: byteLength(modularContext ? {component_readback: view, modular_context: modularContext} : view),
           runtime_ms: Math.round((performance.now() - prepared.started) * 100) / 100,
           additional_model_calls: 0,
         },

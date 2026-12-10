@@ -2,6 +2,8 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*_lf_capability_interface_discovery_v1.sql'
+      - 'supabase/tests/lf_capability_interface_source_pg17.mjs'
       - 'supabase/migrations/*_lf_evaluator_independent_revision_v1.sql'
       - 'supabase/tests/lf_evaluator_independent_revision_pg17.mjs'
       - 'supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json'
@@ -28,6 +30,28 @@ on:
       - 'supabase/functions/run-creacion-perfil-lf/harness_typed*'
       - 'supabase/functions/run-creacion-perfil-lf/harness_context*'
       - 'supabase/functions/run-creacion-perfil-lf/harness_component*'
+      - 'supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_generic_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_lifecycle_generic_readback_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_lifecycle_facts_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_facts_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_continuity_producer_readback_v1.sql'
+      - 'supabase/tests/lf_harness_continuity_producer_readback_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_lifecycle_dispatch_schedule_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_dispatch_schedule_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_lifecycle_owner_lane_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_owner_lane_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_lifecycle_normative_consumption_v1.sql'
+      - 'supabase/tests/lf_harness_lifecycle_normative_consumption_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_transition_receipt_binding_v1.sql'
+      - 'supabase/tests/lf_harness_transition_receipt_binding_pg17.sql'
+      - 'supabase/migrations/*_lf_operation_stage_contract_readback_v1.sql'
+      - 'supabase/tests/lf_operation_stage_contract_pg17.mjs'
+      - 'supabase/migrations/*_lf_creator_lifecycle_contract_v1.sql'
+      - 'supabase/tests/lf_creator_lifecycle_contract_pg17.mjs'
+      - 'supabase/migrations/*_lf_component_modular_context_readback_v1.sql'
+      - 'supabase/tests/lf_component_modular_context_pg17.mjs'
       - 'supabase/migrations/*_lf_profile_selector_scoped_currentness_v1.sql'
       - 'supabase/tests/lf_profile_selector_scoped_currentness_pg17.sql'
       - 'supabase/migrations/*_lf_saly_visible_text_receipt_sc16b_v1.sql'
@@ -145,6 +169,33 @@ on:
 permissions:
   contents: read
 jobs:
+  lf-capability-interface-source:
+    name: LF capability interface source PG17
+    if: ${{ github.head_ref == 'codex/lf-capability-interface-discovery-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify offers through the existing Readback projection
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pglite
+          (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
+          node supabase/tests/lf_capability_interface_source_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-capability-interface-source.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lf-capability-interface-source-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/lf-capability-interface-source.json
+
   lf-sandbox-construction-contract:
     name: LF sandbox construction exact contracts
     if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-sandbox-construction-v1' }}
@@ -4134,3 +4185,180 @@ jobs:
           python3 -B -m py_compile scripts/lf_profile_update_run.py
           python3 -B -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p 'test_profile_update_native_plan.py'
           python3 -B -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p 'test_profile_update_interrupted_batch.py'
+
+  lf-operation-stage-contract:
+    name: LF operation stage and event references PG17
+    if: ${{ github.head_ref == 'codex/lf-operation-stage-contract-readback-v1' || github.head_ref == 'codex/lf-component-modular-context-readback-v1' || github.head_ref == 'codex/lf-creator-e1-lifecycle-contract-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify stage references against published lifecycle helpers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pglite
+          (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
+          if [[ "${{ github.head_ref == 'codex/lf-component-modular-context-readback-v1' }}" == "true" ]]; then
+            node supabase/tests/lf_component_modular_context_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
+            python3 sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py -k test_creator_readback
+          elif [[ "${{ github.head_ref == 'codex/lf-creator-e1-lifecycle-contract-v1' }}" == "true" ]]; then
+            node supabase/tests/lf_creator_lifecycle_contract_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
+          else
+            node supabase/tests/lf_operation_stage_contract_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-operation-stage-contract.json"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lf-operation-stage-contract-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/lf-operation-stage-contract.json
+
+  lf-harness-lifecycle-generic-pg17:
+    name: LF Harness generic lifecycle PG17
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_harness_lifecycle_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_harness_lifecycle_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGDATABASE: lf_harness_lifecycle_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Generic lifecycle (admission, pins, transition, successor, sweep, dispatch)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          if [ "${#m[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1
+          test "$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')" = postgres:17
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          sha256sum "${m[0]}" supabase/tests/lf_harness_lifecycle_generic_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${m[0]}"
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_generic_pg17.sql 2>&1 | tee /tmp/lf_harness_lifecycle.log
+          grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_PG17_PASS' /tmp/lf_harness_lifecycle.log
+          grep -F 'LIFECYCLE_OVERHEAD' /tmp/lf_harness_lifecycle.log
+      - name: Generic lifecycle component readback (creation admitted without successor binding)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          b=(supabase/migrations/*_lf_harness_lifecycle_generic_readback_v1.sql)
+          if [ "${#b[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1 && test "${#b[@]}" = 1
+          sha256sum "${b[0]}" supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${b[0]}"
+          psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -v migration_readback="${b[0]}" -v migration_readback_code="$(basename "${b[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql 2>&1 | tee /tmp/lf_harness_readback.log
+          grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_READBACK_PG17_PASS' /tmp/lf_harness_readback.log
+      - name: Harness-owned facts and per-stage rule package
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          f=(supabase/migrations/*_lf_harness_lifecycle_facts_v1.sql)
+          if [ "${#f[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1 && test "${#f[@]}" = 1
+          sha256sum "${f[0]}" supabase/tests/lf_harness_lifecycle_facts_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${f[0]}"
+          psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          p=(supabase/migrations/*_lf_harness_continuity_producer_readback_v1.sql)
+          extra=()
+          if [ "${#p[@]}" -gt 0 ]; then
+            o=(supabase/migrations/*_lf_harness_lifecycle_owner_lane_v1.sql)
+            test "${#p[@]}" = 1 && test "${#o[@]}" = 1
+            sha256sum "${p[0]}" "${o[0]}" supabase/tests/lf_harness_continuity_producer_readback_pg17.sql
+            extra=(-v migration_producer="${p[0]}" -v migration_producer_code="$(basename "${p[0]}" .sql)" -v migration_owner="${o[0]}" -v migration_owner_code="$(basename "${o[0]}" .sql)" -f supabase/tests/lf_harness_continuity_producer_readback_pg17.sql)
+          fi
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -v migration_facts="${f[0]}" -v migration_facts_code="$(basename "${f[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_facts_pg17.sql "${extra[@]}" 2>&1 | tee /tmp/lf_harness_facts.log
+          grep -F 'LF_HARNESS_LIFECYCLE_FACTS_PG17_PASS' /tmp/lf_harness_facts.log
+          if [ "${#p[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_CONTINUITY_PRODUCER_READBACK_PG17_PASS' /tmp/lf_harness_facts.log; fi
+      - name: Scheduled continuity sweep and dispatch tick
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          d=(supabase/migrations/*_lf_harness_lifecycle_dispatch_schedule_v1.sql)
+          if [ "${#d[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1 && test "${#d[@]}" = 1
+          sha256sum "${d[0]}" supabase/tests/lf_harness_lifecycle_dispatch_schedule_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}|net\.http|http_post' "${d[0]}"
+          psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS cron CASCADE; DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -v migration_dispatch="${d[0]}" -v migration_dispatch_code="$(basename "${d[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_dispatch_schedule_pg17.sql 2>&1 | tee /tmp/lf_harness_dispatch.log
+          grep -F 'LF_HARNESS_LIFECYCLE_DISPATCH_SCHEDULE_PG17_PASS' /tmp/lf_harness_dispatch.log
+      - name: Dispatch lane is the native owner
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          o=(supabase/migrations/*_lf_harness_lifecycle_owner_lane_v1.sql)
+          if [ "${#o[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1 && test "${#o[@]}" = 1
+          sha256sum "${o[0]}" supabase/tests/lf_harness_lifecycle_owner_lane_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${o[0]}"
+          psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS cron CASCADE; DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -v migration_owner="${o[0]}" -v migration_owner_code="$(basename "${o[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_owner_lane_pg17.sql 2>&1 | tee /tmp/lf_harness_owner.log
+          grep -F 'LF_HARNESS_LIFECYCLE_OWNER_LANE_PG17_PASS' /tmp/lf_harness_owner.log
+      - name: Real stage context and direct normative consumption at transitions
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          m=(supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql)
+          f=(supabase/migrations/*_lf_harness_lifecycle_facts_v1.sql)
+          rd=(supabase/migrations/*_lf_operation_stage_contract_readback_v1.sql)
+          n=(supabase/migrations/*_lf_harness_lifecycle_normative_consumption_v1.sql)
+          if [ "${#n[@]}" -eq 0 ]; then exit 0; fi
+          test "${#m[@]}" = 1 && test "${#f[@]}" = 1 && test "${#rd[@]}" = 1 && test "${#n[@]}" = 1
+          sha256sum "${n[0]}" supabase/tests/lf_harness_lifecycle_normative_consumption_pg17.sql
+          ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${n[0]}"
+          psql -X -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS cron CASCADE; DROP SCHEMA IF EXISTS private CASCADE; DROP SCHEMA IF EXISTS plataforma CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          b=(supabase/migrations/*_lf_harness_transition_receipt_binding_v1.sql)
+          extra=()
+          if [ "${#b[@]}" -gt 0 ]; then
+            c=(supabase/migrations/*_lf_normative_direct_consumption_v1.sql)
+            test "${#b[@]}" = 1 && test "${#c[@]}" = 1
+            sha256sum "${b[0]}" "${c[0]}" supabase/tests/lf_harness_transition_receipt_binding_pg17.sql
+            extra=(-v migration_binding="${b[0]}" -v migration_binding_code="$(basename "${b[0]}" .sql)" -v migration_consumer="${c[0]}" -f supabase/tests/lf_harness_transition_receipt_binding_pg17.sql)
+          fi
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+            -v migration_facts="${f[0]}" -v migration_facts_code="$(basename "${f[0]}" .sql)" -v migration_reader="${rd[0]}" \
+            -v migration_normative="${n[0]}" -v migration_normative_code="$(basename "${n[0]}" .sql)" \
+            -f supabase/tests/lf_harness_lifecycle_normative_consumption_pg17.sql "${extra[@]}" 2>&1 | tee /tmp/lf_harness_normative.log
+          grep -F 'LF_HARNESS_LIFECYCLE_NORMATIVE_CONSUMPTION_PG17_PASS' /tmp/lf_harness_normative.log
+          if [ "${#b[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_TRANSITION_RECEIPT_BINDING_PG17_PASS' /tmp/lf_harness_normative.log; fi

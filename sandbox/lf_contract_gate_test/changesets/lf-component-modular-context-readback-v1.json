@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-component-modular-context-readback-v1",
+  "paths": {
+    "supabase/tests/lf_component_modular_context_pg17.mjs": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-component-modular-context-readback-v1.json": "CHANGESET_MANIFEST",
+    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME"
+  }
+}
