@@ -1,5 +1,5 @@
 {
-  "solution_ref": "lf_component_revision_requirements_v1",
+  "solution_ref": "lf-component-revision-requirements-v1",
   "paths": {
     "supabase/migrations/20261210191500_lf_component_revision_requirements_v1.sql": "MIGRATION",
     "supabase/tests/fixtures/lf_component_revision_requirements_fixture_v1.json": "RUNTIME_TESTING",
