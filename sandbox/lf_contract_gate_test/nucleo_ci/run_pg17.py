@@ -109,6 +109,12 @@ def replay_paths(relevant):
         if len(predecessors) != 1:
             raise RuntimeError("SALY_MAB_NODE_PREDECESSOR_NOT_UNIQUE " + str(len(predecessors)))
         paths[predecessors[0].name] = predecessors[0]
+    # Adaptive Harness lifecycle extensions replay on top of the actual base lifecycle migration.
+    if any(re.fullmatch(r"\d{14}_lf_harness_lifecycle_(?!generic_v1\.sql).+\.sql", name) for name in paths):
+        base = [p for p in MIG.glob("*.sql") if re.fullmatch(r"\d{14}_lf_harness_lifecycle_generic_v1\.sql", p.name)]
+        if len(base) != 1:
+            raise RuntimeError("HARNESS_LIFECYCLE_BASE_PREDECESSOR_NOT_UNIQUE " + str(len(base)))
+        paths[base[0].name] = base[0]
     return [paths[name] for name in sorted(paths)]
 
 def main():
