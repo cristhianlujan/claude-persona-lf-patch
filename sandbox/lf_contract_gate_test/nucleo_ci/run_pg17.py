@@ -1197,6 +1197,14 @@ INSERT INTO transversal.decision_log VALUES
             if psql(name, fingerprint).stdout.strip() != before_mn2:
                 raise RuntimeError("MN2_ROLLBACK_RESIDUE")
             print("MN2_PG17_PASS 92/92; isolated rollback", flush=True)
+            release = HERE / "mn2_release_candidate_rollback.sql"
+            trial = psql(name, release.read_text(), check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            if trial.returncode or "MN2_RELEASE_DEFINITIONS_PASS" not in trial.stderr:
+                raise RuntimeError("MN2_RELEASE_DEFINITIONS_FAILED")
+            if psql(name, fingerprint).stdout.strip() != before_mn2:
+                raise RuntimeError("MN2_RELEASE_ROLLBACK_RESIDUE")
+            print("MN2_RELEASE_ROLLBACK_PASS; 15 new definitions and 2 canonical adjustments", flush=True)
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)
