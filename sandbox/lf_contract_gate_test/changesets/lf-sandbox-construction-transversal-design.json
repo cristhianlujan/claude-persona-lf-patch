@@ -9,6 +9,7 @@
     "sandbox/lf_contract_gate_test/changesets/lf-sandbox-construction-transversal-design.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_effect_executor_v2.sql": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_effect_pg17.mjs": "TRANSVERSAL_ASSETS",
-    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW"
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/sandbox_run_effect_contracts_candidate.json": "TRANSVERSAL_ASSETS"
   }
 }
