@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-sandbox-construction-register-safe-v2",
+  "paths": {
+    "supabase/migrations/20261210174000_lf_sandbox_construction_register_safe_v2.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-sandbox-construction-register-safe-v2.json": "CHANGESET_MANIFEST"
+  }
+}
