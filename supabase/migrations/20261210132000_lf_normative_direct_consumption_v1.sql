@@ -57,4 +57,88 @@ BEGIN
 END $fn$;
 REVOKE ALL ON FUNCTION private.lf_normative_consume_current_v1(jsonb,jsonb,jsonb)
  FROM PUBLIC, anon, authenticated, service_role, supabase_read_only_user;
+-- Readback bridge for producer evidence already anchored by EVIDENCE_LEDGER.
+-- Candidate payload: receipt_payload.normative_fact_material is the exact subject
+-- hashed by the producer/resolver. This helper accepts no caller-supplied values.
+-- Each producer may anchor multiple facts in one receipt. Binding of a producer's
+-- output contract to a resolver_ref is owned by the Núcleo; matching a receipt
+-- here does not certify the producer's semantic authority or grant an effect.
+CREATE FUNCTION private.lf_normative_observations_readback_v1(
+ p_manifest jsonb,p_occurrence jsonb,p_receipt_ids jsonb
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path TO pg_catalog AS $obs$
+DECLARE item0 jsonb; grp jsonb; fact0 text; resolver_ref text; rr record;
+ material jsonb; entry0 jsonb; val0 jsonb; fact_values jsonb; evidence_refs jsonb;
+ matched int; obs jsonb:='[]'; missing jsonb:='[]'; count0 int;
+BEGIN
+ IF jsonb_typeof(p_manifest) IS DISTINCT FROM 'object'
+ OR p_manifest->>'schema_version' IS DISTINCT FROM 'NUCLEO_PACKAGE_MANIFEST_V1'
+ OR p_manifest->>'domain' IS DISTINCT FROM 'plataforma'
+ OR jsonb_typeof(p_manifest->'rules') IS DISTINCT FROM 'array'
+ OR jsonb_typeof(p_occurrence) IS DISTINCT FROM 'object'
+ OR nullif(btrim(p_occurrence->>'execution_id'),'') IS NULL
+ OR jsonb_typeof(p_receipt_ids) IS DISTINCT FROM 'array'
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','NORMATIVE_EVIDENCE_INPUT_INVALID','observations','[]'::jsonb,'effect_authority',false); END IF;
+ IF jsonb_array_length(p_receipt_ids)>256 OR EXISTS(
+  SELECT 1 FROM jsonb_array_elements(p_receipt_ids) x
+  WHERE jsonb_typeof(x.value) IS DISTINCT FROM 'string'
+    OR x.value#>>'{}' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})
+ OR (SELECT count(DISTINCT value) FROM jsonb_array_elements(p_receipt_ids))<>jsonb_array_length(p_receipt_ids)
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','NORMATIVE_EVIDENCE_REFS_INVALID','observations','[]'::jsonb,'effect_authority',false);END IF;
+ FOR item0 IN SELECT value FROM jsonb_array_elements(p_manifest->'rules') LOOP
+  IF item0->>'applicability' IS DISTINCT FROM 'SELECTED' THEN CONTINUE;END IF;
+  FOR grp IN SELECT value FROM jsonb_array_elements(coalesce(item0#>'{disposition,groups}','[]'::jsonb)) LOOP
+   IF grp->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE' THEN CONTINUE;END IF;
+   fact_values:='{}';evidence_refs:='{}';count0:=0;
+   FOR fact0 IN SELECT jsonb_array_elements_text(grp->'required_facts') LOOP
+    resolver_ref:=grp->'fact_resolver_refs'->>fact0;matched:=0;
+    IF nullif(btrim(resolver_ref),'') IS NOT NULL THEN
+     FOR rr IN SELECT l.receipt_id,l.subject_sha256,l.receipt_payload,l.resolver_id,l.receipt_sha256
+      FROM private.lf_evidence_ledger_v1 l
+      JOIN private.lf_evidence_resolver_registry_v1 a ON a.resolver_id=l.resolver_id
+        AND a.active AND a.trust_level='TRUSTED_PROVIDER_BOUND'
+        AND a.provider=l.provider AND a.verification_method=l.verification_method
+      WHERE l.receipt_id::text IN (SELECT jsonb_array_elements_text(p_receipt_ids))
+        AND l.execution_id=p_occurrence->>'execution_id' AND l.verification_state='VERIFIED'
+        AND l.verification_payload->'provider_readback_verified'='true'::jsonb
+        AND l.verification_payload->'digest_recomputed'='true'::jsonb
+        AND l.receipt_payload->>'resolver_id'=l.resolver_id
+        AND l.receipt_sha256 ~ '^[0-9a-f]{64}
+     LOOP
+      material:=rr.receipt_payload->'normative_fact_material';
+      IF jsonb_typeof(material) IS DISTINCT FROM 'object'
+       OR material->'occurrence' IS DISTINCT FROM p_occurrence
+       OR material->>'resolver_id' IS DISTINCT FROM rr.resolver_id
+       OR nullif(btrim(material->>'output_code'),'') IS NULL
+       OR nullif(btrim(material->>'producer_revision'),'') IS NULL
+       OR coalesce(material->>'producer_digest','') !~ '^[0-9a-f]{64}
+       OR rr.subject_sha256 IS DISTINCT FROM encode(sha256(convert_to(material::text,'UTF8')),'hex')
+      THEN CONTINUE;END IF;
+      entry0:=material->'facts'->fact0;
+      IF jsonb_typeof(entry0) IS DISTINCT FROM 'object'
+       OR entry0->>'resolver_ref' IS DISTINCT FROM resolver_ref
+       OR entry0->'value' IS NULL OR entry0->'value'='null'::jsonb
+       OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=fact0
+         AND jsonb_typeof(entry0->'value')=CASE h.tipo_dato WHEN 'text' THEN 'string' ELSE h.tipo_dato END)
+      THEN CONTINUE;END IF;
+      matched:=matched+1;val0:=entry0->'value';
+      evidence_refs:=evidence_refs||jsonb_build_object(fact0,'supabase://private/lf_evidence_ledger_v1/'||rr.receipt_id::text||'#'||rr.receipt_sha256);
+     END LOOP;
+    END IF;
+    IF matched=1 THEN fact_values:=fact_values||jsonb_build_object(fact0,val0);count0:=count0+1;
+    ELSE missing:=missing||jsonb_build_array(jsonb_build_object('rule_code',item0->>'rule_code',
+      'condition_path',grp->'condition_path','fact_code',fact0,'reason',CASE WHEN matched>1 THEN 'AMBIGUOUS_RECEIPT' ELSE 'EVIDENCE_UNRESOLVED' END));END IF;
+   END LOOP;
+   IF count0=jsonb_array_length(grp->'required_facts') AND count0>0 THEN
+    obs:=obs||jsonb_build_array(jsonb_build_object('rule_code',item0->>'rule_code','revision',item0->'revision',
+      'digest',item0->>'digest','condition_path',grp->'condition_path','occurrence',p_occurrence,
+      'facts',fact_values,'evidence_refs',evidence_refs));
+   END IF;
+  END LOOP;
+ END LOOP;
+ RETURN jsonb_build_object('status',CASE WHEN jsonb_array_length(missing)>0 OR jsonb_array_length(obs)=0 THEN 'UNDETERMINED' ELSE 'OBSERVATIONS_READBACK' END,
+  'observations',obs,'unresolved',missing,'fact_authority_verified',false,'effect_authority',false);
+END $obs$;
+REVOKE ALL ON FUNCTION private.lf_normative_observations_readback_v1(jsonb,jsonb,jsonb)
+ FROM PUBLIC, anon, authenticated, service_role, supabase_read_only_user;
 COMMIT;

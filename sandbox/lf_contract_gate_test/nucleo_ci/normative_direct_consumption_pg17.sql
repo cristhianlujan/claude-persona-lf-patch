@@ -44,4 +44,47 @@ BEGIN
  THEN RAISE EXCEPTION 'DIRECT_UNEXPECTED_GRANT';END IF;n:=n+1;
  RAISE NOTICE 'LF_NORMATIVE_DIRECT_CONSUMPTION_PASS %/7 (calculation and historical replay only)',n;
 END $test$;
+-- Only the evidence transport shape is isolated here. No production receipt,
+-- provider verification, or BOUND normative metadata is manufactured.
+CREATE TABLE private.lf_evidence_resolver_registry_v1(
+ resolver_id text PRIMARY KEY, active boolean, trust_level text, provider text, verification_method text);
+CREATE TABLE private.lf_evidence_ledger_v1(
+ receipt_id uuid PRIMARY KEY,execution_id text,subject_sha256 text,receipt_payload jsonb,resolver_id text,
+ receipt_sha256 text,verification_state text,verification_payload jsonb,provider text,verification_method text);
+INSERT INTO private.lf_evidence_resolver_registry_v1 VALUES ('FIXTURE_RESOLVER',true,'TRUSTED_PROVIDER_BOUND','SUPABASE','FIXTURE_READBACK');
+DO $evidence_test$
+DECLARE occ jsonb; mf jsonb; material jsonb; receipt0 uuid:='00000000-0000-4000-8000-000000000001'; refs jsonb; r jsonb; n int:=0;
+BEGIN
+ occ:=jsonb_build_object('execution_id','ZZT-EXEC','event_id','ZZT-OCC','authority_receipt_ref','fixture/authority',
+ 'request_sha256',repeat('d',64),'effect_scope','FIXTURE_EFFECT','operation_revision_sha256',repeat('a',64),'event_contract_ref','fixture/event');
+ -- This manifest is a fixture solely for the observation projection. It is not
+ -- passed off as a canonical historical package, rule approval or effect grant.
+ mf:=jsonb_build_object('schema_version','NUCLEO_PACKAGE_MANIFEST_V1','domain','plataforma',
+ 'rules',jsonb_build_array(jsonb_build_object('rule_code','CONTINUOUS_EXECUTION_ENFORCEMENT','revision',2,'digest',repeat('a',64),
+ 'applicability','SELECTED','disposition',jsonb_build_object('groups',jsonb_build_array(
+ jsonb_build_object('condition_path','["izq","izq"]'::jsonb,'disposition','APPLICABLE_DUE',
+ 'required_facts','["next_eligible_step_dispatched"]'::jsonb,'fact_resolver_refs','{"next_eligible_step_dispatched":"fixture/output"}'::jsonb))))));
+ material:=jsonb_build_object('occurrence',occ,'resolver_id','FIXTURE_RESOLVER','output_code','FIXTURE_OUTPUT',
+ 'producer_revision','1','producer_digest',repeat('e',64),
+ 'facts','{"next_eligible_step_dispatched":{"resolver_ref":"fixture/output","value":true}}'::jsonb);
+ INSERT INTO private.lf_evidence_ledger_v1 VALUES(receipt0,'ZZT-EXEC',encode(sha256(convert_to(material::text,'UTF8')),'hex'),
+ jsonb_build_object('resolver_id','FIXTURE_RESOLVER','normative_fact_material',material),'FIXTURE_RESOLVER',repeat('f',64),
+ 'VERIFIED','{"provider_readback_verified":true,"digest_recomputed":true}','SUPABASE','FIXTURE_READBACK');
+ refs:=jsonb_build_array(receipt0::text);
+ r:=private.lf_normative_observations_readback_v1(mf,occ,refs);
+ IF r->>'status' IS DISTINCT FROM 'OBSERVATIONS_READBACK' OR r#>'{observations,0,facts,next_eligible_step_dispatched}' IS DISTINCT FROM 'true'::jsonb
+ OR r->>'fact_authority_verified' IS DISTINCT FROM 'false' OR r->>'effect_authority' IS DISTINCT FROM 'false'
+ THEN RAISE EXCEPTION 'NORMATIVE_EVIDENCE_FIXTURE_POSITIVE %',r; END IF;n:=n+1;
+ r:=private.lf_normative_observations_readback_v1(mf,occ||'{"event_id":"OTHER"}',refs);
+ IF r->>'status' IS DISTINCT FROM 'UNDETERMINED' OR jsonb_array_length(r->'observations')<>0 THEN RAISE EXCEPTION 'NORMATIVE_EVIDENCE_WRONG_EVENT';END IF;n:=n+1;
+ r:=private.lf_normative_observations_readback_v1(mf,occ,refs||refs);
+ IF r->>'reason' IS DISTINCT FROM 'NORMATIVE_EVIDENCE_REFS_INVALID' THEN RAISE EXCEPTION 'NORMATIVE_EVIDENCE_DUPLICATE';END IF;n:=n+1;
+ UPDATE private.lf_evidence_ledger_v1 SET subject_sha256=repeat('0',64);
+ r:=private.lf_normative_observations_readback_v1(mf,occ,refs);
+ IF jsonb_array_length(r->'observations')<>0 THEN RAISE EXCEPTION 'NORMATIVE_EVIDENCE_HASH';END IF;n:=n+1;
+ UPDATE private.lf_evidence_ledger_v1 SET subject_sha256=encode(sha256(convert_to(material::text,'UTF8')),'hex'),verification_state='ANCHORED';
+ r:=private.lf_normative_observations_readback_v1(mf,occ,refs);
+ IF jsonb_array_length(r->'observations')<>0 THEN RAISE EXCEPTION 'NORMATIVE_EVIDENCE_UNVERIFIED';END IF;n:=n+1;
+ RAISE NOTICE 'LF_NORMATIVE_EVIDENCE_READBACK_PASS %/5 (isolated producer receipt shape)',n;
+END $evidence_test$;
 ROLLBACK;
