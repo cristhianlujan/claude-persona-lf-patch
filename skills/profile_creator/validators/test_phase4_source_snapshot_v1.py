@@ -328,6 +328,87 @@ class KnowledgePreservationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "KNOWLEDGE_DESIGN_BINDING_MISMATCH"):
             producer.preservation_evidence(self.args, self.entries, self.binding)
 
+    def test_preservation_receipt_consumed_by_existing_pinned_judge_fixture(self):
+        # Real local preservation receipt, synthetic catalog, provenance and pin.
+        # This exercises the published codec and judge interfaces, not a native
+        # verdict, authorized carrier or qualification.
+        import sys
+        root = Path(__file__).resolve().parents[3] / "sandbox/lf_contract_gate_test"
+        for path in (root / "transversal_assets/sandbox_construction",
+                     root / "transversal_assets/capability_selector",
+                     root / "adaptive_harness"):
+            sys.path.insert(0, str(path))
+            self.addCleanup(sys.path.remove, str(path))
+        from test_sandbox_native_judge_consumer_v1 import fixture
+        from lf_native_evaluation_plan_artifact_v1 import freeze_plan, restore_plan
+        from native_evaluation_consumer import prepare_judgment
+        from native_evaluation_plan_check import check_judgment, digest
+
+        receipt = self.verify()
+        execution = receipt["binding"]["execution_id"]
+        revision = receipt["binding"]["design_sha256"]
+        requirement = "fixture:preservation"
+        evidence_ref = "fixture:preservation-readback"
+
+        def inputs(mode):
+            x = fixture(1, mode)
+            ctx = x["context"]
+            ctx.update(execution_id=execution, subject_revision=revision,
+                       evidence_refs=[evidence_ref])
+            batch = x["discovery"][0]
+            batch["source"]["context"]["execution_id"] = execution
+            batch["source"]["records"][0]["execution_id"] = execution
+            x["decision"]["criteria"][0]["evidence_requirements"].append(requirement)
+            return x
+
+        current = inputs("CURRENT")
+        pin = freeze_plan(**{k: current[k] for k in
+                          ("context", "needs", "obligations", "discovery", "material", "decision")})
+        plan = restore_plan(content_utf8=pin["content_utf8"], content_sha256=pin["content_sha256"],
+                            execution_id=execution, pinned_discovery=inputs("PINNED")["discovery"])
+        ctx = plan["context"]
+        output = {"execution_id": execution, "subject_revision": revision,
+                  "output_ref": ctx["native_proposal_ref"],
+                  "output": {"design_sha256": revision, "candidate_tree": receipt["candidate_tree"]}}
+        output["output_sha256"] = digest(output["output"])
+        evidence = [{"ref": evidence_ref, "requirement": requirement,
+                     "execution_id": execution, "subject_revision": revision, "material": receipt},
+                    {"ref": "fixture:subject", "requirement": "subject",
+                     "execution_id": execution, "subject_revision": revision, "material": output["output"]}]
+        for item in evidence:
+            item["sha256"] = digest(item["material"])
+        criterion = plan["decision"]["criteria"][0]
+        sources = {criterion["source_ref"]: "fixture criterion",
+                   criterion["method_ref"]: "fixture method", "subject": "fixture evidence"}
+        task = prepare_judgment(plan, output, evidence, sources)
+        self.assertEqual(task["input"]["plan_sha256"], pin["plan_sha256"])
+        self.assertEqual(task["input"]["trusted_evidence"][0]["material"], receipt)
+        self.assertIn(requirement, task["input"]["selected_criteria"][0]["contextual_evidence_requirements"])
+
+        prov = {"execution_id": execution, "plan_sha256": pin["plan_sha256"],
+                "output_sha256": output["output_sha256"], "producer_provider": "GPT_NATIVE",
+                "judge_provider": "GPT_NATIVE", "producer_record_ref": "fixture:producer",
+                "judge_record_ref": "fixture:judge", "producer_sequence": 1,
+                "judge_sequence": 2, "independence_attested": False}
+        result = {"execution_id": execution, "plan_sha256": pin["plan_sha256"],
+                  "output_sha256": output["output_sha256"], "judge_record_ref": prov["judge_record_ref"],
+                  "independent_review_claimed": False, "verdict": "PASS",
+                  "results": [{"offer": criterion["offer"], "criterion_ref": criterion["criterion_ref"],
+                               "method_ref": criterion["method_ref"], "verdict": "PASS",
+                               "reason": "fixture verdict only",
+                               "evidence_refs": [evidence_ref, "fixture:subject"]}]}
+        kwargs = dict(pinned_composition_inputs=plan, trusted_output=output, trusted_provenance=prov,
+                      trusted_evidence=evidence, native_result=result)
+        checked = check_judgment(**kwargs)
+        self.assertEqual(checked["state"], "JUDGMENT_CONSISTENT")
+        self.assertFalse(checked["qualification_authority"])
+        self.assertFalse(checked["native_execution_attested"])
+        self.assertEqual(check_judgment(**kwargs, independence_required=True)["code"], "INDEPENDENCE_REQUIRED")
+        result["results"][0]["evidence_refs"] = ["fixture:subject"]
+        self.assertEqual(check_judgment(**kwargs)["code"], "PASS_EVIDENCE_MISSING")
+        evidence[0]["execution_id"] = "EXEC-CROSSED-FIXTURE"
+        self.assertEqual(check_judgment(**kwargs)["code"], "EVIDENCE_INVALID")
+
     def test_reconstruction_requires_disposition_and_existing_flows_do_not(self):
         self.record["dispositions"] = []
         with self.assertRaisesRegex(ValueError, "KNOWLEDGE_COVERAGE_INCOMPLETE"):
