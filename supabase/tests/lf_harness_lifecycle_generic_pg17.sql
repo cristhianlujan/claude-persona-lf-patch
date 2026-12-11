@@ -195,3 +195,33 @@ BEGIN
 END $progressive$;
 \echo LF_HARNESS_PROGRESSIVE_ADMISSION_PG17_PASS
 \endif
+
+\if :{?historical_delta}
+\i :historical_delta
+DO $historical$
+DECLARE r jsonb;
+BEGIN
+ r:=public.lf_execution_continuation_decide_v1('EXEC-OLD-UNPINNED');
+ PERFORM pg_temp.ok(r->>'decision'='NOT_CONTINUABLE' AND r->>'code'='HISTORICAL_ADMISSION_EVIDENCE_REQUIRED','progressed unpinned cannot dispatch');
+ r:=public.lf_harness_continuity_sweep_v1(100);
+ PERFORM pg_temp.ok(EXISTS(SELECT 1 FROM jsonb_array_elements(r->'items') i WHERE i->>'execution_id'='EXEC-OLD-UNPINNED' AND i->>'classification'='HISTORICAL_EVIDENCE_REQUIRED' AND i->'admitted'='false'::jsonb AND i->>'blocking_code'='HISTORICAL_ADMISSION_EVIDENCE_REQUIRED'),'sweep reflects evidence ceiling');
+ INSERT INTO private.lf_harness_dispatch_v1(execution_id,operation_code,cursor_step,lane,classification)
+ VALUES ('EXEC-OLD-UNPINNED','OP_GENERICA','build','HISTORICAL_TEST','RESUME_SAME_EXECUTION');
+ r:=public.lf_harness_dispatch_claim_v1('HISTORICAL_TEST','fixture:owner');
+ PERFORM pg_temp.ok(r->>'outcome'='BLOCKED' AND r->>'code'='HISTORICAL_ADMISSION_EVIDENCE_REQUIRED','stale queue blocked at claim');
+ PERFORM pg_temp.ok(EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 WHERE execution_id='EXEC-OLD-UNPINNED' AND status='SUPERSEDED'),'stale queue superseded');
+ PERFORM public.lf_harness_dispatch_enqueue_v1(100);
+ PERFORM pg_temp.ok(NOT EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 WHERE execution_id='EXEC-OLD-UNPINNED' AND status IN ('QUEUED','CLAIMED')),'no requeue');
+ PERFORM pg_temp.ok(NOT EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id='EXEC-OLD-UNPINNED'),'no invented historical pins');
+ PERFORM pg_temp.ok(public.lf_execution_continuation_decide_v1('EXEC-NEW-SKILL')->>'decision'='SAME_EXECUTION','existing admitted execution unaffected');
+ PERFORM pg_temp.ok(public.lf_execution_continuation_decide_v1('EXEC-UNDECLARED-OP')->>'decision'='ADMIT_REQUIRED','fresh reservation still eligible for admission check');
+END $historical$;
+-- Test double for the existing earlier-pin reader only; the new guard is not an authority.
+CREATE FUNCTION public.lf_creator_pinned_revision_read_v1(p_execution_id text) RETURNS text LANGUAGE sql STABLE AS $$ SELECT CASE WHEN p_execution_id='EXEC-OLD-UNPINNED' THEN repeat('9',64) END $$;
+DO $legacy$
+BEGIN
+ PERFORM pg_temp.ok(public.lf_execution_continuation_decide_v1('EXEC-OLD-UNPINNED')->>'decision'='ADMIT_REQUIRED','qualified earlier-pin adapter still delegates to existing admission');
+END $legacy$;
+DROP FUNCTION public.lf_creator_pinned_revision_read_v1(text);
+\echo LF_HARNESS_HISTORICAL_DISPATCH_PG17_PASS
+\endif
