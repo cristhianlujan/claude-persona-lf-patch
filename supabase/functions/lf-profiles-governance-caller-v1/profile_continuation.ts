@@ -1781,7 +1781,10 @@ async function recordSkillChildSteps(
          failed_step:step.step_id,steps_recorded:completed,
          continuation_disposition:repairable?"RETURN_TO_WORKER_FOR_SELF_REPAIR":"BLOCKED",
          next_step:repairable?step.step_id:null,ledger_readback_required:true,
-         ...(directCreator?{repair_reason:result?.repair_reason??null,retry_allowed:result?.retry_allowed===true,...durableView(result),
+         ...(directCreator?{repair_reason:result?.repair_reason??null,retry_allowed:result?.retry_allowed===true,
+           // Recorder-owned code identifiers only; never copy evidence payloads.
+           blocking_codes:Array.isArray(result?.blocking_codes)?result.blocking_codes.filter((v:unknown)=>typeof v==="string"&&/^[A-Z0-9_]{1,160}$/.test(v)).slice(0,32):[],
+           ...durableView(result),
            ...await recoveryField(harnessRpc,childId)}:{}),
          child_completed:false,no_file_write:true},409);
      }
