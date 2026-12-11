@@ -1,3 +1,5 @@
+-- Each psql invocation has its own temporary schema; local assertion helper.
+CREATE FUNCTION pg_temp.ok(c boolean,m text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN IF c IS NOT TRUE THEN RAISE EXCEPTION 'ASSERT_FAIL: %',m; END IF; END $$;
 -- Isolated PG17 delta on existing lifecycle fixture.
 ALTER TABLE public.lf_operation_execution ADD COLUMN lease_fence bigint;
 CREATE TABLE public.lf_operation_contracts(operation_code text,contract_code text,contract_sha text,status text,allowed jsonb);
