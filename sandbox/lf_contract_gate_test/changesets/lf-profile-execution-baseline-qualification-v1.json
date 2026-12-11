@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-profile-execution-baseline-qualification-v1",
+  "paths": {
+    "supabase/migrations/20261211041000_lf_profile_execution_baseline_qualification_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-execution-baseline-qualification-v1.json": "CHANGESET_MANIFEST"
+  }
+}
