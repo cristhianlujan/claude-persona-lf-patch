@@ -60,7 +60,9 @@ BEGIN
  op:=sc->>'operation_code'; target:=sc->>'target_code'; typ:=sc->>'target_type'; dest:=sc->>'target_path';
  repo:=sc->>'repository'; action_code0:=sc->>'action_code'; mode0:=sc->>'executor_mode'; root_path:=sc#>>'{source,root_path}';
  IF ev.entidad_codigo IS DISTINCT FROM target OR mode0 IS NULL OR mode0 NOT IN ('GPT_NATIVE','CLAUDE_NATIVE')
-  OR p_source IS DISTINCT FROM sc->'source'
+  -- Unrelated main movement is compatible only when all scoped source material is unchanged.
+  -- The trusted server must re-read current main and verify the exact target and README blobs.
+  OR (p_source-'main_sha') IS DISTINCT FROM (sc->'source'-'main_sha')
   OR p_source->>'kind' IS DISTINCT FROM 'EXACT_GIT_EXISTING_SKILL_OWNER'
   OR typ IS DISTINCT FROM 'SKILL'
   OR coalesce(root_path,'') !~ '^skills/[a-z0-9_-]+$'
@@ -143,6 +145,7 @@ BEGIN
    'governed_caller_method',p_caller->>'method','caller_repository',repo,'caller_workflow_ref',p_caller->>'workflow_ref',
    'caller_run_id',p_caller->>'run_id','caller_workflow_sha',p_caller->>'workflow_sha','executor_mode',mode0,
    'contract_code',cfg.contract_code,'contract_sha',cfg.contract_sha,
+   'authorized_source_anchor',sc#>>'{source,main_sha}',
    'initial_main_revision',p_source->>'main_sha','initial_target_blob_sha',p_source->>'target_blob_sha',
    'owner_provenance',jsonb_build_object('canonical_execution_id',own_execution,'canonical_root_path',root_path,
     'readme_blob_sha',p_source->>'readme_blob_sha'),'read_only',true,'no_write',true,'promotion_allowed',false,

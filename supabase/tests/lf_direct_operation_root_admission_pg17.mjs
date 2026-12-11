@@ -73,11 +73,13 @@ try{
  await assert.rejects(call(),/DIRECT_ADMISSION_PINNING_FAILED/);
  assert.equal(await scalar("SELECT count(*)::int AS result FROM public.lf_operation_execution WHERE execution_id LIKE 'EXEC-DIRECT-%'"),0);
  await db.exec("UPDATE private.fixture_config SET admit_ok=true");
- const first=await call();assert.equal(first.outcome,'ADMITTED');assert.equal(first.replay,false);assert.equal(first.no_write,true);assert.equal(first.recovery_plan.cursor,'router');
- const replay=await call(1,{...caller,run_id:'10002'});assert.equal(replay.execution_id,first.execution_id);assert.equal(replay.replay,true);
+ const first=await call(1,caller,{...scope.source,main_sha:'9'.repeat(40)});assert.equal(first.outcome,'ADMITTED');assert.equal(first.replay,false);assert.equal(first.no_write,true);assert.equal(first.recovery_plan.cursor,'router');
+ const replay=await call(1,{...caller,run_id:'10002'},{...scope.source,main_sha:'8'.repeat(40)});assert.equal(replay.execution_id,first.execution_id);assert.equal(replay.replay,true);
  assert.equal(await scalar("SELECT count(*)::int AS result FROM public.lf_operation_execution WHERE execution_id LIKE 'EXEC-DIRECT-%'"),1);
  assert.equal(await scalar("SELECT count(*)::int AS result FROM private.fixture_pins"),4);
+ assert.equal(await scalar("SELECT manifest->>'authorized_source_anchor' AS result FROM public.lf_operation_execution WHERE execution_id=$1",[first.execution_id]),scope.source.main_sha);
+ assert.equal(await scalar("SELECT manifest->>'initial_main_revision' AS result FROM public.lf_operation_execution WHERE execution_id=$1",[first.execution_id]),'9'.repeat(40));
  assert.equal(await scalar("SELECT has_function_privilege('service_role',$1,'EXECUTE') AS result",[producer]),false);
  assert.equal(await scalar("SELECT count(*)::int AS result FROM public.lf_operation_execution_steps WHERE execution_id='OWNER-HISTORY'"),2);
- console.log(JSON.stringify({test:'LF_DIRECT_ROOT_ADMISSION_PG17_PASS',negative_cases:6,one_root:true,replay_same_identity:true,pins:4,fixture:true,service_role_execute:false,effect_authority:false}));
+ console.log(JSON.stringify({test:'LF_DIRECT_ROOT_ADMISSION_PG17_PASS',negative_cases:6,one_root:true,replay_same_identity:true,compatible_main_movement:true,pins:4,fixture:true,service_role_execute:false,effect_authority:false}));
 }finally{await db.close()}
