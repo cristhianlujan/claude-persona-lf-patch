@@ -30,6 +30,8 @@ on:
       - 'supabase/tests/lf_harness_generic_recovery_plan_pg17.sql'
       - 'supabase/migrations/*_lf_harness_adaptive_context_v1.sql'
       - 'supabase/tests/lf_operation_step_attempts_shadow_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_governed_reuse_scope_v1.sql'
+      - 'supabase/tests/lf_harness_governed_reuse_scope_pg17.sql'
       - 'supabase/tests/fixtures/lf_creator_recorder_live_v1.sql'
       - 'sandbox/lf_contract_gate_test/adaptive_harness/**'
       - 'supabase/functions/run-creacion-perfil-lf/harness_reuse*'
@@ -4181,6 +4183,12 @@ jobs:
           if [ "${#durable[@]}" -gt 0 ] && [ "${#recovery[@]}" -gt 0 ] && [ "${#context[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_INTEGRATED_E2E_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
           grep -F 'LF_OPERATION_STEP_ATTEMPTS_SHADOW_PG17_PASS' /tmp/lf_harness_reuse_pilot.log
           grep -E 'OVERHEAD|REUSE_COST|P3_INCREMENTAL' /tmp/lf_harness_reuse_pilot.log
+          g=(supabase/migrations/*_lf_harness_governed_reuse_scope_v1.sql)
+          if [ "${#g[@]}" -gt 0 ]; then
+            test "${#g[@]}" = 1
+            psql -X -v ON_ERROR_STOP=1 -v migration_governed_reuse="${g[0]}" -f supabase/tests/lf_harness_governed_reuse_scope_pg17.sql 2>&1 | tee /tmp/lf_harness_governed_reuse.log
+            grep -F 'LF_HARNESS_GOVERNED_REUSE_SCOPE_PG17_PASS 9/9' /tmp/lf_harness_governed_reuse.log
+          fi
 
   lf-effect-skill-early-contract-source-qa:
     name: LF effect SKILL QA ACT-0043 8ee7badb408588f0709e5e9f856552edd9cf25c39248cf981970d3511f10ad5d
