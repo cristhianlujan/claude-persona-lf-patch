@@ -47,6 +47,35 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         with patch.dict(os.environ, self.env, clear=True):
             return self.get_request()
 
+    def test_harness_artifact_ref_public_transport(self):
+        import contextlib
+        import io
+        ref = {"key":"typed:design:1","sha256":"b"*64}
+        data = {"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"artifact_ref",
+                "execution_id":"EXEC-ARTIFACT-TEST","artifact_ref":ref}
+        self.event["issue"]["body"] = json.dumps(data)
+        req = self.check()
+        self.assertEqual(req["kind"],"HARNESS_LIFECYCLE")
+        with patch.dict(os.environ,self.env,clear=True):
+            mod=runpy.run_path(str(SCRIPT),run_name="artifact_ref_test")
+            def edge(url,body,headers):
+                self.assertEqual(body,{"action":"harness_lifecycle_v1",**req["payload"]})
+                return 200,{"outcome":"OK","op":"artifact_ref","effect_authority":False,
+                            "result":{"state":"PRESENT",**ref,"seq":2,"material":"PRIVATE_FIXTURE"},
+                            "raw":"PRIVATE_FIXTURE"}
+            with (patch.dict(mod["main"].__globals__,{"call_json":edge,"oidc":lambda:"fixture-token"}),
+                  patch.object(Path,"cwd",return_value=Path(self.tmp.name)),contextlib.redirect_stdout(io.StringIO()) as log):
+                self.assertEqual(mod["main"](req),0)
+                raw=(Path(self.tmp.name)/"profile-native-continuation.json").read_text()
+                self.assertNotIn("PRIVATE_FIXTURE",raw)
+                self.assertNotIn("PRIVATE_FIXTURE",log.getvalue())
+                self.assertTrue(json.loads(raw)["verified"])
+        for bad in ({**data,"material":{}},{**data,"artifact_ref":{**ref,"content":"PRIVATE_FIXTURE"}},
+                    {**data,"artifact_ref":{**ref,"sha256":"bad"}}):
+            self.event["issue"]["body"]=json.dumps(bad)
+            with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
+                self.check()
+
     def test_creator_continuation_parser_preserves_existing_execution(self):
         payload = {
             "schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",

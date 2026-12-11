@@ -29,3 +29,24 @@ Deno.test("harness lifecycle transport: fail closed",async()=>{
  eq(await code({op:"stage_context",execution_id:"EXEC-X",step_id:"Bad Step"}),"HARNESS_LIFECYCLE_STEP_ID_INVALID");
  eq(m.calls.length,0);
 });
+
+Deno.test("artifact reference reuses authenticated carrier; no material or raw error escapes",async()=>{
+ const caller={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:"o/r",
+  workflow_ref:"o/r/.github/workflows/native.yml@refs/heads/main",workflow_sha:"a".repeat(40),run_id:"77"};
+ const body={op:"artifact_ref",execution_id:"EXEC-X",artifact_ref:{key:"typed:design:1",sha256:"b".repeat(64)}};
+ const calls:unknown[]=[];
+ const rpc=async(name:string,args:Record<string,unknown>)=>{calls.push({name,args});return {result:{
+  state:"PRESENT",execution_id:"EXEC-X",key:body.artifact_ref.key,sha256:body.artifact_ref.sha256,seq:9,
+  material:{content_utf8:"PRIVATE_FIXTURE"},effect_authority:false}};};
+ let r=await handleHarnessLifecycle(body,rpc,caller,respond);
+ eq(await r.json(),{outcome:"OK",op:"artifact_ref",result:{state:"PRESENT",...body.artifact_ref,seq:9},effect_authority:false});
+ eq(calls,[{name:"lf_execution_artifact_carrier_v1",args:{p_execution_id:"EXEC-X",p_caller:caller,p_request:{op:"READ",...body.artifact_ref}}}]);
+ r=await handleHarnessLifecycle({...body,material:{}},rpc,caller,respond);eq(r.status,400);
+ r=await handleHarnessLifecycle(body,rpc,id,respond);eq(r.status,403);eq(calls.length,1);
+ r=await handleHarnessLifecycle(body,async()=>({error:new Response("PRIVATE_FIXTURE",{status:500})}),caller,respond);
+ eq(r.status,409);eq((await r.json()).code,"ARTIFACT_REFERENCE_UNAVAILABLE");
+ r=await handleHarnessLifecycle(body,async()=>({result:{state:"PRESENT",execution_id:"OTHER",effect_authority:false}}),caller,respond);
+ eq(r.status,409);
+ r=await handleHarnessLifecycle(body,async()=>({result:{state:"ABSENT",effect_authority:false,material:"PRIVATE_FIXTURE"}}),caller,respond);
+ eq(await r.json(),{outcome:"OK",op:"artifact_ref",result:{state:"ABSENT",...body.artifact_ref},effect_authority:false});
+});

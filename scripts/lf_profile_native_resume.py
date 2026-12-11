@@ -371,6 +371,16 @@ def governed_request():
     # Adaptive Harness lifecycle (claim, owner, status, stage context, transition decision) through the
     # same native lane. Edge binds the OIDC run as authority and hashes the request; the body cannot.
     if isinstance(data, dict) and data.get("schema_version") == "LF_HARNESS_LIFECYCLE_REQUEST_V1":
+        if data.get("op") == "artifact_ref":
+            ref = data.get("artifact_ref")
+            if (set(data) != {"schema_version","op","execution_id","artifact_ref"}
+                    or not isinstance(data.get("execution_id"), str)
+                    or not re.fullmatch(r"[A-Za-z0-9:._-]{3,200}", data["execution_id"])
+                    or not isinstance(ref, dict) or set(ref) != {"key","sha256"}
+                    or not isinstance(ref.get("key"), str) or not re.fullmatch(r"typed:[A-Za-z0-9_.:-]{1,194}", ref["key"])
+                    or not isinstance(ref.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", ref["sha256"])):
+                raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
+            return {"kind":"HARNESS_LIFECYCLE","payload":{k:v for k,v in data.items() if k!="schema_version"}}
         allowed = {"schema_version", "op", "execution_id", "step_id", "event", "lane", "owner",
                    "facts", "evidence_refs", "event_id"}
         if set(data) - allowed or data.get("op") not in (
@@ -1584,6 +1594,18 @@ def main(request=None, parent_handoff=None):
         code, reply = call_json(EDGE_URL, payload, headers)
         result = reply if isinstance(reply, dict) else {}
         valid = code == 200 and result.get("outcome") == "OK" and result.get("effect_authority") is False
+        if payload.get("op") == "artifact_ref":
+            # Defense in depth: a stale or malformed Edge reply must not be
+            # published in the public workflow artifact or log.
+            x = result.get("result")
+            ref = payload["artifact_ref"]
+            valid = (valid and result.get("op") == "artifact_ref" and isinstance(x, dict)
+                     and x.get("key") == ref["key"] and x.get("sha256") == ref["sha256"]
+                     and (x.get("state") == "ABSENT" or (x.get("state") == "PRESENT"
+                          and type(x.get("seq")) is int and x["seq"] > 0)))
+            result = ({"outcome":"OK","op":"artifact_ref","effect_authority":False,
+                       "result":{"state":x["state"],**ref,**({"seq":x["seq"]} if x["state"]=="PRESENT" else {})}}
+                      if valid else {"outcome":"BLOCKED","code":"ARTIFACT_REFERENCE_UNAVAILABLE","effect_authority":False})
         receipt = {"phase": "HARNESS_LIFECYCLE", "op": payload.get("op"), "http_status": code, "verified": valid,
                    "execution_id": payload.get("execution_id"),
                    "workflow_run_id": os.environ.get("GITHUB_RUN_ID"), "workflow_sha": os.environ.get("GITHUB_SHA"),
