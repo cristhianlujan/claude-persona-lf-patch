@@ -48,8 +48,16 @@ function executeHint(executionId: string, stepId: string, decision: string, clai
       : ["steps[0].evidence_ref", "steps[0].evidence_payload: built evidence and judge evidence of this execution"] };
 }
 
-/** Compact, closed view of LF_HARNESS_RECOVERY_PLAN_V1; null when the payload is not a valid plan. */
-export function recoveryView(raw: unknown, executionId: string): Record<string, unknown> | null {
+// The common projection is intentionally transport-neutral. The already
+// authorized operation's adapter may attach its existing request, but the
+// plan itself never selects an operation, dispatcher, or effect route.
+type RecoveryAdapter = {
+  execute: (executionId: string, stepId: string, decision: string, claim: Record<string, unknown> | null) => Record<string, unknown>;
+  successorRoute?: string;
+};
+
+/** Compact, closed view of LF_HARNESS_RECOVERY_PLAN_V1; null when invalid. */
+export function recoveryView(raw: unknown, executionId: string, adapter?: RecoveryAdapter): Record<string, unknown> | null {
   const p = obj(raw);
   if (!p || p.schema_version !== "LF_HARNESS_RECOVERY_PLAN_V1" || p.execution_id !== executionId || p.status !== "PLANNED"
     || !Array.isArray(p.steps)) return null;
@@ -68,14 +76,14 @@ export function recoveryView(raw: unknown, executionId: string): Record<string, 
     pending.push({ step_id: s.step_id, decision: s.decision,
       ...(Array.isArray(s.reasons) ? { reasons: s.reasons.filter((r) => typeof r === "string") } : {}),
       ...(s.step_id === p.cursor && refs.length ? { pinned_artifact_refs: refs } : {}),
-      ...(s.step_id === p.cursor ? { execute: executeHint(executionId, s.step_id, String(s.decision), claim) } : {}) });
+      ...(s.step_id === p.cursor && adapter ? { execute: adapter.execute(executionId, s.step_id, String(s.decision), claim) } : {}) });
   }
   if (p.recovery_action === "CONTINUE_SAME_EXECUTION" &&
       ((pending.length > 0 && pending[0].step_id !== p.cursor) || (!pending.length && p.cursor != null))) return null;
   return {
     schema_version: "LF_HARNESS_RECOVERY_VIEW_V1",
     recovery_action: typeof p.recovery_action === "string" ? p.recovery_action : null,
-    ...(p.recovery_action === "OPEN_SUCCESSOR_EXECUTION" ? { recovery_route: SUCCESSOR_ROUTE } : {}),
+    ...(p.recovery_action === "OPEN_SUCCESSOR_EXECUTION" && adapter?.successorRoute ? { recovery_route: adapter.successorRoute } : {}),
     revision_state: typeof p.revision_state === "string" ? p.revision_state : null,
     cursor: typeof p.cursor === "string" ? p.cursor : null,
     summary: obj(p.summary) ?? {},
@@ -86,9 +94,20 @@ export function recoveryView(raw: unknown, executionId: string): Record<string, 
   };
 }
 
-/** Never throws. */
-export async function readRecoveryView(rpc: HarnessRpc, executionId: string): Promise<Record<string, unknown> | null> {
-  try { return recoveryView(await rpc(RECOVERY_PLAN_RPC, { p_execution_id: executionId }), executionId); }
+/** Existing Creator route adapter: operation-specific transport and write boundary.
+ * The caller has already verified the Creator execution before selecting it.
+ * Legacy plans omitted operation_code; a declared incompatible code is refused.
+ */
+export function creatorRecoveryView(raw: unknown, executionId: string): Record<string, unknown> | null {
+  const p = obj(raw);
+  if (!p || (p.operation_code !== undefined && p.operation_code !== "CREACION_PERFIL_LF")) return null;
+  return recoveryView(raw, executionId, { execute: executeHint, successorRoute: SUCCESSOR_ROUTE });
+}
+
+/** Read the existing canonical plan once. Never throws. Default is neutral. */
+export async function readRecoveryView(rpc: HarnessRpc, executionId: string,
+  projection: (raw: unknown, id: string) => Record<string, unknown> | null = recoveryView): Promise<Record<string, unknown> | null> {
+  try { return projection(await rpc(RECOVERY_PLAN_RPC, { p_execution_id: executionId }), executionId); }
   catch { return null; }
 }
 

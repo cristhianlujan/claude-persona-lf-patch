@@ -131,6 +131,29 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertFalse(ck["child_completed"])
                 self.assertFalse(fn(request, dict(reply, child_execution_id="EXEC-OTHER"), 409, False))
 
+    def test_creator_source_policy_dispatch_does_not_depend_on_step_name(self):
+        eid = "EXEC-SKILL-A7D85021C204E8EE"
+        step = "new_documentary_read"
+        req = {"kind": "CREATOR_STEP_BATCH", "execution_id": eid,
+               "steps": [{"step_id": "previous_step"}]}
+        reply = {"operation_code": "CREACION_PERFIL_LF", "execution_id": eid,
+                 "child_execution_id": eid, "next_step": step, "child_completed": False,
+                 "continuation_disposition": "CONTINUE", "cursor_source": "CANONICAL_STEP_LEDGER_READBACK",
+                 "source_snapshot_input": {"execution_id": eid,
+                     "policy": {"step_id": step, "mode": "REUSE_BASELINE_SOURCE"},
+                     "next_action": "REUSE_PINNED_BASELINE_SOURCE",
+                     "repository": "owner/repo", "baseline_commit": "a" * 40}}
+        with patch.dict(os.environ, self.env, clear=True):
+            m = runpy.run_path(str(SCRIPT), run_name="creator_source_policy_dispatch")
+            fn = m["record_skill_creation_checkpoint"]
+            with patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                self.assertTrue(fn(req, reply, 200, True))
+                ck = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
+                self.assertEqual(ck["owning_chat_continuation"]["next_step"], step)
+                self.assertEqual(ck["owning_chat_continuation"]["snapshot_source"], "EXACT_STEP40_BASELINE_RECEIPT")
+                reply["source_snapshot_input"]["baseline_commit"] = "bad"
+                self.assertFalse(fn(req, reply, 200, True))
+
     def test_creator_harness_recovery_cursor_checkpoint_contract(self):
         # Reproduce the native Creator failure after a clean router step:
         # Edge now emits HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK, not legacy.

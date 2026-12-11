@@ -1,7 +1,7 @@
 import {prepareCreatorReadback,readProfileComponents} from "./component_readback.mjs";
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 import {buildReuseEvidence,publicReuseView,withTransportTelemetry} from "../run-creacion-perfil-lf/harness_reuse.ts";
-import {readRecoveryView,staleRevisionRecovery} from "../run-creacion-perfil-lf/harness_recovery.ts";
+import {readRecoveryView,creatorRecoveryView,staleRevisionRecovery} from "../run-creacion-perfil-lf/harness_recovery.ts";
 import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typed.ts";
 import {parseContextRead,readContext,readContextIndex} from "../run-creacion-perfil-lf/harness_context.ts";
 import {consumeComponentReadback} from "../run-creacion-perfil-lf/harness_component.ts";
@@ -85,7 +85,7 @@ function respond(body: Payload, status = 200): Response {
 
 // Capability 5: the read-only recovery plan (dirty nodes only); absent when it cannot be read.
 async function recoveryField(call: (name: string, args: Payload) => Promise<unknown>, executionId: string): Promise<Payload> {
-  const view=await readRecoveryView(call,executionId);
+  const view=await readRecoveryView(call,executionId,creatorRecoveryView);
   return view?{recovery_plan:view}:{};
 }
 
@@ -1846,19 +1846,23 @@ async function recordSkillChildSteps(
    if(phase4Object(policy)){
      if(policy.step_id!==nextStep||typeof policy.mode!=="string")
        return blocked("CREATOR_SNAPSHOT_STEP_POLICY_INVALID");
-     if(["repo_matrix_read","contract_read","repo_inventory_full"].includes(nextStep)){
-       const matrixRows=nextStep==="repo_matrix_read"?[]:await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["repo_matrix_read"]);
+     // Source mode is supplied by the current registered step contract.
+     // Exact matrix/design receipt locators belong to this Creator adapter.
+     const pinBaseline=policy.mode==="PIN_BASELINE_SOURCE";
+     const reuseBaseline=policy.mode==="REUSE_BASELINE_SOURCE"||policy.mode==="REUSE_BASELINE_INVENTORY";
+     if(pinBaseline||reuseBaseline){
+       const matrixRows=pinBaseline?[]:await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["repo_matrix_read"]);
        const prior=matrixRows?.find(x=>x.step_id==="repo_matrix_read"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload;
        const matrix=prior?.matriz_repos_lf_yaml_read;
        const prefix="github://"+child.target_repo+"@";
        const ref=String(matrix?.github_matrix_ref??"");
        const pinned=ref.startsWith(prefix)?ref.slice(prefix.length,prefix.length+40):"";
-       if(nextStep!=="repo_matrix_read"&&(!SHA40_RE.test(pinned)||ref!==prefix+pinned+"/gobernanza/repositorios/matriz_repos_lf.yaml"))
+       if(reuseBaseline&&(!SHA40_RE.test(pinned)||ref!==prefix+pinned+"/gobernanza/repositorios/matriz_repos_lf.yaml"))
          return blocked("CREATOR_BASELINE_CURSOR_SOURCE_UNRESOLVED");
        sourceInput={policy,execution_id:child.execution_id,repository:child.target_repo,target_path:child.target_path,
-         baseline_commit:nextStep==="repo_matrix_read"?null:pinned,
-         next_action:nextStep==="repo_matrix_read"?"PIN_BASELINE_MAIN_AND_READ_MATRIX":"REUSE_PINNED_BASELINE_SOURCE"};
-     }else if(nextStep==="canonical_design"){
+         baseline_commit:pinBaseline?null:pinned,
+         next_action:pinBaseline?"PIN_BASELINE_MAIN_AND_READ_MATRIX":"REUSE_PINNED_BASELINE_SOURCE"};
+     }else if(policy.mode==="SEAL_FROZEN_SOURCE"){
        sourceInput={policy,next_action:"SEAL_FROZEN_CANDIDATE_SOURCE",execution_id:child.execution_id};
      }else{
        // Read only the exact source design receipt, not the complete ledger.

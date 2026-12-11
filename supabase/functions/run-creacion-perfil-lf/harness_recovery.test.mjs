@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { recoveryView, readRecoveryView, staleRevisionRecovery, RECOVERY_PLAN_RPC } from "./harness_recovery.ts";
+import { recoveryView, creatorRecoveryView, readRecoveryView, staleRevisionRecovery, RECOVERY_PLAN_RPC } from "./harness_recovery.ts";
 
 const plan = { schema_version: "LF_HARNESS_RECOVERY_PLAN_V1", execution_id: "EXEC-A", status: "PLANNED",
   recovery_action: "CONTINUE_SAME_EXECUTION", revision_state: "CURRENT", cursor: "classification",
@@ -11,7 +11,7 @@ const plan = { schema_version: "LF_HARNESS_RECOVERY_PLAN_V1", execution_id: "EXE
     { step_id: "canonical_design", decision: "BUILD", reasons: ["DIRTY_INPUT:candidate_tree"] }] };
 
 test("compact view keeps only pending steps and never carries source executions", () => {
-  const v = recoveryView(plan, "EXEC-A");
+  const v = creatorRecoveryView(plan, "EXEC-A");
   assert.equal(v.cursor, "classification");
   assert.deepEqual(v.pending_steps, [{ step_id: "classification", decision: "REUSE_READY",
     execute: { action: "profile_native_creator_step_batch_v1", mode: "SUBMIT_REUSE_CLAIM", step_id: "classification", judge_evidence_required: true,
@@ -27,16 +27,16 @@ test("compact view keeps only pending steps and never carries source executions"
 });
 
 test("invalid or foreign plans are dropped", () => {
-  assert.equal(recoveryView({ ...plan, execution_id: "EXEC-B" }, "EXEC-A"), null);
-  assert.equal(recoveryView({ ...plan, steps: [{ step_id: "x", decision: "SKIP" }] }, "EXEC-A"), null);
-  assert.equal(recoveryView({ ...plan, status: "NOT_FOUND" }, "EXEC-A"), null);
+  assert.equal(creatorRecoveryView({ ...plan, execution_id: "EXEC-B" }, "EXEC-A"), null);
+  assert.equal(creatorRecoveryView({ ...plan, steps: [{ step_id: "x", decision: "SKIP" }] }, "EXEC-A"), null);
+  assert.equal(creatorRecoveryView({ ...plan, status: "NOT_FOUND" }, "EXEC-A"), null);
 });
 
 test("read never throws and stale revision points to the successor route", async () => {
   const calls = [];
   assert.equal(await readRecoveryView(async (n, a) => { calls.push([n, a]); throw new Error("x"); }, "EXEC-A"), null);
   assert.deepEqual(calls, [[RECOVERY_PLAN_RPC, { p_execution_id: "EXEC-A" }]]);
-  const ok = await readRecoveryView(async () => ({ ...plan, recovery_action: "OPEN_SUCCESSOR_EXECUTION" }), "EXEC-A");
+  const ok = await readRecoveryView(async () => ({ ...plan, recovery_action: "OPEN_SUCCESSOR_EXECUTION" }), "EXEC-A", creatorRecoveryView);
   assert.equal(ok.recovery_route, "LF_SKILL_OPEN_SUCCESSOR_EXECUTION");
   const none = staleRevisionRecovery({ execution_id: "EXEC-A" });
   assert.equal(none.historical_step_approvals_transfer, false); assert.equal(none.successor_request, null);
@@ -59,16 +59,33 @@ test("generic canonical recovery retains RESUME_PENDING and cursor artifact refe
     {step_id:"intake",decision:"DONE"},
     {step_id:"classification",decision:"RESUME_PENDING",pinned_artifact_refs:[ref,{key:"wrong",sha256:"bad",seq:1}]},
     {step_id:"github_write",decision:"RESUME_PENDING",pinned_artifact_refs:[ref]}]};
-  const v = recoveryView(p,"EXEC-A");
+  const v = creatorRecoveryView(p,"EXEC-A");
   assert.equal(v.cursor,"classification");
   assert.equal(v.pending_steps[0].execute.mode,"BUILD_AND_SUBMIT");
   assert.deepEqual(v.pending_steps[0].pinned_artifact_refs,[{key:ref.key,sha256:ref.sha256,seq:1}]);
   assert.equal(v.pending_steps[1].pinned_artifact_refs,undefined);
   assert.equal(JSON.stringify(v).includes("DO_NOT_EXPORT"),false);
-  assert.equal(recoveryView({...p,cursor:"github_write"},"EXEC-A"),null);
-  assert.equal(recoveryView({...p,steps:[...p.steps,p.steps[1]]},"EXEC-A"),null);
-  const gate = recoveryView({...p,cursor:"github_write",steps:[{step_id:"github_write",decision:"RESUME_PENDING"}]},"EXEC-A");
+  assert.equal(creatorRecoveryView({...p,cursor:"github_write"},"EXEC-A"),null);
+  assert.equal(creatorRecoveryView({...p,steps:[...p.steps,p.steps[1]]},"EXEC-A"),null);
+  const gate = creatorRecoveryView({...p,cursor:"github_write",steps:[{step_id:"github_write",decision:"RESUME_PENDING"}]},"EXEC-A");
   assert.equal(gate.pending_steps[0].execute.mode,"SEPARATE_GOVERNED_GATE");
   assert.equal(gate.pending_steps[0].execute.request,undefined);
   assert.equal(gate.pending_steps[0].execute.effect_authority,false);
+});
+
+test("new operation and new step use the same neutral projection, without a Creator route", async () => {
+  const generic = {...plan, operation_code:"OPERATION_NOT_SEEN_BEFORE", cursor:"new_business_step",
+    steps:[{step_id:"old_step",decision:"DONE"},{step_id:"new_business_step",decision:"RESUME_PENDING",
+      reasons:["EXECUTION_CONTRACT_REQUIRED_FOR_NEXT_ACTION"]}]};
+  const v = await readRecoveryView(async () => generic, "EXEC-A");
+  assert.equal(v.cursor, "new_business_step");
+  assert.deepEqual(v.pending_steps,[{step_id:"new_business_step",decision:"RESUME_PENDING",
+    reasons:["EXECUTION_CONTRACT_REQUIRED_FOR_NEXT_ACTION"]}]);
+  assert.equal(v.approvals_transferred,false);
+  assert.equal(creatorRecoveryView(generic,"EXEC-A"),null);
+  const successor = recoveryView({...generic,recovery_action:"OPEN_SUCCESSOR_EXECUTION"},"EXEC-A");
+  assert.equal(successor.recovery_route,undefined);
+  const sameAdapter = creatorRecoveryView({...generic,operation_code:"CREACION_PERFIL_LF"},"EXEC-A");
+  assert.equal(sameAdapter.pending_steps[0].execute.request.steps[0].step_id,"new_business_step");
+  assert.equal(sameAdapter.pending_steps[0].execute.request.execution_id,"EXEC-A");
 });
