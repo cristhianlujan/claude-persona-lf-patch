@@ -164,6 +164,45 @@ try {
   assert.equal((await scalar("SELECT private.lf_operation_revision_material_ref_v1($1,$2,'PINNED','OPERATION_REVISION_AT_ADMISSION') AS result",[code,'f'.repeat(64)])).state,'UNDETERMINED');
   assert.equal(await scalar("SELECT has_function_privilege('service_role','private.lf_operation_revision_archive_v1(text,text,text)','EXECUTE') AS result"),false);
   assert.equal(await scalar("SELECT has_function_privilege('anon','private.lf_operation_revision_material_v1(text)','EXECUTE') AS result"),false);
+  if (files.some(name=>name.endsWith('_lf_operation_candidate_revision_material_v1.sql'))) {
+  const next=migration('lf_operation_candidate_revision_material_v1');
+  await db.exec(definition(next.sql,'private.lf_operation_candidate_revision_material_v1'));
+  await db.exec(definition(next.sql,'private.lf_component_revision_admit_v1'));
+  await db.exec("REVOKE ALL ON FUNCTION private.lf_operation_candidate_revision_material_v1(text,text,text,text,text) FROM PUBLIC,anon,authenticated,service_role,supabase_read_only_user");
+  await db.exec("ALTER TABLE public.lf_operation_contracts ADD COLUMN created_by_execution_id text");
+  assert.equal(await digest(),current);
+  assert.equal(await archive(current),current);
+  await db.exec("UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE execution_id='"+train+"'");
+  const candidateRow={operation_code:code,contract_code:'candidate-contract',status:'CANDIDATO_READ_ONLY',allowed:{new_obligation:'fixture'}};
+  const candidateSha=await scalar("SELECT private.lf_component_digest_v1($1::jsonb) AS result",[JSON.stringify(candidateRow)]);
+  await db.query("INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_sha,status,allowed,created_by_execution_id) VALUES($1,'candidate-contract',$2,'CANDIDATO_READ_ONLY',$3::jsonb,$4)",[code,candidateSha,JSON.stringify(candidateRow.allowed),train]);
+  const project=(op=code,base=current,sha=candidateSha)=>scalar('SELECT private.lf_operation_candidate_revision_material_v1($1,$2,$3,$4,$5) AS result',[op,base,'contract','candidate-contract',sha]);
+  const material=await project();
+  const projectedSha=await scalar("SELECT private.lf_component_digest_v1($1::jsonb) AS result",[JSON.stringify(material)]);
+  assert.notEqual(projectedSha,current);
+  const descriptor={schema_version:'LF_OPERATION_CANDIDATE_REVISION_MATERIAL_V1',base_revision:current,prior_contract:'contract',candidate_contract:'candidate-contract',candidate_sha:candidateSha};
+  const insert=(m,d)=>db.query("INSERT INTO private.lf_component_revisions_v1(component_type,component_code,contract,implementation) VALUES('OPERATION',$1,$2::jsonb,$3::jsonb) ON CONFLICT DO NOTHING",[code,JSON.stringify(m),JSON.stringify(d)]);
+  await assert.rejects(project(code,earlier),/OPERATION_CANDIDATE_BASE_DRIFT/);
+  await assert.rejects(project('OTHER_OPERATION'),/query returned no rows/);
+  await assert.rejects(project(code,current,'0'.repeat(64)),/query returned no rows/);
+  await assert.rejects(insert({...material,steps:[]},descriptor),/OPERATION_CANDIDATE_MATERIAL_MISMATCH/);
+  await db.exec("UPDATE public.lf_operation_execution SET status='IN_PROGRESS' WHERE execution_id='"+train+"'");
+  await assert.rejects(project(),/OPERATION_CANDIDATE_SOURCE_UNATTESTED/);
+  await db.exec("UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE execution_id='"+train+"'");
+  await insert(material,descriptor);await insert(material,descriptor);
+  assert.equal(await scalar("SELECT count(*)::int AS result FROM private.lf_component_revisions_v1 WHERE component_type='OPERATION' AND contract_sha256=$1 AND implementation->>'schema_version'='LF_OPERATION_CANDIDATE_REVISION_MATERIAL_V1'",[projectedSha]),1);
+  assert.equal(await digest(),current);
+  assert.equal((await receipt('PINNED')).operation_revision_sha256,earlier);
+  assert.equal(await scalar("SELECT private.lf_component_type_bound_v1('OPERATION') AS result"),null);
+  assert.equal(await scalar("SELECT has_function_privilege('service_role','private.lf_operation_candidate_revision_material_v1(text,text,text,text,text)','EXECUTE') AS result"),false);
+  await db.exec('BEGIN');
+  await db.query("UPDATE public.lf_operation_contracts SET status='CANDIDATO_READ_ONLY' WHERE operation_code=$1 AND contract_code='contract'",[code]);
+  await db.query("UPDATE public.lf_operation_contracts SET status='ACTIVE_ENFORCEMENT',contract_sha=$2 WHERE operation_code=$1 AND contract_code='candidate-contract'",[code,material.contracts[0].contract_sha]);
+  assert.equal(await digest(),projectedSha);
+  await db.exec('ROLLBACK');
+  assert.equal(await digest(),current);
+  console.log(JSON.stringify({test:'OPERATION_CANDIDATE_REVISION_MATERIAL_PG17',candidate:projectedSha,current_unchanged:true,history_unchanged:true,execution_authority:false,qualification_authority:false}));
+  }
   console.log(JSON.stringify({test:'OPERATION_REVISION_MATERIAL_PG17',before:earlier,after:current,
     current:live.operation_revision_material.source_kind,pinned:pinned.operation_revision_material.source_kind,
     candidate_write:'ISOLATED_ONLY',pins_written_by_migration:0,evaluator_revision_preserved:true}));
