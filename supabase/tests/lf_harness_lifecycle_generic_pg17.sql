@@ -159,3 +159,39 @@ BEGIN
  RAISE WARNING 'LIFECYCLE_OVERHEAD transition_check_ms_avg=%', ms;
 END $t$;
 \echo LF_HARNESS_LIFECYCLE_GENERIC_PG17_PASS
+
+-- Optional additive migration proof. No target inventory is necessary to reserve/admit
+-- a future asset; only the registered governing operation and execution scope are pinned.
+\if :{?admission_delta}
+\i :admission_delta
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest) VALUES
+ ('EXEC-NEW-CAP','OP_GENERICA','CAPABILITY','PROVISIONAL-A',NULL,NULL,'IN_PROGRESS','{"executor_mode":"GPT_NATIVE"}'),
+ ('EXEC-NEW-SKILL','OP_GENERICA','SKILL','PROVISIONAL-B',NULL,NULL,'IN_PROGRESS','{"executor_mode":"CLAUDE_NATIVE"}'),
+ ('EXEC-OLD-UNPINNED','OP_GENERICA','CAPABILITY','PROVISIONAL-C',NULL,NULL,'IN_PROGRESS','{"executor_mode":"GPT_NATIVE"}'),
+ ('EXEC-UNDECLARED-OP','OP_NOT_REGISTERED','OTHER','PROVISIONAL-D',NULL,NULL,'IN_PROGRESS','{"executor_mode":"GPT_NATIVE"}');
+INSERT INTO public.lf_operation_execution_steps VALUES
+ ('EXEC-OLD-UNPINNED',0,'init_execution','STEP_CLEAN_PASS','fixture:init','{}'),
+ ('EXEC-OLD-UNPINNED',1,'design','STEP_CLEAN_PASS','fixture:prior','{}');
+DO $progressive$
+DECLARE r jsonb; id text; first_pins jsonb;
+BEGIN
+ FOREACH id IN ARRAY ARRAY['EXEC-NEW-CAP','EXEC-NEW-SKILL'] LOOP
+  r:=public.lf_execution_admit_v1(id);
+  PERFORM pg_temp.ok(r->>'outcome'='ADMITTED' AND r->'adopted'='false'::jsonb AND jsonb_array_length(r->'pins')=4,'from zero '||id||' '||r::text);
+  first_pins:=r->'pins';
+  PERFORM pg_temp.ok(NOT EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id=id AND pin_kind IN ('CANDIDATE','ARTIFACT','PUBLICATION','ACTIVATION')),'no invented component identity');
+  r:=public.lf_execution_admit_v1(id);
+  PERFORM pg_temp.ok(r->'idempotent'='true'::jsonb AND (SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id=id)=4,'same execution retry');
+  PERFORM pg_temp.ok(public.lf_execution_continuation_decide_v1(id)->>'decision'='SAME_EXECUTION','resume own execution');
+ END LOOP;
+ -- Incomplete structure is not an authorization to change the reserved target.
+ UPDATE public.lf_operation_execution SET target_path='new/path' WHERE execution_id='EXEC-NEW-CAP';
+ PERFORM pg_temp.ok(public.lf_execution_continuation_decide_v1('EXEC-NEW-CAP')->>'code'='EFFECT_SCOPE_CHANGED','scope drift stays protected');
+ r:=public.lf_execution_admit_v1('EXEC-OLD-UNPINNED');
+ PERFORM pg_temp.ok(r->>'code'='HISTORICAL_ADMISSION_EVIDENCE_REQUIRED' AND NOT EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id='EXEC-OLD-UNPINNED'),'no retrospective attribution '||r::text);
+ r:=public.lf_execution_admit_v1('EXEC-UNDECLARED-OP');
+ PERFORM pg_temp.ok(r->>'code'='OPERATION_REVISION_UNRESOLVED' AND NOT EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id='EXEC-UNDECLARED-OP'),'unknown governing operation blocked '||r::text);
+ PERFORM pg_temp.ok(NOT has_function_privilege('anon','public.lf_execution_admit_v1(text,jsonb)','EXECUTE') AND has_function_privilege('service_role','public.lf_execution_admit_v1(text,jsonb)','EXECUTE'),'unchanged ACL');
+END $progressive$;
+\echo LF_HARNESS_PROGRESSIVE_ADMISSION_PG17_PASS
+\endif

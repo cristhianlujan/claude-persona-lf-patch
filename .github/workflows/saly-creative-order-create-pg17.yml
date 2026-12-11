@@ -44,6 +44,7 @@ on:
       - 'supabase/functions/run-creacion-perfil-lf/harness_component*'
       - 'supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_generic_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_progressive_admission_v1.sql'
       - 'supabase/migrations/*_lf_harness_typed_artifact_pin_v1.sql'
       - 'supabase/tests/lf_harness_typed_artifact_pin_pg17.sql'
       - 'supabase/migrations/*_lf_harness_lifecycle_generic_readback_v1.sql'
@@ -4446,8 +4447,15 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
           sha256sum "${m[0]}" supabase/tests/lf_harness_lifecycle_generic_pg17.sql
           ! grep -nE 'EXEC-LF|EXEC-SKILL|EXEC-PROFILE|5082|PROCESS-ARCHITECT|PR[0-9]{3,}' "${m[0]}"
-          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
+          delta=(supabase/migrations/*_lf_harness_progressive_admission_v1.sql)
+          args=()
+          if [ "${#delta[@]}" -gt 0 ]; then
+            test "${#delta[@]}" = 1
+            args=(-v admission_delta="${delta[0]}")
+          fi
+          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" "${args[@]}" \
             -f supabase/tests/lf_harness_lifecycle_generic_pg17.sql 2>&1 | tee /tmp/lf_harness_lifecycle.log
+          if [ "${#delta[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_PROGRESSIVE_ADMISSION_PG17_PASS' /tmp/lf_harness_lifecycle.log; fi
           grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_PG17_PASS' /tmp/lf_harness_lifecycle.log
           grep -F 'LIFECYCLE_OVERHEAD' /tmp/lf_harness_lifecycle.log
       - name: Typed artifact pin delta
