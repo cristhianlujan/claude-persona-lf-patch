@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-harness-typed-artifact-pin-v1",
+  "paths": {
+    "supabase/migrations/20261211011000_lf_harness_typed_artifact_pin_v1.sql": "MIGRATION",
+    "supabase/tests/lf_harness_typed_artifact_pin_pg17.sql": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-typed-artifact-pin-v1.json": "CHANGESET_MANIFEST"
+  }
+}
