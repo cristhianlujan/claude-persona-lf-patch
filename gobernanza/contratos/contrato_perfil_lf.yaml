@@ -118,10 +118,12 @@ harness_artifact_integration_candidate:
   activation_requires:
     - Reconcile exact operation and step revisions with CURRENT and preserve historical PINNED readback.
     - Resolve applicable normative obligation and discover compatible evaluation material.
-    - Verify authenticated private material PIN and READ through the existing carrier.
-    - Bind the exact preservation material to the pinned plan and execute its native judge.
+    - Recover exact frozen material and cognitive decisions from the authorized ledger, Git sources and existing checkpoints.
+    - Bind applicable preservation evidence to the evaluation plan and execute its native judge in the same authorized context.
+    - Verify authenticated typed artifact PIN and READ only if the applicable contract requires that carrier; otherwise use existing authorized evidence and checkpoint recovery.
     - Reject absent or crossed evidence; keep producer receipts distinct from semantic judgment.
     - Qualify and publish the exact successor through existing governed procedures.
-  public_transport: REFERENCE_ONLY
+  public_transport: REFERENCE_ONLY_FOR_PRIVATE_ARTIFACT_MATERIAL
+  native_review_mode: CONTRACT_APPLICABLE_SAME_CONTEXT_ALLOWED
   runtime_enable_allowed: false
   effect_authority: false
