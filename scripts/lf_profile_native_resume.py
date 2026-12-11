@@ -611,6 +611,41 @@ def governed_request():
     return execution_id, json.dumps(selection) if selection is not None else "", profile_output, semantic_review
 
 
+def harness_blocker_evidence(reply, execution_id, step_id):
+    """Project existing recorder/refusal evidence; no step-specific diagnosis or permission."""
+    def obj(x):
+        return x if isinstance(x, dict) else {}
+    def code(x):
+        return x if isinstance(x, str) and re.fullmatch(r"[A-Z0-9_]{1,160}", x) else None
+    def codes(x):
+        return list(dict.fromkeys(v for v in x[:32] if code(v))) if isinstance(x, list) else []
+    durable = obj(reply.get("harness_durable"))
+    state = obj(reply.get("execution_state"))
+    # The recorder's execution state is authoritative for durable metadata.
+    # Never associate a refusal belonging to another execution or cursor.
+    verified = (state.get("schema_version") == "LF_HARNESS_EXECUTION_STATE_V1"
+                and state.get("execution_id") == execution_id and state.get("cursor_step") == step_id
+                and state.get("operation_code") == reply.get("operation_code"))
+    diagnostic = {"blocking_codes": codes(reply.get("blocking_codes")),
+                  "durable_evidence_verified": verified, "effect_authority": False}
+    if not verified:
+        return diagnostic
+    previous = obj(durable.get("previous_refusal"))
+    prior_result = obj(previous.get("result"))
+    prior_code = code(previous.get("code"))
+    if (type(previous.get("refusal_id")) is int and previous["refusal_id"] > 0
+            and prior_code and prior_result.get("code") == prior_code):
+        diagnostic["previous_refusal"] = {
+            "refusal_id": previous["refusal_id"], "code": prior_code,
+            "blocking_codes": codes(prior_result.get("blocking_codes")),
+        }
+    for key in ("step_contract_sha256", "output_sha256", "artifact_sha256", "evaluation_sha256"):
+        val = durable.get(key)
+        if isinstance(val, str) and re.fullmatch(r"[0-9a-f]{64}", val):
+            diagnostic[key] = val
+    return diagnostic
+
+
 def record_skill_creation_checkpoint(request, reply, http_status, success):
     """Persist a bounded, identity-bound handoff; a batch PASS is not child completion."""
     direct_creator = request.get("kind") == "CREATOR_STEP_BATCH"
@@ -768,6 +803,24 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                                 if disposition == "RETURN_TO_WORKER_FOR_SELF_REPAIR" and cursor_verified
                                 else "READBACK_AND_RESOLVE_BLOCKER"),
             }
+            diagnostic = harness_blocker_evidence(reply, child_id, failed)
+            checkpoint["blocked_handoff"]["diagnostic"] = diagnostic
+            if cursor_verified:
+                # The Creator adapter supplies its existing read-only component
+                # query. The neutral diagnostic above knows no transport or
+                # business step. The authority and material are resolved by LF.
+                checkpoint["blocked_handoff"]["contract_readback_request"] = {
+                    "schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+                    "execution_id": child_id,
+                    "component_readback": {
+                        "schema_version": "LF_COMPONENT_READBACK_V1",
+                        "authority_execution_id": child_id,
+                        "query": {"mode": "PINNED", "execution_id": child_id,
+                                  "components": [{"type": "OPERATION", "code": operation}],
+                                  "include": ["PINNED_REVISION"]},
+                        "modular_context": {"stage": {"step_id": failed, "include_revision_material": False}},
+                    },
+                }
             # A blocked cursor locates the obstruction, not an executable
             # approval. Keep top-level next_step null on a hard refusal.
             checkpoint["owning_chat_continuation"] = {

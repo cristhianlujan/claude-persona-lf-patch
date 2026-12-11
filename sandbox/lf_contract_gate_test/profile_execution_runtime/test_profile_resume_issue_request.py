@@ -76,6 +76,31 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
                 self.check()
 
+    def test_harness_diagnostic_uses_durable_evidence_for_unknown_step(self):
+        eid = "EXEC-SKILL-A7D85021C204E8EE"
+        step = "new_business_step"
+        reply = {"operation_code": "UNKNOWN_OPERATION",
+                 "blocking_codes": ["NEW_CONSTRAINT", "not a code", "NEW_CONSTRAINT"],
+                 "execution_state": {"schema_version": "LF_HARNESS_EXECUTION_STATE_V1",
+                     "execution_id": eid, "operation_code": "UNKNOWN_OPERATION", "cursor_step": step},
+                 "harness_durable": {"step_contract_sha256": "a" * 64,
+                     "previous_refusal": {"refusal_id": 4, "code": "ORIGINAL_BLOCK",
+                         "result": {"code": "ORIGINAL_BLOCK", "blocking_codes": ["NEED_NEW_EVIDENCE"],
+                                    "private_payload": "DO_NOT_EXPORT"}}}}
+        with patch.dict(os.environ, self.env, clear=True):
+            fn = runpy.run_path(str(SCRIPT), run_name="harness_diagnostic")["harness_blocker_evidence"]
+            d = fn(reply, eid, step)
+            self.assertTrue(d["durable_evidence_verified"])
+            self.assertEqual(d["blocking_codes"], ["NEW_CONSTRAINT"])
+            self.assertEqual(d["previous_refusal"], {"refusal_id": 4, "code": "ORIGINAL_BLOCK",
+                                                    "blocking_codes": ["NEED_NEW_EVIDENCE"]})
+            self.assertEqual(d["step_contract_sha256"], "a" * 64)
+            self.assertNotIn("DO_NOT_EXPORT", json.dumps(d))
+            self.assertFalse(d["effect_authority"])
+            wrong = fn(reply, "EXEC-OTHER", step)
+            self.assertFalse(wrong["durable_evidence_verified"])
+            self.assertNotIn("previous_refusal", wrong)
+
     def test_creator_blocked_handoff_retains_reason_without_retry_authority(self):
         import copy
         eid = "EXEC-SKILL-A7D85021C204E8EE"
@@ -107,6 +132,11 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertFalse(ck["blocked_handoff"]["automatic_retry"])
                 self.assertFalse(ck["blocked_handoff"]["effect_authority"])
                 self.assertNotIn("execute", ck["blocked_handoff"])
+                readback = ck["blocked_handoff"]["contract_readback_request"]
+                self.assertEqual(readback["execution_id"], eid)
+                self.assertEqual(readback["component_readback"]["query"]["mode"], "PINNED")
+                self.assertEqual(readback["component_readback"]["modular_context"]["stage"]["step_id"], "destination_validate")
+                self.assertNotIn("steps", readback)
                 for mutate in (
                     lambda x: x.pop("recovery_plan"),
                     lambda x: x["recovery_plan"].update(cursor="github_write"),
