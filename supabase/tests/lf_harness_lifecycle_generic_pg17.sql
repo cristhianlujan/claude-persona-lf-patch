@@ -383,6 +383,32 @@ $function$;
 REVOKE ALL ON FUNCTION public.lf_profile_execution_begin_from_handoff_v1(jsonb,text,text,text,text,text,text,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.lf_profile_execution_begin_from_handoff_v1(jsonb,text,text,text,text,text,text,jsonb) TO service_role;
 \i :native_admission_delta
+\if :{?native_init_ref_delta}
+-- Reproduce the real mismatch before the fix: the init fixture must model the
+-- actual producer reference, independently of the consumer predicate.
+DO $producer$
+DECLARE f regprocedure:='public.lf_profile_execution_begin_v1(text,text,text,text,text,text,text,jsonb)'::regprocedure; b text;
+BEGIN
+ b:=pg_get_functiondef(f);
+ IF position('supabase://public/lf_operation_execution/' IN b)=0 THEN RAISE EXCEPTION 'FIXTURE_PRODUCER_PREIMAGE_DRIFT'; END IF;
+ EXECUTE replace(b,'supabase://public/lf_operation_execution/','supabase://public.lf_operation_execution/');
+END $producer$;
+DO $repro$
+DECLARE h jsonb; caller jsonb; digest text; id text; key text;
+BEGIN
+ h:=jsonb_build_object('profile_code','FIXTURE-GPT_NATIVE','literal_request','fixture','request_sha256',repeat('a',64),'router_authorization_receipt',jsonb_build_object('fingerprint_sha256',repeat('f',64)));
+ caller:=jsonb_build_object('profile_native_execution_identity','GITHUB_OIDC_RUN_ID_V1','profile_native_workflow_run_id','10001','caller_run_id','10001','governed_caller_method','GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1','caller_repository','fixture/repo','caller_workflow_ref','fixture/repo/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main','caller_workflow_sha',repeat('b',40));
+ digest:=encode(sha256(convert_to('["LF_PROFILE_NATIVE_WORKFLOW_RUN_ID_V1","fixture/repo","10001","FIXTURE-GPT_NATIVE","'||repeat('a',64)||'"]','UTF8')),'hex');
+ id:='EXEC-PROFILE-GATE2-'||upper(left(digest,24));key:='router-profile-gate2-run-v1:'||digest;
+ BEGIN
+  PERFORM public.lf_profile_execution_begin_from_handoff_v1(h,'GPT_NATIVE',id,key,id,'fixture/repo','profiles/fixture',caller);
+  RAISE EXCEPTION 'EXPECTED_REJECTION';
+ EXCEPTION WHEN OTHERS THEN PERFORM pg_temp.ok(SQLERRM='NATIVE_FRESH_ADMISSION_IDENTITY_UNATTESTED','reproduce canonical producer mismatch '||SQLERRM); END;
+ PERFORM pg_temp.ok(NOT EXISTS(SELECT FROM public.lf_operation_execution WHERE execution_id=id),'rollback mismatch');
+END $repro$;
+\i :native_init_ref_delta
+\echo LF_HARNESS_NATIVE_INIT_REFERENCE_REPRODUCED_AND_FIXED
+\endif
 DO $native$
 DECLARE mode text; n int:=0; run text; h jsonb; caller jsonb; digest text; id text; key text; r jsonb; repo text:='fixture/repo'; profile text; req text:=repeat('a',64);
 BEGIN
