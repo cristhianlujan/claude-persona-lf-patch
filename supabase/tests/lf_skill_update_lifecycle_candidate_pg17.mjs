@@ -76,4 +76,77 @@ try {
   assert.equal(await scalar("SELECT public.lf_operation_revision_sha256_v1($1) AS result",[op]),baseline);
   assert.equal(await scalar("SELECT count(*)::int AS result FROM private.fixture_archive"),1);
   console.log(JSON.stringify({test:'LF_SKILL_UPDATE_LIFECYCLE_CANDIDATE_PG17_PASS',events:5,negative_cases:3,current_preserved:true,effect_authority:false,fixture:true}));
+
+  // Creator-only direct E1: exact prospective producer declaration + reader.
+  // Fixture authority substitutions do not certify live admission.
+  const nextRaw=git(['show','HEAD:supabase/migrations/20261211195300_lf_creator_direct_e1_contract_v1.sql']);
+  const oldReaderMigration=git(['show','HEAD:supabase/migrations/20261211062500_lf_operation_revision_material_v1.sql']);
+  const fnStart=oldReaderMigration.indexOf('CREATE OR REPLACE FUNCTION private.lf_operation_stage_contract_readback_v1');
+  const fnEnd=oldReaderMigration.indexOf('$function$',oldReaderMigration.indexOf('$function$',fnStart)+10)+10;
+  await db.exec(`CREATE ROLE anon; CREATE ROLE service_role;
+    CREATE TABLE public.lf_operation_registry(operation_code text PRIMARY KEY,version text);
+    CREATE TABLE public.lf_operation_step_contracts(operation_code text,step_id text,step_order int,execution_order int,contract_code text,status text);
+    CREATE TABLE public.lf_eventos(id bigint,entidad_codigo text,evento_tipo text,payload jsonb,created_by_execution_id text);
+    CREATE TYPE private.fixture_pin AS (pin_sha256 text,pin_payload jsonb);
+    CREATE FUNCTION private.lf_execution_pin_current_v1(text,text) RETURNS private.fixture_pin LANGUAGE sql STABLE AS $$SELECT NULL::private.fixture_pin$$;
+    CREATE FUNCTION private.lf_step_stage_v1(text,text) RETURNS text LANGUAGE sql STABLE AS $$SELECT 'E1'$$;
+    CREATE FUNCTION private.lf_operation_revision_material_ref_v1(text,text,text,text) RETURNS jsonb LANGUAGE sql STABLE AS $$SELECT '{}'::jsonb$$;
+    CREATE FUNCTION private.lf_operation_direct_root_admit_v1(bigint,jsonb,jsonb) RETURNS jsonb LANGUAGE sql AS $$SELECT '{}'::jsonb$$;
+    REVOKE ALL ON FUNCTION private.lf_operation_direct_root_admit_v1(bigint,jsonb,jsonb) FROM PUBLIC,anon,service_role;
+    INSERT INTO public.lf_operation_registry VALUES('ACTUALIZACION_SKILL_LF','1');
+    INSERT INTO public.lf_operation_step_contracts VALUES('ACTUALIZACION_SKILL_LF','init_execution',0,0,'fixture-init','ACTIVE');
+    UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE execution_id='${train}';
+    INSERT INTO public.lf_eventos VALUES(22981,'ACT-0045','PLAN_SNAPSHOT_DETALLADO',
+      '{"decision_record_key":"LF-5687-H01-CREATOR-ADMISSION-20261211","scope":{"operation_code":"ACTUALIZACION_SKILL_LF","target_path":"skills/profile_creator/SKILL.md","execution_ceiling":"ADMISSION_AND_READ_ONLY_PREWRITE","source":{"kind":"EXACT_GIT_EXISTING_SKILL_OWNER"}},"effect_authority":false}','${train}');
+  `);
+  await db.exec(oldReaderMigration.slice(fnStart,fnEnd)+';');
+  const directRef='private.lf_operation_direct_root_admit_v1(bigint,jsonb,jsonb)';
+  const directSha=await scalar("SELECT encode(sha256(convert_to(pg_get_functiondef(to_regprocedure($1)),'UTF8')),'hex') AS result",[directRef]);
+  const readerMD5=await scalar("SELECT md5(prosrc) AS result FROM pg_proc WHERE oid='private.lf_operation_stage_contract_readback_v1(jsonb)'::regprocedure");
+  const nextSql=nextRaw.replaceAll('91e4bbf4fddeb5efe9d1040568f256bcc122d227eb1e74fba633b563d5913bd7',after.contract_sha)
+    .replaceAll('8c8cdadb006002008aa299132e5a825b7860a0b2cac380381c6d55556efbe7cf',directSha)
+    .replaceAll('2efe75455c1fa4ce23b63a6383af0a2b',readerMD5);
+  const nextTrain='EXEC-DB-TRAIN-PR2-20261211195300-R43',nextCode='CONTRACT-ACTUALIZACION-SKILL-LF-v0.3';
+  await reject(nextSql,/CREATOR_DIRECT_E1_TRAIN_REQUIRED/);
+  await db.query("INSERT INTO public.lf_operation_execution VALUES($1,'ACTUALIZACION_DB_LF','MIGRATION','IN_PROGRESS','cristhianlujan/claude-persona-lf-patch',$2,'supabase/migrations/'||$2||'.sql','{\"producer\":\"lf-migration-merge-train\",\"pr\":\"2\",\"train_run_id\":\"43\"}')",[nextTrain,'20261211195300_lf_creator_direct_e1_contract_v1']);
+  await reject(nextRaw.replaceAll('91e4bbf4fddeb5efe9d1040568f256bcc122d227eb1e74fba633b563d5913bd7',after.contract_sha).replaceAll('2efe75455c1fa4ce23b63a6383af0a2b',readerMD5),/CREATOR_DIRECT_E1_PRODUCER_DRIFT/);
+  await db.exec("UPDATE public.lf_eventos SET payload=jsonb_set(payload,'{effect_authority}','true')");
+  await reject(nextSql,/CREATOR_DIRECT_E1_SCOPE_UNATTESTED/);
+  await db.exec("UPDATE public.lf_eventos SET payload=jsonb_set(payload,'{effect_authority}','false')");
+  // Simulate prospective v0.3 under the old reader in a disposable transaction:
+  // the same event is unresolved solely because it has two distinct producers.
+  const declaration=lifecycle.events[0];
+  const both=[...lifecycle.events,{...declaration,producer_ref:directRef,producer_definition_sha256:directSha}];
+  const query={schema_version:'LF_OPERATION_STAGE_QUERY_V1',mode:'CURRENT',request_ref:'creator-direct-e1-fixture',operation_code:op,step_id:'init_execution',operation_contract_code:candidate,event_code:'EXECUTION_REGISTERED'};
+  const readStage=q=>scalar('SELECT private.lf_operation_stage_contract_readback_v1($1::jsonb) AS result',[JSON.stringify(q)]);
+  await db.exec('BEGIN');
+  await db.query("UPDATE public.lf_operation_contracts SET status='ACTIVE_ENFORCEMENT',allowed=jsonb_set(allowed,'{lifecycle,events}',$2::jsonb) WHERE contract_code=$1",[candidate,JSON.stringify(both)]);
+  assert.equal((await readStage(query)).event.state,'UNDETERMINED');
+  await db.exec('ROLLBACK');
+  await db.exec(nextSql);
+  const next=await scalar("SELECT to_jsonb(c) AS result FROM public.lf_operation_contracts c WHERE contract_code=$1",[nextCode]);
+  assert.equal(next.status,'CANDIDATO_READ_ONLY');
+  assert.deepEqual(next.allowed.lifecycle.events,both);
+  assert.deepEqual(next.allowed.direct_admission,{scope_kind:'TRAIN_APPROVED_OPERATION_ADMISSION',source_kind:'EXACT_GIT_EXISTING_SKILL_OWNER',execution_ceiling:'ADMISSION_AND_READ_ONLY_PREWRITE',effect_authority:false});
+  assert.deepEqual(await scalar("SELECT to_jsonb(c) AS result FROM public.lf_operation_contracts c WHERE contract_code=$1",[prior]),before);
+  assert.deepEqual(await scalar("SELECT to_jsonb(c) AS result FROM public.lf_operation_contracts c WHERE contract_code=$1",[candidate]),after);
+  assert.equal(await scalar("SELECT public.lf_operation_revision_sha256_v1($1) AS result",[op]),baseline);
+  const directQuery={...query,operation_contract_code:nextCode};
+  assert.equal((await readStage(directQuery)).event.state,'UNDETERMINED'); // inactive remains inactive
+  await db.exec('BEGIN');
+  await db.query("UPDATE public.lf_operation_contracts SET status='ACTIVE_ENFORCEMENT' WHERE contract_code=$1",[nextCode]);
+  assert.equal((await readStage(directQuery)).event.state,'PRESENT');
+  const mutateEvents=events=>db.query("UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',$2::jsonb) WHERE contract_code=$1",[nextCode,JSON.stringify(events)]);
+  await mutateEvents([...both,both[both.length-1]]);
+  assert.equal((await readStage(directQuery)).event.state,'UNDETERMINED');
+  await mutateEvents([...both.slice(0,-1),{...both[both.length-1],event_contract_sha256:'0'.repeat(64)}]);
+  assert.equal((await readStage(directQuery)).event.state,'UNDETERMINED');
+  await mutateEvents([...both.slice(0,-1),{...both[both.length-1],producer_ref:''}]);
+  assert.equal((await readStage(directQuery)).event.state,'UNDETERMINED');
+  await mutateEvents(lifecycle.events);
+  assert.equal((await readStage(directQuery)).event.state,'PRESENT');
+  await db.exec('ROLLBACK');
+  assert.equal(await scalar("SELECT public.lf_operation_revision_sha256_v1($1) AS result",[op]),baseline);
+  assert.equal(await scalar("SELECT has_function_privilege('service_role',$1,'EXECUTE') AS result",[directRef]),false);
+  console.log(JSON.stringify({test:'LF_CREATOR_DIRECT_E1_CONTRACT_PG17_PASS',producer_declarations:2,event_identity:1,negative_controls:6,current_preserved:true,old_candidate_preserved:true,effect_authority:false,fixture:true}));
 }finally{await db.close()}
