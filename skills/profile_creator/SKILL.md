@@ -153,6 +153,26 @@ The following explicit per-step directives reflect the active canonical step inv
 
 A candidate is never only a computed tree hash. When the design is frozen (150), and every time a candidate is repaired or updated, publish its full directory as real files on a GitHub branch with `python3 scripts/lf_profile_candidate_publish.py publish --slug <slug> --candidate-dir <dir>`; for a repair start from the published branch with `--from-branch <branch>` so the new commit records the previous tree. Record the printed receipt as `candidate_source_ref` (`repository`, `branch`, `commit_sha`, `target_path`, `candidate_tree`, `previous_candidate_tree`) in the governed evidence, and run `verify` before binding or rebinding a candidate tree. Apply later corrections to that branch's files, never to a reconstruction from diffs, fixtures or chat messages. A tree hash with no published ref is `CANDIDATE_SOURCE_NOT_PUBLISHED`: publish it before continuing. The Updater (`ACTUALIZACION_PERFIL_LF`) follows the same rule for its scratch candidate before measurement. Publishing a candidate branch does not publish the profile on `main` and grants no runtime, promotion or write authority.
 
+## Knowledge preservation in a successor pack
+
+For a reconstruction, declare `construction_mode: RECONSTRUCTION` and freeze
+`knowledge_preservation` in the existing design receipt with the publisher's
+exact `candidate_source_ref.base_commit`. For a new profile that recruits
+specialized material, attach the same record when preservation applies.
+Inventory each selected element by ID, relative path under `profiles/`, exact Git
+blob, first and last line, SHA-256 of the anchored lines joined with LF and encoded as UTF-8, category, and
+evidenced quality. Bind the ordered inventory with `inventory_sha256`.
+
+Record one disposition per element with its destination, reason and evidence
+reference. A profile destination binds the relative path and exact blob of
+the candidate. External destinations remain subject to the applicable
+governed readback. Material that lacks sufficient quality evidence can
+remain historical. Use the established phase-4 `deterministic` preflight
+with the exact design before advancing. The receipt verifies source and
+coverage of the inventoried elements. Semantic review must still establish
+knowledge preservation and applicability. Carry the receipt with the existing
+candidate evidence and preserve the predecessor execution and source history.
+
 ## Step 170 — evidence depth producer capability
 
 Before `step_depth_validation`, read the current execution ledger, active prior required steps, contracts and judge bindings. Build `step_has_depth_evidence_payload` with `execution_id`, `review_mode=NATIVE_SAME_CONTEXT`, and `steps` (exactly one row for every earlier required step including init). Each row contains `step_id`, the exact contract `purpose`, exact ledger `evidence_ref`, `payload_sha256` (SHA-256 of PostgreSQL JSONB text in UTF-8), `anchor_path` (array of JSON path strings starting at a required evidence key, not a verdict/status), `observed` (exact nonempty value at that path) and `finding` (distinct, concrete explanation of how the observed evidence satisfies the step purpose, including any evidence ceiling).

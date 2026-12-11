@@ -100,11 +100,12 @@ def ensure_exact_commit(repo, repository, commit):
         raise ValueError("CREATOR_SNAPSHOT_EXACT_FETCH_MISMATCH")
 
 
-def tree_inventory(repo, tree):
+def tree_inventory(repo, tree, paths=None):
     if not sha40(tree):
         raise ValueError("CREATOR_SNAPSHOT_TREE_INVALID")
     entries = {}
-    for item in git(repo, "ls-tree", "-r", "-z", tree).decode("utf-8").split("\0"):
+    pathspecs = ["--", *paths] if paths is not None else []
+    for item in git(repo, "--literal-pathspecs", "ls-tree", "-r", "-z", tree, *pathspecs).decode("utf-8").split("\0"):
         if not item:
             continue
         meta, name = item.split("\t", 1)
@@ -518,6 +519,96 @@ def snapshot_selection(args, pack, entries):
     return result
 
 
+def preservation_evidence(args, entries, binding, design=None):
+    """Check coverage of a frozen knowledge inventory in the normal Creator preflight."""
+    design = args.snapshot_design if design is None else design
+    receipt = design.get("knowledge_preservation")
+    if receipt is None and design.get("construction_mode") != "RECONSTRUCTION":
+        return None
+    if not isinstance(receipt, dict) or receipt.get("schema_version") != "LF_PROFILE_KNOWLEDGE_PRESERVATION_V1":
+        raise ValueError("KNOWLEDGE_PRESERVATION_REQUIRED")
+
+    source = design["candidate_source_ref"].get("base_commit")
+    inventory = receipt.get("inventory")
+    dispositions = receipt.get("dispositions")
+    if (not sha40(source) or receipt.get("source_revision") != source
+            or not isinstance(inventory, list) or not inventory
+            or not isinstance(dispositions, list)
+            or receipt.get("inventory_sha256") != digest(inventory)):
+        raise ValueError("KNOWLEDGE_INVENTORY_BINDING_INVALID")
+
+    repo = Path(args.repo_root)
+    ensure_exact_commit(repo, binding["repository"], source)
+    if subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor",
+                       source, binding["commit_sha"]], capture_output=True).returncode != 0:
+        raise ValueError("KNOWLEDGE_SOURCE_NOT_IN_CANDIDATE_LINEAGE")
+    profiles = git(repo, "rev-parse", "--verify", source + ":profiles").decode().strip()
+    paths = [item.get("path") for item in inventory if isinstance(item, dict)]
+    if len(paths) != len(inventory) or any(not valid_path(path) for path in paths):
+        raise ValueError("KNOWLEDGE_SOURCE_PATH_INVALID")
+    origin_entries = tree_inventory(repo, profiles, sorted(set(paths)))
+    texts = GitSourceFiles(repo, origin_entries, {
+        "repository": binding["repository"], "commit_sha": source
+    })
+
+    known = {}
+    anchors = set()
+    for item in inventory:
+        if not isinstance(item, dict):
+            raise ValueError("KNOWLEDGE_ITEM_INVALID")
+        key = item.get("id")
+        path = item.get("path")
+        start, end = item.get("line_start"), item.get("line_end")
+        if (not meaningful(key, 1) or key in known or not valid_path(path)
+                or path not in origin_entries or origin_entries[path] != item.get("blob_sha")
+                or type(start) is not int or type(end) is not int or not 1 <= start <= end
+                or (path, start, end) in anchors
+                or not meaningful(item.get("category"), 1)
+                or item.get("quality") not in ("VERIFIED", "UNDETERMINED", "DEFECTIVE")):
+            raise ValueError("KNOWLEDGE_ITEM_BINDING_INVALID")
+        observed = excerpt(texts, origin_entries, {"path": path, "line_start": start, "line_end": end})
+        if hashlib.sha256(observed["observed"].encode("utf-8")).hexdigest() != item.get("excerpt_sha256"):
+            raise ValueError("KNOWLEDGE_SOURCE_ANCHOR_MISMATCH:" + key)
+        known[key] = item
+        anchors.add((path, start, end))
+
+    seen = set()
+    external = []
+    for decision in dispositions:
+        if not isinstance(decision, dict):
+            raise ValueError("KNOWLEDGE_DISPOSITION_INVALID")
+        key = decision.get("id")
+        if not isinstance(key, str) or key not in known or key in seen:
+            raise ValueError("KNOWLEDGE_DISPOSITION_ID_INVALID")
+        seen.add(key)
+        destination = decision.get("destination")
+        if (not isinstance(destination, dict) or not meaningful(decision.get("reason"), 12)
+                or not meaningful(decision.get("evidence_ref"), 6)):
+            raise ValueError("KNOWLEDGE_DISPOSITION_EVIDENCE_REQUIRED:" + key)
+        kind, ref = destination.get("kind"), destination.get("ref")
+        if kind == "HISTORICAL_ONLY":
+            continue
+        if known[key]["quality"] != "VERIFIED":
+            raise ValueError("KNOWLEDGE_QUALITY_UNATTESTED:" + key)
+        if kind == "PROFILE":
+            if not valid_path(ref) or ref not in entries or entries[ref] != destination.get("blob_sha"):
+                raise ValueError("KNOWLEDGE_CANDIDATE_DESTINATION_UNBOUND:" + key)
+        elif kind in ("SKILL", "CAPABILITY", "NUCLEO", "SANDBOX", "EVALUATOR", "EKB") and meaningful(ref, 6):
+            external.append(key)
+        else:
+            raise ValueError("KNOWLEDGE_DESTINATION_INVALID:" + key)
+
+    missing = sorted(known.keys() - seen)
+    if missing:
+        raise ValueError("KNOWLEDGE_COVERAGE_INCOMPLETE:" + ",".join(missing[:10]))
+    return {"schema_version": "LF_PROFILE_KNOWLEDGE_PRESERVATION_READBACK_V1",
+            "status": "STRUCTURAL_COVERAGE_VERIFIED", "source_revision": source,
+            "candidate_tree": binding["candidate_tree"], "inventory_sha256": receipt["inventory_sha256"],
+            "dispositions_sha256": digest(dispositions), "identified": len(known), "covered": len(seen),
+            "external_destinations_to_review": sorted(external), "authority": "NONE",
+            "semantic_preservation_verified": False}
+
+
 def deterministic(pack, entries, binding):
     blocking, warnings = validate_candidate(pack)
     # Phase 4 enforces the manifest locally even before the independently
@@ -608,6 +699,9 @@ def prepare_request(args, pack, entries, binding):
     receipt = rows["canonical_design"].get("evidence_payload", {})
     if not isinstance(receipt, dict) or digest(receipt.get("design_complete")) != binding["design_sha256"]:
         raise ValueError("PHASE4_LEDGER_DESIGN_MISMATCH")
+    preservation = None
+    if gate == "completeness":
+        preservation = preservation_evidence(args, entries, binding, receipt["design_complete"])
     # Server resolves the exact previously sealed core or existing ledger.
     # Do not repeat whole-pack validation just to dispatch a deterministic gate.
     payload = {"blocking_codes": []}
@@ -618,10 +712,13 @@ def prepare_request(args, pack, entries, binding):
                "steps": [{"step_id": gate, "evidence_ref": ref, "evidence_payload": payload}]}
     if len(json.dumps(payload, ensure_ascii=False)) > 44000:
         raise ValueError("PHASE4_EXISTING_TRANSPORT_CAPACITY_EXCEEDED")
-    return {"status": "GOVERNED_REQUEST_PREPARED_NOT_SUBMITTED",
-            "binding": binding, "request": request, "step_id": gate,
-            "server_gate_verdict": "NOT_REQUESTED", "authority_verified_by_server": False,
-            "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE"}
+    result = {"status": "GOVERNED_REQUEST_PREPARED_NOT_SUBMITTED",
+              "binding": binding, "request": request, "step_id": gate,
+              "server_gate_verdict": "NOT_REQUESTED", "authority_verified_by_server": False,
+              "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE"}
+    if preservation is not None:
+        result["knowledge_preservation"] = preservation
+    return result
 
 
 def excerpt(files, entries, anchor):
@@ -1078,7 +1175,10 @@ def main(argv=None):
             result = step180_review_batches(materialized_pack(args, pack, entries), args.snapshot_design, args.execution_id,
                 lambda index: read_json(directory / f"batch_{index:03d}.json"), trace)
         elif args.action == "deterministic":
+            preservation = preservation_evidence(args, entries, binding)
             result = deterministic(materialized_pack(args, pack, entries, original_required=True), entries, binding)
+            if preservation is not None:
+                result["knowledge_preservation"] = preservation
         elif args.action == "request":
             result = prepare_request(args, pack, entries, binding)
         else:

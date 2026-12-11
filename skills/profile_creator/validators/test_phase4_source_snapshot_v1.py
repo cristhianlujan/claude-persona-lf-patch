@@ -1,5 +1,6 @@
 """Exact-source snapshot regression: no network, DB, or model access."""
 import contextlib
+import hashlib
 import io
 import json
 import subprocess
@@ -251,6 +252,91 @@ class SnapshotSourceTest(unittest.TestCase):
         self.assertTrue(all("required_path_groups" not in p for p in policy.values()))
         self.assertNotIn("CREATOR_SNAPSHOT_STEP_SOURCE_GROUP_MISSING", migration.read_text())
         self.assertIn("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", migration.read_text())
+
+class KnowledgePreservationTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+        self.git = lambda *args: producer.git(self.repo, *args).decode().strip()
+        self.git("init", "-q")
+        self.git("config", "user.email", "source@example.invalid")
+        self.git("config", "user.name", "Source fixture")
+        self.git("config", "core.autocrlf", "false")
+        source_path = self.repo / "profiles/producer/SKILL.md"
+        source_path.parent.mkdir(parents=True)
+        raw = b"Reject claims without direct evidence.\nRoute through the orchestrator.\n"
+        source_path.write_bytes(raw)
+        self.git("add", ".")
+        self.git("commit", "-qm", "preserved exact source")
+        base = self.git("rev-parse", "HEAD")
+        destination = self.repo / "profiles/successor/contracts/main_contract.md"
+        destination.parent.mkdir(parents=True)
+        destination.write_bytes(b"Verify exact source before invoking the governed operation.\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "candidate destination")
+        commit = self.git("rev-parse", "HEAD")
+        self.binding = {"repository": "owner/repo", "commit_sha": commit,
+                        "candidate_tree": self.git("rev-parse", commit + ":profiles/successor")}
+        self.entries = producer.tree_inventory(self.repo, self.binding["candidate_tree"])
+        inventory = [{"id": "evidence", "path": "producer/SKILL.md",
+                      "blob_sha": self.git("rev-parse", base + ":profiles/producer/SKILL.md"),
+                      "line_start": 1, "line_end": 1,
+                      "excerpt_sha256": hashlib.sha256(raw.splitlines()[0]).hexdigest(),
+                      "category": "authority", "quality": "VERIFIED"}]
+        self.record = {"schema_version": "LF_PROFILE_KNOWLEDGE_PRESERVATION_V1", "source_revision": base,
+                       "inventory": inventory, "inventory_sha256": producer.digest(inventory),
+                       "dispositions": [{"id": "evidence", "destination": {
+                           "kind": "PROFILE", "ref": "contracts/main_contract.md",
+                           "blob_sha": self.entries["contracts/main_contract.md"]},
+                           "reason": "Preserve the requirement for exact evidence.",
+                           "evidence_ref": "evidence://candidate/review"}]}
+        self.args = SimpleNamespace(repo_root=self.repo,
+                                    snapshot_design={"construction_mode": "RECONSTRUCTION",
+                                                     "candidate_source_ref": {"base_commit": base},
+                                                     "knowledge_preservation": self.record})
+
+    def verify(self):
+        return producer.preservation_evidence(self.args, self.entries, self.binding)
+
+    def test_exact_source_and_destination_cover_the_inventory(self):
+        result = self.verify()
+        self.assertEqual(result["status"], "STRUCTURAL_COVERAGE_VERIFIED")
+        self.assertEqual((result["identified"], result["covered"]), (1, 1))
+        self.assertIs(result["semantic_preservation_verified"], False)
+        self.assertEqual(result["authority"], "NONE")
+
+    def test_reconstruction_requires_disposition_and_existing_flows_do_not(self):
+        self.record["dispositions"] = []
+        with self.assertRaisesRegex(ValueError, "KNOWLEDGE_COVERAGE_INCOMPLETE"):
+            self.verify()
+        del self.args.snapshot_design["knowledge_preservation"]
+        with self.assertRaisesRegex(ValueError, "KNOWLEDGE_PRESERVATION_REQUIRED"):
+            self.verify()
+        self.args.snapshot_design.clear()
+        self.assertIsNone(self.verify())
+
+    def test_rejects_swapped_source_and_destination(self):
+        item = self.record["inventory"][0]
+        item["excerpt_sha256"] = "f" * 64
+        self.record["inventory_sha256"] = producer.digest(self.record["inventory"])
+        with self.assertRaisesRegex(ValueError, "KNOWLEDGE_SOURCE_ANCHOR_MISMATCH"):
+            self.verify()
+        source = self.git("show", self.record["source_revision"] + ":profiles/producer/SKILL.md")
+        item["excerpt_sha256"] = hashlib.sha256(source.splitlines()[0].encode()).hexdigest()
+        self.record["inventory_sha256"] = producer.digest(self.record["inventory"])
+        self.record["dispositions"][0]["destination"]["blob_sha"] = "f" * 40
+        with self.assertRaisesRegex(ValueError, "KNOWLEDGE_CANDIDATE_DESTINATION_UNBOUND"):
+            self.verify()
+
+    def test_external_destination_remains_subject_to_review(self):
+        self.record["dispositions"][0]["destination"] = {"kind": "NUCLEO", "ref": "policy://purpose/1"}
+        self.assertEqual(self.verify()["external_destinations_to_review"], ["evidence"])
+        self.record["inventory"][0]["quality"] = "DEFECTIVE"
+        self.record["inventory_sha256"] = producer.digest(self.record["inventory"])
+        with self.assertRaisesRegex(ValueError, "KNOWLEDGE_QUALITY_UNATTESTED"):
+            self.verify()
+
 
 if __name__ == "__main__":
     unittest.main()
