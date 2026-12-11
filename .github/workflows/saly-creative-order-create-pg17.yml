@@ -25,6 +25,8 @@ on:
       - 'supabase/migrations/*_lf_harness_durable_execution_v1.sql'
       - 'supabase/migrations/*_lf_harness_recovery_plan_v1.sql'
       - 'supabase/migrations/*_lf_harness_generic_recovery_plan_v1.sql'
+      - 'supabase/migrations/*_lf_harness_artifact_carrier_v1.sql'
+      - 'supabase/tests/lf_harness_artifact_carrier_pg17.sql'
       - 'supabase/tests/lf_harness_generic_recovery_plan_pg17.sql'
       - 'supabase/migrations/*_lf_harness_adaptive_context_v1.sql'
       - 'supabase/tests/lf_operation_step_attempts_shadow_pg17.sql'
@@ -4447,6 +4449,16 @@ jobs:
           test "${#a[@]}" = 1
           psql -X -v ON_ERROR_STOP=1 -v migration_generic_recovery="${a[0]}" -f supabase/tests/lf_harness_generic_recovery_plan_pg17.sql 2>&1 | tee /tmp/lf_harness_generic_recovery.log
           grep -F 'LF_HARNESS_GENERIC_RECOVERY_PLAN_PG17_PASS 9/9' /tmp/lf_harness_generic_recovery.log
+      - name: Generic artifact carrier delta
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          a=(supabase/migrations/*_lf_harness_artifact_carrier_v1.sql)
+          if [ "${#a[@]}" -eq 0 ]; then exit 0; fi
+          test "${#a[@]}" = 1
+          psql -X -v ON_ERROR_STOP=1 -v migration_artifact_carrier="${a[0]}" -f supabase/tests/lf_harness_artifact_carrier_pg17.sql 2>&1 | tee /tmp/lf_harness_artifact_carrier.log
+          grep -F 'LF_HARNESS_ARTIFACT_CARRIER_PG17_PASS 9/9' /tmp/lf_harness_artifact_carrier.log
       - name: Generic lifecycle component readback (creation admitted without successor binding)
         shell: bash
         run: |
