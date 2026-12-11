@@ -2093,7 +2093,7 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
   {step_id:"github_write",step_order:24,execution_order:330,required_evidence_keys:[]},
   {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
   {step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}];
- for(const mode of ["accepted","already-admitted","transition-blocked","successor","opener-mismatch"]){
+ for(const mode of ["accepted","already-admitted","transition-blocked","successor","opener-mismatch","missing-recovery","wrong-recovery"]){
   const calls:string[]=[];let recorded=false;let decides=0;
   const c=mode==="opener-mismatch"?{...child,manifest:{...child.manifest,governed_caller_method:"OTHER"}}:child;
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
@@ -2109,6 +2109,13 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
    else if(url.includes("lf_operation_step_contracts?"))out=contract;
    else if(/\/lf_creator_record_step_leased_v1$/.test(url)){recorded=true;out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:"operational_evidence_pack_check"};}
    else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
+   else if(url.endsWith("/lf_harness_recovery_plan_v1")){
+    out=mode==="missing-recovery"?{status:"BLOCKED"}:{
+      schema_version:"LF_HARNESS_RECOVERY_PLAN_V1",execution_id:child.execution_id,status:"PLANNED",
+      recovery_action:"CONTINUE_SAME_EXECUTION",revision_state:"CURRENT",
+      cursor:mode==="wrong-recovery"?"operational_evidence_pack_check":"pre_write_execution_binding_gate",
+      steps:mode==="wrong-recovery"?[{step_id:"operational_evidence_pack_check",decision:"RESUME_PENDING"}]:
+        [{step_id:"operational_evidence_pack_check",decision:"DONE"},{step_id:"pre_write_execution_binding_gate",decision:"RESUME_PENDING"}]};}
    else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));out={result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
    else if(url.endsWith("/fn_lf_operation_release_lease_v1"))out={result:"LEASE_RELEASED"};
    else throw Error("UNEXPECTED_URL "+url);
@@ -2123,7 +2130,12 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
   if(mode==="accepted"||mode==="already-admitted"){
    eq([mode,response.status,out.code??null],[mode,200,null]);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(recorded,true);eq(out.lifecycle.route,"GENERIC_LIFECYCLE_V1");
    eq(out.lifecycle.admitted_now,mode==="accepted");eq(out.lifecycle.transitions[0].stage,"E5");eq(out.continuation_disposition,"CONTINUE");
+   eq(out.cursor_source,"HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK");eq(out.next_step,"pre_write_execution_binding_gate");
+   eq(out.recovery_plan.pending_steps[0].execute.request.execution_id,child.execution_id);
+   eq(calls.filter(u=>u.endsWith("/lf_harness_recovery_plan_v1")).length,1);
    eq(calls.filter(u=>u.endsWith("/lf_execution_admit_v1")).length,mode==="accepted"?1:0);
+  }else if(mode==="missing-recovery"||mode==="wrong-recovery"){
+   eq(response.status,409);eq(out.code,"CREATOR_HARNESS_NEXT_ACTION_UNVERIFIED");eq(recorded,true);eq(out.steps_recorded,1);eq(out.next_step,null);
   }else if(mode==="transition-blocked"){eq(response.status,409);eq(out.code,"LIFECYCLE_TRANSITION_BLOCKED");eq(recorded,false);}
   else if(mode==="successor"){eq(response.status,409);eq(out.code,"LIFECYCLE_OPERATION_REVISION_INCOMPATIBLE");eq(recorded,false);}
   else{eq(response.status,403);eq(out.code,"CREATOR_CONTINUITY_BINDING_REQUIRED");eq(out.generic_route_code,"LIFECYCLE_GENERIC_OPENER_MISMATCH");eq(recorded,false);}

@@ -15,7 +15,7 @@ function obj(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
-const DECISIONS = new Set(["DONE", "REUSE_READY", "REUSE_EXPECTED", "BUILD", "RERUN_ALWAYS"]);
+const DECISIONS = new Set(["DONE", "REUSE_READY", "REUSE_EXPECTED", "BUILD", "RERUN_ALWAYS", "RESUME_PENDING"]);
 
 export const CREATOR_BATCH_ACTION = "profile_native_creator_step_batch_v1";
 
@@ -30,6 +30,9 @@ export const GOVERNED_ISSUE_LABEL = "lf-profile-resume-governed";
  * the claim and the recorder's judge decides in both cases.
  */
 function executeHint(executionId: string, stepId: string, decision: string, claim: Record<string, unknown> | null): Record<string, unknown> {
+  // An authenticated recovery hint is not write authority. Preserve the existing separate effect gate.
+  if (stepId === "github_write") return { action: "github_write_SEPARATE_GOVERNED_GATE",
+    mode: "SEPARATE_GOVERNED_GATE", step_id: stepId, judge_evidence_required: true, effect_authority: false };
   const reuse = decision === "REUSE_READY" && claim && Number.isSafeInteger(claim.source_attempt_id)
     && typeof claim.build_sha256 === "string" && typeof claim.artifact_sha256 === "string";
   const payload: Record<string, unknown> = reuse
@@ -51,15 +54,24 @@ export function recoveryView(raw: unknown, executionId: string): Record<string, 
   if (!p || p.schema_version !== "LF_HARNESS_RECOVERY_PLAN_V1" || p.execution_id !== executionId || p.status !== "PLANNED"
     || !Array.isArray(p.steps)) return null;
   const pending: Array<Record<string, unknown>> = [];
+  const seen = new Set<string>();
   for (const item of p.steps) {
     const s = obj(item);
-    if (!s || typeof s.step_id !== "string" || !DECISIONS.has(String(s.decision))) return null;
+    if (!s || typeof s.step_id !== "string" || !DECISIONS.has(String(s.decision)) || seen.has(s.step_id)) return null;
+    seen.add(s.step_id);
     if (s.decision === "DONE") continue;
     const claim = obj(s.reuse_claim);
+    const refs = Array.isArray(s.pinned_artifact_refs) ? s.pinned_artifact_refs.map(obj).filter((v): v is Record<string, unknown> =>
+      !!v && typeof v.key === "string" && /^typed:[A-Za-z0-9_.:-]{1,194}$/.test(v.key) &&
+      typeof v.sha256 === "string" && /^[0-9a-f]{64}$/.test(v.sha256) && Number.isSafeInteger(v.seq) && Number(v.seq) > 0)
+      .map(v => ({ key: v.key, sha256: v.sha256, seq: v.seq })) : [];
     pending.push({ step_id: s.step_id, decision: s.decision,
       ...(Array.isArray(s.reasons) ? { reasons: s.reasons.filter((r) => typeof r === "string") } : {}),
+      ...(s.step_id === p.cursor && refs.length ? { pinned_artifact_refs: refs } : {}),
       ...(s.step_id === p.cursor ? { execute: executeHint(executionId, s.step_id, String(s.decision), claim) } : {}) });
   }
+  if (p.recovery_action === "CONTINUE_SAME_EXECUTION" &&
+      ((pending.length > 0 && pending[0].step_id !== p.cursor) || (!pending.length && p.cursor != null))) return null;
   return {
     schema_version: "LF_HARNESS_RECOVERY_VIEW_V1",
     recovery_action: typeof p.recovery_action === "string" ? p.recovery_action : null,
