@@ -14,6 +14,8 @@ on:
       - 'supabase/tests/lf_operation_revision_material_pg17.mjs'
       - 'supabase/migrations/*_lf_skill_update_lifecycle_candidate_v1.sql'
       - 'supabase/tests/lf_skill_update_lifecycle_candidate_pg17.mjs'
+      - 'supabase/migrations/*_lf_direct_operation_root_admission_v1.sql'
+      - 'supabase/tests/lf_direct_operation_root_admission_pg17.mjs'
       - 'supabase/migrations/*_lf_evaluator_independent_revision_v1.sql'
       - 'supabase/tests/lf_evaluator_independent_revision_pg17.mjs'
       - 'supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json'
@@ -193,6 +195,27 @@ on:
 permissions:
   contents: read
 jobs:
+  lf-direct-operation-root-admission:
+    name: LF direct operation root admission PG17
+    if: ${{ github.head_ref == 'lf/direct-operation-root-admission-v1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Private admission adapter exact body with isolated PG17 authorities
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pglite
+          (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
+          node supabase/tests/lf_direct_operation_root_admission_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist
   lf-skill-update-lifecycle-candidate:
     name: LF skill update lifecycle candidate PG17
     if: ${{ github.head_ref == 'lf/skill-update-lifecycle-candidate-v1' }}
