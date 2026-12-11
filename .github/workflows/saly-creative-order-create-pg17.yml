@@ -36,6 +36,8 @@ on:
       - 'supabase/functions/run-creacion-perfil-lf/harness_component*'
       - 'supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_generic_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_typed_artifact_pin_v1.sql'
+      - 'supabase/tests/lf_harness_typed_artifact_pin_pg17.sql'
       - 'supabase/migrations/*_lf_harness_lifecycle_generic_readback_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_generic_readback_pg17.sql'
       - 'supabase/migrations/*_lf_harness_lifecycle_facts_v1.sql'
@@ -4422,6 +4424,17 @@ jobs:
             -f supabase/tests/lf_harness_lifecycle_generic_pg17.sql 2>&1 | tee /tmp/lf_harness_lifecycle.log
           grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_PG17_PASS' /tmp/lf_harness_lifecycle.log
           grep -F 'LIFECYCLE_OVERHEAD' /tmp/lf_harness_lifecycle.log
+      - name: Typed artifact pin delta
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          a=(supabase/migrations/*_lf_harness_typed_artifact_pin_v1.sql)
+          if [ "${#a[@]}" -eq 0 ]; then exit 0; fi
+          test "${#a[@]}" = 1
+          sha256sum "${a[0]}" supabase/tests/lf_harness_typed_artifact_pin_pg17.sql
+          psql -X -v ON_ERROR_STOP=1 -v migration_typed="${a[0]}" -f supabase/tests/lf_harness_typed_artifact_pin_pg17.sql 2>&1 | tee /tmp/lf_harness_typed_artifact.log
+          grep -F 'LF_HARNESS_TYPED_ARTIFACT_PIN_PG17_PASS 13/13' /tmp/lf_harness_typed_artifact.log
       - name: Generic lifecycle component readback (creation admitted without successor binding)
         shell: bash
         run: |
