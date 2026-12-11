@@ -85,18 +85,43 @@ BEGIN
     OR result->'promotion_authorized' IS DISTINCT FROM 'false'::jsonb
     OR result->'router_activation_authorized' IS DISTINCT FROM 'false'::jsonb OR qid IS NULL
  THEN RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_BOOTSTRAP_FAILED:%',result; END IF;
+ -- Diagnose the exact failed predicate without exposing execution or evidence payloads.
+ -- Keep every original qualification, suite and case constraint.
  SELECT q.suite_run_ids[1] INTO sid FROM public.lf_qualification_receipts q WHERE q.qualification_id=qid
    AND q.subject_type='OPERATION' AND q.subject_code=op AND q.revision_sha256=prior
    AND q.suite_set_fingerprint=fp AND q.lifecycle_state_code='QUAL_QUALIFIED' AND q.invalidated_at IS NULL
    AND q.created_by_execution_id=boot AND cardinality(q.suite_run_ids)=1;
- IF sid IS NULL OR NOT EXISTS(SELECT FROM public.lf_test_suite_runs s WHERE s.suite_run_id=sid AND s.execution_id=boot
+ IF sid IS NULL THEN
+  RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_RECEIPT_READBACK_FAILED: %',(
+   SELECT jsonb_build_object('subject_type_ok',q.subject_type='OPERATION','subject_code_ok',q.subject_code=op,
+    'revision_ok',q.revision_sha256=prior,'fingerprint_ok',q.suite_set_fingerprint=fp,
+    'state',q.lifecycle_state_code,'not_invalidated',q.invalidated_at IS NULL,
+    'actor_ok',q.created_by_execution_id=boot,'suite_count',cardinality(q.suite_run_ids))
+   FROM public.lf_qualification_receipts q WHERE q.qualification_id=qid);
+ END IF;
+ IF NOT EXISTS(SELECT FROM public.lf_test_suite_runs s WHERE s.suite_run_id=sid AND s.execution_id=boot
     AND s.suite_code=suite AND s.status='PASSED' AND s.tests_total=15 AND s.tests_passed=15
     AND s.tests_failed=0 AND s.tests_blocked=0 AND s.tests_review_required=0
-    AND s.metadata->>'suite_revision_sha256'=public.lf_test_suite_revision_sha256_v1(suite))
-    OR (SELECT count(*) FROM public.lf_test_runs t WHERE t.suite_run_id=sid AND t.status='PASS')<>15
-    OR public.lf_operation_revision_sha256_v1(op) IS DISTINCT FROM prior
-    OR public.lf_qualification_current_v1('OPERATION',op,prior) IS NOT TRUE
- THEN RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_READBACK_FAILED'; END IF;
+    AND s.metadata->>'suite_revision_sha256'=public.lf_test_suite_revision_sha256_v1(suite)) THEN
+  RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_SUITE_READBACK_FAILED: %',(
+   SELECT jsonb_build_object('actor_ok',s.execution_id=boot,'suite_ok',s.suite_code=suite,
+    'status',s.status,'total',s.tests_total,'passed',s.tests_passed,'failed',s.tests_failed,
+    'blocked',s.tests_blocked,'review',s.tests_review_required,
+    'suite_revision_ok',s.metadata->>'suite_revision_sha256'=public.lf_test_suite_revision_sha256_v1(suite))
+   FROM public.lf_test_suite_runs s WHERE s.suite_run_id=sid);
+ END IF;
+ IF (SELECT count(*) FROM public.lf_test_runs t WHERE t.suite_run_id=sid AND t.status='PASS')<>15 THEN
+  RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_CASE_READBACK_FAILED: %',(
+   SELECT jsonb_object_agg(x.status,x.n) FROM (
+    SELECT t.status,count(*) n FROM public.lf_test_runs t WHERE t.suite_run_id=sid GROUP BY t.status
+   ) x);
+ END IF;
+ IF public.lf_operation_revision_sha256_v1(op) IS DISTINCT FROM prior THEN
+  RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_REVISION_DRIFT';
+ END IF;
+ IF public.lf_qualification_current_v1('OPERATION',op,prior) IS NOT TRUE THEN
+  RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_CURRENTNESS_READBACK_FAILED';
+ END IF;
  SELECT encode(extensions.digest(convert_to(coalesce(jsonb_agg(jsonb_build_array(e.execution_id,e.status,e.manifest) ORDER BY e.execution_id),'[]'::jsonb)::text,'UTF8'),'sha256'),'hex')
  INTO after_history FROM public.lf_operation_execution e WHERE e.operation_code=op AND e.execution_id<>boot;
  IF after_history IS DISTINCT FROM before_history THEN RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_HISTORICAL_DRIFT'; END IF;
