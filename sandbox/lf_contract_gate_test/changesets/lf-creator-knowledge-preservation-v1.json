@@ -5,6 +5,7 @@
     "skills/profile_creator/validators/test_phase4_source_snapshot_v1.py": "SERVICE_RUNTIME",
     "skills/profile_creator/SKILL.md": "SERVICE_RUNTIME",
     "sandbox/lf_contract_gate_test/changesets/lf-creator-knowledge-preservation-v1.json": "CHANGESET_MANIFEST",
-    "gobernanza/contratos/contrato_perfil_lf.yaml": "TRANSVERSAL_ASSETS"
+    "gobernanza/contratos/contrato_perfil_lf.yaml": "TRANSVERSAL_ASSETS",
+    "docs/lf_creator_donor_inventory_20261211.md": "TRANSVERSAL_ASSETS"
   }
 }
