@@ -169,9 +169,16 @@ the candidate. External destinations remain subject to the applicable
 governed readback. Material that lacks sufficient quality evidence can
 remain historical. Use the established phase-4 `deterministic` preflight
 with the exact design before advancing. The receipt verifies source and
-coverage of the inventoried elements. Semantic review must still establish
-knowledge preservation and applicability. Carry the receipt with the existing
-candidate evidence and preserve the predecessor execution and source history.
+coverage of the inventoried elements and carries the existing exact design
+binding (execution, repository, commit, tree, target and design digest).
+Semantic review must still establish knowledge preservation and applicability.
+Resolve the receipt through the existing authorized evidence carrier; bind it
+as required evidence of the applicable pinned evaluation plan and require the
+judge to consume the exact resolved material. A local receipt or completeness
+PASS alone is not this readback or independent judgment. If the carrier,
+applicable criterion, or authority is unavailable, leave the corresponding
+qualification obligation unresolved. Preserve the predecessor execution and
+source history.
 
 ## Step 170 — evidence depth producer capability
 

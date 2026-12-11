@@ -528,6 +528,11 @@ def preservation_evidence(args, entries, binding, design=None):
     if not isinstance(receipt, dict) or receipt.get("schema_version") != "LF_PROFILE_KNOWLEDGE_PRESERVATION_V1":
         raise ValueError("KNOWLEDGE_PRESERVATION_REQUIRED")
 
+    # The existing design identity binds the receipt to the exact execution,
+    # source and frozen design, not just a reusable candidate tree.
+    exact_binding, exact_entries = design_identity(args, design)
+    if exact_binding != binding or exact_entries != entries:
+        raise ValueError("KNOWLEDGE_DESIGN_BINDING_MISMATCH")
     source = design["candidate_source_ref"].get("base_commit")
     inventory = receipt.get("inventory")
     dispositions = receipt.get("dispositions")
@@ -603,6 +608,7 @@ def preservation_evidence(args, entries, binding, design=None):
         raise ValueError("KNOWLEDGE_COVERAGE_INCOMPLETE:" + ",".join(missing[:10]))
     return {"schema_version": "LF_PROFILE_KNOWLEDGE_PRESERVATION_READBACK_V1",
             "status": "STRUCTURAL_COVERAGE_VERIFIED", "source_revision": source,
+            "binding": binding.copy(),
             "candidate_tree": binding["candidate_tree"], "inventory_sha256": receipt["inventory_sha256"],
             "dispositions_sha256": digest(dispositions), "identified": len(known), "covered": len(seen),
             "external_destinations_to_review": sorted(external), "authority": "NONE",

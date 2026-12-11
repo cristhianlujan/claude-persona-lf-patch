@@ -291,12 +291,23 @@ class KnowledgePreservationTest(unittest.TestCase):
                            "blob_sha": self.entries["contracts/main_contract.md"]},
                            "reason": "Preserve the requirement for exact evidence.",
                            "evidence_ref": "evidence://candidate/review"}]}
-        self.args = SimpleNamespace(repo_root=self.repo,
+        tree = self.binding["candidate_tree"]
+        self.args = SimpleNamespace(repo_root=self.repo, execution_id="EXEC-PRESERVATION-FIXTURE",
                                     snapshot_design={"construction_mode": "RECONSTRUCTION",
-                                                     "candidate_source_ref": {"base_commit": base},
+                                                     "candidate_tree": tree,
+                                                     "package_root": "profiles/successor",
+                                                     "candidate_source_ref": {
+                                                         "base_commit": base, "repository": "owner/repo",
+                                                         "branch": "fixture", "commit_sha": commit,
+                                                         "candidate_tree": tree, "target_path": "profiles/successor"},
+                                                     "files": [{"path": p, "blob_sha": s}
+                                                               for p, s in self.entries.items()],
                                                      "knowledge_preservation": self.record})
+        self.binding, _ = producer.design_identity(self.args, self.args.snapshot_design)
 
     def verify(self):
+        # Fixtures that exercise a new design explicitly rebind that design.
+        self.binding["design_sha256"] = producer.digest(self.args.snapshot_design)
         return producer.preservation_evidence(self.args, self.entries, self.binding)
 
     def test_exact_source_and_destination_cover_the_inventory(self):
@@ -305,6 +316,17 @@ class KnowledgePreservationTest(unittest.TestCase):
         self.assertEqual((result["identified"], result["covered"]), (1, 1))
         self.assertIs(result["semantic_preservation_verified"], False)
         self.assertEqual(result["authority"], "NONE")
+        self.assertEqual(result["binding"], self.binding)
+        self.assertEqual(result["binding"]["design_sha256"], producer.digest(self.args.snapshot_design))
+
+    def test_frozen_design_and_execution_cannot_be_replayed(self):
+        self.record["dispositions"][0]["reason"] = "A changed design with the same candidate tree."
+        with self.assertRaisesRegex(ValueError, "KNOWLEDGE_DESIGN_BINDING_MISMATCH"):
+            producer.preservation_evidence(self.args, self.entries, self.binding)
+        self.verify()
+        self.args.execution_id = "EXEC-OTHER-PRESERVATION-FIXTURE"
+        with self.assertRaisesRegex(ValueError, "KNOWLEDGE_DESIGN_BINDING_MISMATCH"):
+            producer.preservation_evidence(self.args, self.entries, self.binding)
 
     def test_reconstruction_requires_disposition_and_existing_flows_do_not(self):
         self.record["dispositions"] = []
