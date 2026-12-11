@@ -62,7 +62,7 @@ BEGIN
  IF ev.entidad_codigo IS DISTINCT FROM target OR mode0 IS NULL OR mode0 NOT IN ('GPT_NATIVE','CLAUDE_NATIVE')
   -- Unrelated main movement is compatible only when all scoped source material is unchanged.
   -- The trusted server must re-read current main and verify the exact target and README blobs.
-  OR (p_source-'main_sha') IS DISTINCT FROM (sc->'source'-'main_sha')
+  OR (p_source-'main_sha') IS DISTINCT FROM ((sc->'source')-'main_sha')
   OR p_source->>'kind' IS DISTINCT FROM 'EXACT_GIT_EXISTING_SKILL_OWNER'
   OR typ IS DISTINCT FROM 'SKILL'
   OR coalesce(root_path,'') !~ '^skills/[a-z0-9_-]+$'
