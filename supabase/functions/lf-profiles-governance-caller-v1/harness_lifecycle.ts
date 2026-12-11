@@ -4,11 +4,11 @@
 // the request body can never supply either. Only native owner lanes can claim; no effect authority is granted.
 type Payload = Record<string, unknown>;
 type Rpc = (name: string, args: Payload) => Promise<{ result?: Payload; error?: Response }>;
-type Identity = { repository?: string; run_id?: string; workflow_sha?: string } | undefined;
+type Identity = { method?: string; repository?: string; run_id?: string; workflow_sha?: string; workflow_ref?: string } | undefined;
 type Respond = (body: Payload, status?: number) => Response;
 
 export const HARNESS_LIFECYCLE_ACTION = "harness_lifecycle_v1";
-const OPS = ["dispatch_status", "dispatch_claim", "owner_declare", "stage_context", "transition_decide"] as const;
+const OPS = ["dispatch_status", "dispatch_claim", "owner_declare", "stage_context", "transition_decide", "artifact_ref"] as const;
 const NATIVE_LANES = new Set(["GPT_NATIVE", "CLAUDE_NATIVE"]);
 const EVENTS = new Set(["ADMIT", "ENTER", "PRODUCE", "RESUME", "RETRY", "COMPLETE"]);
 const OWNER_RE = /^[A-Za-z0-9:._#-]{3,160}$/;
@@ -52,6 +52,32 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
     return await call("lf_execution_owner_declare_v1", { p_execution_id: exec, p_lane: lane, p_owner: owner });
   }
   if (!EXEC_RE.test(exec)) return bad("HARNESS_LIFECYCLE_EXECUTION_ID_INVALID");
+  if (op === "artifact_ref") {
+    // Public Issue/Actions route: only an exact reference may cross this boundary.
+    // Never return the carrier's material, raw RPC error, or caller-supplied extras.
+    const ref = obj(body.artifact_ref);
+    if (Object.keys(body).some(k => !["action","op","execution_id","artifact_ref"].includes(k))
+      || !ref || Object.keys(ref).length !== 2 || typeof ref.key !== "string"
+      || !/^typed:[A-Za-z0-9_.:-]{1,194}$/.test(ref.key)
+      || typeof ref.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(ref.sha256)) return bad("ARTIFACT_REFERENCE_INVALID");
+    if (identity.method !== "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1"
+      || !identity.workflow_ref || !identity.workflow_sha || !/^[0-9a-f]{40}$/.test(identity.workflow_sha)
+      || !/^[0-9]{1,30}$/.test(identity.run_id)) return bad("ARTIFACT_REFERENCE_OIDC_REQUIRED",403);
+    try {
+      const got = await rpc("lf_execution_artifact_carrier_v1", {
+        p_execution_id: exec, p_caller: {method:identity.method,repository:identity.repository,
+          workflow_ref:identity.workflow_ref,workflow_sha:identity.workflow_sha,run_id:identity.run_id},
+        p_request: {op:"READ",key:ref.key,sha256:ref.sha256},
+      });
+      const x = got.result;
+      if (got.error || !x || x.effect_authority !== false) return bad("ARTIFACT_REFERENCE_UNAVAILABLE",409);
+      if (x.state === "ABSENT") return respond({outcome:"OK",op,result:{state:"ABSENT",key:ref.key,sha256:ref.sha256},effect_authority:false});
+      if (x.state !== "PRESENT" || x.execution_id !== exec || x.key !== ref.key || x.sha256 !== ref.sha256
+        || typeof x.seq !== "number" || !Number.isSafeInteger(x.seq) || x.seq < 1)
+        return bad("ARTIFACT_REFERENCE_UNAVAILABLE",409);
+      return respond({outcome:"OK",op,result:{state:"PRESENT",key:ref.key,sha256:ref.sha256,seq:x.seq},effect_authority:false});
+    } catch { return bad("ARTIFACT_REFERENCE_UNAVAILABLE",409); }
+  }
   if (!STEP_RE.test(step)) return bad("HARNESS_LIFECYCLE_STEP_ID_INVALID");
   const event = body.event === undefined || body.event === null ? null : String(body.event);
   if (event !== null && !EVENTS.has(event)) return bad("HARNESS_LIFECYCLE_EVENT_INVALID");
