@@ -76,6 +76,65 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
                 self.check()
 
+    def test_creator_harness_recovery_cursor_checkpoint_contract(self):
+        # Reproduce the native Creator failure after a clean router step:
+        # Edge now emits HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK, not legacy.
+        import copy
+        eid = "EXEC-SKILL-A7D85021C204E8EE"
+        request = {"kind": "CREATOR_STEP_BATCH", "execution_id": eid,
+                   "steps": [{"step_id": "router", "evidence_ref": "fixture://router",
+                              "evidence_payload": {}}]}
+        next_request = {"schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+                        "execution_id": eid, "steps": [{"step_id": "operational_source",
+                            "evidence_ref": None, "evidence_payload": {}}]}
+        reply = {"outcome": "CREATOR_STEP_BATCH_RECORDED", "operation_code": "CREACION_PERFIL_LF",
+                 "execution_id": eid, "child_execution_id": eid, "steps_recorded": 1,
+                 "next_step": "operational_source", "child_completed": False,
+                 "continuation_disposition": "CONTINUE",
+                 "cursor_source": "HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK",
+                 "recovery_plan": {"schema_version": "LF_HARNESS_RECOVERY_VIEW_V1",
+                     "recovery_action": "CONTINUE_SAME_EXECUTION", "cursor": "operational_source",
+                     "judge_required_for_every_build": True, "approvals_transferred": False,
+                     "pending_steps": [{"step_id": "operational_source", "decision": "RESUME_PENDING",
+                         "execute": {"action": "profile_native_creator_step_batch_v1",
+                             "mode": "BUILD_AND_SUBMIT", "step_id": "operational_source",
+                             "judge_evidence_required": True, "request_label": "lf-profile-resume-governed",
+                             "request": next_request}}]}}
+        with patch.dict(os.environ, self.env, clear=True):
+            m = runpy.run_path(str(SCRIPT), run_name="creator_harness_recovery_cursor")
+            fn = m["record_skill_creation_checkpoint"]
+            with patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                self.assertTrue(fn(request, reply, 200, True))
+                path = Path(self.tmp.name) / "profile-native-continuation.json"
+                checkpoint = json.loads(path.read_text())
+                self.assertEqual(checkpoint["next_step"], "operational_source")
+                self.assertEqual(checkpoint["status"], "CONTINUATION_REQUIRED_NOT_COMPLETE")
+                self.assertEqual(checkpoint["recovery_plan"]["next_step"]["execute"]["request"], next_request)
+                self.assertFalse(checkpoint["owning_chat_continuation"]["terminal_response_allowed"])
+                for mutate in (
+                    lambda x: x.pop("recovery_plan"),
+                    lambda x: x["recovery_plan"].update(cursor="router"),
+                    lambda x: x["recovery_plan"].update(approvals_transferred=True),
+                    lambda x: x["recovery_plan"]["pending_steps"][0]["execute"]["request"].update(execution_id="EXEC-FOREIGN"),
+                    lambda x: x["recovery_plan"]["pending_steps"][0]["execute"].update(judge_evidence_required=False),
+                    lambda x: x["recovery_plan"]["pending_steps"][0]["execute"]["request"]["steps"][0].update(evidence_payload={"step_result": "PASS"}),
+                ):
+                    bad = copy.deepcopy(reply)
+                    mutate(bad)
+                    path.unlink(missing_ok=True)
+                    self.assertFalse(fn(request, bad, 200, True))
+                    self.assertFalse(path.exists())
+                writer = copy.deepcopy(reply)
+                writer["next_step"] = "github_write_SEPARATE_GOVERNED_GATE"
+                writer["recovery_plan"]["cursor"] = "github_write"
+                writer["recovery_plan"]["pending_steps"] = [{"step_id": "github_write",
+                    "decision": "RESUME_PENDING", "execute": {"step_id": "github_write",
+                    "action": "github_write_SEPARATE_GOVERNED_GATE", "mode": "SEPARATE_GOVERNED_GATE",
+                    "judge_evidence_required": True, "effect_authority": False}}]
+                self.assertTrue(fn(request, writer, 200, True))
+                writer["recovery_plan"]["pending_steps"][0]["execute"]["effect_authority"] = True
+                self.assertFalse(fn(request, writer, 200, True))
+
     def test_creator_continuation_parser_preserves_existing_execution(self):
         payload = {
             "schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
