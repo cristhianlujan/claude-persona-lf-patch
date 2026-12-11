@@ -629,10 +629,85 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
     complete = success and reply.get("child_completed") is True
     if direct_creator and (reply.get("child_completed") is True or next_step == "RETURN_TO_PARENT_PROFILE"):
         return False  # The direct grant is prewrite-only.
+    harness_cursor = None
     if success:
-        if (reply.get("cursor_source") != "CANONICAL_STEP_LEDGER_READBACK"
-                or not next_step or disposition != ("RETURN_TO_PARENT_PROFILE" if complete else "CONTINUE")
+        cursor_source = reply.get("cursor_source")
+        if (not next_step or disposition != ("RETURN_TO_PARENT_PROFILE" if complete else "CONTINUE")
                 or ((next_step == "RETURN_TO_PARENT_PROFILE") != complete)):
+            return False
+        if cursor_source == "HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK" and direct_creator:
+            # The authenticated Edge reconciles the recovery plan against the
+            # canonical ledger. Keep that exact next request, not a locally
+            # inferred cursor or a second dispatcher. No effect/approval transfer.
+            plan = reply.get("recovery_plan")
+            if (not isinstance(plan, dict) or plan.get("schema_version") != "LF_HARNESS_RECOVERY_VIEW_V1"
+                    or plan.get("recovery_action") != "CONTINUE_SAME_EXECUTION"
+                    or plan.get("judge_required_for_every_build") is not True
+                    or plan.get("approvals_transferred") is not False):
+                return False
+            cursor = plan.get("cursor")
+            pending = plan.get("pending_steps")
+            expected = "github_write" if next_step == "github_write_SEPARATE_GOVERNED_GATE" else next_step
+            if (cursor != expected or not isinstance(pending, list) or not pending
+                    or not isinstance(pending[0], dict) or pending[0].get("step_id") != cursor
+                    or any(item["step_id"] == cursor for item in request["steps"])):
+                return False
+            execute = pending[0].get("execute")
+            if (not isinstance(execute, dict) or execute.get("step_id") != cursor
+                    or execute.get("judge_evidence_required") is not True):
+                return False
+            if cursor == "github_write":
+                if (execute.get("action") != "github_write_SEPARATE_GOVERNED_GATE"
+                        or execute.get("mode") != "SEPARATE_GOVERNED_GATE"
+                        or execute.get("effect_authority") is not False
+                        or "request" in execute):
+                    return False
+            else:
+                hint = execute.get("request")
+                if (execute.get("action") != "profile_native_creator_step_batch_v1"
+                        or execute.get("mode") not in {"BUILD_AND_SUBMIT", "RERUN_AND_SUBMIT", "SUBMIT_REUSE_CLAIM"}
+                        or execute.get("request_label") != "lf-profile-resume-governed"
+                        or not isinstance(hint, dict)
+                        or set(hint) != {"schema_version", "execution_id", "steps"}
+                        or hint.get("schema_version") != "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1"
+                        or hint.get("execution_id") != child_id
+                        or not isinstance(hint.get("steps"), list) or len(hint["steps"]) != 1
+                        or not isinstance(hint["steps"][0], dict)
+                        or set(hint["steps"][0]) != {"step_id", "evidence_ref", "evidence_payload"}
+                        or hint["steps"][0]["step_id"] != cursor
+                        or hint["steps"][0]["evidence_ref"] is not None
+                        or not isinstance(hint["steps"][0]["evidence_payload"], dict)):
+                    return False
+                evidence = hint["steps"][0]["evidence_payload"]
+                if execute["mode"] == "SUBMIT_REUSE_CLAIM":
+                    claim = evidence.get("harness_reuse_claim")
+                    if (set(evidence) != {"harness_reuse_claim"} or not isinstance(claim, dict)
+                            or claim != execute.get("harness_reuse_claim")
+                            or set(claim) != {"source_attempt_id", "build_sha256", "artifact_sha256"}
+                            or type(claim["source_attempt_id"]) is not int or claim["source_attempt_id"] <= 0
+                            or not all(isinstance(claim[k], str) and re.fullmatch(r"[0-9a-f]{64}", claim[k])
+                                       for k in ("build_sha256", "artifact_sha256"))):
+                        return False
+                elif evidence:
+                    return False
+            harness_cursor = {
+                "schema_version": "LF_HARNESS_RECOVERY_VIEW_V1",
+                "recovery_action": "CONTINUE_SAME_EXECUTION",
+                "cursor": cursor, "judge_required_for_every_build": True,
+                "approvals_transferred": False,
+                "next_step": {"step_id": cursor, "decision": pending[0].get("decision"),
+                              "execute": execute},
+            }
+            refs = pending[0].get("pinned_artifact_refs", [])
+            if (not isinstance(refs, list) or any(not isinstance(ref, dict)
+                    or set(ref) != {"key", "sha256", "seq"}
+                    or not isinstance(ref["key"], str) or not re.fullmatch(r"typed:[A-Za-z0-9_.:-]{1,194}", ref["key"])
+                    or not isinstance(ref["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", ref["sha256"])
+                    or type(ref["seq"]) is not int or ref["seq"] <= 0 for ref in refs)):
+                return False
+            if refs:
+                harness_cursor["next_step"]["pinned_artifact_refs"] = refs
+        elif cursor_source != "CANONICAL_STEP_LEDGER_READBACK":
             return False
     elif disposition == "RETURN_TO_WORKER_FOR_SELF_REPAIR":
         if next_step != reply.get("failed_step") or not any(
@@ -660,6 +735,15 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
         "issue_label": "lf-profile-resume-governed",
         "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE",
     }
+    if harness_cursor is not None:
+        checkpoint["cursor_source"] = "HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK"
+        checkpoint["recovery_plan"] = harness_cursor
+        checkpoint["owning_chat_continuation"] = {
+            "owner": "CURRENT_ACTIVE_NATIVE_CHAT",
+            "action": harness_cursor["next_step"]["execute"]["action"],
+            "user_action_required": False, "terminal_response_allowed": False,
+            "next_step": next_step,
+        }
     if direct_creator and success and "source_snapshot_input" in reply:
         source = reply["source_snapshot_input"]
         if (not isinstance(source, dict) or source.get("execution_id") != child_id
