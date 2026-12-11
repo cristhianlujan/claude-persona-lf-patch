@@ -17,6 +17,60 @@ Propuesta para el diseño modular y la reconstrucción progresiva de perfiles. L
 5. Probar S26 y los casos que acreditan preservación del conocimiento en el nuevo candidato. Comparar resultados y restricciones con sus fuentes. Verificar compatibilidad en consumidores reales cuando haya cambios contractuales. Usar los controles de calificación, activación gobernada y readback vigentes.
 6. Reconstruir progresivamente por perfil. La sucesión conserva revisiones, recibos y pines históricos. Una equivalencia documentada respalda la transición de nuevos consumidores dentro de su alcance acreditado.
 
+
+## Requisitos universales y condicionales
+
+El constructor acredita para todo perfil identidad, propósito, límites de autoridad,
+especialización sustentada, contrato de salida y verificación aplicable. Fija las
+fuentes y revisiones efectivas. Explicita cómo cerrar, recuperar o devolver control.
+La evidencia debe permitir distinguir una capacidad instalada de una capacidad
+calificada en su contexto de uso. Los requisitos condicionales se activan por
+obligaciones, riesgos y responsabilidades acreditadas.
+
+| Condición | Controles aplicables | Fuente de autoridad |
+|---|---|---|
+| Produce resultados nativos | Esquema y validador vinculados a la revisión. Casos positivos, negativos, adversariales y de transferencia. Consumo GPT Native o Claude Native según el alcance habilitado. | Contrato del perfil y operación nativa |
+| Consume capacidades o skills | Descubrimiento por necesidad y firma compatible. Admisión, pin, recibo exacto y relación con el consumidor. Si abre una operación hija, verificar su resultado y cierre antes de cerrar el padre. | Registro modular, catálogo de skills y ledger |
+| Usa reglas o requisitos normativos | Consumir el paquete aplicable por referencia verificable. Resolver incertidumbre en el ámbito de Núcleo. | Núcleo y contrato de operación |
+| Decide, modifica estado o produce efectos | Autoridad de efecto separada del juicio. Verificar alcance, destino, restricciones, resultado y readback. Probar rechazo de una actuación fuera de alcance. | Router, contrato de operación y Motor Sandbox |
+| Evalúa o repara | Criterios derivados de la obligación y del riesgo. Separar validez estructural, evidencia y juicio. Vincular el resultado a transición, corrección y reevaluación, bloqueo, recuperación de evidencia o cierre. | Juez adaptativo y Adaptive Harness |
+| Hay dependencias o ramas concurrentes | Paralelizar cuando se acrediten independencia, presupuesto y ausencia de conflicto. Resolver transiciones y retomar desde checkpoints con el mismo pin. | Adaptive Harness y contratos de operación |
+| Sustituye un perfil | Acreditar y habilitar al sucesor, reconciliar consumidores, retirar el anterior de la selección y conservar el histórico. Probar recuperación PINNED y rollback. | ASSET_RETIREMENT_GOVERNANCE y RETIRO_ACTIVO_LF |
+
+S26 conserva sus resultados por dimensión y sus límites de medición. La competencia
+se acredita con resultados nativos y evidencia independiente válida para la revisión,
+el perfil y los casos exactos. Los checks del método del Reparador v0.7R1 aportan
+un precedente de terminalidad basada en frentes materiales y controles aplicables.
+El contrato público del pack v0.6 y el alcance de sus pruebas conservan su identidad.
+[Método v0.7R1](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/1889) ·
+[Regresión exacta de terminalidad](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/1865).
+
+## Evidencia de preservación en una reconstrucción
+
+Para el inventario del perfil origen, cada elemento identificado debe vincular
+`source_ref`, revisión exacta, ancla dentro de la fuente, categoría, estado de calidad,
+destino, justificación y evidencia verificable. El destino describe perfil, skill,
+capacidad, Núcleo, Sandbox, juez, EKB, retiro justificado o resolución pendiente.
+El inventario reserva el identificador del elemento incluso si su disposición es
+retiro o resolución pendiente.
+
+La cobertura se mide como elementos con destino justificado sobre el total de
+elementos identificados. Acreditar el 100 % permite evaluar un sucesor, siempre
+que las referencias de preservación exigidas estén verificadas y las brechas
+materiales resueltas. Comparar resultados equivalentes sobre casos preservados
+y casos separados de la construcción. La pertenencia de un elemento al pack
+anterior acredita su procedencia. Su calidad y alcance requieren evidencia propia.
+
+## Autoridad y versiones del estándar
+
+Los requisitos generales se proponen a Núcleo por su ruta gobernada. La arquitectura
+modular gobierna los contratos de componentes. Adaptive Harness gobierna la ejecución
+contextual y sus transiciones. Los perfiles conservan su responsabilidad de dominio.
+La versión del estándar aplicable se registra por referencia y huella antes de
+construir. Para sustituir al Creator, preservar la revisión de referencia como
+autoridad de ejecución hasta contar con una calificación independiente del sucesor
+y la transición gobernada. Una prueba del candidato conserva el estado de candidato.
+
 ## Historial de operaciones
 
 La huella de `lf_operation_revision_sha256_v1` sigue siendo el identificador canónico de la revisión de operación. La preimagen incluye registro, contratos, pasos, jueces y Router con los filtros y orden originales. La revisión conserva esa base de cálculo. La representación de `STEP_CONTRACT_SET` tiene además vínculos de jueces y se verifica con su propio pin.
