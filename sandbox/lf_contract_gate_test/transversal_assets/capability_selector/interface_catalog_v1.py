@@ -4,6 +4,8 @@ Never use user/LLM-supplied catalog, domain, manifest, or activation assertions.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from typing import Any
 
@@ -132,6 +134,92 @@ def discover_interface(
     return result(selection["fallback_state"], (refs[c] for c in selected), unresolved, historical_refs)
 
 
+def _valid_need(need: Any) -> bool:
+    if not isinstance(need, dict) or set(need) != {"purpose_code", "material_type", "compatibility"}:
+        return False
+    compatibility = need["compatibility"]
+    if not isinstance(compatibility, dict) or set(compatibility) != {
+        "schema_code", "schema_sha256", "payload_member"
+    }:
+        return False
+    codes = (need["purpose_code"], need["material_type"], compatibility["schema_code"])
+    return (all(isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{1,63}", code) for code in codes)
+            and _sha(compatibility["schema_sha256"]) and compatibility["payload_member"] in ("criteria", "payload"))
+
+
+def _exact_signature(value: Any) -> tuple | None:
+    if (isinstance(value, dict) and set(value) == {"interface_code", "contract_sha256"}
+            and _text(value["interface_code"]) and len(value["interface_code"]) <= 256
+            and _sha(value["contract_sha256"])):
+        return value["interface_code"], value["contract_sha256"]
+    return None
+
+
+def _select_need(need, source, mode, execution_id, unknown):
+    if not _valid_need(need) or source["context"].get("need") != need:
+        return unknown("DISCOVERY_NEED_UNATTESTED")
+    requirements = source.get("requirements")
+    if not isinstance(requirements, list) or not 1 <= len(requirements) <= 20:
+        return unknown("DISCOVERY_SIGNATURES_UNATTESTED")
+    signatures = [_exact_signature(requirement) for requirement in requirements]
+    if None in signatures or len(set(signatures)) != len(signatures):
+        return unknown("DISCOVERY_SIGNATURES_UNATTESTED")
+    groups = {key: {"records": [], "historical_references": []} for key in signatures}
+    for lane in ("records", "historical_references"):
+        for row in source[lane]:
+            signature = _exact_signature(row.get("matched_requirement")) if isinstance(row, dict) else None
+            if signature not in groups:
+                return unknown("DISCOVERY_SIGNATURES_UNATTESTED")
+            groups[signature][lane].append(row)
+
+    result = {"state": "HISTORICAL_ONLY", "requirements": requirements, "candidates": [],
+              "unresolved": [], "historical_refs": [], "material": [], "effect_authority": False}
+    for requirement, signature in zip(requirements, signatures):
+        group = groups[signature]
+        if not group["records"] and not group["historical_references"]:
+            return unknown("DISCOVERY_SIGNATURES_UNATTESTED")
+        scoped = {**source, **group, "state": "PRESENT" if group["records"] else "HISTORICAL_ONLY"}
+        selected = discover_from_readback(requirement, scoped, mode, execution_id)
+        if selected["state"] not in ("CLEAR", "HISTORICAL_ONLY") or selected["unresolved"]:
+            return unknown("DISCOVERY_READBACK_UNATTESTED")
+        material = selected.get("material", [])
+        if len(material) != len(selected["candidates"]) or any(
+            item.get("material_type") != need["material_type"] or item.get("compatibility") != need["compatibility"]
+            for item in material
+        ):
+            return unknown("DISCOVERY_MATERIAL_UNATTESTED")
+        for key in ("candidates", "historical_refs"):
+            result[key].extend(selected[key])
+        result["material"].extend(material)
+    if result["candidates"]:
+        result["state"] = "CLEAR"
+    return result
+
+
+def _project_material(offer, material):
+    if not isinstance(material, dict):
+        return None
+    member = material.get("payload_member")
+    payload = material.get("payload")
+    compatibility = material.get("compatibility")
+    if (not isinstance(compatibility, dict) or compatibility.get("payload_member") != member
+            or member not in ("criteria", "payload") or not isinstance(payload, (dict, list))
+            or (member == "criteria" and (not isinstance(payload, list) or not 1 <= len(payload) <= 64))
+            or material.get("material_digest_basis") != "SORTED_COMPACT_UTF8_JSON_V1"
+            or not _sha(material.get("material_sha256")) or not _sha(material.get("material_jsonb_sha256"))):
+        return None
+    try:
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    except (ValueError, TypeError, UnicodeError):
+        return None
+    if digest != material["material_sha256"]:
+        return None
+    return {"offer": offer, member: payload,
+            **{key: material.get(key) for key in ("material_type", "compatibility", "source",
+               "material_sha256", "material_jsonb_sha256", "material_digest_basis")}}
+
+
 def discover_from_readback(requirement: dict, source: Any, mode: str, execution_id: str) -> dict:
     """Consume the single LF discovery envelope without resolving it again."""
     def unknown(reason: str) -> dict:
@@ -157,6 +245,8 @@ def discover_from_readback(requirement: dict, source: Any, mode: str, execution_
         return unknown("DISCOVERY_SOURCE_UNATTESTED")
     if (mode == "CURRENT" and historical) or (state == "HISTORICAL_ONLY" and (records or not historical)):
         return unknown("DISCOVERY_SOURCE_UNATTESTED")
+    if isinstance(requirement, dict) and set(requirement) == {"need"}:
+        return _select_need(requirement["need"], source, mode, execution_id, unknown)
     selection = discover_interface(requirement, context, records)
     if selection["state"] == "INVALID_REQUIREMENT":
         return selection
@@ -173,20 +263,30 @@ def discover_from_readback(requirement: dict, source: Any, mode: str, execution_
     } for item in historical]
     if state == "HISTORICAL_ONLY":
         selection["state"] = "HISTORICAL_ONLY"
-    if requirement["interface_code"] == "EVALUATION_CRITERIA_MATERIAL_V1":
-        materials = {record["capability_code"]: record.get("evaluation_material") for record in records}
-        selection["material"] = []
-        for offer in selection["candidates"]:
-            material = materials.get(offer["capability_code"])
+    rows_by_code = {record["capability_code"]: record for record in records}
+    legacy = requirement["interface_code"] == "EVALUATION_CRITERIA_MATERIAL_V1"
+    material_rows = []
+    for offer in selection["candidates"]:
+        row = rows_by_code[offer["capability_code"]]
+        if "material_projection" in row:
+            material = _project_material(offer, row["material_projection"])
+            if material is None:
+                return unknown("DISCOVERY_MATERIAL_UNATTESTED")
+            material_rows.append(material)
+        elif legacy:
+            # Preserve the original wire contract for exact historical reads.
+            material = row.get("evaluation_material")
             if (not isinstance(material, dict) or material.get("schema_version") != "LF_EVALUATION_CRITERIA_MATERIAL_V1"
                     or material.get("interface_code") != offer["interface_code"]
                     or material.get("contract_sha256") != offer["contract_sha256"]
                     or not isinstance(material.get("criteria"), list) or not material["criteria"]
                     or not _sha(material.get("material_sha256"))):
                 return unknown("EVALUATION_MATERIAL_UNATTESTED")
-            selection["material"].append({
+            material_rows.append({
                 "offer": offer, "criteria": material["criteria"], "material_sha256": material["material_sha256"],
                 "material_jsonb_sha256": material.get("material_jsonb_sha256"),
                 "material_digest_basis": material.get("material_digest_basis"), "source": material.get("source"),
             })
+    if material_rows or legacy:
+        selection["material"] = material_rows
     return selection

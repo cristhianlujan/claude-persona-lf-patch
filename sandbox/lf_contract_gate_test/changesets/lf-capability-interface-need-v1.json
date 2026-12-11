@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-capability-interface-need-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/INTERFACE_DISCOVERY.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/interface_catalog_v1.py": "TRANSVERSAL_ASSETS",
+    "supabase/tests/lf_capability_interface_need_pg17.mjs": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-capability-interface-need-v1.json": "CHANGESET_MANIFEST"
+  }
+}

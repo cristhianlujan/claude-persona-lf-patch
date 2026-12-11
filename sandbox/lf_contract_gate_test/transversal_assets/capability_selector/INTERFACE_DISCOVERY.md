@@ -31,3 +31,57 @@ and `material_sha256` expected by the existing consumer. A required-evidence
 locator identifies a requirement in the immutable source. It is separate from
 the evidence that satisfies it. The Python-compatible compact JSON digest and
 the PostgreSQL JSONB digest are separate. Neither grants execution authority.
+
+## Discovery from a typed need
+
+Send the following object as `component_readback.modular_context.interface`
+through the existing native readback transport. It is an alternative to the
+exact `interface_code` and `contract_sha256` object.
+
+```json
+{
+  "need": {
+    "purpose_code": "ASSESS_REQUIREMENTS",
+    "material_type": "CRITERIA",
+    "compatibility": {
+      "schema_code": "LF_EVALUATION_CRITERIA_MATERIAL_V1",
+      "schema_sha256": "2bc60418f84c93e151cefd510d237abf361f6583a93ab6a1199fdac85ca5e6cb",
+      "payload_member": "criteria"
+    }
+  }
+}
+```
+
+A published manifest declares an exact interface and its operation scopes in
+`compatibility.provided_interfaces`. For need discovery, add one entry per
+exact `interface_code` and `contract_sha256` to
+`compatibility.interface_discovery`. Each entry has `purpose_codes` (1–16
+uppercase codes), `material_type`, `compatibility` (the exact object above),
+and `material_key` (a lower snake case key under `contract`). The target
+record is covered by the manifest hash and revision qualification. It uses
+`LF_CAPABILITY_INTERFACE_MATERIAL_V1`, carries the exact interface pair,
+`payload` (object or array), `payload_member` (`payload` by default or
+`criteria` for an array of 1–64 criteria), `source` with `ref`,
+`git_blob_sha` and `source_sha256`, plus `material_digest_basis`,
+`material_sha256` and `material_jsonb_sha256`. The existing criteria record
+format is also accepted with `payload_member: "criteria"` in compatibility.
+The two digests cover the content, using sorted compact UTF-8 JSON and
+PostgreSQL JSONB respectively.
+
+Readback derives the operation scope and exact eligible revision from the
+authenticated execution. It matches all three need fields literally and
+returns `requirements[]` containing the exact signatures, with per-record
+`matched_requirement`. The adapter sends each signature to the existing
+selector and returns `candidates[]`, `material[]` and `historical_refs[]`.
+A material row carries the exact `offer`, source, digests, compatibility,
+type, and the named content member. There is no ordering by semantic
+preference. Missing compatible evidence, mismatched continuity, invalid
+material or the existing 20-offer limit return `UNDETERMINED`. A retired pin
+can be referenced historically. Exact reads of older manifests retain their
+original contract. A pin does not fall forward to a current revision.
+
+The consumer chooses the typed need from its authorized context and uses
+these outputs in its own plan and recovery. This read grants no effect
+authority. Adding a compatible provider takes a qualified manifest with the
+same compatibility declaration. It does not require a selector or transport
+change.
