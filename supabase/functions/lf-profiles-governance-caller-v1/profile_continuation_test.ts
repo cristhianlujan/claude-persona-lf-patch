@@ -2129,3 +2129,65 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
   else{eq(response.status,403);eq(out.code,"CREATOR_CONTINUITY_BINDING_REQUIRED");eq(out.generic_route_code,"LIFECYCLE_GENERIC_OPENER_MISMATCH");eq(recorded,false);}
  }
 });
+
+
+// Exercise the actual generic Creator entry point and the existing fenced checkpoint,
+// including a new caller invocation that restores the persisted batch. All RPCs here
+// are fixture responses: this is transport regression, not live native qualification.
+Deno.test("creator generic phase4 checkpoint: persist, restore, replay and fail closed",async()=>{
+ const R="cristhianlujan/claude-persona-lf-patch";
+ const identity={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:R,
+  workflow_ref:R+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",run_id:"48000000001",workflow_sha:"a".repeat(40)};
+ const eid="EXEC-SKILL-0123456789ABCDEF",tree="b".repeat(40),commit="c".repeat(40),blob="d".repeat(40),plan="e".repeat(64);
+ const child={execution_id:eid,operation_code:"CREACION_PERFIL_LF",target_type:"PERFIL",status:"IN_PROGRESS",
+  target_repo:R,target_code:"PERFIL-NUEVO-LF",target_path:"profiles/nuevo",
+  manifest:{governed_caller_method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1",caller_repository:R,caller_workflow_ref:identity.workflow_ref,
+   production_authorized:false,promotion_authorized:false,runtime_enabled:false,github_write_executed:false}};
+ const steps=["init_execution","canonical_design","rubric","pre_write_execution_binding_gate","github_write","github_readback","close"];
+ const contract=steps.map((step_id,step_order)=>({step_id,step_order,execution_order:step_order*10,required_evidence_keys:[]}));
+ const design={candidate_tree:tree,candidate_source_ref:{candidate_tree:tree,commit_sha:commit,repository:R,target_path:child.target_path},
+  files:[{path:"SKILL.md",blob_sha:blob}]};
+ const rows=[{task_id:"rubric.preservation",observation_sha256:"f".repeat(64),decision:"SUPPORTED",finding:"Observed fixture claim and its exact source anchors."}];
+ const tasks=[{task_id:rows[0].task_id,gate:"rubric",criterion:"Preserve the applicable source material.",observation_sha256:rows[0].observation_sha256,
+  source_refs:[{path:"SKILL.md",blob_sha:blob,line_start:1,line_end:1},{path:"SKILL.md",blob_sha:blob,line_start:2,line_end:2}]}];
+ const read={mode:"READ",plan_sha256:plan,candidate_tree:tree,commit_sha:commit};
+ const append={...read,mode:"APPEND",batch_index:1,rows,tasks};
+ let seq=0,stored:unknown=null,writes=0,releases=0,leased=false,mode="valid",decides=0;
+ const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+  const url=String(input),q=typeof init?.body==="string"?JSON.parse(init.body):{};let out:unknown;
+  if(url.includes("lf_operation_execution_steps?")){
+   out=url.includes("evidence_payload")?[{step_id:"canonical_design",status:"STEP_CLEAN_PASS",evidence_payload:{design_complete:
+     mode==="source-drift"&&leased?{...design,candidate_source_ref:{...design.candidate_source_ref,commit_sha:"9".repeat(40)}}:design}}]:
+    [{step_id:"canonical_design",status:"STEP_CLEAN_PASS"}];
+  }else if(url.includes("lf_operation_step_contracts?"))out=contract;
+  else if(url.includes("lf_operation_execution?")){
+   out=url.includes("checkpoint_seq")?[{...child,checkpoint_seq:seq,checkpoint_payload:stored}]:
+    [mode==="opener-mismatch"?{...child,manifest:{...child.manifest,governed_caller_method:"OTHER"}}:child];
+  }else if(url.endsWith("/lf_execution_continuation_decide_v1")){
+   decides++;out={execution_id:eid,operation_code:child.operation_code,decision:mode==="continuity-drift"&&leased?"SUCCESSOR_REQUIRED":"SAME_EXECUTION"};
+  }else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){
+   leased=true;out={result:"LEASE_ACQUIRED",execution_id:eid,lease_owner:q.p_lease_owner,lease_fence:1};
+  }else if(url.endsWith("/fn_lf_operation_checkpoint_v1")){
+   eq(leased,true);eq(q.p_checkpoint_seq,seq+1);stored=JSON.parse(JSON.stringify(q.p_checkpoint_payload));seq++;writes++;
+   out={result:"CHECKPOINT_PERSISTED",checkpoint_seq:seq};
+  }else if(url.endsWith("/fn_lf_operation_release_lease_v1")){leased=false;releases++;out={result:"LEASE_RELEASED"};}
+  else throw Error("UNEXPECTED_URL "+url);
+  return new Response(JSON.stringify(out),{status:200});
+ };
+ const request=async(checkpoint:unknown,run="48000000001")=>{
+  const response=await handleProfileContinuation("profile_native_creator_step_batch_v1",{execution_id:eid,phase4_checkpoint:checkpoint},
+   {...config,repository:R},fetchFn,identity.workflow_sha,{...identity,run_id:run});
+  return {status:response.status,body:await response.json()};
+ };
+ const empty=await request(read);eq(empty.status,200);eq(empty.body.batches,[]);eq(empty.body.semantic_pass,false);eq(writes,0);
+ const saved=await request(append);eq(saved.status,200);eq(saved.body.checkpoint_seq,1);eq(saved.body.no_step_recorded,true);eq(writes,1);
+ const resumed=await request(read,"48000000002");eq(resumed.status,200);eq(resumed.body.batches,saved.body.batches);
+ const replay=await request(append,"48000000002");eq(replay.status,200);eq(writes,1);
+ const wrong=await request({...read,commit_sha:"9".repeat(40)});eq(wrong.body.code,"CREATOR_PHASE4_CHECKPOINT_CURSOR_OR_SOURCE_MISMATCH");
+ const conflict=await request({...append,rows:[{...rows[0],finding:"A different finding cannot overwrite the prior batch."}]});eq(conflict.body.code,"CREATOR_PHASE4_CHECKPOINT_IMMUTABLE_CONFLICT");
+ const gap=await request({...append,batch_index:3});eq(gap.body.code,"CREATOR_PHASE4_CHECKPOINT_GAP");
+ mode="continuity-drift";const drift=await request({...append,batch_index:2});eq(drift.body.code,"CREATOR_PHASE4_CHECKPOINT_CONTINUITY_CHANGED");
+ mode="source-drift";const sourceDrift=await request({...append,batch_index:2});eq(sourceDrift.body.code,"CREATOR_PHASE4_CHECKPOINT_CURSOR_OR_SOURCE_MISMATCH");
+ mode="opener-mismatch";const denied=await request(read);eq(denied.status,403);
+ eq(writes,1);eq(seq,1);eq(leased,false);eq(releases,6);eq(decides>6,true);
+});
