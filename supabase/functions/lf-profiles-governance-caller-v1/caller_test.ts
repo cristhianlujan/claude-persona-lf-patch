@@ -662,7 +662,50 @@ Deno.test("CP2: selected profile owns BEGIN and Edge uses existing canonical ser
   assertEquals((writers[0].body?.p_manifest as Record<string,unknown>).profile_operation_begin,true);
   assertEquals((writers[0].body?.p_manifest as Record<string,unknown>).profile_native_execution_identity,"GITHUB_OIDC_RUN_ID_V1");
   assertEquals((writers[0].body?.p_manifest as Record<string,unknown>).profile_native_workflow_run_id,"9021");
+  const manifest=writers[0].body?.p_manifest as Record<string,unknown>;
+  assertEquals(manifest.governed_caller_method,"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1");
+  assertEquals(manifest.caller_repository,REPO);
+  assertEquals(manifest.caller_workflow_ref,NATIVE_CONTINUATION_CLAIMS.workflow_ref);
+  assertEquals(manifest.caller_run_id,"9021");
+  assertEquals(manifest.caller_workflow_sha,SHA);
+  assertEquals(manifest.effect_authority,undefined);
+  assertEquals(manifest.production_authorized,undefined);
   assertEquals(h.calls.filter(c=>c.url.endsWith("/rest/v1/rpc/lf_router_pipeline_context_profile_admit_v2")).length,1);
+});
+
+Deno.test("CP2: native profile BEGIN scope comes from verified OIDC in either native lane, not caller input",async()=>{
+  const context={
+    schema_version:"LF_ROUTER_EXECUTION_PIPELINE_V1",
+    status:"GATE2_DERIVED_PENDING_GOVERNED_ADMISSION",
+    transport_mode:"CONTEXT_TRANSPORT",
+    stage1_payload:{canal_candidato:"PRODUCTO",negocio_codigo:"LF",
+      alcance:{target_type:"PANTALLA"}},
+    after_selection_result:{gate2_request:{schema_version:"LF_ROUTER_PROFILE_GATE2_REQUEST_V1"}},
+    gate2_derivation:{gate2_result:{decision:"RESOLVED"}},
+  };
+  for(const mode of ["GPT_NATIVE","CLAUDE_NATIVE"]){
+    const h=harness({claims:NATIVE_CONTINUATION_CLAIMS});
+    const response=await invoke(h,{action:"profile_native_begin_from_context_v1",context,
+      executor_mode:mode,caller_repository:"untrusted/repo",caller_workflow_ref:"untrusted/workflow",
+      governed_caller_method:"forged",caller_run_id:"9999",caller_workflow_sha:"f".repeat(40),
+      manifest:{caller_repository:"untrusted/repo",production_authorized:true}});
+    // Rejecting extra fields is equally safe; if admitted, the writer must get only verified scope.
+    if(response.response.status>=400){
+      assertEquals(h.calls.filter(c=>c.url.endsWith("/rest/v1/rpc/lf_profile_execution_begin_from_handoff_v1")).length,0);
+      const clean=await invoke(h,{action:"profile_native_begin_from_context_v1",context,executor_mode:mode});
+      assertEquals(clean.response.status,200);
+    }else assertEquals(response.response.status,200);
+    const writers=h.calls.filter(c=>c.url.endsWith("/rest/v1/rpc/lf_profile_execution_begin_from_handoff_v1"));
+    assertEquals(writers.length,1);
+    assertEquals(writers[0].body?.p_executor_mode,mode);
+    const manifest=writers[0].body?.p_manifest as Record<string,unknown>;
+    assertEquals(manifest.caller_repository,REPO);
+    assertEquals(manifest.caller_workflow_ref,NATIVE_CONTINUATION_CLAIMS.workflow_ref);
+    assertEquals(manifest.governed_caller_method,"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1");
+    assertEquals(manifest.caller_run_id,"9021");
+    assertEquals(manifest.caller_workflow_sha,SHA);
+    assertEquals(manifest.production_authorized,undefined);
+  }
 });
 
 Deno.test("CP2: native profile identical request SHA creates a new ID for a distinct authenticated workflow run",async()=>{
