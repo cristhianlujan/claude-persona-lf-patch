@@ -735,6 +735,48 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
         "issue_label": "lf-profile-resume-governed",
         "transport": "EXISTING_GITHUB_ISSUE_OIDC_EDGE",
     }
+    if direct_creator and not success:
+        # A refusal is not a successful continuation. Preserve the server's
+        # exact blocker and only a reconciled cursor; never turn the recovery
+        # plan's build hint into permission to retry a hard block.
+        failed = reply.get("failed_step")
+        code = reply.get("code")
+        if (isinstance(failed, str) and any(item["step_id"] == failed for item in request["steps"])
+                and isinstance(code, str) and re.fullmatch(r"[A-Z0-9_]{1,160}", code)):
+            reason = reply.get("repair_reason")
+            if not isinstance(reason, str) or not re.fullmatch(r"[A-Z0-9_]{1,160}", reason):
+                reason = None
+            plan = reply.get("recovery_plan")
+            pending = plan.get("pending_steps") if isinstance(plan, dict) else None
+            cursor_verified = (
+                isinstance(plan, dict)
+                and plan.get("schema_version") == "LF_HARNESS_RECOVERY_VIEW_V1"
+                and plan.get("recovery_action") == "CONTINUE_SAME_EXECUTION"
+                and plan.get("cursor") == failed
+                and plan.get("judge_required_for_every_build") is True
+                and plan.get("approvals_transferred") is False
+                and isinstance(pending, list) and bool(pending)
+                and isinstance(pending[0], dict) and pending[0].get("step_id") == failed
+            )
+            checkpoint["blocked_handoff"] = {
+                "failed_step": failed, "code": code, "repair_reason": reason,
+                "cursor": failed if cursor_verified else None,
+                "cursor_source": "HARNESS_RECOVERY_PLAN" if cursor_verified else "READBACK_REQUIRED",
+                "retry_allowed": reply.get("retry_allowed") is True,
+                "automatic_retry": False, "effect_authority": False,
+                "next_action": ("REPAIR_EVIDENCE_AND_REVALIDATE"
+                                if disposition == "RETURN_TO_WORKER_FOR_SELF_REPAIR" and cursor_verified
+                                else "READBACK_AND_RESOLVE_BLOCKER"),
+            }
+            # A blocked cursor locates the obstruction, not an executable
+            # approval. Keep top-level next_step null on a hard refusal.
+            checkpoint["owning_chat_continuation"] = {
+                "owner": "CURRENT_ACTIVE_NATIVE_CHAT",
+                "action": checkpoint["blocked_handoff"]["next_action"],
+                "failed_step": failed, "ledger_readback_required": True,
+                "terminal_response_allowed": False,
+                "automatic_retry": False, "effect_authority": False,
+            }
     if harness_cursor is not None:
         checkpoint["cursor_source"] = "HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK"
         checkpoint["recovery_plan"] = harness_cursor

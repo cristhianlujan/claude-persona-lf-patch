@@ -76,6 +76,61 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
                 self.check()
 
+    def test_creator_blocked_handoff_retains_reason_without_retry_authority(self):
+        import copy
+        eid = "EXEC-SKILL-A7D85021C204E8EE"
+        request = {"kind": "CREATOR_STEP_BATCH", "execution_id": eid,
+                   "steps": [{"step_id": "destination_validate", "evidence_ref": "fixture://destination",
+                              "evidence_payload": {}}]}
+        reply = {"outcome": "BLOCKED", "operation_code": "CREACION_PERFIL_LF",
+                 "execution_id": eid, "child_execution_id": eid, "steps_recorded": 0,
+                 "failed_step": "destination_validate", "next_step": None, "child_completed": False,
+                 "continuation_disposition": "BLOCKED", "code": "BLOCKED_DESTINATION_VALIDATE_NOT_CLEAN",
+                 "retry_allowed": False, "recovery_plan": {
+                     "schema_version": "LF_HARNESS_RECOVERY_VIEW_V1",
+                     "recovery_action": "CONTINUE_SAME_EXECUTION", "cursor": "destination_validate",
+                     "judge_required_for_every_build": True, "approvals_transferred": False,
+                     "pending_steps": [{"step_id": "destination_validate", "decision": "RESUME_PENDING",
+                                        "execute": {"action": "profile_native_creator_step_batch_v1"}}]}}
+        with patch.dict(os.environ, self.env, clear=True):
+            m = runpy.run_path(str(SCRIPT), run_name="creator_blocked_handoff")
+            fn = m["record_skill_creation_checkpoint"]
+            with patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                self.assertTrue(fn(request, reply, 409, False))
+                path = Path(self.tmp.name) / "profile-native-continuation.json"
+                ck = json.loads(path.read_text())
+                self.assertEqual(ck["status"], "BLOCKED")
+                self.assertIsNone(ck["next_step"])
+                self.assertEqual(ck["blocked_handoff"]["code"], reply["code"])
+                self.assertEqual(ck["blocked_handoff"]["cursor"], "destination_validate")
+                self.assertEqual(ck["blocked_handoff"]["next_action"], "READBACK_AND_RESOLVE_BLOCKER")
+                self.assertFalse(ck["blocked_handoff"]["automatic_retry"])
+                self.assertFalse(ck["blocked_handoff"]["effect_authority"])
+                self.assertNotIn("execute", ck["blocked_handoff"])
+                for mutate in (
+                    lambda x: x.pop("recovery_plan"),
+                    lambda x: x["recovery_plan"].update(cursor="github_write"),
+                    lambda x: x["recovery_plan"].update(approvals_transferred=True),
+                    lambda x: x["recovery_plan"]["pending_steps"][0].update(step_id="github_write"),
+                ):
+                    bad = copy.deepcopy(reply)
+                    mutate(bad)
+                    self.assertTrue(fn(request, bad, 409, False))
+                    ck = json.loads(path.read_text())
+                    self.assertIsNone(ck["blocked_handoff"]["cursor"])
+                    self.assertEqual(ck["blocked_handoff"]["cursor_source"], "READBACK_REQUIRED")
+                    self.assertFalse(ck["blocked_handoff"]["automatic_retry"])
+                repair = dict(reply, continuation_disposition="RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                              next_step="destination_validate", retry_allowed=True,
+                              repair_reason="MISSING_EVIDENCE")
+                self.assertTrue(fn(request, repair, 409, False))
+                ck = json.loads(path.read_text())
+                self.assertEqual(ck["blocked_handoff"]["next_action"], "REPAIR_EVIDENCE_AND_REVALIDATE")
+                self.assertEqual(ck["blocked_handoff"]["repair_reason"], "MISSING_EVIDENCE")
+                self.assertFalse(ck["blocked_handoff"]["automatic_retry"])
+                self.assertFalse(ck["child_completed"])
+                self.assertFalse(fn(request, dict(reply, child_execution_id="EXEC-OTHER"), 409, False))
+
     def test_creator_harness_recovery_cursor_checkpoint_contract(self):
         # Reproduce the native Creator failure after a clean router step:
         # Edge now emits HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK, not legacy.
