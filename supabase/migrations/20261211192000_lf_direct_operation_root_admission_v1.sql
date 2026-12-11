@@ -192,7 +192,8 @@ REVOKE ALL ON FUNCTION private.lf_operation_direct_root_admit_v1(bigint,jsonb,js
 -- Existing operational event ledger, not a new authority registry. Admission only;
 -- this scope is not an identity proof, operation qualification, or permission to write.
 DO $scope$
-DECLARE t text; sc constant jsonb:=$scope_json${"operation_code":"ACTUALIZACION_SKILL_LF","action_code":"SKILL_UPDATE","target_type":"SKILL","target_code":"ACT-0045","repository":"cristhianlujan/claude-persona-lf-patch","target_path":"skills/profile_creator/SKILL.md","executor_mode":"GPT_NATIVE","source":{"kind":"EXACT_GIT_EXISTING_SKILL_OWNER","main_sha":"94eec8e35e4506cdc004afb399bfa87cb3367e2b","root_path":"skills/profile_creator","target_blob_sha":"d4a34077151cbf74965bd5503f362bb683620cc7","readme_blob_sha":"35b04b98f7f44dff77bc31f90efbde3ebc871e57"},"execution_ceiling":"ADMISSION_AND_READ_ONLY_PREWRITE","effect_authority":false,"production_authorized":false,"promotion_authorized":false}$scope_json$::jsonb; n bigint;
+DECLARE t text; sc constant jsonb:=$scope_json${"operation_code":"ACTUALIZACION_SKILL_LF","action_code":"SKILL_UPDATE","target_type":"SKILL","target_code":"ACT-0045","repository":"cristhianlujan/claude-persona-lf-patch","target_path":"skills/profile_creator/SKILL.md","executor_mode":"GPT_NATIVE","source":{"kind":"EXACT_GIT_EXISTING_SKILL_OWNER","main_sha":"94eec8e35e4506cdc004afb399bfa87cb3367e2b","root_path":"skills/profile_creator","target_blob_sha":"d4a34077151cbf74965bd5503f362bb683620cc7","readme_blob_sha":"35b04b98f7f44dff77bc31f90efbde3ebc871e57"},"execution_ceiling":"ADMISSION_AND_READ_ONLY_PREWRITE","effect_authority":false,"production_authorized":false,"promotion_authorized":false}$scope_json$::jsonb; n bigint; envelope jsonb;
+ description0 constant text:='Owner-confirmed H01–H05 direct admission test scope, no candidate write or production effect';
 BEGIN
  SELECT e.execution_id INTO STRICT t FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
@@ -203,14 +204,19 @@ BEGIN
  IF EXISTS(SELECT FROM public.lf_eventos WHERE evento_tipo='PLAN_SNAPSHOT_DETALLADO' AND entidad_tipo='OPERATION_DIRECT_ADMISSION'
   AND payload->>'decision_record_key'='LF-5687-H01-CREATOR-ADMISSION-20261211')
  THEN RAISE EXCEPTION 'DIRECT_ADMISSION_SCOPE_ALREADY_RECORDED'; END IF;
- INSERT INTO public.lf_eventos(evento_tipo,entidad_tipo,entidad_codigo,descripcion,severidad,payload,origen,created_by_execution_id)
- VALUES('PLAN_SNAPSHOT_DETALLADO','OPERATION_DIRECT_ADMISSION',sc->>'target_code',
-  'Owner-approved H01–H05 direct admission test scope, no candidate write or production effect','INFO',
-  jsonb_build_object('evidence_schema_version','operational-event/v2','schema_version','LF_DIRECT_ADMISSION_SCOPE_V1',
+ envelope:=jsonb_build_object('evidence_schema_version','operational-event/v2','schema_version','LF_DIRECT_ADMISSION_SCOPE_V1',
    'decision_record_key','LF-5687-H01-CREATOR-ADMISSION-20261211','mandate_ref','github://cristhianlujan/claude-persona-lf-patch/issues/5687',
    'owner_confirmation','OWNER_CONFIRMED','identity_mode','OWNER_CHAT_CONFIRMATION_RECORDED_BY_TRAIN','identity_verified',false,
-   'scope',sc,'scope_sha256',private.lf_sha256_jsonb_v1(sc),'effect_authority',false),
-  'DERIVE_FROM_EXECUTION_ID',t) RETURNING id INTO n;
+   'scope',sc,'scope_sha256',private.lf_sha256_jsonb_v1(sc),'effect_authority',false,
+   'execution_id',t,'producer','lf-migration-merge-train',
+   'purpose','Record bounded owner-confirmed admission test scope; no execution qualification or effect permission',
+   'acceptance_declared',false,'occurred_at',clock_timestamp());
+ IF private.fn_lf_event_contract_assessment_v3('PLAN_SNAPSHOT_DETALLADO','OPERATION_DIRECT_ADMISSION',
+   sc->>'target_code',description0,envelope,t) IS DISTINCT FROM 'CONFORMING'
+ THEN RAISE EXCEPTION 'DIRECT_ADMISSION_OPERATIONAL_ENVELOPE_INVALID'; END IF;
+ INSERT INTO public.lf_eventos(evento_tipo,entidad_tipo,entidad_codigo,descripcion,severidad,payload,origen,created_by_execution_id)
+ VALUES('PLAN_SNAPSHOT_DETALLADO','OPERATION_DIRECT_ADMISSION',sc->>'target_code',description0,'INFO',
+  envelope,'DERIVE_FROM_EXECUTION_ID',t) RETURNING id INTO n;
  IF n IS NULL OR has_function_privilege('service_role','private.lf_operation_direct_root_admit_v1(bigint,jsonb,jsonb)','EXECUTE')
  OR has_function_privilege('anon','private.lf_operation_direct_root_admit_v1(bigint,jsonb,jsonb)','EXECUTE')
  THEN RAISE EXCEPTION 'DIRECT_ADMISSION_SCOPE_READBACK_FAILED'; END IF;
