@@ -201,6 +201,33 @@ try {
   assert.equal(await digest(),projectedSha);
   await db.exec('ROLLBACK');
   assert.equal(await digest(),current);
+  if (files.some(name=>name.endsWith('_lf_operation_candidate_readback_v1.sql'))) {
+    const delta=migration('lf_operation_candidate_readback_v1').sql;
+    await db.exec(definition(delta,'private.lf_operation_revision_material_ref_v1'));
+    await db.exec(definition(delta,'public.lf_component_readback_v1'));
+    const read=await rpc('CURRENT',{include_revision_material:true,candidate_revision_sha256:projectedSha});
+    assert.equal(read.outcome,'COMPONENT_READBACK_READY');
+    assert.equal(read.modular_context.stage.operation_revision_sha256,current);
+    const candidateRef=read.modular_context.stage.candidate_revision_material;
+    assert.equal(candidateRef.source_kind,'CANDIDATE_EXACT');
+    assert.equal(candidateRef.revision_sha256,projectedSha);
+    assert.equal(candidateRef.candidate_descriptor.base_revision,current);
+    assert.equal(candidateRef.execution_authority,false);
+    assert.equal(candidateRef.qualification_authority,false);
+    assert.equal(candidateRef.effect_authority,false);
+    assert.equal((await rpc('PINNED',{candidate_revision_sha256:projectedSha})).code,'READBACK_QUERY_INVALID');
+    assert.equal((await rpc('CURRENT',{candidate_revision_sha256:'invalid'})).code,'READBACK_QUERY_INVALID');
+    assert.equal((await rpc('CURRENT',{candidate_revision_sha256:'0'.repeat(64)})).modular_context.stage.candidate_revision_material.state,'UNDETERMINED');
+    const ref=(op,rev,mode,source=null)=>scalar('SELECT private.lf_operation_revision_material_ref_v1($1,$2,$3,$4) AS result',[op,rev,mode,source]);
+    assert.equal((await ref(code,projectedSha,'CURRENT')).state,'UNDETERMINED');
+    assert.equal((await ref(code,projectedSha,'PINNED','OPERATION_REVISION_AT_ADMISSION')).state,'UNDETERMINED');
+    assert.equal((await ref('OTHER_OPERATION',projectedSha,'CANDIDATE')).state,'UNDETERMINED');
+    assert.equal((await ref(code,earlier,'CANDIDATE')).state,'UNDETERMINED');
+    assert.equal((await ref(code,projectedSha,'CANDIDATE','OPERATION_REVISION_AT_ADMISSION')).state,'UNDETERMINED');
+    assert.equal((await receipt('PINNED')).operation_revision_material.source_kind,'ARCHIVED_EXACT');
+    assert.equal(await digest(),current);
+    console.log(JSON.stringify({test:'OPERATION_CANDIDATE_READBACK_PG17',candidate:projectedSha,current_preserved:true,historical_preserved:true,effect_authority:false}));
+  }
   console.log(JSON.stringify({test:'OPERATION_CANDIDATE_REVISION_MATERIAL_PG17',candidate:projectedSha,current_unchanged:true,history_unchanged:true,execution_authority:false,qualification_authority:false}));
   }
   console.log(JSON.stringify({test:'OPERATION_REVISION_MATERIAL_PG17',before:earlier,after:current,
