@@ -92,3 +92,36 @@ integral_delivery_candidate:
     - governed_formalization_and_admission
     - router_semantic_selection_and_real_handoff_execution
     - verified_integral_readback
+
+# Successor declaration proposal only. The active enforcement contract and its
+# historical pins remain unchanged; activation is a separate governed operation.
+harness_artifact_integration_candidate:
+  status: CANDIDATE_REQUIRES_GOVERNED_ACTIVATION
+  target_contract_code: CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.1
+  base_operation_revision_sha256: "0f0261180b84a1e3fcafcdcac7e3f6ed6219cc9480c88a8394299571f4a773f3"
+  base_contract_sha256: "551112730f1caa77100c9210612010a7a04be83b1d201b9990f32f7bf2de4e95"
+  proposed_allowed_delta:
+    artifact_pins:
+      - step_id: completeness
+        artifact_type: PROFILE_KNOWLEDGE_PRESERVATION_READBACK
+        schema_ref: "github://cristhianlujan/claude-persona-lf-patch@c49faa6fe0eb1bb281e6ab42667b573b0d008d1f/skills/profile_creator/validators/phase4_evidence_v1.py"
+        schema_sha256: "0d67d987ecb5c708ee60acb0d824148c8e4c06244635aae9672594e3c481c2f0"
+      - step_id: rubric
+        artifact_type: NATIVE_EVALUATION_PLAN
+        schema_ref: "github://cristhianlujan/claude-persona-lf-patch@c49faa6fe0eb1bb281e6ab42667b573b0d008d1f/sandbox/lf_contract_gate_test/adaptive_harness/lf_native_evaluation_plan_artifact_v1.py"
+        schema_sha256: "0ee3686d130c04c515187b7fc48f1f53625d3483cdc127bd5e04875d0d9c0b33"
+  applicability:
+    - Resolve preservation applicability from the frozen design and authoritative obligations.
+    - These are proposed permitted artifact bindings, not mandatory criteria or a second dispatcher.
+    - Resolve the exact cursor, stage, event and selected requirements from Harness before producing a pin.
+    - Review mode comes from the applicable contract; do not require external independence by default.
+  activation_requires:
+    - Reconcile exact operation and step revisions with CURRENT and preserve historical PINNED readback.
+    - Resolve applicable normative obligation and discover compatible evaluation material.
+    - Verify authenticated private material PIN and READ through the existing carrier.
+    - Bind the exact preservation material to the pinned plan and execute its native judge.
+    - Reject absent or crossed evidence; keep producer receipts distinct from semantic judgment.
+    - Qualify and publish the exact successor through existing governed procedures.
+  public_transport: REFERENCE_ONLY
+  runtime_enable_allowed: false
+  effect_authority: false
