@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-creator-construction-standard-v1",
+  "paths": {
+    "docs/lf_construction_standard_v1.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-creator-construction-standard-v1.json": "CHANGESET_MANIFEST"
+  }
+}
