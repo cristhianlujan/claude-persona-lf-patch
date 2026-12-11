@@ -16,6 +16,10 @@ DECLARE
  result jsonb;
  qid uuid;
  sid uuid;
+ expected_suite_revision text;
+ observed_suite_revision text;
+ suite_row public.lf_test_suite_runs%ROWTYPE;
+ currentness boolean;
 BEGIN
  SELECT e.* INTO STRICT train FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
@@ -70,6 +74,10 @@ BEGIN
  ) v(ord,code,title,probe);
  INSERT INTO public.lf_test_requirement_bindings(binding_code,subject_type,subject_code,characteristic_code,suite_code,required,min_pass_rate,false_pass_tolerance,independent_review_required,rollback_required,currentness_mode,activation_condition,effective_from,status,created_by_execution_id,updated_by_execution_id)
  VALUES(binding,'OPERATION',op,NULL,suite,true,1.0,0,false,false,'EXACT_REVISION','{"type":"ALWAYS"}',clock_timestamp(),'ACTIVE',train.execution_id,train.execution_id);
+ -- Resolve new catalog material as an explicit value, not inside a WHERE predicate.
+ SELECT public.lf_test_suite_revision_sha256_v1(x.suite_code) INTO STRICT expected_suite_revision
+ FROM public.lf_test_suites x WHERE x.suite_code=suite;
+ IF expected_suite_revision IS NULL OR expected_suite_revision !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_SUITE_REVISION_INVALID'; END IF;
  fp:=public.lf_required_test_suite_fingerprint_v1('OPERATION',op);
  IF fp='e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' OR fp !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_BINDING_UNATTESTED'; END IF;
  boot:='EXEC-PROFILE-BASELINE-QUAL-TRAIN-'||(train.manifest->>'train_run_id');
@@ -99,16 +107,23 @@ BEGIN
     'actor_ok',q.created_by_execution_id=boot,'suite_count',cardinality(q.suite_run_ids))
    FROM public.lf_qualification_receipts q WHERE q.qualification_id=qid);
  END IF;
- IF NOT EXISTS(SELECT FROM public.lf_test_suite_runs s WHERE s.suite_run_id=sid AND s.execution_id=boot
-    AND s.suite_code=suite AND s.status='PASSED' AND s.tests_total=15 AND s.tests_passed=15
-    AND s.tests_failed=0 AND s.tests_blocked=0 AND s.tests_review_required=0
-    AND s.metadata->>'suite_revision_sha256'=public.lf_test_suite_revision_sha256_v1(suite)) THEN
-  RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_SUITE_READBACK_FAILED: %',(
-   SELECT jsonb_build_object('actor_ok',s.execution_id=boot,'suite_ok',s.suite_code=suite,
-    'status',s.status,'total',s.tests_total,'passed',s.tests_passed,'failed',s.tests_failed,
-    'blocked',s.tests_blocked,'review',s.tests_review_required,
-    'suite_revision_ok',s.metadata->>'suite_revision_sha256'=public.lf_test_suite_revision_sha256_v1(suite))
-   FROM public.lf_test_suite_runs s WHERE s.suite_run_id=sid);
+ -- Fetch the actual run by its qualified receipt, then compare scalar values.
+ -- Avoid a STABLE catalog lookup in planner selectivity estimation of a WHERE expression.
+ SELECT * INTO STRICT suite_row FROM public.lf_test_suite_runs s WHERE s.suite_run_id=sid;
+ SELECT public.lf_test_suite_revision_sha256_v1(x.suite_code) INTO STRICT observed_suite_revision
+ FROM public.lf_test_suites x WHERE x.suite_code=suite;
+ IF suite_row.execution_id IS DISTINCT FROM boot OR suite_row.suite_code IS DISTINCT FROM suite
+    OR suite_row.status IS DISTINCT FROM 'PASSED' OR suite_row.tests_total IS DISTINCT FROM 15
+    OR suite_row.tests_passed IS DISTINCT FROM 15 OR suite_row.tests_failed IS DISTINCT FROM 0
+    OR suite_row.tests_blocked IS DISTINCT FROM 0 OR suite_row.tests_review_required IS DISTINCT FROM 0
+    OR observed_suite_revision IS DISTINCT FROM expected_suite_revision
+    OR suite_row.metadata->>'suite_revision_sha256' IS DISTINCT FROM observed_suite_revision THEN
+  RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_SUITE_READBACK_FAILED: %',jsonb_build_object(
+    'actor_ok',suite_row.execution_id=boot,'suite_ok',suite_row.suite_code=suite,'status',suite_row.status,
+    'total',suite_row.tests_total,'passed',suite_row.tests_passed,'failed',suite_row.tests_failed,
+    'blocked',suite_row.tests_blocked,'review',suite_row.tests_review_required,
+    'suite_revision_ok',suite_row.metadata->>'suite_revision_sha256'=observed_suite_revision,
+    'suite_unchanged',observed_suite_revision=expected_suite_revision);
  END IF;
  IF (SELECT count(*) FROM public.lf_test_runs t WHERE t.suite_run_id=sid AND t.status='PASS')<>15 THEN
   RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_CASE_READBACK_FAILED: %',(
@@ -119,7 +134,8 @@ BEGIN
  IF public.lf_operation_revision_sha256_v1(op) IS DISTINCT FROM prior THEN
   RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_REVISION_DRIFT';
  END IF;
- IF public.lf_qualification_current_v1('OPERATION',op,prior) IS NOT TRUE THEN
+ SELECT public.lf_qualification_current_v1('OPERATION',op,prior) INTO currentness;
+ IF currentness IS NOT TRUE THEN
   RAISE EXCEPTION 'PROFILE_EXECUTION_QUAL_CURRENTNESS_READBACK_FAILED';
  END IF;
  SELECT encode(extensions.digest(convert_to(coalesce(jsonb_agg(jsonb_build_array(e.execution_id,e.status,e.manifest) ORDER BY e.execution_id),'[]'::jsonb)::text,'UTF8'),'sha256'),'hex')
