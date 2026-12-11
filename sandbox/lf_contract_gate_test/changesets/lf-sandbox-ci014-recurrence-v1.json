@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-sandbox-ci014-recurrence-v1",
+  "paths": {
+    "supabase/migrations/20261210235500_lf_sandbox_ci014_recurrence_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-sandbox-ci014-recurrence-v1.json": "CHANGESET_MANIFEST"
+  }
+}
