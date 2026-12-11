@@ -172,13 +172,25 @@ with the exact design before advancing. The receipt verifies source and
 coverage of the inventoried elements and carries the existing exact design
 binding (execution, repository, commit, tree, target and design digest).
 Semantic review must still establish knowledge preservation and applicability.
-Resolve the receipt through the existing authorized evidence carrier; bind it
-as required evidence of the applicable pinned evaluation plan and require the
-judge to consume the exact resolved material. A local receipt or completeness
-PASS alone is not this readback or independent judgment. If the carrier,
-applicable criterion, or authority is unavailable, leave the corresponding
-qualification obligation unresolved. Preserve the predecessor execution and
-source history.
+Run construction, judgment and repair in the same authorized GPT_NATIVE or
+CLAUDE_NATIVE context, with distinct producer/evaluator responsibilities. Resolve
+the actual applicable obligations and criteria through Harness; use the existing
+candidate Git source and canonical design ledger for immutable material, and the
+authorized step evidence and checkpoint for decisions and continuation. Rebuild
+only deterministic material from exact frozen sources when recovering; recover
+prior cognitive decisions from persisted evidence, or reevaluate if unavailable.
+Do not require a separate private inter-agent channel, a second model, or a typed
+artifact pin by default. Use typed artifact bindings only when the applicable
+governed contract requires them and the authorized carrier is available. The
+existing phase-4 diagnostic checkpoint is available only within its actual
+grant and cursor; do not assume generic admission from its existence. A local
+receipt or structural completeness PASS is not semantic approval. The native
+judge must consume the exact evidence; record findings and the applicable
+review mode through the authorized recorder. Require independent review only
+where expressly applicable. If material cannot be recovered through authorized
+sources, or required evidence or authority is absent, retain that specific
+unresolved obligation. Never send private content through public Issues, logs
+or artifacts. Preserve predecessor executions and source history.
 
 ## Step 170 — evidence depth producer capability
 
