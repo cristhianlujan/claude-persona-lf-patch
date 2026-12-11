@@ -102,4 +102,30 @@ BEGIN
  THEN RAISE EXCEPTION 'NORMATIVE_RECEIPTS_FLOW %',r;END IF;
  RAISE NOTICE 'LF_NORMATIVE_RECEIPTS_FLOW_PASS 1/1 (no effect or ledger authorization)';
 END $flow_test$;
+-- Actual published mapper + consumer; isolated stage and occurrence only.
+DO $typed_occurrence$
+DECLARE q jsonb; occ jsonb; r jsonb; n int:=0;
+BEGIN
+ q:='{"schema_version":"LF_OPERATION_STAGE_QUERY_V1","mode":"CURRENT","operation_code":"FIXTURE_OP","execution_id":"ZZT-EXEC","step_id":"fixture_step","event_code":"FIXTURE_EVENT"}';
+ occ:=jsonb_build_object('schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
+ 'execution_id','ZZT-EXEC','event_id','ZZT-OCC','authority_receipt_ref','fixture/authority',
+ 'request_sha256',repeat('d',64),'effect_scope','FIXTURE_EFFECT','operation_revision_sha256',repeat('a',64),
+ 'event_contract_ref','fixture/event','step_id','fixture_step','step_contract_sha256',repeat('b',64),
+ 'event_contract_sha256',repeat('c',64),'event_contract_version',1,'domain','PLATAFORMA','harness_action','PRODUCE');
+ r:=private.lf_normative_consume_current_v1(q,occ,'[]');
+ IF r#>>'{calculation,manifest,context,harness_action}' IS DISTINCT FROM 'PRODUCE'
+ OR r#>>'{calculation,manifest,context,occurrence_schema_version}' IS DISTINCT FROM 'LF_HARNESS_OCCURRENCE_BINDING_V1'
+ OR r#>'{stage_context,occurrence}' IS DISTINCT FROM occ OR r->>'effect_authority' IS DISTINCT FROM 'false'
+ THEN RAISE EXCEPTION 'TYPED_OCCURRENCE_NOT_MAPPED %',r; END IF;n:=n+1;
+ r:=private.lf_normative_consume_current_v1(q,occ||'{"step_id":"crossed"}','[]');
+ IF r->>'reason' IS DISTINCT FROM 'HARNESS_OCCURRENCE_CONTEXT_MISMATCH' THEN RAISE EXCEPTION 'TYPED_CROSSED_STEP %',r;END IF;n:=n+1;
+ r:=private.lf_normative_consume_current_v1(q,occ||'{"event_contract_sha256":"wrong"}','[]');
+ IF r->>'reason' IS DISTINCT FROM 'HARNESS_OCCURRENCE_CONTEXT_MISMATCH' THEN RAISE EXCEPTION 'TYPED_CROSSED_EVENT %',r;END IF;n:=n+1;
+ r:=private.lf_normative_consume_receipts_current_v1(q,occ,'[]');
+ IF r#>>'{calculation,manifest,context,harness_action}' IS DISTINCT FROM 'PRODUCE'
+ OR r#>'{evidence_material,occurrence}' IS DISTINCT FROM occ
+ OR r->>'evidence_registered' IS DISTINCT FROM 'false' OR r->>'effect_authority' IS DISTINCT FROM 'false'
+ THEN RAISE EXCEPTION 'TYPED_RECEIPTS_FLOW %',r;END IF;n:=n+1;
+ RAISE NOTICE 'LF_NORMATIVE_OCCURRENCE_ADAPTER_PASS %/4 (identity only, no effect)',n;
+END $typed_occurrence$;
 ROLLBACK;

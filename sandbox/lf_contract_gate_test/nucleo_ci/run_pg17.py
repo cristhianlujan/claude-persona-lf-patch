@@ -91,6 +91,15 @@ def replay_paths(relevant):
             if not path.is_file():
                 raise RuntimeError(f"NUCLEO_CI_REMOVED_MIGRATION {name}")
             paths[path.name] = path
+    # The occurrence adapter is a successor to the existing private consumer.
+    # Replay both exact sources together for its focused and legacy fixture checks.
+    direct_suffixes = ("_lf_normative_direct_consumption_v1.sql", "_lf_normative_harness_occurrence_adapter_v1.sql")
+    if any(name.endswith(direct_suffixes) for name in paths):
+        for suffix in direct_suffixes:
+            sources = [p for p in MIG.glob("*" + suffix)]
+            if len(sources) != 1:
+                raise RuntimeError("NORMATIVE_OCCURRENCE_PREDECESSOR_NOT_UNIQUE " + suffix)
+            paths[sources[0].name] = sources[0]
     # Replay actual SALY nucleus history and configuration seed/delta sources
     # in migration order. No module allowlists or timestamp-specific dependencies.
     saly_nucleus = re.compile(r"^\d{14}_lf_saly_nucleo_.+\.sql$")
@@ -1510,7 +1519,7 @@ END $normative_promote$;
         if any(name.endswith("_lf_normative_direct_consumption_v1.sql") for name in replayed_names):
             direct = psql(name, (HERE / "normative_direct_consumption_pg17.sql").read_text(), check=False)
             print(direct.stdout + direct.stderr, flush=True)
-            if direct.returncode or "LF_NORMATIVE_DIRECT_CONSUMPTION_PASS 7/7" not in direct.stderr or "LF_NORMATIVE_EVIDENCE_READBACK_PASS 5/5" not in direct.stderr or "LF_NORMATIVE_RECEIPTS_FLOW_PASS 1/1" not in direct.stderr:
+            if direct.returncode or "LF_NORMATIVE_DIRECT_CONSUMPTION_PASS 7/7" not in direct.stderr or "LF_NORMATIVE_EVIDENCE_READBACK_PASS 5/5" not in direct.stderr or "LF_NORMATIVE_RECEIPTS_FLOW_PASS 1/1" not in direct.stderr or "LF_NORMATIVE_OCCURRENCE_ADAPTER_PASS 4/4" not in direct.stderr:
                 raise RuntimeError("LF_NORMATIVE_DIRECT_CONSUMPTION_FAILED")
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
