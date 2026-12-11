@@ -1286,6 +1286,13 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
                 profile_operation_begin: true,
                 profile_native_execution_identity: "GITHUB_OIDC_RUN_ID_V1",
                 profile_native_workflow_run_id: runId,
+                // Same authenticated caller scope already consumed by the generic Harness carrier.
+                // Metadata of the admission producer only: not a pin, permission or native judgment.
+                governed_caller_method: identity.method,
+                caller_repository: config.repository,
+                caller_workflow_ref: identity.workflowRef,
+                caller_run_id: runId,
+                caller_workflow_sha: workflowSha,
                 channel: handoff.channel, business: handoff.business },
             }), signal: AbortSignal.timeout(15_000) },
         );
