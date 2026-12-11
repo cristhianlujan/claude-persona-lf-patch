@@ -52,3 +52,23 @@ test("a stale revision comes with the exact successor request of the existing sk
   const train = staleRevisionRecovery({ execution_id: "EXEC-A", manifest: { parent_execution_id: "EXEC-DB-TRAIN-PR1-2-R3", successor_candidate: cand } });
   assert.equal(train.successor_request, null);
 });
+
+test("generic canonical recovery retains RESUME_PENDING and cursor artifact references only", () => {
+  const ref = {key:"typed:design",sha256:"a".repeat(64),seq:1,private_content:"DO_NOT_EXPORT"};
+  const p = {...plan, cursor:"classification", steps:[
+    {step_id:"intake",decision:"DONE"},
+    {step_id:"classification",decision:"RESUME_PENDING",pinned_artifact_refs:[ref,{key:"wrong",sha256:"bad",seq:1}]},
+    {step_id:"github_write",decision:"RESUME_PENDING",pinned_artifact_refs:[ref]}]};
+  const v = recoveryView(p,"EXEC-A");
+  assert.equal(v.cursor,"classification");
+  assert.equal(v.pending_steps[0].execute.mode,"BUILD_AND_SUBMIT");
+  assert.deepEqual(v.pending_steps[0].pinned_artifact_refs,[{key:ref.key,sha256:ref.sha256,seq:1}]);
+  assert.equal(v.pending_steps[1].pinned_artifact_refs,undefined);
+  assert.equal(JSON.stringify(v).includes("DO_NOT_EXPORT"),false);
+  assert.equal(recoveryView({...p,cursor:"github_write"},"EXEC-A"),null);
+  assert.equal(recoveryView({...p,steps:[...p.steps,p.steps[1]]},"EXEC-A"),null);
+  const gate = recoveryView({...p,cursor:"github_write",steps:[{step_id:"github_write",decision:"RESUME_PENDING"}]},"EXEC-A");
+  assert.equal(gate.pending_steps[0].execute.mode,"SEPARATE_GOVERNED_GATE");
+  assert.equal(gate.pending_steps[0].execute.request,undefined);
+  assert.equal(gate.pending_steps[0].execute.effect_authority,false);
+});

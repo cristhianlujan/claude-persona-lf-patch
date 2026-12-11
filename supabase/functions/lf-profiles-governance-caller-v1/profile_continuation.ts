@@ -1818,7 +1818,25 @@ async function recordSkillChildSteps(
  const creationCursor=skillCreation||directCreator;
  // For the direct historical grant the prewrite binding gate is itself outside scope.
  const cursor=creationCursor?resolveSkillCreationCursor(ordered,entries):null;
- const nextStep=creationClosed?"RETURN_TO_PARENT_PROFILE":creationCursor?cursor:
+ // Generic executions must consume the database Harness's actual recovery decision.
+ // The local ledger remains an independent reconciliation, never a substitute for that decision.
+ const recovery=directCreator&&!creationClosed?await recoveryField(harnessRpc,childId):{};
+ let directedCursor:string|null=null;
+ if(generic&&!creationClosed){
+   const plan=recovery.recovery_plan as Payload|undefined;
+   const step=plan?.cursor;
+   const pending=Array.isArray(plan?.pending_steps)?plan.pending_steps:[];
+   if(plan?.recovery_action!=="CONTINUE_SAME_EXECUTION"||typeof step!=="string"||
+     pending[0]?.step_id!==step||!pending[0]?.execute||!ordered.includes(step)||
+     entries.some(row=>row.step_id===step&&row.status===cleanStatus)){
+     return respond({outcome:"BLOCKED",code:"CREATOR_HARNESS_NEXT_ACTION_UNVERIFIED",
+       execution_id:actorExecutionId,child_execution_id:childId,steps_recorded:completed,steps:receipts,
+       ledger_readback_required:true,continuation_disposition:"BLOCKED",next_step:null,
+       ...recovery,no_file_write:true,child_completed:false},409);
+   }
+   directedCursor=step==="github_write"?"github_write_SEPARATE_GOVERNED_GATE":step;
+ }
+ const nextStep=creationClosed?"RETURN_TO_PARENT_PROFILE":creationCursor?(generic?directedCursor:cursor):
    last===boundary-1?"github_write_SEPARATE_GOVERNED_GATE":ordered[last+1];
  if(creationCursor&&!nextStep)return blocked(directCreator?"CREATOR_CONTINUITY_CURSOR_UNRESOLVED":"SKILL_CREATION_CURSOR_UNRESOLVED",409);
  let sourceInput:Payload|undefined;
@@ -1880,10 +1898,10 @@ async function recordSkillChildSteps(
    steps:receipts,next_step:nextStep,
    ...(generic?{lifecycle:{...generic,transitions}}:{}),
    ...(creationCursor?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
-      cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
+      cursor_source:generic&&!creationClosed?"HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK":"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    ...(sourceInput?{source_snapshot_input:sourceInput}:{}),
    ...(nextReuse?{next_step_reuse_candidate:nextReuse}:{}),
-   ...(directCreator&&!creationClosed?await recoveryField(async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;},childId):{}),
+   ...recovery,
    ...(nextContext?{next_step_context_index:nextContext}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }
