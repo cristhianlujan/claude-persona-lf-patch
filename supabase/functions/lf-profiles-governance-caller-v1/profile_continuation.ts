@@ -1185,7 +1185,7 @@ function phase4ReceiptRows(value:unknown):boolean{
  }
  return true;
 }
-async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:readonly string[],config:Config,fetchFn:Fetcher,identity:CallerIdentity):Promise<Response>{
+async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:readonly string[],config:Config,fetchFn:Fetcher,identity:CallerIdentity,genericAdmission:boolean):Promise<Response>{
  if(!phase4Object(request)||!["READ","APPEND"].includes(String(request.mode))||
     !PHASE4_SHA.test(String(request.plan_sha256??""))||
     !SHA40_RE.test(String(request.candidate_tree??""))||
@@ -1205,7 +1205,11 @@ async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:r
     source?.commit_sha!==request.commit_sha||source?.repository!==config.repository||source?.target_path!==child.target_path)
    return blocked("CREATOR_PHASE4_CHECKPOINT_CURSOR_OR_SOURCE_MISMATCH");
  const grant=child.manifest?.creator_continuity_binding as Payload;
- if(grant?.candidate_tree!==request.candidate_tree)return blocked("CREATOR_PHASE4_CHECKPOINT_GRANT_MISMATCH",403);
+ // Historical grants keep their exact candidate binding. Fresh/generic creation has already
+ // passed the server-owned generic admission and continuity checks in recordSkillChildSteps.
+ // Never accept an admission or grant from the request body.
+ if(genericAdmission ? !!grant || design?.candidate_tree!==request.candidate_tree : grant?.candidate_tree!==request.candidate_tree)
+   return blocked("CREATOR_PHASE4_CHECKPOINT_GRANT_MISMATCH",403);
  if(request.mode==="APPEND"){
    if(!Array.isArray(request.tasks)||!Array.isArray(request.rows)||request.tasks.length!==request.rows.length||
       !Array.isArray(design?.files)||JSON.stringify(request.tasks).length>12000)
@@ -1258,6 +1262,15 @@ async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:r
    if(!state)return blocked("CREATOR_PHASE4_CHECKPOINT_STATE_CONFLICT");
    const live=await creatorReadRows(config,fetchFn,id,"step_id,status");
    if(!live||resolveSkillCreationCursor(ordered,live)!==cursor)return blocked("CREATOR_PHASE4_CHECKPOINT_CURSOR_MOVED");
+   if(genericAdmission){
+     // Recheck the existing continuation authority under the same fenced lease.
+     const decision=await creatorScalar(config,fetchFn,"lf_execution_continuation_decide_v1",{p_execution_id:id}) as Payload|null;
+     if(decision?.decision!=="SAME_EXECUTION"||decision.execution_id!==id||decision.operation_code!==child.operation_code)
+       return blocked("CREATOR_PHASE4_CHECKPOINT_CONTINUITY_CHANGED");
+     const current=await creatorReadRows(config,fetchFn,id,"step_id,status,evidence_payload",["canonical_design"]);
+     const currentDesign=current?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
+     if(JSON.stringify(currentDesign)!==JSON.stringify(design))return blocked("CREATOR_PHASE4_CHECKPOINT_CURSOR_OR_SOURCE_MISMATCH");
+   }
    const batches=state.plans[plan]??[];
    if(!Array.isArray(batches))return blocked("CREATOR_PHASE4_CHECKPOINT_STATE_CONFLICT");
    const index=Number(request.batch_index);
@@ -1622,7 +1635,7 @@ async function recordSkillChildSteps(
    if(!plan)return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
    ({contracts,ordered,boundary}=plan);
  }
- if(checkpointOnly)return creatorPhase4Checkpoint(child,body.phase4_checkpoint,ordered,config,fetchFn,identity);
+ if(checkpointOnly)return creatorPhase4Checkpoint(child,body.phase4_checkpoint,ordered,config,fetchFn,identity,generic!==null);
  for(const item of steps){
    const pos=ordered.indexOf(String((item as Payload).step_id));
    if(pos<0)return blocked("SKILL_CHILD_STEP_ITEM_INVALID",400);
