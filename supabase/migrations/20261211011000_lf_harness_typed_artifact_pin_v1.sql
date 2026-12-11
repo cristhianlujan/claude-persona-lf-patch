@@ -22,72 +22,15 @@ BEGIN
  -- declares acceptable types and schema identities, not consumer-specific code.
  IF p_kind='ARTIFACT' AND (p_key LIKE 'typed:%' OR p_payload->>'schema_version'='LF_HARNESS_TYPED_ARTIFACT_V1') THEN
   m:=p_payload->'material';
-  IF p_key !~ '^typed:[A-Za-z0-9_.:-]{1,194} (never to an arbitrary hash), with evidence of the drift.
- IF p_kind='RULE_PACKAGE' THEN
-  pkg := private.lf_rule_package_v1(clock_timestamp());
-  IF p_key<>'GLOBAL' OR p_sha256<>(pkg->>'hash') THEN RETURN jsonb_build_object('outcome','BLOCKED','code','RULE_PACKAGE_REPIN_NOT_CURRENT'); END IF;
-  p_payload := jsonb_build_object('at',pkg->>'at','repin',true,'previous',(private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL')).pin_sha256);
- END IF;
- cur := private.lf_execution_pin_current_v1(p_execution_id,p_kind,p_key);
- IF cur.seq IS NOT NULL AND cur.pin_sha256=p_sha256 THEN
-  RETURN jsonb_build_object('outcome','PINNED','idempotent',true,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq); END IF;
- -- Receipts bind to the current candidate: a receipt for another candidate is refused.
- IF p_kind IN ('VALIDATION_RECEIPT','EVALUATION_RECEIPT') AND (p_payload->>'candidate_sha256') IS DISTINCT FROM
-    (private.lf_execution_pin_current_v1(p_execution_id,'CANDIDATE')).pin_sha256 THEN
-  RETURN jsonb_build_object('outcome','BLOCKED','code','RECEIPT_CANDIDATE_MISMATCH'); END IF;
- INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
- VALUES (p_execution_id,p_kind,p_key,p_sha256,coalesce(p_payload,'{}'::jsonb),p_stage) RETURNING * INTO cur;
- RETURN jsonb_build_object('outcome','PINNED','idempotent',false,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq,
-  'supersedes',CASE WHEN p_kind IN ('CANDIDATE','ARTIFACT') THEN true ELSE false END);
-EXCEPTION WHEN check_violation THEN RETURN jsonb_build_object('outcome','BLOCKED','code','PIN_PAYLOAD_INVALID');
-END $function$
-
+  IF p_key !~ '^typed:[A-Za-z0-9_.:-]{1,194}$'
    OR p_payload->>'schema_version' IS DISTINCT FROM 'LF_HARNESS_TYPED_ARTIFACT_V1'
    OR jsonb_typeof(m) IS DISTINCT FROM 'object'
    OR (p_payload-ARRAY['schema_version','material','lease_owner','lease_fence']) <> '{}'::jsonb
    OR (m-ARRAY['execution_id','operation_revision_sha256','step_id','step_contract_sha256','contract_code','contract_sha256','artifact_type','schema_ref','schema_sha256','content_utf8','content_sha256']) <> '{}'::jsonb
    OR NOT (m ?& ARRAY['execution_id','operation_revision_sha256','step_id','step_contract_sha256','contract_code','contract_sha256','artifact_type','schema_ref','schema_sha256','content_utf8','content_sha256'])
    OR m->>'execution_id' IS DISTINCT FROM p_execution_id
-   OR coalesce(m->>'schema_sha256','') !~ '^[0-9a-f]{64} (never to an arbitrary hash), with evidence of the drift.
- IF p_kind='RULE_PACKAGE' THEN
-  pkg := private.lf_rule_package_v1(clock_timestamp());
-  IF p_key<>'GLOBAL' OR p_sha256<>(pkg->>'hash') THEN RETURN jsonb_build_object('outcome','BLOCKED','code','RULE_PACKAGE_REPIN_NOT_CURRENT'); END IF;
-  p_payload := jsonb_build_object('at',pkg->>'at','repin',true,'previous',(private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL')).pin_sha256);
- END IF;
- cur := private.lf_execution_pin_current_v1(p_execution_id,p_kind,p_key);
- IF cur.seq IS NOT NULL AND cur.pin_sha256=p_sha256 THEN
-  RETURN jsonb_build_object('outcome','PINNED','idempotent',true,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq); END IF;
- -- Receipts bind to the current candidate: a receipt for another candidate is refused.
- IF p_kind IN ('VALIDATION_RECEIPT','EVALUATION_RECEIPT') AND (p_payload->>'candidate_sha256') IS DISTINCT FROM
-    (private.lf_execution_pin_current_v1(p_execution_id,'CANDIDATE')).pin_sha256 THEN
-  RETURN jsonb_build_object('outcome','BLOCKED','code','RECEIPT_CANDIDATE_MISMATCH'); END IF;
- INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
- VALUES (p_execution_id,p_kind,p_key,p_sha256,coalesce(p_payload,'{}'::jsonb),p_stage) RETURNING * INTO cur;
- RETURN jsonb_build_object('outcome','PINNED','idempotent',false,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq,
-  'supersedes',CASE WHEN p_kind IN ('CANDIDATE','ARTIFACT') THEN true ELSE false END);
-EXCEPTION WHEN check_violation THEN RETURN jsonb_build_object('outcome','BLOCKED','code','PIN_PAYLOAD_INVALID');
-END $function$
-
-   OR coalesce(m->>'contract_sha256','') !~ '^[0-9a-f]{64} (never to an arbitrary hash), with evidence of the drift.
- IF p_kind='RULE_PACKAGE' THEN
-  pkg := private.lf_rule_package_v1(clock_timestamp());
-  IF p_key<>'GLOBAL' OR p_sha256<>(pkg->>'hash') THEN RETURN jsonb_build_object('outcome','BLOCKED','code','RULE_PACKAGE_REPIN_NOT_CURRENT'); END IF;
-  p_payload := jsonb_build_object('at',pkg->>'at','repin',true,'previous',(private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL')).pin_sha256);
- END IF;
- cur := private.lf_execution_pin_current_v1(p_execution_id,p_kind,p_key);
- IF cur.seq IS NOT NULL AND cur.pin_sha256=p_sha256 THEN
-  RETURN jsonb_build_object('outcome','PINNED','idempotent',true,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq); END IF;
- -- Receipts bind to the current candidate: a receipt for another candidate is refused.
- IF p_kind IN ('VALIDATION_RECEIPT','EVALUATION_RECEIPT') AND (p_payload->>'candidate_sha256') IS DISTINCT FROM
-    (private.lf_execution_pin_current_v1(p_execution_id,'CANDIDATE')).pin_sha256 THEN
-  RETURN jsonb_build_object('outcome','BLOCKED','code','RECEIPT_CANDIDATE_MISMATCH'); END IF;
- INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
- VALUES (p_execution_id,p_kind,p_key,p_sha256,coalesce(p_payload,'{}'::jsonb),p_stage) RETURNING * INTO cur;
- RETURN jsonb_build_object('outcome','PINNED','idempotent',false,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq,
-  'supersedes',CASE WHEN p_kind IN ('CANDIDATE','ARTIFACT') THEN true ELSE false END);
-EXCEPTION WHEN check_violation THEN RETURN jsonb_build_object('outcome','BLOCKED','code','PIN_PAYLOAD_INVALID');
-END $function$
-
+   OR coalesce(m->>'schema_sha256','') !~ '^[0-9a-f]{64}$'
+   OR coalesce(m->>'contract_sha256','') !~ '^[0-9a-f]{64}$'
    OR nullif(btrim(m->>'artifact_type'),'') IS NULL OR nullif(btrim(m->>'schema_ref'),'') IS NULL
    OR jsonb_typeof(m->'content_utf8') IS DISTINCT FROM 'string'
    OR p_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(m)
@@ -96,26 +39,7 @@ END $function$
   IF m->>'content_sha256' IS DISTINCT FROM encode(sha256(convert_to(raw,'UTF8')),'hex')
    OR octet_length(raw)>16000 THEN RETURN jsonb_build_object('outcome','BLOCKED','code','TYPED_ARTIFACT_CONTENT_INVALID'); END IF;
   IF e.status<>'IN_PROGRESS' OR e.lease_owner IS NULL OR e.lease_expires_at IS NULL OR e.lease_expires_at<=clock_timestamp()
-   OR p_payload->>'lease_owner' IS DISTINCT FROM e.lease_owner OR coalesce(p_payload->>'lease_fence','') !~ '^[1-9][0-9]* (never to an arbitrary hash), with evidence of the drift.
- IF p_kind='RULE_PACKAGE' THEN
-  pkg := private.lf_rule_package_v1(clock_timestamp());
-  IF p_key<>'GLOBAL' OR p_sha256<>(pkg->>'hash') THEN RETURN jsonb_build_object('outcome','BLOCKED','code','RULE_PACKAGE_REPIN_NOT_CURRENT'); END IF;
-  p_payload := jsonb_build_object('at',pkg->>'at','repin',true,'previous',(private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL')).pin_sha256);
- END IF;
- cur := private.lf_execution_pin_current_v1(p_execution_id,p_kind,p_key);
- IF cur.seq IS NOT NULL AND cur.pin_sha256=p_sha256 THEN
-  RETURN jsonb_build_object('outcome','PINNED','idempotent',true,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq); END IF;
- -- Receipts bind to the current candidate: a receipt for another candidate is refused.
- IF p_kind IN ('VALIDATION_RECEIPT','EVALUATION_RECEIPT') AND (p_payload->>'candidate_sha256') IS DISTINCT FROM
-    (private.lf_execution_pin_current_v1(p_execution_id,'CANDIDATE')).pin_sha256 THEN
-  RETURN jsonb_build_object('outcome','BLOCKED','code','RECEIPT_CANDIDATE_MISMATCH'); END IF;
- INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
- VALUES (p_execution_id,p_kind,p_key,p_sha256,coalesce(p_payload,'{}'::jsonb),p_stage) RETURNING * INTO cur;
- RETURN jsonb_build_object('outcome','PINNED','idempotent',false,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq,
-  'supersedes',CASE WHEN p_kind IN ('CANDIDATE','ARTIFACT') THEN true ELSE false END);
-EXCEPTION WHEN check_violation THEN RETURN jsonb_build_object('outcome','BLOCKED','code','PIN_PAYLOAD_INVALID');
-END $function$
-
+   OR p_payload->>'lease_owner' IS DISTINCT FROM e.lease_owner OR coalesce(p_payload->>'lease_fence','') !~ '^[1-9][0-9]*$'
    OR p_payload->>'lease_fence' IS DISTINCT FROM e.lease_fence::text
    THEN RETURN jsonb_build_object('outcome','BLOCKED','code','TYPED_ARTIFACT_LEASE_REQUIRED'); END IF;
   rev:=(private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).pin_sha256;
