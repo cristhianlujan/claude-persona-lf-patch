@@ -20,6 +20,7 @@
           "dependentRequired": {"event_code": ["operation_contract_code"], "operation_contract_code": ["event_code"]},
           "properties": {
             "step_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,95}$"},
+            "include_revision_material": {"type": "boolean"},
             "operation_contract_code": {"type": "string", "minLength": 1, "maxLength": 256},
             "event_code": {"type": "string", "minLength": 1, "maxLength": 256}
           }
