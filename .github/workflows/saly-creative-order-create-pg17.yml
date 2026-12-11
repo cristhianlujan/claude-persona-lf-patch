@@ -4107,6 +4107,8 @@ jobs:
           persist-credentials: false
       - name: JCS twin and shared vectors (Python)
         run: python3 -B sandbox/lf_contract_gate_test/adaptive_harness/test_lf_jcs_v1.py
+      - name: Native evaluation plan artifact contract
+        run: python3 -B sandbox/lf_contract_gate_test/adaptive_harness/test_lf_native_evaluation_plan_artifact_v1.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
