@@ -895,6 +895,95 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             "snapshot_source": ("EXACT_STEP40_BASELINE_RECEIPT" if baseline_mode else "EXACT_CANONICAL_DESIGN_RECEIPT"),
             "source_producer": "skills/profile_creator/validators/phase4_evidence_v1.py",
         }
+    if direct_creator:
+        # The active chat consumes this existing contract, not a process exit
+        # code. Attach readable enforcement to every emitted Creator handoff.
+        # Applicability and authority remain in the pinned governed sources.
+        owner = checkpoint.setdefault("owning_chat_continuation", {
+            "owner": "CURRENT_ACTIVE_NATIVE_CHAT",
+            "action": "READBACK_AND_RESOLVE_BLOCKER" if not success else "RECOVER_CANONICAL_NEXT_CONTRACT",
+            "next_step": next_step,
+        })
+        owner.update(execution_id=child_id, operation_code=operation,
+                     terminal_response_allowed=False, user_action_required=False,
+                     continuity_required=True, ledger_readback_required=True,
+                     effect_authority=False, continue_independent_work=True)
+        base_instruction = (
+            "Ejecuta este contrato ahora en el chat nativo que posee la corrida; no lo conviertas en "
+            "un resumen ni solicites que el usuario diga continuar. Mantén activa la continuidad de "
+            "esta misma ejecución hasta el cierre gobernado. Recupera la revisión fijada, el cursor "
+            "y los controles aplicables vigentes según etapa, material, riesgo y fallas conocidas. "
+            "Aplica los controles normativos, constructivos, de calidad, prevención y continuidad "
+            "que correspondan; registra su versión, justificación, activación y evidencia. "
+            "No desactives invariantes de seguridad ni transfieras aprobaciones o permisos. "
+            "Conserva los pasos limpios y continúa el trabajo independiente autorizado. "
+        )
+        if not success:
+            h = checkpoint.get("blocked_handoff", {})
+            owner["failure_code"] = h.get("code")
+            owner["repair_reason"] = h.get("repair_reason")
+            owner["failed_step"] = h.get("failed_step")
+            owner["readback_source"] = "blocked_handoff"
+            failure_plan = reply.get("recovery_plan")
+            guidance = failure_plan.get("failure_guidance") if isinstance(failure_plan, dict) else None
+            if (isinstance(guidance, dict) and h.get("cursor") is not None
+                    and guidance.get("schema_version") == "LF_HARNESS_FAILURE_GUIDANCE_V1"
+                    and guidance.get("step_id") == h["cursor"]
+                    and type(guidance.get("attempt_id")) is int and guidance["attempt_id"] > 0
+                    and guidance.get("effect_authority") is False
+                    and guidance.get("repair_authorized") is False
+                    and guidance.get("judge_required") is True
+                    and guidance.get("next_action") in {
+                        "READ_REGISTERED_PATTERN_AND_VALIDATE_APPLICABILITY",
+                        "ANALYZE_ORIGINAL_FAILURE", "RECOVER_ORIGINAL_FAILURE_EVIDENCE",
+                        "RECONCILE_ATTEMPT_IDENTITY"}):
+                owner["failure_guidance"] = {
+                    "attempt_id": guidance["attempt_id"], "next_action": guidance["next_action"],
+                    "judge_required": True, "effect_authority": False, "repair_authorized": False}
+            repairable = (h.get("cursor") is not None
+                          and h.get("next_action") == "REPAIR_EVIDENCE_AND_REVALIDATE"
+                          and h.get("retry_allowed") is True
+                          and h["cursor"] not in {"pre_write_execution_binding_gate", "github_write",
+                                                "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"})
+            owner["instruction"] = base_instruction + (
+                "La falla es recuperable: no cierres ni te detengas por este primer FAIL. "
+                "Lee el contrato fijado del paso fallido mediante contract_readback_request y "
+                "el intento original del ledger. Consume D07 y los patrones EKB aplicables, "
+                "validando su correspondencia; si faltan, investiga la causa con evidencia. "
+                "Resuelve la política vigente de reparación y límites; corrige únicamente lo afectado "
+                "y sus dependencias autorizadas. Genera evidencia nueva, ejecuta el juez/control vigente "
+                "y vuelve a presentar el mismo paso por la ruta gobernada existente. "
+                "Verifica el nuevo recibo y cursor. Si PASS, lee y ejecuta de inmediato el siguiente "
+                "contrato; si FAIL recuperable, consume el nuevo contrato de reparación. "
+                "Nunca reenvíes evidencia idéntica ni simules un PASS."
+                if repairable else
+                "No confundas el bloqueo con autorización para reintentar. Recupera el contrato, "
+                "cursor, intento original y causa mediante la vía de lectura existente. Consume "
+                "D07/EKB si aplica; resuelve la evidencia o autoridad faltante según las reglas vigentes. "
+                "Si el control competente habilita reparación, consume su nuevo contrato y revalida. "
+                "No reenvíes el paso ni ejecutes efectos sin esa habilitación. Solo reporta impedimento "
+                "material cuando esté acreditado y no exista otra acción autorizada para resolverlo."
+            )
+            owner["acceptance"] = (
+                "Misma ejecución; causa y controles aplicables acreditados; evidencia corregida; "
+                "nuevo juicio y recibo verificable; siguiente contrato consumido o nuevo contrato "
+                "de reparación emitido, o impedimento material acreditado."
+            )
+        else:
+            owner["readback_source"] = ("source_snapshot_input" if "source_snapshot_input" in checkpoint
+                                        else "recovery_plan" if "recovery_plan" in checkpoint
+                                        else "CANONICAL_STEP_LEDGER_READBACK")
+            owner["instruction"] = base_instruction + (
+                "El PASS del paso no cierra la corrida. Consume la acción y el siguiente paso de "
+                "este contrato con la evidencia requerida; recupera el plan canónico cuando falte. "
+                "Si corresponde un gate de autorización o escritor separado, usa únicamente su ruta "
+                "oficial. No inventes evidencia ni autoridad. Lee el recibo resultante y ejecuta el "
+                "nuevo contrato; si hay falla, consume el contrato de reparación que se emita."
+            )
+            owner["acceptance"] = (
+                "Siguiente paso canónico ejecutado y recibo verificado, o nueva acción obligatoria "
+                "acreditada; cierre solo cuando el control oficial confirme todos los requisitos."
+            )
     (Path.cwd() / "profile-native-continuation.json").write_text(
         json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
