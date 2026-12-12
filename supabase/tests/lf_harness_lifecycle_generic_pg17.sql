@@ -619,5 +619,50 @@ BEGIN
  RAISE NOTICE 'LF_HARNESS_D06_CURSOR_CANDIDATE_PG17_PASS cases=% elapsed_ms=% fixture_only=true',n,round(extract(epoch FROM clock_timestamp()-t0)*1000,3);
 END $cursor_fix$;
 
+-- D08: the optional step is declared by the operation, not by a worker.
+-- Both the fixed global rule and the contextual rule use the existing
+-- versioned Nucleo evaluator; no duplicate policy or authority.
+DO $adaptive_optional$
+DECLARE r jsonb; n int:=0; id text:='EXEC-ADAPTIVE-OPTIONAL'; op text:='OP_ADAPTIVE_FIXTURE'; t0 timestamptz:=clock_timestamp();
+BEGIN
+ INSERT INTO public.rev VALUES(op,repeat('e',64));
+ INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,required,active,execution_order)
+ VALUES(op,0,'init_execution',true,true,0),(op,1,'design',true,true,10),
+ (op,2,'optional_review',false,true,20),(op,3,'build',true,true,30);
+ INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,status,pass_condition)
+ SELECT op,step_id,step_order,'ACTIVE','{"v":1}'::jsonb FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_id,judge_code,clean_result_value,status)
+ SELECT op,step_id,'J-'||step_id,'STEP_CLEAN_PASS','ACTIVE_ENFORCEMENT' FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO plataforma.nucleo_nodos VALUES('ETAPA.CONSTRUCCION','GLOBAL','ETAPA') ON CONFLICT DO NOTHING;
+ INSERT INTO plataforma.nucleo_reglas VALUES('FIXTURE_CONTEXTUAL_CONTROL','FIXTURE_CONTEXTUAL_CONTROL','VIGENTE');
+ INSERT INTO plataforma.nucleo_regla_versiones VALUES('FIXTURE_CONTEXTUAL_CONTROL',1,
+ '{"op":"!=","izq":{"hecho":"later_fact"},"der":{"lit":true}}','BLOQUEAR','fixture-context-v1',now()-interval '1 day',NULL);
+ INSERT INTO plataforma.nucleo_aplicaciones VALUES('FIXTURE_CONTEXTUAL_CONTROL','ETAPA.CONSTRUCCION','SOLO_AQUI');
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+ VALUES(id,op,'OTHER','OPTIONAL-FIXTURE','r','optional','IN_PROGRESS','{}');
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES(id,0,'init_execution','STEP_CLEAN_PASS','fixture://init','{}');
+ r:=public.lf_execution_admit_v1(id,'{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'outcome'='ADMITTED','optional op admitted '||r::text);
+ r:=public.lf_execution_step_transition_check_v1(id,'optional_review','PRODUCE','{"costo_cero_acreditado":true,"later_fact":true}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'HARNESS_OPTIONAL_PREDECESSOR_PENDING'
+  AND r->>'required_next_step'='design','optional cannot skip design '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1(id,'design','PRODUCE','{"costo_cero_acreditado":false,"later_fact":true}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'LIFECYCLE_NORMATIVE_VIOLATION'
+  AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{normative,violated}') z WHERE z->>'regla'='ZERO_COST_ONLY'),'fixed rule still blocks '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1(id,'design','PRODUCE','{"costo_cero_acreditado":true,"later_fact":false}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{normative,violated}') z WHERE z->>'regla'='FIXTURE_CONTEXTUAL_CONTROL' AND z->>'version'='1'),'contextual rule by version '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1(id,'design','PRODUCE','{"costo_cero_acreditado":true,"later_fact":true}');
+ PERFORM pg_temp.ok(r->>'decision'='ALLOW' AND (r#>>'{normative,satisfied}')::int>=2 AND r->>'effect_authority'='false','both applicable controls satisfied '||r::text);n:=n+1;
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES(id,1,'design','STEP_CLEAN_PASS','fixture://fresh-design-judge','{}');
+ r:=public.lf_execution_step_transition_check_v1(id,'optional_review','PRODUCE','{"costo_cero_acreditado":true,"later_fact":true}');
+ PERFORM pg_temp.ok(r->>'decision'='ALLOW' AND r->>'required_next_step'='build' AND r->>'requested_step_contract_sha256'~'^[0-9a-f]{64}$','optional eligible without advancing cursor '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1(id,'build','PRODUCE','{"costo_cero_acreditado":true,"later_fact":true}');
+ PERFORM pg_temp.ok(r->>'decision'='ALLOW' AND r->>'required_next_step'='build' AND NOT EXISTS(SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id=id AND step_id='optional_review'),'optional not compulsory '||r::text);n:=n+1;
+ RAISE NOTICE 'D08_ADAPTIVE_OPTIONAL_RESULT %',jsonb_build_object('operation',op,'required_next_step',r->>'required_next_step','normative',r->'normative','effect_authority',false,'fixture_only',true);
+ RAISE NOTICE 'LF_HARNESS_D08_ADAPTIVE_OPTIONAL_PG17_PASS cases=% elapsed_ms=% fixture_only=true',n,round(extract(epoch FROM clock_timestamp()-t0)*1000,3);
+END $adaptive_optional$;
+
 ROLLBACK;
 \endif
