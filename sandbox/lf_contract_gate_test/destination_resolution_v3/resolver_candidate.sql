@@ -99,6 +99,7 @@ BEGIN
  RETURN jsonb_build_object('ready',true,'decision','READY_TO_RESOLVE','entity_type',e.target_type,
    'artifact_type',output_type,'operation_revision_sha256',pin.pin_sha256,'operation_material_ref',ref->>'material_ref',
    'binding_required_before_material_write',true,'effect_authority',false,
+   'folder_creation_policy',policy->'folder_creation_policy',
    'destination',jsonb_build_object('destination_code',dest.destination_code,'repo',dest.repo,'branch',dest.branch,
      'base_folder',dest.base_folder,'status',dest.status,'package_mode',dest.package_mode));
 END

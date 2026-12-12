@@ -9,6 +9,8 @@
     "sandbox/lf_contract_gate_test/destination_resolution_v3/creator_admission_live_fixture.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/destination_resolution_v3/creator_admission_candidate.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/destination_resolution_v3/router_live_fixture.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/destination_resolution_v3/router_candidate.sql": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/destination_resolution_v3/router_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/destination_resolution_v3/recorder_live_fixture.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/destination_resolution_v3/recorder_candidate.sql": "RUNTIME_TESTING"
   }
 }

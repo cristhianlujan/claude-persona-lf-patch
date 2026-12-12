@@ -316,5 +316,67 @@ try {
  assert.equal(catalog.route_valid,true);assert.equal(catalog.downstream_execution_allowed,false);
  passed++;console.log('PASS unchanged generic catalog matches canonical identity');
 
+
+ // Actual recorder and common core with an isolated stage subset and fixture policy authorities.
+ await db.exec(`
+ ALTER TABLE public.lf_operation_steps ADD COLUMN execution_order integer;
+ UPDATE public.lf_operation_steps SET execution_order=step_order;
+ ALTER TABLE public.lf_operation_step_contracts ADD COLUMN purpose text;
+ ALTER TABLE public.lf_operation_step_judge_bindings ADD COLUMN required_evidence_keys jsonb DEFAULT '[]',ADD COLUMN return_result_value text,ADD COLUMN blocked_result_value text;
+ ALTER TABLE public.lf_operation_judges ADD COLUMN result_values jsonb,ADD COLUMN fail_if jsonb;
+ ALTER TABLE public.lf_operation_execution ADD COLUMN updated_at timestamptz,ADD COLUMN completed_at timestamptz,ADD COLUMN updated_by_execution_id text;
+ INSERT INTO public.lf_operation_steps(operation_code,step_id,step_order,active,required,execution_order) VALUES ('CREACION_PERFIL_LF','router',1,true,true,1),('CREACION_PERFIL_LF','destination_validate',2,true,true,2);
+ INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,status,blocking_code,next_if_pass) VALUES
+ ('CREACION_PERFIL_LF','router',1,1,'ACTIVE','BLOCKED_ROUTER_NOT_CLEAN','destination_validate'),
+ ('CREACION_PERFIL_LF','destination_validate',2,2,'ACTIVE','BLOCKED_DESTINATION_VALIDATE_NOT_CLEAN','NEXT_BY_EXECUTION_ORDER');
+ INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_id,step_order,judge_code,status,clean_result_value,required_evidence_keys,return_result_value,blocked_result_value) VALUES
+ ('CREACION_PERFIL_LF','router',1,'ROUTER_JUDGE','ACTIVE_ENFORCEMENT','STEP_CLEAN_PASS','["router_read","blocking_codes"]','RETURN_TO_WORKER_FOR_SELF_REPAIR','BLOCKED_ROUTER_NOT_CLEAN'),
+ ('CREACION_PERFIL_LF','destination_validate',2,'DEST_JUDGE','ACTIVE_ENFORCEMENT','STEP_CLEAN_PASS','["repo","branch","base_folder","package_root","artifact_type","destination_source"]','RETURN_TO_BACKEND_DESTINATION_CONFIG','BLOCKED_DESTINATION_VALIDATE_NOT_CLEAN');
+ INSERT INTO public.lf_operation_judges(operation_code,judge_code,status,pass_if,fail_if,result_values) VALUES
+ ('CREACION_PERFIL_LF','ROUTER_JUDGE','ACTIVE_ENFORCEMENT','{"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true}','{"scope_bypass":true}','{"pass":"STEP_CLEAN_PASS","return":"RETURN_TO_WORKER_FOR_SELF_REPAIR","blocked":"BLOCKED_ROUTER_NOT_CLEAN"}'),
+ ('CREACION_PERFIL_LF','DEST_JUDGE','ACTIVE_ENFORCEMENT','{"pass_minimum":["repo_resolved_from_supabase_destination_registry","branch_resolved_from_destination_registry_or_allowed_default","package_root_or_file_path_inside_allowed_base_folder","artifact_type_matches_operation_output","destination_source_is_supabase_not_user_prompt","no_hardcoded_or_invented_repo_path"]}','{"missing_folder_policy":"RETURN_TO_BACKEND_DESTINATION_CONFIG"}','{"pass":"STEP_CLEAN_PASS","return":"RETURN_TO_BACKEND_DESTINATION_CONFIG","blocked":"BLOCKED_DESTINATION_VALIDATE_NOT_CLEAN"}');
+ INSERT INTO private.fixture_qualified_revisions SELECT public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF');
+ `);
+ await db.exec(read('sandbox/lf_contract_gate_test/destination_resolution_v3/recorder_live_fixture.sql'));
+ assert.equal(await get("select md5(prosrc) result from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='lf_creator_pinned_judges_v1'"),'3c43449da3ac646c33b184c1dcf70016');
+ assert.equal(await get("select md5(prosrc) result from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='lf_record_creacion_perfil_step_v1'"),'490a1223839be989961cb486d5a59cbf');
+ assert.equal(await get("select md5(prosrc) result from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='lf_record_operation_step_core_v1'"),'b615583af16a35276227d14e837eed9b');
+ await db.exec(read('sandbox/lf_contract_gate_test/destination_resolution_v3/recorder_candidate.sql'));
+ const newMissing=await beginCreator('creator_missing_policy');
+ assert.equal(newMissing.init_step,'RECORDED');assert.equal((await admit('creator_missing_policy')).outcome,'ADMITTED');
+ const record=async(id,step,ep)=>get("select public.lf_record_creacion_perfil_step_v1($1,$2,'fixture://evidence',$3::jsonb,'fixture_parent') result",[id,step,JSON.stringify(ep)]);
+ const routeEvidence={router_read:route,blocking_codes:[],assertions_checked:['pass_condition_met','step_contract_present','generic_payload_rejected','required_evidence_keys_present']};
+ const destEvidence={repo:'cristhianlujan/claude-persona-lf-patch',branch:'main',base_folder:'profiles',package_root:'profiles/fixture',artifact_type:'PROFILE_PACK',destination_source:'v_lf_artifact_destination_registry',assertions_checked:['repo_resolved_from_supabase_destination_registry','branch_resolved_from_destination_registry_or_allowed_default','package_root_or_file_path_inside_allowed_base_folder','artifact_type_matches_operation_output','destination_source_is_supabase_not_user_prompt','no_hardcoded_or_invented_repo_path']};
+ assert.equal((await record('creator_missing_policy','destination_validate',destEvidence)).code,'PRIOR_REQUIRED_STEP_NOT_CLEAN');
+ passed++;console.log('PASS actual recorder enforces required step order');
+ const routed=await record('creator_missing_policy','router',routeEvidence);
+ assert.equal(routed.status,'STEP_CLEAN_PASS',JSON.stringify(routed));
+ passed++;console.log('PASS canonical router evidence persisted through real common recorder');
+ const missing=await record('creator_missing_policy','destination_validate',{...destEvidence,folder_creation_policy:{destination_code:'creator_pack',allow_first_file:true}});
+ assert.equal(missing.code,'RETURN_TO_BACKEND_DESTINATION_CONFIG',JSON.stringify(missing));
+ assert.equal(await get("select count(*)::int result from public.lf_operation_execution_steps where execution_id='creator_missing_policy' and step_id='destination_validate'"),0);
+ passed++;console.log('PASS worker supplied folder policy cannot bypass missing authoritative data');
+ // New candidate revision, not a migration or operational grant.
+ await db.exec(`
+ UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{destination_selection,folder_creation_policy}','{"destination_code":"creator_pack","allow_first_file":true}')
+ WHERE operation_code='CREACION_PERFIL_LF' AND allowed ? 'destination_selection';
+ INSERT INTO private.fixture_qualified_revisions SELECT public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF');
+ `);
+ assert.equal((await beginCreator('creator_recorder')).init_step,'RECORDED');
+ assert.equal((await admit('creator_recorder')).outcome,'ADMITTED');
+ assert.equal((await record('creator_recorder','router',routeEvidence)).status,'STEP_CLEAN_PASS');
+ for(const [field,value] of [['artifact_type','PROFILE'],['artifact_type','PERFIL'],['branch','other'],['package_root','profiles/other'],['destination_source','invented_artifact_destination_registry']]){
+   const blocked=await record('creator_recorder','destination_validate',{...destEvidence,[field]:value});
+   assert.equal(blocked.code,'BLOCKED_DESTINATION_VALIDATE_NOT_CLEAN',JSON.stringify(blocked));
+   passed++;console.log('PASS real recorder rejects mismatched '+field+' '+value);
+ }
+ assert.equal((await record('creator_recorder','destination_validate',{...destEvidence,blocking_codes:['RETURN_TO_BACKEND_DESTINATION_CONFIG']})).outcome,'BLOCKED');
+ passed++;console.log('PASS previous blocker evidence remains binding');
+ const completed=await record('creator_recorder','destination_validate',destEvidence);
+ assert.equal(completed.status,'STEP_CLEAN_PASS',JSON.stringify(completed));
+ assert.equal(await get("select evidence_payload->>'artifact_type' result from public.lf_operation_execution_steps where execution_id='creator_recorder' and step_id='destination_validate'"),'PROFILE_PACK');
+ assert.equal(await get("select status result from public.lf_operation_execution where execution_id='creator_recorder'"),'IN_PROGRESS');
+ passed++;console.log('PASS real recorder persists contract-bound pack only with fixture folder policy');
+
  console.log(JSON.stringify({suite:'LF_DESTINATION_OUTPUT_HOMOLOGATION_CANDIDATE_PG17',passed,effect_authority:false,fixture_only:true}));
 } finally {await db.close();}
