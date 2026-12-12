@@ -908,16 +908,38 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                      terminal_response_allowed=False, user_action_required=False,
                      continuity_required=True, ledger_readback_required=True,
                      effect_authority=False, continue_independent_work=True)
-        base_instruction = (
-            "Ejecuta este contrato ahora en el chat nativo que posee la corrida; no lo conviertas en "
-            "un resumen ni solicites que el usuario diga continuar. Mantén activa la continuidad de "
-            "esta misma ejecución hasta el cierre gobernado. Recupera la revisión fijada, el cursor "
-            "y los controles aplicables vigentes según etapa, material, riesgo y fallas conocidas. "
-            "Aplica los controles normativos, constructivos, de calidad, prevención y continuidad "
-            "que correspondan; registra su versión, justificación, activación y evidencia. "
-            "No desactives invariantes de seguridad ni transfieras aprobaciones o permisos. "
-            "Conserva los pasos limpios y continúa el trabajo independiente autorizado. "
+        # Three layers are composed once; instruction is the readable contract.
+        # The adapter does not invent a policy version, applicability receipt,
+        # budget, lifecycle status or authority. Those come from governed readback.
+        permanent = (
+            "EJECUCIÓN CONTINUA GOBERNADA. Ejecuta este contrato ahora en el chat nativo que posee "
+            "la corrida; no lo conviertas en un resumen ni solicites que el usuario diga continuar. "
+            "Mantén activa la continuidad hasta cierre gobernado, bloqueo material acreditado "
+            "o suspensión durable por dependencia real. Conserva la identidad, cursor, recibos y "
+            "checkpoint de esta ejecución; ante interrupción recupera los mismos por la ruta autorizada. "
+            "Una ejecución nueva no hereda estados, permisos ni aprobaciones. No inventes hechos, "
+            "hashes o evidencia ni desactives invariantes de seguridad. Verifica lease/fence cuando "
+            "corresponda al tramo autorizado; no retengas el lease del servidor fuera de su vigencia. "
+            "Conserva pasos limpios y continúa trabajo independiente autorizado. ZERO_COST_ONLY."
         )
+        adaptive = (
+            "CONTROL ADAPTATIVO. Recupera la revisión fijada y los controles vigentes según etapa, "
+            "material, riesgo y fallas conocidas por el catálogo y contratos gobernados; conserva "
+            "el pin normativo y resuelve divergencias por autoridad. Usa el índice de contexto "
+            "y lee solo artefactos necesarios. Descubre dependencias compatibles y difiere las futuras; "
+            "solicita construcción o autorización competente solo cuando sea aplicable. "
+            "Registra versión, justificación, activación y evidencia de los controles. Antes de juzgar, "
+            "valida forma y contrato aplicables; usa criterios base y contextuales, juicio y auditoría "
+            "independiente según política vigente, sin omitir controles obligatorios por presupuesto. "
+            "Persiste recibos e intentos por sus escritores oficiales; mide avance, tiempo, reutilización "
+            "y consumo observable, identifica estimaciones. Aplica límites vigentes de reparación y "
+            "recursos; al techo autorizado, conserva checkpoint y escala la causa sin inventar umbrales. "
+            "Si hay dependencia externa indispensable, acredita causa, persiste checkpoint, "
+            "libera lease por autoridad y vincula reanudación antes de suspender; no simules suspensión. "
+            "El cierre exige gate y readback oficiales; no basta PASS."
+        )
+        situation = ""
+        base_instruction = permanent + "\n" + adaptive + "\nACCIÓN OBLIGATORIA. "
         if not success:
             h = checkpoint.get("blocked_handoff", {})
             owner["failure_code"] = h.get("code")
@@ -945,6 +967,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                           and h.get("retry_allowed") is True
                           and h["cursor"] not in {"pre_write_execution_binding_gate", "github_write",
                                                 "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"})
+            owner["enforcement_case"] = "REPAIR" if repairable else "RESOLVE_REFUSAL"
             owner["instruction"] = base_instruction + (
                 "La falla es recuperable: no cierres ni te detengas por este primer FAIL. "
                 "Lee el contrato fijado del paso fallido mediante contract_readback_request y "
@@ -955,7 +978,11 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                 "y vuelve a presentar el mismo paso por la ruta gobernada existente. "
                 "Verifica el nuevo recibo y cursor. Si PASS, lee y ejecuta de inmediato el siguiente "
                 "contrato; si FAIL recuperable, consume el nuevo contrato de reparación. "
-                "Nunca reenvíes evidencia idéntica ni simules un PASS."
+                "Nunca reenvíes evidencia idéntica ni simules un PASS. No modifiques contratos, "
+                "jueces, rúbricas o pruebas para aprobar el artefacto. Evalúa progreso real con "
+                "historial y evidencia: un código de error repetido por sí solo no prueba estancamiento. "
+                "Respeta el cortacircuito acreditado y los límites vigentes; si procede, escala y "
+                "propón aprendizaje por la autoridad EKB existente, sin escritura directa."
                 if repairable else
                 "No confundas el bloqueo con autorización para reintentar. Recupera el contrato, "
                 "cursor, intento original y causa mediante la vía de lectura existente. Consume "
@@ -973,7 +1000,39 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             owner["readback_source"] = ("source_snapshot_input" if "source_snapshot_input" in checkpoint
                                         else "recovery_plan" if "recovery_plan" in checkpoint
                                         else "CANONICAL_STEP_LEDGER_READBACK")
-            owner["instruction"] = base_instruction + (
+            next_contract = (harness_cursor or {}).get("next_step", {})
+            decision = next_contract.get("decision")
+            mode = next_contract.get("execute", {}).get("mode")
+            if mode == "SEPARATE_GOVERNED_GATE":
+                owner["enforcement_case"] = "SEPARATE_AUTHORITY"
+                situation = ("Resuelve la autoridad competente y el mecanismo de efecto cuando "
+                             "corresponda; jamás reutilices aprobaciones ni conviertas este contrato en un permiso. ")
+            elif decision in {"REUSE_READY", "REUSE_EXPECTED"}:
+                owner["enforcement_case"] = "REUSE_VERIFICATION"
+                situation = ("Verifica vigencia de fuente, compatibilidad, material y claim exacto "
+                             "en el plan autorizado. REUSE_EXPECTED no es permiso de reutilizar. "
+                             "Si la reutilización está acreditada, conserva artifact_sha256 y reevalúa "
+                             "con los criterios aplicables al contexto actual; no reconstruyas. "
+                             "Si no está acreditada, recupera el plan actualizado y construye solo lo "
+                             "invalidado por la decisión oficial. ")
+            elif mode == "RERUN_AND_SUBMIT":
+                owner["enforcement_case"] = "RERUN"
+                situation = ("Reejecuta el control exigido por el plan vigente, sin transferir "
+                             "aprobaciones ni saltar el gate de autorización. ")
+            elif mode == "BUILD_AND_SUBMIT" and decision == "BUILD":
+                owner["enforcement_case"] = "BUILD"
+                situation = ("Construye solo el paso afectado con alcance acreditado; si requiere "
+                             "escritura, verifica autorización y destino antes del efecto. "
+                             "No reconstruyas dependencias limpias. ")
+            elif "source_snapshot_input" in checkpoint:
+                owner["enforcement_case"] = "SOURCE_READBACK"
+                situation = ("Consume la política de fuente y el recibo exacto de este paso; "
+                             "no confundas reutilización de fuente con aprobación del resultado. ")
+            else:
+                owner["enforcement_case"] = "RECOVER_NEXT"
+                situation = ("Recupera la decisión exacta del plan canónico para el cursor antes "
+                             "de construir, reutilizar o reejecutar. ")
+            owner["instruction"] = base_instruction + situation + (
                 "El PASS del paso no cierra la corrida. Consume la acción y el siguiente paso de "
                 "este contrato con la evidencia requerida; recupera el plan canónico cuando falte. "
                 "Si corresponde un gate de autorización o escritor separado, usa únicamente su ruta "
