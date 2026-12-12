@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-harness-d05-d12-incremental-governed-proof",
+  "paths": {
+    "supabase/tests/lf_harness_governed_recovery_integration_pg17.sql": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-d05-d12-incremental-governed-proof.json": "CHANGESET_MANIFEST"
+  }
+}
