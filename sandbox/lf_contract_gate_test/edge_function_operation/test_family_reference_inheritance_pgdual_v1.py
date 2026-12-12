@@ -394,7 +394,7 @@ SELECT 'POST_ASSERT_CANDIDATE_SOURCE='||count(*) FROM programacion.input_family_
     try:
      rdy=None
      for _ in range(120):
-      rdy=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+      rdy=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
        capture_output=True,timeout=8)
       log=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=8)
       if rdy.returncode==0 and "PostgreSQL init process complete; ready for start up." in (log.stdout+log.stderr):

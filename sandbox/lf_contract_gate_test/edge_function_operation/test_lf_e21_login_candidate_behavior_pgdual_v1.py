@@ -140,7 +140,7 @@ class LoginCandidateBehaviorPreconditions(unittest.TestCase):
                 try:
                     for _ in range(100):
                         status=subprocess.run(["docker","exec",container,"pg_isready",
-                            "-U","postgres"],text=True,capture_output=True,timeout=12)
+                            "-h", "127.0.0.1", "-U","postgres"],text=True,capture_output=True,timeout=12)
                         if status.returncode==0:
                             logs=subprocess.run(["docker","logs",container],
                                 text=True,capture_output=True,timeout=12)

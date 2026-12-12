@@ -112,7 +112,7 @@ SELECT 'PROMOTIONS_ROLLBACK='||count(*) FROM public.lf_rule_promotion_v1;
                 self.assertEqual(started.returncode,0,started.stderr[-1800:])
                 try:
                     for _ in range(90):
-                        ready=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+                        ready=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
                             capture_output=True,text=True,timeout=10)
                         if ready.returncode==0:
                             logs=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=10)

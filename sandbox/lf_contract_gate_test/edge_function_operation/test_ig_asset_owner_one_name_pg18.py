@@ -65,7 +65,7 @@ class AssetOwnerPG18(unittest.TestCase):
         )
         if p.returncode: raise AssertionError("DOCKER_PG18_UNAVAILABLE " + p.stderr[-900:])
         for _ in range(45):
-            v = subprocess.run(["docker", "exec", cls.container, "pg_isready", "-U", "postgres"],
+            v = subprocess.run(["docker", "exec", cls.container, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
                                capture_output=True, text=True, timeout=10)
             if v.returncode == 0: break
             time.sleep(2)

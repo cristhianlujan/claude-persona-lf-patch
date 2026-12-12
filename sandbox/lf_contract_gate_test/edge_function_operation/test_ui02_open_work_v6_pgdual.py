@@ -85,17 +85,22 @@ SELECT 'ROLLED_BACK='||
                     text=True, capture_output=True, timeout=180)
                 self.assertEqual(started.returncode, 0, started.stderr)
                 try:
+                    # Official images start a temporary socket-only init
+                    # server. Wait for an authenticated TCP query against
+                    # the final server; replay through the same endpoint.
+                    psql = ["docker", "exec", "-i", "-e", "PGPASSWORD=fixture-only",
+                            name, "psql", "-X", "-Atq", "-h", "127.0.0.1",
+                            "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"]
                     for _ in range(100):
-                        ready = subprocess.run(
-                            ["docker", "exec", name, "pg_isready", "-U", "postgres"],
-                            text=True, capture_output=True, timeout=10)
-                        if ready.returncode == 0:
+                        ready = subprocess.run(psql + ["-c", "SELECT 1"],
+                                               text=True, capture_output=True, timeout=10)
+                        if ready.returncode == 0 and ready.stdout.strip() == "1":
                             break
                         time.sleep(0.7)
-                    self.assertEqual(ready.returncode, 0, "POSTGRES_NOT_READY")
+                    self.assertEqual((ready.returncode, ready.stdout.strip()), (0, "1"),
+                                     "POSTGRES_FINAL_TCP_NOT_READY: " + ready.stderr[-1000:])
                     ran = subprocess.run(
-                        ["docker", "exec", "-i", name, "psql", "-X", "-Atq",
-                         "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"],
+                        psql,
                         input=check, text=True, capture_output=True, timeout=140)
                     self.assertEqual(ran.returncode, 0, ran.stderr[-4500:])
                     self.assertIn("LF_AUD_UI02_NEGATIVE_REPLAY_V6_LEGACY_OTHERS_PASS",

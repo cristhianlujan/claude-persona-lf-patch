@@ -47,7 +47,7 @@ class Step70SameLlmPgDual(unittest.TestCase):
     self.assertEqual(r.returncode,0,r.stderr[-1800:])
     try:
       for _ in range(80):
-        check=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+        check=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
             capture_output=True,text=True,timeout=10)
         if check.returncode==0:
           logs=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=10)
