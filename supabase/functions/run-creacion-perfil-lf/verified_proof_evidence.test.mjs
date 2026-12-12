@@ -120,6 +120,32 @@ test('technical validation rejects missing or failed technical evidence and obse
   }
 });
 
+test('runtime-binding repair: invalid original and valid candidate without a score gain', async () => {
+  const original = {status: 'FAIL', valid: false, issues: ['VALIDATOR_PATH_UNSAFE'],
+    check_source: 'TRUSTED_RUNTIME_BINDING_STATIC_INSPECTION', model_run_executed: false, binding_sha256: 'd'.repeat(64)};
+  const repaired = {status: 'PASS', valid: true, issues: [],
+    check_source: 'TRUSTED_RUNTIME_BINDING_STATIC_INSPECTION', model_run_executed: false, binding_sha256: H};
+  const binding = {original, candidate: repaired};
+  const r = await call(setup({proof: {runtime_validator_binding: binding,
+    verdict: 'NO_DEMONSTRATED_IMPROVEMENT', improved_dimensions: []}}));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.evidence.proof.runtime_validator_binding, binding);
+  assert.equal(r.evidence.proof.verdict, 'NO_DEMONSTRATED_IMPROVEMENT');
+});
+
+test('runtime-binding repair: unchanged invalid or unauthenticated candidate fails closed', async () => {
+  const invalid = {status: 'FAIL', valid: false, issues: ['VALIDATOR_PATH_UNSAFE'],
+    check_source: 'TRUSTED_RUNTIME_BINDING_STATIC_INSPECTION', model_run_executed: false, binding_sha256: 'd'.repeat(64)};
+  for (const candidate of [invalid,
+    {...invalid, status: 'PASS', valid: true, issues: ['VALIDATOR_PATH_UNSAFE']},
+    {...invalid, status: 'PASS', valid: true, issues: [], check_source: 'CALLER_ASSERTED'},
+    {...invalid, status: 'PASS', valid: true, issues: [], binding_sha256: 'short'}]) {
+    const r = await call(setup({proof: {runtime_validator_binding: {original: invalid, candidate}}}));
+    assert.equal(r.ok, false);
+    assert.equal(r.code, 'PROOF_TECHNICAL_VALIDATION_FAILED');
+  }
+});
+
 test('a demonstrated improvement cannot substitute for technical validity', async () => {
   const r = await call(setup({proof: {verdict: 'EVOLUTION_DEMONSTRATED', improved_dimensions: ['B02'], technical_validation: 'FAIL'}}));
   assert.equal(r.code, 'PROOF_TECHNICAL_VALIDATION_FAILED');
