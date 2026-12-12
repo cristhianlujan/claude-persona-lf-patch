@@ -68,6 +68,7 @@
     "sandbox/lf_contract_gate_test/edge_function_operation/test_srcr_step70_v2_trust_pgdual_v1.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/edge_function_operation/test_step40_generic_skill_hook_pg176_pg187_v1.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/edge_function_operation/test_step70_clean_eval_context_pgdual_v1.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/edge_function_operation/test_step70_same_llm_pgdual_rollback_v1.py": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/edge_function_operation/test_step70_same_llm_pgdual_rollback_v1.py": "RUNTIME_TESTING",
+    ".github/workflows/lf-harness-timer-dispatch-sandbox.yml": "WORKFLOW"
   }
 }
