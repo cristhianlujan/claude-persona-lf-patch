@@ -2,24 +2,18 @@
 -- Candidate contract metadata, no activation or new registry.
 -- Caller cannot choose a recorder; the existing exact operation revision binds it.
 CREATE FUNCTION private.lf_harness_durable_recorder_binding_v1(e public.lf_operation_execution,p_step_id text)
-RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $fn$
-DECLARE n integer; b jsonb; f record; r private.lf_execution_pins_v1; s private.lf_execution_pins_v1; scope private.lf_execution_pins_v1;
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE b jsonb; cfg jsonb; r private.lf_execution_pins_v1; s private.lf_execution_pins_v1; scope private.lf_execution_pins_v1;
 BEGIN
- SELECT count(*) INTO n FROM public.lf_operation_contracts c WHERE c.operation_code=e.operation_code
-  AND c.status='ACTIVE_ENFORCEMENT' AND c.allowed ? 'harness_durable_recorder';
- IF n<>1 THEN RETURN jsonb_build_object('ok',false,'code',CASE WHEN n=0 THEN 'HARNESS_DURABLE_BINDING_MISSING' ELSE 'HARNESS_DURABLE_BINDING_AMBIGUOUS' END); END IF;
- SELECT allowed->'harness_durable_recorder' INTO b FROM public.lf_operation_contracts c WHERE c.operation_code=e.operation_code
-  AND c.status='ACTIVE_ENFORCEMENT' AND c.allowed ? 'harness_durable_recorder' AND c.contract_sha ~ '^[0-9a-f]{64}$';
- IF jsonb_typeof(b) IS DISTINCT FROM 'object' OR b->>'schema_version' IS DISTINCT FROM 'LF_HARNESS_DURABLE_RECORDER_BINDING_V1'
-  OR coalesce(b->>'recorder','') !~ '^lf_record_[a-z0-9_]+_step_v[0-9]+$'
-  OR coalesce(b->>'definition_sha256','') !~ '^[0-9a-f]{64}$'
-  OR (b-ARRAY['schema_version','recorder','definition_sha256'])<>'{}'::jsonb THEN
-  RETURN jsonb_build_object('ok',false,'code','HARNESS_DURABLE_BINDING_INVALID'); END IF;
+ cfg:=private.lf_harness_durable_recorder_config_v1(e.operation_code);
+ IF cfg->>'ok' IS DISTINCT FROM 'true' THEN RETURN cfg; END IF;
+ b:=cfg->'binding';
  IF e.status IS DISTINCT FROM 'IN_PROGRESS' THEN RETURN jsonb_build_object('ok',false,'code','HARNESS_DURABLE_EXECUTION_NOT_ACTIVE'); END IF;
  r:=private.lf_execution_pin_current_v1(e.execution_id,'OPERATION_REVISION');
  s:=private.lf_execution_pin_current_v1(e.execution_id,'STEP_CONTRACT_SET');
  scope:=private.lf_execution_pin_current_v1(e.execution_id,'EFFECT_SCOPE');
  IF r.seq IS NULL OR s.seq IS NULL OR scope.seq IS NULL
+  OR r.pin_payload->'harness_durable_recorder' IS DISTINCT FROM b
   OR r.pin_sha256 IS DISTINCT FROM public.lf_operation_revision_sha256_v1(e.operation_code)
   OR scope.pin_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(private.lf_effect_scope_v1(e))
   OR coalesce(s.pin_payload->'steps'->>p_step_id,'') !~ '^[0-9a-f]{64}$'
@@ -29,12 +23,7 @@ BEGIN
  -- remains with the existing lifecycle authority, not inferred here.
  IF private.lf_execution_cursor_v1(e.execution_id)->>'next_step' IS DISTINCT FROM p_step_id THEN
   RETURN jsonb_build_object('ok',false,'code','HARNESS_DURABLE_CURSOR_MISMATCH'); END IF;
- SELECT p.oid,p.proname,p.prosecdef,p.prorettype INTO f FROM pg_proc p JOIN pg_namespace ns ON ns.oid=p.pronamespace
-  WHERE ns.nspname='public' AND p.oid=to_regprocedure(format('public.%I(text,text,text,jsonb,text)',b->>'recorder'));
- IF NOT FOUND OR f.prosecdef OR f.prorettype<>'jsonb'::regtype
-  OR encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex') IS DISTINCT FROM b->>'definition_sha256' THEN
-  RETURN jsonb_build_object('ok',false,'code','HARNESS_DURABLE_RECORDER_UNVERIFIED'); END IF;
- RETURN jsonb_build_object('ok',true,'recorder',f.proname,'definition_sha256',b->>'definition_sha256','effect_authority',false);
+ RETURN jsonb_build_object('ok',true,'recorder',cfg->>'recorder','definition_sha256',b->>'definition_sha256','effect_authority',false);
 END $fn$;
 
 CREATE OR REPLACE FUNCTION private.lf_harness_effective_step_contract_v1(p_exec public.lf_operation_execution, p_step_id text) RETURNS jsonb
@@ -43,8 +32,7 @@ DECLARE v_ctx jsonb; v_contract jsonb; v_judge jsonb; v_binding jsonb; v_source 
 BEGIN
  -- Preserve the historical Creator resolver; canonical bound operations
  -- select only the exact operation's current contract (pin verified at admit).
- IF EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=p_exec.operation_code
-   AND c.status='ACTIVE_ENFORCEMENT' AND c.allowed ? 'harness_durable_recorder') THEN
+ IF coalesce((private.lf_execution_pin_current_v1(p_exec.execution_id,'OPERATION_REVISION')).pin_payload ? 'harness_durable_recorder',false) THEN
   SELECT to_jsonb(c) INTO STRICT v_contract FROM public.lf_operation_step_contracts c
     WHERE c.operation_code=p_exec.operation_code AND c.step_id=p_step_id AND c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT');
   SELECT to_jsonb(j) INTO STRICT v_judge FROM public.lf_operation_judges j
@@ -126,14 +114,18 @@ BEGIN
 END $fn$;
 CREATE OR REPLACE FUNCTION private.fn_lf_harness_lease_guard_v1() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, public, private AS $fn$
-DECLARE ex public.lf_operation_execution%ROWTYPE; v_scoped boolean;
+DECLARE ex public.lf_operation_execution%ROWTYPE; v_scoped boolean; v_pin private.lf_execution_pins_v1;
 BEGIN
  SELECT * INTO ex FROM public.lf_operation_execution WHERE execution_id = NEW.execution_id;
  SELECT EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=ex.operation_code
   AND c.status='ACTIVE_ENFORCEMENT' AND c.allowed ? 'harness_durable_recorder') INTO v_scoped;
- -- Only explicitly configured, already admitted operations enter the new
- -- fence boundary. Initial birth stays with the existing authority.
- IF v_scoped AND (private.lf_execution_pin_current_v1(ex.execution_id,'OPERATION_REVISION')).seq IS NOT NULL THEN
+ v_pin:=private.lf_execution_pin_current_v1(ex.execution_id,'OPERATION_REVISION');
+ -- Once pinned, removal of current configuration cannot remove the fence.
+ -- Earlier admissions without this pin remain governed by their old writer.
+ IF v_scoped AND v_pin.seq IS NULL AND NEW.step_id<>'init_execution' THEN
+  RAISE EXCEPTION 'LF_HARNESS_BOUND_ADMISSION_REQUIRED:%:%',NEW.execution_id,NEW.step_id USING ERRCODE='55P03';
+ END IF;
+ IF coalesce(v_pin.pin_payload ? 'harness_durable_recorder',false) THEN
   IF ex.lease_owner IS NULL OR ex.lease_expires_at IS NULL OR ex.lease_expires_at<=clock_timestamp()
     OR coalesce(current_setting('lf.harness_bound_lease',true),'') IS DISTINCT FROM
        jsonb_build_array(ex.execution_id,ex.lease_owner,ex.lease_fence)::text THEN

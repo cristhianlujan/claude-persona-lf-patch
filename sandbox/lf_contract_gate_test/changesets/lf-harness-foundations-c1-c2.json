@@ -12,6 +12,9 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_state_candidate.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_state_pg17.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_recorder_candidate.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_recorder_pg17.sql": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_recorder_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_binding_config_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_admission_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_admission_pg17.sql": "RUNTIME_TESTING"
   }
 }
