@@ -317,7 +317,7 @@ jobs:
 
   lf-sandbox-native-judge-consumer-v1:
     name: LF sandbox native judge consumer checks
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-sandbox-native-judge-consumer-v1' }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'codex/lf-sandbox-native-judge-consumer-v1' || github.head_ref == 'lf/harness-d09-evaluation-continuity') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:

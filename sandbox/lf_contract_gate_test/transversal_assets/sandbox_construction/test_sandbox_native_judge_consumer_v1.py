@@ -194,5 +194,45 @@ class CognitiveHandoff(unittest.TestCase):
             prepare_learning({"state": "JUDGMENT_CONSISTENT", "verdict": "PASS"}, "fixture:pass")
 
 
+class D09Continuation(unittest.TestCase):
+    def test_natural_task_contracts_direct_next_action(self):
+        x, a, sources, response = composition_fixture()
+        j = judgment_fixture()
+        need = prepare_need(j["pinned_composition_inputs"]["context"], "fixture literal",
+                            j["trusted_output"], j["pinned_composition_inputs"]["obligations"])
+        self.assertEqual(need["next_contract"]["action"], "DISCOVER_AND_COMPOSE")
+        task = prepare_composition(x["context"], a, x["obligations"], x["discovery"], sources)
+        self.assertEqual(task["next_contract"]["action"], "ACCEPT_COMPOSITION_AND_PIN")
+        out = accept_composition(context=x["context"], need_assessment=a,
+            obligations=x["obligations"], discovery=x["discovery"], resolved_sources=sources,
+            native_response=response)
+        self.assertEqual(out["next_contract"]["action"], "PIN_AND_JUDGE")
+        self.assertFalse(out["next_contract"]["effect_authority"])
+
+    def test_judgment_receipt_and_next_contract_follow_actual_verdict(self):
+        x = judgment_fixture()
+        def judge():
+            return accept_judgment(pinned_composition_inputs=x["pinned_composition_inputs"],
+                frozen_subject=x["trusted_output"], trusted_provenance=x["trusted_provenance"],
+                trusted_evidence=x["trusted_evidence"], native_response={k:x["native_result"][k]
+                    for k in ("independent_review_claimed","verdict","results")})
+        result = judge()
+        self.assertEqual(result["next_contract"]["action"], "PERSIST_AND_RESOLVE_AUDIT")
+        self.assertEqual(len(result["receipt_candidate"]["criterion_coverage"]), 3)
+        self.assertFalse(result["receipt_candidate"]["persisted"])
+        self.assertEqual(result["receipt_candidate_sha256"], digest(result["receipt_candidate"]))
+        x["native_result"]["results"][0].update(verdict="FAIL", impact="material", repair="focused repair")
+        x["native_result"]["verdict"] = "FAIL"
+        result = judge()
+        self.assertEqual(result["next_contract"]["action"], "COMPLETE_DEFECT_DETAILS")
+        x["native_result"]["results"][0].update(location="fixture:field", severity="material",
+                                                probable_cause="unknown; needs evidence")
+        result = judge()
+        self.assertEqual(result["next_contract"]["action"], "RESOLVE_REPAIR_AUTHORITY")
+        self.assertFalse(result["next_contract"]["effect_authority"])
+        x["native_result"]["results"][0].update(verdict="BLOCKED", evidence_refs=[])
+        x["native_result"]["verdict"] = "BLOCKED"
+        self.assertEqual(judge()["next_contract"]["action"], "RESOLVE_MISSING_EVIDENCE")
+
 if __name__ == "__main__":
     unittest.main()
