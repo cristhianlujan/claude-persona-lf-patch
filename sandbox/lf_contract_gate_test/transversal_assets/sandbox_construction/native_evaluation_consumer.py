@@ -1030,7 +1030,9 @@ def measure_specialized_benchmark(*, trusted_cases, trusted_observations):
     for case in trusted_cases:
         key=(case["judge_revision_sha256"],case["case_ref"])
         require(key not in cases and sha(key[0]) and text(key[1])
-                and sha(case["subject_sha256"]) and sha(case["oracle_sha256"])
+                and sha(case["subject_sha256"]) and digest(case["subject"])==case["subject_sha256"]
+                and sha(case["oracle_sha256"])
+                and type(case["fixture_only"]) is bool
                 and digest(case["oracle"])==case["oracle_sha256"]
                 and text(case["oracle_ref"]) and case["oracle"]["expected_verdict"] in ("PASS","FAIL"),
                 "BENCHMARK_CASE_INVALID")
@@ -1055,10 +1057,11 @@ def measure_specialized_benchmark(*, trusted_cases, trusted_observations):
             seen.add(key)
             g=groups.setdefault((key[0],o["fixture_only"]),{"judge_revision_sha256":key[0],
                 "fixture_only":o["fixture_only"],"expected_pass":0,"expected_fail":0,
-                "false_pass":0,"false_fail":0,"blocked":0,"evaluated":0})
+                "false_pass":0,"false_fail":0,"blocked":0,"blocked_expected_pass":0,
+                "blocked_expected_fail":0,"evaluated":0})
             expected=case["oracle"]["expected_verdict"];observed=o["observed_verdict"]
             if observed=="BLOCKED":
-                g["blocked"]+=1;continue
+                g["blocked"]+=1;g["blocked_expected_"+expected.lower()]+=1;continue
             g["expected_"+expected.lower()]+=1;g["evaluated"]+=1
             if observed!=expected:g["false_"+observed.lower()]+=1
         except (KeyError,TypeError,ValueError,AttributeError):
@@ -1066,6 +1069,11 @@ def measure_specialized_benchmark(*, trusted_cases, trusted_observations):
     for g in groups.values():
         g["false_pass_rate"]=g["false_pass"]/g["expected_fail"] if g["expected_fail"] else None
         g["false_fail_rate"]=g["false_fail"]/g["expected_pass"] if g["expected_pass"] else None
+        g["rate_basis"]="DEFINITIVE_OBSERVED_CASES_BY_EXPECTED_VERDICT"
+        g["frozen_expected_pass"]=sum(1 for (rev,_),case in cases.items()
+            if rev==g["judge_revision_sha256"] and case["fixture_only"]==g["fixture_only"] and case["oracle"]["expected_verdict"]=="PASS")
+        g["frozen_expected_fail"]=sum(1 for (rev,_),case in cases.items()
+            if rev==g["judge_revision_sha256"] and case["fixture_only"]==g["fixture_only"] and case["oracle"]["expected_verdict"]=="FAIL")
     return {"groups":list(groups.values()),"expected_cases":len(cases),"observed_cases":len(seen),
             "missing_cases":len(cases)-len(seen),"excluded":excluded,
             "population_accuracy_established":False,"effect_authority":False,

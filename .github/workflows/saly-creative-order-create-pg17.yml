@@ -4391,8 +4391,9 @@ jobs:
               console.log("LF_SPECIALIZED_RECORDER_EDGE_READBACK_PASS");
             '
             LF_PROFILE_EDGE_URL=http://127.0.0.1:1 python3 - <<'PY'
-          import json,runpy
+          import json,runpy,time
           from pathlib import Path
+          started=time.perf_counter()
           row=json.loads(Path("/tmp/lf_specialized_recorder_readback.json").read_text())
           m=runpy.run_path("scripts/lf_profile_native_resume.py",run_name="isolated_recorder_readback")
           request={"execution_id":row["execution_id"],"steps":[{"step_id":row["step_id"]}]}
@@ -4409,13 +4410,20 @@ jobs:
           lines=[line.split(marker,1)[1].strip() for line in p.read_text().splitlines() if marker in line and line.split(marker,1)[1].strip().startswith("{")]
           assert len(lines)==1
           source=json.loads(lines[0])
+          telemetry=m["summarize_attempt_telemetry"](execution_id=source["execution_id"],
+              trusted_attempts=source["attempt_telemetry"])
+          assert telemetry["attempt_count"]>0
+          assert telemetry["effect_authority"] is False
           receipt={"fixture_only":True,"effect_authority":False,"head_sha":os.environ["HEAD_SHA"],
+              "attempt_telemetry_summary":telemetry,"local_consumer_ms":round((time.perf_counter()-started)*1000,3),
+              "sql_projection_bytes":len(lines[0].encode("utf-8")),
               "run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),
               "sql_projection_sha256":hashlib.sha256(json.dumps(source,sort_keys=True,ensure_ascii=False,separators=(",",":")).encode()).hexdigest(),
               "edge_runner_readback":row,"foreign_execution_rejected":True,
               "native_model_calls":None,"native_tokens_in":None,"native_tokens_out":None}
           Path("/tmp/lf-harness-recorder-receipt.json").write_text(json.dumps(receipt,sort_keys=True))
           print("LF_HARNESS_RECORDER_RECEIPT="+json.dumps(receipt,sort_keys=True))
+          print("LF_HARNESS_D10_LEDGER_TELEMETRY_PASS "+json.dumps(telemetry,sort_keys=True))
           print("LF_SPECIALIZED_RECORDER_SQL_EDGE_RUNNER_READBACK_PASS fixture_only=true")
           PY
           fi
@@ -4450,7 +4458,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: lf-harness-recorder-${{ github.event.pull_request.head.sha }}
+          name: lf-harness-recorder-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
           path: /tmp/lf-harness-recorder-receipt.json
           if-no-files-found: error
 
@@ -4919,7 +4927,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: lf-harness-recorder-${{ github.event.pull_request.head.sha }}
+          name: lf-harness-recorder-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
           path: /tmp/lf-harness-receipt
       - name: Read all jobs, validate receipt and reconcile exact SHA artifact
         shell: bash
@@ -4939,7 +4947,7 @@ jobs:
           repo=os.environ["GITHUB_REPOSITORY"];head=os.environ["HEAD_SHA"];run=int(os.environ["GITHUB_RUN_ID"])
           job=os.environ["LF_RECEIPT_JOB_NAME"]
           marker="LF_HARNESS_RECORDER_RECEIPT="
-          artifact_name="lf-harness-recorder-"+head
+          artifact_name="lf-harness-recorder-a"+os.environ["GITHUB_RUN_ATTEMPT"]+"-"+head
           receipt=m["github_actions_read_receipt"](api,log,repository=repo,run_id=run,head_sha=head,job_name=job,marker=marker,
               artifact_name=artifact_name,
               read_artifact=lambda meta:json.loads(Path("/tmp/lf-harness-receipt/lf-harness-recorder-receipt.json").read_text()))
@@ -4947,6 +4955,8 @@ jobs:
           assert receipt["payload"]["head_sha"]==head and receipt["payload"]["run_id"]==run and receipt["payload"]["run_attempt"]==receipt["run_attempt"]
           consumed=consume_ci_specialized_receipt(receipt,repository=repo,head_sha=head,run_id=run,job_name=job,marker=marker)
           assert consumed["state"]=="ISOLATED_CI_RECEIPT_VERIFIED"
+          telemetry=receipt["payload"]["attempt_telemetry_summary"]
+          assert telemetry["attempt_count"]>0 and telemetry["effect_authority"] is False
           previous=subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()
           historical={"state":"NOT_VERIFIED","head_sha":previous}
           try:
@@ -4969,6 +4979,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: lf-harness-readback-${{ github.event.pull_request.head.sha }}
+          name: lf-harness-readback-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
           path: /tmp/lf-harness-receipt/readback.json
           if-no-files-found: error

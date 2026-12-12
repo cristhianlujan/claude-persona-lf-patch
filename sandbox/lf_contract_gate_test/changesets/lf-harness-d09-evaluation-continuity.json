@@ -17,6 +17,7 @@
     "supabase/functions/run-creacion-perfil-lf/harness_component.ts": "SUPABASE_FUNCTION",
     "supabase/functions/run-creacion-perfil-lf/harness_component.test.mjs": "SUPABASE_FUNCTION",
     "supabase/tests/lf_operation_step_attempts_shadow_pg17.sql": "SUPABASE_FUNCTION",
-    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_plan_check.py": "TRANSVERSAL_ASSETS"
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_plan_check.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/harness_specialized_benchmark_candidate_v1.json": "TRANSVERSAL_ASSETS"
   }
 }

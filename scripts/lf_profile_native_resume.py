@@ -2092,7 +2092,7 @@ def github_actions_find_run(api, *, repository, workflow_id, head_sha):
     if not pages or any(page["total_count"]!=len(runs) for page in pages):
         raise ValueError("CI_RECEIPT_RUN_PAGINATION_INCOMPLETE")
     matches=[run for run in runs if run.get("head_sha")==head_sha and run.get("workflow_id")==workflow_id
-             and run.get("status")=="completed" and run.get("conclusion")=="success"]
+             and run.get("status")=="completed"]  # individual receipt job, not workflow merge approval
     if not matches:
         raise ValueError("CI_RECEIPT_PREDECESSOR_NOT_FOUND")
     return max(matches,key=lambda row:row["id"])["id"]

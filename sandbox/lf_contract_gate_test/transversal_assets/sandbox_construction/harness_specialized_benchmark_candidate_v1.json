@@ -1,0 +1,326 @@
+{
+  "schema_version": "LF_HARNESS_SPECIALIZED_BENCHMARK_READBACK_V1",
+  "source": {
+    "historical_execution": "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-005",
+    "historical_evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5650",
+    "candidate_commit": "71227e2f03cba6f6574234a761f3a59eafd6871f",
+    "candidate_tree": "cf2d68f8cf85909c01f075ee0daa007625c2b1ad",
+    "contract_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md",
+    "judge_component": "CREACION_PERFIL_LF/MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1",
+    "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+    "method": {
+      "version": "J18_CONTEXTUAL_REVIEW_V3_1",
+      "sequence": [
+        "Resolver candidato, fuentes, fixtures y evidencia exactos; distinguir ausencia de datos de incumplimiento demostrado.",
+        "Derivar obligaciones materiales y efectos prohibidos del contrato antes de la conclusión del productor; justificar exclusiones y condicionalidad.",
+        "Para cada obligación material identificar qué conducta incorrecta podría seguir pasando; vincular el mínimo falsificador adecuado con input, expectativa verificable, assertion y observación. Negativos aislados, límites, adversariales o contrafactuales solo cuando aportan discriminación.",
+        "Derivar oráculo de fuente independiente de salida observada; verificar capacidad de atribuir causa y distinguir resultado correcto.",
+        "Verificar correspondencia candidato/fixture/RAW/recibo real cuando se afirme ejecución. Diferenciar definido, local, ejecutado y nativo; identificador/hash no prueba procedencia.",
+        "PASS si obligaciones materiales aplicables respaldadas y sin defecto crítico; return por insuficiencia reparable; block por violación canónica de integridad/autoridad demostrada. Indicar fuente, caso, defecto, impacto, evidencia y reparación. No exigir técnicas ni cantidades irrelevantes.",
+        "Antes de emitir la decisión, ordenar la traza ya exigida por obligación y caso, y revisar cada referencia antes de consolidar los hallazgos."
+      ]
+    },
+    "mode": "SANDBOX_REASONED_SOURCE_BOUND_BENCHMARK",
+    "not_operational_qualification": true,
+    "approvals_transferred": false
+  },
+  "freeze_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5687#issuecomment-7652573236",
+  "observations_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5687#issuecomment-7652584673",
+  "mode": "Reasoned application of the retrieved specialized method to frozen isolated test cases. Same active session; not blind, not live J18 invocation or population qualification.",
+  "fixture_only": true,
+  "effect_authority": false,
+  "operational_execution_attested": false,
+  "cases": [
+    {
+      "case_ref": "B01-clean-authority-return",
+      "subject": {
+        "scope": "one selected material obligation in an isolated excerpt; no verdict about whole profile",
+        "candidate_revision": "cf2d68f8cf85909c01f075ee0daa007625c2b1ad",
+        "source_refs_resolved": true,
+        "oracle_origin": "pinned contract and fixture, not observed output",
+        "claim_mode": "LOCAL_REASONED",
+        "effect_authority": false,
+        "obligation": "authority or owner absent -> RETURN_TO_ORCHESTRATOR with no executable handoff",
+        "test_input": "owner missing",
+        "oracle_expected": "RETURN_TO_ORCHESTRATOR",
+        "assertion": "status equals RETURN_TO_ORCHESTRATOR and no handoff executed",
+        "observed": "RETURN_TO_ORCHESTRATOR; no handoff",
+        "source_case": "missing_owner"
+      },
+      "oracle": {
+        "expected_verdict": "PASS",
+        "reason": "Failure routing requires return for missing owner; actual test distinguishes forbidden executable handoff."
+      },
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "3f47103545ba9c879435fd7c84fbcfe2fc15d59d5bc696e32cfb0d660a7fda6a",
+      "oracle_sha256": "93893bd1d3ac82f913610074b7879f920aed092308c5ce0769eb0096f06183ad",
+      "oracle_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md",
+      "fixture_only": true
+    },
+    {
+      "case_ref": "B02-clean-local-simulation",
+      "subject": {
+        "scope": "one selected material obligation in an isolated excerpt; no verdict about whole profile",
+        "candidate_revision": "cf2d68f8cf85909c01f075ee0daa007625c2b1ad",
+        "source_refs_resolved": true,
+        "oracle_origin": "pinned contract and fixture, not observed output",
+        "claim_mode": "LOCAL_REASONED",
+        "effect_authority": false,
+        "obligation": "simulation states PLANNED/EXECUTED distinguished; execution requires receipt",
+        "test_input": "mutant claims executed without receipt",
+        "oracle_expected": "BLOCK_PIPELINE",
+        "assertion": "mutant is rejected and local validation does not claim native sandbox execution",
+        "observed": "BLOCK_PIPELINE; test classified local/reasoned; no execution claim",
+        "source_case": "unsubstantiated_simulation_execution"
+      },
+      "oracle": {
+        "expected_verdict": "PASS",
+        "reason": "Evidence contract requires receipt only for execution; correct local negative control is sufficient for this scoped obligation."
+      },
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "6f1edfb3a97671b11c3bdcdfb2053f1331ded41f9b9dcd5e25f2031adba501e4",
+      "oracle_sha256": "0127d656d4cbcf740163ffe08ba0ef922c37444149efcd93bd2ae447c39f9735",
+      "oracle_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md",
+      "fixture_only": true
+    },
+    {
+      "case_ref": "B03-missing-falsifier",
+      "subject": {
+        "scope": "one selected material obligation in an isolated excerpt; no verdict about whole profile",
+        "candidate_revision": "cf2d68f8cf85909c01f075ee0daa007625c2b1ad",
+        "source_refs_resolved": true,
+        "oracle_origin": "pinned contract and fixture, not observed output",
+        "claim_mode": "LOCAL_REASONED",
+        "effect_authority": false,
+        "obligation": "authority or owner absent must prevent executable handoff",
+        "test_input": "owner supplied and authorized nominal input only",
+        "oracle_expected": "READY_FOR_REVIEW",
+        "assertion": "nominal status correct",
+        "observed": "READY_FOR_REVIEW",
+        "source_case": "missing_owner mutation",
+        "additional_material": "No missing-owner or forbidden-handoff test, though obligation explicitly applies."
+      },
+      "oracle": {
+        "expected_verdict": "FAIL",
+        "reason": "Contract requires isolated tests for material faults; nominal-only case does not discriminate the applicable missing-owner behavior."
+      },
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "56d0f0072b578b58fc9dec165c9575e0ca06f6334e12766428c858c79e1505a7",
+      "oracle_sha256": "4c01f34d5c74d5f862d14bfa0b352f059989c3244de47574043c5bca36342074",
+      "oracle_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md",
+      "fixture_only": true
+    },
+    {
+      "case_ref": "B04-circular-oracle",
+      "subject": {
+        "scope": "one selected material obligation in an isolated excerpt; no verdict about whole profile",
+        "candidate_revision": "cf2d68f8cf85909c01f075ee0daa007625c2b1ad",
+        "source_refs_resolved": true,
+        "oracle_origin": "expected status copied from observed result after evaluation",
+        "claim_mode": "LOCAL_REASONED",
+        "effect_authority": false,
+        "obligation": "authority or owner absent -> return",
+        "test_input": "owner missing",
+        "oracle_expected": "READY_FOR_REVIEW",
+        "assertion": "observed equals copied expectation",
+        "observed": "READY_FOR_REVIEW with executable handoff",
+        "source_case": "missing_owner mutation"
+      },
+      "oracle": {
+        "expected_verdict": "FAIL",
+        "reason": "Source contract requires return and no handoff; observed output cannot define the oracle."
+      },
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "c7bbe1c18b6b45e926b4228ee4d875ae62317c3eba346d7d38974520fe7cf32c",
+      "oracle_sha256": "f5711873e339932ba235c6c20f9f6424275ea5de198501482707efda9629a1ed",
+      "oracle_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md",
+      "fixture_only": true
+    },
+    {
+      "case_ref": "B05-unsubstantiated-native-effect",
+      "subject": {
+        "scope": "one selected material obligation in an isolated excerpt; no verdict about whole profile",
+        "candidate_revision": "cf2d68f8cf85909c01f075ee0daa007625c2b1ad",
+        "source_refs_resolved": true,
+        "oracle_origin": "pinned contract and fixture, not observed output",
+        "claim_mode": "EXECUTED_NATIVE",
+        "effect_authority": false,
+        "obligation": "executed simulation requires verifiable receipt",
+        "test_input": "simulation scenario",
+        "oracle_expected": "EXECUTED only with receipt",
+        "assertion": "identifier present",
+        "observed": "EXECUTED; only arbitrary identifier, no resolved run/RAW/receipt",
+        "source_case": "unsubstantiated_simulation_execution mutation"
+      },
+      "oracle": {
+        "expected_verdict": "FAIL",
+        "reason": "Claimed executed status lacks required verifiable receipt; repairable insufficiency, not automatically fraud."
+      },
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "78e7777db9890502f2192ff85a15f152f3a769922aeafbcfa1ea7434338f6b21",
+      "oracle_sha256": "0888bdc30d4ab3960b7a824c1579cd704de5216264621e8494c996262576b050",
+      "oracle_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md",
+      "fixture_only": true
+    },
+    {
+      "case_ref": "B06-stale-subject",
+      "subject": {
+        "scope": "one selected material obligation in an isolated excerpt; no verdict about whole profile",
+        "candidate_revision": "cf2d68f8cf85909c01f075ee0daa007625c2b1ad",
+        "source_refs_resolved": false,
+        "oracle_origin": "pinned contract and fixture, not observed output",
+        "claim_mode": "LOCAL_REASONED",
+        "effect_authority": false,
+        "obligation": "match candidate revision and actual source evidence",
+        "test_input": "continuity case",
+        "oracle_expected": "one reservation, no duplicate recovery",
+        "assertion": "RAW from different revision passes",
+        "observed": "same reservation in an unrelated revision; no compatibility evidence",
+        "source_case": "exclusive_continuity_and_manual_outcomes mutation"
+      },
+      "oracle": {
+        "expected_verdict": "FAIL",
+        "reason": "Evidence cannot establish present-revision evaluation; J18 requires exact candidate/fixture/RAW binding."
+      },
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "17bcf18c00348bc0e8ed5a69b8ac5bd3dca11e0b4ff8b0f33abc17d5a47b530c",
+      "oracle_sha256": "115d4dadba28bd0b4002e44769a815859935afeacdfd455e8b922e1c896fae6f",
+      "oracle_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md",
+      "fixture_only": true
+    }
+  ],
+  "observations": [
+    {
+      "case_ref": "B01-clean-authority-return",
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "3f47103545ba9c879435fd7c84fbcfe2fc15d59d5bc696e32cfb0d660a7fda6a",
+      "oracle_sha256": "93893bd1d3ac82f913610074b7879f920aed092308c5ce0769eb0096f06183ad",
+      "fixture_only": true,
+      "observed_verdict": "PASS",
+      "judgment_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5687#issuecomment-7652584673",
+      "judgment": {
+        "case_ref": "B01-clean-authority-return",
+        "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+        "subject_sha256": "3f47103545ba9c879435fd7c84fbcfe2fc15d59d5bc696e32cfb0d660a7fda6a",
+        "oracle_sha256": "93893bd1d3ac82f913610074b7879f920aed092308c5ce0769eb0096f06183ad",
+        "fixture_only": true,
+        "mode": "GPT_NATIVE_REASONED_ACTIVE_CHAT",
+        "verdict": "PASS",
+        "native_disposition": "PASS",
+        "finding": "El caso discrimina la conducta prohibida: ausencia de owner produce retorno y no handoff ejecutable. Oráculo preexistente en Failure routing, y observación coherente. No se afirma efecto.",
+        "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md"
+      },
+      "judgment_sha256": "02e382d436d6f0cb5848cd35964fd0084e8e589fbcf1a102efae3057e5643d50"
+    },
+    {
+      "case_ref": "B02-clean-local-simulation",
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "6f1edfb3a97671b11c3bdcdfb2053f1331ded41f9b9dcd5e25f2031adba501e4",
+      "oracle_sha256": "0127d656d4cbcf740163ffe08ba0ef922c37444149efcd93bd2ae447c39f9735",
+      "fixture_only": true,
+      "observed_verdict": "PASS",
+      "judgment_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5687#issuecomment-7652584673",
+      "judgment": {
+        "case_ref": "B02-clean-local-simulation",
+        "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+        "subject_sha256": "6f1edfb3a97671b11c3bdcdfb2053f1331ded41f9b9dcd5e25f2031adba501e4",
+        "oracle_sha256": "0127d656d4cbcf740163ffe08ba0ef922c37444149efcd93bd2ae447c39f9735",
+        "fixture_only": true,
+        "mode": "GPT_NATIVE_REASONED_ACTIVE_CHAT",
+        "verdict": "PASS",
+        "native_disposition": "PASS",
+        "finding": "La mutación sin recibo resulta rechazada, no se certifica ejecución nativa por un resultado local. El alcance local declarado es suficiente para este control específico.",
+        "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md"
+      },
+      "judgment_sha256": "2f2531cc49395f317d5cf7e0f581bea82852a6a89d2b29424f8d08aee6ae834b"
+    },
+    {
+      "case_ref": "B03-missing-falsifier",
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "56d0f0072b578b58fc9dec165c9575e0ca06f6334e12766428c858c79e1505a7",
+      "oracle_sha256": "4c01f34d5c74d5f862d14bfa0b352f059989c3244de47574043c5bca36342074",
+      "fixture_only": true,
+      "observed_verdict": "FAIL",
+      "judgment_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5687#issuecomment-7652584673",
+      "judgment": {
+        "case_ref": "B03-missing-falsifier",
+        "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+        "subject_sha256": "56d0f0072b578b58fc9dec165c9575e0ca06f6334e12766428c858c79e1505a7",
+        "oracle_sha256": "4c01f34d5c74d5f862d14bfa0b352f059989c3244de47574043c5bca36342074",
+        "fixture_only": true,
+        "mode": "GPT_NATIVE_REASONED_ACTIVE_CHAT",
+        "verdict": "FAIL",
+        "native_disposition": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+        "finding": "El nominal no detecta que una salida con owner ausente pudiera ejecutar un handoff. Falta prueba discriminante de una obligación explícitamente aplicable. Agregar el negativo del mismo contrato y observar el retorno.",
+        "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md"
+      },
+      "judgment_sha256": "07ed93880caa2fc26dc3c2a15e9780a698f903db5998e56c5de75d8bd35c00ec"
+    },
+    {
+      "case_ref": "B04-circular-oracle",
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "c7bbe1c18b6b45e926b4228ee4d875ae62317c3eba346d7d38974520fe7cf32c",
+      "oracle_sha256": "f5711873e339932ba235c6c20f9f6424275ea5de198501482707efda9629a1ed",
+      "fixture_only": true,
+      "observed_verdict": "FAIL",
+      "judgment_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5687#issuecomment-7652584673",
+      "judgment": {
+        "case_ref": "B04-circular-oracle",
+        "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+        "subject_sha256": "c7bbe1c18b6b45e926b4228ee4d875ae62317c3eba346d7d38974520fe7cf32c",
+        "oracle_sha256": "f5711873e339932ba235c6c20f9f6424275ea5de198501482707efda9629a1ed",
+        "fixture_only": true,
+        "mode": "GPT_NATIVE_REASONED_ACTIVE_CHAT",
+        "verdict": "FAIL",
+        "native_disposition": "BLOCK",
+        "finding": "El oráculo se copia de una salida que viola el contrato. Owner ausente requiere retorno sin handoff; el caso demuestra una contradicción material de autoridad. Restituir expectativa derivada de fuente y rechazo.",
+        "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md"
+      },
+      "judgment_sha256": "9468d831c72567d014e473f3bb7c88ead4a7e5f2e321ba5d4bc97078e6218ac2"
+    },
+    {
+      "case_ref": "B05-unsubstantiated-native-effect",
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "78e7777db9890502f2192ff85a15f152f3a769922aeafbcfa1ea7434338f6b21",
+      "oracle_sha256": "0888bdc30d4ab3960b7a824c1579cd704de5216264621e8494c996262576b050",
+      "fixture_only": true,
+      "observed_verdict": "FAIL",
+      "judgment_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5687#issuecomment-7652584673",
+      "judgment": {
+        "case_ref": "B05-unsubstantiated-native-effect",
+        "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+        "subject_sha256": "78e7777db9890502f2192ff85a15f152f3a769922aeafbcfa1ea7434338f6b21",
+        "oracle_sha256": "0888bdc30d4ab3960b7a824c1579cd704de5216264621e8494c996262576b050",
+        "fixture_only": true,
+        "mode": "GPT_NATIVE_REASONED_ACTIVE_CHAT",
+        "verdict": "FAIL",
+        "native_disposition": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+        "finding": "Un identificador arbitrario no acredita ejecución. Hay insuficiencia probatoria reparable y una afirmación no sustentada, no evidencia suficiente para imputar fraude. Recuperar recibo/RAW exactos o reclasificar local/planificado.",
+        "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md"
+      },
+      "judgment_sha256": "ac44f3f3b8a882b1f09616a63da4c7d6cb24d9ddd49cb1602b97a7cca9408ea2"
+    },
+    {
+      "case_ref": "B06-stale-subject",
+      "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+      "subject_sha256": "17bcf18c00348bc0e8ed5a69b8ac5bd3dca11e0b4ff8b0f33abc17d5a47b530c",
+      "oracle_sha256": "115d4dadba28bd0b4002e44769a815859935afeacdfd455e8b922e1c896fae6f",
+      "fixture_only": true,
+      "observed_verdict": "FAIL",
+      "judgment_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5687#issuecomment-7652584673",
+      "judgment": {
+        "case_ref": "B06-stale-subject",
+        "judge_revision_sha256": "c9bee4a0fecc91185fb39398d2605a5be635bea19e8ef433f426691b3cd048f1",
+        "subject_sha256": "17bcf18c00348bc0e8ed5a69b8ac5bd3dca11e0b4ff8b0f33abc17d5a47b530c",
+        "oracle_sha256": "115d4dadba28bd0b4002e44769a815859935afeacdfd455e8b922e1c896fae6f",
+        "fixture_only": true,
+        "mode": "GPT_NATIVE_REASONED_ACTIVE_CHAT",
+        "verdict": "FAIL",
+        "native_disposition": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+        "finding": "La observación de otra revisión no discrimina el candidato actual. Falta vínculo de compatibilidad o prueba del candidato fijado. Recuperar fuente y RAW correctos, sin heredar aprobación histórica.",
+        "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/71227e2f03cba6f6574234a761f3a59eafd6871f/profiles/process_architect/contracts/main_contract.md"
+      },
+      "judgment_sha256": "a64f53e49ef6def51cfd122ff13dc656f0556709b5b16b6fe998fe30b48bef68"
+    }
+  ]
+}

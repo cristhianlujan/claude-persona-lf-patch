@@ -1036,6 +1036,14 @@ BEGIN
    SELECT jsonb_build_object('fixture_only',true,'effect_authority',false,
      'execution_id',x.execution_id,'operation_code','CREACION_PERFIL_LF','step_id',x.step_id,
      'evidence_ref',x.evidence_ref,'result',r,
+     'attempt_telemetry',(SELECT coalesce(jsonb_agg(jsonb_build_object(
+       'attempt_id',a.attempt_id,'execution_id',a.execution_id,'telemetry_source',a.telemetry_source,
+       'worker_ms',a.worker_ms,'tokens_in',a.tokens_in,'tokens_out',a.tokens_out,'model_calls',a.model_calls,
+       'judge_ms',a.judge_ms,'judge_tokens_in',a.judge_tokens_in,'judge_tokens_out',a.judge_tokens_out,
+       'judge_model_calls',a.judge_model_calls,'harness_overhead_ms',a.harness_overhead_ms,
+       'artifact_bytes',a.artifact_bytes,'artifact_equal_to_reuse_source',a.artifact_equal_to_reuse_source)
+       ORDER BY a.attempt_id),'[]'::jsonb) FROM private.lf_operation_step_attempts_v1 a
+       WHERE a.execution_id=x.execution_id),
      'rows',jsonb_build_array(jsonb_build_object('execution_id',x.execution_id,'step_id',x.step_id,
        'status',x.status,'evidence_ref',x.evidence_ref,'judge_code',x.evidence_payload->>'mini_judge_code',
        'judge_result',x.evidence_payload->>'mini_judge_result','derived_by_judge',x.evidence_payload->>'derived_by_judge',

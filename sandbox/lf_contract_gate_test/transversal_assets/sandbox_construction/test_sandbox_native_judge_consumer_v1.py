@@ -683,11 +683,11 @@ class ReceiptAndBenchmark(unittest.TestCase):
 
     def test_semantic_benchmark_denominators_and_exact_identity(self):
         from native_evaluation_consumer import measure_specialized_benchmark
-        rev="a"*64;subject="b"*64;cases=[];obs=[]
+        rev="a"*64;material={"subject":"fixture"};subject=digest(material);cases=[];obs=[]
         for n,(expected,observed) in enumerate((("FAIL","PASS"),("PASS","FAIL"),("PASS","PASS"),("FAIL","BLOCKED"))):
             case_ref="fixture:"+str(n)
             oracle={"expected_verdict":expected}
-            case={"case_ref":case_ref,"judge_revision_sha256":rev,"subject_sha256":subject,
+            case={"case_ref":case_ref,"judge_revision_sha256":rev,"subject_sha256":subject,"subject":material,
                 "oracle_ref":case_ref+":oracle","oracle":oracle,"oracle_sha256":digest(oracle),"fixture_only":True}
             judgment={"verdict":observed,"subject_sha256":subject,"judge_revision_sha256":rev,
                 "case_ref":case_ref,"oracle_sha256":case["oracle_sha256"]}
@@ -703,6 +703,47 @@ class ReceiptAndBenchmark(unittest.TestCase):
         self.assertEqual(measure_specialized_benchmark(trusted_cases=cases,trusted_observations=[])["missing_cases"],4)
         bad=dict(obs[0],subject_sha256="c"*64)
         self.assertEqual(measure_specialized_benchmark(trusted_cases=cases,trusted_observations=[bad])["excluded"],1)
+
+    def test_frozen_specialist_source_benchmark_readback(self):
+        import json
+        from native_evaluation_consumer import measure_specialized_benchmark
+        path=Path(__file__).with_name("harness_specialized_benchmark_candidate_v1.json")
+        p=json.loads(path.read_text(encoding="utf-8"))
+        self.assertFalse(p["effect_authority"])
+        self.assertFalse(p["operational_execution_attested"])
+        self.assertTrue(p["fixture_only"])
+        self.assertTrue(all(x["oracle_ref"]==p["source"]["contract_ref"] for x in p["cases"]))
+        self.assertTrue(all(x["judgment_ref"]==p["observations_ref"] for x in p["observations"]))
+        self.assertTrue(all(x["judge_revision_sha256"]==p["source"]["judge_revision_sha256"] for x in p["cases"]+p["observations"]))
+        x=measure_specialized_benchmark(trusted_cases=p["cases"],trusted_observations=p["observations"])
+        self.assertEqual(x["expected_cases"],len(p["cases"]))
+        self.assertEqual(x["observed_cases"],len(p["cases"]))
+        self.assertEqual(x["excluded"],0)
+        self.assertEqual(x["missing_cases"],0)
+        self.assertEqual(len(x["groups"]),1)
+        g=x["groups"][0]
+        self.assertGreater(g["expected_pass"],0)
+        self.assertGreater(g["expected_fail"],0)
+        self.assertEqual(g["false_pass"],0)
+        self.assertEqual(g["false_fail"],0)
+        self.assertEqual(g["blocked"],0)
+        self.assertFalse(x["population_accuracy_established"])
+        print("LF_HARNESS_D09_1_REASONED_BENCHMARK_PASS "+json.dumps({k:v for k,v in x.items() if k!="next_contract"},sort_keys=True))
+
+    def test_historical_receipt_individual_job_even_if_other_job_failed(self):
+        import os,runpy
+        from unittest.mock import patch
+        script=Path(__file__).resolve().parents[4]/"scripts/lf_profile_native_resume.py"
+        with patch.dict(os.environ,{"LF_PROFILE_EDGE_URL":"http://127.0.0.1:1"}):
+            m=runpy.run_path(str(script),run_name="historical_receipt_fixture")
+        head="a"*40
+        def api(path,*args):
+            self.assertIn("--paginate",args)
+            self.assertIn(head,path)
+            return [{"total_count":2,"workflow_runs":[
+                {"id":4,"head_sha":head,"workflow_id":7,"status":"completed","conclusion":"failure"},
+                {"id":5,"head_sha":head,"workflow_id":7,"status":"in_progress","conclusion":None}]}]
+        self.assertEqual(m["github_actions_find_run"](api,repository="fixture/repo",workflow_id=7,head_sha=head),4)
 
 if __name__ == "__main__":
     unittest.main()
