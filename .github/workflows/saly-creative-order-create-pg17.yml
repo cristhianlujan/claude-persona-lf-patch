@@ -2704,7 +2704,7 @@ jobs:
 
   lf-harness-native-issue-receiver:
     name: LF Harness isolated active native issue receiver
-    if: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.author_association == 'OWNER' && (contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') || contains(github.event.pull_request.body, '<!-- LF_NATIVE_UNIFIED_SANDBOX -->')) && github.run_attempt == 1 }}
+    if: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.author_association == 'OWNER' && (contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') || contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG')) && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 14
     permissions:
@@ -2725,7 +2725,8 @@ jobs:
           SUPABASE_ENV: sandbox
           LF_PROFILE_EDGE_URL: http://127.0.0.1:1
           LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
-          LF_NATIVE_OPERATIONAL_SANDBOX: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_UNIFIED_SANDBOX -->') }}
+          LF_NATIVE_OPERATIONAL_SANDBOX: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG') }}
+          LF_NATIVE_FIXTURE_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') }}
           LF_NATIVE_RESPONSE_TIMEOUT: "180"
           LF_NATIVE_LEASE_TTL: "240"
           LF_NATIVE_EVALUATION_READBACK_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_EVALUATION_READBACK_PROBE -->') }}
@@ -2764,6 +2765,7 @@ jobs:
           done
           test "$("${psql[@]}" -c 'SELECT 1')" = 1
           if [[ "$LF_NATIVE_OPERATIONAL_SANDBOX" == true ]]; then
+            test "$LF_NATIVE_FIXTURE_PROBE" != true
             runtime=sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17
             for part in schema lifecycle recorder catalog operational; do
               "${psql[@]}" -f "$runtime/$part.sql"
@@ -2771,6 +2773,7 @@ jobs:
             python3 scripts/lf_profile_native_resume.py
             exit 0
           fi
+          test "$LF_NATIVE_FIXTURE_PROBE" = true
           migration=supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql
           fixture=supabase/tests/lf_harness_lifecycle_generic_pg17.sql
           sha256sum "$migration" "$fixture"

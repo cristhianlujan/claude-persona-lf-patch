@@ -27,6 +27,26 @@ def exchange(receiver,cp):
     binding=cp["binding"]
     require(binding["head_sha"]==receiver.head and binding["run_id"]==receiver.run
             and binding["event_sha"]==receiver.event_sha,"NATIVE_EVENT_CHANGED")
+    if binding["phase"]=="EVALUATE":
+        verified=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('valid',true,'contract',p.pin_payload->'contract')
+          FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
+          JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_key='native-contract:'||d.dispatch_id
+          WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'
+          AND d.status='CLAIMED' AND e.lease_owner=d.claimed_by AND e.lease_fence=:'fence'::bigint
+          AND e.lease_expires_at>clock_timestamp() AND e.status='IN_PROGRESS'
+          AND p.pin_sha256=:'pin' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+          AND p.pin_payload->>'dispatch_claim_sha256'=:'claim_sha'
+          AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'),'{}'::jsonb);""",
+          binding["execution_id"],binding["cursor_step"],did=str(binding["dispatch_id"]),fence=str(binding["lease_fence"]),
+          pin=binding["contract_pin_sha256"],claim_sha=binding["dispatch_claim_sha256"],run_id=receiver.run)
+        require(verified.get("valid") is True and verified.get("contract")==cp["task"]["contract"],
+                "NATIVE_CONTRACT_CLAIM_READBACK_REQUIRED")
+    elif binding["phase"]=="CLAIM":
+        offer=receiver.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",binding["execution_id"],binding["cursor_step"])
+        require(offer.get("state")=="OPEN" and offer.get("offer_sha256")==binding["offer_sha256"]
+                and offer["offer"]["dispatch_id"]==binding["dispatch_id"],"NATIVE_OFFER_READBACK_REQUIRED")
+    else:
+        raise RuntimeError("NATIVE_PHASE_INVALID")
     for c in receiver.comments():
         if c.get("user",{}).get("login")=="github-actions[bot]" and c.get("body","").startswith(receiver.REQUEST):
             try: previous=json.loads(c["body"][len(receiver.REQUEST):])
@@ -59,6 +79,24 @@ def exchange(receiver,cp):
         time.sleep(2)
     raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
 
+def verify_candidate(receiver,contract,answer):
+    sha=answer.get("candidate_sha")
+    require(isinstance(sha,str) and re.fullmatch(r"[a-f0-9]{40}",sha) and sha!=receiver.head,"NATIVE_CANDIDATE_SHA_INVALID")
+    git=receiver.gh(f"repos/{receiver.repo}/git/commits/{sha}")
+    require(git.get("sha")==sha and [x["sha"] for x in git["parents"]]==[receiver.head],
+            "NATIVE_CANDIDATE_PARENT_MISMATCH")
+    diff=receiver.gh(f"repos/{receiver.repo}/compare/{receiver.head}...{sha}")
+    files=diff.get("files",[])
+    allowed=set(contract["task"]["allowed_paths"])
+    require(diff.get("status")=="ahead" and diff.get("total_commits")==1
+            and len(files)>0 and len(files)<=len(allowed)
+            and {x["filename"] for x in files}<=allowed
+            and all(x.get("status") in {"modified","added"} for x in files),"NATIVE_CANDIDATE_PATH_SCOPE_INVALID")
+    return {"candidate_sha":sha,"parent_sha":receiver.head,"tree_sha":git["tree"]["sha"],
+            "changed_paths":sorted(x["filename"] for x in files),
+            "source_refs":[f"github://{receiver.repo}@{sha}/{x['filename']}" for x in files],
+            "verified":True,"branch_updated":False,"effect_authority":False}
+
 def run(receiver,native_dispatch):
     require(os.environ.get("SUPABASE_ENV")=="sandbox" and os.environ.get("LF_COST_MODE")=="ZERO_COST_ONLY"
             and os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX")=="true","NATIVE_SANDBOX_REQUIRED")
@@ -73,6 +111,17 @@ def run(receiver,native_dispatch):
     for step in steps:
         require(re.fullmatch(r"[a-z][a-z0-9_]{1,80}",step["step_id"]) and 1<=len(step["criteria"])<=4
                 and all(isinstance(x,str) and 1<=len(x)<=100 for x in step["criteria"]),"NATIVE_STEP_CONFIG_INVALID")
+        kind=step.get("kind","EVALUATE")
+        require(kind in {"EVALUATE","BUILD_CANDIDATE"},"NATIVE_STEP_KIND_INVALID")
+        step["kind"]=kind
+        if kind=="BUILD_CANDIDATE":
+            allowed=step.get("allowed_paths",[])
+            require(isinstance(allowed,list) and 1<=len(allowed)<=8 and len(set(allowed))==len(allowed)
+                    and all(isinstance(x,str) and x.startswith("sandbox/lf_contract_gate_test/")
+                            and (root/x).resolve().is_relative_to((root/"sandbox/lf_contract_gate_test").resolve())
+                            and ".." not in Path(x).parts for x in allowed),"NATIVE_CANDIDATE_SCOPE_INVALID")
+        else:
+            require(not step.get("allowed_paths"),"NATIVE_EVALUATION_WRITE_SCOPE_FORBIDDEN")
         refs=[]
         for path in step["source_paths"]:
             p=(root/path).resolve()
@@ -164,14 +213,28 @@ def run(receiver,native_dispatch):
             task={"contract":claimed["contract"],"dispatch_claim":claimed["dispatch_claim"],"prior_receipts":list(history),
                   "instruction":"Evalúa realmente los criterios registrados en la sesión activa, usando los archivos exactos y los recibos anteriores. No declares independencia."}
             history.append({"binding":bind,"contract":claimed["contract"],"claim":claimed["dispatch_claim"],"receipt":{"state":"CLAIMED_NOT_CONSUMED"}})
-            answer=native_dispatch({"schema_version":"LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1","binding":bind,"task":task,
-                "reply_format":{"verdict":"PASS | FAIL | BLOCKED","findings":[{"criterion":"exact criterion","verdict":"PASS | FAIL | BLOCKED","reason":"actual evidence and conclusion","evidence_ref":"exact registered ref"}]},
-                "effect_authority":False})
+            reply_format={"verdict":"PASS | FAIL | BLOCKED","findings":[{"criterion":"exact criterion","verdict":"PASS | FAIL | BLOCKED","reason":"actual evidence and conclusion","evidence_ref":"exact registered ref"}]}
+            if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
+                reply_format["candidate_sha"]="exact off-branch single-parent candidate commit; do not move active head"
+            handoff={"schema_version":"LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1","binding":bind,"task":task,
+                     "reply_format":reply_format,"effect_authority":False}
+            # Exercise refusal on the *same live dispatch* before publication, not a separate fixture.
+            try:
+                native_dispatch({**handoff,"binding":{**bind,"lease_fence":bind["lease_fence"]+1}})
+            except RuntimeError as exc:
+                require(str(exc)=="NATIVE_CONTRACT_CLAIM_READBACK_REQUIRED","NATIVE_WRONG_FENCE_REFUSAL_MISMATCH")
+            else:
+                raise RuntimeError("NATIVE_WRONG_FENCE_NOT_REFUSED")
+            history[-1]["wrong_fence_emission_refused"]=True
+            answer=native_dispatch(handoff)
             ans=answer["material"]; ref=answer["response_ref"]
             digest=receiver.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:'answer'::jsonb));",eid,cursor,answer=compact(ans))
             evidence={"native_judgment":ans,"native_receipt":{"dispatch_id":did,"lease_fence":bind["lease_fence"],
                 "contract_pin_sha256":bind["contract_pin_sha256"],"dispatch_claim_sha256":bind["dispatch_claim_sha256"],
                 "response_ref":ref,"judgment_sha256":digest,"native_owner_verified":True,"independence_attested":False}}
+            if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
+                require(ans.get("verdict")=="PASS","NATIVE_BUILD_REQUIRES_ACTUAL_CANDIDATE")
+                evidence["candidate_artifact"]=verify_candidate(receiver,claimed["contract"],ans)
             settled=receiver.sql(r"""BEGIN;
               SET LOCAL ROLE service_role;
               SELECT public.lf_harness_record_step_leased_v1(:'eid',:'cursor',:'ref',:'evidence'::jsonb,:'eid',:'native_owner',:'fence'::bigint) AS result \gset

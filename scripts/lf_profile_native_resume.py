@@ -2869,7 +2869,9 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
 
 
 def main(request=None, parent_handoff=None):
-    if request is None and os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX") == "true":
+    if request is None and os.environ.get("LF_NATIVE_DISPATCH_RECEIVER") == "GITHUB_ISSUE_SANDBOX":
+        if os.environ.get("LF_NATIVE_FIXTURE_PROBE") == "true" or os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX") != "true":
+            raise ValueError("NATIVE_OPERATION_CONFIG_REQUIRED")
         receiver=GitHubIssueDispatchReceiver.from_environment()
         if receiver is None:
             raise ValueError("NATIVE_SANDBOX_RECEIVER_REQUIRED")
