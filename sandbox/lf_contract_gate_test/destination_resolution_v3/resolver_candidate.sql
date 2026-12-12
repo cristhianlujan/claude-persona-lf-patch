@@ -96,6 +96,19 @@ BEGIN
     OR strpos(e.target_path,chr(92))>0) THEN
    RETURN jsonb_build_object('ready',false,'decision','BLOCK_TARGET_PATH_OUTSIDE_DESTINATION','effect_authority',false);
  END IF;
+ -- Creation policy belongs to the pinned operation contract and must match the
+ -- exact current destination. A policy is not a write grant. Missing/mismatched
+ -- policy leaves destination discovery intact but cannot authorize first-file creation.
+ IF jsonb_typeof(policy->'folder_creation_policy') IS DISTINCT FROM 'object'
+    OR policy#>>'{folder_creation_policy,schema_version}' IS DISTINCT FROM 'LF_DESTINATION_FOLDER_CREATION_POLICY_V1'
+    OR policy#>>'{folder_creation_policy,destination_code}' IS DISTINCT FROM dest.destination_code
+    OR policy#>>'{folder_creation_policy,repo}' IS DISTINCT FROM dest.repo
+    OR policy#>>'{folder_creation_policy,branch}' IS DISTINCT FROM dest.branch
+    OR policy#>>'{folder_creation_policy,base_folder}' IS DISTINCT FROM dest.base_folder
+    OR policy#>>'{folder_creation_policy,artifact_type}' IS DISTINCT FROM output_type
+    OR policy#>>'{folder_creation_policy,package_mode}' IS DISTINCT FROM dest.package_mode
+    OR policy#>'{folder_creation_policy,allow_first_file}' IS DISTINCT FROM 'true'::jsonb
+ THEN policy:=policy-'folder_creation_policy'; END IF;
  RETURN jsonb_build_object('ready',true,'decision','READY_TO_RESOLVE','entity_type',e.target_type,
    'artifact_type',output_type,'operation_revision_sha256',pin.pin_sha256,'operation_material_ref',ref->>'material_ref',
    'binding_required_before_material_write',true,'effect_authority',false,

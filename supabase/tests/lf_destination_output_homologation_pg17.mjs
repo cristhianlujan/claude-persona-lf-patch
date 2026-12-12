@@ -368,7 +368,7 @@ try {
  passed++;console.log('PASS worker supplied folder policy cannot bypass missing authoritative data');
  // New candidate revision, not a migration or operational grant.
  await db.exec(`
- UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{destination_selection,folder_creation_policy}','{"destination_code":"creator_pack","allow_first_file":true}')
+ UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{destination_selection,folder_creation_policy}','{"schema_version":"LF_DESTINATION_FOLDER_CREATION_POLICY_V1","destination_code":"creator_pack","repo":"cristhianlujan/claude-persona-lf-patch","branch":"main","base_folder":"profiles","artifact_type":"PROFILE_PACK","package_mode":"MULTI_FILE_PACK","allow_first_file":true}')
  WHERE operation_code='CREACION_PERFIL_LF' AND allowed ? 'destination_selection';
  INSERT INTO private.fixture_qualified_revisions SELECT public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF');
  `);
@@ -684,6 +684,26 @@ try {
    assert.ok(packCompatibilityLog.split('\n').includes(expectedLine),packCompatibilityLog);
    passed++;console.log(expectedLine);
  }
+
+
+ // D02: creation policy and destination lookup are distinct; no permission
+ // is inferred from either. Test drift of the exact existing destination.
+ const folderPolicy=await get("select private.lf_resolve_artifact_destination_v3('creator_recorder',null,null) result");
+ assert.equal(folderPolicy.folder_creation_policy.schema_version,'LF_DESTINATION_FOLDER_CREATION_POLICY_V1');
+ assert.equal(folderPolicy.folder_creation_policy.package_mode,'MULTI_FILE_PACK');
+ assert.equal(folderPolicy.effect_authority,false);
+ passed++;console.log('PASS first-file policy is pinned to exact destination scope with no effect grant');
+ for(const [field,drift] of [['branch','other-branch'],['package_mode','SINGLE_FILE']]){
+   const original=await get("select "+field+" result from public.lf_artifact_destination_registry where destination_code='creator_pack'");
+   await db.query("update public.lf_artifact_destination_registry set "+field+"=$1 where destination_code='creator_pack'",[drift]);
+   const resolved=await get("select private.lf_resolve_artifact_destination_v3('creator_recorder',null,null) result");
+   assert.equal(resolved.ready,true,JSON.stringify(resolved));assert.equal(resolved.folder_creation_policy,null);assert.equal(resolved.effect_authority,false);
+   await db.query("update public.lf_artifact_destination_registry set "+field+"=$1 where destination_code='creator_pack'",[original]);
+   passed++;console.log('PASS destination '+field+' drift revokes first-file policy without revoking discovery');
+ }
+ const restored=await get("select private.lf_resolve_artifact_destination_v3('creator_recorder',null,null) result");
+ assert.equal(restored.folder_creation_policy.destination_code,'creator_pack');
+ passed++;console.log('PASS exact scope restoration restores policy readback but not write authorization');
 
  console.log(JSON.stringify({suite:'LF_DESTINATION_OUTPUT_HOMOLOGATION_CANDIDATE_PG17',passed,effect_authority:false,fixture_only:true}));
 } finally {await db.close();}
