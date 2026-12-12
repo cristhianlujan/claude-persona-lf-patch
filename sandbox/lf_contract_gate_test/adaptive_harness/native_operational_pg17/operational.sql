@@ -54,7 +54,7 @@ BEGIN
  ct:=cfg||jsonb_build_object('execution_id',e.execution_id,'step_id',d.cursor_step,
   'instruction',(cfg->>'instruction')||' TAREA REGISTRADA: '||(c->>'purpose'),
   'acceptance','Resultado cognitivo vinculado a los criterios y persistido por el recorder; recibo exacto y cursor leído.',
-  'task',c->'input_required','criteria',j->'pass_if','step_contract_sha256',private.lf_step_contract_set_v1(e.operation_code)->>d.cursor_step);
+  'task',(c->'input_required')||jsonb_build_object('evidence_refs',(c#>'{input_required,evidence_refs}')||coalesce((SELECT jsonb_agg('pg17://'||e.execution_id||'/receipt/'||p.pin_sha256 ORDER BY p.seq) FROM private.lf_execution_pins_v1 p WHERE p.execution_id=e.execution_id AND p.pin_key LIKE 'native-consumed:%'),'[]'::jsonb)),'criteria',j->'pass_if','step_contract_sha256',private.lf_step_contract_set_v1(e.operation_code)->>d.cursor_step);
  body:=jsonb_build_object('contract',ct,'dispatch_claim',claim,'dispatch_claim_sha256',private.lf_canonical_sha256_v1(claim),
   'transition_receipt',chk,'effect_authority',false);
  h:=private.lf_canonical_sha256_v1(body);
@@ -76,7 +76,7 @@ BEGIN
  r:=p_evidence->'native_receipt'; ans:=p_evidence->'native_judgment';
  p:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT','native-contract:'||d.dispatch_id);
  IF e.manifest->>'native_sandbox' IS DISTINCT FROM 'true' OR e.manifest->>'cost_mode' IS DISTINCT FROM 'ZERO_COST_ONLY'
- OR e.lease_owner IS DISTINCT FROM d.claimed_by OR e.lease_expires_at<=clock_timestamp() OR d.dispatch_id IS NULL
+ OR e.lease_owner IS DISTINCT FROM d.claimed_by OR e.lease_expires_at IS NULL OR e.lease_expires_at<=clock_timestamp() OR d.dispatch_id IS NULL
  OR p.seq IS NULL OR p.pin_sha256 IS DISTINCT FROM r->>'contract_pin_sha256'
  OR p.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(p.pin_payload)
  OR r->>'dispatch_claim_sha256' IS DISTINCT FROM p.pin_payload->>'dispatch_claim_sha256'
@@ -88,13 +88,13 @@ BEGIN
  OR r->>'independence_attested' IS DISTINCT FROM 'false'
  THEN RETURN jsonb_build_object('valid',false,'code','NATIVE_CLAIM_OR_RECEIPT_INVALID'); END IF;
  expected:=p.pin_payload#>'{contract,criteria}';
- IF jsonb_typeof(ans->'findings') IS DISTINCT FROM 'array' OR ans->>'verdict' NOT IN ('PASS','FAIL','BLOCKED')
+ IF jsonb_typeof(ans->'findings') IS DISTINCT FROM 'array' OR coalesce(ans->>'verdict','') NOT IN ('PASS','FAIL','BLOCKED')
  OR jsonb_array_length(ans->'findings')<>jsonb_array_length(expected)
  THEN RETURN jsonb_build_object('valid',false,'code','NATIVE_JUDGMENT_FORMAT_INVALID'); END IF;
  FOR k IN SELECT jsonb_array_elements_text(expected) LOOP
   SELECT value INTO z FROM jsonb_array_elements(ans->'findings') WHERE value->>'criterion'=k;
   IF (SELECT count(*) FROM jsonb_array_elements(ans->'findings') WHERE value->>'criterion'=k)<>1
-   OR z->>'verdict' NOT IN ('PASS','FAIL','BLOCKED') OR nullif(btrim(z->>'reason'),'') IS NULL
+   OR coalesce(z->>'verdict','') NOT IN ('PASS','FAIL','BLOCKED') OR nullif(btrim(z->>'reason'),'') IS NULL
    OR NOT coalesce((p.pin_payload#>'{contract,task,evidence_refs}') ? (z->>'evidence_ref'),false)
   THEN RETURN jsonb_build_object('valid',false,'code','NATIVE_CRITERION_EVIDENCE_INVALID'); END IF;
   IF z->>'verdict'='PASS' THEN good:=good||to_jsonb(k); ELSE bad:=bad||to_jsonb(k); END IF;
@@ -126,7 +126,7 @@ BEGIN
  p:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT','native-contract:'||p_dispatch_id);
  IF e.manifest->>'native_sandbox' IS DISTINCT FROM 'true' OR d.status IS DISTINCT FROM 'CLAIMED'
  OR d.claimed_by IS DISTINCT FROM p_owner OR e.lease_owner IS DISTINCT FROM p_owner OR e.lease_fence IS DISTINCT FROM p_fence
- OR e.lease_expires_at<=clock_timestamp() OR p.seq IS NULL THEN RAISE EXCEPTION 'NATIVE_SETTLEMENT_CLAIM_REQUIRED'; END IF;
+ OR e.lease_expires_at IS NULL OR e.lease_expires_at<=clock_timestamp() OR p.seq IS NULL THEN RAISE EXCEPTION 'NATIVE_SETTLEMENT_CLAIM_REQUIRED'; END IF;
  SELECT * INTO s FROM public.lf_operation_execution_steps WHERE execution_id=p_execution_id AND step_id=d.cursor_step;
  SELECT * INTO a FROM private.lf_operation_step_attempts_v1 WHERE execution_id=p_execution_id AND step_id=d.cursor_step ORDER BY attempt_id DESC LIMIT 1;
  IF p_result->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' OR private.lf_step_is_clean_v1(e.operation_code,d.cursor_step,s.status) IS NOT TRUE

@@ -161,8 +161,9 @@ def run(receiver,native_dispatch):
             print("NATIVE_PG17_CLAIMED="+compact(claimed),flush=True)
             bind={**binding,"phase":"EVALUATE","contract_pin_sha256":claimed["contract_pin_sha256"],
                   "dispatch_claim_sha256":claimed["dispatch_claim_sha256"],"lease_fence":claimed["dispatch_claim"]["lease_fence"]}
-            task={"contract":claimed["contract"],"dispatch_claim":claimed["dispatch_claim"],"prior_receipts":history,
+            task={"contract":claimed["contract"],"dispatch_claim":claimed["dispatch_claim"],"prior_receipts":list(history),
                   "instruction":"Evalúa realmente los criterios registrados en la sesión activa, usando los archivos exactos y los recibos anteriores. No declares independencia."}
+            history.append({"binding":bind,"contract":claimed["contract"],"claim":claimed["dispatch_claim"],"receipt":{"state":"CLAIMED_NOT_CONSUMED"}})
             answer=native_dispatch({"schema_version":"LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1","binding":bind,"task":task,
                 "reply_format":{"verdict":"PASS | FAIL | BLOCKED","findings":[{"criterion":"exact criterion","verdict":"PASS | FAIL | BLOCKED","reason":"actual evidence and conclusion","evidence_ref":"exact registered ref"}]},
                 "effect_authority":False})
@@ -177,7 +178,7 @@ def run(receiver,native_dispatch):
               SELECT public.lf_native_sandbox_settle_v1(:'eid',:'did'::bigint,:'native_owner',:'fence'::bigint,:'result'::jsonb);
               COMMIT;""",eid,cursor,ref=ref,evidence=compact(evidence),native_owner=owner,fence=str(bind["lease_fence"]),did=str(did))
             print("NATIVE_PG17_CONSUMED="+compact(settled),flush=True)
-            history.append({"binding":bind,"contract":claimed["contract"],"claim":claimed["dispatch_claim"],"native_response_ref":ref,"receipt":settled})
+            history[-1].update({"native_response_ref":ref,"receipt":settled})
             require(settled["state"]=="CONSUMED","NATIVE_RECORDER_REQUIRES_REPAIR:"+compact(settled))
             offer=settled["next_offer"]
         final=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
