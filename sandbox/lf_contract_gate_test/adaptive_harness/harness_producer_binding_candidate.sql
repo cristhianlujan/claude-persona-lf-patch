@@ -36,19 +36,9 @@ BEGIN
  IF p_event IS NULL THEN reason0:='HARNESS_ACTION_NOT_REQUESTED';
  ELSIF lc_state<>'DECLARED' THEN reason0:='LIFECYCLE_CONTRACT_NOT_UNIQUE';
  ELSIF ev IS NULL OR ctx->>'state' IS DISTINCT FROM 'PRESENT' THEN reason0:='STAGE_CONTEXT_UNRESOLVED';
- ELSIF coalesce(operation_pin,'') !~ '^[0-9a-f]{64}
-  'lifecycle_contract_code',CASE WHEN lc_state='DECLARED' THEN contracts[1] END,
-  'harness_event',p_event,'event_code',ev,'pinned_step_contract_sha256',pinned,
-  'step_contract_pin_match',CASE WHEN pinned IS NULL THEN NULL ELSE ctx#>>'{stage,contract_sha256}'=pinned END,
-  'codes',codes,'producer_binding',binding));
-END $fn$;
+ ELSIF coalesce(operation_pin,'') !~ '^[0-9a-f]{64}$'
    OR operation_pin IS DISTINCT FROM ctx->>'operation_revision_sha256' THEN reason0:='OPERATION_REVISION_PIN_MISMATCH';
- ELSIF coalesce(pinned,'') !~ '^[0-9a-f]{64}
-  'lifecycle_contract_code',CASE WHEN lc_state='DECLARED' THEN contracts[1] END,
-  'harness_event',p_event,'event_code',ev,'pinned_step_contract_sha256',pinned,
-  'step_contract_pin_match',CASE WHEN pinned IS NULL THEN NULL ELSE ctx#>>'{stage,contract_sha256}'=pinned END,
-  'codes',codes));
-END $fn$;
+ ELSIF coalesce(pinned,'') !~ '^[0-9a-f]{64}$'
    OR pinned IS DISTINCT FROM ctx#>>'{stage,contract_sha256}' THEN reason0:='STEP_CONTRACT_PIN_MISMATCH';
  ELSE
    SELECT c.contract_sha,coalesce(jsonb_agg(x.value ORDER BY x.value::text)
@@ -79,21 +69,11 @@ END $fn$;
          -- Existing declarations may use the public schema's unqualified signature.
          -- Never resolve through a caller-controlled search_path or execute a registered name.
          BEGIN
-           IF producer_ref0 ~ '^([a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*\([^;]*\)
-  'lifecycle_contract_code',CASE WHEN lc_state='DECLARED' THEN contracts[1] END,
-  'harness_event',p_event,'event_code',ev,'pinned_step_contract_sha256',pinned,
-  'step_contract_pin_match',CASE WHEN pinned IS NULL THEN NULL ELSE ctx#>>'{stage,contract_sha256}'=pinned END,
-  'codes',codes));
-END $fn$; THEN
+           IF producer_ref0 ~ '^([a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*\([^;]*\)$' THEN
              producer_oid:=to_regprocedure(CASE WHEN split_part(producer_ref0,'(',1) LIKE '%.%'
                THEN producer_ref0 ELSE 'public.'||producer_ref0 END);
            END IF;
-           IF recorder_ref0 ~ '^([a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*\([^;]*\)
-  'lifecycle_contract_code',CASE WHEN lc_state='DECLARED' THEN contracts[1] END,
-  'harness_event',p_event,'event_code',ev,'pinned_step_contract_sha256',pinned,
-  'step_contract_pin_match',CASE WHEN pinned IS NULL THEN NULL ELSE ctx#>>'{stage,contract_sha256}'=pinned END,
-  'codes',codes));
-END $fn$; THEN
+           IF recorder_ref0 ~ '^([a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*\([^;]*\)$' THEN
              recorder_oid:=to_regprocedure(CASE WHEN split_part(recorder_ref0,'(',1) LIKE '%.%'
                THEN recorder_ref0 ELSE 'public.'||recorder_ref0 END);
            END IF;
@@ -125,5 +105,5 @@ END $fn$; THEN
   'lifecycle_contract_code',CASE WHEN lc_state='DECLARED' THEN contracts[1] END,
   'harness_event',p_event,'event_code',ev,'pinned_step_contract_sha256',pinned,
   'step_contract_pin_match',CASE WHEN pinned IS NULL THEN NULL ELSE ctx#>>'{stage,contract_sha256}'=pinned END,
-  'codes',codes));
+  'codes',codes,'producer_binding',binding));
 END $fn$;
