@@ -1795,6 +1795,30 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CREATOR_STEP_BATCH_INVALID"):
             self.check()
 
+    def test_public_issue_receiver_strict_correlation_and_isolation(self):
+        with patch.dict(os.environ, self.env, clear=True):
+            m=runpy.run_path(str(SCRIPT),run_name="issue_receiver_test")
+            cls=m["GitHubIssueDispatchReceiver"]
+            self.assertIsNone(cls.from_environment())
+            with patch.dict(os.environ,{"LF_NATIVE_DISPATCH_RECEIVER":"GITHUB_ISSUE_SANDBOX"}):
+                with self.assertRaisesRegex(ValueError,"NATIVE_ISSUE_SANDBOX_TARGET_REQUIRED"):
+                    cls.from_environment()
+            binding={"execution_id":"EXEC-FIXTURE","cursor_step":"build","head_sha":"a"*40,
+                     "dispatch_id":7,"claim_sha256":"b"*64,"contract_sha256":"c"*64}
+            material="Synthetic isolated evidence"
+            answer={"binding":binding,"request_comment_id":100,"material":material,
+                    "material_sha256":cls.digest(material)}
+            def comment(payload, **kw):
+                return {"id":101,"user":{"id":42},"author_association":"OWNER",
+                        "body":cls.RESPONSE+json.dumps(payload),**kw}
+            self.assertEqual(cls.response_material(comment(answer),binding,100,42),answer)
+            for bad in (comment(answer,user={"id":43}),comment(answer,author_association="NONE"),
+                        comment(answer,id=99),comment(dict(answer,request_comment_id=99)),
+                        comment(dict(answer,binding={**binding,"head_sha":"d"*40})),
+                        comment(dict(answer,material_sha256="0"*64)),
+                        comment(dict(answer,effect_authority=True))):
+                self.assertIsNone(cls.response_material(bad,binding,100,42))
+
     def test_creator_consumes_verified_dynamic_contract_not_presupplied_batch(self):
         eid = "EXEC-NATIVE-CREATOR-FIXTURE-005"
         first = {"step_id": "router", "evidence_ref": "fixture://first", "evidence_payload": {}}
