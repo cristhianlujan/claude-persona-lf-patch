@@ -110,17 +110,46 @@ class CognitiveHandoff(unittest.TestCase):
             j["trusted_output"]["output"]=subject
             j["trusted_output"]["output_sha256"]=digest(subject)
             pin=j["pinned_composition_inputs"]
-            current={**pin,"mode":"CURRENT","expected_plan_sha256":None}
+            current=fixture()
+            current["context"]=copy.deepcopy(jc)
             plan=check_composition(**current)
+            self.assertEqual(plan["state"],"COMPOSITION_CONSISTENT",plan)
             pin["expected_plan_sha256"]=plan["plan_sha256"]
             j["trusted_provenance"].update(plan_sha256=plan["plan_sha256"],output_sha256=digest(subject))
             # Missing authoritative resolution readback must be refused.
             native={k:j["native_result"][k] for k in ("independent_review_claimed","verdict","results")}
-            out=accept_judgment(pinned_composition_inputs=pin,frozen_subject=j["trusted_output"],
-                trusted_provenance=j["trusted_provenance"],trusted_evidence=j["trusted_evidence"],native_response=native)
+            def judge():
+                return accept_judgment(pinned_composition_inputs=pin,frozen_subject=j["trusted_output"],
+                    trusted_provenance=j["trusted_provenance"],trusted_evidence=j["trusted_evidence"],native_response=native)
+            out=judge()
             self.assertEqual(out["code"],"PRE_STOP_RESOLUTION_READBACK_REQUIRED")
             self.assertEqual(out["next_contract"]["action"],"RESOLVE_CAUSE_REUSE_AND_RESUBMIT")
             self.assertFalse(out["next_contract"]["terminal_response_allowed"])
+            # Positive case reuses the same actual validator, not just a predicate.
+            # All evidence is synthetic and cannot authorize an operational stop.
+            actual=fixture()["discovery"][0]
+            offered=discover_from_readback(actual["requirement"],actual["source"],"CURRENT",jc["execution_id"])["candidates"]
+            subject["alternatives"]=[{"offer":offer,"state":"INCOMPATIBLE","reason":"fixture mismatch",
+                "evidence_refs":["fixture:discovery","fixture:cause"]} for offer in offered]
+            for key,material in (("fixture:resolution",resolution),("fixture:discovery",actual),
+                                 ("fixture:cause",{"observed":"fixture cause"})):
+                j["trusted_evidence"].append({"ref":key,"requirement":"subject","execution_id":jc["execution_id"],
+                    "subject_revision":jc["subject_revision"],"material":material,"sha256":digest(material)})
+            def rebind():
+                j["trusted_output"]["output_sha256"]=digest(subject)
+                j["trusted_provenance"]["output_sha256"]=digest(subject)
+            rebind()
+            out=judge()
+            self.assertEqual(out["state"],"JUDGMENT_CONSISTENT",out)
+            self.assertFalse(out["receipt_candidate"]["persisted"])
+            self.assertFalse(out["effect_authority"])
+            subject["alternatives"][0]["state"]="ACTION_AVAILABLE"
+            rebind()
+            self.assertEqual(judge()["code"],"PRE_STOP_ELIGIBLE_OR_UNRESOLVED_WORK")
+            subject["alternatives"][0]["state"]="INCOMPATIBLE"
+            j["trusted_evidence"].append({**j["trusted_evidence"][-2],"ref":"fixture:omitted-discovery"})
+            rebind()
+            self.assertEqual(judge()["code"],"PRE_STOP_DISCOVERY_COVERAGE_INCOMPLETE")
 
     def test_need_precedes_catalog(self):
         x = judgment_fixture()

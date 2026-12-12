@@ -211,6 +211,13 @@ def check_pre_stop_analysis(ctx, output, available):
     # Each discovery query is source-bound to this pinned subject.
     discovery_refs=output["discovery_refs"]
     require(refs_valid(discovery_refs),"PRE_STOP_DISCOVERY_REQUIRED")
+    # Coverage is relative to the caller-attested inputs, not just the subset
+    # the worker elects to disclose. No discovery authority is invented here.
+    supplied={key for key,entry in available.items()
+              if isinstance(entry.get("material"),dict)
+              and isinstance(entry["material"].get("source"),dict)
+              and entry["material"]["source"].get("schema_version")=="LF_CAPABILITY_INTERFACE_SOURCE_V1"}
+    require(set(discovery_refs)==supplied,"PRE_STOP_DISCOVERY_COVERAGE_INCOMPLETE")
     offers={}
     for source_ref in discovery_refs:
         packet=available[source_ref]["material"]
