@@ -2704,9 +2704,9 @@ jobs:
 
   lf-harness-native-issue-receiver:
     name: LF Harness isolated active native issue receiver
-    if: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.author_association == 'OWNER' && contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') && github.run_attempt == 1 }}
+    if: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.author_association == 'OWNER' && (contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') || contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG')) && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 14
     permissions:
       contents: read
       issues: write
@@ -2718,6 +2718,16 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+      - name: Materialize transport candidate only in isolated operational checkout
+        if: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG') }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" != refs/heads/main
+          test -z "$(git status --porcelain)"
+          git apply --check sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch
+          git apply sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch
+          test "$(git diff --name-only)" = scripts/lf_profile_native_resume.py
+          python3 sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py --self-test
       - name: Audit exact checkout for historical operational coupling
         run: python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py -k historical_identity_audit
       - name: Actual main and active issue polling with real local dispatch claim
@@ -2725,6 +2735,10 @@ jobs:
           SUPABASE_ENV: sandbox
           LF_PROFILE_EDGE_URL: http://127.0.0.1:1
           LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
+          LF_NATIVE_OPERATIONAL_SANDBOX: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG') }}
+          LF_NATIVE_FIXTURE_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') }}
+          LF_NATIVE_RESPONSE_TIMEOUT: "180"
+          LF_NATIVE_LEASE_TTL: "240"
           LF_NATIVE_EVALUATION_READBACK_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_EVALUATION_READBACK_PROBE -->') }}
           LF_COST_MODE: ZERO_COST_ONLY
           TRACKING_ISSUE: ${{ vars.TRACKING_ISSUE }}
@@ -2760,6 +2774,16 @@ jobs:
             sleep 1
           done
           test "$("${psql[@]}" -c 'SELECT 1')" = 1
+          if [[ "$LF_NATIVE_OPERATIONAL_SANDBOX" == true ]]; then
+            test "$LF_NATIVE_FIXTURE_PROBE" != true
+            runtime=sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17
+            for part in schema lifecycle recorder catalog operational; do
+              "${psql[@]}" -f "$runtime/$part.sql"
+            done
+            python3 scripts/lf_profile_native_resume.py
+            exit 0
+          fi
+          test "$LF_NATIVE_FIXTURE_PROBE" = true
           migration=supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql
           fixture=supabase/tests/lf_harness_lifecycle_generic_pg17.sql
           sha256sum "$migration" "$fixture"
@@ -4314,6 +4338,21 @@ jobs:
       - name: Harness public artifact reference boundary
         run: |
           deno test supabase/functions/lf-profiles-governance-caller-v1/harness_lifecycle_test.ts
+          if [ -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_jcs_transport.ts ]; then
+            deno test --allow-read=sandbox/lf_contract_gate_test/adaptive_harness/lf_jcs_vectors_v1.json sandbox/lf_contract_gate_test/adaptive_harness/test_harness_jcs_transport.ts
+            # The candidate is an inert sandbox source file, not the deployable Edge source.
+            # Repeat the existing lifecycle regression against the exact candidate in this disposable checkout.
+            (
+              set -euo pipefail
+              target=supabase/functions/lf-profiles-governance-caller-v1/harness_lifecycle.ts
+              backup="$(mktemp)"
+              cp "$target" "$backup"
+              trap 'cp "$backup" "$target"; rm -f "$backup"' EXIT
+              cp sandbox/lf_contract_gate_test/adaptive_harness/harness_lifecycle_candidate.ts "$target"
+              deno test supabase/functions/lf-profiles-governance-caller-v1/harness_lifecycle_test.ts
+            )
+            git diff --exit-code -- supabase/functions/lf-profiles-governance-caller-v1/harness_lifecycle.ts
+          fi
           python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py -k test_harness_artifact_ref_public_transport
       - name: Replay shadow ledger migration in disposable PG17
         shell: bash
@@ -4437,6 +4476,11 @@ jobs:
             test "${#g[@]}" = 1
             psql -X -v ON_ERROR_STOP=1 -v migration_governed_reuse="${g[0]}" -f supabase/tests/lf_harness_governed_reuse_scope_pg17.sql 2>&1 | tee /tmp/lf_harness_governed_reuse.log
             grep -F 'LF_HARNESS_GOVERNED_REUSE_SCOPE_PG17_PASS 9/9' /tmp/lf_harness_governed_reuse.log
+            if [ -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_attempt_telemetry_capture_pg17.sql ]; then
+              psql -X -v ON_ERROR_STOP=1 -v candidate_capture=sandbox/lf_contract_gate_test/adaptive_harness/harness_attempt_telemetry_capture_candidate.sql -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_attempt_telemetry_capture_pg17.sql 2>&1 | tee /tmp/lf_harness_telemetry_capture.log
+              grep -F 'LF_HARNESS_C2_INVALID_METRIC_BASELINE_REPRODUCED' /tmp/lf_harness_telemetry_capture.log
+              grep -F 'LF_HARNESS_C2_TELEMETRY_CAPTURE_PG17_PASS 7/7' /tmp/lf_harness_telemetry_capture.log
+            fi
             gi=(supabase/migrations/*_lf_harness_governed_recovery_integration_v1.sql)
             if [ "${#gi[@]}" -gt 0 ]; then
               test "${#gi[@]}" = 1
@@ -4449,6 +4493,11 @@ jobs:
               psql -X -v ON_ERROR_STOP=1 "${proof[@]}" -v migration_governed_recovery="${gi[0]}" -f supabase/tests/lf_harness_governed_recovery_integration_pg17.sql 2>&1 | tee /tmp/lf_harness_governed_recovery.log
               grep -F 'LF_HARNESS_GOVERNED_RECOVERY_INTEGRATION_PG17_PASS 8/8' /tmp/lf_harness_governed_recovery.log
               grep -F 'LF_HARNESS_D05_D12_INCREMENTAL_PG17_PASS runs=3' /tmp/lf_harness_governed_recovery.log
+              psql -X -v ON_ERROR_STOP=1 -v candidate_state=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_state_candidate.sql -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_state_pg17.sql 2>&1 | tee /tmp/lf_harness_durable_state.log
+              grep -F 'LF_HARNESS_C4_LEGACY_STATE_BASELINE_REPRODUCED' /tmp/lf_harness_durable_state.log
+              grep -F 'LF_HARNESS_C4_CANONICAL_DURABLE_STATE_PG17_PASS 12/12' /tmp/lf_harness_durable_state.log
+              psql -X -v ON_ERROR_STOP=1 -v candidate_state=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_state_candidate.sql -v candidate_config=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_binding_config_candidate.sql -v candidate_writer=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_recorder_candidate.sql -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_recorder_pg17.sql 2>&1 | tee /tmp/lf_harness_durable_recorder.log
+              grep -F 'LF_HARNESS_C4_BOUND_RECORDER_PG17_PASS 24/24' /tmp/lf_harness_durable_recorder.log
               if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then
                 grep -F 'LF_HARNESS_D07_FAILURE_GUIDANCE_PG17_PASS cases=7' /tmp/lf_harness_governed_recovery.log
                 grep -F 'LF_HARNESS_D07_RELEASE_EXACT_PASS' /tmp/lf_harness_governed_recovery.log
@@ -4745,6 +4794,8 @@ jobs:
           if [ "${#delta[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_PROGRESSIVE_ADMISSION_PG17_PASS' /tmp/lf_harness_lifecycle.log; fi
           grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_PG17_PASS' /tmp/lf_harness_lifecycle.log
           grep -F 'LIFECYCLE_OVERHEAD' /tmp/lf_harness_lifecycle.log
+          psql -X -v ON_ERROR_STOP=1 -v candidate_config=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_binding_config_candidate.sql -v candidate_admission=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_admission_candidate.sql -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_admission_pg17.sql 2>&1 | tee /tmp/lf_harness_durable_admission.log
+          grep -F 'LF_HARNESS_C4_DURABLE_ADMISSION_PG17_PASS 6/6' /tmp/lf_harness_durable_admission.log
       - name: Harness transit retention read-only regression
         env:
           SUPABASE_ENV: sandbox

@@ -1,0 +1,29 @@
+{
+  "solution_ref": "lf-harness-foundations-c1-c2",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/harness_attempt_telemetry_capture_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_attempt_telemetry_capture_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/lf_jcs_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_lf_jcs_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_jcs_transport.ts": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-foundations-c1-c2.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_state_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_state_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_recorder_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_recorder_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_binding_config_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_admission_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_admission_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/schema.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/lifecycle.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/recorder.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/catalog.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/publication_scope_contract_v1.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/harness_lifecycle_candidate.ts": "RUNTIME_TESTING"
+  }
+}
