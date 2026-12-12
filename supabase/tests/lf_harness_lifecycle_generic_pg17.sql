@@ -589,10 +589,10 @@ END $cursor_repro$;
 -- release migration, not a separate candidate function body.
 COMMIT;
 INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
-VALUES('EXEC-DB-TRAIN-PR8-20261212044400-R9','ACTUALIZACION_DB_LF','MIGRATION','20261212044400_lf_harness_step_cursor_enforcement_v1',
- 'cristhianlujan/claude-persona-lf-patch','supabase/migrations/20261212044400_lf_harness_step_cursor_enforcement_v1.sql','IN_PROGRESS',
+VALUES('EXEC-DB-TRAIN-PR8-'||left(:'cursor_release_code',14)||'-R9','ACTUALIZACION_DB_LF','MIGRATION',:'cursor_release_code',
+ 'cristhianlujan/claude-persona-lf-patch',:'cursor_release','IN_PROGRESS',
  '{"producer":"lf-migration-merge-train","pr":"8","train_run_id":"9"}');
-\i supabase/migrations/20261212044400_lf_harness_step_cursor_enforcement_v1.sql
+\i :cursor_release
 BEGIN;
 SET LOCAL client_min_messages=notice;
 DO $installed$
