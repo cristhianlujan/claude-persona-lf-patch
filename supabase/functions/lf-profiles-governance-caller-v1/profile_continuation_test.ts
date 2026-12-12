@@ -2093,7 +2093,7 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
   {step_id:"github_write",step_order:24,execution_order:330,required_evidence_keys:[]},
   {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
   {step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}];
- for(const mode of ["accepted","already-admitted","transition-blocked","cursor-blocked","malformed-transition","successor","opener-mismatch","missing-recovery","wrong-recovery"]){
+ for(const mode of ["accepted","already-admitted","guidance-misbound","transition-blocked","cursor-blocked","malformed-transition","successor","opener-mismatch","missing-recovery","wrong-recovery"]){
   const calls:string[]=[];let recorded=false;let decides=0;
   const c=mode==="opener-mismatch"?{...child,manifest:{...child.manifest,governed_caller_method:"OTHER"}}:child;
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
@@ -2108,7 +2108,10 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
      mode==="cursor-blocked"?{decision:"BLOCK",stage:"E5",codes:["HARNESS_REQUIRED_STEP_MISMATCH"],
       receipt_sha256:"c".repeat(64),required_next_step:"canonical_design",required_next_step_contract_sha256:"d".repeat(64),effect_authority:false}:
      {decision:mode==="transition-blocked"?"BLOCK":"ALLOW_NORMATIVE_NODE_UNDECLARED",stage:"E5",codes:mode==="transition-blocked"?["LIFECYCLE_NORMATIVE_VIOLATION"]:[],
-      receipt_sha256:"c".repeat(64),normative:{undetermined_count:0}};}
+      receipt_sha256:"c".repeat(64),normative:{undetermined_count:0},
+      authorization_guidance:{schema_version:"LF_HARNESS_PROGRESSIVE_AUTHORITY_GUIDANCE_V1",
+       step_id:mode==="guidance-misbound"?"other_step":"operational_evidence_pack_check",
+       next_action:"CONTINUE_WITHOUT_FUTURE_EFFECT_AUTHORIZATION",effect_authority:false,authority_granted:false,new_block:false}};}
    else if(url.includes("lf_operation_step_contracts?"))out=contract;
    else if(/\/lf_creator_record_step_leased_v1$/.test(url)){recorded=true;out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:"operational_evidence_pack_check"};}
    else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
@@ -2130,13 +2133,15 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
   const out=await response.json();
   // The generic route never reads the historical continuity qualification, a binding actor or the live revision.
   eq(calls.some(u=>/continuity_qualification|lf_creator_pinned_revision_read_v1|lf_operation_revision_sha256_v1/.test(u)),false);
-  if(mode==="accepted"||mode==="already-admitted"){
+  if(mode==="accepted"||mode==="already-admitted"||mode==="guidance-misbound"){
    eq([mode,response.status,out.code??null],[mode,200,null]);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(recorded,true);eq(out.lifecycle.route,"GENERIC_LIFECYCLE_V1");
-   eq(out.lifecycle.admitted_now,mode==="accepted");eq(out.lifecycle.transitions[0].stage,"E5");eq(out.continuation_disposition,"CONTINUE");
+   eq(out.lifecycle.admitted_now,mode!=="already-admitted");eq(out.lifecycle.transitions[0].stage,"E5");eq(out.continuation_disposition,"CONTINUE");
+   eq(out.lifecycle.transitions[0].authorization_guidance?.next_action??null,
+     mode==="guidance-misbound"?null:"CONTINUE_WITHOUT_FUTURE_EFFECT_AUTHORIZATION");
    eq(out.cursor_source,"HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK");eq(out.next_step,"pre_write_execution_binding_gate");
    eq(out.recovery_plan.pending_steps[0].execute.request.execution_id,child.execution_id);
    eq(calls.filter(u=>u.endsWith("/lf_harness_recovery_plan_v1")).length,1);
-   eq(calls.filter(u=>u.endsWith("/lf_execution_admit_v1")).length,mode==="accepted"?1:0);
+   eq(calls.filter(u=>u.endsWith("/lf_execution_admit_v1")).length,mode==="already-admitted"?0:1);
   }else if(mode==="missing-recovery"||mode==="wrong-recovery"){
    eq(response.status,409);eq(out.code,"CREATOR_HARNESS_NEXT_ACTION_UNVERIFIED");eq(recorded,true);eq(out.steps_recorded,1);eq(out.next_step,null);
   }else if(mode==="cursor-blocked"||mode==="malformed-transition"){
