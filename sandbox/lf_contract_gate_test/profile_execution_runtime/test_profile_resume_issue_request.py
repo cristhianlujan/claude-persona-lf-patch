@@ -1741,6 +1741,16 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertEqual(len(dispatched), 2 if mode in ("repair_twice","repair_fails") else int(mode in ("repair", "unchanged", "server_limit")))
                 checkpoint = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
                 self.assertFalse(checkpoint["child_completed"])
+                metric=checkpoint["creator_transport_metrics"]
+                self.assertEqual(metric["transport_calls"],len(calls))
+                self.assertEqual(metric["submitted_steps"],sum(len(batch) for batch in calls))
+                self.assertEqual(metric["worker_handoffs"],len(dispatched))
+                self.assertEqual(metric["repair_submissions"],len(calls)-1-int(mode in ("repair","repair_twice")))
+                self.assertGreater(metric["request_bytes"],0)
+                self.assertIsNone(metric["judge_ms"])
+                self.assertIsNone(metric["native_model_calls"])
+                self.assertIsNone(metric["native_tokens_in"])
+                self.assertEqual(metric["paid_model_api_calls_by_runner"],0)
                 if mode in ("repair","repair_twice"):
                     self.assertEqual(checkpoint["next_step"], "evals_depth_validation")
                     self.assertIn("El PASS del paso no cierra", checkpoint["owning_chat_continuation"]["instruction"])

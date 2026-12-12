@@ -670,7 +670,7 @@ def harness_blocker_evidence(reply, execution_id, step_id):
     return diagnostic
 
 
-def record_skill_creation_checkpoint(request, reply, http_status, success):
+def record_skill_creation_checkpoint(request, reply, http_status, success, *, transport_metrics=None):
     """Persist a bounded, identity-bound handoff; a batch PASS is not child completion."""
     direct_creator = request.get("kind") == "CREATOR_STEP_BATCH"
     operation = "CREACION_PERFIL_LF" if direct_creator else "CREACION_SKILL_LF"
@@ -1129,6 +1129,8 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                 checkpoint.update(next_action=judgment["action"], terminal_response_allowed=False,
                                   user_action_required=False, ledger_readback_required=True,
                                   dispatch_status="ACTION_REQUIRED")
+    if direct_creator and transport_metrics is not None:
+        checkpoint["creator_transport_metrics"] = dict(transport_metrics)
     (Path.cwd() / "profile-native-continuation.json").write_text(
         json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
@@ -2345,6 +2347,42 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
     an issue. No model invocation, authority grant, or replay of a failed batch.
     Further eligible repairs remain nonterminal; the server owns retry policy.
     """
+    # D10: one bounded summary per invocation in the existing checkpoint.
+    # Transport duration includes the network/recorder; it is NOT judge time.
+    # No model provider usage information is available to this runner.
+    metrics = {"schema_version":"LF_HARNESS_CREATOR_TRANSPORT_METRICS_V1",
+               "scope":"CURRENT_RUNNER_INVOCATION_ONLY","transport_calls":0,
+               "request_bytes":0,"transport_ms":0.0,"repair_submissions":0,
+               "worker_handoffs":0,"worker_handoff_ms":0.0,"submitted_steps":0,
+               "recorder_reported_steps":0,"reuse_claim_submissions":0,
+               "native_model_calls":None,"native_tokens_in":None,"native_tokens_out":None,
+               "judge_ms":None,"paid_model_api_calls_by_runner":0,
+               "new_persistent_registry":False}
+    def creator_call(payload, headers, *, repair=False):
+        metrics["transport_calls"] += 1
+        metrics["request_bytes"] += len(json.dumps(payload).encode("utf-8"))
+        metrics["submitted_steps"] += len(payload["steps"])
+        metrics["repair_submissions"] += int(repair)
+        metrics["reuse_claim_submissions"] += sum(
+            "harness_reuse_claim" in step.get("evidence_payload",{}) for step in payload["steps"])
+        started = time.perf_counter()
+        try:
+            status, reply = call_json(EDGE_URL, payload, headers)
+            n = reply.get("steps_recorded") if isinstance(reply,dict) and reply.get("execution_id")==request["execution_id"] else None
+            if type(n) is int and 0 <= n <= len(payload["steps"]):
+                metrics["recorder_reported_steps"] += n
+            return status, reply
+        finally:
+            metrics["transport_ms"] = round(metrics["transport_ms"] + (time.perf_counter()-started)*1000, 3)
+
+    def dispatch_worker(cp):
+        metrics["worker_handoffs"] += 1
+        started = time.perf_counter()
+        try:
+            return native_dispatch(cp)
+        finally:
+            metrics["worker_handoff_ms"] = round(metrics["worker_handoff_ms"]+(time.perf_counter()-started)*1000,3)
+
     def judgment_allows_progress():
         cp = json.loads((Path.cwd() / "profile-native-continuation.json").read_text(encoding="utf-8"))
         judgment = cp.get("native_evaluation_continuation")
@@ -2356,7 +2394,8 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
         path = Path.cwd() / "profile-native-continuation.json"
         cp = json.loads(path.read_text(encoding="utf-8"))
         cp.update(dispatch_status="ACTION_REQUIRED", dispatch_stop_reason=reason,
-                  terminal_response_allowed=False, user_action_required=False)
+                  terminal_response_allowed=False, user_action_required=False,
+                  creator_transport_metrics=dict(metrics))
         owner = cp.get("owning_chat_continuation")
         if isinstance(owner, dict):
             owner.update(dispatch_stop_reason=reason, terminal_response_allowed=False,
@@ -2402,7 +2441,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                 return action_required("REPAIR_REQUIRES_SEPARATE_SCOPE_OR_AUTHORITY"), result
             if native_dispatch is None:
                 return action_required("NATIVE_RECEIVER_NOT_CONNECTED"), result
-            corrected = native_dispatch(cp)
+            corrected = dispatch_worker(cp)
             if (not skill_dispatch_batch_valid(corrected) or len(corrected) != 1
                     or corrected[0]["step_id"] != failed):
                 return action_required("REPAIR_WORKER_EVIDENCE_INVALID"), result
@@ -2412,15 +2451,15 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                 return action_required("REPAIR_EVIDENCE_REPEATED_NO_MATERIAL_CHANGE"), result
             seen.add(payload_sha)
             retry_request = {**request, "steps": corrected}
-            status, retry = call_json(EDGE_URL, {
+            status, retry = creator_call({
                 "action": "profile_native_creator_step_batch_v1",
                 "execution_id": request["execution_id"], "steps": corrected,
-            }, {"authorization": f"Bearer {oidc()}"})
+            }, {"authorization": f"Bearer {oidc()}"}, repair=True)
             accepted = (status == 200 and isinstance(retry, dict)
                         and retry.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
                         and retry.get("execution_id") == request["execution_id"]
                         and retry.get("steps_recorded") == 1 and retry.get("next_step") != failed)
-            if not record_skill_creation_checkpoint(retry_request, retry, status, accepted):
+            if not record_skill_creation_checkpoint(retry_request, retry, status, accepted, transport_metrics=metrics):
                 return 1, result
             if not judgment_allows_progress():
                 return action_required("SPECIALIZED_JUDGMENT_READBACK_REQUIRED"), retry
@@ -2439,7 +2478,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
         if index:
             headers = {"authorization": f"Bearer {oidc()}"}
         current = {**request, "steps": steps}
-        code, reply = call_json(EDGE_URL, {
+        code, reply = creator_call({
             "action": "profile_native_creator_step_batch_v1",
             "execution_id": request["execution_id"], "steps": steps,
         }, headers)
@@ -2453,7 +2492,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
             "code": result.get("code"), "steps_recorded": result.get("steps_recorded", 0),
             "batch_index": index + 1, "batch_count": len(batches),
             "no_file_write": True}, ensure_ascii=False))
-        if not record_skill_creation_checkpoint(current, reply, code, success):
+        if not record_skill_creation_checkpoint(current, reply, code, success, transport_metrics=metrics):
             print(json.dumps({"phase": "CREATOR_CONTINUATION_CHECKPOINT", "outcome": "BLOCKED",
                               "code": "CREATOR_CONTINUATION_CHECKPOINT_INVALID"}))
             return 1
@@ -2474,14 +2513,14 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
             auto_step = {"step_id": name, "evidence_ref": "server://creator-phase4/frozen-source",
                          "evidence_payload": {"blocking_codes": []}}
             current = {**request, "steps": [auto_step]}
-            code, reply = call_json(EDGE_URL, {"action": "profile_native_creator_step_batch_v1",
+            code, reply = creator_call({"action": "profile_native_creator_step_batch_v1",
                  "execution_id": request["execution_id"], "steps": [auto_step]},
                  {"authorization": f"Bearer {oidc()}"})
             result = reply if isinstance(reply, dict) else {}
             success = (code == 200 and result.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
                        and result.get("execution_id") == request["execution_id"]
                        and result.get("steps_recorded") == 1 and result.get("next_step") != name)
-            if not record_skill_creation_checkpoint(current, reply, code, success):
+            if not record_skill_creation_checkpoint(current, reply, code, success, transport_metrics=metrics):
                 return 1
             if not judgment_allows_progress():
                 return action_required("SPECIALIZED_JUDGMENT_READBACK_REQUIRED")
@@ -2534,7 +2573,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                 "terminal_response_allowed": False}))
             return action_required("SEPARATE_GOVERNED_AUTHORITY_REQUIRED" if boundary else
                 "NATIVE_RECEIVER_NOT_CONNECTED" if native_dispatch is None else "CANONICAL_NEXT_CONTRACT_UNVERIFIED")
-        produced = native_dispatch(cp)
+        produced = dispatch_worker(cp)
         if (not skill_dispatch_batch_valid(produced) or len(produced) != 1
                 or produced[0]["step_id"] != cursor):
             return action_required("NEXT_WORKER_EVIDENCE_INVALID_OR_ABSENT")
