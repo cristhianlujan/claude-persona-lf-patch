@@ -1102,14 +1102,20 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             )
     if direct_creator:
         judgment = consume_creator_judgment_readback(request, reply, checkpoint)
+        canonical = consume_creator_specialized_step_readbacks(request, reply, checkpoint)
+        if canonical is not None:
+            checkpoint["specialized_step_readbacks"] = canonical
+            if not canonical["advance"]:
+                judgment = canonical
         if judgment is not None:
             checkpoint["native_evaluation_continuation"] = judgment
             if not judgment["advance"]:
-                owner = checkpoint["owning_chat_continuation"]
+                owner = checkpoint.setdefault("owning_chat_continuation", {})
                 owner.update(action=judgment["action"], terminal_response_allowed=False,
                              user_action_required=False, ledger_readback_required=True,
                              enforcement_case="COGNITIVE_READBACK_REQUIRED")
                 owner["instruction"] = base_instruction + (
+                    "Si el paso ya fue registrado, recupera su recibo por lectura; no vuelvas a construir ni a enviar evidencia. "
                     "Consume el contrato cognitivo indicado por la decisión verificada. "
                     "Recupera el recibo y la evidencia por sus autoridades vigentes; resuelve "
                     "la discrepancia o causa de reparación antes de avanzar. El cursor del "
@@ -2240,6 +2246,39 @@ class GitHubIssueDispatchReceiver:
         print("NATIVE_RECEIVER_TIMEOUT_NONTERMINAL",flush=True)
         return None
 
+
+
+def consume_creator_specialized_step_readbacks(request, reply, checkpoint):
+    """Accept the authenticated recorder's compact specialized judge projection.
+    No new writer, second evaluator, or inference of contextual D09 completion.
+    """
+    failure = {"state":"UNDETERMINED","code":"CREATOR_SPECIALIZED_JUDGMENT_READBACK_REQUIRED",
+               "action":"RECOVER_SPECIALIZED_JUDGMENT_READBACK","advance":False}
+    if reply.get("code") == failure["code"]:
+        return failure
+    rows = reply.get("specialized_judgment_readbacks")
+    if rows is None and reply.get("specialized_judgment_readback_required") is not True:
+        return None  # compatibility: old deployed caller only
+    try:
+        expected = [item["step_id"] for item in request["steps"]]
+        if (not isinstance(rows,list) or len(rows)!=len(expected) or len(set(expected))!=len(expected)
+                or reply.get("specialized_judgment_readback_required") is not True
+                or checkpoint["execution_id"]!=request["execution_id"]):
+            return failure
+        fields={"schema_version","execution_id","operation_code","step_id","judge_code","result","source","replay","effect_authority"}
+        for step,row in zip(expected,rows):
+            if (not isinstance(row,dict) or set(row)!=fields
+                    or row["schema_version"]!="LF_CREATOR_SPECIALIZED_STEP_READBACK_V1"
+                    or row["execution_id"]!=request["execution_id"] or row["step_id"]!=step
+                    or row["operation_code"]!=checkpoint["operation_code"]
+                    or not isinstance(row["judge_code"],str) or not row["judge_code"].strip()
+                    or row["result"]!="STEP_CLEAN_PASS" or row["source"]!="CANONICAL_STEP_LEDGER_READBACK"
+                    or type(row["replay"]) is not bool or row["effect_authority"] is not False):
+                return failure
+        return {"state":"VERIFIED_SPECIALIZED_STEP_READBACK","advance":True,
+                "action":"CONTINUE_CANONICAL_NEXT_CONTRACT","steps":rows}
+    except (KeyError,TypeError,AttributeError,ValueError):
+        return failure
 
 
 def consume_creator_judgment_readback(request, reply, checkpoint):

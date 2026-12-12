@@ -1724,6 +1724,18 @@ Deno.test("creator continuity: exact OIDC, stored grant, Train receipt and quali
  eq(check(successor,phase4Grant,{...phase4Actor,manifest:{...phase4Actor.manifest,pr:[5396]}}),"CREATOR_CONTINUITY_TRAIN_RECEIPT_INVALID");
 });
 
+// Exact server projection fixture, deliberately not real native evidence.
+function specializedFixtureRow(execution_id:string,step_id:string,evidence_ref:string,mode="valid"){
+ const judge="FIXTURE_SPECIALIST_"+step_id.toUpperCase();
+ return {execution_id,step_id,status:"STEP_CLEAN_PASS",evidence_ref,judge_code:judge,
+   derived_by_judge:mode==="wrong-judge"?"FOREIGN":judge,judge_result:"STEP_CLEAN_PASS",
+   derived_result:"STEP_CLEAN_PASS",recorder:"lf_record_creacion_perfil_step_v1"};
+}
+function specializedFixtureResult(execution_id:string,step_id:string){
+ const judge="FIXTURE_SPECIALIST_"+step_id.toUpperCase();
+ return {outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",execution_id,operation_code:"CREACION_PERFIL_LF",
+   step_id,mini_judge_code:judge,mini_judge_result:"STEP_CLEAN_PASS"};
+}
 // Exercise the existing batch handler, not merely its predicate. All I/O here is mocked.
 Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readback; no fictitious parent",async()=>{
  const f={"child":{"execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_type":"PERFIL","status":"IN_PROGRESS","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","created_by_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","manifest":{"production_authorized":false,"runtime_enabled":false,"promotion_authorized":false,"github_write_executed":false,"documentary_preflight":{"candidate_source_tree_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},"grant":{"schema_version":"LF_CREATOR_CONTINUITY_BINDING_V1","execution_id":"EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001","operation_code":"CREACION_PERFIL_LF","target_code":"PERFIL-PROCESS-ARCHITECT-LF","target_path":"profiles/process_architect","repository":"cristhianlujan/claude-persona-lf-patch","historical_parent_execution_id":"EXEC-DB-TRAIN-PR5113-20261206111500-R47643450579","caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","scope":"PREWRITE_EVIDENCE_ONLY","production_authorized":false,"promotion_authorized":false,"github_write_allowed":false,"candidate_tree":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","operation_revision_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","bound_by_execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000"},"actor":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","status":"COMPLETED","operation_code":"ACTUALIZACION_DB_LF","target_type":"MIGRATION","target_repo":"cristhianlujan/claude-persona-lf-patch","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","target_path":"supabase/migrations/20261206220000_lf_profile_creation_continuity_binding_v1.sql","manifest":{"producer":"lf-migration-merge-train","pr":"9999","train_run_id":"47700000000","router_authority_receipt":{"execution_id":"EXEC-DB-TRAIN-PR9999-20261206220000-R47700000000","target_code":"20261206220000_lf_profile_creation_continuity_binding_v1","fingerprint_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},"identity":{"method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","repository":"cristhianlujan/claude-persona-lf-patch","workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main","run_id":"47700000000","workflow_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"revision":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"};
@@ -1735,7 +1747,7 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
   {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
   {step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}
  ];
- for(const mode of ["accepted","historical","repairable","missing-binding","write-gate","qualification-stale","qualification-read-error","pin-missing","pin-mismatch"]){
+ for(const mode of ["accepted","historical","repairable","missing-judgment","wrong-judge","missing-binding","write-gate","qualification-stale","qualification-read-error","pin-missing","pin-mismatch"]){
   const calls:string[]=[];let recorded=false;
   const child={...f.child,manifest:{...f.child.manifest,...(mode==="missing-binding"?{}:{creator_continuity_binding:f.grant})}};
   const leases:any[]=[],releases:any[]=[];
@@ -1757,8 +1769,8 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
    else if(/\/lf_creator_record_step_leased_v1$/.test(url)){
     const payload=JSON.parse(String(init?.body));eq(payload.p_execution_id,f.child.execution_id);eq(payload.p_actor_execution_id,f.child.execution_id);
     eq(payload.p_step_id,"operational_evidence_pack_check");recorded=true;
-    out=mode==="repairable"?{outcome:"RETURN_TO_ROUTER",status:"RETURN_TO_WORKER_FOR_SELF_REPAIR",execution_id:f.child.execution_id,step_id:payload.p_step_id,code:"FIXTURE_REPAIR"}:{outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:payload.p_step_id};
-   }else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
+    out=mode==="repairable"?{outcome:"RETURN_TO_ROUTER",status:"RETURN_TO_WORKER_FOR_SELF_REPAIR",execution_id:f.child.execution_id,step_id:payload.p_step_id,code:"FIXTURE_REPAIR"}:specializedFixtureResult(f.child.execution_id,payload.p_step_id);
+   }else if(url.includes("lf_operation_execution_steps?"))out=recorded?(url.includes("judge_code:")?(mode==="missing-judgment"?[]:[specializedFixtureRow(f.child.execution_id,"operational_evidence_pack_check","fixture://only",mode)]):[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]):[];
    else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));leases.push(q);out={result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
    else if(url.endsWith("/fn_lf_operation_release_lease_v1")){releases.push(JSON.parse(String(init?.body)));out={result:"LEASE_RELEASED"};}
    else throw Error("UNEXPECTED_URL "+url);
@@ -1770,7 +1782,8 @@ Deno.test("creator continuity: direct pilot batch uses same contract/RPC/readbac
   const out=await response.json();
   eq(calls.filter(url=>url.endsWith("/lf_operation_revision_sha256_v1")).length,0);
   if(mode==="historical")eq(calls.filter(url=>url.endsWith("/lf_creator_pinned_revision_read_v1")).length,1);
-  if(mode==="accepted"||mode==="historical"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(out.steps_recorded,1);eq(recorded,true);eq(out.next_step,"pre_write_execution_binding_gate");eq(out.continuation_disposition,"CONTINUE");eq(out.cursor_source,"CANONICAL_STEP_LEDGER_READBACK");eq(out.child_completed,false);}
+  if(mode==="accepted"||mode==="historical"){eq(response.status,200);eq(out.outcome,"CREATOR_STEP_BATCH_RECORDED");eq(out.steps_recorded,1);eq(recorded,true);eq(out.next_step,"pre_write_execution_binding_gate");eq(out.continuation_disposition,"CONTINUE");eq(out.cursor_source,"CANONICAL_STEP_LEDGER_READBACK");eq(out.child_completed,false);eq(out.specialized_judgment_readbacks[0].judge_code,"FIXTURE_SPECIALIST_OPERATIONAL_EVIDENCE_PACK_CHECK");eq(out.specialized_judgment_readback_required,true);}
+  else if(mode==="missing-judgment"||mode==="wrong-judge"){eq(response.status,409);eq(recorded,true);eq(out.code,"CREATOR_SPECIALIZED_JUDGMENT_READBACK_REQUIRED");eq(out.retry_allowed,false);eq(out.next_step,null);}
   else if(mode==="repairable"){eq(response.status,409);eq(out.continuation_disposition,"RETURN_TO_WORKER_FOR_SELF_REPAIR");eq(out.next_step,"operational_evidence_pack_check");eq(out.ledger_readback_required,true);eq(out.child_completed,false);}
   else{eq(response.status,mode==="qualification-read-error"||mode==="pin-missing"?502:403);eq(recorded,false);eq(out.code,mode==="missing-binding"?"CREATOR_CONTINUITY_BINDING_REQUIRED":mode==="qualification-stale"||mode==="pin-mismatch"?"CREATOR_CONTINUITY_QUALIFICATION_STALE":mode==="qualification-read-error"||mode==="pin-missing"?"CREATOR_CONTINUITY_QUALIFICATION_READ_FAILED":"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED");}
   if(mode==="qualification-stale"||mode==="pin-mismatch"){eq(out.recovery.recovery_route,"LF_SKILL_OPEN_SUCCESSOR_EXECUTION");eq(out.recovery.predecessor_execution_id,child.execution_id);eq(out.recovery.historical_step_approvals_transfer,false);
@@ -1829,8 +1842,8 @@ Deno.test("creator continuity: harness reuse claim is rebuilt from the current c
      code:"HARNESS_TYPED_EVIDENCE_INVALID",contract_source:"PINNED_REVISION",typed_check:{valid:false,errors:[
       {code:"PRIMARY_EVIDENCE_NOT_STRUCTURED",path:"$.intake_minimo",expected:"object|array",observed:"boolean"},
       {code:"ENVELOPE_TYPE",path:"$.blocking_codes[0]",expected:"string",observed:"number"}]}}}:
-    {outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:sent.p_step_id};}
-   else if(url.includes("lf_operation_execution_steps?"))out=sent?[{step_id:"intake",status:"STEP_CLEAN_PASS"}]:[];
+    specializedFixtureResult(child.execution_id,sent.p_step_id);}
+   else if(url.includes("lf_operation_execution_steps?"))out=sent?[url.includes("judge_code:")?specializedFixtureRow(child.execution_id,"intake",sent.p_evidence_ref):{step_id:"intake",status:"STEP_CLEAN_PASS"}]:[];
    else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));leases.push(q);out=mode==="lease-held"?{result:"BLOCKED",code:"LEASE_HELD",lease_owner:"edge:run-creacion-perfil-lf:other",lease_fence:7}:{result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
    else if(url.endsWith("/fn_lf_operation_release_lease_v1")){releases.push(JSON.parse(String(init?.body)));out={result:"LEASE_RELEASED"};}
    else if(url.endsWith("/lf_harness_recovery_plan_v1")){
@@ -2063,8 +2076,8 @@ Deno.test("successor replay: governed Reparador binding reaches real recorder; l
      else if(url.includes("lf_operation_step_contracts?"))out=contracts;
      else if(/\/lf_creator_record_step_leased_v1$/.test(url)){
        const p=JSON.parse(String(init?.body));eq(p.p_execution_id,childId);eq(p.p_actor_execution_id,childId);eq(p.p_step_id,"operational_evidence_pack_check");
-       recorded=true;out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:p.p_step_id};
-     }else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
+       recorded=true;out=specializedFixtureResult(childId,p.p_step_id);
+     }else if(url.includes("lf_operation_execution_steps?"))out=recorded?[url.includes("judge_code:")?specializedFixtureRow(childId,"operational_evidence_pack_check","fixture://only"):{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
      else if(url.endsWith("/fn_lf_operation_acquire_lease_v1")){const q=JSON.parse(String(init?.body));leases.push(q);out={result:"LEASE_ACQUIRED",execution_id:q.p_execution_id,lease_owner:q.p_lease_owner,lease_fence:1};}
    else if(url.endsWith("/fn_lf_operation_release_lease_v1")){releases.push(JSON.parse(String(init?.body)));out={result:"LEASE_RELEASED"};}
    else throw Error("UNEXPECTED_URL "+url);
@@ -2113,8 +2126,8 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
        step_id:mode==="guidance-misbound"?"other_step":"operational_evidence_pack_check",
        next_action:"CONTINUE_WITHOUT_FUTURE_EFFECT_AUTHORIZATION",effect_authority:false,authority_granted:false,new_block:false}};}
    else if(url.includes("lf_operation_step_contracts?"))out=contract;
-   else if(/\/lf_creator_record_step_leased_v1$/.test(url)){recorded=true;out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:"operational_evidence_pack_check"};}
-   else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
+   else if(/\/lf_creator_record_step_leased_v1$/.test(url)){recorded=true;out=specializedFixtureResult(child.execution_id,"operational_evidence_pack_check");}
+   else if(url.includes("lf_operation_execution_steps?"))out=recorded?[url.includes("judge_code:")?specializedFixtureRow(child.execution_id,"operational_evidence_pack_check","fixture://only"):{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
    else if(url.endsWith("/lf_harness_recovery_plan_v1")){
     out=mode==="missing-recovery"?{status:"BLOCKED"}:{
       schema_version:"LF_HARNESS_RECOVERY_PLAN_V1",execution_id:child.execution_id,status:"PLANNED",

@@ -1950,6 +1950,24 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertFalse(m["consume_creator_judgment_readback"](req,{"native_evaluation_required":True},cp)["advance"])
                 self.assertIsNone(m["consume_creator_judgment_readback"](req,{},cp))
 
+    def test_creator_canonical_specialist_receipt_no_extra_review(self):
+        with patch.dict(os.environ,self.env,clear=True):
+            m=runpy.run_path(str(SCRIPT),run_name="specialist_receipt")
+            fn=m["consume_creator_specialized_step_readbacks"]
+            eid="EXEC-SPECIALIST-FIXTURE"
+            req={"execution_id":eid,"steps":[{"step_id":"first"},{"step_id":"second"}]}
+            cp={"execution_id":eid,"operation_code":"CREACION_PERFIL_LF"}
+            rows=[{"schema_version":"LF_CREATOR_SPECIALIZED_STEP_READBACK_V1","execution_id":eid,
+                   "operation_code":"CREACION_PERFIL_LF","step_id":step,"judge_code":"SPECIALIST_"+step,
+                   "result":"STEP_CLEAN_PASS","source":"CANONICAL_STEP_LEDGER_READBACK",
+                   "replay":False,"effect_authority":False} for step in ("first","second")]
+            reply={"specialized_judgment_readback_required":True,"specialized_judgment_readbacks":rows}
+            self.assertTrue(fn(req,reply,cp)["advance"])
+            for changed in ([rows[0]],[rows[1],rows[0]],[rows[0],dict(rows[1],execution_id="FOREIGN")],
+                            [rows[0],dict(rows[1],result="BLOCKED")],[rows[0],dict(rows[1],effect_authority=True)]):
+                self.assertFalse(fn(req,dict(reply,specialized_judgment_readbacks=changed),cp)["advance"])
+            self.assertFalse(fn(req,{"code":"CREATOR_SPECIALIZED_JUDGMENT_READBACK_REQUIRED"},cp)["advance"])
+
     def test_creator_consumes_verified_dynamic_contract_not_presupplied_batch(self):
         eid = "EXEC-NATIVE-CREATOR-FIXTURE-005"
         first = {"step_id": "router", "evidence_ref": "fixture://first", "evidence_payload": {}}
@@ -1962,7 +1980,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             fixture=runpy.run_path(str(root/"sandbox_construction/test_sandbox_native_judge_consumer_v1.py"))["specialized_readback_fixture"]
         finally:
             sys.path[:]=saved
-        for mode in ("connected", "specialized_pass", "no_receiver", "wrong_cursor", "authority", "reuse_mismatch", "missing_judgment"):
+        for mode in ("connected", "specialized_pass", "canonical_specialized", "canonical_missing", "no_receiver", "wrong_cursor", "authority", "reuse_mismatch", "missing_judgment"):
             with self.subTest(mode=mode), patch.dict(os.environ, self.env, clear=True):
                 m = runpy.run_path(str(SCRIPT), run_name="creator_dynamic_contract")
                 calls, received = [], []
@@ -1989,6 +2007,9 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     if mode=="specialized_pass":
                         step=body["steps"][0]["step_id"]
                         readback={"native_evaluation_required":True,"native_evaluation_readback":dict(fixture("PASS",eid,step),step_id=step)}
+                    if mode in ("canonical_specialized","canonical_missing"):
+                        step=body["steps"][0]["step_id"]
+                        readback={"specialized_judgment_readback_required":True,"specialized_judgment_readbacks":([] if mode=="canonical_missing" else [{"schema_version":"LF_CREATOR_SPECIALIZED_STEP_READBACK_V1","execution_id":eid,"operation_code":"CREACION_PERFIL_LF","step_id":step,"judge_code":"SPECIALIST_"+step,"result":"STEP_CLEAN_PASS","source":"CANONICAL_STEP_LEDGER_READBACK","replay":False,"effect_authority":False}])}
                     return 200, {**readback,
                         "outcome": "CREATOR_STEP_BATCH_RECORDED", "operation_code": "CREACION_PERFIL_LF",
                         "execution_id": eid, "child_execution_id": eid, "steps_recorded": 1,
@@ -2013,8 +2034,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     rc = m["run_creator_continuation"]({"kind": "CREATOR_STEP_BATCH", "execution_id": eid, "steps": [first]},
                         {"authorization": "fixture"}, native_dispatch=None if mode == "no_receiver" else worker)
                 self.assertEqual(rc, m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"])
-                self.assertEqual(len(calls), 2 if mode in ("connected", "specialized_pass") else 1)
-                self.assertEqual(len(received), 0 if mode in ("no_receiver", "authority", "missing_judgment") else 1)
+                self.assertEqual(len(calls), 2 if mode in ("connected", "specialized_pass", "canonical_specialized") else 1)
+                self.assertEqual(len(received), 0 if mode in ("no_receiver", "authority", "missing_judgment", "canonical_missing") else 1)
                 cp = json.loads((Path(self.tmp.name)/"profile-native-continuation.json").read_text())
                 self.assertEqual(cp["dispatch_status"], "ACTION_REQUIRED")
                 self.assertFalse(cp["terminal_response_allowed"])
