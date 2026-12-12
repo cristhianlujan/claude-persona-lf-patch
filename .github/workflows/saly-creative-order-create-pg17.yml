@@ -2690,6 +2690,36 @@ jobs:
           python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py
 
 
+  lf-harness-sandbox-oidc-boundary:
+    name: LF Harness isolated signed OIDC admission boundary
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/harness-first-failure-continuity' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Verify signed sandbox claims through unmodified Edge admission
+        env:
+          EXPECTED_CANDIDATE_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_CANDIDATE_HEAD"
+          deno run --allow-env --allow-net --allow-write=harness-sandbox-oidc-boundary.json sandbox/lf_contract_gate_test/profile_execution_runtime/sandbox_native_oidc_boundary_probe.ts
+      - name: Preserve non-secret sandbox admission receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-sandbox-oidc-boundary-${{ github.run_id }}
+          path: harness-sandbox-oidc-boundary.json
+          if-no-files-found: error
+
   skill-creator-sc-process-continuation:
     name: Skill Creator process continuation regression
     if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' || github.head_ref == 'lf/5082-profile-creator-continuation-cursor' || github.head_ref == 'lf/5082-documentary-preflight-issue-entry' || github.head_ref == 'lf/5082-documentary-preflight-diagnostic' || github.head_ref == 'fix/lf-skill-update-parent-continuity-v1' || github.head_ref == 'fix/lf-parent-owning-chat-continuation-v1' || github.head_ref == 'fix/lf-skill-creator-executable-continuity-v1' || github.head_ref == 'lf/creator-harness-cursor-transport-v1' || github.head_ref == 'lf/creator-harness-blocked-handoff-v1' || github.head_ref == 'lf/harness-recovery-transport-boundary-v1' || github.head_ref == 'lf/harness-diagnostic-evidence-v1' || github.head_ref == 'lf/harness-first-failure-continuity') }}
