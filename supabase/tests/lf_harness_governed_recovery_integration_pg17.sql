@@ -234,3 +234,63 @@ BEGIN
  THEN RAISE EXCEPTION 'INC_HISTORY_CHANGED'; END IF;
  RAISE NOTICE 'LF_HARNESS_D05_D12_INCREMENTAL_PG17_PASS runs=3 elapsed_ms=% fixture_only=true',round(extract(epoch FROM clock_timestamp()-started)*1000,3);
 END $incremental$;
+
+
+\if :{?d07_failure_proof}
+SET client_min_messages=notice;
+DO $preimage$
+BEGIN
+ IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='public.lf_harness_recovery_plan_v1(text)'::regprocedure)<>'b1872b9a845d6cc38d5dd681daf83ae7' THEN RAISE EXCEPTION 'D07_LIVE_SOURCE_MISMATCH'; END IF;
+END $preimage$;
+UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE operation_code='ACTUALIZACION_DB_LF';
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES('EXEC-DB-TRAIN-PR11-'||left(:'failure_release_code',14)||'-R11','ACTUALIZACION_DB_LF','MIGRATION',:'failure_release_code',
+ 'cristhianlujan/claude-persona-lf-patch',:'failure_release','IN_PROGRESS',
+ '{"producer":"lf-migration-merge-train","pr":"11","train_run_id":"11"}');
+\i :failure_release
+DO $installed$
+BEGIN
+ IF position('lf_harness_current_failure_guidance_v1' in (SELECT prosrc FROM pg_proc WHERE oid='public.lf_harness_recovery_plan_v1(text)'::regprocedure))=0
+ THEN RAISE EXCEPTION 'D07_RELEASE_NOT_INSTALLED'; END IF;
+ RAISE NOTICE 'LF_HARNESS_D07_RELEASE_EXACT_PASS fixture_only=true';
+END $installed$;
+BEGIN;
+SET LOCAL client_min_messages=notice;
+DO $failure$
+DECLARE id0 text:='EXEC-INC-3'; r jsonb; g jsonb; a0 bigint; n int:=0; old_count bigint; known_code text; old_frequency integer; obs timestamptz;
+BEGIN
+ r:=public.lf_harness_recovery_plan_v1(id0);
+ IF r->>'cursor'<>'authorize' OR r ? 'failure_guidance' THEN RAISE EXCEPTION 'D07_NO_FAILURE:%',r; END IF;n:=n+1;
+ SELECT code INTO known_code FROM private.lf_harness_evidence_integrity_patterns_v1 WHERE active ORDER BY code LIMIT 1;
+ IF known_code IS NULL THEN RAISE EXCEPTION 'D07_NO_REGISTERED_DETECTOR'; END IF;
+ -- The earlier fixture created the canonical EKB record. Exact failure
+ -- evidence is recorded through the actual shadow capture trigger.
+ UPDATE transversal.error_knowledge SET estado='ACTIVO',source_ref='fixture://registered-pattern' WHERE codigo=known_code;
+ SELECT frecuencia INTO old_frequency FROM public.lf_error_knowledge WHERE codigo=known_code;
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES(id0,4,'authorize','RETURN_TO_WORKER_FOR_SELF_REPAIR','fixture://failure-one',
+ jsonb_build_object('value','https://'||chr(96)||' broken','blocking_codes',jsonb_build_array('FIXTURE_FAILURE')));
+ SELECT attempt_id,step_observed_at INTO a0,obs FROM private.lf_operation_step_attempts_v1 WHERE execution_id=id0 AND step_id='authorize' ORDER BY attempt_id DESC LIMIT 1;
+ r:=public.lf_harness_recovery_plan_v1(id0);g:=r->'failure_guidance';
+ IF g->>'next_action' IS DISTINCT FROM 'READ_REGISTERED_PATTERN_AND_VALIDATE_APPLICABILITY'
+ OR g->>'attempt_id' IS DISTINCT FROM a0::text OR g#>>'{registered_patterns,0,code}' IS DISTINCT FROM known_code
+ OR g->>'effect_authority'<>'false' OR g->>'repair_authorized'<>'false' OR g->>'learning_route'<>'RESOLVE_EXISTING_LEARNING_AUTHORITY'
+ OR r->>'cursor'<>'authorize' THEN RAISE EXCEPTION 'D07_KNOWN:%',r; END IF;n:=n+1;
+ SELECT count(*) INTO old_count FROM private.lf_operation_step_attempts_v1;
+ IF public.lf_harness_recovery_plan_v1(id0)->'failure_guidance' IS DISTINCT FROM g
+ OR (SELECT count(*) FROM private.lf_operation_step_attempts_v1)<>old_count
+ OR (SELECT frecuencia FROM public.lf_error_knowledge WHERE codigo=known_code)<>old_frequency THEN RAISE EXCEPTION 'D07_REPLAY_MUTATES'; END IF;n:=n+1;
+ UPDATE transversal.error_knowledge SET estado='SUPERSEDED' WHERE codigo=known_code;
+ g:=public.lf_harness_recovery_plan_v1(id0)->'failure_guidance';
+ IF g->>'next_action' IS DISTINCT FROM 'ANALYZE_ORIGINAL_FAILURE' OR g->'registered_patterns'<>'[]'::jsonb THEN RAISE EXCEPTION 'D07_STALE_KNOWLEDGE:%',g; END IF;n:=n+1;
+ -- Remove only the disposable mutable current row; the attempt ledger remains.
+ DELETE FROM public.lf_operation_execution_steps WHERE execution_id=id0 AND step_id='authorize';
+ g:=public.lf_harness_recovery_plan_v1(id0)->'failure_guidance';
+ IF g->>'next_action' IS DISTINCT FROM 'RECOVER_ORIGINAL_FAILURE_EVIDENCE' OR g->>'evidence_ref' IS NOT NULL THEN RAISE EXCEPTION 'D07_HISTORICAL_ROW:%',g; END IF;n:=n+1;
+ IF private.lf_harness_current_failure_guidance_v1(id0,'a') IS NOT NULL OR
+  private.lf_harness_current_failure_guidance_v1('EXEC-INC-1','authorize') IS NOT NULL THEN RAISE EXCEPTION 'D07_CROSS_CURSOR'; END IF;n:=n+1;
+ IF has_function_privilege('service_role','private.lf_harness_current_failure_guidance_v1(text,text)','EXECUTE') THEN RAISE EXCEPTION 'D07_PRIVATE_GRANT'; END IF;n:=n+1;
+ RAISE NOTICE 'LF_HARNESS_D07_FAILURE_GUIDANCE_PG17_PASS cases=% fixture_only=true live_writes=0',n;
+END $failure$;
+ROLLBACK;
+\endif
