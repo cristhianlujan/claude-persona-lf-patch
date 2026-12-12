@@ -172,6 +172,9 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertIn("D07", owner["instruction"])
                 self.assertEqual(owner["enforcement_case"], "REPAIR")
                 self.assertIn("un código de error repetido por sí solo", owner["instruction"])
+                self.assertIn("Dos intentos con el mismo diff o error exacto de CI", owner["instruction"])
+                self.assertIn("sin cambio material verificable", owner["instruction"])
+                self.assertIn("preservando o reforzando el oráculo original", owner["instruction"])
                 self.assertIn("No modifiques contratos", owner["instruction"])
                 self.assertIn("nuevo juicio", owner["acceptance"])
                 self.assertIn("siguiente contrato", owner["instruction"])
@@ -243,6 +246,9 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertIn("CONTROL ADAPTATIVO", owner["instruction"])
                 self.assertIn("ACCIÓN OBLIGATORIA", owner["instruction"])
                 self.assertIn("ZERO_COST_ONLY", owner["instruction"])
+                for required in ("LOTE COMPLETO", "CI EN CURSO", "ALCANCE:", "SIGUIENTE CONTRATO",
+                                 "no detiene trabajo independiente", "nunca PENDIENTE"):
+                    self.assertIn(required, owner["instruction"])
                 for decision, mode, case in (
                     ("BUILD", "BUILD_AND_SUBMIT", "BUILD"),
                     ("RERUN_ALWAYS", "RERUN_AND_SUBMIT", "RERUN"),
