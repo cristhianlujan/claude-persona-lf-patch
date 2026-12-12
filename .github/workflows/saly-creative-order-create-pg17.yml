@@ -239,7 +239,7 @@ jobs:
           node supabase/tests/lf_skill_update_lifecycle_candidate_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist
   lf-capability-interface-source:
     name: LF capability interface source PG17
-    if: ${{ github.head_ref == 'codex/lf-capability-interface-discovery-v1' || github.head_ref == 'codex/lf-evaluation-material-readback-v1' || github.head_ref == 'codex/lf-evaluation-material-qualification-v1' || github.head_ref == 'codex/lf-capability-interface-need-v1' || github.head_ref == 'codex/lf-operation-revision-material-v1' || github.head_ref == 'lf/operation-candidate-revision-material-v1' || github.head_ref == 'lf/operation-candidate-readback-v1' }}
+    if: ${{ github.head_ref == 'codex/lf-capability-interface-discovery-v1' || github.head_ref == 'codex/lf-evaluation-material-readback-v1' || github.head_ref == 'codex/lf-evaluation-material-qualification-v1' || github.head_ref == 'codex/lf-capability-interface-need-v1' || github.head_ref == 'codex/lf-operation-revision-material-v1' || github.head_ref == 'lf/operation-candidate-revision-material-v1' || github.head_ref == 'lf/operation-candidate-readback-v1' || github.head_ref == 'lf/harness-d05-d12-incremental-governed-proof' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -260,6 +260,9 @@ jobs:
           (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
           if [[ "$GITHUB_HEAD_REF" == "codex/lf-operation-revision-material-v1" || "$GITHUB_HEAD_REF" == "lf/operation-candidate-revision-material-v1" || "$GITHUB_HEAD_REF" == "lf/operation-candidate-readback-v1" ]]; then
             node supabase/tests/lf_operation_revision_material_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-capability-interface-source.json"
+          elif [[ "$GITHUB_HEAD_REF" == "lf/harness-d05-d12-incremental-governed-proof" ]]; then
+            LF_HARNESS_STAGE_NEED_PROOF=1 node supabase/tests/lf_capability_interface_need_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-capability-interface-source.json"
+            grep -F '"suite":"LF_HARNESS_D04_STAGE_NEED_PG17","passed":9' "$RUNNER_TEMP/lf-capability-interface-source.json"
           elif [[ "$GITHUB_HEAD_REF" == "codex/lf-capability-interface-need-v1" ]]; then
             node supabase/tests/lf_capability_interface_need_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee "$RUNNER_TEMP/lf-capability-interface-source.json"
           elif [[ "$GITHUB_HEAD_REF" == "codex/lf-evaluation-material-readback-v1" || "$GITHUB_HEAD_REF" == "codex/lf-evaluation-material-qualification-v1" ]]; then
