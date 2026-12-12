@@ -1834,7 +1834,6 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
 
     def test_historical_identity_audit(self):
         import re
-        import subprocess
         root=SCRIPT.parents[1]
         receiver=SCRIPT.read_text().split("class GitHubIssueDispatchReceiver:",1)[1].split("def run_creator_continuation",1)[0]
         lines=(root/".github/workflows/saly-creative-order-create-pg17.yml").read_text().splitlines()
@@ -1848,8 +1847,20 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         for literal in ("/issues/"+example, "/pulls/"+example,
                         "TRACKING_ISSUE="+example, "gh pr merge "+example):
             self.assertIsNotNone(fixed.search(literal))
-        for source in (receiver,job):
-            self.assertIsNone(fixed.search(source))
+        # Scan the full runtime and cognitive consumer, not just one adapter.
+        # Stable source paths are protocol assets, not per-run target choices.
+        consumer = root/"sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py"
+        for path, source in ((str(SCRIPT), SCRIPT.read_text()),
+                             (str(consumer), consumer.read_text()),
+                             ("workflow", "\n".join(lines))):
+            with self.subTest(path=path):
+                self.assertIsNone(fixed.search(source))
+                self.assertIsNone(re.search(r"#\d{3,}\b", source))
+        # The focused consumer job must not select a historical branch.
+        focus = next(i for i,line in enumerate(lines) if line.strip()=="lf-sandbox-native-judge-consumer-v1:")
+        condition = next(line for line in lines[focus+1:] if line.strip().startswith("if:"))
+        self.assertNotRegex(condition, r"github\.(?:head_ref|ref_name)\s*==")
+        self.assertNotRegex(condition, r"github\.event\.pull_request\.number\s*==")
         self.assertIn("pulls/{self.pr_number}",receiver)
         self.assertIn("TRACKING_ISSUE",receiver)
         self.assertIn("TRACKING_ISSUE",job)
