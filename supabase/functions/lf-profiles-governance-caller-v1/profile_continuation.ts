@@ -1691,8 +1691,17 @@ async function recordSkillChildSteps(
          next_step:refused?next:null,next_step_contract_sha256:refused&&next?check?.required_next_step_contract_sha256:null,
          cursor_source:refused&&next?"HARNESS_TRANSITION_CHECK":null,effect_authority:false},409);
      }
+     const guidance=check.authorization_guidance as Payload|undefined;
+     // Transport the canonical advisory only when bound to this checked step.
+     // Missing advice is not a new gate; no advisory grants effect authority.
+     const qualifiedGuidance=guidance?.schema_version==="LF_HARNESS_PROGRESSIVE_AUTHORITY_GUIDANCE_V1"
+       &&guidance.step_id===step.step_id&&guidance.effect_authority===false
+       &&guidance.authority_granted===false&&guidance.new_block===false
+       &&typeof guidance.next_action==="string"&&guidance.next_action.length>0
+       ?guidance:undefined;
      transitions.push({step_id:step.step_id,stage:check.stage,decision:check.decision,receipt_sha256:check.receipt_sha256,
-       undetermined:(check.normative as Payload|undefined)?.undetermined_count??0});
+       undetermined:(check.normative as Payload|undefined)?.undetermined_count??0,
+       ...(qualifiedGuidance?{authorization_guidance:qualifiedGuidance}:{})});
    }
    if(creating){
      let evidence={...(step.evidence_payload as Payload)};
