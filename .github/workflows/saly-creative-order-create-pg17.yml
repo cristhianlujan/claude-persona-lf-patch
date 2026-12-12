@@ -4745,6 +4745,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+      - name: Native Harness exit readback regression
+        run: python3 sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py -v
       - name: Generic lifecycle (admission, pins, transition, successor, sweep, dispatch)
         shell: bash
         run: |

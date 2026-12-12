@@ -98,6 +98,54 @@ def verify_candidate(receiver,contract,answer):
             "source_refs":[f"github://{receiver.repo}@{sha}/{x['filename']}" for x in files],
             "verified":True,"branch_updated":False,"effect_authority":False}
 
+def terminal_readback(final, history, steps, eid, offer):
+    """Fail closed on incomplete or foreign canonical work; do not infer closure from CI."""
+    e=final["execution"]
+    require(e.get("execution_id")==eid and e.get("status")==e.get("state")==e.get("closed_state")=="COMPLETED"
+            and e.get("resumable") is False and e.get("continuation",{}).get("decision")=="NOT_CONTINUABLE"
+            and e.get("lease",{}).get("held") is False,"NATIVE_TERMINAL_EXECUTION_NOT_CLOSED")
+    require(offer.get("state")=="NO_OPEN_DISPATCH" and offer.get("code")=="EXECUTION_STATUS_COMPLETED",
+            "NATIVE_TERMINAL_OFFER_NOT_CLOSED")
+    expected=[s["step_id"] for s in steps]
+    require(final.get("contracts_issued")==final.get("contracts_consumed")==len(expected)==len(history)
+            and e.get("steps_clean")==e.get("steps_total")==len(expected),"NATIVE_TERMINAL_CONTRACTS_PENDING")
+    dispatches=final.get("dispatches") or []
+    attempts=final.get("attempts") or []
+    require(len(dispatches)==len(expected)==len(attempts) and e.get("ledger",{}).get("attempts")==len(attempts),
+            "NATIVE_TERMINAL_LEDGER_COUNT_MISMATCH")
+    for i,(h,d,a,step) in enumerate(zip(history,dispatches,attempts,expected)):
+        b=h["binding"]; r=h["receipt"]
+        require(b.get("execution_id")==r.get("execution_id")==d.get("execution_id")==eid
+                and b.get("dispatch_id")==r.get("dispatch_id")==d.get("dispatch_id")
+                and b.get("cursor_step")==r.get("step_id")==d.get("cursor_step")==a.get("step_id")==step
+                and b.get("lease_fence")==r.get("lease_fence")
+                and b.get("contract_pin_sha256")==r.get("contract_pin_sha256")
+                and b.get("dispatch_claim_sha256")==r.get("dispatch_claim_sha256")
+                and r.get("attempt_id")==a.get("attempt_id")
+                and r.get("state")=="CONSUMED" and d.get("status")=="DONE"
+                and a.get("outcome")=="CLEAN" and a.get("identity_verifiable") is True
+                and h.get("native_response_ref")==r.get("evidence_ref")
+                and isinstance(r.get("receipt_sha256"),str) and re.fullmatch(r"[0-9a-f]{64}",r["receipt_sha256"])
+                and r.get("next_cursor")== (expected[i+1] if i+1<len(expected) else None),
+                "NATIVE_TERMINAL_CONTRACT_READBACK_MISMATCH")
+    return {"state":"TERMINAL_READBACK_VERIFIED","execution_id":eid,"contracts_consumed":len(expected),
+            "next_cursor":None,"open_dispatches":0,"lease_held":False,"effect_authority":False}
+
+def failure_checkpoint(receiver,eid,history,offer,reason):
+    # The DB is disposable: an observed cursor is evidence, not a promise of resumability.
+    readback=None
+    try:
+        readback=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
+          'offer',private.lf_native_sandbox_offer_v1(:'eid'));""",eid,"")
+    except Exception:
+        pass
+    return {"state":"NATIVE_OPERATION_NOT_COMPLETED","execution_id":eid,"history":history,
+            "reason":reason,"head_sha":receiver.head,"run_id":receiver.run,"effect_authority":False,
+            "exit_gate":{"state":"NONTERMINAL_OR_UNVERIFIED","reason":reason,
+                         "canonical_readback":readback,"last_observed_offer":offer,
+                         "durable_resume_attested":False,
+                         "next_action":"RECONCILE_CANONICAL_STATE_AND_CONSUME_AUTHORIZED_NEXT_CONTRACT"}}
+
 def run(receiver,native_dispatch):
     require(os.environ.get("SUPABASE_ENV")=="sandbox" and os.environ.get("LF_COST_MODE")=="ZERO_COST_ONLY"
             and os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX")=="true","NATIVE_SANDBOX_REQUIRED")
@@ -257,10 +305,8 @@ def run(receiver,native_dispatch):
          'attempts',(SELECT jsonb_agg(jsonb_build_object('attempt_id',attempt_id,'step_id',step_id,'outcome',outcome,'identity_verifiable',identity_verifiable) ORDER BY attempt_id) FROM private.lf_operation_step_attempts_v1 WHERE execution_id=:'eid'),
          'contracts_issued',(SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key LIKE 'native-contract:%'),
          'contracts_consumed',(SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key LIKE 'native-consumed:%'));""",eid,"")
-        require(final["execution"]["status"]=="COMPLETED" and len(history)==len(steps)
-            and final["contracts_issued"]==final["contracts_consumed"]==len(steps)
-            and all(d["status"]=="DONE" for d in final["dispatches"]),"NATIVE_TERMINAL_READBACK_INVALID")
-        receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":eid,"history":history,"final":final,
+        exit_gate=terminal_readback(final,history,steps,eid,offer)
+        receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":eid,"history":history,"final":final,"exit_gate":exit_gate,
          "admission":init["admission"],"head_sha":receiver.head,"run_id":receiver.run,
          "independent_judge_attested":False,"official_edge_oidc_attested":False,"effect_authority":False,
          "production_write":False,"paid_model_api_calls":0,"schema_projection":True}
@@ -268,6 +314,7 @@ def run(receiver,native_dispatch):
         print("LF_HARNESS_NATIVE_OPERATIONAL_RECEIPT="+compact(receipt),flush=True)
         return 0
     except Exception as exc:
-        receipt_path.write_text(compact({"state":"NATIVE_OPERATION_NOT_COMPLETED","execution_id":eid,"history":history,
-            "reason":str(exc),"head_sha":receiver.head,"run_id":receiver.run,"effect_authority":False})+"\n")
+        checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
+        receipt_path.write_text(compact(checkpoint)+"\n")
+        print("LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE="+compact(checkpoint["exit_gate"]),flush=True)
         raise
