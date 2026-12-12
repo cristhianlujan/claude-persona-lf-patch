@@ -350,7 +350,10 @@ class KnowledgePreservationTest(unittest.TestCase):
         requirement = "fixture:preservation"
         evidence_ref = "fixture:preservation-readback"
 
-        def inputs(mode):
+        universe_requirement = "fixture:donor-universe"
+        universe_ref = "fixture:donor-universe-readback"
+
+        def inputs(mode, require_universe=False):
             x = fixture(1, mode)
             ctx = x["context"]
             ctx.update(execution_id=execution, subject_revision=revision,
@@ -359,6 +362,9 @@ class KnowledgePreservationTest(unittest.TestCase):
             batch["source"]["context"]["execution_id"] = execution
             batch["source"]["records"][0]["execution_id"] = execution
             x["decision"]["criteria"][0]["evidence_requirements"].append(requirement)
+            if require_universe:
+                ctx["evidence_refs"].append(universe_ref)
+                x["decision"]["criteria"][0]["evidence_requirements"].append(universe_requirement)
             return x
 
         current = inputs("CURRENT")
@@ -404,6 +410,38 @@ class KnowledgePreservationTest(unittest.TestCase):
         self.assertFalse(checked["qualification_authority"])
         self.assertFalse(checked["native_execution_attested"])
         self.assertEqual(check_judgment(**kwargs, independence_required=True)["code"], "INDEPENDENCE_REQUIRED")
+        # A selected additional evidence requirement cannot be satisfied by a
+        # structural preservation receipt alone. The requirement is conditional
+        # on the selected plan, not a new universal policy.
+        selected = inputs("CURRENT", True)
+        universe_pin = freeze_plan(**{k: selected[k] for k in
+                                     ("context", "needs", "obligations", "discovery", "material", "decision")})
+        universe_plan = restore_plan(content_utf8=universe_pin["content_utf8"],
+                                     content_sha256=universe_pin["content_sha256"],
+                                     execution_id=execution,
+                                     pinned_discovery=inputs("PINNED", True)["discovery"])
+        universe_task = prepare_judgment(universe_plan, output, evidence, sources)
+        self.assertIn(universe_requirement,
+                      universe_task["input"]["selected_criteria"][0]["contextual_evidence_requirements"])
+        universe_prov = dict(prov, plan_sha256=universe_pin["plan_sha256"])
+        universe_result = dict(result, plan_sha256=universe_pin["plan_sha256"],
+                               results=[dict(result["results"][0])])
+        universe_kwargs = dict(kwargs, pinned_composition_inputs=universe_plan,
+                               trusted_provenance=universe_prov, native_result=universe_result)
+        self.assertEqual(check_judgment(**universe_kwargs)["code"], "PASS_EVIDENCE_MISSING")
+        universe_evidence = {"ref": universe_ref, "requirement": universe_requirement,
+                             "execution_id": execution, "subject_revision": revision,
+                             "material": {"fixture_only": True, "source_universe_reconciled": True}}
+        universe_evidence["sha256"] = digest(universe_evidence["material"])
+        universe_result["results"][0]["evidence_refs"] = [evidence_ref, "fixture:subject", universe_ref]
+        universe_kwargs["trusted_evidence"] = evidence + [universe_evidence]
+        universe_checked = check_judgment(**universe_kwargs)
+        self.assertEqual(universe_checked["state"], "JUDGMENT_CONSISTENT")
+        self.assertFalse(universe_checked["qualification_authority"])
+        self.assertFalse(universe_checked["native_execution_attested"])
+        universe_evidence["execution_id"] = "EXEC-CROSSED-UNIVERSE-FIXTURE"
+        self.assertEqual(check_judgment(**universe_kwargs)["code"], "EVIDENCE_INVALID")
+
         result["results"][0]["evidence_refs"] = ["fixture:subject"]
         self.assertEqual(check_judgment(**kwargs)["code"], "PASS_EVIDENCE_MISSING")
         evidence[0]["execution_id"] = "EXEC-CROSSED-FIXTURE"
