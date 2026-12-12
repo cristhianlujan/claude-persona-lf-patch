@@ -22,6 +22,7 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/catalog.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
-    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING"
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/publication_scope_contract_v1.json": "RUNTIME_TESTING"
   }
 }

@@ -1,0 +1,78 @@
+{
+  "schema_version": "LF_HARNESS_PUBLICATION_SCOPE_CONTRACT_V1",
+  "status": "CANDIDATE",
+  "cost_mode": "ZERO_COST_ONLY",
+  "identity": {
+    "resolve_from": "ACTIVE_EVENT_AND_PINNED_REGISTRY",
+    "forbid_fixed_run_pr_issue_commit_or_block_identifiers": true
+  },
+  "authority_boundary": {
+    "source_publication": {
+      "effect_class": "SOURCE_CODE_PUBLICATION",
+      "required": [
+        "OWNER_SCOPE_BOUND",
+        "EXACT_HEAD",
+        "PASE_PASS",
+        "REQUIRED_CI_PASS",
+        "INDEPENDENT_CHANGE_ADMISSION_WHEN_APPLICABLE",
+        "MERGE_TRAIN_EXACT_HEAD",
+        "MAIN_READBACK"
+      ],
+      "cognitive_oidc_attestation_required": false,
+      "does_not_grant_runtime_effect_authority": true,
+      "automatic_effects_must_be_classified_before_merge": true
+    },
+    "operational_effect": {
+      "effect_authority": "DERIVED_FROM_GOVERNED_OPERATION_CONTRACT",
+      "required": [
+        "EXACT_EXECUTION_AND_REVISION",
+        "SCOPE_AND_DESTINATION_VERIFIED",
+        "APPLICABLE_NORMATIVE_PACKAGE",
+        "REQUIRED_JUDGE_RECEIPTS",
+        "GOVERNED_WRITE_ROUTE",
+        "EFFECT_READBACK"
+      ],
+      "independent_attestation": "REQUIRED_WHEN_APPLICABLE_BY_AUTHORITATIVE_CONTRACT",
+      "missing_required_fact": "BLOCK_EFFECT",
+      "same_context_review_is_independent": false,
+      "transport_oidc_is_semantic_attestation": false
+    }
+  },
+  "sandbox_persistence": {
+    "target": "ISOLATED_SCHEMA_OR_TABLE_SET_IN_EXISTING_SUPABASE_INSTANCE",
+    "external_infrastructure_required": false,
+    "environment": "sandbox",
+    "production_table_writes_allowed": 0,
+    "require_before_write": [
+      "EXACT_TARGET_RESOLUTION_FROM_TRUSTED_CONFIGURATION",
+      "SANDBOX_ONLY_ROLE_AND_GRANTS",
+      "EXPLICIT_SCHEMA_QUALIFICATION",
+      "NO_PRODUCTION_MUTATING_DEPENDENCIES_OR_TRIGGERS",
+      "NO_PRODUCTION_WRITE_PERMISSIONS",
+      "ZERO_INCREMENTAL_COST_VERIFIED",
+      "GOVERNED_WRITE_ADMISSION"
+    ],
+    "require_after_write": [
+      "SANDBOX_RECEIPT_READBACK",
+      "PRODUCTION_WRITE_COUNT_ZERO_VERIFIED"
+    ],
+    "disposable_pg17_is_not_persistent_installation": true,
+    "existing_public_private_platform_schema_projection_not_installable_as_is": true,
+    "missing_isolation_evidence": "BLOCK_SANDBOX_PERSISTENT_WRITE"
+  },
+  "normative_applicability": {
+    "source": "CURRENT_AUTHORITY_AND_EXACT_OPERATION_CONTRACT",
+    "zero_cost_policy_preserved": true,
+    "source_publication_does_not_invoke_profile_runtime": true,
+    "never_coerce_unknown_attestation_to_true": true,
+    "never_override_applicable_blocking_rule": true,
+    "undetermined_effect_authority": "BLOCK_EFFECT",
+    "source_merge_does_not_claim_operational_installation": true
+  },
+  "continuity": {
+    "fresh_execution_required": true,
+    "no_inherited_approvals": true,
+    "claim_next_registered_contract_only_after_verified_readback": true,
+    "lease_fence_and_receipt_required": true
+  }
+}
