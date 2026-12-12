@@ -257,5 +257,64 @@ try {
  await assert.rejects(beginCreator('creator_mismatched_contract'),/LF_PROFILE_CREATION_IDENTITY_CONTRACT_MISMATCH/);
  passed++;console.log('PASS conflicting init contract blocks before reservation');
 
+
+ // Real ACT-0001, fixture tables and qualification/policy authorities.
+ await db.exec(`
+ ALTER TABLE public.lf_operation_registry ADD COLUMN status text DEFAULT 'ACTIVE',ADD COLUMN operation_type text,ADD COLUMN version text;
+ ALTER TABLE public.lf_router_action_registry ADD COLUMN requires_missing_target boolean DEFAULT true,ADD COLUMN requires_existing_target boolean DEFAULT false,ADD COLUMN operation_resolution text DEFAULT 'OPERATION';
+ ALTER TABLE public.lf_operation_step_contracts ADD COLUMN contract_code text,ADD COLUMN blocking_code text,ADD COLUMN next_if_pass text,ADD COLUMN resolver_ref text,ADD COLUMN required_evidence_keys jsonb,ADD COLUMN next_if_blocked text;
+ CREATE TABLE public.lf_router_governed_callers(caller_code text,caller_method text,repository text,workflow_ref text,asset_type text,action_code text,operation_code text,status text,literal_template text);
+ CREATE TABLE public.lf_activos(codigo_activo text,tipo_activo text,archived_at timestamptz,nombre_canonico text,subtipo_activo text,estado_documental text,estado_operativo text,version text,runtime_estado text,impacto_automatico boolean,metadata jsonb);
+ CREATE TABLE public.v_lf_fuente_operativa_busqueda(codigo_activo text,tipo_activo text,nombre_canonico text,aliases jsonb,keywords jsonb,estado_operativo text);
+ CREATE TABLE public.v_lf_fuente_operativa(codigo_activo text,runtime_estado text);
+ CREATE TABLE public.v_lf_router_adapter_bindings(target_asset_code text,adapter_code text,adapter_metadata jsonb);
+ CREATE TABLE public.v_lf_operation_policy_snapshot(operation_code text,required boolean,policy_sha text,policy_code text,policy_version text,policy_role text,distribution_modes text[]);
+ CREATE TABLE public.lf_test_requirement_bindings(subject_type text,subject_code text,status text,required boolean,effective_from timestamptz);
+ CREATE TABLE public.lf_router_block_guidance_v1(blocking_code text,disposition text,owner_layer text,implement_in text,not_allowed jsonb);
+ CREATE TABLE public.lf_router_architecture_config_v1(config_key text,value jsonb);
+ CREATE TABLE public.lf_profile_selection_registry_v1(profile_code text,descriptor_status text);
+ CREATE FUNCTION public.lf_router_downstream_authority_consumer_v1(text) RETURNS boolean LANGUAGE sql STABLE AS $fixture$ SELECT true $fixture$;
+ CREATE FUNCTION public.lf_lifecycle_action_target_state_v1(text,text) RETURNS text LANGUAGE sql STABLE AS $fixture$ SELECT 'OP_OPERATIONAL'::text $fixture$;
+ CREATE FUNCTION public.lf_router_intent_handoff_v1(text,jsonb,text) RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT '{}'::jsonb $fixture$;
+ CREATE FUNCTION public.lf_router_intent_handoff_v2(text,jsonb,text) RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT '{}'::jsonb $fixture$;
+ CREATE FUNCTION public.lf_router_action_binding_snapshot_v1(text,text,text) RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT '{}'::jsonb $fixture$;
+ CREATE FUNCTION public.lf_router_route_proposal_v1(text,text,text) RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT '{}'::jsonb $fixture$;
+ INSERT INTO public.lf_router_governed_callers VALUES ('CALLER-GHA-NATIVE-PROFILE-CREATE-V1','GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1','cristhianlujan/claude-persona-lf-patch','cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main','PROFILE','PROFILE_CREATE','CREACION_PERFIL_LF','ACTIVE','Crear perfil {target}');
+ INSERT INTO public.lf_activos(codigo_activo,tipo_activo) VALUES ('PERFIL-LEGACY-FIXTURE-LF','PERFIL');
+ INSERT INTO public.v_lf_fuente_operativa_busqueda(codigo_activo,tipo_activo,nombre_canonico) VALUES ('PERFIL-LEGACY-FIXTURE-LF','PERFIL','Legacy fixture');
+ UPDATE public.lf_operation_step_contracts SET pass_condition='{"target_type_exact":"PROFILE"}' WHERE operation_code='CREACION_PERFIL_LF' AND step_id='init_execution';
+ INSERT INTO private.fixture_qualified_revisions SELECT public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF');
+ `);
+ await db.exec(read('sandbox/lf_contract_gate_test/destination_resolution_v3/router_live_fixture.sql'));
+ assert.equal(await get("select md5(prosrc) result from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='lf_router_block_decorate_v1'"),'a42df52575458af63c15b39c01daf280');
+ assert.equal(await get("select md5(prosrc) result from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='lf_router_governed_caller_route_v1'"),'653cbcbd9720453c2d051a8014fd91e1');
+ assert.equal(await get("select md5(prosrc) result from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='lf_router_operation_catalog_match_v1'"),'50d0936aadbf572cdb546a4b88f05d81');
+ assert.equal(await get("select md5(prosrc) result from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='lf_router_resolve_core_v1'"),'fdce1871fe7c74fc54297a2b119bef22');
+ assert.equal(await get("select md5(prosrc) result from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='lf_router_resolve_v1'"),'ba98557b95a8d1bed25648ef05703861');
+ assert.equal(await get("select md5(prosrc) result from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='lf_router_semantic_resume_route_v1'"),'140b1e04289cb2038d80b3bd03005cb3');
+ assert.equal(await get("select md5(prosrc) result from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='lf_router_semantic_resume_validate_v1'"),'b1c1d09c75e1301d0db88c6289cad494');
+ await db.exec(read('sandbox/lf_contract_gate_test/destination_resolution_v3/router_candidate.sql'));
+ const caller={method:'GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1',repository:'cristhianlujan/claude-persona-lf-patch',workflow_ref:'cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main',run_id:'12345',workflow_sha:'a'.repeat(40),native_method:'GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1',production_authorized:false,runtime_enabled:false,promotion_authorized:false};
+ const router=async(c=caller,target='PERFIL-FIXTURE-LF')=>get("select public.lf_router_governed_caller_route_v1($1::jsonb,$2,'profiles/fixture') result",[JSON.stringify(c),target]);
+ const route=await router();
+ assert.equal(route.status,'ROUTER_REDERIVED',JSON.stringify(route));
+ assert.equal(route.router_result.status,'READY_TO_EXECUTE',JSON.stringify(route));
+ assert.equal(route.router_result.asset_type,'PROFILE');assert.equal(route.downstream_execution_allowed,false);assert.equal(route.semantic_result_effect_authority,false);
+ passed++;console.log('PASS real governed Router rederives canonical create route without effect authority');
+ const literal=await get("select public.lf_router_resolve_v1('Crear perfil nuevo') result");
+ assert.equal(literal.candidate_asset_type,'PROFILE');assert.equal(literal.candidate_action_code,'PROFILE_CREATE');assert.equal(literal.downstream_execution_allowed,false);
+ passed++;console.log('PASS literal create resolves canonical candidate, not authority');
+ const explicit=await get("select public.lf_router_resolve_v1('Crear perfil PERFIL-FIXTURE-LF','PERFIL-FIXTURE-LF','PROFILE_CREATE','PROFILE') result");
+ assert.equal(explicit.blocking_code,'BLOCK_EXPLICIT_TARGET_INTENT_ATTESTATION_REQUIRED');
+ passed++;console.log('PASS direct typed hints cannot bypass semantic admission');
+ assert.equal((await router({...caller,production_authorized:true})).blocking_code,'BLOCK_PROFILE_CREATION_NATIVE_DESTINATION_SCOPE');
+ assert.equal((await router({...caller,method:'UNREGISTERED'})).blocking_code,'BLOCK_GOVERNED_CALLER_NOT_REGISTERED');
+ passed++;console.log('PASS Router rejects unauthorized flags and caller');
+ assert.equal((await router(caller,'PERFIL-LEGACY-FIXTURE-LF')).blocking_code,'BLOCK_PROFILE_CREATION_NATIVE_TARGET_OR_ACTION');
+ passed++;console.log('PASS existing legacy asset blocks duplicate birth');
+ const catalog=await get("select public.lf_router_operation_catalog_match_v1('CREACION_PERFIL_LF','PROFILE','PROFILE_CREATE') result");
+ assert.equal(catalog.route_valid,true);assert.equal(catalog.downstream_execution_allowed,false);
+ passed++;console.log('PASS unchanged generic catalog matches canonical identity');
+
  console.log(JSON.stringify({suite:'LF_DESTINATION_OUTPUT_HOMOLOGATION_CANDIDATE_PG17',passed,effect_authority:false,fixture_only:true}));
 } finally {await db.close();}
