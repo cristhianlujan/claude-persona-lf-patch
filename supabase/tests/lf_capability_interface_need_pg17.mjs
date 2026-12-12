@@ -223,7 +223,7 @@ print(json.dumps(use(request,response)))
     assert.equal(selectAt('build',missing,await scoped('build',missing)).stage_guidance.next_action,'CONTINUE_REQUIRED_STEP_DEFER_DEPENDENCY_ACTION');
     assert.equal(selectAt('design',mapNeed,due).stage_guidance.next_action,'CONSUME_COMPATIBLE_MATERIAL');passed++;
     assert.deepEqual((await read(mapNeed)).modular_context.discovery,due.modular_context.discovery);
-    assert.equal((await read(mapNeed)).modular_context.stage_need_guidance,null);passed++;
+    assert.equal((await read(mapNeed)).modular_context.stage_need_guidance,undefined);passed++;
     assert.equal((await read(mapNeed,'PINNED')).modular_context.discovery.state,'PRESENT');passed++;
     await db.exec("INSERT INTO public.lf_operation_execution_steps VALUES('FIXTURE-CREATOR','design','STEP_CLEAN_PASS')");
     assert.equal(selectAt('build',missing,await scoped('build',missing)).stage_guidance.next_action,'ANALYZE_MISSING_OR_UNRESOLVED_NEED');

@@ -133,9 +133,15 @@ AS $function$
               'candidate_revision_material',private.lf_operation_revision_material_ref_v1(q.operation_code,
                  p_query#>>'{modular_context,stage,candidate_revision_sha256}','CANDIDATE',NULL)) ELSE '{}'::jsonb END
           END,
-          'stage_need_guidance',CASE WHEN p_query->>'mode'='CURRENT'
+          'discovery',CASE WHEN p_query->'modular_context' ? 'interface' THEN
+            private.lf_capability_interface_discovery_v1(
+              (p_query#>'{modular_context,interface}') || jsonb_build_object(
+                'schema_version','LF_CAPABILITY_INTERFACE_QUERY_V1','mode',p_query->>'mode',
+                'execution_id',p_authority_execution_id))
+          END
+        ) || CASE WHEN p_query->>'mode'='CURRENT'
               AND p_query#>'{modular_context,interface}' ? 'need'
-              AND p_query->'modular_context' ? 'stage' THEN (
+              AND p_query->'modular_context' ? 'stage' THEN jsonb_build_object('stage_need_guidance',(
               SELECT jsonb_build_object('schema_version','LF_HARNESS_STAGE_NEED_GUIDANCE_V1',
                 'execution_id',p_authority_execution_id,'requested_step',p_query#>>'{modular_context,stage,step_id}',
                 'required_next_step',cur->>'next_step',
@@ -147,14 +153,7 @@ AS $function$
                   ELSE 'NOT_CURRENT_REQUIRED_STEP' END,
                 'effect_authority',false,'read_only',true)
               FROM (SELECT private.lf_execution_cursor_v1(p_authority_execution_id) AS cur) x
-            ) END,
-          'discovery',CASE WHEN p_query->'modular_context' ? 'interface' THEN
-            private.lf_capability_interface_discovery_v1(
-              (p_query#>'{modular_context,interface}') || jsonb_build_object(
-                'schema_version','LF_CAPABILITY_INTERFACE_QUERY_V1','mode',p_query->>'mode',
-                'execution_id',p_authority_execution_id))
-          END
-        )) ELSE '{}'::jsonb END
+            )) ELSE '{}'::jsonb END) ELSE '{}'::jsonb END
   END
   FROM valid_input v LEFT JOIN verified q ON true;
 $function$;
