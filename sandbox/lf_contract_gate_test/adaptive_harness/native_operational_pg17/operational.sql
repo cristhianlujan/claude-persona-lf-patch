@@ -96,7 +96,7 @@ BEGIN
   OR p_evidence#>>'{candidate_artifact,effect_authority}' IS DISTINCT FROM 'false'
   OR jsonb_typeof(p_evidence#>'{candidate_artifact,changed_paths}') IS DISTINCT FROM 'array'
   OR jsonb_array_length(p_evidence#>'{candidate_artifact,changed_paths}')=0
-  OR NOT coalesce((p.pin_payload#>'{contract,task,allowed_paths}' @> p_evidence#>'{candidate_artifact,changed_paths}'),false)
+  OR NOT coalesce(((p.pin_payload#>'{contract,task,allowed_paths}') @> (p_evidence#>'{candidate_artifact,changed_paths}')),false)
   THEN RETURN jsonb_build_object('valid',false,'code','NATIVE_CANDIDATE_EVIDENCE_REQUIRED'); END IF;
  ELSIF p_evidence ? 'candidate_artifact' THEN
   RETURN jsonb_build_object('valid',false,'code','NATIVE_EVALUATION_CANDIDATE_FORBIDDEN');

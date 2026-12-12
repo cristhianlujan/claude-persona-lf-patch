@@ -235,6 +235,8 @@ def run(receiver,native_dispatch):
             if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
                 require(ans.get("verdict")=="PASS","NATIVE_BUILD_REQUIRES_ACTUAL_CANDIDATE")
                 evidence["candidate_artifact"]=verify_candidate(receiver,claimed["contract"],ans)
+                history[-1]["verified_candidate_artifact"]=evidence["candidate_artifact"]
+                history[-1]["native_response_ref"]=ref
             settled=receiver.sql(r"""BEGIN;
               SET LOCAL ROLE service_role;
               SELECT public.lf_harness_record_step_leased_v1(:'eid',:'cursor',:'ref',:'evidence'::jsonb,:'eid',:'native_owner',:'fence'::bigint) AS result \gset
