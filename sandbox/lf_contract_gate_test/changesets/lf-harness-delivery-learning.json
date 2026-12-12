@@ -2,8 +2,8 @@
   "solution_ref": "lf-harness-delivery-learning",
   "paths": {
     "AGENTS.md": "AGENTS_GUIDANCE",
-    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_sandbox_native_judge_consumer_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_sandbox_native_judge_consumer_v1.py": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/train_receipt_verifier/verify_train_receipt.py": "TRAIN_RECEIPT_VERIFIER",
     "sandbox/lf_contract_gate_test/train_receipt_verifier/test_delivery_publication.py": "TRAIN_RECEIPT_VERIFIER",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/publication_scope_contract_v1.json": "RUNTIME_TESTING",
