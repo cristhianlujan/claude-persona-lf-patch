@@ -91,97 +91,12 @@ BEGIN
   IF p_evidence#>>'{candidate_artifact,verified}' IS DISTINCT FROM 'true'
   OR p_evidence#>>'{candidate_artifact,parent_sha}' IS DISTINCT FROM e.manifest->>'candidate_head_sha'
   OR p_evidence#>>'{candidate_artifact,candidate_sha}' IS DISTINCT FROM ans->>'candidate_sha'
-  OR coalesce(p_evidence#>>'{candidate_artifact,candidate_sha}','') !~ '^[a-f0-9]{40}
- IF jsonb_typeof(ans->'findings') IS DISTINCT FROM 'array' OR coalesce(ans->>'verdict','') NOT IN ('PASS','FAIL','BLOCKED')
- OR jsonb_array_length(ans->'findings')<>jsonb_array_length(expected)
- THEN RETURN jsonb_build_object('valid',false,'code','NATIVE_JUDGMENT_FORMAT_INVALID'); END IF;
- FOR k IN SELECT jsonb_array_elements_text(expected) LOOP
-  SELECT value INTO z FROM jsonb_array_elements(ans->'findings') WHERE value->>'criterion'=k;
-  IF (SELECT count(*) FROM jsonb_array_elements(ans->'findings') WHERE value->>'criterion'=k)<>1
-   OR coalesce(z->>'verdict','') NOT IN ('PASS','FAIL','BLOCKED') OR nullif(btrim(z->>'reason'),'') IS NULL
-   OR NOT coalesce((p.pin_payload#>'{contract,task,evidence_refs}') ? (z->>'evidence_ref'),false)
-  THEN RETURN jsonb_build_object('valid',false,'code','NATIVE_CRITERION_EVIDENCE_INVALID'); END IF;
-  IF z->>'verdict'='PASS' THEN good:=good||to_jsonb(k); ELSE bad:=bad||to_jsonb(k); END IF;
- END LOOP;
- IF ans->>'verdict'<>'PASS' OR jsonb_array_length(bad)>0 THEN bad:='["NATIVE_VERDICT_NOT_PASS"]'::jsonb; END IF;
- RETURN jsonb_build_object('valid',true,'server_assertions',good,'server_hard_fails',bad,
- 'dispatch_claim_sha256',r->>'dispatch_claim_sha256','judgment_sha256',r->>'judgment_sha256',
- 'native_owner_verified',true,'independence_attested',false,'effect_authority',false);
-END $fn$;
-
-CREATE FUNCTION public.lf_record_native_sandbox_step_v1(p_execution_id text,p_step_id text,p_evidence_ref text,p_evidence_payload jsonb,p_actor_execution_id text)
-RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
-DECLARE e public.lf_operation_execution%ROWTYPE; trust jsonb;
-BEGIN
- SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
- IF e.manifest->>'native_sandbox' IS DISTINCT FROM 'true' THEN RETURN jsonb_build_object('outcome','BLOCKED','code','NATIVE_SANDBOX_SCOPE_REQUIRED'); END IF;
- trust:=private.lf_native_sandbox_trust_v1(p_execution_id,p_step_id,p_evidence_ref,p_evidence_payload);
- RETURN public.lf_record_operation_step_core_v1(p_execution_id,p_step_id,p_evidence_ref,p_evidence_payload,p_actor_execution_id,
-  e.operation_code,e.target_type,'ACTIVE','ACTIVE_ENFORCEMENT','ACTIVE',trust,false,'lf_record_native_sandbox_step_v1');
-END $fn$;
-
-CREATE FUNCTION public.lf_native_sandbox_settle_v1(p_execution_id text,p_dispatch_id bigint,p_owner text,p_fence bigint,p_result jsonb)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
-DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1; p private.lf_execution_pins_v1;
- a private.lf_operation_step_attempts_v1; s public.lf_operation_execution_steps%ROWTYPE; cur jsonb; v jsonb; h text; judge jsonb;
-BEGIN
- SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
- SELECT * INTO d FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND dispatch_id=p_dispatch_id FOR UPDATE;
- p:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT','native-contract:'||p_dispatch_id);
- IF e.manifest->>'native_sandbox' IS DISTINCT FROM 'true' OR d.status IS DISTINCT FROM 'CLAIMED'
- OR d.claimed_by IS DISTINCT FROM p_owner OR e.lease_owner IS DISTINCT FROM p_owner OR e.lease_fence IS DISTINCT FROM p_fence
- OR e.lease_expires_at IS NULL OR e.lease_expires_at<=clock_timestamp() OR p.seq IS NULL THEN RAISE EXCEPTION 'NATIVE_SETTLEMENT_CLAIM_REQUIRED'; END IF;
- SELECT * INTO s FROM public.lf_operation_execution_steps WHERE execution_id=p_execution_id AND step_id=d.cursor_step;
- SELECT * INTO a FROM private.lf_operation_step_attempts_v1 WHERE execution_id=p_execution_id AND step_id=d.cursor_step ORDER BY attempt_id DESC LIMIT 1;
- IF p_result->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' OR private.lf_step_is_clean_v1(e.operation_code,d.cursor_step,s.status) IS NOT TRUE
- OR a.attempt_id IS NULL OR a.outcome IS DISTINCT FROM 'CLEAN' OR a.identity_verifiable IS NOT TRUE
- OR s.evidence_payload#>>'{native_receipt,contract_pin_sha256}' IS DISTINCT FROM p.pin_sha256
- THEN RETURN jsonb_build_object('state','BLOCKED','code',coalesce(p_result->>'code','NATIVE_RECORDER_READBACK_REQUIRED'),'recorder',p_result,
- 'dispatch_id',d.dispatch_id,'contract_pin_sha256',p.pin_sha256,'effect_authority',false); END IF;
- UPDATE private.lf_harness_dispatch_v1 SET status='DONE',closed_at=clock_timestamp() WHERE dispatch_id=d.dispatch_id;
- PERFORM public.fn_lf_operation_release_lease_v1(p_execution_id,p_owner,p_fence,p_execution_id);
- cur:=private.lf_execution_cursor_v1(p_execution_id);
- v:=jsonb_build_object('state','CONSUMED','execution_id',p_execution_id,'dispatch_id',d.dispatch_id,'step_id',d.cursor_step,
- 'contract_pin_sha256',p.pin_sha256,'dispatch_claim_sha256',p.pin_payload->>'dispatch_claim_sha256',
- 'lease_fence',p_fence,'evidence_ref',s.evidence_ref,'attempt_id',a.attempt_id,'artifact_sha256',a.artifact_sha256,
- 'evaluation_sha256',a.evaluation_sha256,'native_judgment_sha256',s.evidence_payload#>>'{native_receipt,judgment_sha256}',
- 'next_cursor',cur->>'next_step','independence_attested',false,'effect_authority',false)||CASE WHEN s.evidence_payload ? 'candidate_artifact' THEN jsonb_build_object('candidate_artifact',s.evidence_payload->'candidate_artifact') ELSE '{}'::jsonb END;
- h:=private.lf_canonical_sha256_v1(v);
- INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
- VALUES(p_execution_id,'ARTIFACT','native-consumed:'||d.dispatch_id,h,v,private.lf_step_stage_v1(e.operation_code,d.cursor_step));
- IF (cur->>'pending')::int=0 THEN
-  SELECT to_jsonb(j) INTO judge FROM public.v_lf_operation_execution_judge j WHERE execution_id=p_execution_id;
-  IF judge->>'judge_result' IS DISTINCT FROM 'PASS' OR (judge->>'required_steps')::int IS DISTINCT FROM (cur->>'required')::int
-  THEN RAISE EXCEPTION 'NATIVE_CLOSE_READBACK_INVALID:%',judge; END IF;
-  UPDATE public.lf_operation_execution SET status='COMPLETED',completed_at=clock_timestamp() WHERE execution_id=p_execution_id;
- ELSE
-  PERFORM public.lf_harness_dispatch_enqueue_v1(50);
- END IF;
- RETURN v||jsonb_build_object('receipt_sha256',h,'execution_state',public.lf_harness_execution_state_v1(p_execution_id),
- 'next_offer',private.lf_native_sandbox_offer_v1(p_execution_id));
-END $fn$;
-
--- Isolated server role only. Never grant raw access to private pins.
-GRANT USAGE ON SCHEMA public,private,extensions TO service_role;
-GRANT SELECT ON public.lf_operation_registry,public.lf_operation_contracts,public.lf_operation_steps,public.lf_operation_step_contracts,
- public.lf_operation_judges,public.lf_operation_step_judge_bindings TO service_role;
-GRANT SELECT,UPDATE ON public.lf_operation_execution TO service_role;
-GRANT SELECT,INSERT,UPDATE ON public.lf_operation_execution_steps TO service_role;
-REVOKE ALL ON private.lf_execution_pins_v1 FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION private.lf_native_sandbox_offer_v1(text),private.lf_native_sandbox_trust_v1(text,text,text,jsonb),
- public.lf_native_sandbox_claim_v1(text,bigint,text,text,text,integer),
- public.lf_native_sandbox_settle_v1(text,bigint,text,bigint,jsonb),
- public.lf_record_native_sandbox_step_v1(text,text,text,jsonb,text) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION private.lf_native_sandbox_offer_v1(text),private.lf_native_sandbox_trust_v1(text,text,text,jsonb),
- public.lf_native_sandbox_claim_v1(text,bigint,text,text,text,integer),
- public.lf_native_sandbox_settle_v1(text,bigint,text,bigint,jsonb),
- public.lf_record_native_sandbox_step_v1(text,text,text,jsonb,text) TO service_role;
-
+  OR coalesce(p_evidence#>>'{candidate_artifact,candidate_sha}','') !~ '^[a-f0-9]{40}$'
   OR p_evidence#>>'{candidate_artifact,branch_updated}' IS DISTINCT FROM 'false'
   OR p_evidence#>>'{candidate_artifact,effect_authority}' IS DISTINCT FROM 'false'
   OR jsonb_typeof(p_evidence#>'{candidate_artifact,changed_paths}') IS DISTINCT FROM 'array'
   OR jsonb_array_length(p_evidence#>'{candidate_artifact,changed_paths}')=0
-  OR NOT (p.pin_payload#>'{contract,task,allowed_paths}' @> p_evidence#>'{candidate_artifact,changed_paths}')
+  OR NOT coalesce((p.pin_payload#>'{contract,task,allowed_paths}' @> p_evidence#>'{candidate_artifact,changed_paths}'),false)
   THEN RETURN jsonb_build_object('valid',false,'code','NATIVE_CANDIDATE_EVIDENCE_REQUIRED'); END IF;
  ELSIF p_evidence ? 'candidate_artifact' THEN
   RETURN jsonb_build_object('valid',false,'code','NATIVE_EVALUATION_CANDIDATE_FORBIDDEN');
@@ -240,7 +155,7 @@ BEGIN
  'contract_pin_sha256',p.pin_sha256,'dispatch_claim_sha256',p.pin_payload->>'dispatch_claim_sha256',
  'lease_fence',p_fence,'evidence_ref',s.evidence_ref,'attempt_id',a.attempt_id,'artifact_sha256',a.artifact_sha256,
  'evaluation_sha256',a.evaluation_sha256,'native_judgment_sha256',s.evidence_payload#>>'{native_receipt,judgment_sha256}',
- 'next_cursor',cur->>'next_step','independence_attested',false,'effect_authority',false);
+ 'next_cursor',cur->>'next_step','independence_attested',false,'effect_authority',false)||CASE WHEN s.evidence_payload ? 'candidate_artifact' THEN jsonb_build_object('candidate_artifact',s.evidence_payload->'candidate_artifact') ELSE '{}'::jsonb END;
  h:=private.lf_canonical_sha256_v1(v);
  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
  VALUES(p_execution_id,'ARTIFACT','native-consumed:'||d.dispatch_id,h,v,private.lf_step_stage_v1(e.operation_code,d.cursor_step));
