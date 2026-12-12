@@ -49,7 +49,7 @@ class RealPgRollback(unittest.TestCase):
                     self.assertEqual(r.returncode,0,"SQL_FAILED:"+r.stderr[-3600:])
                 return r.stdout.strip()
             for _ in range(80):
-                check=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+                check=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
                     capture_output=True,timeout=8)
                 if check.returncode==0:break
                 time.sleep(1)

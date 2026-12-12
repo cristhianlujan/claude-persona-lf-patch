@@ -36,7 +36,7 @@ class B2BValidOnly002PGDual(unittest.TestCase):
                 try:
                     for _ in range(90):
                         ready = subprocess.run(
-                            ["docker", "exec", name, "pg_isready", "-U", "postgres"],
+                            ["docker", "exec", name, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
                             capture_output=True, text=True, timeout=15)
                         if ready.returncode == 0:
                             logs = subprocess.run(["docker", "logs", name],

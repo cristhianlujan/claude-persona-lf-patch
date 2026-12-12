@@ -9,9 +9,14 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "skills/profile_creator/validators"))
 import operational_control_matrix_v1 as matrix
 
+# Exact historical material for the fourteen original WEB-001 textual anchors.
+# Source commit 7d45de31693882f9b54fc548d60e4cd8b473e5d1; fixture is not active authority.
+WEB001_HISTORICAL = Path(__file__).with_name("fixtures") / "web001_historical_7d45de3"
+WEB001_HISTORICAL_BLOB = "0db7d620342c2b923f56d48d73cc4150b55ef62e"
 
-def bind(slug, section, index, title, change="MODIFICAR"):
-    source = (ROOT / "profiles" / slug / "SKILL.md").read_bytes()
+
+def bind(slug, section, index, title, change="MODIFICAR", *, profile_dir=None):
+    source = ((profile_dir or ROOT / "profiles" / slug) / "SKILL.md").read_bytes()
     return {
         "source_sha256": hashlib.sha256(source).hexdigest(),
         "section_title": section, "ordered_item": index,
@@ -37,15 +42,19 @@ class ProfileTargetDestinationTest(unittest.TestCase):
     def test_systemic_repair_anchor_from_its_own_capsule(self):
         profile = ROOT / "profiles" / self.REPAIR
         control = bind(self.REPAIR, "Runtime method capsule", 4,
-                       "Use the smallest search strategy that can falsify the hypothesis.")
+                       "Smallest falsifying search.")
         outcome = matrix.resolve_destination(profile, control)
         self.assertEqual(outcome["destination_status"], "SOURCE_ANCHORED_NOT_CANONICAL")
         self.assertEqual(outcome["destination_profile_step_id"], "Runtime method capsule::4")
 
     def test_all_fourteen_web001_textual_destinations_resolve_without_step_promotion(self):
-        # Line numbers are from the exact Reparador SKILL in the independent
-        # handoff. Repeated targets are intentional; these are NOT runtime IDs.
-        profile = ROOT / "profiles" / self.REPAIR
+        # Replay the original exact historical revision; never silently
+        # bind its old line numbers to the evolved current profile.
+        profile = WEB001_HISTORICAL
+        current = ROOT / "profiles" / self.REPAIR
+        material = (profile / "SKILL.md").read_bytes()
+        git_blob = hashlib.sha1(b"blob " + str(len(material)).encode("ascii") + b"\0" + material).hexdigest()
+        self.assertEqual(git_blob, WEB001_HISTORICAL_BLOB)
         declared = [
             ("OP01", "Runtime method capsule", 10, 27),
             ("OP02", "Working method", 3, 100),
@@ -73,13 +82,17 @@ class ProfileTargetDestinationTest(unittest.TestCase):
                 # invented universal title or a keyword search.
                 title = (item.split("**", 2)[1] if item.startswith("**")
                          else item)
-                result = matrix.resolve_destination(
-                    profile, bind(self.REPAIR, section, ordinal, title))
+                binding = bind(self.REPAIR, section, ordinal, title, profile_dir=profile)
+                result = matrix.resolve_destination(profile, binding)
                 self.assertEqual(result["destination_status"],
                                  "SOURCE_ANCHORED_NOT_CANONICAL", code)
                 self.assertEqual(result["destination_source_line"], expected_line)
                 self.assertEqual(result["blocking_code"],
                                  "CANONICAL_STEP_AUTHORITY_NOT_VERIFIED")
+                if (current / "SKILL.md").read_bytes() != material:
+                    stale = matrix.resolve_destination(current, binding)
+                    self.assertEqual(stale["destination_status"], "DESTINO_PENDIENTE", code)
+                    self.assertEqual(stale["blocking_code"], "DESTINATION_SOURCE_SHA_MISMATCH", code)
 
     def test_abbreviated_heading_collision_and_plain_item_lookalike_fail_closed(self):
         import tempfile
@@ -91,10 +104,13 @@ class ProfileTargetDestinationTest(unittest.TestCase):
             lines = (dest / "SKILL.md").read_text(encoding="utf-8")
             # A second prefix-compatible heading is ambiguous even if
             # only the first contains the numbered target.
+            # Prove the complete current anchor resolves before introducing ambiguity.
+            body = bind(self.REPAIR, "Output trajectory", 33,
+                        "`origin_asset`, `origin_operation` and `owner` refer to the systemic repair boundary/authority, not necessarily the unknown historical caller. If the systemic boundary itself cannot be proven, mark it `UNRESOLVED`.")
+            positive = matrix.resolve_destination(profile, body)
+            self.assertEqual(positive["destination_status"], "SOURCE_ANCHORED_NOT_CANONICAL")
             lines += "\n## Output trajectory (duplicated heading)\n"
             (dest / "SKILL.md").write_text(lines, encoding="utf-8")
-            body = bind(self.REPAIR, "Output trajectory", 33,
-                        "origin_asset`, `origin_operation` and `owner` refer to the systemic repair boundary/authority, not necessarily the unknown historical caller. If the systemic boundary itself cannot be proven, mark it `UNRESOLVED`.")
             body["source_sha256"] = hashlib.sha256((dest / "SKILL.md").read_bytes()).hexdigest()
             result = matrix.resolve_destination(dest, body)
             self.assertEqual(result["destination_status"], "DESTINO_PENDIENTE")
@@ -138,7 +154,7 @@ class ProfileTargetDestinationTest(unittest.TestCase):
                               "attestation": ["NONE"],
                               "checks": {"OP01": True, "OP02": True, "OP03": False}}}
         mappings = {"WEB-001:OP01": bind(self.REPAIR, "Runtime method capsule", 4,
-                                        "Use the smallest search strategy that can falsify the hypothesis.")}
+                                        "Smallest falsifying search.")}
         report = matrix.build_control_matrix(cases, before, after, mappings, profile)
         self.assertEqual(report["status"], "READ_ONLY_REPORT_NOT_AUTHORITY")
         self.assertEqual(report["summary"], {"total": 3, "mejorados": 1, "preservados": 1,
@@ -434,7 +450,7 @@ class TrustedCaseDestinationIntegrationTest(unittest.TestCase):
     def test_repair_own_4_is_resolved_without_product_number(self):
         slug = "systemic_root_cause_repair_lf"
         case = self.fixture(slug, "Runtime method capsule", 4,
-            "Use the smallest search strategy that can falsify the hypothesis.")
+            "Smallest falsifying search.")
         root = ROOT / "profiles" / slug
         bindings, issues = matrix.source_bound_bindings_from_cases({"SYNTHETIC": case}, slug, root)
         self.assertEqual(issues, [])
@@ -535,7 +551,7 @@ class TrustedCaseDestinationIntegrationTest(unittest.TestCase):
     def test_declared_invalid_change_type_does_not_bind(self):
         slug = "systemic_root_cause_repair_lf"
         case = self.fixture(slug, "Runtime method capsule", 4,
-            "Use the smallest search strategy that can falsify the hypothesis.")
+            "Smallest falsifying search.")
         case["destination_bindings"]["CTRL1"]["change_type"] = "FORCE_DELETE"
         bindings, issues = matrix.source_bound_bindings_from_cases(
             {"SYNTHETIC": case}, slug, ROOT / "profiles" / slug)

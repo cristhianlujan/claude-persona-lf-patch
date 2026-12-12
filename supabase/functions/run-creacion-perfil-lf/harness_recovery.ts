@@ -80,7 +80,19 @@ export function recoveryView(raw: unknown, executionId: string, adapter?: Recove
   }
   if (p.recovery_action === "CONTINUE_SAME_EXECUTION" &&
       ((pending.length > 0 && pending[0].step_id !== p.cursor) || (!pending.length && p.cursor != null))) return null;
+  const failure=obj(p.failure_guidance);
+  const allowedActions=new Set(["READ_REGISTERED_PATTERN_AND_VALIDATE_APPLICABILITY","ANALYZE_ORIGINAL_FAILURE","RECOVER_ORIGINAL_FAILURE_EVIDENCE","RECONCILE_ATTEMPT_IDENTITY"]);
+  const guidance=failure?.schema_version==="LF_HARNESS_FAILURE_GUIDANCE_V1"&&failure.execution_id===executionId
+    &&failure.step_id===p.cursor&&Number.isSafeInteger(failure.attempt_id)&&Number(failure.attempt_id)>0
+    &&failure.effect_authority===false&&failure.repair_authorized===false&&failure.new_block===false
+    &&failure.learning_write_executed===false&&failure.judge_required===true&&allowedActions.has(String(failure.next_action))
+    ? {schema_version:failure.schema_version,step_id:failure.step_id,step_contract_sha256:failure.step_contract_sha256,
+      attempt_id:failure.attempt_id,attempt_ref:failure.attempt_ref,state:failure.state,next_action:failure.next_action,
+      evidence_ref:failure.evidence_ref,reported_codes:failure.reported_codes,registered_patterns:failure.registered_patterns,
+      learning_route:failure.learning_route,judge_required:true,effect_authority:false,repair_authorized:false,new_block:false,learning_write_executed:false}
+    : null;
   return {
+    ...(guidance?{failure_guidance:guidance}:{}),
     schema_version: "LF_HARNESS_RECOVERY_VIEW_V1",
     recovery_action: typeof p.recovery_action === "string" ? p.recovery_action : null,
     ...(p.recovery_action === "OPEN_SUCCESSOR_EXECUTION" && adapter?.successorRoute ? { recovery_route: adapter.successorRoute } : {}),

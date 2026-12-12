@@ -33,7 +33,7 @@ class PgOptionalSkillStage1Rollback(unittest.TestCase):
   self.assertEqual(start.returncode,0,start.stderr[-1300:])
   try:
    for _ in range(100):
-    test=subprocess.run(["docker","exec",container,"pg_isready","-U","postgres"],
+    test=subprocess.run(["docker","exec",container,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
       capture_output=True,timeout=5)
     if test.returncode==0:
       logs=subprocess.run(["docker","logs",container],capture_output=True,text=True,timeout=8)

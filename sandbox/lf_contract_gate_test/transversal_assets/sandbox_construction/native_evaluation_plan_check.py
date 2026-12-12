@@ -168,6 +168,84 @@ def check_composition(*, context, needs, obligations, discovery, material, decis
                      re.fullmatch(r"[A-Z_]+", str(exc)) else "MALFORMED_INPUT")
 
 
+def check_pre_stop_analysis(ctx, output, available):
+    """Verify source-bound coverage for a blocker claim inside the existing judge.
+    Scope is selected by the caller's exact pinned resolution reference, not by
+    operation names or a new evaluator. Structural checks never authorize stop.
+    """
+    ref = ctx.get("pre_stop_resolution_ref")
+    marked = isinstance(output,dict) and output.get("schema_version")=="LF_HARNESS_PRE_STOP_ANALYSIS_V1"
+    if ref is None and not marked:
+        return
+    require(text(ref) and ref in available and marked,"PRE_STOP_RESOLUTION_READBACK_REQUIRED")
+    resolution = available[ref]["material"]
+    require(isinstance(resolution,dict) and
+            resolution.get("schema_version")=="LF_HARNESS_PRE_STOP_RESOLUTION_V1" and
+            resolution.get("execution_id")==ctx["execution_id"] and
+            resolution.get("operation_code")==ctx["operation"] and
+            resolution.get("cursor")==ctx.get("step_id") and
+            resolution.get("effect_authority") is False and
+            resolution.get("blocker_accredited") is False and
+            output.get("resolution_ref")==ref and
+            output.get("resolution_sha256")==available[ref]["sha256"] and
+            output.get("claim") in ("CONTINUE","MATERIAL_BLOCKER"),
+            "PRE_STOP_RESOLUTION_IDENTITY_MISMATCH")
+    checks=resolution["required_checks"]
+    require(isinstance(checks,list) and checks and all(text(k) for k in checks)
+            and len(checks)==len(set(checks)),"PRE_STOP_CHECKS_INVALID")
+    seen=set()
+    def refs_valid(refs):
+        return (isinstance(refs,list) and bool(refs) and len(set(refs))==len(refs)
+                and all(text(x) and x in available and x!=ref for x in refs))
+    for row in output["checks"]:
+        require(isinstance(row,dict) and row.get("check") in checks and row["check"] not in seen
+                and row.get("state") in ("RESOLVED","INAPPLICABLE","ACTION_AVAILABLE","UNRESOLVED")
+                and text(row.get("reason")) and refs_valid(row.get("evidence_refs")),
+                "PRE_STOP_CHECK_EVIDENCE_INVALID")
+        seen.add(row["check"])
+        if output["claim"]=="MATERIAL_BLOCKER":
+            require(row["state"] in ("RESOLVED","INAPPLICABLE"),"PRE_STOP_ELIGIBLE_OR_UNRESOLVED_WORK")
+    require(seen==set(checks),"PRE_STOP_CHECK_COVERAGE_INCOMPLETE")
+    # Resolve the actual existing capability-selector offers from trusted
+    # readbacks. Do not accept a model-authored list of supposedly absent tools.
+    # Each discovery query is source-bound to this pinned subject.
+    discovery_refs=output["discovery_refs"]
+    require(refs_valid(discovery_refs),"PRE_STOP_DISCOVERY_REQUIRED")
+    # Coverage is relative to the caller-attested inputs, not just the subset
+    # the worker elects to disclose. No discovery authority is invented here.
+    supplied={key for key,entry in available.items()
+              if isinstance(entry.get("material"),dict)
+              and isinstance(entry["material"].get("source"),dict)
+              and entry["material"]["source"].get("schema_version")=="LF_CAPABILITY_INTERFACE_SOURCE_V1"}
+    require(set(discovery_refs)==supplied,"PRE_STOP_DISCOVERY_COVERAGE_INCOMPLETE")
+    offers={}
+    for source_ref in discovery_refs:
+        packet=available[source_ref]["material"]
+        require(isinstance(packet,dict) and isinstance(packet.get("source"),dict)
+                and packet["source"].get("context",{}).get("consumer_scope")==ctx["consumer_scope"],
+                "PRE_STOP_DISCOVERY_SCOPE_MISMATCH")
+        selection=discover_from_readback(packet["requirement"],packet["source"],"CURRENT",ctx["execution_id"])
+        if output["claim"]=="MATERIAL_BLOCKER":
+            require(selection["state"] in ("CLEAR","MULTI","HISTORICAL_ONLY") and not selection.get("unresolved"),
+                    "PRE_STOP_DISCOVERY_UNDETERMINED")
+        for offer in selection["candidates"]:
+            offers[identity(offer)]=source_ref
+    accounted=set()
+    for row in output["alternatives"]:
+        key=identity(row["offer"])
+        require(key in offers and key not in accounted and text(row.get("reason"))
+                and refs_valid(row.get("evidence_refs")) and offers[key] in row["evidence_refs"]
+                and row.get("state") in ("REUSED","INCOMPATIBLE","AUTHORITY_REQUIRED","ACTION_AVAILABLE","UNRESOLVED"),
+                "PRE_STOP_ALTERNATIVE_EVIDENCE_INVALID")
+        accounted.add(key)
+        if output["claim"]=="MATERIAL_BLOCKER":
+            require(row["state"] in ("REUSED","INCOMPATIBLE","AUTHORITY_REQUIRED"),
+                    "PRE_STOP_ELIGIBLE_OR_UNRESOLVED_WORK")
+    require(accounted==set(offers),"PRE_STOP_ALTERNATIVE_COVERAGE_INCOMPLETE")
+    # This is just coverage and identity; semantic sufficiency and material
+    # impediment remain the selected specialist's judgment and official receipt.
+
+
 def check_judgment(*, pinned_composition_inputs, trusted_output, trusted_provenance,
                    trusted_evidence, native_result, independence_required=False):
     """Check a native judgment against a reread exact plan and trusted evidence.
@@ -234,6 +312,8 @@ def check_judgment(*, pinned_composition_inputs, trusted_output, trusted_provena
                     sha(e["sha256"]) and digest(e["material"]) == e["sha256"],
                     "EVIDENCE_INVALID")
             available[e["ref"]] = e
+        if native_result.get("verdict") == "PASS":
+            check_pre_stop_analysis(ctx, trusted_output["output"], available)
         expected = {(identity(c["offer"]), c["criterion_ref"]): c for c in plan["criteria"]}
         seen, defects, pending = set(), [], []
         for result in native_result["results"]:

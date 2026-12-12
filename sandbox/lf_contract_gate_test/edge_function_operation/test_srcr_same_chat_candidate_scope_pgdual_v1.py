@@ -55,7 +55,7 @@ class ScopePgDual(unittest.TestCase):
         try:
             for _ in range(75):
                 x = subprocess.run(["docker", "exec", name, "pg_isready",
-                                    "-U", "postgres"], capture_output=True,
+                                    "-h", "127.0.0.1", "-U", "postgres"], capture_output=True,
                                    text=True, timeout=10)
                 if x.returncode == 0:
                     break

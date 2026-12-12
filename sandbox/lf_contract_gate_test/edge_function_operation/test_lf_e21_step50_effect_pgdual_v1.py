@@ -217,7 +217,7 @@ class Step50RealEffectPgDual(unittest.TestCase):
     self.assertEqual(process.returncode,0,process.stderr)
     try:
      for _ in range(90):
-      ready=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+      ready=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
         text=True,capture_output=True,timeout=10)
       if ready.returncode==0:
        logs=subprocess.run(["docker","logs",name],text=True,capture_output=True,timeout=10)

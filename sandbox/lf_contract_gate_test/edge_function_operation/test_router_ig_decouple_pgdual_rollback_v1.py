@@ -29,7 +29,7 @@ class RouterIgPolicyPgDual(unittest.TestCase):
   self.assertEqual(start.returncode,0,start.stderr[-1100:])
   try:
    for _ in range(95):
-    check=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],capture_output=True,timeout=7)
+    check=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],capture_output=True,timeout=7)
     if check.returncode==0:break
     time.sleep(1)
    else:self.fail("POSTGRES_NEVER_READY")

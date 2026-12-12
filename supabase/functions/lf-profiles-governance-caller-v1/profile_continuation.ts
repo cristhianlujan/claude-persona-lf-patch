@@ -1164,6 +1164,25 @@ async function creatorReadRows(config:Config, fetchFn:Fetcher, id:string, select
    return r.ok&&Array.isArray(d)?d:null;
  }catch{return null;}
 }
+/** Minimal projection of the existing specialized judge result, not a new ledger.
+ * The caller invokes this only after the leased recorder, using a server-side row
+ * read while the same lease is held. No native semantic independence is inferred.
+ */
+export function creatorSpecializedJudgmentReadback(executionId:string,operation:string,stepId:string,
+  evidenceRef:unknown,result:Payload,rows:unknown):Payload|null{
+ const row=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+ if(!row||row.execution_id!==executionId||row.step_id!==stepId||row.status!=="STEP_CLEAN_PASS"||
+   typeof evidenceRef!=="string"||!evidenceRef.trim()||row.evidence_ref!==evidenceRef||
+   typeof row.judge_code!=="string"||!row.judge_code.trim()||row.derived_by_judge!==row.judge_code||
+   row.judge_result!==row.status||row.derived_result!==row.status||
+   row.recorder!=="lf_record_creacion_perfil_step_v1"||
+   result.outcome!=="STEP_RECORDED"||result.status!==row.status||result.step_id!==stepId||
+   (result.replay!==true&&(result.execution_id!==executionId||result.operation_code!==operation||
+     result.mini_judge_code!==row.judge_code||result.mini_judge_result!==row.status)))return null;
+ return {schema_version:"LF_CREATOR_SPECIALIZED_STEP_READBACK_V1",execution_id:executionId,
+   operation_code:operation,step_id:stepId,judge_code:row.judge_code,result:row.judge_result,
+   source:"CANONICAL_STEP_LEDGER_READBACK",replay:result.replay===true,effect_authority:false};
+}
 async function creatorCheckpointRead(config:Config,fetchFn:Fetcher,id:string):Promise<any|null>{
  try{
    const r=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution?execution_id=eq."+encodeURIComponent(id)+"&select=execution_id,status,checkpoint_seq,checkpoint_payload,manifest",
@@ -1662,6 +1681,7 @@ async function recordSkillChildSteps(
  let creationClosed=false;
  let completed=0;
  const receipts:Payload[]=[];
+ const specializedJudgments:Payload[]=[];
  const transitions:Payload[]=[];
  // Adaptive Harness durable execution: one existing execution lease per Creator batch; every step goes through the
  // leased recorder (single writer, no-progress stop) and the lease is always released or expires.
@@ -1677,13 +1697,32 @@ async function recordSkillChildSteps(
  for(const item of steps){
    const step=item as Payload;
    let recorded:{result?:Payload;error?:Response};
+   let submittedEvidenceRef:unknown=step.evidence_ref;
    if(generic){
      const check=await harnessRpc("lf_execution_step_transition_check_v1",{p_execution_id:childId,p_step_id:step.step_id,p_event:"PRODUCE",p_facts:{}}).catch(()=>null);
-     if(!check||check.decision==="BLOCK")
-       return respond({outcome:"BLOCKED",code:check?"LIFECYCLE_TRANSITION_BLOCKED":"LIFECYCLE_TRANSITION_UNAVAILABLE",transition:check,
-         execution_id:actorExecutionId,child_execution_id:childId,failed_step:step.step_id,steps_recorded:completed,write_executed:false},409);
+     // Unknown/malformed decisions are not permission to proceed. Surface the
+     // Harness cursor, not a worker-inferred next step, on a refused transition.
+     if(!check||!["ALLOW","ALLOW_NORMATIVE_NODE_UNDECLARED","ALLOW_WITH_UNDETERMINED"].includes(String(check.decision))){
+       const refused=check?.decision==="BLOCK";
+       const next=typeof check?.required_next_step==="string"&&check.required_next_step.trim()&&
+         typeof check.required_next_step_contract_sha256==="string"&&/^[0-9a-f]{64}$/.test(check.required_next_step_contract_sha256)
+         ?check.required_next_step:null;
+       return respond({outcome:"BLOCKED",code:refused?"LIFECYCLE_TRANSITION_BLOCKED":"LIFECYCLE_TRANSITION_UNAVAILABLE",transition:check,
+         execution_id:actorExecutionId,child_execution_id:childId,failed_step:step.step_id,steps_recorded:completed,write_executed:false,
+         next_step:refused?next:null,next_step_contract_sha256:refused&&next?check?.required_next_step_contract_sha256:null,
+         cursor_source:refused&&next?"HARNESS_TRANSITION_CHECK":null,effect_authority:false},409);
+     }
+     const guidance=check.authorization_guidance as Payload|undefined;
+     // Transport the canonical advisory only when bound to this checked step.
+     // Missing advice is not a new gate; no advisory grants effect authority.
+     const qualifiedGuidance=guidance?.schema_version==="LF_HARNESS_PROGRESSIVE_AUTHORITY_GUIDANCE_V1"
+       &&guidance.step_id===step.step_id&&guidance.effect_authority===false
+       &&guidance.authority_granted===false&&guidance.new_block===false
+       &&typeof guidance.next_action==="string"&&guidance.next_action.length>0
+       ?guidance:undefined;
      transitions.push({step_id:step.step_id,stage:check.stage,decision:check.decision,receipt_sha256:check.receipt_sha256,
-       undetermined:(check.normative as Payload|undefined)?.undetermined_count??0});
+       undetermined:(check.normative as Payload|undefined)?.undetermined_count??0,
+       ...(qualifiedGuidance?{authorization_guidance:qualifiedGuidance}:{})});
    }
    if(creating){
      let evidence={...(step.evidence_payload as Payload)};
@@ -1746,6 +1785,7 @@ async function recordSkillChildSteps(
            return blocked("SKILL_CREATE_STEP_GITHUB_READBACK_MISMATCH");
        }
      }
+     submittedEvidenceRef=verifiedRef;
      recorded=directCreator?await rpc(config,fetchFn,LEASED_RECORDER_RPC,
        leasedRecorderArgs(childId,step.step_id as string,verifiedRef as string,evidence,actorExecutionId,lease!)):
        await rpc(config,fetchFn,"lf_record_creacion_skill_step_v1",{
@@ -1791,6 +1831,19 @@ async function recordSkillChildSteps(
      return respond({outcome:"BLOCKED",code:result?.code??"SKILL_CHILD_STEP_NOT_CLEAN",
        execution_id:actorExecutionId,child_execution_id:childId,
        failed_step:step.step_id,steps_recorded:completed},409);
+   }
+   // Reconcile the actual specialized judge while the same lease is held. A
+   // persisted step with a failed transport readback is not a repairable build.
+   if(directCreator){
+     const judgeRows=await creatorReadRows(config,fetchFn,childId,
+       "execution_id,step_id,status,evidence_ref,judge_code:evidence_payload->>mini_judge_code,judge_result:evidence_payload->>mini_judge_result,derived_by_judge:evidence_payload->>derived_by_judge,derived_result:evidence_payload->>derived_result,recorder:evidence_payload->>recorded_by_rpc",
+       [String(step.step_id)]);
+     const judgment=creatorSpecializedJudgmentReadback(childId,child.operation_code,String(step.step_id),submittedEvidenceRef,result,judgeRows);
+     if(!judgment)return respond({outcome:"BLOCKED",code:"CREATOR_SPECIALIZED_JUDGMENT_READBACK_REQUIRED",
+       execution_id:actorExecutionId,child_execution_id:childId,operation_code:child.operation_code,
+       failed_step:step.step_id,steps_recorded:completed+1,continuation_disposition:"BLOCKED",
+       next_step:null,ledger_readback_required:true,retry_allowed:false,child_completed:false,no_file_write:true},409);
+     specializedJudgments.push(judgment);
    }
    completed++;
    creationClosed=creating&&step.step_id==="close"&&result.execution_status==="CONTROLLED_READ_ONLY_PASS";
@@ -1903,6 +1956,7 @@ async function recordSkillChildSteps(
    execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
    steps:receipts,next_step:nextStep,
+   ...(directCreator?{specialized_judgment_readback_required:true,specialized_judgment_readbacks:specializedJudgments}:{}),
    ...(generic?{lifecycle:{...generic,transitions}}:{}),
    ...(creationCursor?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
       cursor_source:generic&&!creationClosed?"HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK":"CANONICAL_STEP_LEDGER_READBACK"}:{}),
