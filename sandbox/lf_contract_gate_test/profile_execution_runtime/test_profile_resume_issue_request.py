@@ -1854,17 +1854,30 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                      "GITHUB_SHA":"b"*40,"GITHUB_HEAD_REF":branch,"GH_TOKEN":"fixture"}
                 if issue is not None:
                     env["TRACKING_ISSUE"]=str(issue)
-                event={"number":number,"pull_request":{"number":number,"state":"open",
+                event={"number":number,"pull_request":{"number":number,"state":"open","author_association":"OWNER",
+                       "body":"" if issue is not None else "<!-- LF_SANDBOX_TRACKING_ISSUE=61 -->",
                        "head":{"ref":branch,"sha":"a"*40,"repo":{"full_name":"test-owner/test-repo"}},
                        "base":{"repo":{"full_name":"test-owner/test-repo"}}}}
                 self.event_path.write_text(json.dumps(event))
                 with patch.dict(os.environ,env):
                     m=runpy.run_path(str(SCRIPT),run_name="generic_issue_binding")
                     receiver=m["GitHubIssueDispatchReceiver"].from_environment()
-                    self.assertEqual((receiver.pr_number,receiver.issue,receiver.branch),(number,issue or number,branch))
+                    self.assertEqual((receiver.pr_number,receiver.issue,receiver.branch),(number,issue or 61,branch))
                     with patch.object(receiver,"gh",return_value=event["pull_request"]) as gh:
                         self.assertTrue(receiver.head_current())
                         gh.assert_called_once_with(f"repos/test-owner/test-repo/pulls/{number}")
+                    if issue is None:
+                        bad={**event,"pull_request":{**event["pull_request"],"body":""}}
+                        self.event_path.write_text(json.dumps(bad))
+                        with self.assertRaisesRegex(ValueError,"NATIVE_ISSUE_EVENT_BINDING_INVALID"):
+                            m["GitHubIssueDispatchReceiver"].from_environment()
+                        self.event_path.write_text(json.dumps(event))
+                    else:
+                        bad={**event,"pull_request":{**event["pull_request"],"body":"<!-- LF_SANDBOX_TRACKING_ISSUE=61 -->"}}
+                        self.event_path.write_text(json.dumps(bad))
+                        with self.assertRaisesRegex(ValueError,"NATIVE_ISSUE_EVENT_BINDING_INVALID"):
+                            m["GitHubIssueDispatchReceiver"].from_environment()
+                        self.event_path.write_text(json.dumps(event))
                     with patch.dict(os.environ,{"HEAD_SHA":"c"*40}):
                         with self.assertRaisesRegex(ValueError,"NATIVE_ISSUE_EVENT_BINDING_INVALID"):
                             m["GitHubIssueDispatchReceiver"].from_environment()

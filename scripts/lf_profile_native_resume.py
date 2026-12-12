@@ -931,6 +931,12 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             "ALCANCE: separa la edición y pruebas de la rama/sandbox ya autorizada de publicación, "
             "producción y efectos sujetos a otras autoridades. Una brecha de otra etapa o ámbito "
             "no detiene trabajo independiente dentro de la autorización vigente. No amplíes alcance. "
+            "RESOLUCIÓN DINÁMICA DE PR: si el contrato requiere trabajo en GitHub, resuelve PR, "
+            "rama, SHA y tracking desde el evento activo y el claim autorizado; contrasta ambos "
+            "con el repositorio. No fijes números ni transfieras permisos a otro PR. "
+            "Si la cola carece de un objetivo autorizado, listar PRs abiertos solo descubre candidatos. "
+            "La fusión requiere autorización específica, todos los checks obligatorios y el Train vigente; "
+            "un PASS técnico no concede permiso de fusión. "
             "SIGUIENTE CONTRATO: registrarlo no es ejecutarlo. Consúmelo de inmediato en el mismo "
             "chat, sin devolver el turno con acciones elegibles pendientes. En cada corrida registra "
             "contrato emitido, recibido, acción consumida, resultado, recibo, causa exacta de detención "
@@ -1936,14 +1942,20 @@ class GitHubIssueDispatchReceiver:
             active = event["pull_request"]
             self.pr_number = active["number"]
             configured = os.environ.get("TRACKING_ISSUE", "").strip()
-            self.issue = int(configured) if configured else self.pr_number
+            markers = re.findall(r"(?m)^<!-- LF_SANDBOX_TRACKING_ISSUE=([1-9][0-9]*) -->\s*$", active.get("body") or "")
+            if (len(markers)>1 or (configured and not re.fullmatch(r"[1-9][0-9]*",configured))
+                    or (configured and markers and configured!=markers[0])
+                    or (not configured and not markers)):
+                raise ValueError("tracking configuration missing or ambiguous")
+            self.issue = int(configured or markers[0])
             if (type(self.pr_number) is not int or self.pr_number <= 0 or self.issue <= 0
                     or event.get("number") != self.pr_number
                     or active["head"]["sha"] != self.head
                     or active["head"]["ref"] != self.branch
                     or active["head"]["repo"]["full_name"] != self.repo
                     or active["base"]["repo"]["full_name"] != self.repo
-                    or active.get("state") != "open"):
+                    or active.get("state") != "open"
+                    or active.get("author_association") != "OWNER"):
                 raise ValueError("invalid binding")
         except (ValueError, TypeError, KeyError, OSError):
             raise ValueError("NATIVE_ISSUE_EVENT_BINDING_INVALID") from None
@@ -1951,8 +1963,29 @@ class GitHubIssueDispatchReceiver:
         self.seen = set()
 
     def gh(self, path, *args):
-        return json.loads(subprocess.run(["gh", "api", path, *args], check=True,
-            capture_output=True, text=True, timeout=30).stdout)
+        result=subprocess.run(["gh", "api", path, *args], check=False,
+            capture_output=True, text=True, timeout=30)
+        if result.returncode:
+            code=re.search(r"HTTP\s+([1-5][0-9]{2})",result.stderr)
+            raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"+(code.group(1) if code else "COMMAND_FAILED"))
+        return json.loads(result.stdout)
+
+    def discover_open_prs(self):
+        """Discovery only. Open PRs do not grant dispatch or merge authority."""
+        result=subprocess.run(["gh","pr","list","--repo",self.repo,"--state","open",
+            "--json","number,headRefName,headRefOid,isDraft","--limit","50"],
+            capture_output=True,text=True,timeout=30,check=False)
+        if result.returncode:
+            print("OPEN_PR_DISCOVERY_UNAVAILABLE",flush=True)
+            return []
+        rows=json.loads(result.stdout)
+        return [{"pr_number":r["number"],"head_sha":r["headRefOid"],
+                 "branch":r["headRefName"],"draft":r["isDraft"],
+                 "effect_authority":False} for r in rows
+                if type(r.get("number")) is int and r.get("number")>0
+                and re.fullmatch(r"[a-f0-9]{40}",r.get("headRefOid",""))
+                and isinstance(r.get("headRefName"),str)
+                and type(r.get("isDraft")) is bool]
 
     def comments(self):
         pages = self.gh(f"repos/{self.repo}/issues/{self.issue}/comments?per_page=100",
@@ -2037,9 +2070,12 @@ class GitHubIssueDispatchReceiver:
         if not self.head_current():
             return None
         issue = self.gh(f"repos/{self.repo}/issues/{self.issue}")
-        if issue.get("number") != self.issue or issue.get("state") != "open":
-            return None
         owner_id = self.gh("repos/"+self.repo)["owner"]["id"]
+        if (issue.get("number") != self.issue or issue.get("state") != "open"
+                or issue.get("pull_request") is not None
+                or issue.get("user",{}).get("id") != owner_id):
+            print("NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED",flush=True)
+            return None
         # No replay: previous publications for the same head/run/step are refused.
         for comment in self.comments():
             raw = comment.get("body","")
@@ -2066,6 +2102,10 @@ class GitHubIssueDispatchReceiver:
             'previous',count(*) FILTER (WHERE d.execution_id=:'eid' AND d.cursor_step=:'cursor' AND d.claimed_at IS NOT NULL))
             FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id);""",eid,cursor)
         if before != {"eligible":1,"exact":1,"previous":0}:
+            if before.get("eligible")==0:
+                candidates=self.discover_open_prs()
+                print("OPEN_PR_DISCOVERY_ONLY="+json.dumps(candidates,sort_keys=True),flush=True)
+            print("EXACT_AUTHORIZED_DISPATCH_UNAVAILABLE",flush=True)
             return None
         print("NATIVE_ACTION_REQUIRED=75; TIMER_START", flush=True)
         started = time.monotonic()
@@ -2102,7 +2142,17 @@ class GitHubIssueDispatchReceiver:
                   "fixture_only":True,"effect_authority":False,
                   "task":"Propose a short, concrete three-step plan to validate an isolated sandbox build without production writes. Return material only, not a judgment or authorization."}
         body = self.REQUEST+json.dumps(public,sort_keys=True,ensure_ascii=False)
-        posted = self.gh(f"repos/{self.repo}/issues/{self.issue}/comments","--method","POST","-f","body="+body)
+        try:
+            posted = self.gh(f"repos/{self.repo}/issues/{self.issue}/comments","--method","POST","-f","body="+body)
+        except (RuntimeError,subprocess.TimeoutExpired) as exc:
+            # An ambiguous POST is reconciled by exact body and bot identity;
+            # never blindly repeat a dispatch.
+            print("NATIVE_DISPATCH_POST_UNCONFIRMED:"+type(exc).__name__,flush=True)
+            found=[c for c in self.comments() if c.get("body")==body
+                   and c.get("user",{}).get("login")=="github-actions[bot]"]
+            if len(found)!=1:
+                return None
+            posted=found[0]
         if (posted.get("body")!=body or posted.get("user",{}).get("login")!="github-actions[bot]"
                 or type(posted.get("id")) is not int):
             return None

@@ -2714,7 +2714,7 @@ jobs:
           LF_PROFILE_EDGE_URL: http://127.0.0.1:1
           LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
           LF_COST_MODE: ZERO_COST_ONLY
-          TRACKING_ISSUE: ${{ vars.TRACKING_ISSUE || github.event.pull_request.number }}
+          TRACKING_ISSUE: ${{ vars.TRACKING_ISSUE }}
           ACTIVE_PR: ${{ github.event.pull_request.number }}
           ACTIVE_BRANCH: ${{ github.head_ref || github.ref_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -2725,6 +2725,13 @@ jobs:
           test "$SUPABASE_ENV" = sandbox
           test "$LF_COST_MODE" = ZERO_COST_ONLY
           test "$GITHUB_REF" != refs/heads/main
+          TRACKING_ISSUE=$(python3 - <<'PY'
+          import runpy
+          m=runpy.run_path("scripts/lf_profile_native_resume.py",run_name="tracking_config")
+          print(m["GitHubIssueDispatchReceiver"].from_environment().issue)
+          PY
+          )
+          export TRACKING_ISSUE
           [[ "$TRACKING_ISSUE" =~ ^[1-9][0-9]*$ && "$ACTIVE_PR" =~ ^[1-9][0-9]*$ ]]
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           export EXEC_ID="EXEC-NATIVE-ISSUE-$GITHUB_RUN_ID"
