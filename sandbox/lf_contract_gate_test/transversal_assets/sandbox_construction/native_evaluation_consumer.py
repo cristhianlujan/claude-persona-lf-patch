@@ -72,7 +72,19 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
     permanent = ("CONTINUIDAD OBLIGATORIA. Ejecuta ahora esta acción en el mismo chat nativo y "
                  "la misma ejecución; no termines en un resumen ni solicites al usuario continuar. "
                  "Recupera cursor, revisión fijada y controles aplicables por las autoridades vigentes; "
-                 "conserva evidencia y no transfieras aprobaciones. ZERO_COST_ONLY. ")
+                 "conserva evidencia y no transfieras aprobaciones. ZERO_COST_ONLY. "
+                 "LOTE COMPLETO: inventaría todas las fallas conocidas, repara en el mismo ciclo "
+                 "las causas independientes autorizadas y revalida el conjunto; no pares tras una sola. "
+                 "CI EN CURSO: queued/in_progress no es salida terminal; consulta hasta conclusión y "
+                 "consume trabajo independiente mientras tanto. Respeta el techo vigente; solo "
+                 "suspende por dependencia indispensable o techo acreditado con checkpoint y reanudación. "
+                 "ALCANCE: distingue reparación y pruebas en rama/sandbox autorizada de los efectos "
+                 "de publicación y producción; una brecha de otra autoridad no bloquea trabajo independiente. "
+                 "SIGUIENTE CONTRATO: ejecuta ahora el contrato devuelto, no te limites a registrarlo. "
+                 "Registra emisión, recepción, acción, resultado, recibo y causa exacta de detención. "
+                 "Nunca PENDIENTE como salida terminal mientras haya acciones elegibles. "
+                 "Dos intentos con diff o error exacto idénticos y sin progreso material verificable "
+                 "exigen cortacircuito del punto según autoridad vigente, no reenvío ciego. ")
     return {"schema_version": "LF_NATIVE_EVALUATION_CONTINUATION_V1",
             "action": action, "instruction": permanent + instruction, "acceptance": acceptance,
             "condition": condition, "continue_independent_work": True,

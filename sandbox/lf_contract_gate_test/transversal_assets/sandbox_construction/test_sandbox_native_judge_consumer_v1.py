@@ -328,6 +328,9 @@ class D09DurableBinding(unittest.TestCase):
         self.assertFalse(p["next_contract"]["terminal_response_allowed"])
         self.assertFalse(p["next_contract"]["user_action_required"])
         self.assertIn("no termines en un resumen",p["next_contract"]["instruction"])
+        for required in ("LOTE COMPLETO", "CI EN CURSO", "ALCANCE:", "SIGUIENTE CONTRATO",
+                         "Nunca PENDIENTE", "sin progreso material verificable"):
+            self.assertIn(required,p["next_contract"]["instruction"])
         self.assertFalse(p["persisted"])
         a=p["arguments"]
         self.assertEqual(a["p_subject_sha256"],digest(r))
