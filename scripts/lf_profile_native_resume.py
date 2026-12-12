@@ -1100,10 +1100,23 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             checkpoint["native_evaluation_continuation"] = audit
             if not audit["advance"]:
                 owner = checkpoint["owning_chat_continuation"]
-                owner["action"] = audit["action"]
-                owner["terminal_response_allowed"] = False
-                owner["instruction"] += " Recupera y consume el contrato cognitivo indicado; no avances sin reconciliar el juicio."
-                checkpoint["dispatch_status"] = "ACTION_REQUIRED"
+                owner.update(action=audit["action"], terminal_response_allowed=False,
+                             user_action_required=False, ledger_readback_required=True,
+                             enforcement_case="COGNITIVE_READBACK_REQUIRED")
+                owner["instruction"] = base_instruction + (
+                    "Consume el contrato cognitivo indicado por la decisión verificada. "
+                    "Recupera el recibo y la evidencia por sus autoridades vigentes; resuelve "
+                    "la discrepancia o causa de reparación antes de avanzar. El cursor del "
+                    "recorder se conserva como readback, no como autorización para ejecutar "
+                    "el siguiente paso mientras la evaluación esté sin resolver. "
+                    "La reparación requiere la habilitación vigente del mismo cursor; "
+                    "no inventes un retroceso ni repitas evidencia.")
+                owner["acceptance"] = (
+                    "Decisión cognitiva reconciliada, evidencia y recibo verificados; "
+                    "reparación autorizada y reevaluada si aplica, o impedimento acreditado.")
+                checkpoint.update(next_action=audit["action"], terminal_response_allowed=False,
+                                  user_action_required=False, ledger_readback_required=True,
+                                  dispatch_status="ACTION_REQUIRED")
     (Path.cwd() / "profile-native-continuation.json").write_text(
         json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",

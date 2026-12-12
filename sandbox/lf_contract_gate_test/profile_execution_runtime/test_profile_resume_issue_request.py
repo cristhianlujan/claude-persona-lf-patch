@@ -1949,7 +1949,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         eid = "EXEC-NATIVE-CREATOR-FIXTURE-005"
         first = {"step_id": "router", "evidence_ref": "fixture://first", "evidence_payload": {}}
         successor = "operational_source"
-        for mode in ("connected", "no_receiver", "wrong_cursor", "authority", "reuse_mismatch"):
+        for mode in ("connected", "no_receiver", "wrong_cursor", "authority", "reuse_mismatch", "missing_audit"):
             with self.subTest(mode=mode), patch.dict(os.environ, self.env, clear=True):
                 m = runpy.run_path(str(SCRIPT), run_name="creator_dynamic_contract")
                 calls, received = [], []
@@ -1972,7 +1972,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                                          "evidence_payload": {"harness_reuse_claim": claim} if reuse else {}}]})
                         if reuse:
                             execute["harness_reuse_claim"] = claim
-                    return 200, {"outcome": "CREATOR_STEP_BATCH_RECORDED", "operation_code": "CREACION_PERFIL_LF",
+                    return 200, {**({"native_evaluation_required": True} if mode == "missing_audit" else {}),
+                        "outcome": "CREATOR_STEP_BATCH_RECORDED", "operation_code": "CREACION_PERFIL_LF",
                         "execution_id": eid, "child_execution_id": eid, "steps_recorded": 1,
                         "next_step": "github_write_SEPARATE_GOVERNED_GATE" if separate else cursor,
                         "child_completed": False, "continuation_disposition": "CONTINUE",
@@ -1996,10 +1997,19 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                         {"authorization": "fixture"}, native_dispatch=None if mode == "no_receiver" else worker)
                 self.assertEqual(rc, m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"])
                 self.assertEqual(len(calls), 2 if mode == "connected" else 1)
-                self.assertEqual(len(received), 0 if mode in ("no_receiver", "authority") else 1)
+                self.assertEqual(len(received), 0 if mode in ("no_receiver", "authority", "missing_audit") else 1)
                 cp = json.loads((Path(self.tmp.name)/"profile-native-continuation.json").read_text())
                 self.assertEqual(cp["dispatch_status"], "ACTION_REQUIRED")
                 self.assertFalse(cp["terminal_response_allowed"])
+                if mode == "missing_audit":
+                    self.assertTrue(cp["ledger_readback_required"])
+                    self.assertFalse(cp["user_action_required"])
+                    self.assertFalse(cp["native_evaluation_continuation"]["advance"])
+                    self.assertEqual(cp["next_action"], "RECOVER_INDEPENDENT_AUDIT_READBACK")
+                    owner = cp["owning_chat_continuation"]
+                    self.assertEqual(owner["enforcement_case"], "COGNITIVE_READBACK_REQUIRED")
+                    self.assertEqual(owner["action"], cp["next_action"])
+                    self.assertIn("no como autorización", owner["instruction"])
 
     def test_direct_creator_checkpoint_reuses_existing_execution_and_cannot_close(self):
         with patch.dict(os.environ, self.env, clear=True):
