@@ -1891,7 +1891,8 @@ class GitHubIssueDispatchReceiver:
     C05 polls all required CI to terminal and uses only the governed Train
     with explicit merge authority; C03/C06 consume the next exact claim,
     with timer and SHA/cursor deduplication. Open PR discovery is not
-    authorization. This port never selects or merges unrelated pull requests. This adapter is sandbox-only until an
+    authorization. This port never selects or merges unrelated pull requests.
+    This adapter is sandbox-only until an
     actual isolated native authority is registered. Never publish private data.
     """
     REQUEST = "LF_NATIVE_DISPATCH_REQUEST_V1\n"
@@ -2042,7 +2043,8 @@ class GitHubIssueDispatchReceiver:
         # No replay: previous publications for the same head/run/step are refused.
         for comment in self.comments():
             raw = comment.get("body","")
-            if isinstance(raw,str) and raw.startswith(self.REQUEST):
+            if (comment.get("user",{}).get("login")=="github-actions[bot]"
+                    and isinstance(raw,str) and raw.startswith(self.REQUEST)):
                 try:
                     old = json.loads(raw[len(self.REQUEST):])
                 except ValueError:
@@ -2071,7 +2073,20 @@ class GitHubIssueDispatchReceiver:
         elapsed = round((time.monotonic()-started)*1000)
         if elapsed < 15000 or not self.head_current():
             return None
-        claim = self.sql("SELECT public.lf_harness_dispatch_claim_v1('GPT_NATIVE',:'owner');",eid,cursor)
+        claim = self.sql("""BEGIN;
+            LOCK TABLE private.lf_harness_dispatch_v1 IN SHARE ROW EXCLUSIVE MODE;
+            SELECT CASE WHEN
+              (SELECT count(*) FROM private.lf_harness_dispatch_v1 WHERE status='QUEUED' AND lane='GPT_NATIVE')=1
+              AND EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
+                WHERE d.status='QUEUED' AND d.lane='GPT_NATIVE' AND d.execution_id=:'eid'
+                  AND d.cursor_step=:'cursor' AND e.status='IN_PROGRESS'
+                  AND e.manifest->>'fixture_only'='true' AND e.manifest->>'candidate_head_sha'=:'head'
+                  AND e.manifest->>'event_sha'=:'event_sha' AND e.manifest->>'pr_number'=:'pr_number'
+                  AND e.manifest->>'tracking_issue'=:'tracking_issue' AND e.manifest->>'branch'=:'branch'
+                  AND e.manifest->>'cost_mode'='ZERO_COST_ONLY')
+              THEN public.lf_harness_dispatch_claim_v1('GPT_NATIVE',:'owner')
+              ELSE jsonb_build_object('outcome','BLOCKED','code','EXACT_DISPATCH_NO_LONGER_ELIGIBLE') END;
+            COMMIT;""",eid,cursor)
         rows = self.claim_readback(eid,cursor)
         if (claim.get("outcome")!="CLAIMED" or claim.get("execution_id")!=eid
                 or claim.get("cursor_step")!=cursor or claim.get("lane")!="GPT_NATIVE"

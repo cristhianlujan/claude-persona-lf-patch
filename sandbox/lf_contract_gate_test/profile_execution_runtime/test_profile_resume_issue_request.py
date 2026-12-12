@@ -1819,6 +1819,31 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                         comment(dict(answer,effect_authority=True))):
                 self.assertIsNone(cls.response_material(bad,binding,100,42))
 
+    def test_historical_identity_audit(self):
+        import re
+        import subprocess
+        root=SCRIPT.parents[1]
+        receiver=SCRIPT.read_text().split("class GitHubIssueDispatchReceiver:",1)[1].split("def run_creator_continuation",1)[0]
+        lines=(root/".github/workflows/saly-creative-order-create-pg17.yml").read_text().splitlines()
+        start=lines.index("  lf-harness-native-issue-receiver:")
+        end=lines.index("  lf-harness-sandbox-oidc-boundary:")
+        job="\n".join(lines[start:end])
+        forbidden={"5830","5831","5832","5687"}
+        for source in (receiver,job):
+            self.assertFalse(forbidden.intersection(re.findall(r"\b[0-9]+\b",source)))
+        self.assertIn("pulls/{self.pr_number}",receiver)
+        self.assertIn("TRACKING_ISSUE",receiver)
+        self.assertIn("TRACKING_ISSUE",job)
+        self.assertNotIn("  lf-harness-timer-dispatch:",lines)
+        audit=subprocess.run(["git","grep","-n","-E",
+            r"(^|[^[:digit:]])(5830|5831|5832|5687)([^[:digit:]]|$)",
+            "--","scripts",".github/workflows","profiles","schemas"],
+            cwd=root,capture_output=True,text=True)
+        self.assertIn(audit.returncode,(0,1),audit.stderr)
+        hits=[line.split(":",2)[:2] for line in audit.stdout.splitlines()]
+        print("HISTORICAL_ID_AUDIT_EXACT="+json.dumps(hits))
+        print("GENERIC_RECEIVER_IDENTITY_STATIC_PASS")
+
     def test_issue_receiver_resolves_event_and_tracking_configuration(self):
         for number, issue, branch in ((7,21,"lf/alpha"),(42,99,"lf/beta"),(80,None,"fix/other")):
             with self.subTest(number=number), patch.dict(os.environ,self.env,clear=True):

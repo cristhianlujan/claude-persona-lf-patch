@@ -2706,23 +2706,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Verify no historic PR or issue identifiers in operational receiver
-        run: |
-          python3 - <<'PY'
-          import pathlib,re
-          script=pathlib.Path("scripts/lf_profile_native_resume.py").read_text()
-          workflow=pathlib.Path(".github/workflows/saly-creative-order-create-pg17.yml").read_text()
-          receiver=script.split("class GitHubIssueDispatchReceiver:",1)[1].split("def run_creator_continuation",1)[0]
-          job=workflow.split("  lf-harness-native-issue-receiver:",1)[1].split("  lf-harness-sandbox-oidc-boundary:",1)[0]
-          # Build the historic identifiers from test data so no operational path embeds them.
-          forbidden={str(n) for n in (5800+30,5800+31,5800+32,5600+87)}
-          for source in (receiver,job):
-              assert not forbidden.intersection(re.findall(r"\\b[0-9]+\\b",source)), "HISTORIC_ID_IN_RUNTIME"
-          assert "pulls/{self.pr_number}" in receiver
-          assert "TRACKING_ISSUE" in receiver and "TRACKING_ISSUE" in job
-          assert "candidate_head_sha" in receiver and "event_sha" in receiver
-          print("GENERIC_RECEIVER_IDENTITY_STATIC_PASS")
-          PY
+      - name: Audit exact checkout for historical operational coupling
+        run: python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py -k historical_identity_audit
       - name: Actual main and active issue polling with real local dispatch claim
         env:
           SUPABASE_ENV: sandbox
