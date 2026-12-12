@@ -442,10 +442,6 @@ def resolve_judge_audit(*, receipt_candidate, trusted_receipt_readback, trusted_
                 all(type(v) is int and 0 <= v <= 10000 for v in rates.values()) and
                 rates["mandatory"] == 10000 and rates["new_revision"] >= rates["routine"],
                 "AUDIT_POLICY_RATES_INVALID")
-        minimum = material["minimum_sample"]
-        budget = material["routine_budget_units"]
-        require(type(minimum) is int and minimum >= 0 and type(budget) is int and budget >= 0,
-                "AUDIT_POLICY_PARAMETERS_UNRESOLVED")
         o = trusted_occurrence
         flags = ("new_revision","high_risk","disputed","confirmed_error","mandatory_control")
         require(o.get("verified") is True and o.get("assigned_before_judgment") is True and
@@ -454,32 +450,45 @@ def resolve_judge_audit(*, receipt_candidate, trusted_receipt_readback, trusted_
                 sha(o["judge_revision_sha256"]) and text(o["occurrence_id"]) and
                 text(o["occurrence_ref"]) and all(type(o[k]) is bool for k in flags),
                 "AUDIT_OCCURRENCE_UNATTESTED")
-        f = trusted_sampling_frame
-        require(f.get("verified") is True and f.get("scope") == o["scope"] and
-                f.get("policy_sha256") == trusted_policy["policy_sha256"] and
-                f.get("judge_revision_sha256") == o["judge_revision_sha256"] and
-                text(f.get("frame_ref")) and text(f.get("seed_ref")) and
-                sha(f.get("seed")) and f.get("seed_sha256") == digest(f["seed"]) and
-                f.get("seed_committed_before_judgment") is True,
-                "AUDIT_SAMPLE_FRAME_UNATTESTED")
         targeted = any(o[k] for k in ("high_risk","disputed","confirmed_error","mandatory_control"))
         stratum = "mandatory" if targeted else "new_revision" if o["new_revision"] else "routine"
-        require(f.get("stratum") == stratum, "AUDIT_STRATUM_MISMATCH")
-        for k in ("completed_sample","eligible_remaining","routine_spent_units","estimated_audit_units"):
-            require(type(f.get(k)) is int and f[k] >= 0, "AUDIT_COUNTERS_INVALID")
-        # The draw is tied to an independently assigned occurrence, NOT a
-        # producer's outcome, hash or chosen judge result.
-        draw = int(digest({"seed": f["seed"], "scope": o["scope"],
-                           "occurrence_id": o["occurrence_id"],
-                           "judge_revision_sha256": o["judge_revision_sha256"]}),16)
-        random_selected = draw * 10000 < rates[stratum] * (1 << 256)
-        floor_shortfall = max(0, minimum - f["completed_sample"])
-        floor_selected = not targeted and not random_selected and floor_shortfall > 0 and f["eligible_remaining"] < floor_shortfall
-        selected = targeted or random_selected or floor_selected
-        selection_class = ("MANDATORY_TARGETED" if targeted else "RANDOM_STRATIFIED" if random_selected
-                           else "MINIMUM_SAMPLE_TOPUP" if floor_selected else "NOT_SELECTED")
-        budget_exhausted = (not targeted and selected and
-                            f["routine_spent_units"] + f["estimated_audit_units"] > budget)
+        # Mandatory audits do not consume the routine sampler or require its
+        # seed, sample floor or budget. Later disputes/errors are also targeted.
+        if targeted:
+            f = {}
+            floor_shortfall = None
+            selected = True
+            selection_class = "MANDATORY_TARGETED"
+            budget_exhausted = False
+        else:
+            minimum = material["minimum_sample"]
+            budget = material["routine_budget_units"]
+            require(type(minimum) is int and minimum >= 0 and type(budget) is int and budget >= 0,
+                    "AUDIT_POLICY_PARAMETERS_UNRESOLVED")
+            f = trusted_sampling_frame
+            require(f.get("verified") is True and f.get("scope") == o["scope"] and
+                    f.get("policy_sha256") == trusted_policy["policy_sha256"] and
+                    f.get("judge_revision_sha256") == o["judge_revision_sha256"] and
+                    text(f.get("frame_ref")) and text(f.get("seed_ref")) and
+                    sha(f.get("seed")) and f.get("seed_sha256") == digest(f["seed"]) and
+                    f.get("seed_committed_before_judgment") is True,
+                    "AUDIT_SAMPLE_FRAME_UNATTESTED")
+            require(f.get("stratum") == stratum, "AUDIT_STRATUM_MISMATCH")
+            for k in ("completed_sample","eligible_remaining","routine_spent_units","estimated_audit_units"):
+                require(type(f.get(k)) is int and f[k] >= 0, "AUDIT_COUNTERS_INVALID")
+            # Remaining excludes the current occurrence. The draw is tied to
+            # an independently assigned ID, not an outcome or judge verdict.
+            draw = int(digest({"seed": f["seed"], "scope": o["scope"],
+                               "occurrence_id": o["occurrence_id"],
+                               "judge_revision_sha256": o["judge_revision_sha256"]}),16)
+            random_selected = draw * 10000 < rates[stratum] * (1 << 256)
+            floor_shortfall = max(0, minimum - f["completed_sample"])
+            floor_selected = not random_selected and floor_shortfall > 0 and f["eligible_remaining"] < floor_shortfall
+            selected = random_selected or floor_selected
+            selection_class = ("RANDOM_STRATIFIED" if random_selected else
+                               "MINIMUM_SAMPLE_TOPUP" if floor_selected else "NOT_SELECTED")
+            budget_exhausted = (selected and
+                                f["routine_spent_units"] + f["estimated_audit_units"] > budget)
         if budget_exhausted:
             disposition = "PENDING_ROUTINE_BUDGET"
             follow = _continuation("REGISTER_PENDING_AUDIT_AND_CONTINUE",
@@ -500,12 +509,12 @@ def resolve_judge_audit(*, receipt_candidate, trusted_receipt_readback, trusted_
                     "receipt_candidate_sha256": digest(receipt), "occurrence_ref": o["occurrence_ref"],
                     "judge_revision_sha256": o["judge_revision_sha256"],
                     "policy_ref": trusted_policy["policy_ref"], "policy_sha256": trusted_policy["policy_sha256"],
-                    "frame_ref": f["frame_ref"], "seed_ref": f["seed_ref"], "stratum": stratum,
+                    "frame_ref": f.get("frame_ref"), "seed_ref": f.get("seed_ref"), "stratum": stratum,
                     "rate_bps": rates[stratum], "selection_class": selection_class,
                     "selected": selected, "mandatory": targeted, "disposition": disposition,
                     "minimum_sample_shortfall_before": floor_shortfall,
                     "representative_random_draw": selection_class == "RANDOM_STRATIFIED",
-                    "estimate_accuracy_from_targeted": False, "audit_executed": False,
+                    "estimate_accuracy_from_targeted": False, "accuracy_eligible": False, "audit_executed": False,
                     "persisted": False, "effect_authority": False}
         return {**decision, "decision_sha256": digest(decision), "next_contract": follow}
     except (KeyError, TypeError, AttributeError, ValueError) as exc:

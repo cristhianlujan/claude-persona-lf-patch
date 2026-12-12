@@ -275,6 +275,17 @@ class D091Audit(unittest.TestCase):
         mat["minimum_sample"]=None; policy["policy_sha256"]=digest(mat)
         frame["policy_sha256"]=policy["policy_sha256"]
         self.assertEqual(run()["code"],"AUDIT_POLICY_PARAMETERS_UNRESOLVED")
+        # Mandatory decisions remain due when the optional routine sampler
+        # is entirely unavailable, including budget and seed.
+        occ["disputed"]=True
+        mat["routine_budget_units"]=None
+        policy["policy_sha256"]=digest(mat)
+        frame.clear()
+        mandatory=run()
+        self.assertEqual(mandatory["disposition"],"AUDIT_REQUIRED")
+        self.assertTrue(mandatory["mandatory"])
+        self.assertFalse(mandatory["accuracy_eligible"])
+        self.assertIsNone(mandatory["seed_ref"])
 
 if __name__ == "__main__":
     unittest.main()
