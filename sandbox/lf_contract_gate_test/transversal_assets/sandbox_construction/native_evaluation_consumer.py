@@ -737,3 +737,103 @@ def resolve_judge_audit(*, receipt_candidate, trusted_receipt_readback, trusted_
                 "next_contract": _continuation("RESOLVE_CURRENT_AUDIT_INPUT",
                     "Recupera la política, recibo, ocurrencia o marco de muestreo que falta. No declares auditoría omitida o aprobada. Mantén los controles obligatorios y continúa trabajo independiente.",
                     "Fuente exacta recuperada o impedimento de la auditoría registrado.")}
+
+def accept_independent_audit_readback(*, receipt_candidate, trusted_receipt_readback,
+                                      audit_decision, trusted_review_context,
+                                      trusted_review_readback):
+    """Consume the existing generic review's final receipt and decision row.
+
+    Internal consumer of caller-attested readbacks, not a new review writer or
+    an independence oracle. Review FAIL disputes the original judgment; it
+    does not by itself establish a false PASS or false FAIL.
+    """
+    try:
+        prepared = prepare_independent_audit_subject(
+            receipt_candidate=receipt_candidate,
+            trusted_receipt_readback=trusted_receipt_readback,
+            audit_decision=audit_decision, trusted_review_context=trusted_review_context)
+        require(prepared["state"] == "SUBJECT_PREPARED", prepared.get("code", "AUDIT_SUBJECT_INPUT_INVALID"))
+        s, rb = prepared["subject"], trusted_review_readback
+        final, record, execution = rb["final_row"], rb["decision_row"], rb["reviewer_execution"]
+        require(rb.get("verified") is True and rb.get("receipt_digests_recomputed") is True
+                and rb.get("completion_verified") is True
+                and execution.get("execution_id") == s["reviewer_execution_id"]
+                and execution.get("status") == "COMPLETED"
+                and execution.get("target_type") == s["subject_type"]
+                and execution.get("target_code") == s["subject_ref"],
+                "AUDIT_REVIEW_COMPLETION_UNATTESTED")
+        manifest = execution["manifest"]
+        for key in ("subject_receipt_id", "subject_sha256", "source_head_sha",
+                    "producer_execution_id", "required_dimensions"):
+            require(manifest.get(key) == s[key], "AUDIT_REVIEW_SUBJECT_MISMATCH")
+        require(rb.get("audit_decision_sha256") == audit_decision["decision_sha256"]
+                and rb.get("audit_decision_receipt_ref") == trusted_review_context["audit_decision_receipt_ref"]
+                and rb.get("capability_manifest_sha256") == prepared["expected_capability_manifest_sha256"]
+                and rb.get("independence_state") == "INDEPENDENT"
+                and text(rb.get("independence_evidence_ref")),
+                "AUDIT_REVIEW_PROVENANCE_UNATTESTED")
+        for row, kind in ((final, "INDEPENDENT_REVIEW_RECEIPT"), (record, "REVIEW_DECISION")):
+            require(row.get("execution_id") == s["reviewer_execution_id"]
+                    and row.get("capability_code") == "INDEPENDENT_ASSURANCE"
+                    and row.get("gate_code") == "INDEPENDENT_REVIEW"
+                    and row.get("receipt_kind") == kind
+                    and row.get("verification_state") == "VERIFIED"
+                    and text(row.get("receipt_id")) and sha(row.get("receipt_sha256"))
+                    and all(row.get(k) == s[k] for k in ("subject_type", "subject_ref",
+                                                         "subject_sha256", "source_head_sha")),
+                    "AUDIT_REVIEW_RECEIPT_BINDING_MISMATCH")
+        f, r = final["receipt_payload"], record["receipt_payload"]
+        verdict = f.get("verdict")
+        require(final["receipt_id"] != record["receipt_id"]
+                and final["receipt_id"] != s["subject_receipt_id"]
+                and record["receipt_id"] != s["subject_receipt_id"]
+                and f.get("review_record_receipt_id") == record["receipt_id"]
+                and f.get("next_gate") == "AUTHORITY_READBACK"
+                and final["verification_payload"].get("review_record_receipt_id") == record["receipt_id"]
+                and final["verification_payload"].get("producer_execution_id") == s["producer_execution_id"]
+                and final["verification_payload"].get("reviewer_execution_id") == s["reviewer_execution_id"]
+                and verdict in ("PASS", "FAIL") and r.get("verdict") == verdict
+                and sha(r.get("semantic_step_sha256"))
+                and isinstance(r.get("evidence_refs"), list) and bool(r["evidence_refs"])
+                and all(text(v) for v in r["evidence_refs"])
+                and f.get("evidence_refs") == r["evidence_refs"],
+                "AUDIT_REVIEW_RECEIPT_CHAIN_INVALID")
+        original = receipt_candidate["verdict"]
+        if verdict == "FAIL":
+            follow = _continuation("RECONCILE_DISPUTED_JUDGMENT",
+                "Recupera los hallazgos y criterios del juicio original y de la auditoría. "
+                "Resuelve la discrepancia con la autoridad competente y revalida solo lo afectado. "
+                "No avances el cursor ni clasifiques falso PASS/FAIL sin evidencia del veredicto corregido.",
+                "Discrepancia resuelta, juicio corregido y evidencia releída o impedimento acreditado.")
+        elif original == "FAIL":
+            follow = _continuation("RESOLVE_REPAIR_AUTHORITY",
+                "Conserva el juicio FAIL auditado; recupera estrategia D07, intento, límite y autoridad "
+                "vigentes. Repara lo afectado y revalida; la auditoría PASS no convierte el sujeto en PASS.",
+                "Reparación y nueva evaluación del mismo cursor acreditadas.")
+        elif original == "BLOCKED":
+            follow = _continuation("RESOLVE_MISSING_EVIDENCE",
+                "Conserva el bloqueo original auditado y recupera solo la evidencia o autoridad faltante. "
+                "No avances el cursor ni conviertas un bloqueo en PASS.",
+                "Evidencia recuperada y nuevo juicio o impedimento acreditado.")
+        else:
+            follow = _continuation("CONTINUE_CANONICAL_NEXT_CONTRACT",
+                "Entrega los recibos exactos del juicio y auditoría al Harness. Recupera y ejecuta "
+                "el siguiente contrato canónico; no declares cierre ni permiso por el PASS de auditoría.",
+                "Siguiente contrato y cursor emitidos por la autoridad vigente y consumidos.")
+        return {"state": "VERIFIED_AUDIT_READBACK", "audit_executed": True,
+                "review_receipt_ref": final["receipt_id"], "review_receipt_sha256": final["receipt_sha256"],
+                "review_record_ref": record["receipt_id"], "review_verdict": verdict,
+                "original_verdict": original, "original_receipt_ref": s["subject_receipt_id"],
+                "audit_decision_sha256": audit_decision["decision_sha256"],
+                "independence_evidence_ref": rb["independence_evidence_ref"],
+                "false_pass": None, "false_fail": None, "accuracy_eligible": False,
+                "effect_authority": False, "next_contract": follow}
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        code = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("AUDIT_") else "AUDIT_REVIEW_READBACK_INVALID"
+        return {"state": "UNDETERMINED", "code": code, "audit_executed": False,
+                "effect_authority": False, "next_contract": _continuation(
+                    "RECOVER_INDEPENDENT_AUDIT_READBACK",
+                    "Recupera el resultado final, decisión e independencia por sus autoridades existentes. "
+                    "No repitas escritura ni avances el cursor sin reconciliar el recibo.",
+                    "Auditoría vinculada al juicio exacto o impedimento acreditado.")}
+
