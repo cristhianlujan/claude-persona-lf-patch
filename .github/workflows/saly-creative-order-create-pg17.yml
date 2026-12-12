@@ -2878,9 +2878,108 @@ jobs:
           python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py
 
 
+  lf-harness-native-issue-receiver:
+    name: LF Harness isolated active native issue receiver
+    if: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' && github.event.pull_request.number == 5832 && github.head_ref == 'lf/harness-first-failure-continuity' && github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == 1 && github.event.before == '3ee31c1ce6be26fcb91ff5adb9ae73c1b009cb2b' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: lf-native-issue-${{ github.event.pull_request.head.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Actual main and active issue polling with real local dispatch claim
+        env:
+          SUPABASE_ENV: sandbox
+          LF_PROFILE_EDGE_URL: http://127.0.0.1:1
+          LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$SUPABASE_ENV" = sandbox
+          test "$GITHUB_REF" != refs/heads/main
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          export EXEC_ID="EXEC-NATIVE-ISSUE-$GITHUB_RUN_ID"
+          export TEST_DIR="$RUNNER_TEMP/lf-native-issue"
+          mkdir -p "$TEST_DIR"
+          # Reuse exact existing migration and fixture setup in a disposable DB.
+          name="lf-native-$GITHUB_RUN_ID"
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$name" -e POSTGRES_PASSWORD=fixture-only -v "$GITHUB_WORKSPACE:/work:ro" -w /work postgres:17 >/dev/null
+          psql=(docker exec -i -e PGPASSWORD=fixture-only "$name" psql -h 127.0.0.1 -U postgres -d postgres -X -Atq -v ON_ERROR_STOP=1)
+          for i in {1..60}; do
+            if "${psql[@]}" -c 'SELECT 1' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          test "$("${psql[@]}" -c 'SELECT 1')" = 1
+          migration=supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql
+          fixture=supabase/tests/lf_harness_lifecycle_generic_pg17.sql
+          sha256sum "$migration" "$fixture"
+          # Existing fixture setup only, before its unrelated regression assertions.
+          awk '/^CREATE FUNCTION pg_temp.ok/{exit} {print}' "$fixture" | "${psql[@]}" -v migration="$migration" -v migration_code="$(basename "$migration" .sql)"
+          "${psql[@]}" -v eid="$EXEC_ID" -v head="$HEAD_SHA" -v event_sha="$GITHUB_SHA" <<'SQL'
+          UPDATE public.lf_operation_execution SET status='COMPLETED';
+          INSERT INTO public.rev SELECT 'CREACION_PERFIL_LF',sha FROM public.rev WHERE op='OP_GENERICA';
+          INSERT INTO public.lf_operation_steps SELECT 'CREACION_PERFIL_LF',step_order,step_id,required,active,execution_order FROM public.lf_operation_steps WHERE operation_code='OP_GENERICA';
+          INSERT INTO public.lf_operation_step_contracts SELECT 'CREACION_PERFIL_LF',step_id,step_order,status,pass_condition FROM public.lf_operation_step_contracts WHERE operation_code='OP_GENERICA';
+          INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+          VALUES (:'eid','CREACION_PERFIL_LF','PERFIL',:'head','sandbox','sandbox/timer','IN_PROGRESS',jsonb_build_object('executor_mode','GPT_NATIVE','candidate_head_sha',:'head','event_sha',:'event_sha','fixture_only',true));
+          INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+          VALUES (:'eid',0,'init_execution','STEP_CLEAN_PASS','fixture://init','{}');
+          SELECT public.lf_execution_admit_v1(:'eid');
+          INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+          VALUES (:'eid',1,'design','STEP_CLEAN_PASS','fixture://timer','{}');
+          SELECT public.lf_harness_dispatch_enqueue_v1(50);
+          SQL
+          python3 sandbox/lf_contract_gate_test/profile_execution_runtime/sandbox_native_issue_receiver_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lf-native-issue-receiver-receipt
+          path: ${{ runner.temp }}/lf-native-issue/native-issue-dispatch-receipt.json
+          if-no-files-found: ignore
+
+  lf-harness-sandbox-oidc-boundary:
+    name: LF Harness isolated signed OIDC admission boundary
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lf/harness-first-failure-continuity' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Verify signed sandbox claims through unmodified Edge admission
+        env:
+          EXPECTED_CANDIDATE_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_CANDIDATE_HEAD"
+          deno run --allow-env --allow-net --allow-write=harness-sandbox-oidc-boundary.json sandbox/lf_contract_gate_test/profile_execution_runtime/sandbox_native_oidc_boundary_probe.ts
+      - name: Preserve non-secret sandbox admission receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-sandbox-oidc-boundary-${{ github.run_id }}
+          path: harness-sandbox-oidc-boundary.json
+          if-no-files-found: error
+
   skill-creator-sc-process-continuation:
     name: Skill Creator process continuation regression
-    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' || github.head_ref == 'lf/5082-profile-creator-continuation-cursor' || github.head_ref == 'lf/5082-documentary-preflight-issue-entry' || github.head_ref == 'lf/5082-documentary-preflight-diagnostic' || github.head_ref == 'fix/lf-skill-update-parent-continuity-v1' || github.head_ref == 'fix/lf-parent-owning-chat-continuation-v1' || github.head_ref == 'fix/lf-skill-creator-executable-continuity-v1' || github.head_ref == 'lf/creator-harness-cursor-transport-v1' || github.head_ref == 'lf/creator-harness-blocked-handoff-v1' || github.head_ref == 'lf/harness-recovery-transport-boundary-v1' || github.head_ref == 'lf/harness-diagnostic-evidence-v1') }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'skill-creator/sc-process-01-continuation-receipt' || github.head_ref == 'lf/5082-profile-creator-continuation-cursor' || github.head_ref == 'lf/5082-documentary-preflight-issue-entry' || github.head_ref == 'lf/5082-documentary-preflight-diagnostic' || github.head_ref == 'fix/lf-skill-update-parent-continuity-v1' || github.head_ref == 'fix/lf-parent-owning-chat-continuation-v1' || github.head_ref == 'fix/lf-skill-creator-executable-continuity-v1' || github.head_ref == 'lf/creator-harness-cursor-transport-v1' || github.head_ref == 'lf/creator-harness-blocked-handoff-v1' || github.head_ref == 'lf/harness-recovery-transport-boundary-v1' || github.head_ref == 'lf/harness-diagnostic-evidence-v1' || github.head_ref == 'lf/harness-first-failure-continuity') }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
