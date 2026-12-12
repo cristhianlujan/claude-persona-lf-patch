@@ -2223,8 +2223,12 @@ class GitHubIssueDispatchReceiver:
             raise ValueError("NATIVE_SQL_PARAMETER_INVALID")
         for k, v in {**params,**extra}.items():
             args += ["-v", k+"="+v]
-        return json.loads(subprocess.run(args, input=query, capture_output=True,
-                                         check=True, text=True, timeout=20).stdout)
+        result = subprocess.run(args, input=query, capture_output=True, check=False, text=True, timeout=20)
+        if result.returncode:
+            if os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX") == "true":
+                print("PG17_NATIVE_SQL_ERROR: "+result.stderr[-3500:], flush=True)
+            raise RuntimeError("NATIVE_PG17_SQL_FAILED")
+        return json.loads(result.stdout)
 
     def claim_readback(self, eid, cursor):
         return self.sql("""SELECT COALESCE(jsonb_agg(jsonb_build_object(
