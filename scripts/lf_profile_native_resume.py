@@ -1959,7 +1959,8 @@ def run_skill_creation_dispatch(request, first_reply, *, native_dispatch=None):
     return 1
 
 
-def github_actions_read_receipt(api, read_job_log, *, repository, run_id, head_sha, job_name, marker):
+def github_actions_read_receipt(api, read_job_log, *, repository, run_id, head_sha, job_name, marker,
+                                artifact_name=None, read_artifact=None):
     """Read all jobs of the exact run/attempt, without granting effect authority.
     api is the existing authenticated GitHub transport; no fixed run/PR/SHA.
     """
@@ -1995,13 +1996,43 @@ def github_actions_read_receipt(api, read_job_log, *, repository, run_id, head_s
             or job.get("run_attempt")!=attempt or job.get("status")!="completed"
             or job.get("conclusion")!="success"):
         raise ValueError("CI_RECEIPT_JOB_NOT_VERIFIED")
-    log=read_job_log(job["id"])
-    rows=[line.split(marker,1)[1].strip() for line in log.splitlines()
-          if marker in line and not line.split(marker,1)[0].strip().endswith('"')
-          and line.split(marker,1)[1].strip().startswith("{")]
-    if len(rows)!=1:
-        raise ValueError("CI_RECEIPT_MARKER_NOT_UNIQUE")
-    payload=json.loads(rows[0])
+    artifact_ref=None
+    if artifact_name is not None:
+        # Active workflow: completed jobs can have published artifacts before
+        # their aggregate run log is available. Resolve exactly one indexed
+        # artifact from this run; no polling cycle on our own workflow.
+        if (not callable(read_artifact) or not isinstance(artifact_name,str)
+                or not artifact_name.endswith("-"+head_sha)):
+            raise ValueError("CI_RECEIPT_ARTIFACT_IDENTITY_INVALID")
+        query=urllib.parse.urlencode({"name":artifact_name,"per_page":100})
+        artifact_pages=api(f"{root}/artifacts?{query}","--paginate","--slurp")
+        artifacts=[item for page in artifact_pages for item in page["artifacts"]]
+        if (not artifact_pages or any(page["total_count"]!=len(artifacts) for page in artifact_pages)):
+            raise ValueError("CI_RECEIPT_ARTIFACT_PAGINATION_INCOMPLETE")
+        matches=[x for x in artifacts if x.get("name")==artifact_name and x.get("expired") is False
+                 and x.get("workflow_run",{}).get("id")==run_id
+                 and x["workflow_run"].get("head_sha")==head_sha
+                 and type(x.get("id")) is int and re.fullmatch(r"sha256:[a-f0-9]{64}",x.get("digest",""))]
+        if len(matches)!=1:
+            raise ValueError("CI_RECEIPT_ARTIFACT_NOT_UNIQUE")
+        artifact=matches[0]
+        # The caller uses the existing authenticated artifact downloader,
+        # which verifies archive digest. Bind content to exact run attempt.
+        payload=read_artifact(artifact)
+        if (not isinstance(payload,dict) or payload.get("head_sha")!=head_sha
+                or payload.get("run_id")!=run_id or payload.get("run_attempt")!=attempt):
+            raise ValueError("CI_RECEIPT_ARTIFACT_CONTENT_MISMATCH")
+        artifact_ref={"artifact_id":artifact["id"],"name":artifact_name,"archive_digest":artifact["digest"]}
+    else:
+        if run.get("status")!="completed":
+            raise ValueError("CI_RECEIPT_TERMINAL_LOG_UNAVAILABLE_USE_ARTIFACT")
+        log=read_job_log(job["id"])
+        rows=[line.split(marker,1)[1].strip() for line in log.splitlines()
+              if marker in line and not line.split(marker,1)[0].strip().endswith('"')
+              and line.split(marker,1)[1].strip().startswith("{")]
+        if len(rows)!=1:
+            raise ValueError("CI_RECEIPT_MARKER_NOT_UNIQUE")
+        payload=json.loads(rows[0])
     # Re-read run identity after all pages and log retrieval.
     again=api(root)
     if again.get("head_sha")!=head_sha or again.get("run_attempt")!=attempt:
@@ -2009,10 +2040,46 @@ def github_actions_read_receipt(api, read_job_log, *, repository, run_id, head_s
     return {"schema_version":"LF_HARNESS_CI_RECEIPT_V1","repository":repository,
             "head_sha":head_sha,"run_id":run_id,"run_attempt":attempt,"job_id":job["id"],
             "job_name":job_name,"pages":len(pages),"jobs_read":len(jobs),
-            "marker":marker,"payload":payload,
+            "marker":marker,"payload":payload,"artifact":artifact_ref,
+            "source":"EXACT_SHA_ARTIFACT" if artifact_ref else "TERMINAL_JOB_LOG",
+            "job_started_at":job.get("started_at"),"job_completed_at":job.get("completed_at"),
             "payload_sha256":hashlib.sha256(json.dumps(payload,sort_keys=True,ensure_ascii=False,
                 separators=(",",":")).encode()).hexdigest(),
             "effect_authority":False}
+
+
+def summarize_attempt_telemetry(*, execution_id, trusted_attempts):
+    """Consolidate exact ledger rows; count coverage per field/source.
+    Unknown native usage never becomes zero. No new telemetry writer or RUN.
+    """
+    fields=("worker_ms","tokens_in","tokens_out","model_calls","judge_ms",
+            "judge_tokens_in","judge_tokens_out","judge_model_calls","harness_overhead_ms","artifact_bytes")
+    rows={};groups={}
+    for row in trusted_attempts:
+        if (not isinstance(row,dict) or row.get("execution_id")!=execution_id
+                or type(row.get("attempt_id")) is not int or row["attempt_id"]<=0
+                or row["attempt_id"] in rows or row.get("telemetry_source") not in ("MEASURED","ESTIMATED")):
+            raise ValueError("ATTEMPT_TELEMETRY_IDENTITY_INVALID")
+        rows[row["attempt_id"]]=row
+        group=groups.setdefault(row["telemetry_source"],{"attempts":0,"fields":
+            {k:{"count":0,"sum":None,"unknown":0} for k in fields},"reuse_matches":0})
+        group["attempts"]+=1
+        group["reuse_matches"]+=int(row.get("artifact_equal_to_reuse_source") is True)
+        for key in fields:
+            value=row.get(key);field=group["fields"][key]
+            if value is None:
+                field["unknown"]+=1;continue
+            if type(value) not in (int,float) or value<0 or not __import__("math").isfinite(value):
+                raise ValueError("ATTEMPT_TELEMETRY_VALUE_INVALID")
+            field["count"]+=1
+            field["sum"]=(field["sum"] or 0)+value
+    # SQL-captured overhead and artifact bytes are observed quantities even
+    # when the worker token count in the same row is marked ESTIMATED.
+    return {"schema_version":"LF_HARNESS_ATTEMPT_TELEMETRY_SUMMARY_V1","execution_id":execution_id,
+            "attempt_count":len(rows),"groups":groups,
+            "observed_fields":["harness_overhead_ms","artifact_bytes"],
+            "native_provider_usage_attested":False,
+            "effect_authority":False,"new_persistent_registry":False}
 
 
 def github_actions_find_run(api, *, repository, workflow_id, head_sha):

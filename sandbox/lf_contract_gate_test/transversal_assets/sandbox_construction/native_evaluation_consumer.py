@@ -1001,6 +1001,15 @@ def consume_ci_specialized_receipt(receipt, *, repository, head_sha, run_id, job
             and digest(receipt["payload"])==receipt.get("payload_sha256"),
             "CI_SPECIALIZED_RECEIPT_INVALID")
     p=receipt["payload"]
+    artifact=receipt.get("artifact")
+    if receipt.get("source")=="EXACT_SHA_ARTIFACT":
+        require(isinstance(artifact,dict) and type(artifact.get("artifact_id")) is int
+                and text(artifact.get("name")) and artifact["name"].endswith("-"+head_sha)
+                and re.fullmatch(r"sha256:[0-9a-f]{64}",artifact.get("archive_digest",""))
+                and p.get("head_sha")==head_sha and p.get("run_id")==run_id
+                and p.get("run_attempt")==receipt["run_attempt"],"CI_SPECIALIZED_ARTIFACT_INVALID")
+    else:
+        require(receipt.get("source")=="TERMINAL_JOB_LOG" and artifact is None,"CI_SPECIALIZED_SOURCE_INVALID")
     require(p.get("fixture_only") is True and p.get("effect_authority") is False,
             "CI_SPECIALIZED_RECEIPT_SCOPE_INVALID")
     return {"state":"ISOLATED_CI_RECEIPT_VERIFIED","source_ref":

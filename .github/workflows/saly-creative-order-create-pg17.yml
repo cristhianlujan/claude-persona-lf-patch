@@ -4939,8 +4939,11 @@ jobs:
           repo=os.environ["GITHUB_REPOSITORY"];head=os.environ["HEAD_SHA"];run=int(os.environ["GITHUB_RUN_ID"])
           job=os.environ["LF_RECEIPT_JOB_NAME"]
           marker="LF_HARNESS_RECORDER_RECEIPT="
-          receipt=m["github_actions_read_receipt"](api,log,repository=repo,run_id=run,head_sha=head,job_name=job,marker=marker)
-          assert receipt["payload"]==json.loads(Path("/tmp/lf-harness-receipt/lf-harness-recorder-receipt.json").read_text())
+          artifact_name="lf-harness-recorder-"+head
+          receipt=m["github_actions_read_receipt"](api,log,repository=repo,run_id=run,head_sha=head,job_name=job,marker=marker,
+              artifact_name=artifact_name,
+              read_artifact=lambda meta:json.loads(Path("/tmp/lf-harness-receipt/lf-harness-recorder-receipt.json").read_text()))
+          assert receipt["source"]=="EXACT_SHA_ARTIFACT"
           assert receipt["payload"]["head_sha"]==head and receipt["payload"]["run_id"]==run and receipt["payload"]["run_attempt"]==receipt["run_attempt"]
           consumed=consume_ci_specialized_receipt(receipt,repository=repo,head_sha=head,run_id=run,job_name=job,marker=marker)
           assert consumed["state"]=="ISOLATED_CI_RECEIPT_VERIFIED"
@@ -4958,7 +4961,9 @@ jobs:
               historical={"state":"VERIFIED","receipt":old}
           except (ValueError,KeyError,AssertionError,subprocess.SubprocessError) as exc:
               historical["reason"]=str(exc)
-          result={"receipt":receipt,"consumed":consumed,"historical":historical}
+          result={"receipt":receipt,"consumed":consumed,"historical":historical,
+              "enforcement":{"instruction":"Recupera todas las páginas o el artefacto exacto por SHA; no esperes el cierre del propio workflow para leer un job terminado. Verifica recibo y continúa el siguiente contrato autorizado.",
+                  "terminal_response_allowed":False,"effect_authority":False}}
           Path("/tmp/lf-harness-receipt/readback.json").write_text(json.dumps(result,sort_keys=True))
           print("LF_HARNESS_PAGINATED_RECEIPT_PASS "+json.dumps(result,sort_keys=True))
           PY

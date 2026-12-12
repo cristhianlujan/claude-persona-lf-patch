@@ -636,7 +636,7 @@ class ReceiptAndBenchmark(unittest.TestCase):
             if "/jobs?" in path:
                 self.assertIn("per_page=100",path);self.assertIn("--paginate",args)
                 return [{"total_count":101,"jobs":jobs[:100]},{"total_count":101,"jobs":jobs[100:]}]
-            return {"id":rid,"head_sha":head,"run_attempt":attempt}
+            return {"id":rid,"head_sha":head,"run_attempt":attempt,"status":"completed"}
         marker="RECEIPT="
         receipt=m["github_actions_read_receipt"](api,lambda job_id:marker+'{"fixture_only":true,"effect_authority":false}',
             repository=repo,run_id=rid,head_sha=head,job_name=jobs[-1]["name"],marker=marker)
@@ -649,6 +649,37 @@ class ReceiptAndBenchmark(unittest.TestCase):
                 lambda _: "",repository=repo,run_id=rid,head_sha=head,job_name=jobs[-1]["name"],marker=marker)
         with self.assertRaisesRegex(ValueError,"CI_SPECIALIZED_RECEIPT_INVALID"):
             consume_ci_specialized_receipt(receipt,repository=repo,head_sha="b"*40,run_id=rid,job_name=jobs[-1]["name"],marker=marker)
+        artifact_name="fixture-"+head
+        artifact={"id":102,"name":artifact_name,"expired":False,"digest":"sha256:"+"c"*64,
+                  "workflow_run":{"id":rid,"head_sha":head}}
+        def active_api(path,*args):
+            if "/artifacts?" in path:return [{"total_count":1,"artifacts":[artifact]}]
+            if "/jobs?" in path:return api(path,*args)
+            return {"id":rid,"head_sha":head,"run_attempt":attempt,"status":"in_progress"}
+        payload={"fixture_only":True,"effect_authority":False,"head_sha":head,"run_id":rid,"run_attempt":attempt}
+        def no_log(_):raise AssertionError("active workflow cannot read terminal logs")
+        active=m["github_actions_read_receipt"](active_api,no_log,repository=repo,run_id=rid,head_sha=head,
+            job_name=jobs[-1]["name"],marker=marker,artifact_name=artifact_name,read_artifact=lambda _:payload)
+        self.assertEqual(active["source"],"EXACT_SHA_ARTIFACT")
+        self.assertEqual(consume_ci_specialized_receipt(active,repository=repo,head_sha=head,run_id=rid,
+            job_name=jobs[-1]["name"],marker=marker)["state"],"ISOLATED_CI_RECEIPT_VERIFIED")
+        with self.assertRaisesRegex(ValueError,"CI_RECEIPT_ARTIFACT_CONTENT_MISMATCH"):
+            m["github_actions_read_receipt"](active_api,no_log,repository=repo,run_id=rid,head_sha=head,
+                job_name=jobs[-1]["name"],marker=marker,artifact_name=artifact_name,
+                read_artifact=lambda _:dict(payload,run_attempt=3))
+        with self.assertRaisesRegex(ValueError,"CI_RECEIPT_TERMINAL_LOG_UNAVAILABLE_USE_ARTIFACT"):
+            m["github_actions_read_receipt"](active_api,no_log,repository=repo,run_id=rid,head_sha=head,
+                job_name=jobs[-1]["name"],marker=marker)
+        rows=[{"execution_id":"fixture","attempt_id":1,"telemetry_source":"ESTIMATED","harness_overhead_ms":1.2,"tokens_out":120},
+            {"execution_id":"fixture","attempt_id":2,"telemetry_source":"MEASURED","worker_ms":0,"tokens_in":0,
+             "judge_ms":2,"judge_tokens_out":8,"artifact_equal_to_reuse_source":True}]
+        summary=m["summarize_attempt_telemetry"](execution_id="fixture",trusted_attempts=rows)
+        self.assertEqual(summary["attempt_count"],2)
+        self.assertIsNone(summary["groups"]["ESTIMATED"]["fields"]["judge_ms"]["sum"])
+        self.assertEqual(summary["groups"]["MEASURED"]["fields"]["worker_ms"]["sum"],0)
+        self.assertEqual(summary["groups"]["MEASURED"]["reuse_matches"],1)
+        with self.assertRaisesRegex(ValueError,"ATTEMPT_TELEMETRY_IDENTITY_INVALID"):
+            m["summarize_attempt_telemetry"](execution_id="fixture",trusted_attempts=rows+rows[:1])
 
     def test_semantic_benchmark_denominators_and_exact_identity(self):
         from native_evaluation_consumer import measure_specialized_benchmark
