@@ -291,6 +291,20 @@ class NativeAuditSelection(unittest.TestCase):
         self.assertIsNone(mandatory["seed_ref"])
 
 
+def specialized_readback_fixture(original="PASS", execution_id="fixture:producer", step_id="dynamic_evaluation_step"):
+    """Standalone specialized-judge receipt; no reviewer, audit, or sampling input."""
+    r={"schema_version":"LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1",
+       "execution_id":execution_id,"verdict":original,"effect_authority":False,
+       "context":{"operation":"CREACION_PERFIL_LF","stage":"fixture-stage","event":"fixture-event",
+                  "subject_revision":"e"*64,"step_id":step_id},
+       "plan_sha256":"a"*64,"output_sha256":"b"*64,"judge_record_ref":"fixture:specialist"}
+    rb={"state":"VERIFIED_LEDGER_READBACK","verified":True,"persisted":True,
+        "effect_authority":False,"receipt_ref":"fixture:specialized-receipt","candidate_sha256":digest(r),
+        "execution_id":execution_id,"receipt_sha256":"a"*64,"composition_sha256":"b"*64,
+        "subject_type":"FIXTURE_JUDGMENT","subject_ref":"fixture:subject","source_head_sha":"c"*40}
+    return {"receipt_candidate":r,"trusted_receipt_readback":rb}
+
+
 def audit_readback_fixture(original="PASS", review="PASS"):
     receipt={"schema_version":"LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1",
              "execution_id":"fixture:producer","verdict":original,"effect_authority":False,

@@ -397,8 +397,10 @@ def accept_judgment(*, pinned_composition_inputs, frozen_subject, trusted_proven
                  "method_ref": item["method_ref"], "verdict": item["verdict"],
                  "evidence_refs": item["evidence_refs"], "result_sha256": digest(item)}
                 for item in native_response["results"]]
+    context = pinned_composition_inputs["context"]
     receipt = {"schema_version": "LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1",
                "execution_id": trusted_provenance["execution_id"],
+               "context": {k: context[k] for k in ("operation", "stage", "event", "subject_revision", "step_id") if k in context},
                "plan_sha256": checked["plan_sha256"], "output_sha256": checked["output_sha256"],
                "judge_record_ref": trusted_provenance["judge_record_ref"],
                "producer_record_ref": trusted_provenance["producer_record_ref"],
@@ -675,6 +677,11 @@ def accept_specialized_judgment_readback(*, receipt_candidate, trusted_receipt_r
                         "Recupera evidencia o autoridad faltante y vuelve a evaluar el paso afectado.",
                         "Evidencia recuperada y nuevo juicio o impedimento acreditado.")
         }[verdict]
+        if verdict == "FAIL" and any(not text(d.get(k)) for d in r.get("defect_details", [])
+                                     for k in ("location", "severity", "probable_cause")):
+            action, instruction, acceptance = ("COMPLETE_DEFECT_DETAILS",
+                "Completa ubicación, severidad y causa de los hallazgos del juez especializado sin cambiar el resultado.",
+                "Hallazgos completos y vinculados al juicio original.")
         return {"state":"VERIFIED_SPECIALIZED_JUDGMENT_READBACK","verdict":verdict,
                 "judgment_receipt_sha256":trusted_receipt_readback["receipt_sha256"],
                 "effect_authority":False,"next_contract":_continuation(action,instruction,acceptance)}

@@ -1919,16 +1919,15 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 f=runpy.run_path(str(root/"sandbox_construction/test_sandbox_native_judge_consumer_v1.py"))
             finally:
                 sys.path[:]=saved
-            fixture=f["audit_readback_fixture"]
+            fixture=f["specialized_readback_fixture"]
             for original,action in (("PASS","CONTINUE_CANONICAL_NEXT_CONTRACT"),
                     ("FAIL","RESOLVE_REPAIR_AUTHORITY"),("BLOCKED","RESOLVE_MISSING_EVIDENCE")):
-                all_args=fixture(original,"PASS")
-                args={k:all_args[k] for k in ("receipt_candidate","trusted_receipt_readback")}
+                args=fixture(original)
                 eid=args["receipt_candidate"]["execution_id"]
                 step="dynamic_evaluation_step"
                 req={"kind":"CREATOR_STEP_BATCH","execution_id":eid,
                      "steps":[{"step_id":step,"evidence_ref":"fixture://step","evidence_payload":{}}]}
-                cp={"execution_id":eid,"blocked_handoff":{"cursor":step,"retry_allowed":True}}
+                cp={"execution_id":eid,"operation_code":"CREACION_PERFIL_LF","blocked_handoff":{"cursor":step,"retry_allowed":True}}
                 reply={"native_evaluation_required":True,"native_evaluation_readback":dict(args,step_id=step)}
                 out=m["consume_creator_judgment_readback"](req,reply,cp)
                 self.assertEqual(out["action"],action)
@@ -1940,6 +1939,10 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                             "step_id":step,"attempt_id":1,"effect_authority":False,
                             "repair_authorized":False,"judge_required":True}})
                     self.assertTrue(m["consume_creator_judgment_readback"](req,reply,cp)["same_cursor_repair"])
+                # A valid receipt from another step of the same RUN is not interchangeable.
+                reply["native_evaluation_readback"]=dict(fixture(original,eid,"another_step"),step_id=step)
+                self.assertFalse(m["consume_creator_judgment_readback"](req,reply,cp)["advance"])
+                reply["native_evaluation_readback"]=dict(fixture(original,eid,step),step_id=step)
                 reply["native_evaluation_readback"]["trusted_receipt_readback"]["candidate_sha256"]="0"*64
                 self.assertFalse(m["consume_creator_judgment_readback"](req,reply,cp)["advance"])
                 reply["native_evaluation_readback"]["step_id"]="foreign_step"
@@ -1951,7 +1954,15 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         eid = "EXEC-NATIVE-CREATOR-FIXTURE-005"
         first = {"step_id": "router", "evidence_ref": "fixture://first", "evidence_payload": {}}
         successor = "operational_source"
-        for mode in ("connected", "no_receiver", "wrong_cursor", "authority", "reuse_mismatch", "missing_judgment"):
+        root=SCRIPT.parents[1]/"sandbox/lf_contract_gate_test/transversal_assets"
+        import sys
+        saved=list(sys.path)
+        try:
+            sys.path[:0]=[str(root/"sandbox_construction"),str(root/"capability_selector")]
+            fixture=runpy.run_path(str(root/"sandbox_construction/test_sandbox_native_judge_consumer_v1.py"))["specialized_readback_fixture"]
+        finally:
+            sys.path[:]=saved
+        for mode in ("connected", "specialized_pass", "no_receiver", "wrong_cursor", "authority", "reuse_mismatch", "missing_judgment"):
             with self.subTest(mode=mode), patch.dict(os.environ, self.env, clear=True):
                 m = runpy.run_path(str(SCRIPT), run_name="creator_dynamic_contract")
                 calls, received = [], []
@@ -1974,7 +1985,11 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                                          "evidence_payload": {"harness_reuse_claim": claim} if reuse else {}}]})
                         if reuse:
                             execute["harness_reuse_claim"] = claim
-                    return 200, {**({"native_evaluation_required": True} if mode == "missing_judgment" else {}),
+                    readback={"native_evaluation_required":True} if mode=="missing_judgment" else {}
+                    if mode=="specialized_pass":
+                        step=body["steps"][0]["step_id"]
+                        readback={"native_evaluation_required":True,"native_evaluation_readback":dict(fixture("PASS",eid,step),step_id=step)}
+                    return 200, {**readback,
                         "outcome": "CREATOR_STEP_BATCH_RECORDED", "operation_code": "CREACION_PERFIL_LF",
                         "execution_id": eid, "child_execution_id": eid, "steps_recorded": 1,
                         "next_step": "github_write_SEPARATE_GOVERNED_GATE" if separate else cursor,
@@ -1998,11 +2013,14 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     rc = m["run_creator_continuation"]({"kind": "CREATOR_STEP_BATCH", "execution_id": eid, "steps": [first]},
                         {"authorization": "fixture"}, native_dispatch=None if mode == "no_receiver" else worker)
                 self.assertEqual(rc, m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"])
-                self.assertEqual(len(calls), 2 if mode == "connected" else 1)
+                self.assertEqual(len(calls), 2 if mode in ("connected", "specialized_pass") else 1)
                 self.assertEqual(len(received), 0 if mode in ("no_receiver", "authority", "missing_judgment") else 1)
                 cp = json.loads((Path(self.tmp.name)/"profile-native-continuation.json").read_text())
                 self.assertEqual(cp["dispatch_status"], "ACTION_REQUIRED")
                 self.assertFalse(cp["terminal_response_allowed"])
+                if mode == "specialized_pass":
+                    self.assertTrue(cp["native_evaluation_continuation"]["advance"])
+                    self.assertEqual(cp["next_step"],"github_write_SEPARATE_GOVERNED_GATE")
                 if mode == "missing_judgment":
                     self.assertTrue(cp["ledger_readback_required"])
                     self.assertFalse(cp["user_action_required"])

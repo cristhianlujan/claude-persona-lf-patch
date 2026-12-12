@@ -1101,12 +1101,12 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                 "acreditada; cierre solo cuando el control oficial confirme todos los requisitos."
             )
     if direct_creator:
-        audit = consume_creator_judgment_readback(request, reply, checkpoint)
-        if audit is not None:
-            checkpoint["native_evaluation_continuation"] = audit
-            if not audit["advance"]:
+        judgment = consume_creator_judgment_readback(request, reply, checkpoint)
+        if judgment is not None:
+            checkpoint["native_evaluation_continuation"] = judgment
+            if not judgment["advance"]:
                 owner = checkpoint["owning_chat_continuation"]
-                owner.update(action=audit["action"], terminal_response_allowed=False,
+                owner.update(action=judgment["action"], terminal_response_allowed=False,
                              user_action_required=False, ledger_readback_required=True,
                              enforcement_case="COGNITIVE_READBACK_REQUIRED")
                 owner["instruction"] = base_instruction + (
@@ -1120,7 +1120,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                 owner["acceptance"] = (
                     "Decisión cognitiva reconciliada, evidencia y recibo verificados; "
                     "reparación autorizada y reevaluada si aplica, o impedimento acreditado.")
-                checkpoint.update(next_action=audit["action"], terminal_response_allowed=False,
+                checkpoint.update(next_action=judgment["action"], terminal_response_allowed=False,
                                   user_action_required=False, ledger_readback_required=True,
                                   dispatch_status="ACTION_REQUIRED")
     (Path.cwd() / "profile-native-continuation.json").write_text(
@@ -2258,6 +2258,8 @@ def consume_creator_judgment_readback(request, reply, checkpoint):
         if (not isinstance(packet,dict) or set(packet) != fields | {"step_id"}
                 or len(request["steps"]) != 1 or packet["step_id"] != request["steps"][0]["step_id"]
                 or packet["receipt_candidate"]["execution_id"] != request["execution_id"]
+                or packet["receipt_candidate"]["context"]["step_id"] != packet["step_id"]
+                or packet["receipt_candidate"]["context"]["operation"] != checkpoint["operation_code"]
                 or checkpoint["execution_id"] != request["execution_id"]):
             return failure
         assets = Path(__file__).resolve().parents[1] / "sandbox/lf_contract_gate_test/transversal_assets"
