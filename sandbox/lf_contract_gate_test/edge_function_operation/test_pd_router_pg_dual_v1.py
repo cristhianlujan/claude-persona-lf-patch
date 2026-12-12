@@ -129,7 +129,7 @@ class DualPostgresPDFlow(unittest.TestCase):
                 self.assertEqual(launched.returncode,0,launched.stderr[-1000:])
                 try:
                     for _ in range(90):
-                        ready=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+                        ready=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
                               capture_output=True,text=True,timeout=10)
                         if ready.returncode==0:
                             logs=subprocess.run(["docker","logs",name],

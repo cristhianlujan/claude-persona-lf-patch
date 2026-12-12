@@ -273,7 +273,7 @@ class TestLateSkillPgDualRollback(unittest.TestCase):
   self.assertEqual(r.returncode,0,r.stderr[-3000:])
   try:
    for _ in range(110):
-    probe=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+    probe=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
       capture_output=True,text=True,timeout=8)
     if probe.returncode==0:
       logs=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=8)

@@ -75,7 +75,7 @@ class JudgeIndependencePgDualRollback(unittest.TestCase):
         self.assertEqual(started.returncode,0,started.stderr)
         try:
             for _ in range(70):
-                h=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+                h=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
                     capture_output=True,text=True,timeout=8)
                 if h.returncode==0:
                     logs=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=8)
