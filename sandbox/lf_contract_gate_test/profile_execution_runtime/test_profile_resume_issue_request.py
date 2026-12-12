@@ -133,6 +133,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertFalse(ck["blocked_handoff"]["effect_authority"])
                 self.assertNotIn("execute", ck["blocked_handoff"])
                 self.assertIn("No confundas el bloqueo", ck["owning_chat_continuation"]["instruction"])
+                self.assertEqual(ck["owning_chat_continuation"]["enforcement_case"], "RESOLVE_REFUSAL")
                 self.assertNotIn("vuelve a presentar el mismo paso", ck["owning_chat_continuation"]["instruction"])
                 readback = ck["blocked_handoff"]["contract_readback_request"]
                 self.assertEqual(readback["execution_id"], eid)
@@ -169,6 +170,9 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertIn("no cierres ni te detengas", owner["instruction"])
                 self.assertIn("contract_readback_request", owner["instruction"])
                 self.assertIn("D07", owner["instruction"])
+                self.assertEqual(owner["enforcement_case"], "REPAIR")
+                self.assertIn("un código de error repetido por sí solo", owner["instruction"])
+                self.assertIn("No modifiques contratos", owner["instruction"])
                 self.assertIn("nuevo juicio", owner["acceptance"])
                 self.assertIn("siguiente contrato", owner["instruction"])
                 self.assertFalse(ck["blocked_handoff"]["automatic_retry"])
@@ -232,7 +236,34 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertEqual(checkpoint["next_step"], "operational_source")
                 self.assertEqual(checkpoint["status"], "CONTINUATION_REQUIRED_NOT_COMPLETE")
                 self.assertEqual(checkpoint["recovery_plan"]["next_step"]["execute"]["request"], next_request)
-                self.assertFalse(checkpoint["owning_chat_continuation"]["terminal_response_allowed"])
+                owner = checkpoint["owning_chat_continuation"]
+                self.assertFalse(owner["terminal_response_allowed"])
+                self.assertEqual(owner["enforcement_case"], "RECOVER_NEXT")
+                self.assertIn("EJECUCIÓN CONTINUA GOBERNADA", owner["instruction"])
+                self.assertIn("CONTROL ADAPTATIVO", owner["instruction"])
+                self.assertIn("ACCIÓN OBLIGATORIA", owner["instruction"])
+                self.assertIn("ZERO_COST_ONLY", owner["instruction"])
+                for decision, mode, case in (
+                    ("BUILD", "BUILD_AND_SUBMIT", "BUILD"),
+                    ("RERUN_ALWAYS", "RERUN_AND_SUBMIT", "RERUN"),
+                    ("REUSE_EXPECTED", "BUILD_AND_SUBMIT", "REUSE_VERIFICATION"),
+                    ("REUSE_READY", "SUBMIT_REUSE_CLAIM", "REUSE_VERIFICATION"),
+                ):
+                    variant = copy.deepcopy(reply)
+                    pending = variant["recovery_plan"]["pending_steps"][0]
+                    pending["decision"] = decision
+                    pending["execute"]["mode"] = mode
+                    if mode == "SUBMIT_REUSE_CLAIM":
+                        claim = {"source_attempt_id": 1, "build_sha256": "a"*64,
+                                 "artifact_sha256": "b"*64}
+                        pending["execute"]["harness_reuse_claim"] = claim
+                        pending["execute"]["request"]["steps"][0]["evidence_payload"] = {"harness_reuse_claim": claim}
+                    self.assertTrue(fn(request, variant, 200, True))
+                    contract = json.loads(path.read_text())["owning_chat_continuation"]
+                    self.assertEqual(contract["enforcement_case"], case)
+                    if case == "REUSE_VERIFICATION":
+                        self.assertIn("REUSE_EXPECTED no es permiso", contract["instruction"])
+                        self.assertIn("conserva artifact_sha256", contract["instruction"])
                 for mutate in (
                     lambda x: x.pop("recovery_plan"),
                     lambda x: x["recovery_plan"].update(cursor="router"),
@@ -254,6 +285,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     "action": "github_write_SEPARATE_GOVERNED_GATE", "mode": "SEPARATE_GOVERNED_GATE",
                     "judge_evidence_required": True, "effect_authority": False}}]
                 self.assertTrue(fn(request, writer, 200, True))
+                self.assertEqual(json.loads(path.read_text())["owning_chat_continuation"]["enforcement_case"], "SEPARATE_AUTHORITY")
                 writer["recovery_plan"]["pending_steps"][0]["execute"]["effect_authority"] = True
                 self.assertFalse(fn(request, writer, 200, True))
 
