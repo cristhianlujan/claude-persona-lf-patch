@@ -1,14 +1,10 @@
 {
   "solution_ref": "lf-harness-d05-d12-incremental-governed-proof",
   "paths": {
-    "supabase/tests/lf_harness_governed_recovery_integration_pg17.sql": "RUNTIME_TESTING",
-    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
-    "sandbox/lf_contract_gate_test/changesets/lf-harness-d05-d12-incremental-governed-proof.json": "CHANGESET_MANIFEST",
-    "supabase/tests/lf_harness_lifecycle_generic_pg17.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/adaptive_harness/step_cursor_transition_candidate.sql": "RUNTIME_TESTING",
-    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
-    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
     "supabase/tests/lf_capability_interface_need_pg17.mjs": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/adaptive_harness/stage_need_readback_candidate.sql": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/adaptive_harness/stage_need_readback_candidate.sql": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "scripts/lf_profile_native_resume.py": "RUNTIME_SCRIPT",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-d05-d12-incremental-governed-proof.json": "CHANGESET_MANIFEST"
   }
 }

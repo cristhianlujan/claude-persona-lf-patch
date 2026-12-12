@@ -585,7 +585,22 @@ BEGIN
  RAISE NOTICE 'LF_HARNESS_D06_CURSOR_NEGATIVE_BASELINE_PG17_PASS cases=3 elapsed_ms=% fixture_only=true',round(extract(epoch FROM clock_timestamp()-t0)*1000,3);
 END $cursor_repro$;
 
-\i sandbox/lf_contract_gate_test/adaptive_harness/step_cursor_transition_candidate.sql
+-- The baseline is preserved in a disposable database; apply the exact
+-- release migration, not a separate candidate function body.
+COMMIT;
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES('EXEC-DB-TRAIN-PR8-'||left(:'cursor_release_code',14)||'-R9','ACTUALIZACION_DB_LF','MIGRATION',:'cursor_release_code',
+ 'cristhianlujan/claude-persona-lf-patch',:'cursor_release','IN_PROGRESS',
+ '{"producer":"lf-migration-merge-train","pr":"8","train_run_id":"9"}');
+\i :cursor_release
+BEGIN;
+SET LOCAL client_min_messages=notice;
+DO $installed$
+BEGIN
+ PERFORM pg_temp.ok((SELECT prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql') AND prosecdef FROM pg_proc
+ WHERE oid='public.lf_execution_step_transition_check_v1(text,text,text,jsonb)'::regprocedure),'exact release migration installed');
+ RAISE NOTICE 'LF_HARNESS_CURSOR_RELEASE_MIGRATION_EXACT_PASS fixture_authority=true live_writes=0';
+END $installed$;
 DO $cursor_fix$
 DECLARE r jsonb; next0 text; hash0 text; n int:=0; count0 bigint; t0 timestamptz:=clock_timestamp();
 BEGIN

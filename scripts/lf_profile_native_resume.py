@@ -36,10 +36,34 @@ def resolve_readback_interface(readback, result):
         adapter = runpy.run_path(str(selector_dir / "interface_catalog_v1.py"))
     finally:
         sys.path.pop(0)
-    return adapter["discover_from_readback"](
+    selection = adapter["discover_from_readback"](
         readback["modular_context"]["interface"], result["modular_context"].get("discovery"),
         readback["query"]["mode"], readback["authority_execution_id"],
     )
+    guidance = result["modular_context"].get("stage_need_guidance")
+    stage = readback["modular_context"].get("stage")
+    if (isinstance(guidance, dict) and isinstance(stage, dict)
+            and readback["query"]["mode"] == "CURRENT"
+            and guidance.get("schema_version") == "LF_HARNESS_STAGE_NEED_GUIDANCE_V1"
+            and guidance.get("execution_id") == readback["authority_execution_id"]
+            and guidance.get("requested_step") == stage.get("step_id")
+            and guidance.get("read_only") is True and guidance.get("effect_authority") is False):
+        disposition = guidance.get("disposition")
+        next_step = guidance.get("required_next_step")
+        if disposition == "DUE" and next_step == stage.get("step_id"):
+            action = ("CONSUME_COMPATIBLE_MATERIAL" if selection.get("state") == "CLEAR"
+                      else "ANALYZE_MISSING_OR_UNRESOLVED_NEED")
+        elif disposition == "NOT_CURRENT_REQUIRED_STEP" and isinstance(next_step, str):
+            action = "CONTINUE_REQUIRED_STEP_DEFER_DEPENDENCY_ACTION"
+        elif disposition == "STEP_UNREGISTERED":
+            action = "CORRECT_STEP_REFERENCE"
+        elif disposition == "NO_REQUIRED_STEP_PENDING" and next_step is None:
+            action = "VERIFY_EXISTING_CLOSURE"
+        else:
+            action = "REFRESH_STAGE_CONTEXT"
+        selection["stage_guidance"] = {**guidance, "next_action": action,
+            "mandatory_block": False, "effect_authority": False}
+    return selection
 
 
 def parse_issue_body(raw):

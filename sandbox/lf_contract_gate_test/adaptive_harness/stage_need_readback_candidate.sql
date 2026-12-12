@@ -1,4 +1,5 @@
--- Candidate only; retain all existing caller authority and discovery guards.
+-- Qualification candidate: guide the native chat using the canonical cursor.
+-- A read remains a read; no new block, grant, registry or writer.
 CREATE OR REPLACE FUNCTION public.lf_component_readback_v1(p_authority_execution_id text, p_caller jsonb, p_query jsonb)
  RETURNS jsonb
  LANGUAGE sql
@@ -132,26 +133,22 @@ AS $function$
               'candidate_revision_material',private.lf_operation_revision_material_ref_v1(q.operation_code,
                  p_query#>>'{modular_context,stage,candidate_revision_sha256}','CANDIDATE',NULL)) ELSE '{}'::jsonb END
           END,
-          'discovery',CASE
-            -- A combined CURRENT stage+semantic need is an execution-time
-            -- dependency request. Defer it until its required cursor is due.
-            -- Unscoped information reads and pinned historical reads retain
-            -- their existing semantics. This does not grant any effect.
-            WHEN p_query->>'mode'='CURRENT'
+          'stage_need_guidance',CASE WHEN p_query->>'mode'='CURRENT'
               AND p_query#>'{modular_context,interface}' ? 'need'
-              AND p_query->'modular_context' ? 'stage'
-              AND p_query#>>'{modular_context,stage,step_id}' IS DISTINCT FROM
-                private.lf_execution_cursor_v1(p_authority_execution_id)->>'next_step'
-            THEN jsonb_build_object('schema_version','LF_CAPABILITY_INTERFACE_SOURCE_V1',
-              'state','UNDETERMINED','code','STAGE_NEED_NOT_DUE',
-              'context',jsonb_build_object('mode','CURRENT','execution_id',p_authority_execution_id,
-                'consumer_scope','OPERATION/'||q.operation_code,
-                'need',p_query#>'{modular_context,interface,need}',
-                'requested_step',p_query#>>'{modular_context,stage,step_id}',
-                'required_next_step',private.lf_execution_cursor_v1(p_authority_execution_id)->>'next_step'),
-              'records','[]'::jsonb,'historical_references','[]'::jsonb,
-              'requirements','[]'::jsonb,'effect_authority',false)
-            WHEN p_query->'modular_context' ? 'interface' THEN
+              AND p_query->'modular_context' ? 'stage' THEN (
+              SELECT jsonb_build_object('schema_version','LF_HARNESS_STAGE_NEED_GUIDANCE_V1',
+                'execution_id',p_authority_execution_id,'requested_step',p_query#>>'{modular_context,stage,step_id}',
+                'required_next_step',cur->>'next_step',
+                'disposition',CASE
+                  WHEN NOT EXISTS(SELECT 1 FROM public.lf_operation_steps s WHERE s.operation_code=q.operation_code
+                    AND s.step_id=p_query#>>'{modular_context,stage,step_id}' AND s.active) THEN 'STEP_UNREGISTERED'
+                  WHEN cur->>'next_step' IS NULL THEN 'NO_REQUIRED_STEP_PENDING'
+                  WHEN cur->>'next_step'=p_query#>>'{modular_context,stage,step_id}' THEN 'DUE'
+                  ELSE 'NOT_CURRENT_REQUIRED_STEP' END,
+                'effect_authority',false,'read_only',true)
+              FROM (SELECT private.lf_execution_cursor_v1(p_authority_execution_id) AS cur) x
+            ) END,
+          'discovery',CASE WHEN p_query->'modular_context' ? 'interface' THEN
             private.lf_capability_interface_discovery_v1(
               (p_query#>'{modular_context,interface}') || jsonb_build_object(
                 'schema_version','LF_CAPABILITY_INTERFACE_QUERY_V1','mode',p_query->>'mode',

@@ -1,5 +1,25 @@
--- D06/D08 candidate: reuse canonical cursor and structural normative check.
--- Isolated qualification only; not a deployment, authorization, or writer.
+-- D06/D08: enforce the existing mandatory cursor at the existing step transition boundary.
+-- No new grants, policies, registries, execution records, or effect authority.
+BEGIN;
+DO $guard$
+DECLARE train text; n integer;
+BEGIN
+ SELECT count(*),min(e.execution_id) INTO n,train FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION'
+ AND e.status='IN_PROGRESS' AND e.target_repo='cristhianlujan/claude-persona-lf-patch'
+ AND e.target_code ~ '^[0-9]{14}_lf_harness_step_cursor_enforcement_v1$'
+ AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+ AND e.manifest->>'producer'='lf-migration-merge-train'
+ AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+ IF n<>1 OR public.lf_router_downstream_authority_validate_v1(train)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ THEN RAISE EXCEPTION 'HARNESS_CURSOR_TRAIN_AUTHORITY_REQUIRED'; END IF;
+ IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='public.lf_execution_step_transition_check_v1(text,text,text,jsonb)'::regprocedure) IS DISTINCT FROM 'f97e747a1b7d4ed3aeb5240310e7fcf5'
+ OR (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.lf_execution_cursor_v1(text)'::regprocedure) IS DISTINCT FROM '345f56bbc4f766756975e93bea00925d'
+ OR (SELECT md5(prosrc) FROM pg_proc WHERE oid='public.lf_execution_transition_check_v1(text,text,text,jsonb)'::regprocedure) IS DISTINCT FROM '2934baa11490b8cfff853899a2397da2'
+ OR (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.lf_step_stage_v1(text,text)'::regprocedure) IS DISTINCT FROM '410aee72194b84b3497a1118d0856884'
+ THEN RAISE EXCEPTION 'HARNESS_CURSOR_SOURCE_DRIFT'; END IF;
+END $guard$;
+
 CREATE OR REPLACE FUNCTION public.lf_execution_step_transition_check_v1(
  p_execution_id text,p_step_id text,p_event text,p_facts jsonb DEFAULT '{}'::jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
@@ -48,3 +68,12 @@ BEGIN
   'requested_step_contract_sha256',requested_sha,'effect_authority',false);
  RETURN core||jsonb_build_object('receipt_sha256',private.lf_sha256_jsonb_v1(core));
 END $fn$;
+
+DO $verify$
+BEGIN
+ IF has_function_privilege('anon','public.lf_execution_step_transition_check_v1(text,text,text,jsonb)','EXECUTE')
+ OR has_function_privilege('authenticated','public.lf_execution_step_transition_check_v1(text,text,text,jsonb)','EXECUTE')
+ OR NOT has_function_privilege('service_role','public.lf_execution_step_transition_check_v1(text,text,text,jsonb)','EXECUTE')
+ THEN RAISE EXCEPTION 'HARNESS_CURSOR_ACL_DRIFT'; END IF;
+END $verify$;
+COMMIT;
