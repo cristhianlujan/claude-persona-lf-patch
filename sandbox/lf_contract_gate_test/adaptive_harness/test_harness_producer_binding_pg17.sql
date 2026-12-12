@@ -1,6 +1,7 @@
 -- Run after the existing lifecycle/receipt-binding proof, in its same PG17 session.
 -- The registry/provenance rows below are explicit fixture authority; no live attestation.
 BEGIN;
+SET LOCAL client_min_messages=notice;
 CREATE FUNCTION public.fixture_stage_producer_v1(text) RETURNS text LANGUAGE sql AS $$ SELECT $1 $$;
 CREATE FUNCTION private.fixture_stage_recorder_v1(text) RETURNS text LANGUAGE sql AS $$ SELECT $1 $$;
 CREATE TABLE public.v_lf_event_contract_provenance_effective_v4(event_type text,contract_version int,contract_sha256 text,provenance_valid boolean);
