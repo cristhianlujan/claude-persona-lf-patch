@@ -221,6 +221,44 @@ try {
  assert.match(legacyRev,/^[a-f0-9]{64}$/);
  assert.equal(await get("select target_type result from public.lf_operation_execution where execution_id='creator_legacy'"),'PERFIL');
  passed++;console.log('PASS exact live Creator birth preserves legacy pin before transition');
+
+ // Independent scope-limited alternative: keep the deployed entity and Router
+ // action intact; opt in to an output using only isolated contract data.
+ // A fresh qualification is a fixture, never an operational grant.
+ await db.exec('BEGIN');
+ try {
+   const op='CREACION_PERFIL_LF';
+   const entity=await get("select applies_to_asset_type result from public.lf_operation_registry where operation_code=$1",[op]);
+   const routeBefore=await get("select jsonb_agg(to_jsonb(r) order by r.asset_type,r.action_code) result from public.lf_router_action_registry r where operation_code=$1",[op]);
+   const primary='CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.1';
+   const policyBefore=await get("select allowed result from public.lf_operation_contracts where operation_code=$1 and contract_code=$2",[op,primary]);
+   const oldPin=await get("select public.lf_creator_pinned_revision_read_v1('creator_legacy') result");
+   await db.query("update public.lf_operation_contracts set allowed=jsonb_set(allowed,'{destination_selection}',$3::jsonb,true) where operation_code=$1 and contract_code=$2",[op,primary,JSON.stringify({schema_version:'LF_OPERATION_DESTINATION_SELECTION_V1',entity_type:entity,allowed_output_types:['PROFILE_PACK'],default_output_type:'PROFILE_PACK'})]);
+   const retained=await get("select allowed-'destination_selection' result from public.lf_operation_contracts where operation_code=$1 and contract_code=$2",[op,primary]);
+   assert.deepEqual(retained,policyBefore);
+   const freshRevision=await get("select public.lf_operation_revision_sha256_v1($1) result",[op]);
+   assert.notEqual(freshRevision,oldPin);
+   assert.equal(await get("select public.lf_qualification_current_v1('OPERATION',$1,$2) result",[op,freshRevision]),false);
+   assert.equal(await get("select public.lf_creator_pinned_revision_read_v1('creator_legacy') result"),null);
+   passed++;console.log('PASS contract-only output opt-in requires new qualification and preserves prior pin');
+   await db.query("insert into private.fixture_qualified_revisions values ($1)",[freshRevision]);
+   const scopedBorn=await beginCreator('creator_scoped_output');
+   assert.equal(scopedBorn.init_step,'RECORDED');
+   assert.equal(await get("select target_type result from public.lf_operation_execution where execution_id='creator_scoped_output'"),entity);
+   const scopedAdmission=await admit('creator_scoped_output');
+   assert.equal(scopedAdmission.outcome,'ADMITTED');
+   assert.equal(scopedAdmission.pins[0].source,'EXISTING_EXECUTION_REVISION_PIN');
+   await check('unchanged entity birth and admission select contract output','creator_scoped_output',null,null,'READY_TO_RESOLVE',{artifact_type:'PROFILE_PACK',entity_type:entity});
+   await check('unchanged entity cannot request unauthorized single file','creator_scoped_output','PROFILE_FILE',null,'BLOCK_OUTPUT_NOT_ALLOWED');
+   assert.deepEqual(await get("select jsonb_agg(to_jsonb(r) order by r.asset_type,r.action_code) result from public.lf_router_action_registry r where operation_code=$1",[op]),routeBefore);
+   assert.equal(await get("select applies_to_asset_type result from public.lf_operation_registry where operation_code=$1",[op]),entity);
+   passed++;console.log('PASS contract-only alternative leaves existing Router action and entity unchanged');
+ } finally {
+   await db.exec('ROLLBACK');
+ }
+ assert.equal(await get("select public.lf_creator_pinned_revision_read_v1('creator_legacy') result"),legacyRev);
+ assert.equal(await get("select count(*)::int result from public.lf_operation_execution where execution_id='creator_scoped_output'"),0);
+ passed++;console.log('PASS isolated alternative rolls back its fixture and preserves original baseline');
  await db.exec(read('sandbox/lf_contract_gate_test/destination_resolution_v3/creator_admission_candidate.sql'));
  // Candidate data: only the full pack is authorized; no new route/permission beyond the fixture.
  await db.exec(`
