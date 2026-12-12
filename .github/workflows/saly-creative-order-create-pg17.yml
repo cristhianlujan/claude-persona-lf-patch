@@ -4939,11 +4939,14 @@ jobs:
               fi
             fi
           fi
+          # Same lifecycle session, after existing transition receipt regression.
+          extra+=(-v producer_binding_candidate="sandbox/lf_contract_gate_test/adaptive_harness/harness_producer_binding_candidate.sql" -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_producer_binding_pg17.sql)
           psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
             -v migration_facts="${f[0]}" -v migration_facts_code="$(basename "${f[0]}" .sql)" -v migration_reader="${rd[0]}" \
             -v migration_normative="${n[0]}" -v migration_normative_code="$(basename "${n[0]}" .sql)" \
             -f supabase/tests/lf_harness_lifecycle_normative_consumption_pg17.sql "${extra[@]}" 2>&1 | tee /tmp/lf_harness_normative.log
           grep -F 'LF_HARNESS_LIFECYCLE_NORMATIVE_CONSUMPTION_PG17_PASS' /tmp/lf_harness_normative.log
+          grep -F 'LF_HARNESS_D03_D04_PRODUCER_BINDING_PG17_PASS cases=11' /tmp/lf_harness_normative.log
           if [ "${#b[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_TRANSITION_RECEIPT_BINDING_PG17_PASS' /tmp/lf_harness_normative.log; fi
           if [[ "$GITHUB_HEAD_REF" == "lf/harness-d05-d12-incremental-governed-proof" || "$GITHUB_HEAD_REF" == "lf/harness-d03-authority-classification-alignment" ]]; then
             grep -F 'LF_HARNESS_D03_PROGRESSIVE_AUTHORITY_PG17_PASS cases=8' /tmp/lf_harness_normative.log
