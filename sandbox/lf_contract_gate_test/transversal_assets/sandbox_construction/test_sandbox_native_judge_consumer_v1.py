@@ -194,7 +194,7 @@ class CognitiveHandoff(unittest.TestCase):
             prepare_learning({"state": "JUDGMENT_CONSISTENT", "verdict": "PASS"}, "fixture:pass")
 
 
-class D09Continuation(unittest.TestCase):
+class NativeEvaluationContinuation(unittest.TestCase):
     def test_natural_task_contracts_direct_next_action(self):
         x, a, sources, response = composition_fixture()
         j = judgment_fixture()
@@ -234,7 +234,7 @@ class D09Continuation(unittest.TestCase):
         x["native_result"]["verdict"] = "BLOCKED"
         self.assertEqual(judge()["next_contract"]["action"], "RESOLVE_MISSING_EVIDENCE")
 
-class D091Audit(unittest.TestCase):
+class NativeAuditSelection(unittest.TestCase):
     def test_mandatory_budget_and_unresolved_policy(self):
         from native_evaluation_consumer import resolve_judge_audit
         x=judgment_fixture()
@@ -291,7 +291,7 @@ class D091Audit(unittest.TestCase):
         self.assertIsNone(mandatory["seed_ref"])
 
 
-class D09DurableBinding(unittest.TestCase):
+class NativeAuditDurableBinding(unittest.TestCase):
     def test_existing_ledger_exact_crossbind_and_audit_subject(self):
         import copy
         from native_evaluation_consumer import (prepare_judgment_anchor, accept_judgment_anchor,
@@ -462,6 +462,45 @@ class D09DurableBinding(unittest.TestCase):
         args=fixture_for()
         args["trusted_review_readback"]["reviewer_execution"]["manifest"]["subject_receipt_id"]="fixture:foreign"
         self.assertEqual(accept_independent_audit_readback(**args)["code"],"AUDIT_REVIEW_SUBJECT_MISMATCH")
+
+
+
+class NativeAuditMeasurement(unittest.TestCase):
+    def test_separate_denominators_and_no_unverified_ground_truth(self):
+        from native_evaluation_consumer import measure_judge_audit
+        def item(n, original, corrected, targeted=False):
+            receipt={"schema_version":"LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1",
+                     "execution_id":"fixture:execution","verdict":original,"effect_authority":False,
+                     "plan_sha256":"a"*64,"output_sha256":"b"*64}
+            d={"selected":True,"disposition":"AUDIT_REQUIRED","receipt_candidate_sha256":digest(receipt),
+               "judge_revision_sha256":"c"*64,"policy_sha256":"d"*64,
+               "occurrence_ref":"fixture:"+str(n),"receipt_ref":"fixture:original:"+str(n),
+               "stratum":"mandatory" if targeted else "routine",
+               "selection_class":"MANDATORY_TARGETED" if targeted else "RANDOM_STRATIFIED",
+               "representative_random_draw":not targeted,"mandatory":targeted}
+            d["decision_sha256"]=digest(d)
+            a={"verified":True,"independence_state":"INDEPENDENT","original_receipt_ref":d["receipt_ref"],
+               "audit_decision_sha256":d["decision_sha256"],"execution_id":receipt["execution_id"],
+               "plan_sha256":receipt["plan_sha256"],"output_sha256":receipt["output_sha256"],
+               "adjudication_receipt_ref":"fixture:adjudication:"+str(n),"audit_receipt_ref":"fixture:audit:"+str(n),
+               "independence_evidence_ref":"fixture:independent","corrected_verdict":corrected}
+            return {"receipt_candidate":receipt,"audit_decision":d,"trusted_adjudication_readback":a}
+        a=item(1,"PASS","FAIL")
+        b=item(2,"FAIL","PASS")
+        c=item(3,"PASS","PASS")
+        d=item(4,"PASS","FAIL",True)
+        e=item(5,"FAIL","PASS")
+        e["trusted_adjudication_readback"]["output_sha256"]="e"*64
+        out=measure_judge_audit(observations=[a,b,c,d,e,a])
+        self.assertEqual(out["excluded_or_duplicate"],2)
+        random=next(x for x in out["groups"] if x["selection_class"]=="RANDOM_STRATIFIED")
+        targeted=next(x for x in out["groups"] if x["selection_class"]=="MANDATORY_TARGETED")
+        self.assertEqual((random["false_pass"],random["audited_original_pass"]),(1,2))
+        self.assertEqual((random["false_fail"],random["audited_original_fail"]),(1,1))
+        self.assertEqual(random["observed_false_pass_rate"],.5)
+        self.assertEqual(targeted["false_pass"],1)
+        self.assertIsNone(targeted["observed_false_fail_rate"])
+        self.assertFalse(out["population_accuracy_established"])
 
 
 if __name__ == "__main__":

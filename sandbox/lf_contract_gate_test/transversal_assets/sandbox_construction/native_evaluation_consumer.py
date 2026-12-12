@@ -83,7 +83,7 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "SIGUIENTE CONTRATO: ejecuta ahora el contrato devuelto, no te limites a registrarlo. "
                  "Registra emisión, recepción, acción, resultado, recibo y causa exacta de detención. "
                  "Nunca PENDIENTE como salida terminal mientras haya acciones elegibles. "
-                 "Dos intentos con diff o error exacto idénticos y sin progreso material verificable "
+                 "El límite vigente ante intentos con diff o error exacto idénticos y sin progreso material verificable "
                  "exigen cortacircuito del punto según autoridad vigente, no reenvío ciego. ")
     return {"schema_version": "LF_NATIVE_EVALUATION_CONTINUATION_V1",
             "action": action, "instruction": permanent + instruction, "acceptance": acceptance,
@@ -232,7 +232,7 @@ def prepare_composition(context, need_assessment, obligations, discovery, resolv
 
 def accept_composition(*, context, need_assessment, obligations, discovery,
                        resolved_sources, native_response):
-    """Use #5732; preserve native coverage/exclusion reasoning in its pinned rationale.
+    """Use the existing composition validator; preserve native coverage/exclusion reasoning in its pinned rationale.
 
     Only the existing Harness may persist the returned plan and bind revisions.
     """
@@ -334,7 +334,7 @@ def prepare_judgment(pinned_composition_inputs, frozen_subject, trusted_evidence
 
 def accept_judgment(*, pinned_composition_inputs, frozen_subject, trusted_provenance,
                     trusted_evidence, native_response, independence_required=False):
-    """Use #5733. Bind model findings to caller-attested identity, never model IDs."""
+    """Use the existing judgment validator. Bind model findings to caller-attested identity, never model IDs."""
     material = _discovered_material(pinned_composition_inputs["context"],
                                     pinned_composition_inputs["discovery"], "PINNED")
     def core(rows):
@@ -393,15 +393,15 @@ def accept_judgment(*, pinned_composition_inputs, frozen_subject, trusted_proven
             "Detalles de los defectos completos y vinculados al mismo juicio.", condition="CURRENT_FINDING")
     elif checked["verdict"] == "FAIL":
         follow = _continuation("RESOLVE_REPAIR_AUTHORITY",
-            "Prepara el anclaje con prepare_judgment_anchor, solicita el escritor oficial y verifica accept_judgment_anchor; resuelve auditoría D09.1 de esta decisión. Identifica el intento fallido actual y consume D07 para recuperar estrategia. Resuelve autorización de reparación cuando aplique; corrige solo los criterios afectados y sus dependencias. Revalida evidencia y criterios afectados con el juez competente; si falta un límite vigente de intentos, resuélvelo antes de reintentar.",
+            "Prepara el anclaje con prepare_judgment_anchor, solicita el escritor oficial y verifica accept_judgment_anchor; resuelve auditoría de calidad del juicio de esta decisión. Identifica el intento fallido actual y consume la orientación de recuperación vigente para recuperar estrategia. Resuelve autorización de reparación cuando aplique; corrige solo los criterios afectados y sus dependencias. Revalida evidencia y criterios afectados con el juez competente; si falta un límite vigente de intentos, resuélvelo antes de reintentar.",
             "Recibo acreditado, reparación autorizada cuando corresponda, límite vigente e impacto; nueva evaluación de lo afectado.", condition="CURRENT_FINDING")
     elif checked["verdict"] == "BLOCKED":
         follow = _continuation("RESOLVE_MISSING_EVIDENCE",
-            "Prepara el anclaje con prepare_judgment_anchor y verifica accept_judgment_anchor del resultado no concluyente; resuelve auditoría D09.1 de esta decisión. Recupera solo las evidencias y autoridades pendientes del juicio actual y vuelve a evaluar lo afectado. Continúa tareas independientes.",
+            "Prepara el anclaje con prepare_judgment_anchor y verifica accept_judgment_anchor del resultado no concluyente; resuelve auditoría de calidad del juicio de esta decisión. Recupera solo las evidencias y autoridades pendientes del juicio actual y vuelve a evaluar lo afectado. Continúa tareas independientes.",
             "Evidencia faltante recuperada o impedimento material registrado.", condition="CURRENT_GAP")
     else:
         follow = _continuation("PERSIST_AND_RESOLVE_AUDIT",
-            "Prepara el anclaje con prepare_judgment_anchor, solicita la autoridad existente y verifica accept_judgment_anchor. Resuelve la política de auditoría D09.1 aplicable; si la auditoría es obligatoria, ejecútala antes del cierre que la exige. Si no, solicita el siguiente contrato del Harness y ejecútalo. No termines al recibir PASS.",
+            "Prepara el anclaje con prepare_judgment_anchor, solicita la autoridad existente y verifica accept_judgment_anchor. Resuelve la política de auditoría de calidad del juicio aplicable; si la auditoría es obligatoria, ejecútala antes del cierre que la exige. Si no, solicita el siguiente contrato del Harness y ejecútalo. No termines al recibir PASS.",
             "Recibo durable, decisión de auditoría bajo política vigente y siguiente paso canónico; sin autorización inferida.")
     return {**checked, "receipt_candidate": receipt, "receipt_candidate_sha256": digest(receipt),
             "incomplete_defect_details": incomplete, "next_contract": follow}
@@ -494,7 +494,7 @@ def prepare_judgment_anchor(*, receipt_candidate, trusted_route, trusted_provide
                 "next_contract": _continuation("ANCHOR_AND_READBACK_GOVERNED",
                     "Ejecuta por el escritor EVIDENCE_LEDGER ya autorizado y recupera la fila exacta. "
                     "Si la vinculación, despacho o proveedor no están acreditados, resuelve la dependencia "
-                    "por el orquestador; no simules un recibo. Tras readback, resuelve D09.1.",
+                    "por el orquestador; no simules un recibo. Tras readback, resuelve de calidad del juicio.",
                     "Recibo y composición verificables, sujeto exacto y readback de proveedor acreditado.")}
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         code = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("LEDGER_") else "LEDGER_INPUT_INVALID"
@@ -548,7 +548,7 @@ def accept_judgment_anchor(*, prepared, trusted_anchor_result, trusted_row_readb
                 "subject_ref": row["subject_ref"], "source_head_sha": row["source_head_sha"],
                 "persisted": True, "effect_authority": False,
                 "next_contract": _continuation("RESOLVE_JUDGE_AUDIT",
-                    "Con el recibo exacto releído, resuelve la auditoría D09.1 según política y ocurrencia "
+                    "Con el recibo exacto releído, resuelve la auditoría de calidad del juicio según política y ocurrencia "
                     "vigentes. Continúa la reparación o siguiente contrato según resultado.",
                     "Decisión de auditoría vinculada al recibo original; sin nueva autoridad inferida.")}
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
@@ -626,7 +626,7 @@ def _valid_audit_readback(receipt, rb):
 
 def resolve_judge_audit(*, receipt_candidate, trusted_receipt_readback, trusted_policy,
                         trusted_occurrence, trusted_sampling_frame):
-    """Candidate D09.1 selector. No ledger writer, no random seed creation, no audit execution.
+    """Candidate de calidad del juicio selector. No ledger writer, no random seed creation, no audit execution.
 
     The existing authoritative caller must retrieve the persisted exact receipt,
     scope-specific approved policy, independently assigned occurrence and seed
@@ -818,7 +818,7 @@ def accept_independent_audit_readback(*, receipt_candidate, trusted_receipt_read
                 "Discrepancia resuelta, juicio corregido y evidencia releída o impedimento acreditado.")
         elif original == "FAIL":
             follow = _continuation("RESOLVE_REPAIR_AUTHORITY",
-                "Conserva el juicio FAIL auditado; recupera estrategia D07, intento, límite y autoridad "
+                "Conserva el juicio FAIL auditado; recupera estrategia la orientación de recuperación vigente, intento, límite y autoridad "
                 "vigentes. Repara lo afectado y revalida; la auditoría PASS no convierte el sujeto en PASS.",
                 "Reparación y nueva evaluación del mismo cursor acreditadas.")
         elif original == "BLOCKED":
@@ -848,3 +848,57 @@ def accept_independent_audit_readback(*, receipt_candidate, trusted_receipt_read
                     "No repitas escritura ni avances el cursor sin reconciliar el recibo.",
                     "Auditoría vinculada al juicio exacto o impedimento acreditado.")}
 
+
+
+def measure_judge_audit(*, observations):
+    """Measure adjudicated errors on the same frozen subject and plan.
+    Disagreement alone is not ground truth; no writer or population inference.
+    """
+    groups, seen, excluded = {}, set(), 0
+    for item in observations:
+        try:
+            r, d, a = (item[k] for k in ("receipt_candidate", "audit_decision", "trusted_adjudication_readback"))
+            original, corrected = r["verdict"], a["corrected_verdict"]
+            material = {k:v for k,v in d.items() if k not in {"decision_sha256","next_contract"}}
+            require(r.get("schema_version") == "LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1"
+                and r.get("effect_authority") is False
+                and original in ("PASS","FAIL") and corrected in ("PASS","FAIL")
+                and d.get("selected") is True and d.get("disposition") == "AUDIT_REQUIRED"
+                and d.get("receipt_candidate_sha256") == digest(r) and d.get("decision_sha256") == digest(material)
+                and sha(d.get("judge_revision_sha256")) and sha(d.get("policy_sha256"))
+                and text(d.get("occurrence_ref")) and text(d.get("receipt_ref"))
+                and a.get("verified") is True and a.get("independence_state") == "INDEPENDENT"
+                and a.get("original_receipt_ref") == d["receipt_ref"]
+                and a.get("audit_decision_sha256") == d["decision_sha256"]
+                and a.get("execution_id") == r["execution_id"]
+                and sha(r.get("plan_sha256")) and sha(r.get("output_sha256"))
+                and a.get("plan_sha256") == r["plan_sha256"] and a.get("output_sha256") == r["output_sha256"]
+                and text(a.get("adjudication_receipt_ref")) and text(a.get("independence_evidence_ref"))
+                and text(a.get("audit_receipt_ref")) and a.get("audit_receipt_ref") != d["receipt_ref"],
+                "AUDIT_ADJUDICATION_UNATTESTED")
+            cls, stratum = d.get("selection_class"), d.get("stratum")
+            require((cls == "RANDOM_STRATIFIED" and stratum in ("routine","new_revision")
+                     and d.get("representative_random_draw") is True and d.get("mandatory") is False)
+                or (cls == "MANDATORY_TARGETED" and stratum == "mandatory" and d.get("mandatory") is True)
+                or (cls == "MINIMUM_SAMPLE_TOPUP" and stratum in ("routine","new_revision")
+                    and d.get("mandatory") is False), "AUDIT_SAMPLE_CLASS_INVALID")
+            identity_key = (d["judge_revision_sha256"],d["occurrence_ref"])
+            require(identity_key not in seen,"AUDIT_DUPLICATE_OCCURRENCE")
+            seen.add(identity_key)
+            key = (d["judge_revision_sha256"],d["policy_sha256"],stratum,cls)
+            row = groups.setdefault(key, {"judge_revision_sha256":key[0],"policy_sha256":key[1],
+                "stratum":stratum,"selection_class":cls,"audited_original_pass":0,
+                "audited_original_fail":0,"false_pass":0,"false_fail":0})
+            row["audited_original_"+original.lower()] += 1
+            if original != corrected:
+                row["false_"+original.lower()] += 1
+        except (KeyError,TypeError,AttributeError,ValueError):
+            excluded += 1
+    for row in groups.values():
+        for verdict in ("pass","fail"):
+            n = row["audited_original_"+verdict]
+            row["observed_false_"+verdict+"_rate"] = row["false_"+verdict]/n if n else None
+        row["population_accuracy_established"] = False
+        row["uncertainty"] = "OBSERVED_SAMPLE_ONLY; population estimate requires complete governed sampling frame and uncertainty method"
+    return {"groups":list(groups.values()),"excluded_or_duplicate":excluded,
+            "population_accuracy_established":False,"effect_authority":False}
