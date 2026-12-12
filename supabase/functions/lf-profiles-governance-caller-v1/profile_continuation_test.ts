@@ -2093,7 +2093,7 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
   {step_id:"github_write",step_order:24,execution_order:330,required_evidence_keys:[]},
   {step_id:"github_readback",step_order:25,execution_order:340,required_evidence_keys:[]},
   {step_id:"close",step_order:28,execution_order:370,required_evidence_keys:[]}];
- for(const mode of ["accepted","already-admitted","transition-blocked","successor","opener-mismatch","missing-recovery","wrong-recovery"]){
+ for(const mode of ["accepted","already-admitted","transition-blocked","cursor-blocked","malformed-transition","successor","opener-mismatch","missing-recovery","wrong-recovery"]){
   const calls:string[]=[];let recorded=false;let decides=0;
   const c=mode==="opener-mismatch"?{...child,manifest:{...child.manifest,governed_caller_method:"OTHER"}}:child;
   const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
@@ -2104,8 +2104,11 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
      (mode==="already-admitted"||decides>1)?{decision:"SAME_EXECUTION",code:"RESUMABLE"}:{decision:"ADMIT_REQUIRED",code:"EXECUTION_NOT_PINNED"};}
    else if(url.endsWith("/lf_execution_admit_v1"))out={outcome:"ADMITTED",idempotent:false,pins:[]};
    else if(url.endsWith("/lf_execution_step_transition_check_v1")){const q=JSON.parse(String(init?.body));eq(q.p_step_id,"operational_evidence_pack_check");
-    out={decision:mode==="transition-blocked"?"BLOCK":"ALLOW_NORMATIVE_NODE_UNDECLARED",stage:"E5",codes:mode==="transition-blocked"?["LIFECYCLE_NORMATIVE_VIOLATION"]:[],
-     receipt_sha256:"c".repeat(64),normative:{undetermined_count:0}};}
+    out=mode==="malformed-transition"?{stage:"E5",receipt_sha256:"c".repeat(64)}:
+     mode==="cursor-blocked"?{decision:"BLOCK",stage:"E5",codes:["HARNESS_REQUIRED_STEP_MISMATCH"],
+      receipt_sha256:"c".repeat(64),required_next_step:"canonical_design",required_next_step_contract_sha256:"d".repeat(64),effect_authority:false}:
+     {decision:mode==="transition-blocked"?"BLOCK":"ALLOW_NORMATIVE_NODE_UNDECLARED",stage:"E5",codes:mode==="transition-blocked"?["LIFECYCLE_NORMATIVE_VIOLATION"]:[],
+      receipt_sha256:"c".repeat(64),normative:{undetermined_count:0}};}
    else if(url.includes("lf_operation_step_contracts?"))out=contract;
    else if(/\/lf_creator_record_step_leased_v1$/.test(url)){recorded=true;out={outcome:"STEP_RECORDED",status:"STEP_CLEAN_PASS",step_id:"operational_evidence_pack_check"};}
    else if(url.includes("lf_operation_execution_steps?"))out=recorded?[{step_id:"operational_evidence_pack_check",status:"STEP_CLEAN_PASS"}]:[];
@@ -2136,6 +2139,14 @@ Deno.test("creator generic lifecycle: fresh creation is admitted, checked per st
    eq(calls.filter(u=>u.endsWith("/lf_execution_admit_v1")).length,mode==="accepted"?1:0);
   }else if(mode==="missing-recovery"||mode==="wrong-recovery"){
    eq(response.status,409);eq(out.code,"CREATOR_HARNESS_NEXT_ACTION_UNVERIFIED");eq(recorded,true);eq(out.steps_recorded,1);eq(out.next_step,null);
+  }else if(mode==="cursor-blocked"||mode==="malformed-transition"){
+   eq(response.status,409);eq(recorded,false);eq(out.steps_recorded,0);eq(out.write_executed,false);eq(out.effect_authority,false);
+   eq(out.code,mode==="cursor-blocked"?"LIFECYCLE_TRANSITION_BLOCKED":"LIFECYCLE_TRANSITION_UNAVAILABLE");
+   eq(out.next_step,mode==="cursor-blocked"?"canonical_design":null);
+   eq(out.next_step_contract_sha256,mode==="cursor-blocked"?"d".repeat(64):null);
+   eq(out.cursor_source,mode==="cursor-blocked"?"HARNESS_TRANSITION_CHECK":null);
+   eq(calls.some(u=>u.endsWith("/lf_creator_record_step_leased_v1")),false);
+   eq(calls.filter(u=>u.endsWith("/fn_lf_operation_release_lease_v1")).length,1);
   }else if(mode==="transition-blocked"){eq(response.status,409);eq(out.code,"LIFECYCLE_TRANSITION_BLOCKED");eq(recorded,false);}
   else if(mode==="successor"){eq(response.status,409);eq(out.code,"LIFECYCLE_OPERATION_REVISION_INCOMPATIBLE");eq(recorded,false);}
   else{eq(response.status,403);eq(out.code,"CREATOR_CONTINUITY_BINDING_REQUIRED");eq(out.generic_route_code,"LIFECYCLE_GENERIC_OPENER_MISMATCH");eq(recorded,false);}

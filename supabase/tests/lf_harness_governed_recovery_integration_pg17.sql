@@ -127,3 +127,110 @@ BEGIN
  IF has_function_privilege('anon','public.lf_harness_recovery_plan_v1(text)','EXECUTE') THEN RAISE EXCEPTION 'GOV_REC_ACL'; END IF;n:=n+1;
  RAISE NOTICE 'LF_HARNESS_GOVERNED_RECOVERY_INTEGRATION_PG17_PASS %/8',n;
 END $t$;
+
+
+-- D05/D12: actual generic selector, recovery plan, claim guard and capture
+-- across three separately born, disposable executions. No real effect or
+-- model call; freshly judged clean step rows are test fixtures, not authority.
+DO $incremental$
+DECLARE op text:='OP_INCREMENTAL_FIXTURE'; id text; s text; p jsonb;c jsonb; x jsonb;
+ scope_hash text; rev text; stage_hashes jsonb; before1 text; before2 text;
+ a_old text; a_new text; bad boolean:=false; started timestamptz:=clock_timestamp();
+BEGIN
+ IF current_database()<>'lf_step_attempts_shadow_sandbox' THEN RAISE EXCEPTION 'UNSAFE_INCREMENTAL_DATABASE'; END IF;
+ INSERT INTO public.lf_operation_steps(operation_code,step_id,step_order,execution_order,required,active)
+ VALUES(op,'a',1,1,true,true),(op,'b',2,2,true,true),(op,'x',3,3,true,true),(op,'authorize',4,4,true,true);
+ INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,purpose,input_required,output_payload,pass_condition,block_condition,mini_judge_code,required_evidence_keys,status)
+ SELECT op,step_id,step_order,execution_order,'fixture '||step_id,'[]','{"value":"text"}','{"ok":true}','{}','INC_J','[]','ACTIVE'
+ FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO public.lf_operation_judges(operation_code,judge_code,judge_sha,pass_if,fail_if,result_values,status)
+ VALUES(op,'INC_J',repeat('b',64),'[]','[]','["STEP_CLEAN_PASS"]','ACTIVE');
+ INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_order,step_id,judge_code,clean_result_value,blocked_result_value,return_result_value,required_evidence_keys,status)
+ SELECT op,step_order,step_id,'INC_J','STEP_CLEAN_PASS','BLOCKED','RETURN_TO_WORKER_FOR_SELF_REPAIR','[]','ACTIVE_ENFORCEMENT'
+ FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO private.lf_harness_shadow_scope_v1(operation_code,enabled,classification_version,dependency_version,normalization_version,input_locators,mode,reuse_targets)
+ VALUES(op,true,1,1,3,'{"EXECUTION_MODE":[["execution_mode"]],"MODEL_ID":[["model_id"]],"SOURCE_REVISION":[["source_revision"]]}','REUSE_GOVERNED',ARRAY['INCREMENTAL']);
+ rev:=public.lf_operation_revision_sha256_v1(op);
+ INSERT INTO private.lf_harness_step_class_v1(operation_code,classification_version,classified_for_revision_sha256,step_id,effect_class,destination_phase,facets,dependency_mode,never_reuse,rationale)
+ SELECT op,1,rev,step_id,CASE WHEN step_id='authorize' THEN 'AUTHORIZATION' ELSE 'COGNITIVE_RESULT' END,'PRELIMINARY','[]','DECLARED',step_id='authorize','disposable fixture'
+ FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO private.lf_harness_step_edges_v1(operation_code,dependency_version,step_id,input_kind,derivation)
+ VALUES(op,1,'a','SOURCE_REVISION','INFERRED_SEMANTIC'),(op,1,'b','REQUEST','INFERRED_SEMANTIC'),(op,1,'authorize','REQUEST','INFERRED_SEMANTIC');
+ INSERT INTO private.lf_harness_step_edges_v1(operation_code,dependency_version,step_id,input_kind,depends_on_step_id,derivation)
+ VALUES(op,1,'x','STEP','b','INFERRED_SEMANTIC');
+ SELECT private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at') INTO scope_hash FROM private.lf_harness_shadow_scope_v1 q WHERE operation_code=op;
+ INSERT INTO public.lf_operation_contracts VALUES(op,'INC_REUSE',repeat('d',64),'ACTIVE_ENFORCEMENT',jsonb_build_object('harness_reuse_scope_sha256',scope_hash));
+ stage_hashes:=private.lf_step_contract_set_v1(op);
+ -- Run 1: A only. Run 2: A reused under a fresh fixture judgment + B built.
+ -- Run 3: A's source changed, so A is rebuilt (mandatory step); B is reused
+ -- and X is built. The independent B must not be invalidated by A's change.
+ FOR i IN 1..3 LOOP
+  id:='EXEC-INC-'||i;
+  INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,request_sha256)
+  VALUES(id,op,'OTHER','INCREMENTAL','r','incremental','IN_PROGRESS',
+   jsonb_build_object('execution_mode','GPT_NATIVE','model_id','native','source_revision',repeat(CASE WHEN i=3 THEN '2' ELSE '1' END,64)),repeat('c',64));
+  IF EXISTS(SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id=id)
+   OR EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id=id)
+   OR EXISTS(SELECT 1 FROM public.lf_operation_execution WHERE execution_id=id AND (checkpoint_payload<>'{}'::jsonb OR lease_owner IS NOT NULL OR checkpoint_seq<>0))
+   THEN RAISE EXCEPTION 'INC_BIRTH_NOT_CLEAN:%',id; END IF;
+  -- Admission authority itself is separately tested in the lifecycle suite.
+  -- Exact contract pins here are isolated fixture data.
+  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+  VALUES(id,'OPERATION_REVISION',op,rev,'{}','E1'),
+        (id,'STEP_CONTRACT_SET',op,private.lf_sha256_jsonb_v1(stage_hashes),jsonb_build_object('steps',stage_hashes),'E1');
+  FOR s IN SELECT step_id FROM public.lf_operation_steps WHERE operation_code=op AND step_order<=i ORDER BY execution_order LOOP
+   p:=public.lf_harness_recovery_plan_v1(id);
+   IF p->>'status' IS DISTINCT FROM 'PLANNED' OR p->>'cursor' IS DISTINCT FROM s
+    OR p->>'effect_authority' IS DISTINCT FROM 'false' OR p#>>'{guarantees,approvals_transferred}' IS DISTINCT FROM 'false'
+    OR p#>>'{guarantees,effects_transferred}' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'INC_PLAN:%:%:%',id,s,p; END IF;
+   SELECT z INTO x FROM jsonb_array_elements(p->'steps') z WHERE z->>'step_id'=s;
+   c:=public.lf_harness_reuse_candidate_v1(id,s);
+   IF (i=2 AND s='a') OR (i=3 AND s='b') THEN
+    IF x->>'decision' IS DISTINCT FROM 'REUSE_READY' OR x->>'judge_required' IS DISTINCT FROM 'true'
+     OR c->>'source_execution_id' IS DISTINCT FROM 'EXEC-INC-'||(i-1)
+     OR x->'reuse_claim' IS DISTINCT FROM c->'claim' THEN RAISE EXCEPTION 'INC_EXPECTED_REUSE:%:%:%',id,s,p; END IF;
+    -- Tampered material must fail at the actual BEFORE trigger, not just in the plan.
+    IF i=2 AND s='a' THEN
+     BEGIN
+      INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+      VALUES(id,1,s,'STEP_CLEAN_PASS','fixture://forged',c->'evidence_payload'||jsonb_build_object('value','forged','harness_reuse',c->'claim'));
+     EXCEPTION WHEN OTHERS THEN bad:=SQLERRM LIKE 'LF_HARNESS_REUSE_CLAIM_INVALID:%'; END;
+     IF NOT bad THEN RAISE EXCEPTION 'INC_FORGED_CLAIM_ACCEPTED'; END IF;
+    END IF;
+    INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+    SELECT id,step_order,s,'STEP_CLEAN_PASS','fixture://fresh-judgment/'||id||'/'||s,
+      c->'evidence_payload'||jsonb_build_object('harness_reuse',c->'claim')
+    FROM public.lf_operation_steps WHERE operation_code=op AND step_id=s;
+    IF NOT EXISTS(SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id=id AND step_id=s
+      AND reuse_decision='REUSE_ARTIFACT_REJUDGE' AND outcome='CLEAN' AND artifact_equal_to_reuse_source) THEN RAISE EXCEPTION 'INC_REUSE_RECEIPT:%:%',id,s; END IF;
+   ELSE
+    IF x->>'decision' IS DISTINCT FROM 'RESUME_PENDING' OR c->>'status' IS DISTINCT FROM 'NO_CANDIDATE'
+     THEN RAISE EXCEPTION 'INC_EXPECTED_BUILD:%:%:%',id,s,c; END IF;
+    INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+    SELECT id,step_order,s,'STEP_CLEAN_PASS','fixture://fresh-build/'||id||'/'||s,jsonb_build_object('value',CASE WHEN s='a' AND i=3 THEN 'a-v2' ELSE s||'-v1' END)
+    FROM public.lf_operation_steps WHERE operation_code=op AND step_id=s;
+    IF NOT EXISTS(SELECT 1 FROM private.lf_operation_step_attempts_v1 WHERE execution_id=id AND step_id=s
+      AND reuse_decision='FULL_BUILD_AND_JUDGE' AND outcome='CLEAN' AND identity_verifiable AND build_inputs_complete)
+      THEN RAISE EXCEPTION 'INC_BUILD_RECEIPT:%:%',id,s; END IF;
+   END IF;
+  END LOOP;
+  IF public.lf_harness_reuse_candidate_v1(id,'authorize')->>'reason' IS DISTINCT FROM 'STEP_NOT_REUSABLE'
+   THEN RAISE EXCEPTION 'INC_AUTHORIZATION_REUSE:%',id; END IF;
+  p:=public.lf_harness_recovery_plan_v1(id);
+  IF p->>'cursor' IS DISTINCT FROM (CASE i WHEN 1 THEN 'b' WHEN 2 THEN 'x' ELSE 'authorize' END)
+   THEN RAISE EXCEPTION 'INC_NEXT_CURSOR:%:%',id,p; END IF;
+  IF i=1 THEN SELECT md5(jsonb_agg(to_jsonb(z) ORDER BY step_order)::text) INTO before1 FROM public.lf_operation_execution_steps z WHERE execution_id=id;
+  ELSIF i=2 THEN SELECT md5(jsonb_agg(to_jsonb(z) ORDER BY step_order)::text) INTO before2 FROM public.lf_operation_execution_steps z WHERE execution_id=id; END IF;
+  RAISE NOTICE 'LF_HARNESS_INCREMENTAL_RUN %', jsonb_build_object('execution_id',id,'next_step',p->>'cursor',
+   'receipts',(SELECT jsonb_agg(jsonb_build_object('step',step_id,'decision',reuse_decision,'source_attempt_id',would_reuse_from_attempt_id,
+    'build_sha256',build_sha256,'artifact_sha256',artifact_sha256,'effect_class',effect_class) ORDER BY step_order)
+    FROM private.lf_operation_step_attempts_v1 WHERE execution_id=id),'approvals_transferred',false,'effects_transferred',false,'fixture_only',true);
+ END LOOP;
+ SELECT build_sha256 INTO a_old FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-INC-1' AND step_id='a';
+ SELECT build_sha256 INTO a_new FROM private.lf_operation_step_attempts_v1 WHERE execution_id='EXEC-INC-3' AND step_id='a';
+ IF a_old IS NULL OR a_new IS NULL OR a_old=a_new THEN RAISE EXCEPTION 'INC_CHANGED_SOURCE_NOT_INVALIDATED'; END IF;
+ IF before1 IS DISTINCT FROM (SELECT md5(jsonb_agg(to_jsonb(z) ORDER BY step_order)::text) FROM public.lf_operation_execution_steps z WHERE execution_id='EXEC-INC-1')
+ OR before2 IS DISTINCT FROM (SELECT md5(jsonb_agg(to_jsonb(z) ORDER BY step_order)::text) FROM public.lf_operation_execution_steps z WHERE execution_id='EXEC-INC-2')
+ THEN RAISE EXCEPTION 'INC_HISTORY_CHANGED'; END IF;
+ RAISE NOTICE 'LF_HARNESS_D05_D12_INCREMENTAL_PG17_PASS runs=3 elapsed_ms=% fixture_only=true',round(extract(epoch FROM clock_timestamp()-started)*1000,3);
+END $incremental$;
