@@ -1693,10 +1693,10 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         def item(name, value):
             return {"step_id": name, "evidence_ref": "fixture://transport",
                     "evidence_payload": {"fixture": value}}
-        first, fixed, second = item(step, "bad"), item(step, "corrected"), item(successor, "next")
+        first, fixed, twice, second = item(step, "bad"), item(step, "corrected"), item(step, "corrected-again"), item(successor, "next")
         request = {"kind": "CREATOR_STEP_BATCH", "execution_id": eid,
                    "steps": [first], "continuation_batches": [[second]]}
-        for mode in ("repair", "no_worker", "unchanged", "hard_block", "wrong_cursor", "repair_fails"):
+        for mode in ("repair", "repair_twice", "no_worker", "unchanged", "hard_block", "wrong_cursor", "repair_fails", "server_limit"):
             with self.subTest(mode=mode), patch.dict(os.environ, self.env, clear=True):
                 m = runpy.run_path(str(SCRIPT), run_name="creator_first_failure")
                 calls, dispatched = [], []
@@ -1706,11 +1706,11 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     calls.append(body["steps"])
                     reply = {"execution_id": eid, "child_execution_id": eid,
                              "operation_code": "CREACION_PERFIL_LF", "child_completed": False}
-                    if len(calls) == 1 or (mode == "repair_fails" and len(calls) == 2):
+                    if len(calls) == 1 or (mode in ("repair_fails", "repair_twice", "server_limit") and len(calls) == 2):
                         cursor = "foreign_step" if mode == "wrong_cursor" else step
                         reply.update(outcome="BLOCKED", code="DEPTH_EVIDENCE_INCOMPLETE",
                                      repair_reason="MISSING_EVIDENCE", failed_step=step, steps_recorded=0,
-                                     retry_allowed=mode != "hard_block",
+                                     retry_allowed=mode != "hard_block" and not (mode=="server_limit" and len(calls)==2),
                                      continuation_disposition="BLOCKED" if mode == "hard_block" else "RETURN_TO_WORKER_FOR_SELF_REPAIR",
                                      next_step=None if mode == "hard_block" else step,
                                      recovery_plan={"schema_version": "LF_HARNESS_RECOVERY_VIEW_V1",
@@ -1719,7 +1719,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                                          "pending_steps": [{"step_id": cursor}]})
                         return 409, reply
                     reply.update(outcome="CREATOR_STEP_BATCH_RECORDED", steps_recorded=1,
-                                 next_step=successor if len(calls) == 2 else "evals_depth_validation",
+                                 next_step=successor if body["steps"][0]["step_id"]==step else "evals_depth_validation",
                                  continuation_disposition="CONTINUE", cursor_source="CANONICAL_STEP_LEDGER_READBACK")
                     return 200, reply
                 def worker(cp):
@@ -1728,7 +1728,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     self.assertEqual(cp["blocked_handoff"]["cursor"], step)
                     self.assertFalse(cp["terminal_response_allowed"])
                     self.assertFalse(cp["blocked_handoff"]["effect_authority"])
-                    return [first if mode == "unchanged" else fixed]
+                    return [first if mode == "unchanged" else twice if mode=="repair_twice" and len(dispatched)==2 else fixed]
                 with patch.dict(m["main"].__globals__, {"call_json": edge, "oidc": lambda: "fixture-token"}), \
                         patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
                     rc = m["run_creator_continuation"](request, {"authorization": "fixture"},
@@ -1736,16 +1736,19 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 expected = 1 if mode in ("hard_block", "wrong_cursor") else m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"]
                 self.assertEqual(rc, expected)
                 self.assertEqual(calls, [[first], [fixed], [second]] if mode == "repair"
-                                 else [[first], [fixed]] if mode == "repair_fails" else [[first]])
-                self.assertEqual(len(dispatched), int(mode in ("repair", "unchanged", "repair_fails")))
+                                 else [[first], [fixed], [twice], [second]] if mode=="repair_twice"
+                                 else [[first], [fixed]] if mode in ("repair_fails","server_limit") else [[first]])
+                self.assertEqual(len(dispatched), 2 if mode in ("repair_twice","repair_fails") else int(mode in ("repair", "unchanged", "server_limit")))
                 checkpoint = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
                 self.assertFalse(checkpoint["child_completed"])
-                if mode == "repair":
+                if mode in ("repair","repair_twice"):
                     self.assertEqual(checkpoint["next_step"], "evals_depth_validation")
                     self.assertIn("El PASS del paso no cierra", checkpoint["owning_chat_continuation"]["instruction"])
                     self.assertTrue(checkpoint["owning_chat_continuation"]["continuity_required"])
                 elif mode not in ("hard_block", "wrong_cursor"):
                     self.assertFalse(checkpoint["owning_chat_continuation"]["terminal_response_allowed"])
+                    expected_reason={"no_worker":"NATIVE_RECEIVER_NOT_CONNECTED","unchanged":"REPAIR_EVIDENCE_REPEATED_NO_MATERIAL_CHANGE","repair_fails":"REPAIR_EVIDENCE_REPEATED_NO_MATERIAL_CHANGE","server_limit":"REPAIR_NOT_AUTHORIZED_BY_RECORDER"}
+                    self.assertEqual(checkpoint["dispatch_stop_reason"],expected_reason[mode])
 
     def test_creator_automation_chains_only_canonical_next_batch(self):
         eid = "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001"

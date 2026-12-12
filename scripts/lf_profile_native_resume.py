@@ -2340,70 +2340,95 @@ def consume_creator_judgment_readback(request, reply, checkpoint):
 
 
 def run_creator_continuation(request, headers, *, native_dispatch=None):
-    """Consume existing canonical gates, including one focused in-process repair.
+    """Consume existing canonical gates and successive authorized in-process repairs.
     The optional native worker is supplied by trusted in-process code, never by
     an issue. No model invocation, authority grant, or replay of a failed batch.
     Further eligible repairs remain nonterminal; the server owns retry policy.
     """
     def judgment_allows_progress():
         cp = json.loads((Path.cwd() / "profile-native-continuation.json").read_text(encoding="utf-8"))
-        audit = cp.get("native_evaluation_continuation")
-        return audit is None or audit.get("advance") is True or audit.get("same_cursor_repair") is True
+        judgment = cp.get("native_evaluation_continuation")
+        return judgment is None or judgment.get("advance") is True or judgment.get("same_cursor_repair") is True
+
+    def action_required(reason):
+        # Local transport diagnostic only; the canonical server owns the
+        # execution's status, retry limit, and suspension authority.
+        path = Path.cwd() / "profile-native-continuation.json"
+        cp = json.loads(path.read_text(encoding="utf-8"))
+        cp.update(dispatch_status="ACTION_REQUIRED", dispatch_stop_reason=reason,
+                  terminal_response_allowed=False, user_action_required=False)
+        owner = cp.get("owning_chat_continuation")
+        if isinstance(owner, dict):
+            owner.update(dispatch_stop_reason=reason, terminal_response_allowed=False,
+                         user_action_required=False)
+        path.write_text(json.dumps(cp, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(json.dumps({"phase":"CREATOR_CONTINUATION_CHECKPOINT","status":"NATIVE_ACTION_REQUIRED",
+                          "execution_id":request["execution_id"],"reason":reason,
+                          "terminal_response_allowed":False}))
+        return SKILL_CREATION_NATIVE_ACTION_REQUIRED
 
     def repair_current(current, result):
         cp_path = Path.cwd() / "profile-native-continuation.json"
-        cp = json.loads(cp_path.read_text(encoding="utf-8"))
-        handoff = cp.get("blocked_handoff", {})
-        owner = cp.get("owning_chat_continuation", {})
         failed = result.get("failed_step")
-        if (result.get("continuation_disposition") != "RETURN_TO_WORKER_FOR_SELF_REPAIR"
-                or cp.get("execution_id") != request["execution_id"]
-                or cp.get("child_execution_id") != request["execution_id"]
-                or handoff.get("cursor") != failed
-                or handoff.get("next_action") != "REPAIR_EVIDENCE_AND_REVALIDATE"
-                or owner.get("terminal_response_allowed") is not False
-                or handoff.get("effect_authority") is not False):
-            return 1, result
-        # The durable cursor identifies the failed unit; never replay other
-        # already accepted steps or cross a separate governed writer boundary.
-        cp.update(next_action="REPAIR_AND_RESUBMIT_EXACT_STEP",
-                  terminal_response_allowed=False, user_action_required=False,
-                  dispatch_status="ACTION_REQUIRED")
-        cp_path.write_text(json.dumps(cp, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
-        if (native_dispatch is None or len(current["steps"]) != 1
-                or handoff.get("retry_allowed") is not True
-                or failed in {"pre_write_execution_binding_gate", "github_write",
-                              "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"}):
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, result
-        corrected = native_dispatch(cp)
-        if (not skill_dispatch_batch_valid(corrected) or len(corrected) != 1
-                or corrected[0]["step_id"] != failed
-                or corrected[0]["evidence_payload"] == current["steps"][0]["evidence_payload"]):
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, result
-        retry_request = {**request, "steps": corrected}
-        status, retry = call_json(EDGE_URL, {
-            "action": "profile_native_creator_step_batch_v1",
-            "execution_id": request["execution_id"], "steps": corrected,
-        }, {"authorization": f"Bearer {oidc()}"})
-        accepted = (status == 200 and isinstance(retry, dict)
-                    and retry.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
-                    and retry.get("execution_id") == request["execution_id"]
-                    and retry.get("steps_recorded") == 1 and retry.get("next_step") != failed)
-        if not record_skill_creation_checkpoint(retry_request, retry, status, accepted):
-            return 1, result
-        if not judgment_allows_progress():
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, retry
-        if accepted:
-            return 0, retry
-        # No local retry-limit policy or fabricated terminal state. The next
-        # eligible repair belongs to the same active native worker.
-        updated = json.loads(cp_path.read_text(encoding="utf-8"))
-        next_handoff = updated.get("blocked_handoff", {})
-        if (next_handoff.get("cursor") == failed
-                and next_handoff.get("next_action") == "REPAIR_EVIDENCE_AND_REVALIDATE"
-                and updated.get("owning_chat_continuation", {}).get("terminal_response_allowed") is False):
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, retry
-        return 1, retry
+        # Evidence identity excludes the transport locator: a new URL for the
+        # same payload is not a material repair. Track only this in-process
+        # invocation; the durable server ledger remains authoritative.
+        seen = {hashlib.sha256(json.dumps(item["evidence_payload"], sort_keys=True,
+                 ensure_ascii=False, separators=(",",":")).encode("utf-8")).hexdigest()
+                for item in current["steps"] if item["step_id"] == failed}
+        while True:
+            cp = json.loads(cp_path.read_text(encoding="utf-8"))
+            handoff = cp.get("blocked_handoff", {})
+            owner = cp.get("owning_chat_continuation", {})
+            if (result.get("continuation_disposition") != "RETURN_TO_WORKER_FOR_SELF_REPAIR"
+                    or result.get("failed_step") != failed
+                    or cp.get("execution_id") != request["execution_id"]
+                    or cp.get("child_execution_id") != request["execution_id"]
+                    or handoff.get("cursor") != failed
+                    or handoff.get("next_action") != "REPAIR_EVIDENCE_AND_REVALIDATE"
+                    or owner.get("terminal_response_allowed") is not False
+                    or handoff.get("effect_authority") is not False):
+                return 1, result
+            # The durable cursor identifies the failed unit; never replay other
+            # accepted steps or cross a separate governed writer boundary.
+            cp.update(next_action="REPAIR_AND_RESUBMIT_EXACT_STEP",
+                      terminal_response_allowed=False, user_action_required=False,
+                      dispatch_status="ACTION_REQUIRED")
+            cp_path.write_text(json.dumps(cp, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+            if handoff.get("retry_allowed") is not True:
+                return action_required("REPAIR_NOT_AUTHORIZED_BY_RECORDER"), result
+            if len(current["steps"]) != 1 or failed in {"pre_write_execution_binding_gate", "github_write",
+                    "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"}:
+                return action_required("REPAIR_REQUIRES_SEPARATE_SCOPE_OR_AUTHORITY"), result
+            if native_dispatch is None:
+                return action_required("NATIVE_RECEIVER_NOT_CONNECTED"), result
+            corrected = native_dispatch(cp)
+            if (not skill_dispatch_batch_valid(corrected) or len(corrected) != 1
+                    or corrected[0]["step_id"] != failed):
+                return action_required("REPAIR_WORKER_EVIDENCE_INVALID"), result
+            payload_sha = hashlib.sha256(json.dumps(corrected[0]["evidence_payload"],sort_keys=True,
+                          ensure_ascii=False,separators=(",",":")).encode("utf-8")).hexdigest()
+            if payload_sha in seen:
+                return action_required("REPAIR_EVIDENCE_REPEATED_NO_MATERIAL_CHANGE"), result
+            seen.add(payload_sha)
+            retry_request = {**request, "steps": corrected}
+            status, retry = call_json(EDGE_URL, {
+                "action": "profile_native_creator_step_batch_v1",
+                "execution_id": request["execution_id"], "steps": corrected,
+            }, {"authorization": f"Bearer {oidc()}"})
+            accepted = (status == 200 and isinstance(retry, dict)
+                        and retry.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
+                        and retry.get("execution_id") == request["execution_id"]
+                        and retry.get("steps_recorded") == 1 and retry.get("next_step") != failed)
+            if not record_skill_creation_checkpoint(retry_request, retry, status, accepted):
+                return 1, result
+            if not judgment_allows_progress():
+                return action_required("SPECIALIZED_JUDGMENT_READBACK_REQUIRED"), retry
+            if accepted:
+                return 0, retry
+            # An additional authorized repair is another contract, not a
+            # terminal return. Reconcile the next server refusal in this loop.
+            current, result = retry_request, retry if isinstance(retry, dict) else {}
 
     batches = [request["steps"], *request.get("continuation_batches", [])]
     # Use the existing receiver seam, not a second scheduler. Each dynamic
@@ -2433,7 +2458,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                               "code": "CREATOR_CONTINUATION_CHECKPOINT_INVALID"}))
             return 1
         if not judgment_allows_progress():
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+            return action_required("SPECIALIZED_JUDGMENT_READBACK_REQUIRED")
         if not success:
             disposition, result = repair_current(current, result)
             if disposition:
@@ -2459,7 +2484,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
             if not record_skill_creation_checkpoint(current, reply, code, success):
                 return 1
             if not judgment_allows_progress():
-                return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+                return action_required("SPECIALIZED_JUDGMENT_READBACK_REQUIRED")
             if not success:
                 disposition, result = repair_current(current, result)
                 if disposition:
@@ -2507,20 +2532,21 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                 "status": "NATIVE_ACTION_REQUIRED", "execution_id": request["execution_id"],
                 "next_step": cursor, "receiver_connected": native_dispatch is not None,
                 "terminal_response_allowed": False}))
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+            return action_required("SEPARATE_GOVERNED_AUTHORITY_REQUIRED" if boundary else
+                "NATIVE_RECEIVER_NOT_CONNECTED" if native_dispatch is None else "CANONICAL_NEXT_CONTRACT_UNVERIFIED")
         produced = native_dispatch(cp)
         if (not skill_dispatch_batch_valid(produced) or len(produced) != 1
                 or produced[0]["step_id"] != cursor):
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+            return action_required("NEXT_WORKER_EVIDENCE_INVALID_OR_ABSENT")
         # Reuse claims must match the exact claim chosen by the canonical plan.
         payload = produced[0]["evidence_payload"]
         if (contract["mode"] == "SUBMIT_REUSE_CLAIM"
                 and payload.get("harness_reuse_claim") != contract.get("harness_reuse_claim")):
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+            return action_required("REUSE_CLAIM_MISMATCH")
         if contract["mode"] != "SUBMIT_REUSE_CLAIM" and "harness_reuse_claim" in payload:
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+            return action_required("UNAUTHORIZED_REUSE_CLAIM")
         batches.append(produced)
-    return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+    return action_required("CANONICAL_NEXT_CONTRACT_REQUIRED")
 
 
 def main(request=None, parent_handoff=None):
