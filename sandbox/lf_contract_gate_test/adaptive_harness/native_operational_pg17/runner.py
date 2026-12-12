@@ -1,0 +1,201 @@
+"""Real native chat transport over the existing isolated GitHub Issue port.
+No fake Edge, generated judgment, paid model call or production DB access.
+Only public repository source and compact sandbox receipt refs leave PG17.
+"""
+import hashlib
+import json
+import os
+import re
+import runpy
+import time
+from pathlib import Path
+
+def compact(v):
+    return json.dumps(v,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+
+def require(ok,code):
+    if not ok:
+        raise RuntimeError(code)
+
+def exchange(receiver,cp):
+    require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
+            and cp.get("effect_authority") is False and receiver.head_current(),"NATIVE_HANDOFF_INVALID")
+    issue=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
+    owner=receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
+    require(issue.get("state")=="open" and issue.get("pull_request") is None
+            and issue.get("user",{}).get("id")==owner,"NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED")
+    binding=cp["binding"]
+    require(binding["head_sha"]==receiver.head and binding["run_id"]==receiver.run
+            and binding["event_sha"]==receiver.event_sha,"NATIVE_EVENT_CHANGED")
+    for c in receiver.comments():
+        if c.get("user",{}).get("login")=="github-actions[bot]" and c.get("body","").startswith(receiver.REQUEST):
+            try: previous=json.loads(c["body"][len(receiver.REQUEST):])
+            except ValueError: continue
+            require(previous.get("binding")!=binding,"NATIVE_HANDOFF_ALREADY_PUBLISHED")
+    if binding["phase"]=="CLAIM":
+        time.sleep(15)
+    require(receiver.head_current(),"NATIVE_HEAD_CHANGED")
+    public={"binding":binding,"phase":binding["phase"],"task":cp["task"],"effect_authority":False,
+            "sandbox":True,"reply_format":cp["reply_format"]}
+    body=receiver.REQUEST+compact(public)
+    posted=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments","--method","POST","-f","body="+body)
+    require(posted.get("body")==body and posted.get("user",{}).get("login")=="github-actions[bot]","NATIVE_PUBLICATION_UNVERIFIED")
+    print("NATIVE_OPERATIONAL_PUBLISHED="+compact({"binding":binding,"request_comment_id":posted["id"]}),flush=True)
+    deadline=time.monotonic()+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
+    while time.monotonic()<deadline:
+        matches=[]
+        for c in receiver.comments():
+            a=receiver.response_material(c,binding,posted["id"],owner)
+            if a is not None: matches.append((c,a))
+        require(len(matches)<=1,"NATIVE_RESPONSE_AMBIGUOUS")
+        if matches:
+            c,a=matches[0]
+            require(receiver.head_current(),"NATIVE_HEAD_CHANGED")
+            result=json.loads(a["material"])
+            require(isinstance(result,dict),"NATIVE_RESPONSE_OBJECT_REQUIRED")
+            return {"material":result,"response_ref":f"github://{receiver.repo}/issues/comments/{c['id']}",
+                    "request_comment_id":posted["id"],"response_comment_id":c["id"],
+                    "owner_id":owner,"material_sha256":a["material_sha256"]}
+        time.sleep(2)
+    raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
+
+def run(receiver,native_dispatch):
+    require(os.environ.get("SUPABASE_ENV")=="sandbox" and os.environ.get("LF_COST_MODE")=="ZERO_COST_ONLY"
+            and os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX")=="true","NATIVE_SANDBOX_REQUIRED")
+    root=Path.cwd()
+    event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+    raw=event["pull_request"]["body"]
+    matches=re.findall(r"(?ms)^<!-- LF_NATIVE_OPERATION_CONFIG\n(.*?)\n-->\s*$",raw)
+    require(len(matches)==1,"NATIVE_OPERATION_CONFIG_REQUIRED")
+    config=json.loads(matches[0]); steps=config["steps"]
+    require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT" and 1<=len(steps)<=8
+            and len({s["step_id"] for s in steps})==len(steps),"NATIVE_OPERATION_CONFIG_INVALID")
+    for step in steps:
+        require(re.fullmatch(r"[a-z][a-z0-9_]{1,80}",step["step_id"]) and 1<=len(step["criteria"])<=4
+                and all(isinstance(x,str) and 1<=len(x)<=100 for x in step["criteria"]),"NATIVE_STEP_CONFIG_INVALID")
+        refs=[]
+        for path in step["source_paths"]:
+            p=(root/path).resolve()
+            require(p.is_relative_to(root.resolve()) and p.is_file() and not p.is_symlink(),"NATIVE_SOURCE_PATH_INVALID")
+            refs.append(f"github://{receiver.repo}@{receiver.head}/{path}")
+        step["evidence_refs"]=refs
+        step["source_sha256"]={ref:hashlib.sha256((root/path).read_bytes()).hexdigest()
+                               for path,ref in zip(step["source_paths"],refs)}
+    # Existing native cognitive contract generator, not a second template.
+    consumer_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction"
+    selector_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/capability_selector"
+    import sys
+    sys.path[:0]=[str(consumer_dir),str(selector_dir)]
+    try: consumer=runpy.run_path(str(consumer_dir/"native_evaluation_consumer.py"))
+    finally: del sys.path[:2]
+    template=consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT",
+       "Consume el contrato del despacho reclamado y evalúa las fuentes exactas; no afirmes independencia ni autoridad de efecto.",
+       "Recibo persistido, cursor canónico leído y siguiente despacho atendido.")
+    eid="EXEC-NATIVE-"+receiver.run
+    op="OP_NATIVE_"+receiver.run
+    owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
+    observed={"runtime_real_autorizado":True,"costo_cero_acreditado":True,"evidencia_sustituta":False,"bypass_generador":False}
+    manifest={"native_sandbox":True,"cost_mode":"ZERO_COST_ONLY","executor_mode":"GPT_NATIVE",
+      "execution_mode":"GPT_NATIVE","model_id":"native","candidate_head_sha":receiver.head,"event_sha":receiver.event_sha,
+      "run_id":receiver.run,"observed_facts":observed}
+    # Registration and admission are actual PG17 transactions. All task names
+    # are data supplied by the active event and then resolved from the registry.
+    init=receiver.sql(r"""BEGIN;
+      INSERT INTO public.lf_operation_registry(operation_code,version,status,source_repo,source_paths,applies_to_asset_type,lifecycle_state_code)
+      VALUES(:'op','v1','ACTIVE',:'repo',:'paths'::jsonb,'OTHER','OP_ACTIVE');
+      INSERT INTO private.lf_harness_execution_status_map_v1 VALUES(:'op','IN_PROGRESS','ACTIVE'),(:'op','COMPLETED','COMPLETED');
+      INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,execution_order,evidence_required,source_path)
+      SELECT :'op',ord::int,x->>'step_id',ord::int,'NATIVE_JUDGMENT',x#>>'{source_paths,0}' FROM jsonb_array_elements(:'steps'::jsonb) WITH ORDINALITY a(x,ord);
+      INSERT INTO public.lf_operation_judges(operation_code,judge_code,judge_path,judge_sha,pass_if,fail_if,result_values,status)
+      SELECT :'op','J_'||upper(x->>'step_id'),x#>>'{source_paths,0}',private.lf_canonical_sha256_v1(x),
+        x->'criteria','["NATIVE_VERDICT_NOT_PASS"]','["STEP_CLEAN_PASS","BLOCKED","RETURN_TO_WORKER_FOR_SELF_REPAIR"]','ACTIVE'
+      FROM jsonb_array_elements(:'steps'::jsonb) x;
+      INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,input_required,
+       output_payload,blocking_code,mini_judge_code,required_evidence_keys,status)
+      SELECT :'op',x->>'step_id',ord::int,ord::int,'CONTRACT_'||upper(x->>'step_id'),x->>'purpose',x,
+       '{"native_judgment":"object"}','NATIVE_JUDGMENT_BLOCKED','J_'||upper(x->>'step_id'),'["native_receipt","native_judgment"]','ACTIVE'
+      FROM jsonb_array_elements(:'steps'::jsonb) WITH ORDINALITY a(x,ord);
+      INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_order,step_id,judge_code,clean_result_value,blocked_result_value,return_result_value,required_evidence_keys,status)
+      SELECT operation_code,step_order,step_id,mini_judge_code,'STEP_CLEAN_PASS','BLOCKED','RETURN_TO_WORKER_FOR_SELF_REPAIR',required_evidence_keys,'ACTIVE_ENFORCEMENT'
+      FROM public.lf_operation_step_contracts WHERE operation_code=:'op';
+      INSERT INTO private.lf_harness_shadow_scope_v1(operation_code,enabled,classification_version,dependency_version,normalization_version,input_locators,mode,reuse_targets)
+      VALUES(:'op',true,1,1,(SELECT max(normalization_version) FROM private.lf_harness_normalization_keys_v1),
+       '{"EXECUTION_MODE":[["execution_mode"]],"MODEL_ID":[["model_id"]]}','REUSE_GOVERNED',ARRAY[:'head']);
+      INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_path,contract_sha,status,allowed)
+      SELECT :'op','NATIVE_OPERATION','event://native-operation',private.lf_canonical_sha256_v1(:'steps'::jsonb),'ACTIVE_ENFORCEMENT',
+       jsonb_build_object('harness_durable_recorder',jsonb_build_object('schema_version','LF_HARNESS_DURABLE_RECORDER_BINDING_V1',
+        'recorder','lf_record_native_sandbox_step_v1','definition_sha256',encode(sha256(convert_to(pg_get_functiondef('public.lf_record_native_sandbox_step_v1(text,text,text,jsonb,text)'::regprocedure),'UTF8')),'hex')),
+        'native_continuation_template',:'template'::jsonb,'harness_reuse_scope_sha256',private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at'))
+      FROM private.lf_harness_shadow_scope_v1 q WHERE operation_code=:'op';
+      INSERT INTO private.lf_harness_step_class_v1(operation_code,classification_version,classified_for_revision_sha256,step_id,effect_class,destination_phase,never_reuse,rationale)
+      SELECT operation_code,1,public.lf_operation_revision_sha256_v1(operation_code),step_id,'COGNITIVE_RESULT','PRELIMINARY',true,'native sandbox operation'
+      FROM public.lf_operation_steps WHERE operation_code=:'op';
+      INSERT INTO private.lf_harness_step_edges_v1(operation_code,dependency_version,step_id,input_kind,derivation)
+      SELECT operation_code,1,step_id,'REQUEST','INFERRED_SEMANTIC' FROM public.lf_operation_steps WHERE operation_code=:'op';
+      INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,idempotency_key,request_sha256)
+      VALUES(:'eid',:'op','OTHER',:'head',:'repo','sandbox/native','IN_PROGRESS',:'manifest'::jsonb,:'eid',private.lf_canonical_sha256_v1(:'steps'::jsonb));
+      SELECT public.lf_execution_admit_v1(:'eid',:'facts'::jsonb) AS admission \gset
+      SELECT public.lf_harness_dispatch_enqueue_v1(50) AS enqueued \gset
+      SELECT jsonb_build_object('admission',:'admission'::jsonb,'enqueued',:'enqueued'::jsonb,'offer',private.lf_native_sandbox_offer_v1(:'eid'));
+      COMMIT;""",eid,"",op=op,repo=receiver.repo,paths=compact([p for s in steps for p in s["source_paths"]]),
+      steps=compact(steps),template=compact(template),manifest=compact(manifest),facts=compact(observed))
+    require(init["admission"]["outcome"]=="ADMITTED" and init["offer"]["state"]=="OPEN","NATIVE_ADMISSION_OR_OPEN_FAILED:"+compact(init))
+    print("NATIVE_PG17_ADMISSION_OPEN="+compact(init),flush=True)
+    history=[]
+    receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
+    offer=init["offer"]
+    try:
+        while offer["state"]=="OPEN":
+            o=offer["offer"]; did=o["dispatch_id"]; cursor=o["cursor_step"]
+            binding={"execution_id":eid,"dispatch_id":did,"cursor_step":cursor,"head_sha":receiver.head,
+                     "event_sha":receiver.event_sha,"run_id":receiver.run,"pr_number":receiver.pr_number,
+                     "tracking_issue":receiver.issue,"phase":"CLAIM","offer_sha256":offer["offer_sha256"]}
+            request={"schema_version":"LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1","binding":binding,
+                     "task":{"offer":o,"instruction":"Reclama este despacho exacto en la sesión nativa activa; aún no emitas juicio."},
+                     "reply_format":{"intent":"CLAIM","dispatch_id":did,"offer_sha256":offer["offer_sha256"]},"effect_authority":False}
+            ack=native_dispatch(request)
+            require(ack["material"]==request["reply_format"],"NATIVE_CLAIM_RESPONSE_MISMATCH")
+            claimed=receiver.sql("SELECT public.lf_native_sandbox_claim_v1(:'eid',:'did'::bigint,:'offer',:'native_owner',:'claim_ref',:'ttl'::int);",
+              eid,cursor,did=str(did),offer=offer["offer_sha256"],native_owner=owner,claim_ref=ack["response_ref"],ttl=os.environ.get("LF_NATIVE_LEASE_TTL","240"))
+            require(claimed["state"]=="CLAIMED" and claimed["dispatch_claim"]["lease_fence"]>0,"NATIVE_CLAIM_NOT_ATTESTED")
+            print("NATIVE_PG17_CLAIMED="+compact(claimed),flush=True)
+            bind={**binding,"phase":"EVALUATE","contract_pin_sha256":claimed["contract_pin_sha256"],
+                  "dispatch_claim_sha256":claimed["dispatch_claim_sha256"],"lease_fence":claimed["dispatch_claim"]["lease_fence"]}
+            task={"contract":claimed["contract"],"dispatch_claim":claimed["dispatch_claim"],"prior_receipts":history,
+                  "instruction":"Evalúa realmente los criterios registrados en la sesión activa, usando los archivos exactos y los recibos anteriores. No declares independencia."}
+            answer=native_dispatch({"schema_version":"LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1","binding":bind,"task":task,
+                "reply_format":{"verdict":"PASS | FAIL | BLOCKED","findings":[{"criterion":"exact criterion","verdict":"PASS | FAIL | BLOCKED","reason":"actual evidence and conclusion","evidence_ref":"exact registered ref"}]},
+                "effect_authority":False})
+            ans=answer["material"]; ref=answer["response_ref"]
+            digest=receiver.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:'answer'::jsonb));",eid,cursor,answer=compact(ans))
+            evidence={"native_judgment":ans,"native_receipt":{"dispatch_id":did,"lease_fence":bind["lease_fence"],
+                "contract_pin_sha256":bind["contract_pin_sha256"],"dispatch_claim_sha256":bind["dispatch_claim_sha256"],
+                "response_ref":ref,"judgment_sha256":digest,"native_owner_verified":True,"independence_attested":False}}
+            settled=receiver.sql(r"""BEGIN;
+              SET LOCAL ROLE service_role;
+              SELECT public.lf_harness_record_step_leased_v1(:'eid',:'cursor',:'ref',:'evidence'::jsonb,:'eid',:'native_owner',:'fence'::bigint) AS result \gset
+              SELECT public.lf_native_sandbox_settle_v1(:'eid',:'did'::bigint,:'native_owner',:'fence'::bigint,:'result'::jsonb);
+              COMMIT;""",eid,cursor,ref=ref,evidence=compact(evidence),native_owner=owner,fence=str(bind["lease_fence"]),did=str(did))
+            print("NATIVE_PG17_CONSUMED="+compact(settled),flush=True)
+            history.append({"binding":bind,"contract":claimed["contract"],"claim":claimed["dispatch_claim"],"native_response_ref":ref,"receipt":settled})
+            require(settled["state"]=="CONSUMED","NATIVE_RECORDER_REQUIRES_REPAIR:"+compact(settled))
+            offer=settled["next_offer"]
+        final=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
+         'dispatches',(SELECT jsonb_agg(to_jsonb(d) ORDER BY dispatch_id) FROM private.lf_harness_dispatch_v1 d WHERE execution_id=:'eid'),
+         'attempts',(SELECT jsonb_agg(jsonb_build_object('attempt_id',attempt_id,'step_id',step_id,'outcome',outcome,'identity_verifiable',identity_verifiable) ORDER BY attempt_id) FROM private.lf_operation_step_attempts_v1 WHERE execution_id=:'eid'),
+         'contracts_issued',(SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key LIKE 'native-contract:%'),
+         'contracts_consumed',(SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key LIKE 'native-consumed:%'));""",eid,"")
+        require(final["execution"]["status"]=="COMPLETED" and len(history)==len(steps)
+            and final["contracts_issued"]==final["contracts_consumed"]==len(steps)
+            and all(d["status"]=="DONE" for d in final["dispatches"]),"NATIVE_TERMINAL_READBACK_INVALID")
+        receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":eid,"history":history,"final":final,
+         "admission":init["admission"],"head_sha":receiver.head,"run_id":receiver.run,
+         "independent_judge_attested":False,"official_edge_oidc_attested":False,"effect_authority":False,
+         "production_write":False,"paid_model_api_calls":0,"schema_projection":True}
+        receipt_path.write_text(compact(receipt)+"\n")
+        print("LF_HARNESS_NATIVE_OPERATIONAL_RECEIPT="+compact(receipt),flush=True)
+        return 0
+    except Exception as exc:
+        receipt_path.write_text(compact({"state":"NATIVE_OPERATION_NOT_COMPLETED","execution_id":eid,"history":history,
+            "reason":str(exc),"head_sha":receiver.head,"run_id":receiver.run,"effect_authority":False})+"\n")
+        raise
