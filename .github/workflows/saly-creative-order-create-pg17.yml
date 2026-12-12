@@ -2,6 +2,8 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'sandbox/lf_contract_gate_test/destination_resolution_v3/**'
+      - 'supabase/tests/lf_destination_output_homologation_pg17.mjs'
       - 'supabase/migrations/*_lf_capability_interface_discovery_v1.sql'
       - 'supabase/tests/lf_capability_interface_source_pg17.mjs'
       - 'supabase/migrations/*_lf_evaluation_material_readback_v1.sql'
@@ -195,6 +197,27 @@ on:
 permissions:
   contents: read
 jobs:
+  lf-destination-output-homologation:
+    name: LF destination output homologation PG17 (candidate)
+    if: ${{ github.head_ref == 'lf/destination-output-homologation-v3' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Verify candidate resolver with exact revision helpers
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pglite
+          (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
+          node supabase/tests/lf_destination_output_homologation_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist
   lf-direct-operation-root-admission:
     name: LF direct operation root admission PG17
     if: ${{ github.head_ref == 'lf/direct-operation-root-admission-v1' }}
