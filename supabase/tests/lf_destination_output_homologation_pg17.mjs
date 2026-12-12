@@ -177,5 +177,85 @@ try {
  assert.match(old.operation_material_ref,/private\/lf_component_revisions_v1/);
  await db.exec("UPDATE private.lf_component_revisions_v1 SET contract='{}' WHERE component_code='CREATOR_FIXTURE'");
  await check('tampered archive cannot authorize selection','fresh',null,null,'BLOCK_OPERATION_MATERIAL_MISMATCH');
+
+ // Actual Creator source read back from the deployed database; qualification and evaluator authorities remain fixtures.
+ await db.exec(`
+ ALTER TABLE public.lf_operation_registry ADD COLUMN lifecycle_state_code text DEFAULT 'OP_OPERATIONAL';
+ ALTER TABLE public.lf_operation_contracts ADD COLUMN contract_sha text DEFAULT repeat('a',64);
+ ALTER TABLE public.lf_operation_step_contracts ADD COLUMN pass_condition jsonb;
+ ALTER TABLE public.lf_operation_judges ADD COLUMN pass_if jsonb;
+ ALTER TABLE public.lf_router_action_registry ADD COLUMN write_allowed boolean DEFAULT true;
+ ALTER TABLE public.lf_operation_execution_steps ADD COLUMN step_order integer, ADD COLUMN status text, ADD COLUMN evidence_ref text, ADD COLUMN evidence_payload jsonb, ADD COLUMN notes text, ADD COLUMN created_by_execution_id text;
+ CREATE TABLE public.lf_operation_steps(operation_code text,step_id text,step_order integer,active boolean,required boolean);
+ CREATE TABLE public.lf_operation_step_judge_bindings(operation_code text,step_id text,step_order integer,judge_code text,status text,clean_result_value text);
+ CREATE TABLE public.lf_creator_revision_history_v1(revision_sha256 text PRIMARY KEY,revision_payload jsonb,structure_sha256 text);
+ CREATE TABLE public.lf_creator_execution_revision_pin_v1(execution_id text PRIMARY KEY,revision_sha256 text,identity_sha256 text,pin_source text,evaluator_pins jsonb);
+ CREATE TABLE private.fixture_qualified_revisions(revision_sha256 text PRIMARY KEY);
+ CREATE FUNCTION public.lf_qualification_current_v1(text,text,text) RETURNS boolean LANGUAGE sql STABLE AS $fixture$ SELECT EXISTS(SELECT 1 FROM private.fixture_qualified_revisions WHERE revision_sha256=$3) $fixture$;
+ CREATE FUNCTION public.lf_required_test_suite_fingerprint_v1(text,text) RETURNS text LANGUAGE sql STABLE AS $fixture$ SELECT repeat('f',64) $fixture$;
+ CREATE FUNCTION private.lf_component_capture_pins_v1(text,text,jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT '{}'::jsonb $fixture$;
+ CREATE FUNCTION private.lf_component_base_revoked_v1(text,text,jsonb,jsonb) RETURNS text LANGUAGE sql STABLE AS $fixture$ SELECT NULL::text $fixture$;
+ CREATE FUNCTION private.lf_component_resolve_pins_v1(text,jsonb,jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT $2 $fixture$;
+ INSERT INTO public.lf_operation_registry(operation_code,applies_to_asset_type) VALUES ('CREACION_PERFIL_LF','PERFIL');
+ INSERT INTO public.lf_operation_contracts(operation_code,contract_code,status,allowed) VALUES
+ ('CREACION_PERFIL_LF','CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.1','ACTIVE_ENFORCEMENT','{}'),
+ ('CREACION_PERFIL_LF','CONTRACT-CREACION-PERFIL-LF-NO-CLOSE-IF-REQUIRED-STEP-NOT-CLEAN-PASS-v0.1','ACTIVE_ENFORCEMENT','{}');
+ INSERT INTO public.lf_operation_steps VALUES ('CREACION_PERFIL_LF','init_execution',0,true,true);
+ INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,status,pass_condition) VALUES ('CREACION_PERFIL_LF','init_execution',0,0,'ACTIVE','{"target_type_exact":"PERFIL"}');
+ INSERT INTO public.lf_operation_judges(operation_code,judge_code,status,pass_if) VALUES ('CREACION_PERFIL_LF','INIT_JUDGE','ACTIVE_ENFORCEMENT','["execution_row_created","operation_code_exact","target_type_perfil","status_in_progress"]');
+ INSERT INTO public.lf_operation_step_judge_bindings VALUES ('CREACION_PERFIL_LF','init_execution',0,'INIT_JUDGE','ACTIVE_ENFORCEMENT','STEP_CLEAN_PASS');
+ INSERT INTO public.lf_router_action_registry(operation_code,asset_type,action_code,status) VALUES ('CREACION_PERFIL_LF','PERFIL','PROFILE_CREATE','ACTIVE');
+ INSERT INTO public.lf_artifact_destination_registry VALUES ('creator_pack','CREACION_PERFIL_LF','PROFILE_PACK','cristhianlujan/claude-persona-lf-patch','main','profiles','ACTIVE','MULTI_FILE_PACK');
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,status) VALUES ('fixture_parent','NEW_OPERATION_FIXTURE','UNSEEN_ENTITY','IN_PROGRESS');
+ `);
+ await db.exec(read('sandbox/lf_contract_gate_test/destination_resolution_v3/creator_admission_live_fixture.sql'));
+ await db.exec(`
+ CREATE TRIGGER trg_creator_revision_pin_after_insert_v1 AFTER INSERT ON public.lf_operation_execution
+ FOR EACH ROW WHEN (NEW.operation_code='CREACION_PERFIL_LF' AND NEW.status='IN_PROGRESS') EXECUTE FUNCTION public.lf_creator_pin_after_insert_v1();
+ INSERT INTO private.fixture_qualified_revisions SELECT public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF');
+ `);
+ const beginCreator=async(id,key=id)=>get("select public.lf_profile_creation_begin_v1($1,'PERFIL-FIXTURE-LF','cristhianlujan/claude-persona-lf-patch','profiles/fixture',repeat('e',64),$2,'fixture_parent','{}'::jsonb) result",[id,key]);
+ const legacyBorn=await beginCreator('creator_legacy');
+ assert.equal(legacyBorn.init_step,'RECORDED');
+ const legacyRev=await get("select public.lf_creator_pinned_revision_read_v1('creator_legacy') result");
+ assert.match(legacyRev,/^[a-f0-9]{64}$/);
+ assert.equal(await get("select target_type result from public.lf_operation_execution where execution_id='creator_legacy'"),'PERFIL');
+ passed++;console.log('PASS exact live Creator birth preserves legacy pin before transition');
+ await db.exec(read('sandbox/lf_contract_gate_test/destination_resolution_v3/creator_admission_candidate.sql'));
+ // Candidate data: only the full pack is authorized; no new route/permission beyond the fixture.
+ await db.exec(`
+ UPDATE public.lf_operation_registry SET applies_to_asset_type='PROFILE' WHERE operation_code='CREACION_PERFIL_LF';
+ UPDATE public.lf_router_action_registry SET asset_type='PROFILE' WHERE operation_code='CREACION_PERFIL_LF';
+ UPDATE public.lf_operation_contracts SET allowed='{"destination_selection":{"schema_version":"LF_OPERATION_DESTINATION_SELECTION_V1","entity_type":"PROFILE","allowed_output_types":["PROFILE_PACK"],"default_output_type":"PROFILE_PACK"}}'
+ WHERE operation_code='CREACION_PERFIL_LF' AND contract_code='CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.1';
+ UPDATE public.lf_operation_step_contracts SET pass_condition='{"target_type_exact":"PROFILE"}' WHERE operation_code='CREACION_PERFIL_LF';
+ UPDATE public.lf_operation_judges SET pass_if='["execution_row_created","operation_code_exact","target_type_matches_contract","status_in_progress"]' WHERE operation_code='CREACION_PERFIL_LF';
+ `);
+ await assert.rejects(beginCreator('creator_unqualified'),/CREATOR_EXECUTION_REVISION_INVALID/);
+ assert.equal(await get("select count(*)::int result from public.lf_operation_execution where execution_id='creator_unqualified'"),0);
+ passed++;console.log('PASS canonical birth cannot inherit old qualification');
+ await db.exec("insert into private.fixture_qualified_revisions select public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF')");
+ const newBorn=await beginCreator('creator_canonical');
+ assert.equal(newBorn.init_step,'RECORDED');
+ const canonicalRev=await get("select public.lf_creator_pinned_revision_read_v1('creator_canonical') result");
+ assert.match(canonicalRev,/^[a-f0-9]{64}$/);assert.notEqual(canonicalRev,legacyRev);
+ assert.equal(await get("select target_type result from public.lf_operation_execution where execution_id='creator_canonical'"),'PROFILE');
+ const ep=await get("select evidence_payload result from public.lf_operation_execution_steps where execution_id='creator_canonical'");
+ assert.equal(ep.target_type,'PROFILE');assert.ok(ep.assertions_checked.includes('target_type_matches_contract'));
+ passed++;console.log('PASS actual Creator candidate birth records canonical type and fresh pin');
+ const canonicalAdmission=await admit('creator_canonical');
+ assert.equal(canonicalAdmission.adopted,false);assert.equal(canonicalAdmission.pins.length,4);
+ assert.equal(canonicalAdmission.pins[0].source,'EXISTING_EXECUTION_REVISION_PIN');
+ await check('Creator birth -> Harness admission -> contract-bound destination','creator_canonical',null,null,'READY_TO_RESOLVE',{artifact_type:'PROFILE_PACK',entity_type:'PROFILE'});
+ assert.equal(await get("select public.lf_creator_pinned_revision_read_v1('creator_legacy') result"),null);
+ assert.equal(await get("select revision_sha256 result from public.lf_creator_execution_revision_pin_v1 where execution_id='creator_legacy'"),legacyRev);
+ assert.equal(await get("select revision_payload#>>'{registry,applies_to_asset_type}' result from public.lf_creator_revision_history_v1 where revision_sha256='"+legacyRev+"'"),'PERFIL');
+ passed++;console.log('PASS incompatible legacy continuation blocked while historic revision preserved');
+ await assert.rejects(beginCreator('creator_relabel','creator_legacy'),/IDEMPOTENCY_REPLAY_TARGET_MISMATCH/);
+ passed++;console.log('PASS actual Creator cannot reuse historical execution ID by replay');
+ await db.exec("update public.lf_operation_step_contracts set pass_condition='{\"target_type_exact\":\"PERFIL\"}' where operation_code='CREACION_PERFIL_LF'");
+ await assert.rejects(beginCreator('creator_mismatched_contract'),/LF_PROFILE_CREATION_IDENTITY_CONTRACT_MISMATCH/);
+ passed++;console.log('PASS conflicting init contract blocks before reservation');
+
  console.log(JSON.stringify({suite:'LF_DESTINATION_OUTPUT_HOMOLOGATION_CANDIDATE_PG17',passed,effect_authority:false,fixture_only:true}));
 } finally {await db.close();}
