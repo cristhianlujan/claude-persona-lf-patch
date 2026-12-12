@@ -1,0 +1,14 @@
+{
+  "solution_ref": "lf-destination-output-contract-only-v3",
+  "paths": {
+    "sandbox/lf_contract_gate_test/destination_resolution_v3/resolver_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/destination_resolution_v3/revision_material_ref_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/destination_resolution_v3/creator_admission_live_fixture.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/destination_resolution_v3/router_live_fixture.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/destination_resolution_v3/recorder_live_fixture.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/destination_resolution_v3/recorder_candidate.sql": "RUNTIME_TESTING",
+    "supabase/tests/lf_destination_output_contract_only_pg17.mjs": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-destination-output-contract-only-v3.json": "CHANGESET_MANIFEST"
+  }
+}
