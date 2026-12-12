@@ -7,6 +7,7 @@ claim/evaluation material. This helper does not publish, claim or judge.
 """
 import argparse
 import json
+import os
 import runpy
 import sys
 from pathlib import Path
@@ -61,6 +62,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
+    # Import the existing receiver in a no-network sandbox configuration.
+    os.environ["LF_PROFILE_EDGE_URL"] = "http://127.0.0.1:1"
     receiver = runpy.run_path(str(ROOT / "scripts/lf_profile_native_resume.py"), run_name="native_response_helper")["GitHubIssueDispatchReceiver"]
     if args.self_test:
         self_test(receiver)
