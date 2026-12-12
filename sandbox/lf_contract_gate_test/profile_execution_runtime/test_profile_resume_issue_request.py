@@ -169,7 +169,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertFalse(owner["effect_authority"])
                 self.assertIn("no cierres ni te detengas", owner["instruction"])
                 self.assertIn("contract_readback_request", owner["instruction"])
-                self.assertIn("D07", owner["instruction"])
+                self.assertIn("orientación de recuperación vigente", owner["instruction"])
+                self.assertIn("patrones EKB aplicables", owner["instruction"])
                 self.assertEqual(owner["enforcement_case"], "REPAIR")
                 self.assertIn("un código de error repetido por sí solo", owner["instruction"])
                 self.assertIn("Dos intentos con el mismo diff o error exacto de CI", owner["instruction"])
@@ -1828,20 +1829,14 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         start=lines.index("  lf-harness-native-issue-receiver:")
         end=lines.index("  lf-harness-sandbox-oidc-boundary:")
         job="\n".join(lines[start:end])
-        forbidden={"5830","5831","5832","5687"}
+        # Reject literal issue/PR routing regardless of the historical numbers.
+        fixed = re.compile(r"(?i)(?:/(?:issues|pulls?)/[1-9]\\d*\\b|(?:pr_number|tracking_issue)\\s*[=:]\\s*[\"']?[1-9]\\d*\\b|TRACKING_ISSUE\\s*=\\s*[\"']?[1-9]\\d*\\b|\\bgh\\s+pr\\s+(?:view|merge|checkout)\\s+[1-9]\\d*\\b)")
         for source in (receiver,job):
-            self.assertFalse(forbidden.intersection(re.findall(r"\b[0-9]+\b",source)))
+            self.assertIsNone(fixed.search(source))
         self.assertIn("pulls/{self.pr_number}",receiver)
         self.assertIn("TRACKING_ISSUE",receiver)
         self.assertIn("TRACKING_ISSUE",job)
         self.assertNotIn("  lf-harness-timer-dispatch:",lines)
-        audit=subprocess.run(["git","grep","-n","-E",
-            r"(^|[^[:digit:]])(5830|5831|5832|5687)([^[:digit:]]|$)",
-            "--","scripts",".github/workflows","profiles","schemas"],
-            cwd=root,capture_output=True,text=True)
-        self.assertIn(audit.returncode,(0,1),audit.stderr)
-        hits=[line.split(":",2)[:2] for line in audit.stdout.splitlines()]
-        print("HISTORICAL_ID_AUDIT_EXACT="+json.dumps(hits))
         print("GENERIC_RECEIVER_IDENTITY_STATIC_PASS")
 
     def test_issue_receiver_resolves_event_and_tracking_configuration(self):
@@ -1884,6 +1879,43 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     with patch.dict(os.environ,{"SUPABASE_ENV":"production"}):
                         with self.assertRaisesRegex(ValueError,"NATIVE_ISSUE_SANDBOX_TARGET_REQUIRED"):
                             m["GitHubIssueDispatchReceiver"].from_environment()
+
+    def test_native_cognitive_readback_gates_runner_and_preserves_authority(self):
+        with patch.dict(os.environ,self.env,clear=True):
+            m=runpy.run_path(str(SCRIPT),run_name="native_audit_runner")
+            root=SCRIPT.parents[1]/"sandbox/lf_contract_gate_test/transversal_assets"
+            import sys
+            saved=list(sys.path)
+            try:
+                sys.path[:0]=[str(root/"sandbox_construction"),str(root/"capability_selector")]
+                f=runpy.run_path(str(root/"sandbox_construction/test_sandbox_native_judge_consumer_v1.py"))
+            finally:
+                sys.path[:]=saved
+            fixture=f["audit_readback_fixture"]
+            for original,review,action in (("PASS","PASS","CONTINUE_CANONICAL_NEXT_CONTRACT"),
+                    ("FAIL","PASS","RESOLVE_REPAIR_AUTHORITY"),("BLOCKED","PASS","RESOLVE_MISSING_EVIDENCE"),
+                    ("PASS","FAIL","RECONCILE_DISPUTED_JUDGMENT")):
+                args=fixture(original,review)
+                eid=args["receipt_candidate"]["execution_id"]
+                step="dynamic_evaluation_step"
+                req={"kind":"CREATOR_STEP_BATCH","execution_id":eid,
+                     "steps":[{"step_id":step,"evidence_ref":"fixture://step","evidence_payload":{}}]}
+                cp={"execution_id":eid,"blocked_handoff":{"cursor":step,"retry_allowed":True}}
+                reply={"native_evaluation_required":True,"native_evaluation_readback":dict(args,step_id=step)}
+                out=m["consume_creator_audit_readback"](req,reply,cp)
+                self.assertEqual(out["action"],action)
+                self.assertEqual(out["advance"],original==review=="PASS")
+                self.assertFalse(out.get("same_cursor_repair",False))
+                if original=="FAIL" and review=="PASS":
+                    reply.update(continuation_disposition="RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                        recovery_plan={"failure_guidance":{"schema_version":"LF_HARNESS_FAILURE_GUIDANCE_V1",
+                            "step_id":step,"attempt_id":1,"effect_authority":False,
+                            "repair_authorized":False,"judge_required":True}})
+                    self.assertTrue(m["consume_creator_audit_readback"](req,reply,cp)["same_cursor_repair"])
+                reply["native_evaluation_readback"]["step_id"]="foreign_step"
+                self.assertFalse(m["consume_creator_audit_readback"](req,reply,cp)["advance"])
+                self.assertFalse(m["consume_creator_audit_readback"](req,{"native_evaluation_required":True},cp)["advance"])
+                self.assertIsNone(m["consume_creator_audit_readback"](req,{},cp))
 
     def test_creator_consumes_verified_dynamic_contract_not_presupplied_batch(self):
         eid = "EXEC-NATIVE-CREATOR-FIXTURE-005"

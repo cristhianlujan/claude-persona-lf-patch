@@ -291,6 +291,52 @@ class NativeAuditSelection(unittest.TestCase):
         self.assertIsNone(mandatory["seed_ref"])
 
 
+def audit_readback_fixture(original="PASS", review="PASS"):
+    receipt={"schema_version":"LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1",
+             "execution_id":"fixture:producer","verdict":original,"effect_authority":False,
+             "plan_sha256":"a"*64,"output_sha256":"b"*64,"judge_record_ref":"fixture:judge"}
+    rb={"state":"VERIFIED_LEDGER_READBACK","verified":True,"persisted":True,
+        "effect_authority":False,"receipt_ref":"fixture:original","candidate_sha256":digest(receipt),
+        "execution_id":receipt["execution_id"],"receipt_sha256":"a"*64,
+        "composition_sha256":"b"*64,"subject_type":"FIXTURE_JUDGMENT","subject_ref":"fixture:subject",
+        "source_head_sha":"c"*40}
+    d={"schema_version":"LF_HARNESS_JUDGE_AUDIT_DECISION_CANDIDATE_V1",
+       "disposition":"AUDIT_REQUIRED","selected":True,"effect_authority":False,
+       "receipt_ref":rb["receipt_ref"],"receipt_candidate_sha256":digest(receipt)}
+    d["decision_sha256"]=digest(d)
+    ctx={"verified":True,"currentness_verified":True,"capability_code":"INDEPENDENT_ASSURANCE",
+         "manifest_sha256":"d"*64,"subject_receipt_id":rb["receipt_ref"],
+         "audit_decision_sha256":d["decision_sha256"],"reviewer_execution_id":"fixture:reviewer",
+         "audit_decision_readback_verified":True,"audit_decision_receipt_ref":"fixture:selection",
+         "required_dimensions":["fixture:criterion"]}
+    common={"execution_id":ctx["reviewer_execution_id"],"capability_code":"INDEPENDENT_ASSURANCE",
+        "gate_code":"INDEPENDENT_REVIEW","verification_state":"VERIFIED",
+        "subject_type":rb["subject_type"],"subject_ref":rb["subject_ref"],
+        "subject_sha256":digest(receipt),"source_head_sha":rb["source_head_sha"]}
+    record=dict(common,receipt_kind="REVIEW_DECISION",receipt_id="fixture:record",receipt_sha256="e"*64,
+                receipt_payload={"verdict":review,"semantic_step_sha256":"f"*64,"evidence_refs":["fixture:evidence"]},
+                verification_payload={"semantic_step_sha256":"f"*64,
+                    "producer_execution_id":receipt["execution_id"],"reviewer_execution_id":ctx["reviewer_execution_id"]})
+    final=dict(common,receipt_kind="INDEPENDENT_REVIEW_RECEIPT",receipt_id="fixture:final",receipt_sha256="1"*64,
+                receipt_payload={"verdict":review,"review_record_receipt_id":record["receipt_id"],
+                    "evidence_refs":["fixture:evidence"],"next_gate":"AUTHORITY_READBACK"},
+                verification_payload={"review_record_receipt_id":record["receipt_id"],
+                    "producer_execution_id":receipt["execution_id"],"reviewer_execution_id":ctx["reviewer_execution_id"]})
+    review_rb={"verified":True,"receipt_digests_recomputed":True,"completion_verified":True,
+               "audit_decision_sha256":d["decision_sha256"],"audit_decision_receipt_ref":ctx["audit_decision_receipt_ref"],
+               "capability_manifest_sha256":ctx["manifest_sha256"],"independence_state":"INDEPENDENT",
+               "independence_evidence_ref":"fixture:independence","decision_row":record,"final_row":final,
+               "reviewer_execution":{"execution_id":ctx["reviewer_execution_id"],"status":"COMPLETED",
+                   "operation_code":"REVISION_INDEPENDIENTE_ESTRATEGIA_LF",
+                   "target_type":rb["subject_type"],"target_code":rb["subject_ref"],
+                   "manifest":{"subject_receipt_id":rb["receipt_ref"],"subject_sha256":digest(receipt),
+                       "capability_manifest_sha256":ctx["manifest_sha256"],"review_required":True,
+                       "source_head_sha":rb["source_head_sha"],"producer_execution_id":receipt["execution_id"],
+                       "required_dimensions":ctx["required_dimensions"]}}}
+    return dict(receipt_candidate=receipt,trusted_receipt_readback=rb,audit_decision=d,
+                trusted_review_context=ctx,trusted_review_readback=review_rb)
+
+
 class NativeAuditDurableBinding(unittest.TestCase):
     def test_existing_ledger_exact_crossbind_and_audit_subject(self):
         import copy
@@ -392,55 +438,11 @@ class NativeAuditDurableBinding(unittest.TestCase):
     def test_audit_readback_drives_original_verdict_and_refuses_forged_chain(self):
         import copy
         from native_evaluation_consumer import accept_independent_audit_readback
-        def fixture_for(original="PASS", review="PASS"):
-            receipt={"schema_version":"LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1",
-                     "execution_id":"fixture:producer","verdict":original,"effect_authority":False,
-                     "plan_sha256":"a"*64,"output_sha256":"b"*64,"judge_record_ref":"fixture:judge"}
-            rb={"state":"VERIFIED_LEDGER_READBACK","verified":True,"persisted":True,
-                "effect_authority":False,"receipt_ref":"fixture:original","candidate_sha256":digest(receipt),
-                "execution_id":receipt["execution_id"],"receipt_sha256":"a"*64,
-                "composition_sha256":"b"*64,"subject_type":"FIXTURE_JUDGMENT","subject_ref":"fixture:subject",
-                "source_head_sha":"c"*40}
-            d={"schema_version":"LF_HARNESS_JUDGE_AUDIT_DECISION_CANDIDATE_V1",
-               "disposition":"AUDIT_REQUIRED","selected":True,"effect_authority":False,
-               "receipt_ref":rb["receipt_ref"],"receipt_candidate_sha256":digest(receipt)}
-            d["decision_sha256"]=digest(d)
-            ctx={"verified":True,"currentness_verified":True,"capability_code":"INDEPENDENT_ASSURANCE",
-                 "manifest_sha256":"d"*64,"subject_receipt_id":rb["receipt_ref"],
-                 "audit_decision_sha256":d["decision_sha256"],"reviewer_execution_id":"fixture:reviewer",
-                 "audit_decision_readback_verified":True,"audit_decision_receipt_ref":"fixture:selection",
-                 "required_dimensions":["fixture:criterion"]}
-            common={"execution_id":ctx["reviewer_execution_id"],"capability_code":"INDEPENDENT_ASSURANCE",
-                "gate_code":"INDEPENDENT_REVIEW","verification_state":"VERIFIED",
-                "subject_type":rb["subject_type"],"subject_ref":rb["subject_ref"],
-                "subject_sha256":digest(receipt),"source_head_sha":rb["source_head_sha"]}
-            record=dict(common,receipt_kind="REVIEW_DECISION",receipt_id="fixture:record",receipt_sha256="e"*64,
-                        receipt_payload={"verdict":review,"semantic_step_sha256":"f"*64,"evidence_refs":["fixture:evidence"]},
-                        verification_payload={"semantic_step_sha256":"f"*64,
-                            "producer_execution_id":receipt["execution_id"],"reviewer_execution_id":ctx["reviewer_execution_id"]})
-            final=dict(common,receipt_kind="INDEPENDENT_REVIEW_RECEIPT",receipt_id="fixture:final",receipt_sha256="1"*64,
-                        receipt_payload={"verdict":review,"review_record_receipt_id":record["receipt_id"],
-                            "evidence_refs":["fixture:evidence"],"next_gate":"AUTHORITY_READBACK"},
-                        verification_payload={"review_record_receipt_id":record["receipt_id"],
-                            "producer_execution_id":receipt["execution_id"],"reviewer_execution_id":ctx["reviewer_execution_id"]})
-            review_rb={"verified":True,"receipt_digests_recomputed":True,"completion_verified":True,
-                       "audit_decision_sha256":d["decision_sha256"],"audit_decision_receipt_ref":ctx["audit_decision_receipt_ref"],
-                       "capability_manifest_sha256":ctx["manifest_sha256"],"independence_state":"INDEPENDENT",
-                       "independence_evidence_ref":"fixture:independence","decision_row":record,"final_row":final,
-                       "reviewer_execution":{"execution_id":ctx["reviewer_execution_id"],"status":"COMPLETED",
-                           "operation_code":"REVISION_INDEPENDIENTE_ESTRATEGIA_LF",
-                           "target_type":rb["subject_type"],"target_code":rb["subject_ref"],
-                           "manifest":{"subject_receipt_id":rb["receipt_ref"],"subject_sha256":digest(receipt),
-                               "capability_manifest_sha256":ctx["manifest_sha256"],"review_required":True,
-                               "source_head_sha":rb["source_head_sha"],"producer_execution_id":receipt["execution_id"],
-                               "required_dimensions":ctx["required_dimensions"]}}}
-            return dict(receipt_candidate=receipt,trusted_receipt_readback=rb,audit_decision=d,
-                        trusted_review_context=ctx,trusted_review_readback=review_rb)
         for original, review, action in (("PASS","PASS","CONTINUE_CANONICAL_NEXT_CONTRACT"),
                 ("FAIL","PASS","RESOLVE_REPAIR_AUTHORITY"),("BLOCKED","PASS","RESOLVE_MISSING_EVIDENCE"),
                 ("PASS","FAIL","RECONCILE_DISPUTED_JUDGMENT"),("FAIL","FAIL","RECONCILE_DISPUTED_JUDGMENT")):
             with self.subTest(original=original,review=review):
-                out=accept_independent_audit_readback(**fixture_for(original,review))
+                out=accept_independent_audit_readback(**audit_readback_fixture(original,review))
                 self.assertEqual(out["state"],"VERIFIED_AUDIT_READBACK")
                 self.assertEqual(out["next_contract"]["action"],action)
                 self.assertFalse(out["next_contract"]["terminal_response_allowed"])
@@ -450,16 +452,16 @@ class NativeAuditDurableBinding(unittest.TestCase):
         for field, value, code in (("independence_state","UNPROVEN","AUDIT_REVIEW_PROVENANCE_UNATTESTED"),
                 ("audit_decision_sha256","9"*64,"AUDIT_REVIEW_PROVENANCE_UNATTESTED"),
                 ("receipt_digests_recomputed",False,"AUDIT_REVIEW_COMPLETION_UNATTESTED")):
-            args=fixture_for()
+            args=audit_readback_fixture()
             args["trusted_review_readback"][field]=value
             out=accept_independent_audit_readback(**args)
             self.assertEqual(out["code"],code)
             self.assertFalse(out["audit_executed"])
-        self.assertEqual(accept_independent_audit_readback(**fixture_for("UNKNOWN"))["code"],"AUDIT_RECEIPT_INVALID")
-        args=fixture_for()
+        self.assertEqual(accept_independent_audit_readback(**audit_readback_fixture("UNKNOWN"))["code"],"AUDIT_RECEIPT_INVALID")
+        args=audit_readback_fixture()
         args["trusted_review_readback"]["final_row"]["receipt_payload"]["review_record_receipt_id"]="fixture:foreign"
         self.assertEqual(accept_independent_audit_readback(**args)["code"],"AUDIT_REVIEW_RECEIPT_CHAIN_INVALID")
-        args=fixture_for()
+        args=audit_readback_fixture()
         args["trusted_review_readback"]["reviewer_execution"]["manifest"]["subject_receipt_id"]="fixture:foreign"
         self.assertEqual(accept_independent_audit_readback(**args)["code"],"AUDIT_REVIEW_SUBJECT_MISMATCH")
 

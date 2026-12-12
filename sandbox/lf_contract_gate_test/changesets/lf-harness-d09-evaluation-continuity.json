@@ -6,6 +6,7 @@
     ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
     "sandbox/lf_contract_gate_test/changesets/lf-harness-d09-evaluation-continuity.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/harness_judge_audit_policy_candidate_v1.json": "TRANSVERSAL_ASSETS",
-    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME"
+    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING"
   }
 }
