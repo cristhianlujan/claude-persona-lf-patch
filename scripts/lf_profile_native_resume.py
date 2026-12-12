@@ -1015,9 +1015,15 @@ def record_skill_creation_checkpoint(request, reply, http_status, success, *, tr
                         "READ_REGISTERED_PATTERN_AND_VALIDATE_APPLICABILITY",
                         "ANALYZE_ORIGINAL_FAILURE", "RECOVER_ORIGINAL_FAILURE_EVIDENCE",
                         "RECONCILE_ATTEMPT_IDENTITY"}):
+                # The existing producer resolves the exact attempt and EKB
+                # references. Preserve their provenance, not just a status/code.
                 owner["failure_guidance"] = {
                     "attempt_id": guidance["attempt_id"], "next_action": guidance["next_action"],
-                    "judge_required": True, "effect_authority": False, "repair_authorized": False}
+                    "judge_required": True, "effect_authority": False, "repair_authorized": False,
+                    **{k:guidance[k] for k in ("step_id","step_contract_sha256","attempt_ref",
+                       "state","evidence_ref","reported_codes","registered_patterns","learning_route")
+                       if k in guidance}}
+                owner["failure_guidance"]["source"] = "CANONICAL_HARNESS_RECOVERY_PLAN_READBACK"
             repairable = (h.get("cursor") is not None
                           and h.get("next_action") == "REPAIR_EVIDENCE_AND_REVALIDATE"
                           and h.get("retry_allowed") is True
@@ -2366,6 +2372,17 @@ def harness_pre_stop_resolution(checkpoint, reason, *, request_sha256=None, rece
         "original_action": owner.get("action") or checkpoint.get("next_action"),
         "request_sha256": request_sha256,
         "receiver_available": receiver_available,
+        "analysis_route": "EXISTING_CONTEXTUAL_SPECIALIZED_JUDGMENT",
+        "claim_acceptance": "SOURCE_BOUND_PRE_STOP_ANALYSIS_AND_EXISTING_GOVERNED_READBACK",
+        "recovery_guidance": owner.get("failure_guidance"),
+        "analysis_instruction": (
+            "Antes de afirmar agotamiento o bloqueo, vincula al plan fijado el recibo exacto "
+            "de esta resolución como pre_stop_resolution_ref. Entrega al juez especializado "
+            "la evaluación de cada control y de cada alternativa recuperada del descubrimiento "
+            "existente, con referencias de evidencia y resultado. Una alternativa viable o "
+            "sin resolver impide declarar bloqueo definitivo. La consistencia estructural "
+            "no sustituye el juicio ni la autoridad del cierre."
+        ),
         "action": "RESOLVE_CAUSE_REUSE_AND_RESUBMIT",
         "required_checks": ["READ_CURRENT_CONTRACT_AND_FIRST_CAUSE",
                             "DISCOVER_EXISTING_CAPABILITIES_AND_VERIFIED_SOLUTIONS",
@@ -2453,7 +2470,9 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
         owner = cp.get("owning_chat_continuation")
         if isinstance(owner, dict):
             owner.update(dispatch_stop_reason=reason, terminal_response_allowed=False,
-                         user_action_required=False)
+                         user_action_required=False,
+                         pre_stop_analysis_required_for_blocker_claim=True,
+                         pre_stop_analysis_action=cp["pre_stop_resolution"]["action"])
         path.write_text(json.dumps(cp, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
         print(json.dumps({"phase":"CREATOR_CONTINUATION_CHECKPOINT","status":"NATIVE_ACTION_REQUIRED",
                           "execution_id":request["execution_id"],"reason":reason,

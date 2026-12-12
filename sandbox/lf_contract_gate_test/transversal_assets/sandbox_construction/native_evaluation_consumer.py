@@ -93,13 +93,17 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "EVIDENCIA DE ESTADO: separa candidato, integración, ejecución real, publicación "
                  "y readback de la revisión exacta. No simules evidencia ni independencia. "
                  "APRENDIZAJE PREVENTIVO: generaliza causas acreditadas, deduplica, solicita "
-                 "validación independiente y registro por el dueño vigente; diferencia defecto "
+                 "validación por el juez especializado y registro por el dueño vigente; diferencia defecto "
                  "estructural de patrón adaptativo. Verifica impacto y reincidencia; no declares "
                  "propuesta como regla activa. "
                  "PERSISTENCIA MÍNIMA: conserva el RUN canónico, intentos, recibos y referencias "
                  "verificables sin duplicar material. Consolida métricas y aprendizaje; el tránsito "
                  "es temporal según política vigente. Sin cierre, readback y autoridad acreditados "
                  "no depures. Un recibo de transporte no acredita juicio persistido. "
+                 "ANTES DE DETENER: identifica causa, consulta capacidades y soluciones existentes, "
+                 "evalúa alternativas con evidencia, corrige la brecha y reemite la solicitud autorizada. "
+                 "Si afirmas impedimento material, somete el análisis vinculado a la resolución al mismo juez "
+                 "especializado; no declares agotamiento con alternativas elegibles o sin resolver. "
                  "SIGUIENTE CONTRATO: ejecuta ahora el contrato devuelto, no te limites a registrarlo. "
                  "Registra emisión, recepción, acción, resultado, recibo y causa exacta de detención. "
                  "Nunca PENDIENTE como salida terminal mientras haya acciones elegibles. "
@@ -378,6 +382,14 @@ def accept_judgment(*, pinned_composition_inputs, frozen_subject, trusted_proven
     # Return a compact candidate receipt with exact criterion coverage; the existing
     # governed evidence authority must persist/re-read it before progression.
     if checked["state"] != "JUDGMENT_CONSISTENT":
+        if str(checked.get("code","")).startswith("PRE_STOP_"):
+            return {**checked, "next_contract": _continuation("RESOLVE_CAUSE_REUSE_AND_RESUBMIT",
+                "Recupera el contrato de resolución y las alternativas de las fuentes vigentes. "
+                "Completa la evidencia faltante, ejecuta la solución compatible y reemite la "
+                "solicitud original si está autorizada; reevalúa el mismo análisis con el juez especializado. "
+                "No declares bloqueo definitivo ni inventes evidencia de agotamiento.",
+                "Alternativas y controles reconciliados con evidencia exacta y juicio especializado; "
+                "siguiente contrato consumido o impedimento acreditado por la autoridad.",condition="CURRENT_REFUSAL")}
         return {**checked, "next_contract": _continuation("RESOLVE_JUDGMENT_INPUT",
             "Corrige únicamente la causa devuelta por el verificador. Recupera fuente, pin, evidencia o independencia según corresponda. Reintenta el mismo juicio; no avances el cursor ni repitas la construcción sin causa.",
             "Entrada corregida y readback válido, o bloqueo material identificado.", condition="CURRENT_REFUSAL")}

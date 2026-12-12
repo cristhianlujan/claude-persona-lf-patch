@@ -60,6 +60,68 @@ def composition_fixture(n=3):
 
 
 class CognitiveHandoff(unittest.TestCase):
+    def test_pre_stop_analysis_uses_existing_judge_and_source_bound_discovery(self):
+        from native_evaluation_plan_check import check_pre_stop_analysis
+        import copy
+        # Source authority input is deliberately a fixture. Exercise two
+        # operation contexts without hardcoding a provider or cursor.
+        for operation,step in (("OP_A","alpha"),("OP_B","beta")):
+            x=fixture()
+            ctx={**x["context"],"operation":operation,"consumer_scope":"OPERATION/"+operation,
+                 "step_id":step,"pre_stop_resolution_ref":"fixture:resolution"}
+            batch=copy.deepcopy(x["discovery"][0])
+            batch["source"]["context"]["consumer_scope"]=ctx["consumer_scope"]
+            # Existing selector checks manifest consumers and scoped binding.
+            # Keep the original consumer scope for the actual offer fixture;
+            # adapt all fixture scope occurrences, not the selector itself.
+            import json
+            old=x["context"]["consumer_scope"]
+            batch=json.loads(json.dumps(batch).replace(old,ctx["consumer_scope"]))
+            selection=discover_from_readback(batch["requirement"],batch["source"],"CURRENT",ctx["execution_id"])
+            self.assertTrue(selection["candidates"],selection)
+            resolution={"schema_version":"LF_HARNESS_PRE_STOP_RESOLUTION_V1",
+                "execution_id":ctx["execution_id"],"operation_code":operation,"cursor":step,
+                "required_checks":["CAUSE","DISCOVERY","ALTERNATIVES"],"effect_authority":False,"blocker_accredited":False}
+            evidence={"fixture:resolution":{"material":resolution,"sha256":digest(resolution)},
+                "fixture:discovery":{"material":batch,"sha256":digest(batch)},
+                "fixture:cause":{"material":{"observed":"fixture cause"},"sha256":digest({"observed":"fixture cause"})}}
+            subject={"schema_version":"LF_HARNESS_PRE_STOP_ANALYSIS_V1","resolution_ref":"fixture:resolution",
+                "resolution_sha256":digest(resolution),"claim":"MATERIAL_BLOCKER",
+                "discovery_refs":["fixture:discovery"],
+                "checks":[{"check":key,"state":"RESOLVED","reason":"fixture rationale","evidence_refs":["fixture:cause"]}
+                          for key in resolution["required_checks"]],
+                "alternatives":[{"offer":offer,"state":"INCOMPATIBLE","reason":"fixture mismatch",
+                    "evidence_refs":["fixture:discovery","fixture:cause"]} for offer in selection["candidates"]]}
+            check_pre_stop_analysis(ctx,subject,evidence)
+            for mutation,code in (
+                (lambda p:p["alternatives"].clear(),"PRE_STOP_ALTERNATIVE_COVERAGE_INCOMPLETE"),
+                (lambda p:p["alternatives"][0].update(state="ACTION_AVAILABLE"),"PRE_STOP_ELIGIBLE_OR_UNRESOLVED_WORK"),
+                (lambda p:p["checks"][0].update(evidence_refs=["invented"]),"PRE_STOP_CHECK_EVIDENCE_INVALID"),
+                (lambda p:p.update(resolution_sha256="0"*64),"PRE_STOP_RESOLUTION_IDENTITY_MISMATCH")):
+                bad=copy.deepcopy(subject);mutation(bad)
+                with self.assertRaisesRegex(ValueError,code):check_pre_stop_analysis(ctx,bad,evidence)
+            # Prove an unresolved alternative cannot become PASS via the
+            # existing native judge path. No second evaluator is introduced.
+            j=judgment_fixture()
+            jc=j["pinned_composition_inputs"]["context"]
+            jc.update(pre_stop_resolution_ref="fixture:resolution",step_id=step)
+            resolution.update(execution_id=jc["execution_id"],operation_code=jc["operation"])
+            subject.update(resolution_sha256=digest(resolution))
+            j["trusted_output"]["output"]=subject
+            j["trusted_output"]["output_sha256"]=digest(subject)
+            pin=j["pinned_composition_inputs"]
+            current={**pin,"mode":"CURRENT","expected_plan_sha256":None}
+            plan=check_composition(**current)
+            pin["expected_plan_sha256"]=plan["plan_sha256"]
+            j["trusted_provenance"].update(plan_sha256=plan["plan_sha256"],output_sha256=digest(subject))
+            # Missing authoritative resolution readback must be refused.
+            native={k:j["native_result"][k] for k in ("independent_review_claimed","verdict","results")}
+            out=accept_judgment(pinned_composition_inputs=pin,frozen_subject=j["trusted_output"],
+                trusted_provenance=j["trusted_provenance"],trusted_evidence=j["trusted_evidence"],native_response=native)
+            self.assertEqual(out["code"],"PRE_STOP_RESOLUTION_READBACK_REQUIRED")
+            self.assertEqual(out["next_contract"]["action"],"RESOLVE_CAUSE_REUSE_AND_RESUBMIT")
+            self.assertFalse(out["next_contract"]["terminal_response_allowed"])
+
     def test_need_precedes_catalog(self):
         x = judgment_fixture()
         task = prepare_need(x["pinned_composition_inputs"]["context"], "fixture literal",
