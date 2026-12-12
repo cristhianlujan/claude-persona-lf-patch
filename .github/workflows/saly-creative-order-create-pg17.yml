@@ -52,6 +52,7 @@ on:
       - 'supabase/functions/run-creacion-perfil-lf/harness_component*'
       - 'supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql'
       - 'supabase/migrations/*_lf_harness_step_cursor_enforcement_v1.sql'
+      - 'supabase/migrations/*_lf_harness_progressive_guidance_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_generic_pg17.sql'
       - 'supabase/migrations/*_lf_harness_progressive_admission_v1.sql'
       - 'supabase/migrations/*_lf_harness_historical_dispatch_guard_v1.sql'
@@ -4670,7 +4671,11 @@ jobs:
             test "${#b[@]}" = 1 && test "${#c[@]}" = 1
             sha256sum "${b[0]}" "${c[0]}" supabase/tests/lf_harness_transition_receipt_binding_pg17.sql
             extra=(-v migration_binding="${b[0]}" -v migration_binding_code="$(basename "${b[0]}" .sql)" -v migration_consumer="${c[0]}" -f supabase/tests/lf_harness_transition_receipt_binding_pg17.sql)
-            if [[ "$GITHUB_HEAD_REF" == "lf/harness-d05-d12-incremental-governed-proof" ]]; then extra=(-v progressive_authority_proof=1 "${extra[@]}"); fi
+            if [[ "$GITHUB_HEAD_REF" == "lf/harness-d05-d12-incremental-governed-proof" ]]; then
+              g=(supabase/migrations/*_lf_harness_progressive_guidance_v1.sql)
+              test "${#g[@]}" = 1
+              extra=(-v progressive_authority_proof=1 -v guidance_release="${g[0]}" -v guidance_release_code="$(basename "${g[0]}" .sql)" "${extra[@]}")
+            fi
           fi
           psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
             -v migration_facts="${f[0]}" -v migration_facts_code="$(basename "${f[0]}" .sql)" -v migration_reader="${rd[0]}" \
@@ -4678,4 +4683,14 @@ jobs:
             -f supabase/tests/lf_harness_lifecycle_normative_consumption_pg17.sql "${extra[@]}" 2>&1 | tee /tmp/lf_harness_normative.log
           grep -F 'LF_HARNESS_LIFECYCLE_NORMATIVE_CONSUMPTION_PG17_PASS' /tmp/lf_harness_normative.log
           if [ "${#b[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_TRANSITION_RECEIPT_BINDING_PG17_PASS' /tmp/lf_harness_normative.log; fi
-          if [[ "$GITHUB_HEAD_REF" == "lf/harness-d05-d12-incremental-governed-proof" ]]; then grep -F 'LF_HARNESS_D03_PROGRESSIVE_AUTHORITY_PG17_PASS cases=7' /tmp/lf_harness_normative.log; fi
+          if [[ "$GITHUB_HEAD_REF" == "lf/harness-d05-d12-incremental-governed-proof" ]]; then
+            grep -F 'LF_HARNESS_D03_PROGRESSIVE_AUTHORITY_PG17_PASS cases=8' /tmp/lf_harness_normative.log
+            grep -F 'LF_HARNESS_PROGRESSIVE_GUIDANCE_RELEASE_EXACT_PASS' /tmp/lf_harness_normative.log
+          fi
+      - name: Preserve progressive authority evidence
+        if: ${{ always() && github.head_ref == 'lf/harness-d05-d12-incremental-governed-proof' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lf-harness-progressive-authority-${{ github.event.pull_request.head.sha }}
+          path: /tmp/lf_harness_normative.log
+          if-no-files-found: error

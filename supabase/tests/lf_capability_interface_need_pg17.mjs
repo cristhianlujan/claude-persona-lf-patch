@@ -200,7 +200,13 @@ print(json.dumps(use(request, response)))
     const futureBefore=await scoped('build',mapNeed);
     assert.equal(futureBefore.modular_context.discovery.state,'PRESENT');
     assert.equal(futureBefore.modular_context.stage_need_guidance,undefined);
-    await db.exec(git('sandbox/lf_contract_gate_test/adaptive_harness/stage_need_readback_candidate.sql').toString());
+    // Exercise the exact release body in this isolated material fixture.
+    // The complete Train-guarded migration is applied in the PG17 transition fixture.
+    const [,releaseSql]=migration('lf_harness_progressive_guidance_v1');
+    const exactReadback=releaseSql.match(/CREATE OR REPLACE FUNCTION public\.lf_component_readback_v1[\s\S]*?\$function\$;/)?.[0];
+    assert.ok(exactReadback);
+    assert.equal(exactReadback,git('sandbox/lf_contract_gate_test/adaptive_harness/stage_need_readback_candidate.sql').toString().match(/CREATE OR REPLACE FUNCTION public\.lf_component_readback_v1[\s\S]*?\$function\$;/)[0]);
+    await db.exec(exactReadback);
     const selectAt=(step, requirement, receipt)=>JSON.parse(execFileSync(python,['-B','-c',`
 import json, os, runpy, sys
 os.environ["LF_PROFILE_EDGE_URL"]="https://fixture.invalid"

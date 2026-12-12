@@ -109,8 +109,7 @@ END $t$;
 
 
 \if :{?progressive_authority_proof}
-BEGIN;
-SET LOCAL client_min_messages=notice;
+SET client_min_messages=notice;
 -- Load exact installed wrapper rather than the historical fixture implementation.
 CREATE OR REPLACE FUNCTION public.lf_execution_step_transition_check_v1(p_execution_id text, p_step_id text, p_event text, p_facts jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
@@ -169,7 +168,181 @@ BEGIN
  PERFORM pg_temp.ok((SELECT md5(prosrc) FROM pg_proc WHERE oid='public.lf_execution_step_transition_check_v1(text,text,text,jsonb)'::regprocedure)='f868026e70e1c6d5a91a6ab5ad7b2441','installed D06 preimage');
  PERFORM pg_temp.ok((SELECT md5(prosrc) FROM pg_proc WHERE oid='public.lf_execution_transition_decide_v1(text,text,text,jsonb,jsonb,jsonb)'::regprocedure)='d6d12d68b134c0451b7bdf20003ba61b','existing receipt decision preimage');
 END $source$;
-\i sandbox/lf_contract_gate_test/adaptive_harness/progressive_authority_candidate.sql
+
+-- The following D04 dependencies are intentionally inactive stubs in this
+-- fixture. Their actual discovery/selector behavior is tested independently
+-- against the exact installed readback body in lf_capability_interface_need_pg17.mjs.
+CREATE FUNCTION private.lf_capability_interface_need_valid_v1(jsonb) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
+CREATE FUNCTION private.lf_capability_interface_discovery_v1(jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{}'::jsonb $$;
+CREATE FUNCTION private.lf_component_readback_projection_v1(jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{}'::jsonb $$;
+CREATE FUNCTION private.lf_lifecycle_creator_generic_qualified_v1(text,text,jsonb) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
+CREATE FUNCTION public.lf_profile_continuity_qualification_read_v1(text,text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
+CREATE FUNCTION private.lf_operation_revision_material_ref_v1(text,text,text,text) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT NULL::jsonb $$;
+CREATE OR REPLACE FUNCTION public.lf_component_readback_v1(p_authority_execution_id text, p_caller jsonb, p_query jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'private'
+AS $function$
+  WITH valid_input AS MATERIALIZED (
+    SELECT CASE WHEN jsonb_typeof(p_query)='object' AND jsonb_typeof(p_caller)='object'
+      AND p_query->>'mode' IN ('CURRENT','PINNED')
+      AND jsonb_typeof(p_query->'keys')='array'
+      AND jsonb_typeof(p_query->'checks')='array'
+      AND jsonb_typeof(p_query->'comparisons')='array'
+      AND jsonb_typeof(p_query->'include')='array'
+      AND jsonb_typeof(p_query#>'{page,after}')='array'
+      AND p_query#>>'{page,size}' ~ '^([1-9]|1[0-9]|20)$'
+      THEN jsonb_array_length(p_query->'keys')<=48
+        AND jsonb_array_length(p_query->'checks')<=32
+        AND jsonb_array_length(p_query->'comparisons')<=8
+        AND jsonb_array_length(p_query->'include')<=5
+        AND jsonb_array_length(p_query#>'{page,after}')<=41
+        AND octet_length(p_query::text)<=131072
+        AND CASE
+          WHEN NOT (p_query ? 'modular_context') THEN true
+          WHEN jsonb_typeof(p_query->'modular_context')='object' THEN
+            ((p_query->'modular_context') - ARRAY['stage','interface'])='{}'::jsonb
+            AND ((p_query->'modular_context') ?| ARRAY['stage','interface'])
+            AND CASE
+              WHEN NOT (p_query->'modular_context' ? 'stage') THEN true
+              WHEN jsonb_typeof(p_query#>'{modular_context,stage}')='object' THEN
+                ((p_query#>'{modular_context,stage}') - ARRAY['step_id','operation_contract_code','event_code','include_revision_material','candidate_revision_sha256'])='{}'::jsonb
+                AND (NOT ((p_query#>'{modular_context,stage}') ? 'include_revision_material')
+                  OR jsonb_typeof(p_query#>'{modular_context,stage,include_revision_material}')='boolean')
+                AND (NOT ((p_query#>'{modular_context,stage}') ? 'candidate_revision_sha256')
+                  OR (p_query->>'mode'='CURRENT'
+                    AND jsonb_typeof(p_query#>'{modular_context,stage,candidate_revision_sha256}')='string'
+                    AND p_query#>>'{modular_context,stage,candidate_revision_sha256}' ~ '^[0-9a-f]{64}$') IS TRUE)
+                AND jsonb_typeof(p_query#>'{modular_context,stage,step_id}')='string'
+                AND p_query#>>'{modular_context,stage,step_id}' ~ '^[a-z][a-z0-9_]{0,95}$'
+                AND (
+                  NOT ((p_query#>'{modular_context,stage}') ?| ARRAY['operation_contract_code','event_code'])
+                  OR (
+                    jsonb_typeof(p_query#>'{modular_context,stage,operation_contract_code}')='string'
+                    AND length(btrim(p_query#>>'{modular_context,stage,operation_contract_code}')) BETWEEN 1 AND 256
+                    AND jsonb_typeof(p_query#>'{modular_context,stage,event_code}')='string'
+                    AND length(btrim(p_query#>>'{modular_context,stage,event_code}')) BETWEEN 1 AND 256
+                  ) IS TRUE
+                )
+              ELSE false END
+            AND CASE
+              WHEN NOT (p_query->'modular_context' ? 'interface') THEN true
+              WHEN jsonb_typeof(p_query#>'{modular_context,interface}')='object'
+                AND (p_query#>'{modular_context,interface}') ? 'need' THEN
+                ((p_query#>'{modular_context,interface}') - 'need')='{}'::jsonb
+                AND private.lf_capability_interface_need_valid_v1(p_query#>'{modular_context,interface,need}')
+              WHEN jsonb_typeof(p_query#>'{modular_context,interface}')='object' THEN
+                ((p_query#>'{modular_context,interface}') - ARRAY['interface_code','contract_sha256'])='{}'::jsonb
+                AND jsonb_typeof(p_query#>'{modular_context,interface,interface_code}')='string'
+                AND length(p_query#>>'{modular_context,interface,interface_code}') BETWEEN 1 AND 256
+                AND p_query#>>'{modular_context,interface,interface_code}'=btrim(p_query#>>'{modular_context,interface,interface_code}')
+                AND jsonb_typeof(p_query#>'{modular_context,interface,contract_sha256}')='string'
+                AND p_query#>>'{modular_context,interface,contract_sha256}' ~ '^[0-9a-f]{64}$'
+              ELSE false END
+          ELSE false END
+        AND (p_query->>'execution_id' IS NULL OR p_query->>'execution_id'=p_authority_execution_id)
+        AND (p_query->>'mode'<>'PINNED' AND NOT (p_query->'include' ? 'CHECKPOINT')
+          OR p_query->>'execution_id'=p_authority_execution_id)
+      ELSE false END IS TRUE AS valid
+  ), creator_keys AS MATERIALIZED (
+    SELECT key
+    FROM valid_input v
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN v.valid THEN p_query->'keys' END) AS k(key)
+    UNION ALL
+    SELECT comparison->'component'
+    FROM valid_input v
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN v.valid THEN p_query->'comparisons' END) AS c(comparison)
+  ), scoped AS MATERIALIZED (
+    SELECT e.execution_id, e.operation_code, e.target_repo, e.manifest->'creator_continuity_binding' AS binding, e.manifest
+    FROM valid_input v
+    JOIN public.lf_operation_execution e ON e.execution_id=p_authority_execution_id
+    WHERE v.valid
+      AND e.target_repo=p_caller->>'repository'
+      AND p_caller->>'run_id' ~ '^[1-9][0-9]{4,19}$'
+      AND p_caller->>'workflow_sha' ~ '^[0-9a-f]{40}$'
+      AND NOT EXISTS (
+        SELECT FROM creator_keys k WHERE (
+          (k.key->>'type'='OPERATION' AND k.key->>'code'='CREACION_PERFIL_LF')
+          OR (k.key->>'type'='EVALUATOR' AND k.key->>'code' ~ '^CREACION_PERFIL_LF/[^/]+$')
+        ) IS NOT TRUE
+      )
+      AND NOT EXISTS (
+        SELECT FROM jsonb_array_elements(CASE WHEN v.valid THEN p_query->'checks' END) c WHERE (
+          c#>>'{to,type}'='OPERATION_STEP' AND c#>>'{to,code}' ~ '^CREACION_PERFIL_LF/[^/]+$'
+        ) IS NOT TRUE
+      )
+  ), bound AS MATERIALIZED (
+    SELECT s.binding->>'operation_revision_sha256' AS revision, false AS generic, s.operation_code
+    FROM scoped s
+    WHERE s.binding->>'caller_method'=p_caller->>'method'
+      AND s.binding->>'workflow_ref'=p_caller->>'workflow_ref'
+      AND s.binding->>'scope'='PREWRITE_EVIDENCE_ONLY'
+      AND NOT (p_query ? 'modular_context')
+    UNION ALL
+    SELECT (private.lf_execution_pin_current_v1(s.execution_id,'OPERATION_REVISION')).pin_sha256, true, s.operation_code
+    FROM scoped s
+    WHERE s.binding IS NULL
+      AND s.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1'
+      AND s.manifest->>'caller_workflow_ref'=p_caller->>'workflow_ref'
+      AND p_caller->>'method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+  ), verified AS MATERIALIZED (
+    SELECT revision, operation_code, CASE WHEN generic
+      THEN private.lf_lifecycle_creator_generic_qualified_v1(p_authority_execution_id,revision,p_caller)
+      ELSE public.lf_profile_continuity_qualification_read_v1(p_authority_execution_id,revision) END IS TRUE AS qualified
+    FROM bound WHERE revision IS NOT NULL
+  )
+  SELECT CASE
+    WHEN NOT v.valid THEN jsonb_build_object('outcome','BLOCKED','code','READBACK_QUERY_INVALID')
+    WHEN q.revision IS NULL THEN jsonb_build_object('outcome','BLOCKED','code','READBACK_SCOPE_REQUIRED')
+    WHEN NOT q.qualified THEN jsonb_build_object('outcome','COMPONENT_READBACK_PROOF',
+      'revision_sha256',q.revision,'qualification_valid',false)
+    ELSE jsonb_build_object('outcome','COMPONENT_READBACK_READY',
+      'revision_sha256',q.revision,'qualification_valid',true,
+      'projection',private.lf_component_readback_projection_v1(p_query))
+      || CASE WHEN p_query ? 'modular_context' THEN jsonb_build_object(
+        'modular_context',jsonb_build_object(
+          'stage',CASE WHEN p_query->'modular_context' ? 'stage' THEN
+            private.lf_operation_stage_contract_readback_v1(
+              (p_query#>'{modular_context,stage}') || jsonb_build_object(
+                'schema_version','LF_OPERATION_STAGE_QUERY_V1','mode',p_query->>'mode',
+                'execution_id',p_authority_execution_id,'operation_code',q.operation_code))
+            || CASE WHEN (p_query#>'{modular_context,stage}') ? 'candidate_revision_sha256' THEN jsonb_build_object(
+              'candidate_revision_material',private.lf_operation_revision_material_ref_v1(q.operation_code,
+                 p_query#>>'{modular_context,stage,candidate_revision_sha256}','CANDIDATE',NULL)) ELSE '{}'::jsonb END
+          END,
+          'discovery',CASE WHEN p_query->'modular_context' ? 'interface' THEN
+            private.lf_capability_interface_discovery_v1(
+              (p_query#>'{modular_context,interface}') || jsonb_build_object(
+                'schema_version','LF_CAPABILITY_INTERFACE_QUERY_V1','mode',p_query->>'mode',
+                'execution_id',p_authority_execution_id))
+          END
+        )) ELSE '{}'::jsonb END
+  END
+  FROM valid_input v LEFT JOIN verified q ON true;
+$function$;
+REVOKE ALL ON FUNCTION public.lf_component_readback_v1(text,jsonb,jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.lf_component_readback_v1(text,jsonb,jsonb) TO service_role;
+UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE operation_code='ACTUALIZACION_DB_LF';
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES('EXEC-DB-TRAIN-PR9-'||left(:'guidance_release_code',14)||'-R9','ACTUALIZACION_DB_LF','MIGRATION',:'guidance_release_code',
+ 'cristhianlujan/claude-persona-lf-patch',:'guidance_release','IN_PROGRESS',
+ '{"producer":"lf-migration-merge-train","pr":"9","train_run_id":"9"}');
+\i :guidance_release
+DO $installed$
+BEGIN
+ PERFORM pg_temp.ok((SELECT position('LF_HARNESS_PROGRESSIVE_AUTHORITY_GUIDANCE_V1' in prosrc)>0 FROM pg_proc
+  WHERE oid='public.lf_execution_step_transition_check_v1(text,text,text,jsonb)'::regprocedure)
+  AND (SELECT position('authorization_guidance' in prosrc)>0 FROM pg_proc
+  WHERE oid='public.lf_execution_transition_decide_v1(text,text,text,jsonb,jsonb,jsonb)'::regprocedure)
+  AND (SELECT position('LF_HARNESS_STAGE_NEED_GUIDANCE_V1' in prosrc)>0 FROM pg_proc
+  WHERE oid='public.lf_component_readback_v1(text,jsonb,jsonb)'::regprocedure),
+  'exact release installed all three functions');
+ RAISE NOTICE 'LF_HARNESS_PROGRESSIVE_GUIDANCE_RELEASE_EXACT_PASS fixture_only=true';
+END $installed$;
+BEGIN;
+SET LOCAL client_min_messages=notice;
+
 
 -- Exercise route result variants with a local fixture; no real authorization.
 CREATE TABLE private.fixture_route_authority(execution_id text PRIMARY KEY,result jsonb);
@@ -196,6 +369,9 @@ BEGIN
  r:=public.lf_execution_step_transition_check_v1(id0,'design','PRODUCE',f);
  PERFORM pg_temp.ok(r->>'decision'<>'BLOCK' AND r#>>'{authorization_guidance,next_action}'='CONTINUE_WITHOUT_FUTURE_EFFECT_AUTHORIZATION'
   AND r#>>'{authorization_guidance,new_block}'='false','no future authorization demanded '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1(id0,'design','PRODUCE','{"costo_cero_acreditado":false}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r#>>'{authorization_guidance,next_action}'='RESOLVE_CURRENT_TRANSITION_BLOCK'
+  AND r#>>'{authorization_guidance,new_block}'='false','existing normative refusal takes precedence '||r::text);n:=n+1;
  r:=public.lf_execution_step_transition_check_v1(id0,'build','ENTER',f);
  PERFORM pg_temp.ok(r->'codes' ? 'HARNESS_REQUIRED_STEP_MISMATCH' AND r#>>'{authorization_guidance,next_action}'='CONTINUE_OR_CORRECT_REQUIRED_STEP'
   AND r->>'required_next_step'='design','future effect deferred, no route lookup '||r::text);n:=n+1;

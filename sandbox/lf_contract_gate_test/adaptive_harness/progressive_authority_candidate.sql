@@ -56,12 +56,14 @@ BEGIN
  IF reason0 IS NOT NULL THEN
   action0:='CONTINUE_OR_CORRECT_REQUIRED_STEP';
  ELSIF p_event='ADMIT' THEN
-  action0:='CONTINUE_ADMISSION';
+  action0:=CASE WHEN base0->>'decision'='BLOCK' THEN 'RESOLVE_CURRENT_TRANSITION_BLOCK' ELSE 'CONTINUE_ADMISSION' END;
  ELSE
   SELECT * INTO stage0 FROM private.lf_lifecycle_stages_v1
    WHERE stage=private.lf_step_stage_v1(e.operation_code,p_step_id);
   IF stage0.stage IS NULL THEN action0:='RESOLVE_STAGE_CONTRACT';
-  ELSIF NOT stage0.effect_stage THEN action0:='CONTINUE_WITHOUT_FUTURE_EFFECT_AUTHORIZATION';
+  ELSIF NOT stage0.effect_stage THEN
+   action0:=CASE WHEN base0->>'decision'='BLOCK' THEN 'RESOLVE_CURRENT_TRANSITION_BLOCK'
+    ELSE 'CONTINUE_WITHOUT_FUTURE_EFFECT_AUTHORIZATION' END;
   ELSIF base0->>'decision'='BLOCK' THEN action0:='COMPLETE_EFFECT_PRECONDITIONS';
   ELSE
    scope0:=private.lf_execution_pin_current_v1(p_execution_id,'EFFECT_SCOPE');
