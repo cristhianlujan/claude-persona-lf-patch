@@ -392,6 +392,81 @@ try {
  const record=async(id,step,ep)=>get("select public.lf_record_creacion_perfil_step_v1($1,$2,'fixture://evidence',$3::jsonb,'fixture_parent') result",[id,step,JSON.stringify(ep)]);
  const routeEvidence={router_read:missingRoute,blocking_codes:[],assertions_checked:['pass_condition_met','step_contract_present','generic_payload_rejected','required_evidence_keys_present']};
  const destEvidence={repo:'cristhianlujan/claude-persona-lf-patch',branch:'main',base_folder:'profiles',package_root:'profiles/fixture',artifact_type:'PROFILE_PACK',destination_source:'v_lf_artifact_destination_registry',assertions_checked:['repo_resolved_from_supabase_destination_registry','branch_resolved_from_destination_registry_or_allowed_default','package_root_or_file_path_inside_allowed_base_folder','artifact_type_matches_operation_output','destination_source_is_supabase_not_user_prompt','no_hardcoded_or_invented_repo_path']};
+
+ // Continue the contract-only alternative through the existing Router snapshot,
+ // candidate recorder and canonical cursor in a disposable transaction.
+ // No Router source file or deployed metadata is modified.
+ const candidateRouterBody=await get("select md5(prosrc) result from pg_proc where oid='public.lf_router_governed_caller_route_v1(jsonb,text,text)'::regprocedure");
+ await db.exec('BEGIN');
+ try {
+   const op='CREACION_PERFIL_LF';
+   const entity=await get("select target_type result from public.lf_operation_execution where execution_id='creator_legacy'");
+   // Restore the existing entity and deployed functions inside the test only.
+   await db.query("update public.lf_operation_registry set applies_to_asset_type=$2 where operation_code=$1",[op,entity]);
+   await db.query("update public.lf_router_action_registry set asset_type=$2 where operation_code=$1",[op,entity]);
+   await db.query("update public.lf_router_governed_callers set asset_type=$2 where operation_code=$1",[op,entity]);
+   await db.query("update public.lf_operation_step_contracts set pass_condition=jsonb_build_object('target_type_exact',$2::text) where operation_code=$1 and step_id='init_execution'",[op,entity]);
+   await db.query("update public.lf_operation_judges set pass_if='[\"execution_row_created\",\"operation_code_exact\",\"target_type_perfil\",\"status_in_progress\"]'::jsonb where operation_code=$1 and judge_code='INIT_JUDGE'",[op]);
+   await db.exec(read('sandbox/lf_contract_gate_test/destination_resolution_v3/creator_admission_live_fixture.sql'));
+   await db.exec(read('sandbox/lf_contract_gate_test/destination_resolution_v3/router_live_fixture.sql'));
+   const routerBody=await get("select md5(prosrc) result from pg_proc where oid='public.lf_router_governed_caller_route_v1(jsonb,text,text)'::regprocedure");
+   assert.equal(routerBody,'653cbcbd9720453c2d051a8014fd91e1');
+   assert.equal(await get("select md5(prosrc) result from pg_proc where oid='public.lf_router_resolve_core_v1(text,text,text,text,text)'::regprocedure"),'fdce1871fe7c74fc54297a2b119bef22');
+   await db.query("update public.lf_operation_contracts set allowed=jsonb_set(allowed,'{destination_selection}',$2::jsonb,true) where operation_code=$1 and allowed ? 'destination_selection'",[op,JSON.stringify({schema_version:'LF_OPERATION_DESTINATION_SELECTION_V1',entity_type:entity,allowed_output_types:['PROFILE_PACK'],default_output_type:'PROFILE_PACK'})]);
+   const revisionBefore=await get("select public.lf_operation_revision_sha256_v1($1) result",[op]);
+   await db.query("insert into private.fixture_qualified_revisions values ($1) on conflict do nothing",[revisionBefore]);
+   const originalRoute=await router({...caller,run_id:'12348'});
+   assert.equal(originalRoute.status,'ROUTER_REDERIVED',JSON.stringify(originalRoute));
+   assert.equal(originalRoute.router_result.status,'READY_TO_EXECUTE',JSON.stringify(originalRoute));
+   assert.equal(originalRoute.router_result.asset_type,entity);
+   assert.equal(originalRoute.downstream_execution_allowed,false);
+   passed++;console.log('PASS deployed Router snapshot accepts unchanged entity without effect authority');
+   const firstId='creator_scoped_no_folder';
+   assert.equal((await beginCreator(firstId)).init_step,'RECORDED');
+   assert.equal((await admit(firstId)).outcome,'ADMITTED');
+   assert.equal((await cursor(firstId)).next_step,'router');
+   assert.equal((await record(firstId,'router',{...routeEvidence,router_read:originalRoute})).status,'STEP_CLEAN_PASS');
+   assert.equal((await cursor(firstId)).next_step,'destination_validate');
+   passed++;console.log('PASS unchanged entity advances from original Router through candidate recorder');
+   const missingPolicy=await record(firstId,'destination_validate',destEvidence);
+   assert.equal(missingPolicy.code,'RETURN_TO_BACKEND_DESTINATION_CONFIG',JSON.stringify(missingPolicy));
+   assert.equal((await cursor(firstId)).next_step,'destination_validate');
+   assert.equal(await get("select count(*)::int result from public.lf_operation_execution_steps where execution_id=$1 and step_id='destination_validate'",[firstId]),0);
+   passed++;console.log('PASS unchanged entity cannot advance without pinned folder policy');
+   const destination=await get("select to_jsonb(d) result from public.lf_artifact_destination_registry d where operation_code=$1 and artifact_type='PROFILE_PACK' and status='ACTIVE'",[op]);
+   const policy={schema_version:'LF_DESTINATION_FOLDER_CREATION_POLICY_V1',destination_code:destination.destination_code,repo:destination.repo,branch:destination.branch,base_folder:destination.base_folder,artifact_type:destination.artifact_type,package_mode:destination.package_mode,allow_first_file:true};
+   await db.query("update public.lf_operation_contracts set allowed=jsonb_set(allowed,'{destination_selection,folder_creation_policy}',$2::jsonb,true) where operation_code=$1 and allowed ? 'destination_selection'",[op,JSON.stringify(policy)]);
+   const revisionAfter=await get("select public.lf_operation_revision_sha256_v1($1) result",[op]);
+   assert.notEqual(revisionAfter,revisionBefore);
+   assert.equal(await get("select public.lf_qualification_current_v1('OPERATION',$1,$2) result",[op,revisionAfter]),false);
+   assert.equal(await get("select public.lf_creator_pinned_revision_read_v1($1) result",[firstId]),null);
+   passed++;console.log('PASS folder-policy repair requires a separately qualified revision');
+   await db.query("insert into private.fixture_qualified_revisions values ($1)",[revisionAfter]);
+   const nextId='creator_scoped_with_folder';
+   const newRoute=await router({...caller,run_id:'12349'});
+   assert.equal(newRoute.router_result.status,'READY_TO_EXECUTE');
+   assert.notEqual(newRoute.semantic_receipt_sha256,originalRoute.semantic_receipt_sha256);
+   assert.equal((await beginCreator(nextId)).init_step,'RECORDED');
+   assert.equal((await admit(nextId)).outcome,'ADMITTED');
+   assert.equal((await record(nextId,'router',{...routeEvidence,router_read:newRoute})).status,'STEP_CLEAN_PASS');
+   const refused=await record(nextId,'destination_validate',{...destEvidence,artifact_type:'PROFILE_FILE'});
+   assert.equal(refused.code,'BLOCKED_DESTINATION_VALIDATE_NOT_CLEAN');
+   assert.equal((await cursor(nextId)).next_step,'destination_validate');
+   passed++;console.log('PASS unchanged entity recorder rejects unapproved output and preserves cursor');
+   const scopedReceipt=await record(nextId,'destination_validate',destEvidence);
+   assert.equal(scopedReceipt.status,'STEP_CLEAN_PASS',JSON.stringify(scopedReceipt));
+   assert.equal(await get("select evidence_payload->>'artifact_type' result from public.lf_operation_execution_steps where execution_id=$1 and step_id='destination_validate'",[nextId]),'PROFILE_PACK');
+   assert.equal((await cursor(nextId)).next_step,'intake');
+   assert.equal(await get("select status result from public.lf_operation_execution where execution_id=$1",[nextId]),'IN_PROGRESS');
+   assert.equal(await get("select md5(prosrc) result from pg_proc where oid='public.lf_router_governed_caller_route_v1(jsonb,text,text)'::regprocedure"),routerBody);
+   passed++;console.log('PASS unchanged entity recorder reads back pack and advances canonical cursor without Router patch');
+ } finally {
+   await db.exec('ROLLBACK');
+ }
+ assert.equal(await get("select md5(prosrc) result from pg_proc where oid='public.lf_router_governed_caller_route_v1(jsonb,text,text)'::regprocedure"),candidateRouterBody);
+ assert.equal(await get("select count(*)::int result from public.lf_operation_execution where execution_id in ('creator_scoped_no_folder','creator_scoped_with_folder')"),0);
+ assert.equal((await cursor('creator_missing_policy')).next_step,'router');
+ passed++;console.log('PASS contract-only recorder alternative leaves prior isolated suite unchanged');
  assert.equal((await record('creator_missing_policy','destination_validate',destEvidence)).code,'PRIOR_REQUIRED_STEP_NOT_CLEAN');
  passed++;console.log('PASS actual recorder enforces required step order');
  assert.equal((await cursor('creator_missing_policy')).next_step,'router');
