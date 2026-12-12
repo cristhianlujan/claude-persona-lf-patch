@@ -82,5 +82,16 @@
     "no_inherited_approvals": true,
     "claim_next_registered_contract_only_after_verified_readback": true,
     "lease_fence_and_receipt_required": true
+  },
+  "delivery_completion": {
+    "source": "EXACT_PINNED_OPERATION_CONTRACT_AND_EXISTING_AUTHORITY",
+    "classify_before_publication": true,
+    "missing_applicability": "UNDETERMINED_NOT_NA",
+    "publication_verifier": "sandbox/lf_contract_gate_test/train_receipt_verifier/verify_train_receipt.py#verify_delivery_publication",
+    "source_only_not_operational_effect": true,
+    "required_apply_readback": "REUSE_EXACT_TRAIN_RECEIPT_VERIFIER",
+    "remaining": "VERIFY_REQUIRED_REGISTRATION_LINK_ACTIVATION_EFFECT_CONSUMPTION_BY_EXISTING_AUTHORITY",
+    "no_overall_close_from_publication": true,
+    "learning": "PREPARE_LEARNING_ON_EXACT_VERIFIED_DEFECT_READBACK; EXISTING_GOVERNED_WRITER_ONLY"
   }
 }
