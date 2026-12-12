@@ -6,7 +6,9 @@ DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
  IF e.manifest->>'native_sandbox' IS DISTINCT FROM 'true' OR e.manifest->>'cost_mode' IS DISTINCT FROM 'ZERO_COST_ONLY'
- OR e.status IS DISTINCT FROM 'IN_PROGRESS' THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_SANDBOX_SCOPE_REQUIRED'); END IF;
+ THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_SANDBOX_SCOPE_REQUIRED'); END IF;
+ IF e.status='COMPLETED' THEN RETURN jsonb_build_object('state','NO_OPEN_DISPATCH','code','EXECUTION_STATUS_COMPLETED','effect_authority',false); END IF;
+ IF e.status IS DISTINCT FROM 'IN_PROGRESS' THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_SANDBOX_SCOPE_REQUIRED'); END IF;
  SELECT * INTO d FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND status='QUEUED';
  IF NOT FOUND THEN RETURN jsonb_build_object('state','NO_OPEN_DISPATCH'); END IF;
  IF d.cursor_step IS DISTINCT FROM private.lf_execution_cursor_v1(p_execution_id)->>'next_step' THEN
