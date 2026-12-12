@@ -89,3 +89,17 @@ test("new operation and new step use the same neutral projection, without a Crea
   assert.equal(sameAdapter.pending_steps[0].execute.request.steps[0].step_id,"new_business_step");
   assert.equal(sameAdapter.pending_steps[0].execute.request.execution_id,"EXEC-A");
 });
+
+test("D07: canonical failure guidance is bound to current cursor and never grants repair",()=>{
+ const failure={schema_version:"LF_HARNESS_FAILURE_GUIDANCE_V1",execution_id:"EXEC-A",step_id:"classification",step_contract_sha256:"a".repeat(64),
+  attempt_id:17,attempt_ref:"supabase://private/lf_operation_step_attempts_v1/17",state:"CURRENT_FAILURE_OBSERVED",
+  next_action:"READ_REGISTERED_PATTERN_AND_VALIDATE_APPLICABILITY",registered_patterns:[],judge_required:true,
+  effect_authority:false,repair_authorized:false,new_block:false,learning_write_executed:false};
+ const current=creatorRecoveryView({...plan,failure_guidance:failure},"EXEC-A");
+ assert.equal(current.failure_guidance.next_action,failure.next_action);assert.equal(current.failure_guidance.repair_authorized,false);
+ for(const altered of [{...failure,execution_id:"EXEC-B"},{...failure,step_id:"canonical_design"},{...failure,repair_authorized:true},
+  {...failure,next_action:"EXECUTE_ARBITRARY_WRITE"}]){
+  const v=creatorRecoveryView({...plan,failure_guidance:altered},"EXEC-A");
+  assert.equal(v.failure_guidance,undefined);assert.equal(v.cursor,"classification");
+ }
+});

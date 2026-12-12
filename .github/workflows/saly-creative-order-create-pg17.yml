@@ -4257,9 +4257,12 @@ jobs:
             gi=(supabase/migrations/*_lf_harness_governed_recovery_integration_v1.sql)
             if [ "${#gi[@]}" -gt 0 ]; then
               test "${#gi[@]}" = 1
-              psql -X -v ON_ERROR_STOP=1 -v migration_governed_recovery="${gi[0]}" -f supabase/tests/lf_harness_governed_recovery_integration_pg17.sql 2>&1 | tee /tmp/lf_harness_governed_recovery.log
+              proof=()
+              if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then proof=(-v d07_failure_proof=1); fi
+              psql -X -v ON_ERROR_STOP=1 "${proof[@]}" -v migration_governed_recovery="${gi[0]}" -f supabase/tests/lf_harness_governed_recovery_integration_pg17.sql 2>&1 | tee /tmp/lf_harness_governed_recovery.log
               grep -F 'LF_HARNESS_GOVERNED_RECOVERY_INTEGRATION_PG17_PASS 8/8' /tmp/lf_harness_governed_recovery.log
               grep -F 'LF_HARNESS_D05_D12_INCREMENTAL_PG17_PASS runs=3' /tmp/lf_harness_governed_recovery.log
+              if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then grep -F 'LF_HARNESS_D07_FAILURE_GUIDANCE_PG17_PASS cases=7' /tmp/lf_harness_governed_recovery.log; fi
             fi
           fi
 
