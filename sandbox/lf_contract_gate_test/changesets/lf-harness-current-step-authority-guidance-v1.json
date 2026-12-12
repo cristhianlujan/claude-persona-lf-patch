@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-harness-current-step-authority-guidance-v1",
+  "paths": {
+    "supabase/migrations/20261212064000_lf_harness_current_step_authority_guidance_v1.sql": "MIGRATION",
+    "supabase/tests/lf_harness_transition_receipt_binding_pg17.sql": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-current-step-authority-guidance-v1.json": "CHANGESET_MANIFEST"
+  }
+}
