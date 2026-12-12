@@ -132,6 +132,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertFalse(ck["blocked_handoff"]["automatic_retry"])
                 self.assertFalse(ck["blocked_handoff"]["effect_authority"])
                 self.assertNotIn("execute", ck["blocked_handoff"])
+                self.assertIn("No confundas el bloqueo", ck["owning_chat_continuation"]["instruction"])
+                self.assertNotIn("vuelve a presentar el mismo paso", ck["owning_chat_continuation"]["instruction"])
                 readback = ck["blocked_handoff"]["contract_readback_request"]
                 self.assertEqual(readback["execution_id"], eid)
                 self.assertEqual(readback["component_readback"]["query"]["mode"], "PINNED")
@@ -157,6 +159,18 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 ck = json.loads(path.read_text())
                 self.assertEqual(ck["blocked_handoff"]["next_action"], "REPAIR_EVIDENCE_AND_REVALIDATE")
                 self.assertEqual(ck["blocked_handoff"]["repair_reason"], "MISSING_EVIDENCE")
+                owner = ck["owning_chat_continuation"]
+                self.assertEqual(owner["execution_id"], eid)
+                self.assertEqual(owner["failure_code"], reply["code"])
+                self.assertTrue(owner["continuity_required"])
+                self.assertFalse(owner["user_action_required"])
+                self.assertFalse(owner["terminal_response_allowed"])
+                self.assertFalse(owner["effect_authority"])
+                self.assertIn("no cierres ni te detengas", owner["instruction"])
+                self.assertIn("contract_readback_request", owner["instruction"])
+                self.assertIn("D07", owner["instruction"])
+                self.assertIn("nuevo juicio", owner["acceptance"])
+                self.assertIn("siguiente contrato", owner["instruction"])
                 self.assertFalse(ck["blocked_handoff"]["automatic_retry"])
                 self.assertFalse(ck["child_completed"])
                 self.assertFalse(fn(request, dict(reply, child_execution_id="EXEC-OTHER"), 409, False))
@@ -1677,6 +1691,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertFalse(checkpoint["child_completed"])
                 if mode == "repair":
                     self.assertEqual(checkpoint["next_step"], "evals_depth_validation")
+                    self.assertIn("El PASS del paso no cierra", checkpoint["owning_chat_continuation"]["instruction"])
+                    self.assertTrue(checkpoint["owning_chat_continuation"]["continuity_required"])
                 elif mode not in ("hard_block", "wrong_cursor"):
                     self.assertFalse(checkpoint["owning_chat_continuation"]["terminal_response_allowed"])
 
