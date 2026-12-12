@@ -2132,7 +2132,8 @@ class GitHubIssueDispatchReceiver:
                 or contract.get("step_id") != cursor
                 or (eid,cursor) in self.seen):
             return None
-        self.seen.add((eid,cursor))
+        # A read-only preflight refusal has not consumed the claim or issued
+        # an effect. Allow the existing recovery contract to recheck it.
         if not self.head_current():
             return None
         issue = self.gh(f"repos/{self.repo}/issues/{self.issue}")
@@ -2179,6 +2180,9 @@ class GitHubIssueDispatchReceiver:
         elapsed = round((time.monotonic()-started)*1000)
         if elapsed < 15000 or not self.head_current():
             return None
+        # From this point a claim may have taken effect, even if transport
+        # fails. No blind repetition of the claim/publication is allowed.
+        self.seen.add((eid,cursor))
         claim = self.sql("""BEGIN;
             LOCK TABLE private.lf_harness_dispatch_v1 IN SHARE ROW EXCLUSIVE MODE;
             SELECT CASE WHEN
@@ -2403,7 +2407,8 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                "recorder_reported_steps":0,"reuse_claim_submissions":0,
                "native_model_calls":None,"native_tokens_in":None,"native_tokens_out":None,
                "judge_ms":None,"paid_model_api_calls_by_runner":0,
-               "new_persistent_registry":False}
+               "new_persistent_registry":False,"pre_stop_resolution_count":0,
+               "pre_stop_delivery_recovered_count":0,"last_pre_stop_resolution":None}
     def creator_call(payload, headers, *, repair=False):
         metrics["transport_calls"] += 1
         metrics["request_bytes"] += len(json.dumps(payload).encode("utf-8"))
@@ -2443,6 +2448,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                   terminal_response_allowed=False, user_action_required=False,
                   creator_transport_metrics=dict(metrics),
                   pre_stop_resolution=harness_pre_stop_resolution(cp, reason,
+                      request_sha256=(cp.get("pre_stop_resolution") or {}).get("request_sha256"),
                       receiver_available=native_dispatch is not None))
         owner = cp.get("owning_chat_continuation")
         if isinstance(owner, dict):
@@ -2467,6 +2473,14 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
             material = dispatch_worker(working)
             reason = validate(material)
             if reason is None:
+                if observed:
+                    metrics["pre_stop_delivery_recovered_count"] += 1
+                    metrics["last_pre_stop_resolution"] = {
+                        **metrics["last_pre_stop_resolution"],
+                        "delivery_recovered":True,
+                        "corrected_material_sha256":hashlib.sha256(json.dumps(material,sort_keys=True,
+                            ensure_ascii=False,separators=(",",":")).encode("utf-8")).hexdigest(),
+                        "causal_analysis_attested":False,"effect_authority":False}
                 return material, None
             fingerprint = hashlib.sha256(json.dumps(material, sort_keys=True,
                           ensure_ascii=False, separators=(",",":"),default=str).encode("utf-8")).hexdigest()
@@ -2476,7 +2490,13 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
             resolution = harness_pre_stop_resolution(cp, reason,
                 request_sha256=request_sha, receiver_available=True)
             resolution["failed_delivery_sha256"] = fingerprint
-            working = {**cp, "pre_stop_resolution": resolution}
+            metrics["pre_stop_resolution_count"] += 1
+            metrics["last_pre_stop_resolution"] = {
+                "request_sha256":request_sha,"failure_reason":reason,
+                "failed_delivery_sha256":fingerprint,"delivery_recovered":False,
+                "causal_analysis_attested":False,"effect_authority":False}
+            working = {**cp, "pre_stop_resolution": resolution,
+                       "creator_transport_metrics":dict(metrics)}
             # Keep the original action/cursor and plan; the existing receiver
             # may now resolve its defect instead of blindly repeating material.
             path = Path.cwd() / "profile-native-continuation.json"

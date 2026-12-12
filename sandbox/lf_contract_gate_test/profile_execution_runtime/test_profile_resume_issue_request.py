@@ -2081,6 +2081,13 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 cp = json.loads((Path(self.tmp.name)/"profile-native-continuation.json").read_text())
                 self.assertEqual(cp["dispatch_status"], "ACTION_REQUIRED")
                 self.assertFalse(cp["terminal_response_allowed"])
+                if mode == "recover_delivery":
+                    metrics=cp["creator_transport_metrics"]
+                    self.assertEqual(metrics["pre_stop_resolution_count"],1)
+                    self.assertEqual(metrics["pre_stop_delivery_recovered_count"],1)
+                    self.assertTrue(metrics["last_pre_stop_resolution"]["delivery_recovered"])
+                    self.assertFalse(metrics["last_pre_stop_resolution"]["causal_analysis_attested"])
+                    self.assertEqual(metrics["transport_calls"],2)
                 if mode == "specialized_pass":
                     self.assertTrue(cp["native_evaluation_continuation"]["advance"])
                     self.assertEqual(cp["next_step"],"github_write_SEPARATE_GOVERNED_GATE")

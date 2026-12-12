@@ -42,11 +42,47 @@ def edge(url,body,headers):
                  "pending_steps":[{"step_id":cursor,"decision":"BUILD","execute":execute}]}}
 m["main"].__globals__.update(call_json=edge,oidc=lambda:"fixture-token")
 os.chdir(os.environ["TEST_DIR"])
+# Regression of a pre-effect transport/readback refusal. Reuse the actual
+# existing receiver; the first call is deliberately refused, the second
+# uses the real exact-head readback, local claim, timer and GitHub polling.
+receiver=m["GitHubIssueDispatchReceiver"]
+real_head=receiver.head_current
+preflight={"calls":0,"injected_refusal":False,"contract_seen":False}
+real_call=receiver.__call__
+def checked_head(self):
+    preflight["calls"]+=1
+    if preflight["calls"]==1:
+        preflight["injected_refusal"]=True
+        return False
+    return real_head(self)
+def checked_call(self,cp):
+    if preflight["injected_refusal"]:
+        resolution=cp["pre_stop_resolution"]
+        assert resolution["execution_id"]==eid and resolution["cursor"]=="build"
+        assert resolution["action"]=="RESOLVE_CAUSE_REUSE_AND_RESUBMIT"
+        assert "DISCOVER_EXISTING_CAPABILITIES_AND_VERIFIED_SOLUTIONS" in resolution["required_checks"]
+        assert resolution["effect_authority"] is False and resolution["blocker_accredited"] is False
+        assert resolution["request_sha256"]==receiver.digest(cp["recovery_plan"]["next_step"]["execute"])
+        preflight["contract_seen"]=True
+    return real_call(self,cp)
+receiver.head_current=checked_head
+receiver.__call__=checked_call
 rc=m["main"]({"kind":"CREATOR_STEP_BATCH","execution_id":eid,
               "steps":[{"step_id":"design","evidence_ref":"fixture://design","evidence_payload":{}}]})
 cp=json.loads(pathlib.Path("profile-native-continuation.json").read_text())
 assert rc==75 and len(calls)==2, (rc,len(calls))
 assert cp["next_step"]=="github_write_SEPARATE_GOVERNED_GATE" and cp["terminal_response_allowed"] is False
+assert preflight["injected_refusal"] and preflight["contract_seen"] and preflight["calls"]>=3
+metrics=cp["creator_transport_metrics"]
+assert metrics["pre_stop_resolution_count"]==1 and metrics["pre_stop_delivery_recovered_count"]==1
+assert metrics["worker_handoffs"]==2
+receipt_path=pathlib.Path("native-issue-dispatch-receipt.json")
+receipt=json.loads(receipt_path.read_text())
+receipt["pre_stop_observation"]={**preflight,"resolution":metrics["last_pre_stop_resolution"],
+    "first_refusal_injected":True,"existing_receiver_reused":True,
+    "native_transport_consumed":True,"recorder_fixture":True,"effect_authority":False}
+receipt_path.write_text(json.dumps(receipt,sort_keys=True)+"\n",encoding="utf-8")
+print("HARNESS_PRE_STOP_REISSUE_CONSUMED_EXISTING_RECEIVER",flush=True)
 if require_judgment:
     # A real native transport receipt cannot stand in for a durable cognitive
     # specialized judgment. The simulated recorder deliberately omits
