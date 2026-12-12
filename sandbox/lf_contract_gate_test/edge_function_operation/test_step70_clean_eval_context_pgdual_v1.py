@@ -68,7 +68,7 @@ class CleanContextPgDual(unittest.TestCase):
         self.assertEqual(start.returncode,0,start.stderr[-1600:])
         try:
             for _ in range(75):
-                r=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+                r=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
                     capture_output=True,text=True,timeout=8)
                 if r.returncode==0:break
                 time.sleep(1)

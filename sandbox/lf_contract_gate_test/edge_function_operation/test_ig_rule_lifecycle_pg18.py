@@ -47,7 +47,7 @@ class PG18RealSQL(unittest.TestCase):
             text=True,capture_output=True,timeout=240)
         fail_assert(r.returncode==0,"PG18_DOCKER_RUN_FAILED "+r.stderr[-3000:])
         for _ in range(45):
-            v=subprocess.run(["docker","exec",cls.docker,"pg_isready","-U","postgres","-d","postgres"],
+            v=subprocess.run(["docker","exec",cls.docker,"pg_isready","-h", "127.0.0.1", "-U","postgres","-d","postgres"],
                 text=True,capture_output=True,timeout=10)
             if v.returncode==0: break
             time.sleep(2)

@@ -17,7 +17,8 @@ class S26BindingProofVerifierTests(unittest.TestCase):
             cwd=ROOT, text=True, capture_output=True, timeout=60, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout + "\\n" + result.stderr)
-        self.assertIn("runtime-binding repair", result.stdout)
+        self.assertIn("runtime-binding repair: invalid original and valid candidate without a score gain", result.stdout)
+        self.assertIn("runtime-binding repair: unchanged invalid or unauthenticated candidate fails closed", result.stdout)
 
 
 if __name__ == "__main__":

@@ -144,7 +144,7 @@ class E20DualRollback(unittest.TestCase):
                 self.assertEqual(run.returncode,0,run.stderr)
                 try:
                     for _ in range(90):
-                        status=subprocess.run(["docker","exec",cname,"pg_isready","-U","postgres"],
+                        status=subprocess.run(["docker","exec",cname,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
                             text=True,capture_output=True,timeout=12)
                         if status.returncode==0:
                             logs=subprocess.run(["docker","logs",cname],

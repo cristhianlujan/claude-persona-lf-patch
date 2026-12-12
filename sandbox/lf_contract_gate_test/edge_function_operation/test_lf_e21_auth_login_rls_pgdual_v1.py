@@ -125,7 +125,7 @@ class LoginBehaviorPGDual(unittest.TestCase):
     self.assertEqual(p.returncode,0,p.stderr[-2000:])
     try:
      for _ in range(90):
-      status=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+      status=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
         capture_output=True,text=True,timeout=10)
       if status.returncode==0:
        logs=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=10)

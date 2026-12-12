@@ -108,3 +108,12 @@ def test_profile_runtime_lane_has_no_db_credentials_and_no_expression_in_shell()
     for value in ("LF_SUPABASE_DB_PASSWORD", "PGPASSWORD", "SUPABASE_SERVICE_ROLE_KEY", "DATABASE_URL"):
         assert value not in block
     assert "NEXT=$(( ${{" not in block
+
+
+def test_caller_deploy_tracks_imported_harness_recovery_source():
+    path = "supabase/functions/run-creacion-perfil-lf/harness_recovery.ts"
+    caller = (ROOT / "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts").read_text(encoding="utf-8")
+    assert 'from "../run-creacion-perfil-lf/harness_recovery.ts"' in caller
+    assert f"      - '{path}'" in WF.split("permissions:")[0]
+    assert f'. == "{path}"' in WF[WF.index("  profile-merge-authority:"):WF.index("  native-profile-resume:")]
+    assert "github.event_name == 'push'" not in _runtime_block().split("steps:")[0]
