@@ -1738,7 +1738,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertEqual(calls, [[first], [fixed], [second]] if mode == "repair"
                                  else [[first], [fixed], [twice], [second]] if mode=="repair_twice"
                                  else [[first], [fixed]] if mode in ("repair_fails","server_limit") else [[first]])
-                self.assertEqual(len(dispatched), 2 if mode in ("repair_twice","repair_fails") else int(mode in ("repair", "unchanged", "server_limit")))
+                self.assertEqual(len(dispatched), 3 if mode=="repair_fails" else 2 if mode in ("repair_twice","unchanged") else int(mode in ("repair", "server_limit")))
                 checkpoint = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
                 self.assertFalse(checkpoint["child_completed"])
                 metric=checkpoint["creator_transport_metrics"]
@@ -1963,6 +1963,25 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertFalse(m["consume_creator_judgment_readback"](req,{"native_evaluation_required":True},cp)["advance"])
                 self.assertIsNone(m["consume_creator_judgment_readback"](req,{},cp))
 
+    def test_harness_pre_stop_is_generic_and_never_grants_authority(self):
+        with patch.dict(os.environ,self.env,clear=True):
+            m=runpy.run_path(str(SCRIPT),run_name="pre_stop_generic")
+            fn=m["harness_pre_stop_resolution"]
+            for operation,cursor,cause in (("OPERATION_A","first","MISSING_RECEIVER"),
+                    ("OPERATION_B","next","UNKNOWN_DEPENDENCY"),("OPERATION_C",None,"AUTHORITY_REQUIRED")):
+                cp={"execution_id":"fixture:"+operation,"child_execution_id":"fixture:"+operation,
+                    "operation_code":operation,"next_step":cursor,"next_action":"ORIGINAL"}
+                out=fn(cp,cause,request_sha256="a"*64,receiver_available=True)
+                self.assertEqual(out["operation_code"],operation)
+                self.assertEqual(out["cursor"],cursor)
+                self.assertEqual(out["failure_reason"],cause)
+                self.assertEqual(out["request_sha256"],"a"*64)
+                self.assertEqual(out["original_action"],"ORIGINAL")
+                self.assertFalse(out["terminal_response_allowed"])
+                self.assertFalse(out["blocker_accredited"])
+                self.assertFalse(out["effect_authority"])
+                self.assertTrue(out["continue_independent_work"])
+
     def test_creator_canonical_specialist_receipt_no_extra_review(self):
         with patch.dict(os.environ,self.env,clear=True):
             m=runpy.run_path(str(SCRIPT),run_name="specialist_receipt")
@@ -1993,7 +2012,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             fixture=runpy.run_path(str(root/"sandbox_construction/test_sandbox_native_judge_consumer_v1.py"))["specialized_readback_fixture"]
         finally:
             sys.path[:]=saved
-        for mode in ("connected", "specialized_pass", "canonical_specialized", "canonical_missing", "no_receiver", "wrong_cursor", "authority", "reuse_mismatch", "missing_judgment"):
+        for mode in ("connected", "specialized_pass", "canonical_specialized", "canonical_missing", "no_receiver", "wrong_cursor", "recover_delivery", "authority", "reuse_mismatch", "missing_judgment"):
             with self.subTest(mode=mode), patch.dict(os.environ, self.env, clear=True):
                 m = runpy.run_path(str(SCRIPT), run_name="creator_dynamic_contract")
                 calls, received = [], []
@@ -2039,6 +2058,16 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     self.assertEqual(cp["execution_id"], eid)
                     self.assertEqual(cp["next_step"], successor)
                     self.assertFalse(cp["terminal_response_allowed"])
+                    if mode == "recover_delivery" and len(received)==1:
+                        return None
+                    if mode in ("recover_delivery","wrong_cursor","reuse_mismatch") and len(received)==2:
+                        recovery=cp["pre_stop_resolution"]
+                        self.assertEqual(recovery["action"],"RESOLVE_CAUSE_REUSE_AND_RESUBMIT")
+                        self.assertEqual(recovery["execution_id"],eid)
+                        self.assertEqual(recovery["cursor"],successor)
+                        self.assertIn("DISCOVER_EXISTING_CAPABILITIES_AND_VERIFIED_SOLUTIONS",recovery["required_checks"])
+                        self.assertFalse(recovery["effect_authority"])
+                        self.assertFalse(recovery["blocker_accredited"])
                     return [{"step_id": "wrong_step" if mode == "wrong_cursor" else successor,
                              "evidence_ref": "fixture://new-evidence",
                              "evidence_payload": {"fixture": "new"}}]
@@ -2047,8 +2076,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     rc = m["run_creator_continuation"]({"kind": "CREATOR_STEP_BATCH", "execution_id": eid, "steps": [first]},
                         {"authorization": "fixture"}, native_dispatch=None if mode == "no_receiver" else worker)
                 self.assertEqual(rc, m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"])
-                self.assertEqual(len(calls), 2 if mode in ("connected", "specialized_pass", "canonical_specialized") else 1)
-                self.assertEqual(len(received), 0 if mode in ("no_receiver", "authority", "missing_judgment", "canonical_missing") else 1)
+                self.assertEqual(len(calls), 2 if mode in ("connected", "specialized_pass", "canonical_specialized","recover_delivery") else 1)
+                self.assertEqual(len(received), 0 if mode in ("no_receiver", "authority", "missing_judgment", "canonical_missing") else 2 if mode in ("wrong_cursor","reuse_mismatch","recover_delivery") else 1)
                 cp = json.loads((Path(self.tmp.name)/"profile-native-continuation.json").read_text())
                 self.assertEqual(cp["dispatch_status"], "ACTION_REQUIRED")
                 self.assertFalse(cp["terminal_response_allowed"])

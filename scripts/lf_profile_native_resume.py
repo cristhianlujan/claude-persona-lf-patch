@@ -921,6 +921,10 @@ def record_skill_creation_checkpoint(request, reply, http_status, success, *, tr
             "hashes o evidencia ni desactives invariantes de seguridad. Verifica lease/fence cuando "
             "corresponda al tramo autorizado; no retengas el lease del servidor fuera de su vigencia. "
             "Conserva pasos limpios y continúa trabajo independiente autorizado. ZERO_COST_ONLY. "
+            "ANTES DE DETENER: consume el contrato de resolución de causa; consulta capacidades, "
+            "procesos, skills y soluciones verificadas existentes, evalúa alternativas y su aplicabilidad, "
+            "repara la brecha y revalida. Reemite la solicitud original autorizada, verifica respuesta "
+            "y continúa todos los pasos elegibles. Una falla de transporte no acredita bloqueo material. "
             "LOTE COMPLETO: inventaría todas las fallas conocidas y corrige en el mismo ciclo "
             "todas las causas independientes dentro del alcance acreditado; no pares tras una sola. "
             "Agrupa cambios y revalida el lote completo; respeta dependencias y controles obligatorios. "
@@ -2341,6 +2345,48 @@ def consume_creator_judgment_readback(request, reply, checkpoint):
         return failure
 
 
+def harness_pre_stop_resolution(checkpoint, reason, *, request_sha256=None, receiver_available=False):
+    """Existing enforcement, expressed as a nonterminal recovery contract.
+
+    A transport failure is not a canonical blocker or permission. This contract
+    identifies the work to resolve it; it never authorizes a replay of a write.
+    """
+    owner = checkpoint.get("owning_chat_continuation") or {}
+    return {
+        "schema_version": "LF_HARNESS_PRE_STOP_RESOLUTION_V1",
+        "execution_id": checkpoint.get("execution_id"),
+        "child_execution_id": checkpoint.get("child_execution_id"),
+        "operation_code": checkpoint.get("operation_code"),
+        "cursor": checkpoint.get("next_step"),
+        "failure_reason": reason,
+        "original_action": owner.get("action") or checkpoint.get("next_action"),
+        "request_sha256": request_sha256,
+        "receiver_available": receiver_available,
+        "action": "RESOLVE_CAUSE_REUSE_AND_RESUBMIT",
+        "required_checks": ["READ_CURRENT_CONTRACT_AND_FIRST_CAUSE",
+                            "DISCOVER_EXISTING_CAPABILITIES_AND_VERIFIED_SOLUTIONS",
+                            "ASSESS_COMPATIBILITY_SCOPE_AND_ALTERNATIVES",
+                            "REPAIR_ONLY_AFFECTED_DEPENDENCY_AND_VERIFY",
+                            "RECONCILE_ORIGINAL_REQUEST_AND_RESUBMIT_IF_AUTHORIZED",
+                            "CONSUME_NEXT_ELIGIBLE_CONTRACT_AND_INDEPENDENT_WORK"],
+        "instruction": (
+            "No conviertas una falla, ausencia o diagnóstico en bloqueo definitivo. "
+            "Consulta primero el inventario vigente de reglas, procesos, skills, capacidades, "
+            "recibos y reparaciones anteriores pertinentes a la causa; verifica sus versiones y "
+            "compatibilidad. Demuestra qué alternativas fueron evaluadas y por qué son viables o no. "
+            "Si existe solución reutilizable, invócala, corrige solo la brecha y verifica su efecto. "
+            "Reemite la solicitud original con la misma identidad y cursor solo cuando el control "
+            "competente habilite el reintento; si ya hubo efecto, recupera su recibo sin repetirlo. "
+            "Consume el nuevo resultado y todos los contratos independientes autorizados. "
+            "Solo un cierre o impedimento material acreditado por la autoridad aplicable permite "
+            "detener el tramo afectado. No amplíes alcance, no inventes recibos, no repitas material."
+        ),
+        "terminal_response_allowed": False, "user_action_required": False,
+        "effect_authority": False, "continue_independent_work": True,
+        "blocker_accredited": False, "state": "RESOLUTION_REQUIRED",
+    }
+
+
 def run_creator_continuation(request, headers, *, native_dispatch=None):
     """Consume existing canonical gates and successive authorized in-process repairs.
     The optional native worker is supplied by trusted in-process code, never by
@@ -2395,7 +2441,9 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
         cp = json.loads(path.read_text(encoding="utf-8"))
         cp.update(dispatch_status="ACTION_REQUIRED", dispatch_stop_reason=reason,
                   terminal_response_allowed=False, user_action_required=False,
-                  creator_transport_metrics=dict(metrics))
+                  creator_transport_metrics=dict(metrics),
+                  pre_stop_resolution=harness_pre_stop_resolution(cp, reason,
+                      receiver_available=native_dispatch is not None))
         owner = cp.get("owning_chat_continuation")
         if isinstance(owner, dict):
             owner.update(dispatch_stop_reason=reason, terminal_response_allowed=False,
@@ -2405,6 +2453,35 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                           "execution_id":request["execution_id"],"reason":reason,
                           "terminal_response_allowed":False}))
         return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+
+    def request_native_material(cp, validate, *, request_material):
+        """Use the same native port to resolve an invalid/missing delivery and
+        resend the exact material request. Never resend Edge effects here.
+        A repeat without material change ends this transport attempt only.
+        """
+        request_sha = hashlib.sha256(json.dumps(request_material, sort_keys=True,
+                     ensure_ascii=False, separators=(",",":")).encode("utf-8")).hexdigest()
+        observed = set()
+        working = dict(cp)
+        while True:
+            material = dispatch_worker(working)
+            reason = validate(material)
+            if reason is None:
+                return material, None
+            fingerprint = hashlib.sha256(json.dumps(material, sort_keys=True,
+                          ensure_ascii=False, separators=(",",":"),default=str).encode("utf-8")).hexdigest()
+            if fingerprint in observed:
+                return None, reason
+            observed.add(fingerprint)
+            resolution = harness_pre_stop_resolution(cp, reason,
+                request_sha256=request_sha, receiver_available=True)
+            resolution["failed_delivery_sha256"] = fingerprint
+            working = {**cp, "pre_stop_resolution": resolution}
+            # Keep the original action/cursor and plan; the existing receiver
+            # may now resolve its defect instead of blindly repeating material.
+            path = Path.cwd() / "profile-native-continuation.json"
+            path.write_text(json.dumps(working, sort_keys=True, ensure_ascii=False)+"\n",
+                            encoding="utf-8")
 
     def repair_current(current, result):
         cp_path = Path.cwd() / "profile-native-continuation.json"
@@ -2441,14 +2518,21 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                 return action_required("REPAIR_REQUIRES_SEPARATE_SCOPE_OR_AUTHORITY"), result
             if native_dispatch is None:
                 return action_required("NATIVE_RECEIVER_NOT_CONNECTED"), result
-            corrected = dispatch_worker(cp)
-            if (not skill_dispatch_batch_valid(corrected) or len(corrected) != 1
-                    or corrected[0]["step_id"] != failed):
-                return action_required("REPAIR_WORKER_EVIDENCE_INVALID"), result
+            def validate_repair(candidate):
+                if (not skill_dispatch_batch_valid(candidate) or len(candidate) != 1
+                        or candidate[0]["step_id"] != failed):
+                    return "REPAIR_WORKER_EVIDENCE_INVALID"
+                digest = hashlib.sha256(json.dumps(candidate[0]["evidence_payload"],sort_keys=True,
+                          ensure_ascii=False,separators=(",",":")).encode("utf-8")).hexdigest()
+                return "REPAIR_EVIDENCE_REPEATED_NO_MATERIAL_CHANGE" if digest in seen else None
+            corrected, reason = request_native_material(cp, validate_repair,
+                request_material={"execution_id":request["execution_id"],"step_id":failed,
+                                  "action":"REPAIR_AND_RESUBMIT_EXACT_STEP",
+                                  "original_steps":current["steps"]})
+            if reason:
+                return action_required(reason), result
             payload_sha = hashlib.sha256(json.dumps(corrected[0]["evidence_payload"],sort_keys=True,
                           ensure_ascii=False,separators=(",",":")).encode("utf-8")).hexdigest()
-            if payload_sha in seen:
-                return action_required("REPAIR_EVIDENCE_REPEATED_NO_MATERIAL_CHANGE"), result
             seen.add(payload_sha)
             retry_request = {**request, "steps": corrected}
             status, retry = creator_call({
@@ -2573,17 +2657,20 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                 "terminal_response_allowed": False}))
             return action_required("SEPARATE_GOVERNED_AUTHORITY_REQUIRED" if boundary else
                 "NATIVE_RECEIVER_NOT_CONNECTED" if native_dispatch is None else "CANONICAL_NEXT_CONTRACT_UNVERIFIED")
-        produced = dispatch_worker(cp)
-        if (not skill_dispatch_batch_valid(produced) or len(produced) != 1
-                or produced[0]["step_id"] != cursor):
-            return action_required("NEXT_WORKER_EVIDENCE_INVALID_OR_ABSENT")
-        # Reuse claims must match the exact claim chosen by the canonical plan.
-        payload = produced[0]["evidence_payload"]
-        if (contract["mode"] == "SUBMIT_REUSE_CLAIM"
-                and payload.get("harness_reuse_claim") != contract.get("harness_reuse_claim")):
-            return action_required("REUSE_CLAIM_MISMATCH")
-        if contract["mode"] != "SUBMIT_REUSE_CLAIM" and "harness_reuse_claim" in payload:
-            return action_required("UNAUTHORIZED_REUSE_CLAIM")
+        def validate_next(candidate):
+            if (not skill_dispatch_batch_valid(candidate) or len(candidate) != 1
+                    or candidate[0]["step_id"] != cursor):
+                return "NEXT_WORKER_EVIDENCE_INVALID_OR_ABSENT"
+            payload = candidate[0]["evidence_payload"]
+            if (contract["mode"] == "SUBMIT_REUSE_CLAIM"
+                    and payload.get("harness_reuse_claim") != contract.get("harness_reuse_claim")):
+                return "REUSE_CLAIM_MISMATCH"
+            if contract["mode"] != "SUBMIT_REUSE_CLAIM" and "harness_reuse_claim" in payload:
+                return "UNAUTHORIZED_REUSE_CLAIM"
+            return None
+        produced, reason = request_native_material(cp, validate_next, request_material=contract)
+        if reason:
+            return action_required(reason)
         batches.append(produced)
     return action_required("CANONICAL_NEXT_CONTRACT_REQUIRED")
 
