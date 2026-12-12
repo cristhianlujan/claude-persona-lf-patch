@@ -2713,6 +2713,7 @@ jobs:
           SUPABASE_ENV: sandbox
           LF_PROFILE_EDGE_URL: http://127.0.0.1:1
           LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
+          LF_NATIVE_EVALUATION_READBACK_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_EVALUATION_READBACK_PROBE -->') }}
           LF_COST_MODE: ZERO_COST_ONLY
           TRACKING_ISSUE: ${{ vars.TRACKING_ISSUE }}
           ACTIVE_PR: ${{ github.event.pull_request.number }}
