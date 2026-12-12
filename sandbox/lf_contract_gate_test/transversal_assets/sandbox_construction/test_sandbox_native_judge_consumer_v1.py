@@ -618,5 +618,60 @@ class NativeAuditMeasurement(unittest.TestCase):
         self.assertFalse(out["population_accuracy_established"])
 
 
+
+
+class ReceiptAndBenchmark(unittest.TestCase):
+    def test_paginated_receipt_and_source_binding(self):
+        import runpy,os
+        from unittest.mock import patch
+        from native_evaluation_consumer import consume_ci_specialized_receipt
+        script=Path(__file__).resolve().parents[4]/"scripts/lf_profile_native_resume.py"
+        with patch.dict(os.environ,{"LF_PROFILE_EDGE_URL":"http://127.0.0.1:1"}):
+            m=runpy.run_path(str(script),run_name="ci_receipt_fixture")
+        head="a"*40;repo="fixture/repo";rid=42;attempt=2
+        jobs=[{"id":i,"name":"other-"+str(i),"run_id":rid,"head_sha":head,"run_attempt":attempt,
+               "status":"completed","conclusion":"success"} for i in range(1,102)]
+        jobs[-1]["name"]="fixture exact receipt"
+        def api(path,*args):
+            if "/jobs?" in path:
+                self.assertIn("per_page=100",path);self.assertIn("--paginate",args)
+                return [{"total_count":101,"jobs":jobs[:100]},{"total_count":101,"jobs":jobs[100:]}]
+            return {"id":rid,"head_sha":head,"run_attempt":attempt}
+        marker="RECEIPT="
+        receipt=m["github_actions_read_receipt"](api,lambda job_id:marker+'{"fixture_only":true,"effect_authority":false}',
+            repository=repo,run_id=rid,head_sha=head,job_name=jobs[-1]["name"],marker=marker)
+        self.assertEqual(receipt["pages"],2);self.assertEqual(receipt["jobs_read"],101)
+        self.assertEqual(receipt["job_id"],101)
+        out=consume_ci_specialized_receipt(receipt,repository=repo,head_sha=head,run_id=rid,job_name=jobs[-1]["name"],marker=marker)
+        self.assertFalse(out["native_execution_attested"])
+        with self.assertRaisesRegex(ValueError,"CI_RECEIPT_PAGINATION_INCOMPLETE"):
+            m["github_actions_read_receipt"](lambda p,*a:api(p,*a)[:1] if "/jobs?" in p else api(p,*a),
+                lambda _: "",repository=repo,run_id=rid,head_sha=head,job_name=jobs[-1]["name"],marker=marker)
+        with self.assertRaisesRegex(ValueError,"CI_SPECIALIZED_RECEIPT_INVALID"):
+            consume_ci_specialized_receipt(receipt,repository=repo,head_sha="b"*40,run_id=rid,job_name=jobs[-1]["name"],marker=marker)
+
+    def test_semantic_benchmark_denominators_and_exact_identity(self):
+        from native_evaluation_consumer import measure_specialized_benchmark
+        rev="a"*64;subject="b"*64;cases=[];obs=[]
+        for n,(expected,observed) in enumerate((("FAIL","PASS"),("PASS","FAIL"),("PASS","PASS"),("FAIL","BLOCKED"))):
+            case_ref="fixture:"+str(n)
+            oracle={"expected_verdict":expected}
+            case={"case_ref":case_ref,"judge_revision_sha256":rev,"subject_sha256":subject,
+                "oracle_ref":case_ref+":oracle","oracle":oracle,"oracle_sha256":digest(oracle),"fixture_only":True}
+            judgment={"verdict":observed,"subject_sha256":subject,"judge_revision_sha256":rev,
+                "case_ref":case_ref,"oracle_sha256":case["oracle_sha256"]}
+            observation={**{k:case[k] for k in ("case_ref","judge_revision_sha256","subject_sha256","oracle_sha256","fixture_only")},
+                "observed_verdict":observed,"judgment_ref":case_ref+":judge","judgment":judgment,
+                "judgment_sha256":digest(judgment)}
+            cases.append(case);obs.append(observation)
+        x=measure_specialized_benchmark(trusted_cases=cases,trusted_observations=obs+[obs[0]])
+        g=x["groups"][0]
+        self.assertEqual((g["false_pass"],g["false_fail"],g["blocked"]),(1,1,1))
+        self.assertEqual((g["false_pass_rate"],g["false_fail_rate"]),(1.0,.5))
+        self.assertEqual(x["excluded"],1);self.assertFalse(x["population_accuracy_established"])
+        self.assertEqual(measure_specialized_benchmark(trusted_cases=cases,trusted_observations=[])["missing_cases"],4)
+        bad=dict(obs[0],subject_sha256="c"*64)
+        self.assertEqual(measure_specialized_benchmark(trusted_cases=cases,trusted_observations=[bad])["excluded"],1)
+
 if __name__ == "__main__":
     unittest.main()

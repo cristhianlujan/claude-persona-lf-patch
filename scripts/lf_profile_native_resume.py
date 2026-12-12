@@ -1959,6 +1959,78 @@ def run_skill_creation_dispatch(request, first_reply, *, native_dispatch=None):
     return 1
 
 
+def github_actions_read_receipt(api, read_job_log, *, repository, run_id, head_sha, job_name, marker):
+    """Read all jobs of the exact run/attempt, without granting effect authority.
+    api is the existing authenticated GitHub transport; no fixed run/PR/SHA.
+    """
+    if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",repository)
+            or type(run_id) is not int or run_id<=0 or not re.fullmatch(r"[0-9a-f]{40}",head_sha)
+            or not isinstance(job_name,str) or not job_name.strip()
+            or not isinstance(marker,str) or not marker.strip()):
+        raise ValueError("CI_RECEIPT_IDENTITY_INVALID")
+    root=f"repos/{repository}/actions/runs/{run_id}"
+    run=api(root)
+    attempt=run.get("run_attempt")
+    if (run.get("id")!=run_id or run.get("head_sha")!=head_sha or type(attempt) is not int
+            or attempt<=0):
+        raise ValueError("CI_RECEIPT_RUN_MISMATCH")
+    pages=api(f"{root}/attempts/{attempt}/jobs?per_page=100","--paginate","--slurp")
+    if not isinstance(pages,list) or not pages:
+        raise ValueError("CI_RECEIPT_PAGES_MISSING")
+    jobs={}
+    for page in pages:
+        if not isinstance(page,dict) or not isinstance(page.get("jobs"),list):
+            raise ValueError("CI_RECEIPT_PAGE_INVALID")
+        for job in page["jobs"]:
+            if type(job.get("id")) is not int or job["id"] in jobs:
+                raise ValueError("CI_RECEIPT_DUPLICATE_JOB")
+            jobs[job["id"]]=job
+    if any(p.get("total_count")!=len(jobs) for p in pages):
+        raise ValueError("CI_RECEIPT_PAGINATION_INCOMPLETE")
+    matched=[j for j in jobs.values() if j.get("name")==job_name]
+    if len(matched)!=1:
+        raise ValueError("CI_RECEIPT_JOB_NOT_UNIQUE")
+    job=matched[0]
+    if (job.get("run_id")!=run_id or job.get("head_sha")!=head_sha
+            or job.get("run_attempt")!=attempt or job.get("status")!="completed"
+            or job.get("conclusion")!="success"):
+        raise ValueError("CI_RECEIPT_JOB_NOT_VERIFIED")
+    log=read_job_log(job["id"])
+    rows=[line.split(marker,1)[1].strip() for line in log.splitlines()
+          if marker in line and not line.split(marker,1)[0].strip().endswith('"')
+          and line.split(marker,1)[1].strip().startswith("{")]
+    if len(rows)!=1:
+        raise ValueError("CI_RECEIPT_MARKER_NOT_UNIQUE")
+    payload=json.loads(rows[0])
+    # Re-read run identity after all pages and log retrieval.
+    again=api(root)
+    if again.get("head_sha")!=head_sha or again.get("run_attempt")!=attempt:
+        raise ValueError("CI_RECEIPT_RUN_CHANGED")
+    return {"schema_version":"LF_HARNESS_CI_RECEIPT_V1","repository":repository,
+            "head_sha":head_sha,"run_id":run_id,"run_attempt":attempt,"job_id":job["id"],
+            "job_name":job_name,"pages":len(pages),"jobs_read":len(jobs),
+            "marker":marker,"payload":payload,
+            "payload_sha256":hashlib.sha256(json.dumps(payload,sort_keys=True,ensure_ascii=False,
+                separators=(",",":")).encode()).hexdigest(),
+            "effect_authority":False}
+
+
+def github_actions_find_run(api, *, repository, workflow_id, head_sha):
+    """Resolve the exact earlier PR run dynamically, never via a fixed ID."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",repository) or type(workflow_id) is not int or not re.fullmatch(r"[0-9a-f]{40}",head_sha):
+        raise ValueError("CI_RECEIPT_SEARCH_INVALID")
+    pages=api(f"repos/{repository}/actions/workflows/{workflow_id}/runs?event=pull_request&head_sha={head_sha}&per_page=100",
+              "--paginate","--slurp")
+    runs=[run for page in pages for run in page["workflow_runs"]]
+    if not pages or any(page["total_count"]!=len(runs) for page in pages):
+        raise ValueError("CI_RECEIPT_RUN_PAGINATION_INCOMPLETE")
+    matches=[run for run in runs if run.get("head_sha")==head_sha and run.get("workflow_id")==workflow_id
+             and run.get("status")=="completed" and run.get("conclusion")=="success"]
+    if not matches:
+        raise ValueError("CI_RECEIPT_PREDECESSOR_NOT_FOUND")
+    return max(matches,key=lambda row:row["id"])["id"]
+
+
 class GitHubIssueDispatchReceiver:
     """Native port: callable(checkpoint) -> one evidence batch or None.
 

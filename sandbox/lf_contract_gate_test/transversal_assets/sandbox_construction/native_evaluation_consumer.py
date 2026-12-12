@@ -984,3 +984,82 @@ def measure_judge_audit(*, observations):
         row["uncertainty"] = "OBSERVED_SAMPLE_ONLY; population estimate requires complete governed sampling frame and uncertainty method"
     return {"groups":list(groups.values()),"excluded_or_duplicate":excluded,
             "population_accuracy_established":False,"effect_authority":False}
+
+
+def consume_ci_specialized_receipt(receipt, *, repository, head_sha, run_id, job_name, marker):
+    """Consume the trusted caller's exact paginated GitHub job readback.
+    This is an isolated CI receipt, never live cognitive/production authority.
+    """
+    require(isinstance(receipt,dict) and receipt.get("schema_version")=="LF_HARNESS_CI_RECEIPT_V1"
+            and receipt.get("repository")==repository and receipt.get("head_sha")==head_sha
+            and receipt.get("run_id")==run_id and receipt.get("job_name")==job_name
+            and receipt.get("marker")==marker and receipt.get("effect_authority") is False
+            and type(receipt.get("pages")) is int and receipt["pages"]>0
+            and type(receipt.get("jobs_read")) is int and receipt["jobs_read"]>0
+            and type(receipt.get("job_id")) is int and receipt["job_id"]>0
+            and type(receipt.get("run_attempt")) is int and receipt["run_attempt"]>0
+            and digest(receipt["payload"])==receipt.get("payload_sha256"),
+            "CI_SPECIALIZED_RECEIPT_INVALID")
+    p=receipt["payload"]
+    require(p.get("fixture_only") is True and p.get("effect_authority") is False,
+            "CI_SPECIALIZED_RECEIPT_SCOPE_INVALID")
+    return {"state":"ISOLATED_CI_RECEIPT_VERIFIED","source_ref":
+        f"https://github.com/{repository}/actions/runs/{run_id}/job/{receipt['job_id']}",
+        "payload_sha256":receipt["payload_sha256"],"head_sha":head_sha,
+        "effect_authority":False,"native_execution_attested":False,
+        "next_contract":_continuation("CONTINUE_CANONICAL_NEXT_CONTRACT",
+        "Consume el recibo exacto y continúa las acciones elegibles. No conviertas la prueba aislada en acreditación de ejecución cognitiva real.",
+        "Recibo exacto recuperado sin truncamiento; siguiente acción ejecutada.")}
+
+
+def measure_specialized_benchmark(*, trusted_cases, trusted_observations):
+    """Exact source-oracle vs specialized judge observations; no extra reviewer.
+    Inputs are read by the caller from the existing test and evidence authorities.
+    Compatibility runs and unknown verdicts are not semantic observations.
+    """
+    cases={}
+    for case in trusted_cases:
+        key=(case["judge_revision_sha256"],case["case_ref"])
+        require(key not in cases and sha(key[0]) and text(key[1])
+                and sha(case["subject_sha256"]) and sha(case["oracle_sha256"])
+                and digest(case["oracle"])==case["oracle_sha256"]
+                and text(case["oracle_ref"]) and case["oracle"]["expected_verdict"] in ("PASS","FAIL"),
+                "BENCHMARK_CASE_INVALID")
+        cases[key]=case
+    groups={};seen=set();excluded=0
+    for o in trusted_observations:
+        try:
+            key=(o["judge_revision_sha256"],o["case_ref"])
+            case=cases[key]
+            require(key not in seen and o["subject_sha256"]==case["subject_sha256"]
+                    and o["oracle_sha256"]==case["oracle_sha256"]
+                    and o["observed_verdict"] in ("PASS","FAIL","BLOCKED")
+                    and text(o["judgment_ref"]) and sha(o["judgment_sha256"])
+                    and digest(o["judgment"])==o["judgment_sha256"]
+                    and o["judgment"]["verdict"]==o["observed_verdict"]
+                    and o["judgment"]["subject_sha256"]==case["subject_sha256"]
+                    and o["judgment"]["judge_revision_sha256"]==key[0]
+                    and o["judgment"]["case_ref"]==key[1]
+                    and o["judgment"]["oracle_sha256"]==case["oracle_sha256"]
+                    and o["fixture_only"]==case["fixture_only"]
+                    and type(o["fixture_only"]) is bool,"BENCHMARK_OBSERVATION_INVALID")
+            seen.add(key)
+            g=groups.setdefault((key[0],o["fixture_only"]),{"judge_revision_sha256":key[0],
+                "fixture_only":o["fixture_only"],"expected_pass":0,"expected_fail":0,
+                "false_pass":0,"false_fail":0,"blocked":0,"evaluated":0})
+            expected=case["oracle"]["expected_verdict"];observed=o["observed_verdict"]
+            if observed=="BLOCKED":
+                g["blocked"]+=1;continue
+            g["expected_"+expected.lower()]+=1;g["evaluated"]+=1
+            if observed!=expected:g["false_"+observed.lower()]+=1
+        except (KeyError,TypeError,ValueError,AttributeError):
+            excluded+=1
+    for g in groups.values():
+        g["false_pass_rate"]=g["false_pass"]/g["expected_fail"] if g["expected_fail"] else None
+        g["false_fail_rate"]=g["false_fail"]/g["expected_pass"] if g["expected_pass"] else None
+    return {"groups":list(groups.values()),"expected_cases":len(cases),"observed_cases":len(seen),
+            "missing_cases":len(cases)-len(seen),"excluded":excluded,
+            "population_accuracy_established":False,"effect_authority":False,
+            "next_contract":_continuation("CONSUME_SPECIALIZED_BENCHMARK_RESULTS",
+              "Consume los resultados por revisión y conserva las tasas desconocidas cuando falte denominador. Si falta evidencia semántica, recupera casos y ejecuta el juez especializado existente; continúa trabajo independiente sin crear una revisión adicional.",
+              "Oráculos y observaciones de la misma revisión conciliados; sin inferir exactitud poblacional.")}
