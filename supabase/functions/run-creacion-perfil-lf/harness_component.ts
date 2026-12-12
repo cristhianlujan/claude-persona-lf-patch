@@ -28,9 +28,24 @@ export function consumeComponentReadback(view: unknown, executionId: string): J 
   const planning = v.components.map((raw: unknown) => {
     const c = obj(raw) ?? {};
     const deps = obj(c.dependencies);
-    return { key: c.key ?? null, revision_sha256: obj(c.revision)?.sha256 ?? null,
+    const rev = obj(c.revision), qualification = obj(c.qualification), key = obj(c.key);
+    const exactKind = key?.type === "EVALUATOR" || key?.type === "OPERATION";
+    const exactRevision = typeof rev?.sha256 === "string" && /^[0-9a-f]{64}$/.test(rev.sha256)
+      && qualification?.revision_sha256 === rev.sha256;
+    const qualified = qualification?.state === "QUALIFIED" && (!exactKind || (exactRevision &&
+      typeof qualification.receipt_id === "string" && qualification.receipt_id.length > 0));
+    const qualificationState = qualified ? "QUALIFIED" : qualification?.state === "QUALIFIED" ? "EXACT_QUALIFICATION_UNVERIFIED" : qualification?.state ?? "UNDETERMINED";
+    return { key: c.key ?? null, revision_sha256: rev?.sha256 ?? null,
       effective_judge_sha: obj(obj(c.evidence)?.effective_judge)?.state === "PRESENT" ? obj(obj(c.evidence)?.effective_judge)?.judge_sha : null,
-      qualified: obj(c.qualification)?.state === "QUALIFIED",
+      qualified, qualification_state: qualificationState,
+      ...(key?.type === "EVALUATOR" ? { evaluator_quality: {
+        qualification_receipt_id: qualified ? qualification?.receipt_id ?? null : null,
+        qualification_ceiling: "EXACT_REVISION_QUALIFICATION_NOT_SEMANTIC_ACCURACY",
+        semantic_false_pass_rate: null, semantic_false_fail_rate: null,
+        accuracy_state: "BENCHMARK_EVIDENCE_NOT_RETURNED",
+        next_action: qualified ? "CONSUME_SPECIALIZED_JUDGE" : "RESOLVE_APPLICABLE_SPECIALIZED_JUDGE_QUALIFICATION",
+        new_block: false, effect_authority: false
+      } } : {}),
       dependencies: deps ? (deps.truncated === true ? "MORE_PAGES" : "COMPLETE_PAGE") : "NOT_RETURNED",
       ...(deps?.truncated === true && typeof deps.next_cursor === "string" ? { dependencies_next_cursor: deps.next_cursor } : {}) };
   });

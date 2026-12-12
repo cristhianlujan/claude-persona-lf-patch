@@ -670,7 +670,7 @@ def harness_blocker_evidence(reply, execution_id, step_id):
     return diagnostic
 
 
-def record_skill_creation_checkpoint(request, reply, http_status, success):
+def record_skill_creation_checkpoint(request, reply, http_status, success, *, transport_metrics=None):
     """Persist a bounded, identity-bound handoff; a batch PASS is not child completion."""
     direct_creator = request.get("kind") == "CREATOR_STEP_BATCH"
     operation = "CREACION_PERFIL_LF" if direct_creator else "CREACION_SKILL_LF"
@@ -921,6 +921,10 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             "hashes o evidencia ni desactives invariantes de seguridad. Verifica lease/fence cuando "
             "corresponda al tramo autorizado; no retengas el lease del servidor fuera de su vigencia. "
             "Conserva pasos limpios y continúa trabajo independiente autorizado. ZERO_COST_ONLY. "
+            "ANTES DE DETENER: consume el contrato de resolución de causa; consulta capacidades, "
+            "procesos, skills y soluciones verificadas existentes, evalúa alternativas y su aplicabilidad, "
+            "repara la brecha y revalida. Reemite la solicitud original autorizada, verifica respuesta "
+            "y continúa todos los pasos elegibles. Una falla de transporte no acredita bloqueo material. "
             "LOTE COMPLETO: inventaría todas las fallas conocidas y corrige en el mismo ciclo "
             "todas las causas independientes dentro del alcance acreditado; no pares tras una sola. "
             "Agrupa cambios y revalida el lote completo; respeta dependencias y controles obligatorios. "
@@ -940,7 +944,8 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             "SIGUIENTE CONTRATO: registrarlo no es ejecutarlo. Consúmelo de inmediato en el mismo "
             "chat, sin devolver el turno con acciones elegibles pendientes. En cada corrida registra "
             "contrato emitido, recibido, acción consumida, resultado, recibo, causa exacta de detención "
-            "y siguiente acción. Solo declara cierre, bloqueo acreditado o suspensión durable con "
+            "y siguiente acción. TABLA DE ENFORCEMENT: muestra al usuario una fila por cada contrato consumido, con texto literal emitido, alcance, acción recibida y ejecutada, evidencia y resultado, motivo exacto de detención y siguiente contrato; no sustituyas el texto por un resumen. Toda nueva acción es un nuevo contrato. Si no se consumió, identifícalo explícitamente y no lo cuentes como ejecutado. "
+            "Solo declara cierre, bloqueo acreditado o suspensión durable con "
             "readback verificable; nunca PENDIENTE como salida terminal."
         )
         adaptive = (
@@ -950,13 +955,44 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             "y lee solo artefactos necesarios. Descubre dependencias compatibles y difiere las futuras; "
             "solicita construcción o autorización competente solo cuando sea aplicable. "
             "Registra versión, justificación, activación y evidencia de los controles. Antes de juzgar, "
-            "valida forma y contrato aplicables; usa criterios base y contextuales, juicio y auditoría "
-            "independiente según política vigente, sin omitir controles obligatorios por presupuesto. "
+            "valida forma y contrato aplicables; selecciona e invoca jueces especializados según criterios base "
+            "y contextuales. No impongas revisión independiente ni controles fuera del contrato aplicable. "
             "Persiste recibos e intentos por sus escritores oficiales; mide avance, tiempo, reutilización "
             "y consumo observable, identifica estimaciones. Aplica límites vigentes de reparación y "
             "recursos; al techo autorizado, conserva checkpoint y escala la causa sin inventar umbrales. "
             "Si hay dependencia externa indispensable, acredita causa, persiste checkpoint, "
             "libera lease por autoridad y vincula reanudación antes de suspender; no simules suspensión. "
+            "PREVENCIÓN APLICABLE: antes de actuar recupera las reglas activas pertinentes a la firma "
+            "de la tarea por el catálogo vigente; vincula cada una con su control, prueba negativa "
+            "y evidencia. Si una prevención obligatoria no está cubierta, resuelve esa brecha antes "
+            "del tramo afectado; no conviertas la ausencia en una aprobación. "
+            "GENERALIDAD: separa la lógica permanente de parámetros variables del contexto y de "
+            "configuración versionada. Resuelve identidades, destinos, versiones, límites y selección "
+            "por su fuente competente; no guardes datos de una corrida como reglas. Conserva los "
+            "identificadores estables de protocolo y las invariantes de seguridad. Contexto ausente, "
+            "ambiguo, ajeno o desactualizado no permite elegir un objetivo por defecto. "
+            "INTEGRACIÓN MATERIAL: acredita productor, invocación, consumidor, recibo y resultado "
+            "posterior por la entrada canónica. Si falta un enlace, no declares integrado ni operativo. "
+            "Verifica dependencias y alcance antes de editar; no dupliques una capacidad existente "
+            "ni incorpores otra autoridad sin necesidad y autorización acreditadas. "
+            "REGRESIÓN SEMÁNTICA: valida comportamiento en contextos distintos y rechazos por "
+            "contexto inválido. No cambies el oráculo para conseguir PASS; si hay acoplamiento "
+            "obsoleto, demuestra el defecto de la prueba y conserva o refuerza su protección. "
+            "EVIDENCIA DE ESTADO: distingue candidato, prueba aislada, integración sandbox, "
+            "ejecución nativa real, publicación y readback posterior. Vincula evidencia a la revisión "
+            "exacta y a cada control obligatorio; un fixture o PASS de CI no prueba consumo real. "
+            "APRENDIZAJE PREVENTIVO: conserva ocurrencia y causa acreditadas; identifica equivalencia "
+            "semántica y evita duplicados. Solicita validación por el juez especializado, dueño competente y "
+            "registro versionado por las capacidades existentes. Un defecto estructural justifica "
+            "cambio de código; un patrón adaptativo pertenece al dato gobernado. Verifica impacto "
+            "y reincidencia antes de declarar prevención efectiva. No inventes reglas activas ni "
+            "afirmes que una propuesta se registró sin recibo. "
+            "PERSISTENCIA MÍNIMA: usa el RUN canónico y registra intentos sobre la misma ejecución; "
+            "conserva recibos, pines y referencias verificables sin duplicar material. No confundas "
+            "un ensayo de transporte con un RUN cognitivo persistido. Consolida al cierre métricas "
+            "observadas, resultados y aprendizaje relevante. Mantén el tránsito temporal según "
+            "política vigente; sin política, cierre consolidado, dependencias y autoridad acreditadas, "
+            "no depures. La limpieza usa el procedimiento gobernado existente y readback de impacto. "
             "El cierre exige gate y readback oficiales; no basta PASS."
         )
         situation = ""
@@ -980,9 +1016,15 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                         "READ_REGISTERED_PATTERN_AND_VALIDATE_APPLICABILITY",
                         "ANALYZE_ORIGINAL_FAILURE", "RECOVER_ORIGINAL_FAILURE_EVIDENCE",
                         "RECONCILE_ATTEMPT_IDENTITY"}):
+                # The existing producer resolves the exact attempt and EKB
+                # references. Preserve their provenance, not just a status/code.
                 owner["failure_guidance"] = {
                     "attempt_id": guidance["attempt_id"], "next_action": guidance["next_action"],
-                    "judge_required": True, "effect_authority": False, "repair_authorized": False}
+                    "judge_required": True, "effect_authority": False, "repair_authorized": False,
+                    **{k:guidance[k] for k in ("step_id","step_contract_sha256","attempt_ref",
+                       "state","evidence_ref","reported_codes","registered_patterns","learning_route")
+                       if k in guidance}}
+                owner["failure_guidance"]["source"] = "CANONICAL_HARNESS_RECOVERY_PLAN_READBACK"
             repairable = (h.get("cursor") is not None
                           and h.get("next_action") == "REPAIR_EVIDENCE_AND_REVALIDATE"
                           and h.get("retry_allowed") is True
@@ -992,7 +1034,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             owner["instruction"] = base_instruction + (
                 "La falla es recuperable: no cierres ni te detengas por este primer FAIL. "
                 "Lee el contrato fijado del paso fallido mediante contract_readback_request y "
-                "el intento original del ledger. Consume D07 y los patrones EKB aplicables, "
+                "el intento original del ledger. Consume la orientación de recuperación vigente y los patrones EKB aplicables, "
                 "validando su correspondencia; si faltan, investiga la causa con evidencia. "
                 "Resuelve la política vigente de reparación y límites; corrige únicamente lo afectado "
                 "y sus dependencias autorizadas. Genera evidencia nueva, ejecuta el juez/control vigente "
@@ -1012,7 +1054,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                 if repairable else
                 "No confundas el bloqueo con autorización para reintentar. Recupera el contrato, "
                 "cursor, intento original y causa mediante la vía de lectura existente. Consume "
-                "D07/EKB si aplica; resuelve la evidencia o autoridad faltante según las reglas vigentes. "
+                "la orientación de recuperación y EKB si aplica; resuelve la evidencia o autoridad faltante según las reglas vigentes. "
                 "Si el control competente habilita reparación, consume su nuevo contrato y revalida. "
                 "No reenvíes el paso ni ejecutes efectos sin esa habilitación. Solo reporta impedimento "
                 "material cuando esté acreditado y no exista otra acción autorizada para resolverlo."
@@ -1069,6 +1111,37 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                 "Siguiente paso canónico ejecutado y recibo verificado, o nueva acción obligatoria "
                 "acreditada; cierre solo cuando el control oficial confirme todos los requisitos."
             )
+    if direct_creator:
+        judgment = consume_creator_judgment_readback(request, reply, checkpoint)
+        canonical = consume_creator_specialized_step_readbacks(request, reply, checkpoint)
+        if canonical is not None:
+            checkpoint["specialized_step_readbacks"] = canonical
+            if not canonical["advance"]:
+                judgment = canonical
+        if judgment is not None:
+            checkpoint["native_evaluation_continuation"] = judgment
+            if not judgment["advance"]:
+                owner = checkpoint.setdefault("owning_chat_continuation", {})
+                owner.update(action=judgment["action"], terminal_response_allowed=False,
+                             user_action_required=False, ledger_readback_required=True,
+                             enforcement_case="COGNITIVE_READBACK_REQUIRED")
+                owner["instruction"] = base_instruction + (
+                    "Si el paso ya fue registrado, recupera su recibo por lectura; no vuelvas a construir ni a enviar evidencia. "
+                    "Consume el contrato cognitivo indicado por la decisión verificada. "
+                    "Recupera el recibo y la evidencia por sus autoridades vigentes; resuelve "
+                    "la discrepancia o causa de reparación antes de avanzar. El cursor del "
+                    "recorder se conserva como readback, no como autorización para ejecutar "
+                    "el siguiente paso mientras la evaluación esté sin resolver. "
+                    "La reparación requiere la habilitación vigente del mismo cursor; "
+                    "no inventes un retroceso ni repitas evidencia.")
+                owner["acceptance"] = (
+                    "Decisión cognitiva reconciliada, evidencia y recibo verificados; "
+                    "reparación autorizada y reevaluada si aplica, o impedimento acreditado.")
+                checkpoint.update(next_action=judgment["action"], terminal_response_allowed=False,
+                                  user_action_required=False, ledger_readback_required=True,
+                                  dispatch_status="ACTION_REQUIRED")
+    if direct_creator and transport_metrics is not None:
+        checkpoint["creator_transport_metrics"] = dict(transport_metrics)
     (Path.cwd() / "profile-native-continuation.json").write_text(
         json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
@@ -1886,16 +1959,155 @@ def run_skill_creation_dispatch(request, first_reply, *, native_dispatch=None):
     return 1
 
 
+def github_actions_read_receipt(api, read_job_log, *, repository, run_id, head_sha, job_name, marker,
+                                artifact_name=None, read_artifact=None):
+    """Read all jobs of the exact run/attempt, without granting effect authority.
+    api is the existing authenticated GitHub transport; no fixed run/PR/SHA.
+    """
+    if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",repository)
+            or type(run_id) is not int or run_id<=0 or not re.fullmatch(r"[0-9a-f]{40}",head_sha)
+            or not isinstance(job_name,str) or not job_name.strip()
+            or not isinstance(marker,str) or not marker.strip()):
+        raise ValueError("CI_RECEIPT_IDENTITY_INVALID")
+    root=f"repos/{repository}/actions/runs/{run_id}"
+    run=api(root)
+    attempt=run.get("run_attempt")
+    if (run.get("id")!=run_id or run.get("head_sha")!=head_sha or type(attempt) is not int
+            or attempt<=0):
+        raise ValueError("CI_RECEIPT_RUN_MISMATCH")
+    pages=api(f"{root}/attempts/{attempt}/jobs?per_page=100","--paginate","--slurp")
+    if not isinstance(pages,list) or not pages:
+        raise ValueError("CI_RECEIPT_PAGES_MISSING")
+    jobs={}
+    for page in pages:
+        if not isinstance(page,dict) or not isinstance(page.get("jobs"),list):
+            raise ValueError("CI_RECEIPT_PAGE_INVALID")
+        for job in page["jobs"]:
+            if type(job.get("id")) is not int or job["id"] in jobs:
+                raise ValueError("CI_RECEIPT_DUPLICATE_JOB")
+            jobs[job["id"]]=job
+    if any(p.get("total_count")!=len(jobs) for p in pages):
+        raise ValueError("CI_RECEIPT_PAGINATION_INCOMPLETE")
+    matched=[j for j in jobs.values() if j.get("name")==job_name]
+    if len(matched)!=1:
+        raise ValueError("CI_RECEIPT_JOB_NOT_UNIQUE")
+    job=matched[0]
+    if (job.get("run_id")!=run_id or job.get("head_sha")!=head_sha
+            or job.get("run_attempt")!=attempt or job.get("status")!="completed"
+            or job.get("conclusion")!="success"):
+        raise ValueError("CI_RECEIPT_JOB_NOT_VERIFIED")
+    artifact_ref=None
+    if artifact_name is not None:
+        # Active workflow: completed jobs can have published artifacts before
+        # their aggregate run log is available. Resolve exactly one indexed
+        # artifact from this run; no polling cycle on our own workflow.
+        if (not callable(read_artifact) or not isinstance(artifact_name,str)
+                or not artifact_name.endswith("-"+head_sha)):
+            raise ValueError("CI_RECEIPT_ARTIFACT_IDENTITY_INVALID")
+        query=urllib.parse.urlencode({"name":artifact_name,"per_page":100})
+        artifact_pages=api(f"{root}/artifacts?{query}","--paginate","--slurp")
+        artifacts=[item for page in artifact_pages for item in page["artifacts"]]
+        if (not artifact_pages or any(page["total_count"]!=len(artifacts) for page in artifact_pages)):
+            raise ValueError("CI_RECEIPT_ARTIFACT_PAGINATION_INCOMPLETE")
+        matches=[x for x in artifacts if x.get("name")==artifact_name and x.get("expired") is False
+                 and x.get("workflow_run",{}).get("id")==run_id
+                 and x["workflow_run"].get("head_sha")==head_sha
+                 and type(x.get("id")) is int and re.fullmatch(r"sha256:[a-f0-9]{64}",x.get("digest",""))]
+        if len(matches)!=1:
+            raise ValueError("CI_RECEIPT_ARTIFACT_NOT_UNIQUE")
+        artifact=matches[0]
+        # The caller uses the existing authenticated artifact downloader,
+        # which verifies archive digest. Bind content to exact run attempt.
+        payload=read_artifact(artifact)
+        if (not isinstance(payload,dict) or payload.get("head_sha")!=head_sha
+                or payload.get("run_id")!=run_id or payload.get("run_attempt")!=attempt):
+            raise ValueError("CI_RECEIPT_ARTIFACT_CONTENT_MISMATCH")
+        artifact_ref={"artifact_id":artifact["id"],"name":artifact_name,"archive_digest":artifact["digest"]}
+    else:
+        if run.get("status")!="completed":
+            raise ValueError("CI_RECEIPT_TERMINAL_LOG_UNAVAILABLE_USE_ARTIFACT")
+        log=read_job_log(job["id"])
+        rows=[line.split(marker,1)[1].strip() for line in log.splitlines()
+              if marker in line and not line.split(marker,1)[0].strip().endswith('"')
+              and line.split(marker,1)[1].strip().startswith("{")]
+        if len(rows)!=1:
+            raise ValueError("CI_RECEIPT_MARKER_NOT_UNIQUE")
+        payload=json.loads(rows[0])
+    # Re-read run identity after all pages and log retrieval.
+    again=api(root)
+    if again.get("head_sha")!=head_sha or again.get("run_attempt")!=attempt:
+        raise ValueError("CI_RECEIPT_RUN_CHANGED")
+    return {"schema_version":"LF_HARNESS_CI_RECEIPT_V1","repository":repository,
+            "head_sha":head_sha,"run_id":run_id,"run_attempt":attempt,"job_id":job["id"],
+            "job_name":job_name,"pages":len(pages),"jobs_read":len(jobs),
+            "marker":marker,"payload":payload,"artifact":artifact_ref,
+            "source":"EXACT_SHA_ARTIFACT" if artifact_ref else "TERMINAL_JOB_LOG",
+            "job_started_at":job.get("started_at"),"job_completed_at":job.get("completed_at"),
+            "payload_sha256":hashlib.sha256(json.dumps(payload,sort_keys=True,ensure_ascii=False,
+                separators=(",",":")).encode()).hexdigest(),
+            "effect_authority":False}
+
+
+def summarize_attempt_telemetry(*, execution_id, trusted_attempts):
+    """Consolidate exact ledger rows; count coverage per field/source.
+    Unknown native usage never becomes zero. No new telemetry writer or RUN.
+    """
+    fields=("worker_ms","tokens_in","tokens_out","model_calls","judge_ms",
+            "judge_tokens_in","judge_tokens_out","judge_model_calls","harness_overhead_ms","artifact_bytes")
+    rows={};groups={}
+    for row in trusted_attempts:
+        if (not isinstance(row,dict) or row.get("execution_id")!=execution_id
+                or type(row.get("attempt_id")) is not int or row["attempt_id"]<=0
+                or row["attempt_id"] in rows or row.get("telemetry_source") not in ("MEASURED","ESTIMATED")):
+            raise ValueError("ATTEMPT_TELEMETRY_IDENTITY_INVALID")
+        rows[row["attempt_id"]]=row
+        group=groups.setdefault(row["telemetry_source"],{"attempts":0,"fields":
+            {k:{"count":0,"sum":None,"unknown":0} for k in fields},"reuse_matches":0})
+        group["attempts"]+=1
+        group["reuse_matches"]+=int(row.get("artifact_equal_to_reuse_source") is True)
+        for key in fields:
+            value=row.get(key);field=group["fields"][key]
+            if value is None:
+                field["unknown"]+=1;continue
+            if type(value) not in (int,float) or value<0 or not __import__("math").isfinite(value):
+                raise ValueError("ATTEMPT_TELEMETRY_VALUE_INVALID")
+            field["count"]+=1
+            field["sum"]=(field["sum"] or 0)+value
+    # SQL-captured overhead and artifact bytes are observed quantities even
+    # when the worker token count in the same row is marked ESTIMATED.
+    return {"schema_version":"LF_HARNESS_ATTEMPT_TELEMETRY_SUMMARY_V1","execution_id":execution_id,
+            "attempt_count":len(rows),"groups":groups,
+            "observed_fields":["harness_overhead_ms","artifact_bytes"],
+            "native_provider_usage_attested":False,
+            "effect_authority":False,"new_persistent_registry":False}
+
+
+def github_actions_find_run(api, *, repository, workflow_id, head_sha):
+    """Resolve the exact earlier PR run dynamically, never via a fixed ID."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",repository) or type(workflow_id) is not int or not re.fullmatch(r"[0-9a-f]{40}",head_sha):
+        raise ValueError("CI_RECEIPT_SEARCH_INVALID")
+    pages=api(f"repos/{repository}/actions/workflows/{workflow_id}/runs?event=pull_request&head_sha={head_sha}&per_page=100",
+              "--paginate","--slurp")
+    runs=[run for page in pages for run in page["workflow_runs"]]
+    if not pages or any(page["total_count"]!=len(runs) for page in pages):
+        raise ValueError("CI_RECEIPT_RUN_PAGINATION_INCOMPLETE")
+    matches=[run for run in runs if run.get("head_sha")==head_sha and run.get("workflow_id")==workflow_id
+             and run.get("status")=="completed"]  # individual receipt job, not workflow merge approval
+    if not matches:
+        raise ValueError("CI_RECEIPT_PREDECESSOR_NOT_FOUND")
+    return max(matches,key=lambda row:row["id"])["id"]
+
+
 class GitHubIssueDispatchReceiver:
     """Native port: callable(checkpoint) -> one evidence batch or None.
 
     No model or authority is supplied by this port. GitHub transports public
     sandbox references; the existing runner and Edge still validate evidence.
     A future authenticated receiver can implement the same callable without
-    changing run_creator_continuation. C01 verifies event/target/authority;
-    C02/C04 repair all known independent failures within the authorized scope;
-    C05 polls all required CI to terminal and uses only the governed Train
-    with explicit merge authority; C03/C06 consume the next exact claim,
+    changing run_creator_continuation. Verify event/target/authority, repair
+    known independent failures within scope, poll required CI to conclusion,
+    use only the governed Train with explicit merge authority, and consume
+    the next exact claim,
     with timer and SHA/cursor deduplication. Open PR discovery is not
     authorization. This port never selects or merges unrelated pull requests.
     This adapter is sandbox-only until an
@@ -2066,7 +2278,8 @@ class GitHubIssueDispatchReceiver:
                 or contract.get("step_id") != cursor
                 or (eid,cursor) in self.seen):
             return None
-        self.seen.add((eid,cursor))
+        # A read-only preflight refusal has not consumed the claim or issued
+        # an effect. Allow the existing recovery contract to recheck it.
         if not self.head_current():
             return None
         issue = self.gh(f"repos/{self.repo}/issues/{self.issue}")
@@ -2113,6 +2326,9 @@ class GitHubIssueDispatchReceiver:
         elapsed = round((time.monotonic()-started)*1000)
         if elapsed < 15000 or not self.head_current():
             return None
+        # From this point a claim may have taken effect, even if transport
+        # fails. No blind repetition of the claim/publication is allowed.
+        self.seen.add((eid,cursor))
         claim = self.sql("""BEGIN;
             LOCK TABLE private.lf_harness_dispatch_v1 IN SHARE ROW EXCLUSIVE MODE;
             SELECT CASE WHEN
@@ -2187,64 +2403,335 @@ class GitHubIssueDispatchReceiver:
         return None
 
 
+
+def consume_creator_specialized_step_readbacks(request, reply, checkpoint):
+    """Accept the authenticated recorder's compact specialized judge projection.
+    No new writer, second evaluator, or inference of contextual D09 completion.
+    """
+    failure = {"state":"UNDETERMINED","code":"CREATOR_SPECIALIZED_JUDGMENT_READBACK_REQUIRED",
+               "action":"RECOVER_SPECIALIZED_JUDGMENT_READBACK","advance":False}
+    if reply.get("code") == failure["code"]:
+        return failure
+    rows = reply.get("specialized_judgment_readbacks")
+    if rows is None and reply.get("specialized_judgment_readback_required") is not True:
+        return None  # compatibility: old deployed caller only
+    try:
+        expected = [item["step_id"] for item in request["steps"]]
+        if (not isinstance(rows,list) or len(rows)!=len(expected) or len(set(expected))!=len(expected)
+                or reply.get("specialized_judgment_readback_required") is not True
+                or checkpoint["execution_id"]!=request["execution_id"]):
+            return failure
+        fields={"schema_version","execution_id","operation_code","step_id","judge_code","result","source","replay","effect_authority"}
+        for step,row in zip(expected,rows):
+            if (not isinstance(row,dict) or set(row)!=fields
+                    or row["schema_version"]!="LF_CREATOR_SPECIALIZED_STEP_READBACK_V1"
+                    or row["execution_id"]!=request["execution_id"] or row["step_id"]!=step
+                    or row["operation_code"]!=checkpoint["operation_code"]
+                    or not isinstance(row["judge_code"],str) or not row["judge_code"].strip()
+                    or row["result"]!="STEP_CLEAN_PASS" or row["source"]!="CANONICAL_STEP_LEDGER_READBACK"
+                    or type(row["replay"]) is not bool or row["effect_authority"] is not False):
+                return failure
+        return {"state":"VERIFIED_SPECIALIZED_STEP_READBACK","advance":True,
+                "action":"CONTINUE_CANONICAL_NEXT_CONTRACT","steps":rows}
+    except (KeyError,TypeError,AttributeError,ValueError):
+        return failure
+
+
+def consume_creator_judgment_readback(request, reply, checkpoint):
+    """Consume authenticated recorder readback, never issue-body evidence.
+    Consume specialized judgment only; no independent audit is a Creator prerequisite.
+    Raw audit material stays out of public checkpoints.
+    """
+    declared = reply.get("native_evaluation_required") is True
+    packet = reply.get("native_evaluation_readback")
+    if packet is None and not declared:
+        return None
+    failure = {"state":"UNDETERMINED","code":"NATIVE_EVALUATION_READBACK_REQUIRED",
+               "action":"RECOVER_SPECIALIZED_JUDGMENT_READBACK","advance":False}
+    try:
+        fields = {"receipt_candidate","trusted_receipt_readback"}
+        if (not isinstance(packet,dict) or set(packet) != fields | {"step_id"}
+                or len(request["steps"]) != 1 or packet["step_id"] != request["steps"][0]["step_id"]
+                or packet["receipt_candidate"]["execution_id"] != request["execution_id"]
+                or packet["receipt_candidate"]["context"]["step_id"] != packet["step_id"]
+                or packet["receipt_candidate"]["context"]["operation"] != checkpoint["operation_code"]
+                or checkpoint["execution_id"] != request["execution_id"]):
+            return failure
+        assets = Path(__file__).resolve().parents[1] / "sandbox/lf_contract_gate_test/transversal_assets"
+        saved = list(sys.path)
+        try:
+            sys.path[:0] = [str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+            consumer = runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))
+        finally:
+            sys.path[:] = saved
+        outcome = consumer["accept_specialized_judgment_readback"](**{k:packet[k] for k in fields})
+        follow = outcome["next_contract"]
+        if (follow.get("effect_authority") is not False
+                or follow.get("terminal_response_allowed") is not False
+                or follow.get("continuity_required") is not True):
+            return failure
+        action = follow["action"]
+        projection = {"state":outcome["state"],"action":action,
+            "advance":outcome["state"] == "VERIFIED_SPECIALIZED_JUDGMENT_READBACK" and action == "CONTINUE_CANONICAL_NEXT_CONTRACT",
+            "evaluated_step":packet["step_id"],"code":outcome.get("code"),
+            "judgment_receipt_sha256":outcome.get("judgment_receipt_sha256")}
+        # A same-cursor refusal from the existing recorder is required for
+        # repair. Never invent a cursor rewind after an accepted step.
+        guidance = reply.get("recovery_plan",{}).get("failure_guidance")
+        h = checkpoint.get("blocked_handoff",{})
+        if (action == "RESOLVE_REPAIR_AUTHORITY"
+                and reply.get("continuation_disposition") == "RETURN_TO_WORKER_FOR_SELF_REPAIR"
+                and h.get("cursor") == packet["step_id"] and h.get("retry_allowed") is True
+                and isinstance(guidance,dict)
+                and guidance.get("schema_version") == "LF_HARNESS_FAILURE_GUIDANCE_V1"
+                and guidance.get("step_id") == packet["step_id"]
+                and type(guidance.get("attempt_id")) is int and guidance["attempt_id"] > 0
+                and guidance.get("repair_authorized") is False
+                and guidance.get("effect_authority") is False and guidance.get("judge_required") is True):
+            projection["same_cursor_repair"] = True
+            projection["attempt_id"] = guidance["attempt_id"]
+        return projection
+    except (KeyError,TypeError,AttributeError,ValueError,OSError,ImportError):
+        return failure
+
+
+def harness_pre_stop_resolution(checkpoint, reason, *, request_sha256=None, receiver_available=False):
+    """Existing enforcement, expressed as a nonterminal recovery contract.
+
+    A transport failure is not a canonical blocker or permission. This contract
+    identifies the work to resolve it; it never authorizes a replay of a write.
+    """
+    owner = checkpoint.get("owning_chat_continuation") or {}
+    return {
+        "schema_version": "LF_HARNESS_PRE_STOP_RESOLUTION_V1",
+        "execution_id": checkpoint.get("execution_id"),
+        "child_execution_id": checkpoint.get("child_execution_id"),
+        "operation_code": checkpoint.get("operation_code"),
+        "cursor": checkpoint.get("next_step"),
+        "failure_reason": reason,
+        "original_action": owner.get("action") or checkpoint.get("next_action"),
+        "request_sha256": request_sha256,
+        "receiver_available": receiver_available,
+        "analysis_route": "EXISTING_CONTEXTUAL_SPECIALIZED_JUDGMENT",
+        "claim_acceptance": "SOURCE_BOUND_PRE_STOP_ANALYSIS_AND_EXISTING_GOVERNED_READBACK",
+        "recovery_guidance": owner.get("failure_guidance"),
+        "analysis_instruction": (
+            "Antes de afirmar agotamiento o bloqueo, vincula al plan fijado el recibo exacto "
+            "de esta resolución como pre_stop_resolution_ref. Entrega al juez especializado "
+            "la evaluación de cada control y de cada alternativa recuperada del descubrimiento "
+            "existente, con referencias de evidencia y resultado. Una alternativa viable o "
+            "sin resolver impide declarar bloqueo definitivo. La consistencia estructural "
+            "no sustituye el juicio ni la autoridad del cierre."
+        ),
+        "action": "RESOLVE_CAUSE_REUSE_AND_RESUBMIT",
+        "required_checks": ["READ_CURRENT_CONTRACT_AND_FIRST_CAUSE",
+                            "DISCOVER_EXISTING_CAPABILITIES_AND_VERIFIED_SOLUTIONS",
+                            "ASSESS_COMPATIBILITY_SCOPE_AND_ALTERNATIVES",
+                            "REPAIR_ONLY_AFFECTED_DEPENDENCY_AND_VERIFY",
+                            "RECONCILE_ORIGINAL_REQUEST_AND_RESUBMIT_IF_AUTHORIZED",
+                            "CONSUME_NEXT_ELIGIBLE_CONTRACT_AND_INDEPENDENT_WORK"],
+        "instruction": (
+            "No conviertas una falla, ausencia o diagnóstico en bloqueo definitivo. "
+            "Consulta primero el inventario vigente de reglas, procesos, skills, capacidades, "
+            "recibos y reparaciones anteriores pertinentes a la causa; verifica sus versiones y "
+            "compatibilidad. Demuestra qué alternativas fueron evaluadas y por qué son viables o no. "
+            "Si existe solución reutilizable, invócala, corrige solo la brecha y verifica su efecto. "
+            "Reemite la solicitud original con la misma identidad y cursor solo cuando el control "
+            "competente habilite el reintento; si ya hubo efecto, recupera su recibo sin repetirlo. "
+            "Consume el nuevo resultado y todos los contratos independientes autorizados. "
+            "TABLA DE ENFORCEMENT: muestra al usuario una fila por cada contrato consumido, con texto literal emitido, alcance, acción recibida y ejecutada, evidencia y resultado, motivo exacto de detención y siguiente contrato; no sustituyas el texto por un resumen. Toda nueva acción es un nuevo contrato. Si no se consumió, identifícalo explícitamente y no lo cuentes como ejecutado. "
+            "Solo un cierre o impedimento material acreditado por la autoridad aplicable permite "
+            "detener el tramo afectado. No amplíes alcance, no inventes recibos, no repitas material."
+        ),
+        "terminal_response_allowed": False, "user_action_required": False,
+        "effect_authority": False, "continue_independent_work": True,
+        "blocker_accredited": False, "state": "RESOLUTION_REQUIRED",
+    }
+
+
 def run_creator_continuation(request, headers, *, native_dispatch=None):
-    """Consume existing canonical gates, including one focused in-process repair.
+    """Consume existing canonical gates and successive authorized in-process repairs.
     The optional native worker is supplied by trusted in-process code, never by
     an issue. No model invocation, authority grant, or replay of a failed batch.
     Further eligible repairs remain nonterminal; the server owns retry policy.
     """
+    # D10: one bounded summary per invocation in the existing checkpoint.
+    # Transport duration includes the network/recorder; it is NOT judge time.
+    # No model provider usage information is available to this runner.
+    metrics = {"schema_version":"LF_HARNESS_CREATOR_TRANSPORT_METRICS_V1",
+               "scope":"CURRENT_RUNNER_INVOCATION_ONLY","transport_calls":0,
+               "request_bytes":0,"transport_ms":0.0,"repair_submissions":0,
+               "worker_handoffs":0,"worker_handoff_ms":0.0,"submitted_steps":0,
+               "recorder_reported_steps":0,"reuse_claim_submissions":0,
+               "native_model_calls":None,"native_tokens_in":None,"native_tokens_out":None,
+               "judge_ms":None,"paid_model_api_calls_by_runner":0,
+               "new_persistent_registry":False,"pre_stop_resolution_count":0,
+               "pre_stop_delivery_recovered_count":0,"last_pre_stop_resolution":None}
+    def creator_call(payload, headers, *, repair=False):
+        metrics["transport_calls"] += 1
+        metrics["request_bytes"] += len(json.dumps(payload).encode("utf-8"))
+        metrics["submitted_steps"] += len(payload["steps"])
+        metrics["repair_submissions"] += int(repair)
+        metrics["reuse_claim_submissions"] += sum(
+            "harness_reuse_claim" in step.get("evidence_payload",{}) for step in payload["steps"])
+        started = time.perf_counter()
+        try:
+            status, reply = call_json(EDGE_URL, payload, headers)
+            n = reply.get("steps_recorded") if isinstance(reply,dict) and reply.get("execution_id")==request["execution_id"] else None
+            if type(n) is int and 0 <= n <= len(payload["steps"]):
+                metrics["recorder_reported_steps"] += n
+            return status, reply
+        finally:
+            metrics["transport_ms"] = round(metrics["transport_ms"] + (time.perf_counter()-started)*1000, 3)
+
+    def dispatch_worker(cp):
+        metrics["worker_handoffs"] += 1
+        started = time.perf_counter()
+        try:
+            return native_dispatch(cp)
+        finally:
+            metrics["worker_handoff_ms"] = round(metrics["worker_handoff_ms"]+(time.perf_counter()-started)*1000,3)
+
+    def judgment_allows_progress():
+        cp = json.loads((Path.cwd() / "profile-native-continuation.json").read_text(encoding="utf-8"))
+        judgment = cp.get("native_evaluation_continuation")
+        return judgment is None or judgment.get("advance") is True or judgment.get("same_cursor_repair") is True
+
+    def action_required(reason):
+        # Local transport diagnostic only; the canonical server owns the
+        # execution's status, retry limit, and suspension authority.
+        path = Path.cwd() / "profile-native-continuation.json"
+        cp = json.loads(path.read_text(encoding="utf-8"))
+        cp.update(dispatch_status="ACTION_REQUIRED", dispatch_stop_reason=reason,
+                  terminal_response_allowed=False, user_action_required=False,
+                  creator_transport_metrics=dict(metrics),
+                  pre_stop_resolution=harness_pre_stop_resolution(cp, reason,
+                      request_sha256=(cp.get("pre_stop_resolution") or {}).get("request_sha256"),
+                      receiver_available=native_dispatch is not None))
+        owner = cp.get("owning_chat_continuation")
+        if isinstance(owner, dict):
+            owner.update(dispatch_stop_reason=reason, terminal_response_allowed=False,
+                         user_action_required=False,
+                         pre_stop_analysis_required_for_blocker_claim=True,
+                         pre_stop_analysis_action=cp["pre_stop_resolution"]["action"])
+        path.write_text(json.dumps(cp, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(json.dumps({"phase":"CREATOR_CONTINUATION_CHECKPOINT","status":"NATIVE_ACTION_REQUIRED",
+                          "execution_id":request["execution_id"],"reason":reason,
+                          "terminal_response_allowed":False}))
+        return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+
+    def request_native_material(cp, validate, *, request_material):
+        """Use the same native port to resolve an invalid/missing delivery and
+        resend the exact material request. Never resend Edge effects here.
+        A repeat without material change ends this transport attempt only.
+        """
+        request_sha = hashlib.sha256(json.dumps(request_material, sort_keys=True,
+                     ensure_ascii=False, separators=(",",":")).encode("utf-8")).hexdigest()
+        observed = set()
+        working = dict(cp)
+        while True:
+            material = dispatch_worker(working)
+            reason = validate(material)
+            if reason is None:
+                if observed:
+                    metrics["pre_stop_delivery_recovered_count"] += 1
+                    metrics["last_pre_stop_resolution"] = {
+                        **metrics["last_pre_stop_resolution"],
+                        "delivery_recovered":True,
+                        "corrected_material_sha256":hashlib.sha256(json.dumps(material,sort_keys=True,
+                            ensure_ascii=False,separators=(",",":")).encode("utf-8")).hexdigest(),
+                        "causal_analysis_attested":False,"effect_authority":False}
+                return material, None
+            fingerprint = hashlib.sha256(json.dumps(material, sort_keys=True,
+                          ensure_ascii=False, separators=(",",":"),default=str).encode("utf-8")).hexdigest()
+            if fingerprint in observed:
+                return None, reason
+            observed.add(fingerprint)
+            resolution = harness_pre_stop_resolution(cp, reason,
+                request_sha256=request_sha, receiver_available=True)
+            resolution["failed_delivery_sha256"] = fingerprint
+            metrics["pre_stop_resolution_count"] += 1
+            metrics["last_pre_stop_resolution"] = {
+                "request_sha256":request_sha,"failure_reason":reason,
+                "failed_delivery_sha256":fingerprint,"delivery_recovered":False,
+                "causal_analysis_attested":False,"effect_authority":False}
+            working = {**cp, "pre_stop_resolution": resolution,
+                       "creator_transport_metrics":dict(metrics)}
+            # Keep the original action/cursor and plan; the existing receiver
+            # may now resolve its defect instead of blindly repeating material.
+            path = Path.cwd() / "profile-native-continuation.json"
+            path.write_text(json.dumps(working, sort_keys=True, ensure_ascii=False)+"\n",
+                            encoding="utf-8")
+
     def repair_current(current, result):
         cp_path = Path.cwd() / "profile-native-continuation.json"
-        cp = json.loads(cp_path.read_text(encoding="utf-8"))
-        handoff = cp.get("blocked_handoff", {})
-        owner = cp.get("owning_chat_continuation", {})
         failed = result.get("failed_step")
-        if (result.get("continuation_disposition") != "RETURN_TO_WORKER_FOR_SELF_REPAIR"
-                or cp.get("execution_id") != request["execution_id"]
-                or cp.get("child_execution_id") != request["execution_id"]
-                or handoff.get("cursor") != failed
-                or handoff.get("next_action") != "REPAIR_EVIDENCE_AND_REVALIDATE"
-                or owner.get("terminal_response_allowed") is not False
-                or handoff.get("effect_authority") is not False):
-            return 1, result
-        # The durable cursor identifies the failed unit; never replay other
-        # already accepted steps or cross a separate governed writer boundary.
-        cp.update(next_action="REPAIR_AND_RESUBMIT_EXACT_STEP",
-                  terminal_response_allowed=False, user_action_required=False,
-                  dispatch_status="ACTION_REQUIRED")
-        cp_path.write_text(json.dumps(cp, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
-        if (native_dispatch is None or len(current["steps"]) != 1
-                or handoff.get("retry_allowed") is not True
-                or failed in {"pre_write_execution_binding_gate", "github_write",
-                              "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"}):
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, result
-        corrected = native_dispatch(cp)
-        if (not skill_dispatch_batch_valid(corrected) or len(corrected) != 1
-                or corrected[0]["step_id"] != failed
-                or corrected[0]["evidence_payload"] == current["steps"][0]["evidence_payload"]):
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, result
-        retry_request = {**request, "steps": corrected}
-        status, retry = call_json(EDGE_URL, {
-            "action": "profile_native_creator_step_batch_v1",
-            "execution_id": request["execution_id"], "steps": corrected,
-        }, {"authorization": f"Bearer {oidc()}"})
-        accepted = (status == 200 and isinstance(retry, dict)
-                    and retry.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
-                    and retry.get("execution_id") == request["execution_id"]
-                    and retry.get("steps_recorded") == 1 and retry.get("next_step") != failed)
-        if not record_skill_creation_checkpoint(retry_request, retry, status, accepted):
-            return 1, result
-        if accepted:
-            return 0, retry
-        # No local retry-limit policy or fabricated terminal state. The next
-        # eligible repair belongs to the same active native worker.
-        updated = json.loads(cp_path.read_text(encoding="utf-8"))
-        next_handoff = updated.get("blocked_handoff", {})
-        if (next_handoff.get("cursor") == failed
-                and next_handoff.get("next_action") == "REPAIR_EVIDENCE_AND_REVALIDATE"
-                and updated.get("owning_chat_continuation", {}).get("terminal_response_allowed") is False):
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, retry
-        return 1, retry
+        # Evidence identity excludes the transport locator: a new URL for the
+        # same payload is not a material repair. Track only this in-process
+        # invocation; the durable server ledger remains authoritative.
+        seen = {hashlib.sha256(json.dumps(item["evidence_payload"], sort_keys=True,
+                 ensure_ascii=False, separators=(",",":")).encode("utf-8")).hexdigest()
+                for item in current["steps"] if item["step_id"] == failed}
+        while True:
+            cp = json.loads(cp_path.read_text(encoding="utf-8"))
+            handoff = cp.get("blocked_handoff", {})
+            owner = cp.get("owning_chat_continuation", {})
+            if (result.get("continuation_disposition") != "RETURN_TO_WORKER_FOR_SELF_REPAIR"
+                    or result.get("failed_step") != failed
+                    or cp.get("execution_id") != request["execution_id"]
+                    or cp.get("child_execution_id") != request["execution_id"]
+                    or handoff.get("cursor") != failed
+                    or handoff.get("next_action") != "REPAIR_EVIDENCE_AND_REVALIDATE"
+                    or owner.get("terminal_response_allowed") is not False
+                    or handoff.get("effect_authority") is not False):
+                return 1, result
+            # The durable cursor identifies the failed unit; never replay other
+            # accepted steps or cross a separate governed writer boundary.
+            cp.update(next_action="REPAIR_AND_RESUBMIT_EXACT_STEP",
+                      terminal_response_allowed=False, user_action_required=False,
+                      dispatch_status="ACTION_REQUIRED")
+            cp_path.write_text(json.dumps(cp, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+            if handoff.get("retry_allowed") is not True:
+                return action_required("REPAIR_NOT_AUTHORIZED_BY_RECORDER"), result
+            if len(current["steps"]) != 1 or failed in {"pre_write_execution_binding_gate", "github_write",
+                    "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"}:
+                return action_required("REPAIR_REQUIRES_SEPARATE_SCOPE_OR_AUTHORITY"), result
+            if native_dispatch is None:
+                return action_required("NATIVE_RECEIVER_NOT_CONNECTED"), result
+            def validate_repair(candidate):
+                if (not skill_dispatch_batch_valid(candidate) or len(candidate) != 1
+                        or candidate[0]["step_id"] != failed):
+                    return "REPAIR_WORKER_EVIDENCE_INVALID"
+                digest = hashlib.sha256(json.dumps(candidate[0]["evidence_payload"],sort_keys=True,
+                          ensure_ascii=False,separators=(",",":")).encode("utf-8")).hexdigest()
+                return "REPAIR_EVIDENCE_REPEATED_NO_MATERIAL_CHANGE" if digest in seen else None
+            corrected, reason = request_native_material(cp, validate_repair,
+                request_material={"execution_id":request["execution_id"],"step_id":failed,
+                                  "action":"REPAIR_AND_RESUBMIT_EXACT_STEP",
+                                  "original_steps":current["steps"]})
+            if reason:
+                return action_required(reason), result
+            payload_sha = hashlib.sha256(json.dumps(corrected[0]["evidence_payload"],sort_keys=True,
+                          ensure_ascii=False,separators=(",",":")).encode("utf-8")).hexdigest()
+            seen.add(payload_sha)
+            retry_request = {**request, "steps": corrected}
+            status, retry = creator_call({
+                "action": "profile_native_creator_step_batch_v1",
+                "execution_id": request["execution_id"], "steps": corrected,
+            }, {"authorization": f"Bearer {oidc()}"}, repair=True)
+            accepted = (status == 200 and isinstance(retry, dict)
+                        and retry.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
+                        and retry.get("execution_id") == request["execution_id"]
+                        and retry.get("steps_recorded") == 1 and retry.get("next_step") != failed)
+            if not record_skill_creation_checkpoint(retry_request, retry, status, accepted, transport_metrics=metrics):
+                return 1, result
+            if not judgment_allows_progress():
+                return action_required("SPECIALIZED_JUDGMENT_READBACK_REQUIRED"), retry
+            if accepted:
+                return 0, retry
+            # An additional authorized repair is another contract, not a
+            # terminal return. Reconcile the next server refusal in this loop.
+            current, result = retry_request, retry if isinstance(retry, dict) else {}
 
     batches = [request["steps"], *request.get("continuation_batches", [])]
     # Use the existing receiver seam, not a second scheduler. Each dynamic
@@ -2255,7 +2742,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
         if index:
             headers = {"authorization": f"Bearer {oidc()}"}
         current = {**request, "steps": steps}
-        code, reply = call_json(EDGE_URL, {
+        code, reply = creator_call({
             "action": "profile_native_creator_step_batch_v1",
             "execution_id": request["execution_id"], "steps": steps,
         }, headers)
@@ -2269,10 +2756,12 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
             "code": result.get("code"), "steps_recorded": result.get("steps_recorded", 0),
             "batch_index": index + 1, "batch_count": len(batches),
             "no_file_write": True}, ensure_ascii=False))
-        if not record_skill_creation_checkpoint(current, reply, code, success):
+        if not record_skill_creation_checkpoint(current, reply, code, success, transport_metrics=metrics):
             print(json.dumps({"phase": "CREATOR_CONTINUATION_CHECKPOINT", "outcome": "BLOCKED",
                               "code": "CREATOR_CONTINUATION_CHECKPOINT_INVALID"}))
             return 1
+        if not judgment_allows_progress():
+            return action_required("SPECIALIZED_JUDGMENT_READBACK_REQUIRED")
         if not success:
             disposition, result = repair_current(current, result)
             if disposition:
@@ -2288,15 +2777,17 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
             auto_step = {"step_id": name, "evidence_ref": "server://creator-phase4/frozen-source",
                          "evidence_payload": {"blocking_codes": []}}
             current = {**request, "steps": [auto_step]}
-            code, reply = call_json(EDGE_URL, {"action": "profile_native_creator_step_batch_v1",
+            code, reply = creator_call({"action": "profile_native_creator_step_batch_v1",
                  "execution_id": request["execution_id"], "steps": [auto_step]},
                  {"authorization": f"Bearer {oidc()}"})
             result = reply if isinstance(reply, dict) else {}
             success = (code == 200 and result.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
                        and result.get("execution_id") == request["execution_id"]
                        and result.get("steps_recorded") == 1 and result.get("next_step") != name)
-            if not record_skill_creation_checkpoint(current, reply, code, success):
+            if not record_skill_creation_checkpoint(current, reply, code, success, transport_metrics=metrics):
                 return 1
+            if not judgment_allows_progress():
+                return action_required("SPECIALIZED_JUDGMENT_READBACK_REQUIRED")
             if not success:
                 disposition, result = repair_current(current, result)
                 if disposition:
@@ -2344,20 +2835,24 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                 "status": "NATIVE_ACTION_REQUIRED", "execution_id": request["execution_id"],
                 "next_step": cursor, "receiver_connected": native_dispatch is not None,
                 "terminal_response_allowed": False}))
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
-        produced = native_dispatch(cp)
-        if (not skill_dispatch_batch_valid(produced) or len(produced) != 1
-                or produced[0]["step_id"] != cursor):
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
-        # Reuse claims must match the exact claim chosen by the canonical plan.
-        payload = produced[0]["evidence_payload"]
-        if (contract["mode"] == "SUBMIT_REUSE_CLAIM"
-                and payload.get("harness_reuse_claim") != contract.get("harness_reuse_claim")):
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
-        if contract["mode"] != "SUBMIT_REUSE_CLAIM" and "harness_reuse_claim" in payload:
-            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+            return action_required("SEPARATE_GOVERNED_AUTHORITY_REQUIRED" if boundary else
+                "NATIVE_RECEIVER_NOT_CONNECTED" if native_dispatch is None else "CANONICAL_NEXT_CONTRACT_UNVERIFIED")
+        def validate_next(candidate):
+            if (not skill_dispatch_batch_valid(candidate) or len(candidate) != 1
+                    or candidate[0]["step_id"] != cursor):
+                return "NEXT_WORKER_EVIDENCE_INVALID_OR_ABSENT"
+            payload = candidate[0]["evidence_payload"]
+            if (contract["mode"] == "SUBMIT_REUSE_CLAIM"
+                    and payload.get("harness_reuse_claim") != contract.get("harness_reuse_claim")):
+                return "REUSE_CLAIM_MISMATCH"
+            if contract["mode"] != "SUBMIT_REUSE_CLAIM" and "harness_reuse_claim" in payload:
+                return "UNAUTHORIZED_REUSE_CLAIM"
+            return None
+        produced, reason = request_native_material(cp, validate_next, request_material=contract)
+        if reason:
+            return action_required(reason)
         batches.append(produced)
-    return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+    return action_required("CANONICAL_NEXT_CONTRACT_REQUIRED")
 
 
 def main(request=None, parent_handoff=None):

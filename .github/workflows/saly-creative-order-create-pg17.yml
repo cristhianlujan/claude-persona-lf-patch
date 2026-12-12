@@ -317,7 +317,7 @@ jobs:
 
   lf-sandbox-native-judge-consumer-v1:
     name: LF sandbox native judge consumer checks
-    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/lf-sandbox-native-judge-consumer-v1' }}
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -328,6 +328,18 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - run: python3 sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_sandbox_native_judge_consumer_v1.py -v
+      - name: Creator specialized judgment continuation regression
+        run: python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py -v
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Creator canonical recorder readback regression
+        run: deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Harness exact evaluator qualification regression
+        run: node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/harness_component.test.mjs
 
   lf-sandbox-evaluation-seed-v1:
     name: LF sandbox reusable evaluation source integrity
@@ -2713,6 +2725,7 @@ jobs:
           SUPABASE_ENV: sandbox
           LF_PROFILE_EDGE_URL: http://127.0.0.1:1
           LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
+          LF_NATIVE_EVALUATION_READBACK_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_EVALUATION_READBACK_PROBE -->') }}
           LF_COST_MODE: ZERO_COST_ONLY
           TRACKING_ISSUE: ${{ vars.TRACKING_ISSUE }}
           ACTIVE_PR: ${{ github.event.pull_request.number }}
@@ -4278,6 +4291,7 @@ jobs:
       PGHOST: 127.0.0.1
       PGUSER: postgres
       PGDATABASE: lf_step_attempts_shadow_sandbox
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -4359,7 +4373,60 @@ jobs:
             -f supabase/tests/lf_operation_step_attempts_shadow_pg17.sql 2>&1 | tee /tmp/lf_harness_reuse_pilot.log
           grep -F 'LF_HARNESS_REUSE_PILOT_PG17_PASS' /tmp/lf_harness_reuse_pilot.log
           if [ "${#selfref[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_SELF_REFERENCE_V3_PASS' /tmp/lf_harness_reuse_pilot.log; fi
-          if [ "${#selfref[@]}" -gt 0 ] && [ "${#durable[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_DURABLE_EXECUTION_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
+          if [ "${#selfref[@]}" -gt 0 ] && [ "${#durable[@]}" -gt 0 ]; then
+            grep -F 'LF_HARNESS_DURABLE_EXECUTION_PG17_PASS' /tmp/lf_harness_reuse_pilot.log
+            # Consume the actual recorder output from the existing isolated SQL
+            # suite, not a separately invented Deno fixture.
+            deno eval '
+              import {creatorSpecializedJudgmentReadback as consume} from "./supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts";
+              const marker = "LF_SPECIALIZED_RECORDER_READBACK=";
+              const lines = Deno.readTextFileSync("/tmp/lf_harness_reuse_pilot.log").split("\n").filter(x=>x.includes(marker));
+              if(lines.length!==1) throw Error("exact recorder readback required");
+              const p=JSON.parse(lines[0].split(marker)[1]);
+              if(p.fixture_only!==true||p.effect_authority!==false)throw Error("sandbox identity");
+              const accepted=consume(p.execution_id,p.operation_code,p.step_id,p.evidence_ref,p.result,p.rows);
+              if(!accepted||accepted.result!=="STEP_CLEAN_PASS"||accepted.effect_authority!==false)throw Error("actual SQL recorder projection refused");
+              if(consume(p.execution_id,p.operation_code,p.step_id,p.evidence_ref,p.result,[{...p.rows[0],derived_by_judge:"FOREIGN"}])!==null)throw Error("foreign judge accepted");
+              Deno.writeTextFileSync("/tmp/lf_specialized_recorder_readback.json",JSON.stringify(accepted));
+              console.log("LF_SPECIALIZED_RECORDER_EDGE_READBACK_PASS");
+            '
+            LF_PROFILE_EDGE_URL=http://127.0.0.1:1 python3 - <<'PY'
+          import json,runpy,time
+          from pathlib import Path
+          started=time.perf_counter()
+          row=json.loads(Path("/tmp/lf_specialized_recorder_readback.json").read_text())
+          m=runpy.run_path("scripts/lf_profile_native_resume.py",run_name="isolated_recorder_readback")
+          request={"execution_id":row["execution_id"],"steps":[{"step_id":row["step_id"]}]}
+          checkpoint={"execution_id":row["execution_id"],"operation_code":row["operation_code"]}
+          reply={"specialized_judgment_readback_required":True,"specialized_judgment_readbacks":[row]}
+          consume=m["consume_creator_specialized_step_readbacks"]
+          assert consume(request,reply,checkpoint)["advance"] is True
+          assert consume(request,reply,dict(checkpoint,execution_id="foreign"))["advance"] is False
+          # A compact payload is also indexed by exact SHA through the existing
+          # workflow artifact carrier. Only measured transport evidence is emitted.
+          import os, hashlib, time
+          p=Path("/tmp/lf_harness_reuse_pilot.log")
+          marker="LF_SPECIALIZED_RECORDER_READBACK="
+          lines=[line.split(marker,1)[1].strip() for line in p.read_text().splitlines() if marker in line and line.split(marker,1)[1].strip().startswith("{")]
+          assert len(lines)==1
+          source=json.loads(lines[0])
+          telemetry=m["summarize_attempt_telemetry"](execution_id=source["execution_id"],
+              trusted_attempts=source["attempt_telemetry"])
+          assert telemetry["attempt_count"]>0
+          assert telemetry["effect_authority"] is False
+          receipt={"fixture_only":True,"effect_authority":False,"head_sha":os.environ["HEAD_SHA"],
+              "attempt_telemetry_summary":telemetry,"local_consumer_ms":round((time.perf_counter()-started)*1000,3),
+              "sql_projection_bytes":len(lines[0].encode("utf-8")),
+              "run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),
+              "sql_projection_sha256":hashlib.sha256(json.dumps(source,sort_keys=True,ensure_ascii=False,separators=(",",":")).encode()).hexdigest(),
+              "edge_runner_readback":row,"foreign_execution_rejected":True,
+              "native_model_calls":None,"native_tokens_in":None,"native_tokens_out":None}
+          Path("/tmp/lf-harness-recorder-receipt.json").write_text(json.dumps(receipt,sort_keys=True))
+          print("LF_HARNESS_RECORDER_RECEIPT="+json.dumps(receipt,sort_keys=True))
+          print("LF_HARNESS_D10_LEDGER_TELEMETRY_PASS "+json.dumps(telemetry,sort_keys=True))
+          print("LF_SPECIALIZED_RECORDER_SQL_EDGE_RUNNER_READBACK_PASS fixture_only=true")
+          PY
+          fi
           if ls supabase/migrations/*_lf_harness_recovery_plan_v1.sql >/dev/null 2>&1; then grep -F 'LF_HARNESS_RECOVERY_PLAN_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
           if ls supabase/migrations/*_lf_harness_adaptive_context_v1.sql >/dev/null 2>&1; then grep -F 'LF_HARNESS_ADAPTIVE_CONTEXT_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
           if [ "${#durable[@]}" -gt 0 ] && [ "${#recovery[@]}" -gt 0 ] && [ "${#context[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_INTEGRATED_E2E_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
@@ -4388,6 +4455,12 @@ jobs:
               fi
             fi
           fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lf-harness-recorder-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
+          path: /tmp/lf-harness-recorder-receipt.json
+          if-no-files-found: error
 
   lf-effect-skill-early-contract-source-qa:
     name: LF effect SKILL QA ACT-0043 8ee7badb408588f0709e5e9f856552edd9cf25c39248cf981970d3511f10ad5d
@@ -4672,6 +4745,11 @@ jobs:
           if [ "${#delta[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_PROGRESSIVE_ADMISSION_PG17_PASS' /tmp/lf_harness_lifecycle.log; fi
           grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_PG17_PASS' /tmp/lf_harness_lifecycle.log
           grep -F 'LIFECYCLE_OVERHEAD' /tmp/lf_harness_lifecycle.log
+      - name: Harness transit retention read-only regression
+        env:
+          SUPABASE_ENV: sandbox
+          LF_COST_MODE: ZERO_COST_ONLY
+        run: python3 sandbox/lf_contract_gate_test/adaptive_harness/test_harness_retention_readback_pg17.py
       - name: Typed artifact pin delta
         shell: bash
         run: |
@@ -4825,4 +4903,82 @@ jobs:
         with:
           name: lf-harness-progressive-authority-${{ github.event.pull_request.head.sha }}
           path: /tmp/lf_harness_normative.log
+          if-no-files-found: error
+
+  lf-harness-receipt-readback:
+    name: LF Harness paginated receipt readback
+    if: ${{ github.event_name == 'pull_request' }}
+    needs: lf-step-attempts-shadow-pg17
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      LF_PROFILE_EDGE_URL: http://127.0.0.1:1
+      LF_RECEIPT_JOB_NAME: LF step attempts shadow ledger PG17
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: lf-harness-recorder-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
+          path: /tmp/lf-harness-receipt
+      - name: Read all jobs, validate receipt and reconcile exact SHA artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,runpy,subprocess,sys
+          from pathlib import Path
+          m=runpy.run_path("scripts/lf_profile_native_resume.py",run_name="ci_receipt")
+          assets=Path("sandbox/lf_contract_gate_test/transversal_assets")
+          sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+          from native_evaluation_consumer import consume_ci_specialized_receipt
+          def api(path,*args):
+              return json.loads(subprocess.check_output(["gh","api",path,*args],text=True,timeout=60))
+          def log(job):
+              return subprocess.check_output(["gh","run","view","--repo",os.environ["GITHUB_REPOSITORY"],"--job",str(job),"--log"],text=True,timeout=60)
+          repo=os.environ["GITHUB_REPOSITORY"];head=os.environ["HEAD_SHA"];run=int(os.environ["GITHUB_RUN_ID"])
+          job=os.environ["LF_RECEIPT_JOB_NAME"]
+          marker="LF_HARNESS_RECORDER_RECEIPT="
+          artifact_name="lf-harness-recorder-a"+os.environ["GITHUB_RUN_ATTEMPT"]+"-"+head
+          receipt=m["github_actions_read_receipt"](api,log,repository=repo,run_id=run,head_sha=head,job_name=job,marker=marker,
+              artifact_name=artifact_name,
+              read_artifact=lambda meta:json.loads(Path("/tmp/lf-harness-receipt/lf-harness-recorder-receipt.json").read_text()))
+          assert receipt["source"]=="EXACT_SHA_ARTIFACT"
+          assert receipt["payload"]["head_sha"]==head and receipt["payload"]["run_id"]==run and receipt["payload"]["run_attempt"]==receipt["run_attempt"]
+          consumed=consume_ci_specialized_receipt(receipt,repository=repo,head_sha=head,run_id=run,job_name=job,marker=marker)
+          assert consumed["state"]=="ISOLATED_CI_RECEIPT_VERIFIED"
+          telemetry=receipt["payload"]["attempt_telemetry_summary"]
+          assert telemetry["attempt_count"]>0 and telemetry["effect_authority"] is False
+          previous=subprocess.check_output(["git","rev-parse","HEAD^"],text=True).strip()
+          historical={"state":"NOT_VERIFIED","head_sha":previous}
+          try:
+              workflow=api(f"repos/{repo}/actions/runs/{run}")["workflow_id"]
+              prior=m["github_actions_find_run"](api,repository=repo,workflow_id=workflow,head_sha=previous)
+              old=m["github_actions_read_receipt"](api,log,repository=repo,run_id=prior,head_sha=previous,
+                  job_name=job,marker="LF_SPECIALIZED_RECORDER_READBACK=")
+              raw=old["payload"]
+              assert raw["fixture_only"] is True and raw["effect_authority"] is False
+              oldlog=log(old["job_id"])
+              assert "LF_SPECIALIZED_RECORDER_SQL_EDGE_RUNNER_READBACK_PASS fixture_only=true" in oldlog
+              historical={"state":"VERIFIED","receipt":old}
+          except (ValueError,KeyError,AssertionError,subprocess.SubprocessError) as exc:
+              historical["reason"]=str(exc)
+          result={"receipt":receipt,"consumed":consumed,"historical":historical,
+              "enforcement":{"instruction":"Recupera todas las páginas o el artefacto exacto por SHA; no esperes el cierre del propio workflow para leer un job terminado. Verifica recibo y continúa el siguiente contrato autorizado.",
+                  "terminal_response_allowed":False,"effect_authority":False}}
+          Path("/tmp/lf-harness-receipt/readback.json").write_text(json.dumps(result,sort_keys=True))
+          print("LF_HARNESS_PAGINATED_RECEIPT_PASS "+json.dumps(result,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lf-harness-readback-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
+          path: /tmp/lf-harness-receipt/readback.json
           if-no-files-found: error
