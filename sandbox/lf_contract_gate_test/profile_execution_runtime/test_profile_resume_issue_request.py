@@ -171,6 +171,9 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertIn("contract_readback_request", owner["instruction"])
                 self.assertIn("orientación de recuperación vigente", owner["instruction"])
                 self.assertIn("patrones EKB aplicables", owner["instruction"])
+                self.assertIn("APRENDIZAJE PREVENTIVO", owner["instruction"])
+                self.assertIn("INTEGRACIÓN MATERIAL", owner["instruction"])
+                self.assertIn("REGRESIÓN SEMÁNTICA", owner["instruction"])
                 self.assertEqual(owner["enforcement_case"], "REPAIR")
                 self.assertIn("un código de error repetido por sí solo", owner["instruction"])
                 self.assertIn("Dos intentos con el mismo diff o error exacto de CI", owner["instruction"])
@@ -250,6 +253,13 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 for required in ("LOTE COMPLETO", "CI EN CURSO", "ALCANCE:", "SIGUIENTE CONTRATO",
                                  "no detiene trabajo independiente", "nunca PENDIENTE"):
                     self.assertIn(required, owner["instruction"])
+                preventive_sections = ("PREVENCIÓN APLICABLE", "GENERALIDAD", "INTEGRACIÓN MATERIAL",
+                    "REGRESIÓN SEMÁNTICA", "EVIDENCIA DE ESTADO", "APRENDIZAJE PREVENTIVO")
+                for section in preventive_sections:
+                    self.assertIn(section, owner["instruction"])
+                self.assertIn("no permite elegir un objetivo por defecto", owner["instruction"])
+                self.assertIn("no prueba consumo real", owner["instruction"])
+                self.assertIn("No inventes reglas activas", owner["instruction"])
                 for decision, mode, case in (
                     ("BUILD", "BUILD_AND_SUBMIT", "BUILD"),
                     ("RERUN_ALWAYS", "RERUN_AND_SUBMIT", "RERUN"),
@@ -268,6 +278,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     self.assertTrue(fn(request, variant, 200, True))
                     contract = json.loads(path.read_text())["owning_chat_continuation"]
                     self.assertEqual(contract["enforcement_case"], case)
+                    for section in preventive_sections:
+                        self.assertIn(section, contract["instruction"])
                     if case == "REUSE_VERIFICATION":
                         self.assertIn("REUSE_EXPECTED no es permiso", contract["instruction"])
                         self.assertIn("conserva artifact_sha256", contract["instruction"])
