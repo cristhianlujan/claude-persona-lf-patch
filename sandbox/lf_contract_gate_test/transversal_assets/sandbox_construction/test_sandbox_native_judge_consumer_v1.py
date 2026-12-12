@@ -393,7 +393,9 @@ class D09DurableBinding(unittest.TestCase):
         import copy
         from native_evaluation_consumer import accept_independent_audit_readback
         def fixture_for(original="PASS", review="PASS"):
-            receipt={"execution_id":"fixture:producer","verdict":original}
+            receipt={"schema_version":"LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1",
+                     "execution_id":"fixture:producer","verdict":original,"effect_authority":False,
+                     "plan_sha256":"a"*64,"output_sha256":"b"*64,"judge_record_ref":"fixture:judge"}
             rb={"state":"VERIFIED_LEDGER_READBACK","verified":True,"persisted":True,
                 "effect_authority":False,"receipt_ref":"fixture:original","candidate_sha256":digest(receipt),
                 "execution_id":receipt["execution_id"],"receipt_sha256":"a"*64,
@@ -413,7 +415,9 @@ class D09DurableBinding(unittest.TestCase):
                 "subject_type":rb["subject_type"],"subject_ref":rb["subject_ref"],
                 "subject_sha256":digest(receipt),"source_head_sha":rb["source_head_sha"]}
             record=dict(common,receipt_kind="REVIEW_DECISION",receipt_id="fixture:record",receipt_sha256="e"*64,
-                        receipt_payload={"verdict":review,"semantic_step_sha256":"f"*64,"evidence_refs":["fixture:evidence"]})
+                        receipt_payload={"verdict":review,"semantic_step_sha256":"f"*64,"evidence_refs":["fixture:evidence"]},
+                        verification_payload={"semantic_step_sha256":"f"*64,
+                            "producer_execution_id":receipt["execution_id"],"reviewer_execution_id":ctx["reviewer_execution_id"]})
             final=dict(common,receipt_kind="INDEPENDENT_REVIEW_RECEIPT",receipt_id="fixture:final",receipt_sha256="1"*64,
                         receipt_payload={"verdict":review,"review_record_receipt_id":record["receipt_id"],
                             "evidence_refs":["fixture:evidence"],"next_gate":"AUTHORITY_READBACK"},
@@ -424,8 +428,10 @@ class D09DurableBinding(unittest.TestCase):
                        "capability_manifest_sha256":ctx["manifest_sha256"],"independence_state":"INDEPENDENT",
                        "independence_evidence_ref":"fixture:independence","decision_row":record,"final_row":final,
                        "reviewer_execution":{"execution_id":ctx["reviewer_execution_id"],"status":"COMPLETED",
+                           "operation_code":"REVISION_INDEPENDIENTE_ESTRATEGIA_LF",
                            "target_type":rb["subject_type"],"target_code":rb["subject_ref"],
                            "manifest":{"subject_receipt_id":rb["receipt_ref"],"subject_sha256":digest(receipt),
+                               "capability_manifest_sha256":ctx["manifest_sha256"],"review_required":True,
                                "source_head_sha":rb["source_head_sha"],"producer_execution_id":receipt["execution_id"],
                                "required_dimensions":ctx["required_dimensions"]}}}
             return dict(receipt_candidate=receipt,trusted_receipt_readback=rb,audit_decision=d,
@@ -449,6 +455,7 @@ class D09DurableBinding(unittest.TestCase):
             out=accept_independent_audit_readback(**args)
             self.assertEqual(out["code"],code)
             self.assertFalse(out["audit_executed"])
+        self.assertEqual(accept_independent_audit_readback(**fixture_for("UNKNOWN"))["code"],"AUDIT_RECEIPT_INVALID")
         args=fixture_for()
         args["trusted_review_readback"]["final_row"]["receipt_payload"]["review_record_receipt_id"]="fixture:foreign"
         self.assertEqual(accept_independent_audit_readback(**args)["code"],"AUDIT_REVIEW_RECEIPT_CHAIN_INVALID")

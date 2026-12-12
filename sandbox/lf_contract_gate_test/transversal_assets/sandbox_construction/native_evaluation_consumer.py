@@ -748,6 +748,11 @@ def accept_independent_audit_readback(*, receipt_candidate, trusted_receipt_read
     does not by itself establish a false PASS or false FAIL.
     """
     try:
+        require(receipt_candidate.get("schema_version") == "LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1"
+                and receipt_candidate.get("verdict") in ("PASS", "FAIL", "BLOCKED")
+                and receipt_candidate.get("effect_authority") is False
+                and sha(receipt_candidate.get("plan_sha256")) and sha(receipt_candidate.get("output_sha256"))
+                and text(receipt_candidate.get("judge_record_ref")), "AUDIT_RECEIPT_INVALID")
         prepared = prepare_independent_audit_subject(
             receipt_candidate=receipt_candidate,
             trusted_receipt_readback=trusted_receipt_readback,
@@ -763,6 +768,9 @@ def accept_independent_audit_readback(*, receipt_candidate, trusted_receipt_read
                 and execution.get("target_code") == s["subject_ref"],
                 "AUDIT_REVIEW_COMPLETION_UNATTESTED")
         manifest = execution["manifest"]
+        require(execution.get("operation_code") == "REVISION_INDEPENDIENTE_ESTRATEGIA_LF"
+                and manifest.get("capability_manifest_sha256") == prepared["expected_capability_manifest_sha256"]
+                and manifest.get("review_required") is True, "AUDIT_REVIEW_PROVENANCE_UNATTESTED")
         for key in ("subject_receipt_id", "subject_sha256", "source_head_sha",
                     "producer_execution_id", "required_dimensions"):
             require(manifest.get(key) == s[key], "AUDIT_REVIEW_SUBJECT_MISMATCH")
@@ -794,6 +802,9 @@ def accept_independent_audit_readback(*, receipt_candidate, trusted_receipt_read
                 and final["verification_payload"].get("reviewer_execution_id") == s["reviewer_execution_id"]
                 and verdict in ("PASS", "FAIL") and r.get("verdict") == verdict
                 and sha(r.get("semantic_step_sha256"))
+                and record["verification_payload"].get("semantic_step_sha256") == r["semantic_step_sha256"]
+                and record["verification_payload"].get("producer_execution_id") == s["producer_execution_id"]
+                and record["verification_payload"].get("reviewer_execution_id") == s["reviewer_execution_id"]
                 and isinstance(r.get("evidence_refs"), list) and bool(r["evidence_refs"])
                 and all(text(v) for v in r["evidence_refs"])
                 and f.get("evidence_refs") == r["evidence_refs"],
