@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from native_evaluation_plan_check import (
     check_composition, check_judgment, digest, identity, OFFER_FIELDS,
     require, text, unique_ids, sha,
@@ -409,6 +410,201 @@ def prepare_learning(verified_finding, evidence_ref):
                   "status": "CANDIDATE_ONLY"})
 
 
+
+def prepare_judgment_anchor(*, receipt_candidate, trusted_route, trusted_provider_readback):
+    """Prepare the existing ledger anchor RPC arguments; never execute a writer.
+
+    The caller must resolve the actual dispatch, current binding, authorized
+    subject/gate/kind and trusted resolver from existing authorities. A candidate
+    judgment or self-assertion is not provider readback or dispatch authority.
+    """
+    r, route, proof = receipt_candidate, trusted_route, trusted_provider_readback
+    try:
+        require(isinstance(r, dict) and r.get("schema_version") == "LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1"
+                and r.get("persisted") is False and r.get("effect_authority") is False
+                and r.get("native_execution_attested") is False
+                and r.get("verdict") in {"PASS", "FAIL", "BLOCKED"}
+                and text(r.get("execution_id")) and sha(r.get("plan_sha256"))
+                and sha(r.get("output_sha256")) and text(r.get("judge_record_ref")),
+                "LEDGER_CANDIDATE_INVALID")
+        require(route.get("verified") is True and route.get("producer_execution_id") == r["execution_id"]
+                and route.get("producer_status") in {"IN_PROGRESS", "COMPLETED"}
+                and route.get("ledger_status") == "IN_PROGRESS"
+                and text(route.get("ledger_execution_id"))
+                and route["ledger_execution_id"] != r["execution_id"]
+                and route.get("ledger_capability_code") == "EVIDENCE_LEDGER"
+                and route.get("ledger_current_binding_verified") is True
+                and text(route.get("dispatch_receipt_ref"))
+                and text(route.get("producer_orchestrator_execution_id"))
+                and route.get("producer_orchestrator_execution_id") == route.get("ledger_orchestrator_execution_id")
+                and sha(route.get("producer_plan_digest"))
+                and route.get("producer_plan_digest") == route.get("ledger_plan_digest")
+                and route.get("evaluation_plan_sha256") == r["plan_sha256"],
+                "LEDGER_CROSSBIND_REQUIRED")
+        fields = ("producer_capability_code", "gate_code", "receipt_kind", "subject_type",
+                  "subject_ref", "authority_ref", "resolver_id", "provider", "provider_ref",
+                  "verification_method")
+        require(all(text(route.get(k)) for k in fields)
+                and route.get("subject_and_resolver_binding_verified") is True,
+                "LEDGER_SUBJECT_ROUTE_UNATTESTED")
+        require(proof.get("verified") is True and proof.get("execution_id") == r["execution_id"]
+                and proof.get("judge_record_ref") == r["judge_record_ref"]
+                and proof.get("candidate_sha256") == digest(r)
+                and proof.get("provider_ref") == route["provider_ref"]
+                and proof.get("resolver_id") == route["resolver_id"]
+                and proof.get("subject_ref") == route["subject_ref"]
+                and isinstance(proof.get("source_head_sha"), str)
+                and re.fullmatch(r"[0-9a-f]{40}", proof["source_head_sha"])
+                and isinstance(proof.get("verification_payload"), dict)
+                and proof["verification_payload"].get("provider_readback_verified") is True
+                and proof["verification_payload"].get("digest_recomputed") is True,
+                "LEDGER_PROVIDER_READBACK_REQUIRED")
+        args = {"p_execution_id": r["execution_id"],
+                "p_capability_code": route["producer_capability_code"],
+                "p_gate_code": route["gate_code"], "p_receipt_kind": route["receipt_kind"],
+                "p_subject_type": route["subject_type"], "p_subject_ref": route["subject_ref"],
+                "p_subject_sha256": digest(r), "p_source_head_sha": proof["source_head_sha"],
+                "p_authority_ref": route["authority_ref"], "p_resolver_id": route["resolver_id"],
+                "p_provider": route["provider"], "p_provider_ref": route["provider_ref"],
+                "p_verification_method": route["verification_method"],
+                "p_verification_state": "VERIFIED",
+                "p_verification_payload": copy.deepcopy(proof["verification_payload"]),
+                "p_receipt_payload": {"evaluation_receipt_candidate": copy.deepcopy(r),
+                                      "evaluation_receipt_candidate_sha256": digest(r)},
+                "p_actor_execution_id": route["ledger_execution_id"]}
+        return {"state": "ANCHOR_REQUEST_PREPARED", "arguments": args,
+                "candidate_sha256": digest(r), "persisted": False, "effect_authority": False,
+                "next_contract": _continuation("ANCHOR_AND_READBACK_GOVERNED",
+                    "Ejecuta por el escritor EVIDENCE_LEDGER ya autorizado y recupera la fila exacta. "
+                    "Si la vinculación, despacho o proveedor no están acreditados, resuelve la dependencia "
+                    "por el orquestador; no simules un recibo. Tras readback, resuelve D09.1.",
+                    "Recibo y composición verificables, sujeto exacto y readback de proveedor acreditado.")}
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        code = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("LEDGER_") else "LEDGER_INPUT_INVALID"
+        return {"state": "UNDETERMINED", "code": code, "persisted": False, "effect_authority": False,
+                "next_contract": _continuation("RESOLVE_LEDGER_BINDING",
+                    "Recupera del orquestador, catálogo y proveedor la vinculación exacta faltante. "
+                    "No cierres por esta primera brecha; conserva el juicio y sigue trabajo independiente. "
+                    "No inventes despacho, identidad, permiso ni verificación.",
+                    "Vinculación y evidencia recuperadas o impedimento material acreditado.")}
+
+
+def accept_judgment_anchor(*, prepared, trusted_anchor_result, trusted_row_readback):
+    """Consume the official result and a separately retrieved exact ledger row.
+
+    SQL owns digest recomputation, identity binding, replay and verification.
+    The caller must attest the trusted row readback; no local fake persistence.
+    """
+    try:
+        a, result, rb = prepared["arguments"], trusted_anchor_result, trusted_row_readback
+        row = rb["row"]
+        require(prepared.get("state") == "ANCHOR_REQUEST_PREPARED"
+                and prepared.get("persisted") is False and prepared.get("effect_authority") is False
+                and prepared.get("candidate_sha256") == a["p_subject_sha256"]
+                and digest(a["p_receipt_payload"]["evaluation_receipt_candidate"]) == a["p_subject_sha256"],
+                "LEDGER_PREPARED_REQUEST_INVALID")
+        require(rb.get("verified") is True and rb.get("receipt_digest_recomputed") is True
+                and rb.get("composition_digest_recomputed") is True
+                and result.get("schema_version") == "LF_EVIDENCE_LEDGER_ANCHOR_RESULT_V1"
+                and result.get("decision") in {"ANCHORED", "IDEMPOTENT_REPLAY"}
+                and result.get("verification_state") == row.get("verification_state") == "VERIFIED"
+                and text(row.get("receipt_id")) and result.get("receipt_id") == row["receipt_id"]
+                and sha(row.get("receipt_sha256")) and result.get("receipt_sha256") == row["receipt_sha256"]
+                and sha(result.get("composition_sha256"))
+                and row["receipt_payload"].get("composition_sha256") == result["composition_sha256"]
+                and result.get("execution_id") == a["p_execution_id"]
+                and result.get("capability_code") == a["p_capability_code"]
+                and result.get("gate_code") == a["p_gate_code"],
+                "LEDGER_EXACT_READBACK_REQUIRED")
+        fields = ("execution_id", "capability_code", "gate_code", "receipt_kind",
+                  "subject_type", "subject_ref", "subject_sha256", "source_head_sha",
+                  "authority_ref", "resolver_id", "provider", "provider_ref", "verification_method")
+        require(all(row.get(k) == a["p_"+k] for k in fields)
+                and row.get("created_by_execution_id") == a["p_actor_execution_id"]
+                and row.get("verification_payload") == a["p_verification_payload"]
+                and all(row["receipt_payload"].get(k) == v for k,v in a["p_receipt_payload"].items()),
+                "LEDGER_READBACK_BINDING_MISMATCH")
+        return {"state": "VERIFIED_LEDGER_READBACK", "verified": True,
+                "receipt_ref": row["receipt_id"], "receipt_sha256": row["receipt_sha256"],
+                "composition_sha256": result["composition_sha256"], "candidate_sha256": a["p_subject_sha256"],
+                "execution_id": a["p_execution_id"], "subject_type": row["subject_type"],
+                "subject_ref": row["subject_ref"], "source_head_sha": row["source_head_sha"],
+                "persisted": True, "effect_authority": False,
+                "next_contract": _continuation("RESOLVE_JUDGE_AUDIT",
+                    "Con el recibo exacto releído, resuelve la auditoría D09.1 según política y ocurrencia "
+                    "vigentes. Continúa la reparación o siguiente contrato según resultado.",
+                    "Decisión de auditoría vinculada al recibo original; sin nueva autoridad inferida.")}
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        code = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("LEDGER_") else "LEDGER_READBACK_INVALID"
+        return {"state": "UNDETERMINED", "code": code, "persisted": False, "effect_authority": False,
+                "next_contract": _continuation("RECOVER_EXACT_LEDGER_READBACK",
+                    "Relee el recibo y sus digests por la autoridad existente; ante resultado ambiguo, "
+                    "no repitas la escritura ni avances el cursor sin reconciliarlo.",
+                    "Recibo exacto reconciliado o impedimento acreditado.")}
+
+
+def prepare_independent_audit_subject(*, receipt_candidate, trusted_receipt_readback,
+                                      audit_decision, trusted_review_context):
+    """Compose only the published generic INDEPENDENT_ASSURANCE v3 subject.
+
+    No reviewer allocation, review start, new subject whitelist or effect.
+    The caller supplies exact current capability, reviewer and required dimensions.
+    """
+    try:
+        rb, d, ctx = trusted_receipt_readback, audit_decision, trusted_review_context
+        require(_valid_audit_readback(receipt_candidate, rb), "AUDIT_RECEIPT_READBACK_REQUIRED")
+        material = {k:v for k,v in d.items() if k not in {"decision_sha256", "next_contract"}}
+        require(d.get("schema_version") == "LF_HARNESS_JUDGE_AUDIT_DECISION_CANDIDATE_V1"
+                and d.get("disposition") == "AUDIT_REQUIRED" and d.get("selected") is True
+                and d.get("effect_authority") is False and d.get("receipt_ref") == rb["receipt_ref"]
+                and d.get("receipt_candidate_sha256") == rb["candidate_sha256"]
+                and d.get("decision_sha256") == digest(material),
+                "AUDIT_SELECTION_BINDING_REQUIRED")
+        dims = ctx.get("required_dimensions")
+        require(ctx.get("verified") is True and ctx.get("currentness_verified") is True
+                and ctx.get("capability_code") == "INDEPENDENT_ASSURANCE"
+                and sha(ctx.get("manifest_sha256"))
+                and ctx.get("subject_receipt_id") == rb["receipt_ref"]
+                and ctx.get("audit_decision_sha256") == d["decision_sha256"]
+                and text(ctx.get("reviewer_execution_id"))
+                and ctx["reviewer_execution_id"] != rb["execution_id"]
+                and isinstance(dims, list) and dims and all(text(v) for v in dims)
+                and len(dims) == len(set(dims)), "AUDIT_REVIEW_AUTHORITY_UNRESOLVED")
+        envelope = {"subject_type": rb["subject_type"], "subject_ref": rb["subject_ref"],
+                    "subject_sha256": rb["candidate_sha256"], "source_head_sha": rb["source_head_sha"],
+                    "subject_receipt_id": rb["receipt_ref"], "producer_execution_id": rb["execution_id"],
+                    "reviewer_execution_id": ctx["reviewer_execution_id"],
+                    "review_required": True, "required_dimensions": copy.deepcopy(dims)}
+        return {"state": "SUBJECT_PREPARED", "subject": envelope,
+                "expected_capability_manifest_sha256": ctx["manifest_sha256"],
+                "audit_executed": False, "effect_authority": False,
+                "next_contract": _continuation("EXECUTE_COMPETENT_INDEPENDENT_AUDIT",
+                    "Usa el contrato de sujeto opaco y la ruta de revisión independiente vigente. "
+                    "Resuelve despacho y autorización; registra decisión y recibo oficial vinculados "
+                    "al sujeto. No confundas este sobre con una auditoría realizada.",
+                    "Revisión independiente ejecutada y recibo oficial verificado; si falta autoridad, "
+                    "bloquea solo el cierre que la exige.")}
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        code = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("AUDIT_") else "AUDIT_SUBJECT_INPUT_INVALID"
+        return {"state": "UNDETERMINED", "code": code, "audit_executed": False, "effect_authority": False,
+                "next_contract": _continuation("RESOLVE_INDEPENDENT_AUDIT_SUBJECT",
+                    "Recupera el recibo exacto, decisión, dimensiones aplicables y autoridad independiente; "
+                    "no cierres ni inventes independencia. Continúa trabajo no dependiente.",
+                    "Sujeto y autoridad acreditados o impedimento material registrado.")}
+
+
+def _valid_audit_readback(receipt, rb):
+    return (isinstance(rb, dict) and rb.get("state") == "VERIFIED_LEDGER_READBACK"
+            and rb.get("verified") is True and rb.get("persisted") is True
+            and rb.get("effect_authority") is False and text(rb.get("receipt_ref"))
+            and sha(rb.get("receipt_sha256")) and sha(rb.get("composition_sha256"))
+            and text(rb.get("subject_type")) and text(rb.get("subject_ref"))
+            and isinstance(rb.get("source_head_sha"), str)
+            and re.fullmatch(r"[0-9a-f]{40}", rb["source_head_sha"])
+            and rb.get("candidate_sha256") == digest(receipt)
+            and rb.get("execution_id") == receipt["execution_id"])
+
+
 def resolve_judge_audit(*, receipt_candidate, trusted_receipt_readback, trusted_policy,
                         trusted_occurrence, trusted_sampling_frame):
     """Candidate D09.1 selector. No ledger writer, no random seed creation, no audit execution.
@@ -426,10 +622,7 @@ def resolve_judge_audit(*, receipt_candidate, trusted_receipt_readback, trusted_
                 receipt.get("verdict") in ("PASS", "FAIL", "BLOCKED") and
                 receipt.get("effect_authority") is False,
                 "AUDIT_RECEIPT_INVALID")
-        require(trusted_receipt_readback.get("verified") is True and
-                text(trusted_receipt_readback.get("receipt_ref")) and
-                trusted_receipt_readback.get("candidate_sha256") == digest(receipt) and
-                trusted_receipt_readback.get("execution_id") == receipt["execution_id"],
+        require(_valid_audit_readback(receipt, trusted_receipt_readback),
                 "AUDIT_RECEIPT_READBACK_REQUIRED")
         material = trusted_policy["material"]
         require(trusted_policy.get("verified") is True and text(trusted_policy.get("policy_ref")) and
