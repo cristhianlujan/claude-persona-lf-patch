@@ -324,6 +324,10 @@ class D09DurableBinding(unittest.TestCase):
         self.assertEqual(prepare(pf=dict(proof,candidate_sha256="c"*64))["code"],"LEDGER_PROVIDER_READBACK_REQUIRED")
         p=prepare()
         self.assertEqual(p["state"],"ANCHOR_REQUEST_PREPARED")
+        self.assertTrue(p["next_contract"]["continuity_required"])
+        self.assertFalse(p["next_contract"]["terminal_response_allowed"])
+        self.assertFalse(p["next_contract"]["user_action_required"])
+        self.assertIn("no termines en un resumen",p["next_contract"]["instruction"])
         self.assertFalse(p["persisted"])
         a=p["arguments"]
         self.assertEqual(a["p_subject_sha256"],digest(r))
@@ -365,12 +369,14 @@ class D09DurableBinding(unittest.TestCase):
         ctx={"verified":True,"currentness_verified":True,"capability_code":"INDEPENDENT_ASSURANCE",
              "manifest_sha256":"f"*64,"subject_receipt_id":verified["receipt_ref"],
              "audit_decision_sha256":d["decision_sha256"],"reviewer_execution_id":"fixture:reviewer",
+             "audit_decision_readback_verified":True,"audit_decision_receipt_ref":"fixture:decision",
              "required_dimensions":["fixture:criterion"]}
         def subject(cx=ctx, dec=d):
             return prepare_independent_audit_subject(receipt_candidate=r,trusted_receipt_readback=verified,
                                                    audit_decision=dec,trusted_review_context=cx)
         self.assertEqual(subject(dict(ctx,reviewer_execution_id=r["execution_id"]))["code"],"AUDIT_REVIEW_AUTHORITY_UNRESOLVED")
         self.assertEqual(subject(dict(ctx,required_dimensions=[]))["code"],"AUDIT_REVIEW_AUTHORITY_UNRESOLVED")
+        self.assertEqual(subject(dict(ctx,audit_decision_readback_verified=False))["code"],"AUDIT_REVIEW_AUTHORITY_UNRESOLVED")
         self.assertEqual(subject(dec=dict(d,receipt_ref="fixture:foreign"))["code"],"AUDIT_SELECTION_BINDING_REQUIRED")
         out=subject()
         self.assertEqual(out["state"],"SUBJECT_PREPARED")
