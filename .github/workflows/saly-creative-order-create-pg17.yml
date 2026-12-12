@@ -51,6 +51,7 @@ on:
       - 'supabase/functions/run-creacion-perfil-lf/harness_context*'
       - 'supabase/functions/run-creacion-perfil-lf/harness_component*'
       - 'supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql'
+      - 'supabase/migrations/*_lf_harness_step_cursor_enforcement_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_generic_pg17.sql'
       - 'supabase/migrations/*_lf_harness_progressive_admission_v1.sql'
       - 'supabase/migrations/*_lf_harness_historical_dispatch_guard_v1.sql'
@@ -4254,6 +4255,7 @@ jobs:
               test "${#gi[@]}" = 1
               psql -X -v ON_ERROR_STOP=1 -v migration_governed_recovery="${gi[0]}" -f supabase/tests/lf_harness_governed_recovery_integration_pg17.sql 2>&1 | tee /tmp/lf_harness_governed_recovery.log
               grep -F 'LF_HARNESS_GOVERNED_RECOVERY_INTEGRATION_PG17_PASS 8/8' /tmp/lf_harness_governed_recovery.log
+              grep -F 'LF_HARNESS_D05_D12_INCREMENTAL_PG17_PASS runs=3' /tmp/lf_harness_governed_recovery.log
             fi
           fi
 
@@ -4524,8 +4526,12 @@ jobs:
             test "${#initref[@]}" = 1
             args+=(-v native_init_ref_delta="${initref[0]}")
           fi
-          psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" "${args[@]}" \
+          psql -X -v ON_ERROR_STOP=1 -v cursor_reproduction=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" "${args[@]}" \
             -f supabase/tests/lf_harness_lifecycle_generic_pg17.sql 2>&1 | tee /tmp/lf_harness_lifecycle.log
+          grep -F 'LF_HARNESS_D06_CURSOR_NEGATIVE_BASELINE_PG17_PASS cases=3' /tmp/lf_harness_lifecycle.log
+          grep -F 'LF_HARNESS_D06_CURSOR_CANDIDATE_PG17_PASS cases=11' /tmp/lf_harness_lifecycle.log
+          grep -F 'LF_HARNESS_D08_ADAPTIVE_OPTIONAL_PG17_PASS cases=6' /tmp/lf_harness_lifecycle.log
+          grep -F 'LF_HARNESS_CURSOR_RELEASE_MIGRATION_EXACT_PASS' /tmp/lf_harness_lifecycle.log
           if [ "${#initref[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_NATIVE_INIT_REFERENCE_REPRODUCED_AND_FIXED' /tmp/lf_harness_lifecycle.log; fi
           if [ "${#native[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_NATIVE_FRESH_ADMISSION_PG17_PASS' /tmp/lf_harness_lifecycle.log; fi
           if [ "${#hist[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_HISTORICAL_DISPATCH_PG17_PASS' /tmp/lf_harness_lifecycle.log; fi

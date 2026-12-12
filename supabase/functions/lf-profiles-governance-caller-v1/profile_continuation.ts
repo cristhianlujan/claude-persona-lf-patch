@@ -1679,9 +1679,18 @@ async function recordSkillChildSteps(
    let recorded:{result?:Payload;error?:Response};
    if(generic){
      const check=await harnessRpc("lf_execution_step_transition_check_v1",{p_execution_id:childId,p_step_id:step.step_id,p_event:"PRODUCE",p_facts:{}}).catch(()=>null);
-     if(!check||check.decision==="BLOCK")
-       return respond({outcome:"BLOCKED",code:check?"LIFECYCLE_TRANSITION_BLOCKED":"LIFECYCLE_TRANSITION_UNAVAILABLE",transition:check,
-         execution_id:actorExecutionId,child_execution_id:childId,failed_step:step.step_id,steps_recorded:completed,write_executed:false},409);
+     // Unknown/malformed decisions are not permission to proceed. Surface the
+     // Harness cursor, not a worker-inferred next step, on a refused transition.
+     if(!check||!["ALLOW","ALLOW_NORMATIVE_NODE_UNDECLARED","ALLOW_WITH_UNDETERMINED"].includes(String(check.decision))){
+       const refused=check?.decision==="BLOCK";
+       const next=typeof check?.required_next_step==="string"&&check.required_next_step.trim()&&
+         typeof check.required_next_step_contract_sha256==="string"&&/^[0-9a-f]{64}$/.test(check.required_next_step_contract_sha256)
+         ?check.required_next_step:null;
+       return respond({outcome:"BLOCKED",code:refused?"LIFECYCLE_TRANSITION_BLOCKED":"LIFECYCLE_TRANSITION_UNAVAILABLE",transition:check,
+         execution_id:actorExecutionId,child_execution_id:childId,failed_step:step.step_id,steps_recorded:completed,write_executed:false,
+         next_step:refused?next:null,next_step_contract_sha256:refused&&next?check?.required_next_step_contract_sha256:null,
+         cursor_source:refused&&next?"HARNESS_TRANSITION_CHECK":null,effect_authority:false},409);
+     }
      transitions.push({step_id:step.step_id,stage:check.stage,decision:check.decision,receipt_sha256:check.receipt_sha256,
        undetermined:(check.normative as Payload|undefined)?.undetermined_count??0});
    }

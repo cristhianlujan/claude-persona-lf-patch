@@ -437,3 +437,247 @@ BEGIN
 END $native$;
 \echo LF_HARNESS_NATIVE_FRESH_ADMISSION_PG17_PASS
 \endif
+
+
+\if :{?cursor_reproduction}
+-- D06/D08: negative qualification of the exact deployed step/structural
+-- check and cursor, using isolated operation/rule data. Do not imply an
+-- end-to-end effect bypass: the downstream recorder may reject the step.
+BEGIN;
+SET LOCAL client_min_messages=notice;
+CREATE OR REPLACE FUNCTION public.lf_execution_facts_v1(p_execution_id text,p_stage text DEFAULT NULL)
+RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT '{"resolved":{},"fixture_only":true}'::jsonb $fixture$;
+CREATE OR REPLACE FUNCTION private.lf_step_stage_v1(p_operation_code text, p_step_id text)
+ RETURNS text
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+ SELECT coalesce((SELECT s.stage FROM private.lf_operation_step_stages_v1 s WHERE s.operation_code=p_operation_code AND s.step_id=p_step_id),
+  CASE WHEN p_step_id='init_execution' THEN 'E1' ELSE 'E4' END) $function$;
+
+CREATE OR REPLACE FUNCTION private.lf_execution_cursor_v1(p_execution_id text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+ WITH e AS (SELECT * FROM public.lf_operation_execution WHERE execution_id=p_execution_id),
+ req AS (SELECT s.step_id,s.step_order,s.execution_order FROM public.lf_operation_steps s,e
+   WHERE s.operation_code=e.operation_code AND s.active AND s.required),
+ pend AS (SELECT r.* FROM req r,e WHERE NOT EXISTS (SELECT 1 FROM public.lf_operation_execution_steps x
+   WHERE x.execution_id=e.execution_id AND x.step_id=r.step_id AND private.lf_step_is_clean_v1(e.operation_code,x.step_id,x.status)))
+ SELECT jsonb_build_object('required',(SELECT count(*) FROM req),'pending',(SELECT count(*) FROM pend),
+  'next_step',(SELECT p.step_id FROM pend p ORDER BY p.execution_order,p.step_order LIMIT 1),
+  'pending_steps',(SELECT coalesce(jsonb_agg(p.step_id ORDER BY p.execution_order,p.step_order),'[]'::jsonb) FROM pend p)) $function$;
+
+CREATE OR REPLACE FUNCTION public.lf_execution_transition_check_v1(p_execution_id text, p_stage text, p_event text, p_facts jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE e public.lf_operation_execution%ROWTYPE; st private.lf_lifecycle_stages_v1%ROWTYPE; codes jsonb := '[]'::jsonb;
+ k text; cont jsonb; pkg private.lf_execution_pins_v1; at timestamptz; facts jsonb; node_declared boolean; r record;
+ cond jsonb; res jsonb; satisfied int := 0; violated jsonb := '[]'::jsonb; undet jsonb := '[]'::jsonb; err text;
+ cur_pkg jsonb; normative jsonb; decision text; core jsonb; resolved jsonb;
+BEGIN
+ IF p_event IS NULL OR p_event NOT IN ('ADMIT','ENTER','PRODUCE','RESUME','RETRY','COMPLETE') THEN
+  RETURN jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_CHECK_V1','decision','BLOCK','codes',jsonb_build_array('LIFECYCLE_EVENT_INVALID')); END IF;
+ SELECT * INTO st FROM private.lf_lifecycle_stages_v1 WHERE stage=p_stage;
+ IF NOT FOUND THEN RETURN jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_CHECK_V1','decision','BLOCK','codes',jsonb_build_array('LIFECYCLE_STAGE_INVALID')); END IF;
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND THEN RETURN jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_CHECK_V1','decision','BLOCK','codes',jsonb_build_array('EXECUTION_NOT_FOUND')); END IF;
+ IF p_facts IS NULL OR jsonb_typeof(p_facts)<>'object' OR octet_length(p_facts::text)>16000 THEN codes:=codes||'"LIFECYCLE_FACTS_INVALID"'; END IF;
+ IF NOT (e.status=ANY(st.allowed_status)) THEN codes:=codes||to_jsonb('LIFECYCLE_STATUS_NOT_ALLOWED:'||e.status); END IF;
+ -- Structural: E1 admits (pins are produced by the admission itself); other stages need their pins.
+ IF p_stage<>'E1' THEN
+  FOREACH k IN ARRAY st.required_pins LOOP
+   IF (private.lf_execution_pin_current_v1(p_execution_id,k)).seq IS NULL THEN codes:=codes||to_jsonb('LIFECYCLE_PIN_MISSING:'||k); END IF;
+  END LOOP;
+  cont := public.lf_execution_continuation_decide_v1(p_execution_id);
+  IF cont->>'decision' IN ('SUCCESSOR_REQUIRED','NOT_CONTINUABLE') THEN codes:=codes||to_jsonb('LIFECYCLE_'||(cont->>'code')); END IF;
+ ELSIF (private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).seq IS NOT NULL AND p_event='ADMIT' THEN
+  cont := jsonb_build_object('decision','ALREADY_ADMITTED');
+ END IF;
+ -- Normative: build with the pinned package, publish/activate/retire with the current one.
+ pkg := private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL');
+ at := CASE WHEN st.normative_basis='PINNED' AND pkg.seq IS NOT NULL THEN (pkg.pin_payload->>'at')::timestamptz ELSE clock_timestamp() END;
+ cur_pkg := private.lf_rule_package_v1(clock_timestamp());
+ node_declared := EXISTS (SELECT 1 FROM plataforma.nucleo_nodos WHERE codigo=st.nucleo_nodo);
+ -- Harness-owned facts are resolved from its own data and cannot be supplied by the caller; caller facts are
+ -- restricted to the registered vocabulary. Unresolved Harness facts stay absent (UNDETERMINED).
+ resolved := public.lf_execution_facts_v1(p_execution_id,p_stage);
+ facts := (coalesce(CASE WHEN jsonb_typeof(p_facts)='object' THEN p_facts END,'{}'::jsonb)
+  - ARRAY(SELECT jsonb_object_keys(coalesce(CASE WHEN jsonb_typeof(p_facts)='object' THEN p_facts END,'{}'::jsonb))
+          EXCEPT SELECT codigo FROM plataforma.nucleo_hechos)
+  - ARRAY(SELECT jsonb_object_keys(resolved->'resolved')))
+  || jsonb_strip_nulls(resolved->'resolved');
+ IF node_declared THEN
+  FOR r IN SELECT x.regla,max(x.version) version FROM plataforma.nucleo_reglas_efectivas_v1(st.nucleo_nodo,at) x GROUP BY x.regla ORDER BY x.regla LOOP
+   SELECT v.condicion INTO cond FROM plataforma.nucleo_regla_versiones v WHERE v.regla=r.regla AND v.version=r.version AND v.efecto='BLOQUEAR';
+   CONTINUE WHEN cond IS NULL;
+   BEGIN
+    res := plataforma.nucleo_eval_v1(cond,facts);
+    IF res='true'::jsonb THEN violated:=violated||jsonb_build_object('regla',r.regla,'version',r.version);
+    ELSE satisfied:=satisfied+1; END IF;
+   EXCEPTION WHEN OTHERS THEN
+    err := split_part(SQLERRM,':',1);
+    undet := undet||jsonb_build_object('regla',r.regla,'version',r.version,'code',err,
+      'hecho',CASE WHEN err='NUCLEO_EVAL_HECHO_SIN_VALOR' THEN btrim(split_part(SQLERRM,':',2)) END);
+   END;
+  END LOOP;
+ END IF;
+ normative := jsonb_build_object('nodo',st.nucleo_nodo,'nodo_declared',node_declared,'basis',st.normative_basis,
+  'package_hash',CASE WHEN st.normative_basis='PINNED' AND pkg.seq IS NOT NULL THEN pkg.pin_sha256 ELSE cur_pkg->>'hash' END,
+  'package_drift',pkg.seq IS NOT NULL AND pkg.pin_sha256<>(cur_pkg->>'hash'),
+  'satisfied',satisfied,'violated',violated,'undetermined',(SELECT coalesce(jsonb_agg(u),'[]'::jsonb) FROM (SELECT u FROM jsonb_array_elements(undet) u LIMIT 50) q),
+  'undetermined_count',jsonb_array_length(undet),
+  'harness_facts_resolved',(SELECT count(*) FROM jsonb_each(resolved->'resolved') x WHERE x.value<>'null'::jsonb));
+ IF jsonb_array_length(violated)>0 THEN codes:=codes||'"LIFECYCLE_NORMATIVE_VIOLATION"'; END IF;
+ IF st.effect_stage AND NOT node_declared THEN codes:=codes||'"LIFECYCLE_STAGE_NODE_UNDECLARED"'; END IF;
+ IF st.effect_stage AND jsonb_array_length(undet)>0 THEN codes:=codes||'"LIFECYCLE_NORMATIVE_UNDETERMINED_AT_EFFECT"'; END IF;
+ decision := CASE WHEN jsonb_array_length(codes)>0 THEN 'BLOCK'
+  WHEN NOT node_declared THEN 'ALLOW_NORMATIVE_NODE_UNDECLARED'
+  WHEN jsonb_array_length(undet)>0 THEN 'ALLOW_WITH_UNDETERMINED' ELSE 'ALLOW' END;
+ core := jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_CHECK_V1','execution_id',p_execution_id,
+  'operation_code',e.operation_code,'stage',p_stage,'stage_code',st.code,'event',p_event,'decision',decision,'codes',codes,
+  'continuity',cont,'normative',normative,'facts_sha256',private.lf_sha256_jsonb_v1(facts));
+ RETURN core||jsonb_build_object('receipt_sha256',private.lf_sha256_jsonb_v1(core));
+END $function$;
+
+CREATE OR REPLACE FUNCTION public.lf_execution_step_transition_check_v1(p_execution_id text, p_step_id text, p_event text, p_facts jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+ SELECT public.lf_execution_transition_check_v1(p_execution_id,private.lf_step_stage_v1(e.operation_code,p_step_id),p_event,p_facts)
+  ||jsonb_build_object('step_id',p_step_id)
+ FROM public.lf_operation_execution e WHERE e.execution_id=p_execution_id $function$;
+
+DO $cursor_repro$
+DECLARE r jsonb; next0 text; rev0 text; actual text; count0 bigint; t0 timestamptz:=clock_timestamp();
+BEGIN
+ IF current_database()<>'lf_harness_lifecycle_sandbox' THEN RAISE EXCEPTION 'UNSAFE_CURSOR_FIXTURE'; END IF;
+ PERFORM pg_temp.ok((SELECT md5(prosrc) FROM pg_proc WHERE proname='lf_step_stage_v1')='410aee72194b84b3497a1118d0856884','exact live preimage lf_step_stage_v1');
+ PERFORM pg_temp.ok((SELECT md5(prosrc) FROM pg_proc WHERE proname='lf_execution_cursor_v1')='345f56bbc4f766756975e93bea00925d','exact live preimage lf_execution_cursor_v1');
+ PERFORM pg_temp.ok((SELECT md5(prosrc) FROM pg_proc WHERE proname='lf_execution_transition_check_v1')='2934baa11490b8cfff853899a2397da2','exact live preimage lf_execution_transition_check_v1');
+ PERFORM pg_temp.ok((SELECT md5(prosrc) FROM pg_proc WHERE proname='lf_execution_step_transition_check_v1')='f97e747a1b7d4ed3aeb5240310e7fcf5','exact live preimage lf_execution_step_transition_check_v1');
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+ VALUES('EXEC-CURSOR-FRESH','OP_GENERICA','OTHER','CURSOR-FIXTURE','r','cursor','IN_PROGRESS','{}');
+ INSERT INTO public.lf_operation_execution_steps VALUES('EXEC-CURSOR-FRESH',0,'init_execution','STEP_CLEAN_PASS','fixture://init','{}');
+ r:=public.lf_execution_admit_v1('EXEC-CURSOR-FRESH');
+ PERFORM pg_temp.ok(r->>'outcome'='ADMITTED' AND r->>'adopted'='false','fresh real admission '||r::text);
+ next0:=private.lf_execution_cursor_v1('EXEC-CURSOR-FRESH')->>'next_step';
+ PERFORM pg_temp.ok(next0='design','mandatory first cursor');
+ SELECT count(*) INTO count0 FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-CURSOR-FRESH';
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','design','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'decision' IN ('ALLOW','ALLOW_NORMATIVE_NODE_UNDECLARED','ALLOW_WITH_UNDETERMINED'),'valid cursor '||r::text);
+ RAISE NOTICE 'D06_BASELINE_CURSOR %',jsonb_build_object('requested','design','expected',next0,'decision',r->>'decision','receipt',r->>'receipt_sha256','fixture_only',true);
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','build','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'decision' IN ('ALLOW','ALLOW_NORMATIVE_NODE_UNDECLARED','ALLOW_WITH_UNDETERMINED'),'reproduce stage-only future step approval '||r::text);
+ RAISE NOTICE 'D06_BASELINE_FUTURE_STEP %',jsonb_build_object('requested','build','expected',next0,'decision',r->>'decision','receipt',r->>'receipt_sha256','fixture_only',true);
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','unregistered-step','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'decision' IN ('ALLOW','ALLOW_NORMATIVE_NODE_UNDECLARED','ALLOW_WITH_UNDETERMINED'),'reproduce unknown step default stage approval '||r::text);
+ RAISE NOTICE 'D06_BASELINE_UNKNOWN_STEP %',jsonb_build_object('requested','unregistered-step','expected',next0,'decision',r->>'decision','receipt',r->>'receipt_sha256','fixture_only',true);
+ PERFORM pg_temp.ok((SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-CURSOR-FRESH')=count0 AND private.lf_execution_cursor_v1('EXEC-CURSOR-FRESH')->>'next_step'=next0,'read-only check does not record progress');
+ RAISE NOTICE 'LF_HARNESS_D06_CURSOR_NEGATIVE_BASELINE_PG17_PASS cases=3 elapsed_ms=% fixture_only=true',round(extract(epoch FROM clock_timestamp()-t0)*1000,3);
+END $cursor_repro$;
+
+-- The baseline is preserved in a disposable database; apply the exact
+-- release migration, not a separate candidate function body.
+COMMIT;
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES('EXEC-DB-TRAIN-PR8-20261212044400-R9','ACTUALIZACION_DB_LF','MIGRATION','20261212044400_lf_harness_step_cursor_enforcement_v1',
+ 'cristhianlujan/claude-persona-lf-patch','supabase/migrations/20261212044400_lf_harness_step_cursor_enforcement_v1.sql','IN_PROGRESS',
+ '{"producer":"lf-migration-merge-train","pr":"8","train_run_id":"9"}');
+\i supabase/migrations/20261212044400_lf_harness_step_cursor_enforcement_v1.sql
+BEGIN;
+SET LOCAL client_min_messages=notice;
+DO $installed$
+BEGIN
+ PERFORM pg_temp.ok((SELECT prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql') AND prosecdef FROM pg_proc
+ WHERE oid='public.lf_execution_step_transition_check_v1(text,text,text,jsonb)'::regprocedure),'exact release migration installed');
+ RAISE NOTICE 'LF_HARNESS_CURSOR_RELEASE_MIGRATION_EXACT_PASS fixture_authority=true live_writes=0';
+END $installed$;
+DO $cursor_fix$
+DECLARE r jsonb; next0 text; hash0 text; n int:=0; count0 bigint; t0 timestamptz:=clock_timestamp();
+BEGIN
+ next0:=private.lf_execution_cursor_v1('EXEC-CURSOR-FRESH')->>'next_step';
+ hash0:=(private.lf_execution_pin_current_v1('EXEC-CURSOR-FRESH','STEP_CONTRACT_SET')).pin_payload->'steps'->>next0;
+ SELECT count(*) INTO count0 FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-CURSOR-FRESH';
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','build','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'HARNESS_REQUIRED_STEP_MISMATCH' AND r->>'required_next_step'='design' AND r->>'required_next_step_contract_sha256'=hash0 AND r->>'effect_authority'='false','future rejected '||r::text);n:=n+1;
+ RAISE NOTICE 'D06_FIXED_FUTURE_STEP %',r;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','unregistered-step','PRODUCE','{}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'HARNESS_STEP_NOT_REGISTERED' AND r->>'required_next_step'='design','unknown rejected '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','design','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'decision' IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED') AND r->>'required_next_step'='design' AND r->>'receipt_sha256'=private.lf_sha256_jsonb_v1(r-'receipt_sha256') AND r->>'effect_authority'='false','correct cursor '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','init_execution','ADMIT','{}');
+ PERFORM pg_temp.ok(r->>'decision' IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED') AND r->>'effect_authority'='false','existing init admission preserved '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','design','ADMIT','{}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'HARNESS_ADMISSION_STEP_MISMATCH','no admission alias '||r::text);n:=n+1;
+ PERFORM pg_temp.ok((SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-CURSOR-FRESH')=count0 AND private.lf_execution_cursor_v1('EXEC-CURSOR-FRESH')->>'next_step'='design','refusals cannot advance');n:=n+1;
+ -- A fresh local clean ledger row simulates the recorder; the check does not write it.
+ INSERT INTO public.lf_operation_execution_steps VALUES('EXEC-CURSOR-FRESH',1,'design','STEP_CLEAN_PASS','fixture://new-judge','{}');
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','design','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->>'required_next_step'='build' AND r->'codes' ? 'HARNESS_REQUIRED_STEP_MISMATCH','previous step cannot advance twice '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','build','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'decision' IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED') AND r->>'required_next_step'='build' AND r->>'requested_step_contract_sha256'=r->>'required_next_step_contract_sha256','next clean cursor '||r::text);n:=n+1;
+ RAISE NOTICE 'D06_FIXED_NEXT_STEP %',r;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','build','INVALID','{}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'LIFECYCLE_EVENT_INVALID','unknown event '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1('MISSING-CURSOR-FIXTURE','build','PRODUCE','{}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'EXECUTION_NOT_FOUND','missing run');n:=n+1;
+ PERFORM pg_temp.ok(NOT has_function_privilege('anon','public.lf_execution_step_transition_check_v1(text,text,text,jsonb)','EXECUTE') AND has_function_privilege('service_role','public.lf_execution_step_transition_check_v1(text,text,text,jsonb)','EXECUTE'),'existing ACL');n:=n+1;
+ RAISE NOTICE 'LF_HARNESS_D06_CURSOR_CANDIDATE_PG17_PASS cases=% elapsed_ms=% fixture_only=true',n,round(extract(epoch FROM clock_timestamp()-t0)*1000,3);
+END $cursor_fix$;
+
+-- D08: the optional step is declared by the operation, not by a worker.
+-- Both the fixed global rule and the contextual rule use the existing
+-- versioned Nucleo evaluator; no duplicate policy or authority.
+DO $adaptive_optional$
+DECLARE r jsonb; n int:=0; id text:='EXEC-ADAPTIVE-OPTIONAL'; op text:='OP_ADAPTIVE_FIXTURE'; t0 timestamptz:=clock_timestamp();
+BEGIN
+ INSERT INTO public.rev VALUES(op,repeat('e',64));
+ INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,required,active,execution_order)
+ VALUES(op,0,'init_execution',true,true,0),(op,1,'design',true,true,10),
+ (op,2,'optional_review',false,true,20),(op,3,'build',true,true,30);
+ INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,status,pass_condition)
+ SELECT op,step_id,step_order,'ACTIVE','{"v":1}'::jsonb FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_id,judge_code,clean_result_value,status)
+ SELECT op,step_id,'J-'||step_id,'STEP_CLEAN_PASS','ACTIVE_ENFORCEMENT' FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO plataforma.nucleo_nodos VALUES('ETAPA.CONSTRUCCION','GLOBAL','ETAPA') ON CONFLICT DO NOTHING;
+ INSERT INTO plataforma.nucleo_reglas VALUES('FIXTURE_CONTEXTUAL_CONTROL','FIXTURE_CONTEXTUAL_CONTROL','VIGENTE');
+ INSERT INTO plataforma.nucleo_regla_versiones VALUES('FIXTURE_CONTEXTUAL_CONTROL',1,
+ '{"op":"!=","izq":{"hecho":"later_fact"},"der":{"lit":true}}','BLOQUEAR','fixture-context-v1',now()-interval '1 day',NULL);
+ INSERT INTO plataforma.nucleo_aplicaciones VALUES('FIXTURE_CONTEXTUAL_CONTROL','ETAPA.CONSTRUCCION','SOLO_AQUI');
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+ VALUES(id,op,'OTHER','OPTIONAL-FIXTURE','r','optional','IN_PROGRESS','{}');
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES(id,0,'init_execution','STEP_CLEAN_PASS','fixture://init','{}');
+ r:=public.lf_execution_admit_v1(id,'{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'outcome'='ADMITTED','optional op admitted '||r::text);
+ r:=public.lf_execution_step_transition_check_v1(id,'optional_review','PRODUCE','{"costo_cero_acreditado":true,"later_fact":true}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'HARNESS_OPTIONAL_PREDECESSOR_PENDING'
+  AND r->>'required_next_step'='design','optional cannot skip design '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1(id,'design','PRODUCE','{"costo_cero_acreditado":false,"later_fact":true}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'LIFECYCLE_NORMATIVE_VIOLATION'
+  AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{normative,violated}') z WHERE z->>'regla'='ZERO_COST_ONLY'),'fixed rule still blocks '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1(id,'design','PRODUCE','{"costo_cero_acreditado":true,"later_fact":false}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{normative,violated}') z WHERE z->>'regla'='FIXTURE_CONTEXTUAL_CONTROL' AND z->>'version'='1'),'contextual rule by version '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1(id,'design','PRODUCE','{"costo_cero_acreditado":true,"later_fact":true}');
+ PERFORM pg_temp.ok(r->>'decision'='ALLOW' AND (r#>>'{normative,satisfied}')::int>=2 AND r->>'effect_authority'='false','both applicable controls satisfied '||r::text);n:=n+1;
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+ VALUES(id,1,'design','STEP_CLEAN_PASS','fixture://fresh-design-judge','{}');
+ r:=public.lf_execution_step_transition_check_v1(id,'optional_review','PRODUCE','{"costo_cero_acreditado":true,"later_fact":true}');
+ PERFORM pg_temp.ok(r->>'decision'='ALLOW' AND r->>'required_next_step'='build' AND r->>'requested_step_contract_sha256'~'^[0-9a-f]{64}$','optional eligible without advancing cursor '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1(id,'build','PRODUCE','{"costo_cero_acreditado":true,"later_fact":true}');
+ PERFORM pg_temp.ok(r->>'decision'='ALLOW' AND r->>'required_next_step'='build' AND NOT EXISTS(SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id=id AND step_id='optional_review'),'optional not compulsory '||r::text);n:=n+1;
+ RAISE NOTICE 'D08_ADAPTIVE_OPTIONAL_RESULT %',jsonb_build_object('operation',op,'required_next_step',r->>'required_next_step','normative',r->'normative','effect_authority',false,'fixture_only',true);
+ RAISE NOTICE 'LF_HARNESS_D08_ADAPTIVE_OPTIONAL_PG17_PASS cases=% elapsed_ms=% fixture_only=true',n,round(extract(epoch FROM clock_timestamp()-t0)*1000,3);
+END $adaptive_optional$;
+
+ROLLBACK;
+\endif
