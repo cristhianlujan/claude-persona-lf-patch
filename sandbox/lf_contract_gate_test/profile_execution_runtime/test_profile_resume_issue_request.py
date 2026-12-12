@@ -1830,7 +1830,12 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         end=lines.index("  lf-harness-sandbox-oidc-boundary:")
         job="\n".join(lines[start:end])
         # Reject literal issue/PR routing regardless of the historical numbers.
-        fixed = re.compile(r"(?i)(?:/(?:issues|pulls?)/[1-9]\\d*\\b|(?:pr_number|tracking_issue)\\s*[=:]\\s*[\"']?[1-9]\\d*\\b|TRACKING_ISSUE\\s*=\\s*[\"']?[1-9]\\d*\\b|\\bgh\\s+pr\\s+(?:view|merge|checkout)\\s+[1-9]\\d*\\b)")
+        fixed = re.compile(r"(?i)(?:/(?:issues|pulls?)/[1-9]\d*\b|(?:pr_number|tracking_issue)\s*[=:]\s*[\"']?[1-9]\d*\b|TRACKING_ISSUE\s*=\s*[\"']?[1-9]\d*\b|\bgh\s+pr\s+(?:view|merge|checkout)\s+[1-9]\d*\b)")
+        # Positive controls prevent a vacuous matcher; fixture numbers are generated.
+        example = str(len(lines) + 1)
+        for literal in ("/issues/"+example, "/pulls/"+example,
+                        "TRACKING_ISSUE="+example, "gh pr merge "+example):
+            self.assertIsNotNone(fixed.search(literal))
         for source in (receiver,job):
             self.assertIsNone(fixed.search(source))
         self.assertIn("pulls/{self.pr_number}",receiver)
