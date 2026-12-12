@@ -408,3 +408,65 @@ BEGIN
 END $progressive$;
 ROLLBACK;
 \endif
+
+
+\if :{?current_step_authority_proof}
+SET client_min_messages=notice;
+-- Exact release fixture. Only the columns read by this release are needed;
+-- their definitions are verified against the live information_schema.
+CREATE TABLE private.lf_harness_shadow_scope_v1(operation_code text PRIMARY KEY,enabled boolean,classification_version integer);
+CREATE TABLE private.lf_harness_step_class_v1(operation_code text,classification_version integer,
+ classified_for_revision_sha256 text,step_id text,effect_class text,PRIMARY KEY(operation_code,classification_version,step_id));
+UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE operation_code='ACTUALIZACION_DB_LF';
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES('EXEC-DB-TRAIN-PR10-'||left(:'step_authority_release_code',14)||'-R10','ACTUALIZACION_DB_LF','MIGRATION',:'step_authority_release_code',
+ 'cristhianlujan/claude-persona-lf-patch',:'step_authority_release','IN_PROGRESS',
+ '{"producer":"lf-migration-merge-train","pr":"10","train_run_id":"10"}');
+\i :step_authority_release
+BEGIN;
+SET LOCAL client_min_messages=notice;
+DO $current_step$
+DECLARE id0 text:='EXEC-D03-CLASSIFICATION'; r jsonb; oldrev text; n int:=0;
+ f jsonb:='{"costo_cero_acreditado":true,"later_fact":true}';
+BEGIN
+ DELETE FROM private.lf_operation_step_stages_v1 WHERE operation_code='OP_GENERICA' AND step_id IN ('design','build');
+ INSERT INTO private.lf_operation_step_stages_v1 VALUES('OP_GENERICA','build','E4');
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+ VALUES(id0,'OP_GENERICA','PERFIL','PERFIL-D03-CLASS','r','profiles/d03-class','IN_PROGRESS','{"executor_mode":"GPT_NATIVE"}');
+ INSERT INTO public.lf_operation_execution_steps VALUES(id0,0,'init_execution','STEP_CLEAN_PASS','fixture://init','{}');
+ PERFORM public.lf_execution_admit_v1(id0);
+ oldrev:=(private.lf_execution_pin_current_v1(id0,'OPERATION_REVISION')).pin_sha256;
+ INSERT INTO private.lf_harness_shadow_scope_v1 VALUES('OP_GENERICA',true,1);
+ INSERT INTO private.lf_harness_step_class_v1 VALUES('OP_GENERICA',1,oldrev,'design','COGNITIVE_RESULT'),
+ ('OP_GENERICA',1,repeat('0',64),'build','EFFECT');
+ r:=public.lf_execution_step_transition_check_v1(id0,'design','PRODUCE',f);
+ PERFORM pg_temp.ok(r->>'decision'<>'BLOCK' AND r#>>'{authorization_guidance,next_action}'='CONTINUE_WITHOUT_FUTURE_EFFECT_AUTHORIZATION'
+ AND r#>>'{authorization_guidance,step_classification_state}'='CURRENT','current cognitive step '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1(id0,'build','ENTER',f);
+ PERFORM pg_temp.ok(r->'codes' ? 'HARNESS_REQUIRED_STEP_MISMATCH' AND r#>>'{authorization_guidance,next_action}'='CONTINUE_OR_CORRECT_REQUIRED_STEP'
+ AND r#>>'{authorization_guidance,step_classification_state}' IS NULL,'future step not demanded '||r::text);n:=n+1;
+ INSERT INTO public.lf_operation_execution_steps VALUES(id0,1,'design','STEP_CLEAN_PASS','fixture://design','{}');
+ r:=public.lf_execution_step_transition_check_v1(id0,'build','ENTER',f);
+ PERFORM pg_temp.ok(r->>'decision'<>'BLOCK' AND r#>>'{authorization_guidance,next_action}'='REVALIDATE_CURRENT_STEP_EFFECT_CLASSIFICATION'
+ AND r#>>'{authorization_guidance,step_classification_state}'='REVISION_UNATTESTED'
+ AND r#>>'{authorization_guidance,step_effect_class}' IS NULL AND r#>>'{authorization_guidance,historical_effect_class}'='EFFECT',
+ 'historical classification is not current permission '||r::text);n:=n+1;
+ UPDATE private.lf_harness_step_class_v1 SET classified_for_revision_sha256=oldrev WHERE step_id='build';
+ r:=public.lf_execution_step_transition_check_v1(id0,'build','ENTER',f);
+ PERFORM pg_temp.ok(r->>'decision'<>'BLOCK' AND r#>>'{authorization_guidance,next_action}'='RESOLVE_CURRENT_STEP_AUTHORITY_CONTRACT'
+ AND r#>>'{authorization_guidance,step_effect_class}'='EFFECT' AND r#>>'{authorization_guidance,current_step_writer_permission_verified}'='false'
+ AND r#>>'{authorization_guidance,new_block}'='false','current effect is not skipped by lifecycle E4 '||r::text);n:=n+1;
+ UPDATE private.lf_harness_step_class_v1 SET effect_class='AUTHORIZATION' WHERE step_id='build';
+ r:=public.lf_execution_step_transition_check_v1(id0,'build','ENTER',f);
+ PERFORM pg_temp.ok(r#>>'{authorization_guidance,next_action}'='RESOLVE_CURRENT_STEP_AUTHORITY_CONTRACT'
+ AND r#>>'{authorization_guidance,step_effect_class}'='AUTHORIZATION' AND r->>'effect_authority'='false'
+ AND r->>'receipt_sha256'=private.lf_sha256_jsonb_v1(r-'receipt_sha256'),'authorization not granted '||r::text);n:=n+1;
+ UPDATE private.lf_harness_shadow_scope_v1 SET enabled=false;
+ r:=public.lf_execution_step_transition_check_v1(id0,'build','ENTER',f);
+ PERFORM pg_temp.ok(r#>>'{authorization_guidance,step_classification_state}'='UNREGISTERED'
+ AND r#>>'{authorization_guidance,current_step_writer_permission_verified}'='false'
+ AND r->>'effect_authority'='false','disabled scope is not authority '||r::text);n:=n+1;
+ RAISE NOTICE 'LF_HARNESS_D03_CURRENT_STEP_AUTHORITY_PG17_PASS cases=% fixture_only=true',n;
+END $current_step$;
+ROLLBACK;
+\endif
