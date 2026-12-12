@@ -1712,10 +1712,65 @@ def run_skill_creation_dispatch(request, first_reply, *, native_dispatch=None):
     return 1
 
 
-def run_creator_continuation(request, headers):
-    """Chain only native-authored evidence already supplied in the authorized request.
-    Each batch re-enters the existing server gate; no model invocation or blind retry.
+def run_creator_continuation(request, headers, *, native_dispatch=None):
+    """Consume existing canonical gates, including one focused in-process repair.
+    The optional native worker is supplied by trusted in-process code, never by
+    an issue. No model invocation, authority grant, or replay of a failed batch.
+    Further eligible repairs remain nonterminal; the server owns retry policy.
     """
+    def repair_current(current, result):
+        cp_path = Path.cwd() / "profile-native-continuation.json"
+        cp = json.loads(cp_path.read_text(encoding="utf-8"))
+        handoff = cp.get("blocked_handoff", {})
+        owner = cp.get("owning_chat_continuation", {})
+        failed = result.get("failed_step")
+        if (result.get("continuation_disposition") != "RETURN_TO_WORKER_FOR_SELF_REPAIR"
+                or cp.get("execution_id") != request["execution_id"]
+                or cp.get("child_execution_id") != request["execution_id"]
+                or handoff.get("cursor") != failed
+                or handoff.get("next_action") != "REPAIR_EVIDENCE_AND_REVALIDATE"
+                or owner.get("terminal_response_allowed") is not False
+                or handoff.get("effect_authority") is not False):
+            return 1, result
+        # The durable cursor identifies the failed unit; never replay other
+        # already accepted steps or cross a separate governed writer boundary.
+        cp.update(next_action="REPAIR_AND_RESUBMIT_EXACT_STEP",
+                  terminal_response_allowed=False, user_action_required=False,
+                  dispatch_status="ACTION_REQUIRED")
+        cp_path.write_text(json.dumps(cp, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+        if (native_dispatch is None or len(current["steps"]) != 1
+                or handoff.get("retry_allowed") is not True
+                or failed in {"pre_write_execution_binding_gate", "github_write",
+                              "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"}):
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, result
+        corrected = native_dispatch(cp)
+        if (not skill_dispatch_batch_valid(corrected) or len(corrected) != 1
+                or corrected[0]["step_id"] != failed
+                or corrected[0]["evidence_payload"] == current["steps"][0]["evidence_payload"]):
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, result
+        retry_request = {**request, "steps": corrected}
+        status, retry = call_json(EDGE_URL, {
+            "action": "profile_native_creator_step_batch_v1",
+            "execution_id": request["execution_id"], "steps": corrected,
+        }, {"authorization": f"Bearer {oidc()}"})
+        accepted = (status == 200 and isinstance(retry, dict)
+                    and retry.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
+                    and retry.get("execution_id") == request["execution_id"]
+                    and retry.get("steps_recorded") == 1 and retry.get("next_step") != failed)
+        if not record_skill_creation_checkpoint(retry_request, retry, status, accepted):
+            return 1, result
+        if accepted:
+            return 0, retry
+        # No local retry-limit policy or fabricated terminal state. The next
+        # eligible repair belongs to the same active native worker.
+        updated = json.loads(cp_path.read_text(encoding="utf-8"))
+        next_handoff = updated.get("blocked_handoff", {})
+        if (next_handoff.get("cursor") == failed
+                and next_handoff.get("next_action") == "REPAIR_EVIDENCE_AND_REVALIDATE"
+                and updated.get("owning_chat_continuation", {}).get("terminal_response_allowed") is False):
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, retry
+        return 1, retry
+
     batches = [request["steps"], *request.get("continuation_batches", [])]
     for index, steps in enumerate(batches):
         if index:
@@ -1740,7 +1795,9 @@ def run_creator_continuation(request, headers):
                               "code": "CREATOR_CONTINUATION_CHECKPOINT_INVALID"}))
             return 1
         if not success:
-            return 1  # Never replay an ambiguous or rejected write automatically.
+            disposition, result = repair_current(current, result)
+            if disposition:
+                return disposition
         # Consume deterministic gates in the same authorized run, only after the
         # preceding canonical readback; never fabricate the next semantic input.
         while (result.get("next_step") in {"completeness", "manifest", "sandbox", "partial_scope_guard"}
@@ -1756,8 +1813,12 @@ def run_creator_continuation(request, headers):
             success = (code == 200 and result.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
                        and result.get("execution_id") == request["execution_id"]
                        and result.get("steps_recorded") == 1 and result.get("next_step") != name)
-            if not record_skill_creation_checkpoint(current, reply, code, success) or not success:
+            if not record_skill_creation_checkpoint(current, reply, code, success):
                 return 1
+            if not success:
+                disposition, result = repair_current(current, result)
+                if disposition:
+                    return disposition
         if index + 1 < len(batches):
             expected = batches[index + 1][0]["step_id"]
             cursor = result.get("next_step")
