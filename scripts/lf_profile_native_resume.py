@@ -1940,6 +1940,10 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
         return 1, retry
 
     batches = [request["steps"], *request.get("continuation_batches", [])]
+    # Use the existing receiver seam, not a second scheduler. Each dynamic
+    # batch is constructed after the server's exact cursor/readback, never
+    # from a precomputed step list. The CLI has no cognitive callback.
+    accepted_steps = set()
     for index, steps in enumerate(batches):
         if index:
             headers = {"authorization": f"Bearer {oidc()}"}
@@ -1968,9 +1972,12 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                 return disposition
         # Consume deterministic gates in the same authorized run, only after the
         # preceding canonical readback; never fabricate the next semantic input.
+        auto_consumed = set()
         while (result.get("next_step") in {"completeness", "manifest", "sandbox", "partial_scope_guard"}
                and not (index + 1 < len(batches) and result.get("next_step") == batches[index + 1][0]["step_id"])):
             name = result["next_step"]
+            if name in accepted_steps or name in auto_consumed or any(s["step_id"] == name for s in steps):
+                return 1
             auto_step = {"step_id": name, "evidence_ref": "server://creator-phase4/frozen-source",
                          "evidence_payload": {"blocking_codes": []}}
             current = {**request, "steps": [auto_step]}
@@ -1987,16 +1994,63 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                 disposition, result = repair_current(current, result)
                 if disposition:
                     return disposition
+            auto_consumed.add(name)
+        accepted_steps.update(s["step_id"] for s in steps)
+        # Include any deterministic steps just consumed before the next handoff.
+        accepted_steps.update(auto_consumed)
+        cursor = result.get("next_step")
+        boundary = cursor in {"pre_write_execution_binding_gate", "github_write",
+                              "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"}
         if index + 1 < len(batches):
             expected = batches[index + 1][0]["step_id"]
-            cursor = result.get("next_step")
-            if (cursor != expected or cursor in {"pre_write_execution_binding_gate",
-                    "github_write", "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"}):
+            if cursor != expected or boundary or cursor in accepted_steps:
                 print(json.dumps({"phase": "CREATOR_CONTINUATION_CHECKPOINT",
                     "outcome": "BLOCKED", "code": "CREATOR_NEXT_BATCH_CURSOR_MISMATCH_OR_AUTHORITY_BOUNDARY",
                     "next_step": cursor, "planned_step": expected}))
                 return 1
-    return 0  # All supplied evidence recorded, NOT creation completion.
+            continue
+        cp_path = Path.cwd() / "profile-native-continuation.json"
+        cp = json.loads(cp_path.read_text(encoding="utf-8"))
+        owner = cp.get("owning_chat_continuation", {})
+        if (cp.get("execution_id") != request["execution_id"]
+                or cp.get("child_execution_id") != request["execution_id"]
+                or cp.get("next_step") != cursor
+                or cp.get("continuation_disposition") != "CONTINUE"
+                or cp.get("child_completed") is not False
+                or owner.get("terminal_response_allowed") is not False
+                or owner.get("effect_authority") is not False
+                or not cursor or cursor in accepted_steps):
+            return 1
+        cp.update(next_action=owner["action"], terminal_response_allowed=False,
+                  user_action_required=False, dispatch_status="ACTION_REQUIRED")
+        cp_path.write_text(json.dumps(cp, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+        # Only a fully reconciled Harness contract can drive an automatic
+        # cognitive submission. Legacy cursors remain a recoverable handoff.
+        plan = cp.get("recovery_plan", {})
+        contract = plan.get("next_step", {}).get("execute", {})
+        if (boundary or native_dispatch is None
+                or cp.get("cursor_source") != "HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK"
+                or plan.get("cursor") != cursor or contract.get("step_id") != cursor
+                or contract.get("action") != "profile_native_creator_step_batch_v1"
+                or contract.get("mode") not in {"BUILD_AND_SUBMIT", "RERUN_AND_SUBMIT", "SUBMIT_REUSE_CLAIM"}):
+            print(json.dumps({"phase": "CREATOR_CONTINUATION_CHECKPOINT",
+                "status": "NATIVE_ACTION_REQUIRED", "execution_id": request["execution_id"],
+                "next_step": cursor, "receiver_connected": native_dispatch is not None,
+                "terminal_response_allowed": False}))
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+        produced = native_dispatch(cp)
+        if (not skill_dispatch_batch_valid(produced) or len(produced) != 1
+                or produced[0]["step_id"] != cursor):
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+        # Reuse claims must match the exact claim chosen by the canonical plan.
+        payload = produced[0]["evidence_payload"]
+        if (contract["mode"] == "SUBMIT_REUSE_CLAIM"
+                and payload.get("harness_reuse_claim") != contract.get("harness_reuse_claim")):
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+        if contract["mode"] != "SUBMIT_REUSE_CLAIM" and "harness_reuse_claim" in payload:
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+        batches.append(produced)
+    return SKILL_CREATION_NATIVE_ACTION_REQUIRED
 
 
 def main(request=None, parent_handoff=None):

@@ -1720,7 +1720,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                         patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
                     rc = m["run_creator_continuation"](request, {"authorization": "fixture"},
                         native_dispatch=None if mode == "no_worker" else worker)
-                expected = 0 if mode == "repair" else 1 if mode in ("hard_block", "wrong_cursor") else m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"]
+                expected = 1 if mode in ("hard_block", "wrong_cursor") else m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"]
                 self.assertEqual(rc, expected)
                 self.assertEqual(calls, [[first], [fixed], [second]] if mode == "repair"
                                  else [[first], [fixed]] if mode == "repair_fails" else [[first]])
@@ -1777,7 +1777,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     return 200, reply
                 with patch.dict(m["main"].__globals__, {"oidc": token, "call_json": edge}), \
                         patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
-                    self.assertEqual(m["main"](), 0 if mode == "clean" else 1)
+                    self.assertEqual(m["main"](), m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"] if mode == "clean" else 1)
                 self.assertEqual(len(calls), 2 if mode == "clean" else 1)
                 self.assertEqual(len(tokens), len(calls))
                 if mode == "clean":
@@ -1794,6 +1794,62 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.event["issue"]["body"] = json.dumps(payload)
         with self.assertRaisesRegex(ValueError, "CREATOR_STEP_BATCH_INVALID"):
             self.check()
+
+    def test_creator_consumes_verified_dynamic_contract_not_presupplied_batch(self):
+        eid = "EXEC-NATIVE-CREATOR-FIXTURE-005"
+        first = {"step_id": "router", "evidence_ref": "fixture://first", "evidence_payload": {}}
+        successor = "operational_source"
+        for mode in ("connected", "no_receiver", "wrong_cursor", "authority", "reuse_mismatch"):
+            with self.subTest(mode=mode), patch.dict(os.environ, self.env, clear=True):
+                m = runpy.run_path(str(SCRIPT), run_name="creator_dynamic_contract")
+                calls, received = [], []
+                def edge(url, body, headers):
+                    self.assertEqual(body["execution_id"], eid)
+                    calls.append(body["steps"])
+                    cursor = ("github_write" if mode == "authority" else successor) if len(calls) == 1 else "github_write"
+                    separate = cursor == "github_write"
+                    claim = {"source_attempt_id": 1, "build_sha256": "a"*64, "artifact_sha256": "b"*64}
+                    reuse = mode == "reuse_mismatch" and not separate
+                    execute = {"step_id": cursor, "judge_evidence_required": True,
+                               "action": "github_write_SEPARATE_GOVERNED_GATE" if separate else "profile_native_creator_step_batch_v1",
+                               "mode": "SEPARATE_GOVERNED_GATE" if separate else "SUBMIT_REUSE_CLAIM" if reuse else "BUILD_AND_SUBMIT"}
+                    if separate:
+                        execute["effect_authority"] = False
+                    else:
+                        execute.update(request_label="lf-profile-resume-governed",
+                            request={"schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+                                     "execution_id": eid, "steps": [{"step_id": cursor, "evidence_ref": None,
+                                         "evidence_payload": {"harness_reuse_claim": claim} if reuse else {}}]})
+                        if reuse:
+                            execute["harness_reuse_claim"] = claim
+                    return 200, {"outcome": "CREATOR_STEP_BATCH_RECORDED", "operation_code": "CREACION_PERFIL_LF",
+                        "execution_id": eid, "child_execution_id": eid, "steps_recorded": 1,
+                        "next_step": "github_write_SEPARATE_GOVERNED_GATE" if separate else cursor,
+                        "child_completed": False, "continuation_disposition": "CONTINUE",
+                        "cursor_source": "HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK",
+                        "recovery_plan": {"schema_version": "LF_HARNESS_RECOVERY_VIEW_V1",
+                            "recovery_action": "CONTINUE_SAME_EXECUTION", "cursor": cursor,
+                            "judge_required_for_every_build": True, "approvals_transferred": False,
+                            "pending_steps": [{"step_id": cursor, "decision": "REUSE_READY" if reuse else "BUILD",
+                                               "execute": execute}]}}
+                def worker(cp):
+                    received.append(cp)
+                    self.assertEqual(cp["execution_id"], eid)
+                    self.assertEqual(cp["next_step"], successor)
+                    self.assertFalse(cp["terminal_response_allowed"])
+                    return [{"step_id": "wrong_step" if mode == "wrong_cursor" else successor,
+                             "evidence_ref": "fixture://new-evidence",
+                             "evidence_payload": {"fixture": "new"}}]
+                with patch.dict(m["main"].__globals__, {"call_json": edge, "oidc": lambda: "fixture-token"}), \
+                        patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                    rc = m["run_creator_continuation"]({"kind": "CREATOR_STEP_BATCH", "execution_id": eid, "steps": [first]},
+                        {"authorization": "fixture"}, native_dispatch=None if mode == "no_receiver" else worker)
+                self.assertEqual(rc, m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"])
+                self.assertEqual(len(calls), 2 if mode == "connected" else 1)
+                self.assertEqual(len(received), 0 if mode in ("no_receiver", "authority") else 1)
+                cp = json.loads((Path(self.tmp.name)/"profile-native-continuation.json").read_text())
+                self.assertEqual(cp["dispatch_status"], "ACTION_REQUIRED")
+                self.assertFalse(cp["terminal_response_allowed"])
 
     def test_direct_creator_checkpoint_reuses_existing_execution_and_cannot_close(self):
         with patch.dict(os.environ, self.env, clear=True):
