@@ -7,6 +7,7 @@ import json
 import os
 import re
 import runpy
+import subprocess
 import time
 from pathlib import Path
 
@@ -123,13 +124,18 @@ def run(receiver,native_dispatch):
         else:
             require(not step.get("allowed_paths"),"NATIVE_EVALUATION_WRITE_SCOPE_FORBIDDEN")
         refs=[]
+        source_hashes={}
         for path in step["source_paths"]:
             p=(root/path).resolve()
             require(p.is_relative_to(root.resolve()) and p.is_file() and not p.is_symlink(),"NATIVE_SOURCE_PATH_INVALID")
-            refs.append(f"github://{receiver.repo}@{receiver.head}/{path}")
+            # A sandbox materialization is never evidence of the committed source.
+            committed=subprocess.check_output(["git","show",f"{receiver.head}:{path}"],cwd=root)
+            require(p.read_bytes()==committed,"NATIVE_SOURCE_WORKTREE_MISMATCH")
+            ref=f"github://{receiver.repo}@{receiver.head}/{path}"
+            refs.append(ref)
+            source_hashes[ref]=hashlib.sha256(committed).hexdigest()
         step["evidence_refs"]=refs
-        step["source_sha256"]={ref:hashlib.sha256((root/path).read_bytes()).hexdigest()
-                               for path,ref in zip(step["source_paths"],refs)}
+        step["source_sha256"]=source_hashes
     # Existing native cognitive contract generator, not a second template.
     consumer_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction"
     selector_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/capability_selector"

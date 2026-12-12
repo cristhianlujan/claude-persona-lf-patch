@@ -2115,9 +2115,6 @@ class GitHubIssueDispatchReceiver:
     """
     REQUEST = "LF_NATIVE_DISPATCH_REQUEST_V1\n"
     RESPONSE = "LF_NATIVE_DISPATCH_RESPONSE_V1\n"
-    # Bound public response size; allow every registered criterion to cite its exact source.
-    MATERIAL_MAX_CHARS = 4096
-    RESPONSE_MAX_CHARS = 12000
 
     @staticmethod
     def digest(value):
@@ -2213,25 +2210,18 @@ class GitHubIssueDispatchReceiver:
                 and p["head"].get("ref") == self.branch
                 and p["head"].get("repo", {}).get("full_name") == self.repo)
 
-    def sql(self, query, eid, cursor, **extra):
+    def sql(self, query, eid, cursor):
         # Only the disposable carrier's exact run-local container is addressable.
         # psql variables are quoted by psql, never by shell interpolation.
         args = ["docker", "exec", "-i", "-e", "PGPASSWORD=fixture-only",
                 "lf-native-" + self.run, "psql", "-h", "127.0.0.1", "-U", "postgres",
                 "-d", "postgres", "-X", "-Atq", "-v", "ON_ERROR_STOP=1"]
-        params = {"eid":eid,"cursor":cursor,"head":self.head,
-                  "event_sha":self.event_sha,"owner":self.owner,
-                  "pr_number":str(self.pr_number),"tracking_issue":str(self.issue),"branch":self.branch}
-        if set(params) & set(extra) or any(not re.fullmatch(r"[a-z_][a-z0-9_]*",k) for k in extra):
-            raise ValueError("NATIVE_SQL_PARAMETER_INVALID")
-        for k, v in {**params,**extra}.items():
+        for k, v in {"eid":eid,"cursor":cursor,"head":self.head,
+                     "event_sha":self.event_sha,"owner":self.owner,
+                     "pr_number":str(self.pr_number),"tracking_issue":str(self.issue),"branch":self.branch}.items():
             args += ["-v", k+"="+v]
-        result = subprocess.run(args, input=query, capture_output=True, check=False, text=True, timeout=20)
-        if result.returncode:
-            if os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX") == "true":
-                print("PG17_NATIVE_SQL_ERROR: "+result.stderr[-3500:], flush=True)
-            raise RuntimeError("NATIVE_PG17_SQL_FAILED")
-        return json.loads(result.stdout)
+        return json.loads(subprocess.run(args, input=query, capture_output=True,
+                                         check=True, text=True, timeout=20).stdout)
 
     def claim_readback(self, eid, cursor):
         return self.sql("""SELECT COALESCE(jsonb_agg(jsonb_build_object(
@@ -2257,7 +2247,7 @@ class GitHubIssueDispatchReceiver:
                 or comment.get("author_association") != "OWNER"
                 or type(comment.get("id")) is not int or comment["id"] <= request_id
                 or not isinstance(raw, str) or not raw.startswith(cls.RESPONSE)
-                or len(raw) > cls.RESPONSE_MAX_CHARS):
+                or len(raw) > 8000):
             return None
         try:
             answer = json.loads(raw[len(cls.RESPONSE):])
@@ -2266,18 +2256,12 @@ class GitHubIssueDispatchReceiver:
         if (not isinstance(answer, dict) or set(answer) != {"binding","request_comment_id","material","material_sha256"}
                 or answer["binding"] != binding or answer["request_comment_id"] != request_id
                 or not isinstance(answer["material"], str)
-                or not 1 <= len(answer["material"]) <= cls.MATERIAL_MAX_CHARS
+                or not 1 <= len(answer["material"]) <= 1000
                 or cls.digest(answer["material"]) != answer["material_sha256"]):
             return None
         return answer
 
     def __call__(self, cp):
-        if cp.get("schema_version") == "LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1":
-            if os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX") != "true":
-                return None
-            adapter = runpy.run_path(str(Path(__file__).resolve().parents[1] /
-                "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"))
-            return adapter["exchange"](self,cp)
         eid, cursor = cp.get("execution_id"), cp.get("next_step")
         plan = cp.get("recovery_plan", {})
         contract = plan.get("next_step", {}).get("execute", {})
@@ -2872,15 +2856,6 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
 
 
 def main(request=None, parent_handoff=None):
-    if request is None and os.environ.get("LF_NATIVE_DISPATCH_RECEIVER") == "GITHUB_ISSUE_SANDBOX":
-        if os.environ.get("LF_NATIVE_FIXTURE_PROBE") == "true" or os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX") != "true":
-            raise ValueError("NATIVE_OPERATION_CONFIG_REQUIRED")
-        receiver=GitHubIssueDispatchReceiver.from_environment()
-        if receiver is None:
-            raise ValueError("NATIVE_SANDBOX_RECEIVER_REQUIRED")
-        adapter=runpy.run_path(str(Path(__file__).resolve().parents[1] /
-            "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"))
-        return adapter["run"](receiver,native_dispatch=receiver)
     # Internal re-entry is restricted to a verified child terminal receipt
     # below. External requests still enter through the existing strict parser.
     if request is None:

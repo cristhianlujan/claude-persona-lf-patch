@@ -1,5 +1,5 @@
 // Same canonical vectors already exercised by Python and PG17.
-import {requestSha256,handleHarnessLifecycle} from "../../../supabase/functions/lf-profiles-governance-caller-v1/harness_lifecycle.ts";
+import {requestSha256,handleHarnessLifecycle} from "./harness_lifecycle_candidate.ts";
 const vectors=JSON.parse(Deno.readTextFileSync(new URL("./lf_jcs_vectors_v1.json",import.meta.url))).vectors;
 const sha=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))).map(x=>x.toString(16).padStart(2,"0")).join("");
 Deno.test("native transport uses the same JCS vectors",async()=>{

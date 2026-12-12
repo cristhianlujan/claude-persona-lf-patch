@@ -20,7 +20,15 @@
       ],
       "cognitive_oidc_attestation_required": false,
       "does_not_grant_runtime_effect_authority": true,
-      "automatic_effects_must_be_classified_before_merge": true
+      "automatic_effects_must_be_classified_before_merge": true,
+      "sandbox_materialization": {
+        "strategy": "INERT_CANDIDATE_SOURCE_AND_DISPOSABLE_CHECKOUT",
+        "native_transport_patch": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch",
+        "edge_candidate_source": "sandbox/lf_contract_gate_test/adaptive_harness/harness_lifecycle_candidate.ts",
+        "deployable_runtime_sources_unchanged": true,
+        "source_references_require_committed_bytes": true,
+        "activation_requires_separate_governed_effect": true
+      }
     },
     "operational_effect": {
       "effect_authority": "DERIVED_FROM_GOVERNED_OPERATION_CONTRACT",
