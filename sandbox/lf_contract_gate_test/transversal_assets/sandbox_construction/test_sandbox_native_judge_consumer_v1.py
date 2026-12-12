@@ -217,7 +217,7 @@ class NativeEvaluationContinuation(unittest.TestCase):
                 trusted_evidence=x["trusted_evidence"], native_response={k:x["native_result"][k]
                     for k in ("independent_review_claimed","verdict","results")})
         result = judge()
-        self.assertEqual(result["next_contract"]["action"], "PERSIST_AND_RESOLVE_AUDIT")
+        self.assertEqual(result["next_contract"]["action"], "PERSIST_SPECIALIZED_JUDGMENT")
         self.assertEqual(len(result["receipt_candidate"]["criterion_coverage"]), 3)
         self.assertFalse(result["receipt_candidate"]["persisted"])
         self.assertEqual(result["receipt_candidate_sha256"], digest(result["receipt_candidate"]))
@@ -402,6 +402,7 @@ class NativeAuditDurableBinding(unittest.TestCase):
         self.assertEqual(accept(bad)["code"],"LEDGER_READBACK_BINDING_MISMATCH")
         verified=accept()
         self.assertTrue(verified["persisted"])
+        self.assertEqual(verified["next_contract"]["action"],"CONTINUE_CANONICAL_NEXT_CONTRACT")
         self.assertEqual(accept(res=dict(result,decision="IDEMPOTENT_REPLAY"))["receipt_ref"],verified["receipt_ref"])
         mat={"schema_version":"LF_HARNESS_JUDGE_AUDIT_POLICY_V1","version":"fixture","scope":"fixture:scope",
              "rates_bps":{"routine":500,"new_revision":2000,"mandatory":10000},

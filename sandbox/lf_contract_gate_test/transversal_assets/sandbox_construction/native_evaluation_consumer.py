@@ -409,20 +409,20 @@ def accept_judgment(*, pinned_composition_inputs, frozen_subject, trusted_proven
                "effect_authority": False, "persisted": False, "native_execution_attested": False}
     if incomplete:
         follow = _continuation("COMPLETE_DEFECT_DETAILS",
-            "Prepara el anclaje con prepare_judgment_anchor y verifica accept_judgment_anchor mediante la autoridad existente; conserva el recibo parcial y completa ubicación, severidad y causa probable o desconocida de los hallazgos señalados, usando el registro original. Resuelve auditoría de la decisión registrada sin retrasar trabajo independiente. No inventes una causa ni conviertas el hallazgo en PASS.",
+            "Prepara el anclaje con prepare_judgment_anchor y verifica accept_judgment_anchor mediante la autoridad existente; conserva el recibo parcial y completa ubicación, severidad y causa probable o desconocida de los hallazgos señalados, usando el registro original. Conserva la evaluación especializada sin imponer una segunda revisión. No inventes una causa ni conviertas el hallazgo en PASS.",
             "Detalles de los defectos completos y vinculados al mismo juicio.", condition="CURRENT_FINDING")
     elif checked["verdict"] == "FAIL":
         follow = _continuation("RESOLVE_REPAIR_AUTHORITY",
-            "Prepara el anclaje con prepare_judgment_anchor, solicita el escritor oficial y verifica accept_judgment_anchor; resuelve auditoría de calidad del juicio de esta decisión. Identifica el intento fallido actual y consume la orientación de recuperación vigente para recuperar estrategia. Resuelve autorización de reparación cuando aplique; corrige solo los criterios afectados y sus dependencias. Revalida evidencia y criterios afectados con el juez competente; si falta un límite vigente de intentos, resuélvelo antes de reintentar.",
+            "Prepara el anclaje con prepare_judgment_anchor, solicita el escritor oficial y verifica accept_judgment_anchor; conserva el juicio especializado y sus criterios. Identifica el intento fallido actual y consume la orientación de recuperación vigente para recuperar estrategia. Resuelve autorización de reparación cuando aplique; corrige solo los criterios afectados y sus dependencias. Revalida evidencia y criterios afectados con el juez competente; si falta un límite vigente de intentos, resuélvelo antes de reintentar.",
             "Recibo acreditado, reparación autorizada cuando corresponda, límite vigente e impacto; nueva evaluación de lo afectado.", condition="CURRENT_FINDING")
     elif checked["verdict"] == "BLOCKED":
         follow = _continuation("RESOLVE_MISSING_EVIDENCE",
-            "Prepara el anclaje con prepare_judgment_anchor y verifica accept_judgment_anchor del resultado no concluyente; resuelve auditoría de calidad del juicio de esta decisión. Recupera solo las evidencias y autoridades pendientes del juicio actual y vuelve a evaluar lo afectado. Continúa tareas independientes.",
+            "Prepara el anclaje con prepare_judgment_anchor y verifica accept_judgment_anchor del resultado no concluyente; conserva el juicio especializado y sus criterios. Recupera solo las evidencias y autoridades pendientes del juicio actual y vuelve a evaluar lo afectado. Continúa tareas independientes.",
             "Evidencia faltante recuperada o impedimento material registrado.", condition="CURRENT_GAP")
     else:
-        follow = _continuation("PERSIST_AND_RESOLVE_AUDIT",
-            "Prepara el anclaje con prepare_judgment_anchor, solicita la autoridad existente y verifica accept_judgment_anchor. Resuelve la política de auditoría de calidad del juicio aplicable; si la auditoría es obligatoria, ejecútala antes del cierre que la exige. Si no, solicita el siguiente contrato del Harness y ejecútalo. No termines al recibir PASS.",
-            "Recibo durable, decisión de auditoría bajo política vigente y siguiente paso canónico; sin autorización inferida.")
+        follow = _continuation("PERSIST_SPECIALIZED_JUDGMENT",
+            "Prepara el anclaje con prepare_judgment_anchor, solicita la autoridad existente y verifica accept_judgment_anchor. Solicita el siguiente contrato del Harness y ejecútalo tras el readback del juicio especializado. La medición de calidad del juez es una actividad separada, no una revisión independiente añadida a este paso. No termines al recibir PASS.",
+            "Recibo durable del juicio especializado y siguiente paso canónico; sin autorización inferida.")
     return {**checked, "receipt_candidate": receipt, "receipt_candidate_sha256": digest(receipt),
             "incomplete_defect_details": incomplete, "next_contract": follow}
 
@@ -514,7 +514,7 @@ def prepare_judgment_anchor(*, receipt_candidate, trusted_route, trusted_provide
                 "next_contract": _continuation("ANCHOR_AND_READBACK_GOVERNED",
                     "Ejecuta por el escritor EVIDENCE_LEDGER ya autorizado y recupera la fila exacta. "
                     "Si la vinculación, despacho o proveedor no están acreditados, resuelve la dependencia "
-                    "por el orquestador; no simules un recibo. Tras readback, resuelve de calidad del juicio.",
+                    "por el orquestador; no simules un recibo. Tras readback, consume el resultado del juez especializado.",
                     "Recibo y composición verificables, sujeto exacto y readback de proveedor acreditado.")}
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         code = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("LEDGER_") else "LEDGER_INPUT_INVALID"
@@ -567,10 +567,14 @@ def accept_judgment_anchor(*, prepared, trusted_anchor_result, trusted_row_readb
                 "execution_id": a["p_execution_id"], "subject_type": row["subject_type"],
                 "subject_ref": row["subject_ref"], "source_head_sha": row["source_head_sha"],
                 "persisted": True, "effect_authority": False,
-                "next_contract": _continuation("RESOLVE_JUDGE_AUDIT",
-                    "Con el recibo exacto releído, resuelve la auditoría de calidad del juicio según política y ocurrencia "
-                    "vigentes. Continúa la reparación o siguiente contrato según resultado.",
-                    "Decisión de auditoría vinculada al recibo original; sin nueva autoridad inferida.")}
+                "next_contract": accept_specialized_judgment_readback(
+                    receipt_candidate=a["p_receipt_payload"]["evaluation_receipt_candidate"],
+                    trusted_receipt_readback={"state":"VERIFIED_LEDGER_READBACK","verified":True,
+                        "receipt_ref":row["receipt_id"],"receipt_sha256":row["receipt_sha256"],
+                        "composition_sha256":result["composition_sha256"],"candidate_sha256":a["p_subject_sha256"],
+                        "execution_id":a["p_execution_id"],"subject_type":row["subject_type"],
+                        "subject_ref":row["subject_ref"],"source_head_sha":row["source_head_sha"],
+                        "persisted":True,"effect_authority":False})["next_contract"]}
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         code = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("LEDGER_") else "LEDGER_READBACK_INVALID"
         return {"state": "UNDETERMINED", "code": code, "persisted": False, "effect_authority": False,
@@ -642,6 +646,44 @@ def _valid_audit_readback(receipt, rb):
             and re.fullmatch(r"[0-9a-f]{40}", rb["source_head_sha"])
             and rb.get("candidate_sha256") == digest(receipt)
             and rb.get("execution_id") == receipt["execution_id"])
+
+
+def accept_specialized_judgment_readback(*, receipt_candidate, trusted_receipt_readback):
+    """Consume exact specialized judgment receipt; no second reviewer or audit prerequisite.
+
+    This is a readback consumer, not a writer or an attestation of the caller.
+    The authenticated existing recorder remains the authority for actual steps.
+    """
+    try:
+        r = receipt_candidate
+        require(r.get("schema_version") == "LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1"
+                and r.get("verdict") in ("PASS", "FAIL", "BLOCKED")
+                and r.get("effect_authority") is False and sha(r.get("plan_sha256"))
+                and sha(r.get("output_sha256")) and text(r.get("judge_record_ref")),
+                "SPECIALIZED_JUDGMENT_INVALID")
+        require(_valid_audit_readback(r, trusted_receipt_readback),
+                "SPECIALIZED_JUDGMENT_READBACK_REQUIRED")
+        verdict = r["verdict"]
+        action, instruction, acceptance = {
+            "PASS": ("CONTINUE_CANONICAL_NEXT_CONTRACT",
+                     "Consume el siguiente contrato canónico emitido por el Harness; no añadas otra evaluación.",
+                     "Juicio especializado persistido y siguiente contrato consumido."),
+            "FAIL": ("RESOLVE_REPAIR_AUTHORITY",
+                     "Recupera el intento y la causa del mismo paso; repara lo afectado y revalida con el juez especializado vigente.",
+                     "Reparación del mismo cursor y nuevo juicio acreditados."),
+            "BLOCKED": ("RESOLVE_MISSING_EVIDENCE",
+                        "Recupera evidencia o autoridad faltante y vuelve a evaluar el paso afectado.",
+                        "Evidencia recuperada y nuevo juicio o impedimento acreditado.")
+        }[verdict]
+        return {"state":"VERIFIED_SPECIALIZED_JUDGMENT_READBACK","verdict":verdict,
+                "judgment_receipt_sha256":trusted_receipt_readback["receipt_sha256"],
+                "effect_authority":False,"next_contract":_continuation(action,instruction,acceptance)}
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        return {"state":"UNDETERMINED","code":str(exc) if isinstance(exc, ValueError) else "SPECIALIZED_JUDGMENT_INVALID",
+                "effect_authority":False,"next_contract":_continuation(
+                    "RECOVER_SPECIALIZED_JUDGMENT_READBACK",
+                    "Recupera el recibo exacto del juez especializado; no avances con evidencia ausente.",
+                    "Juicio y readback vinculados o impedimento acreditado.")}
 
 
 def resolve_judge_audit(*, receipt_candidate, trusted_receipt_readback, trusted_policy,

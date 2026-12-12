@@ -1920,36 +1920,38 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             finally:
                 sys.path[:]=saved
             fixture=f["audit_readback_fixture"]
-            for original,review,action in (("PASS","PASS","CONTINUE_CANONICAL_NEXT_CONTRACT"),
-                    ("FAIL","PASS","RESOLVE_REPAIR_AUTHORITY"),("BLOCKED","PASS","RESOLVE_MISSING_EVIDENCE"),
-                    ("PASS","FAIL","RECONCILE_DISPUTED_JUDGMENT")):
-                args=fixture(original,review)
+            for original,action in (("PASS","CONTINUE_CANONICAL_NEXT_CONTRACT"),
+                    ("FAIL","RESOLVE_REPAIR_AUTHORITY"),("BLOCKED","RESOLVE_MISSING_EVIDENCE")):
+                all_args=fixture(original,"PASS")
+                args={k:all_args[k] for k in ("receipt_candidate","trusted_receipt_readback")}
                 eid=args["receipt_candidate"]["execution_id"]
                 step="dynamic_evaluation_step"
                 req={"kind":"CREATOR_STEP_BATCH","execution_id":eid,
                      "steps":[{"step_id":step,"evidence_ref":"fixture://step","evidence_payload":{}}]}
                 cp={"execution_id":eid,"blocked_handoff":{"cursor":step,"retry_allowed":True}}
                 reply={"native_evaluation_required":True,"native_evaluation_readback":dict(args,step_id=step)}
-                out=m["consume_creator_audit_readback"](req,reply,cp)
+                out=m["consume_creator_judgment_readback"](req,reply,cp)
                 self.assertEqual(out["action"],action)
-                self.assertEqual(out["advance"],original==review=="PASS")
+                self.assertEqual(out["advance"],original=="PASS")
                 self.assertFalse(out.get("same_cursor_repair",False))
-                if original=="FAIL" and review=="PASS":
+                if original=="FAIL":
                     reply.update(continuation_disposition="RETURN_TO_WORKER_FOR_SELF_REPAIR",
                         recovery_plan={"failure_guidance":{"schema_version":"LF_HARNESS_FAILURE_GUIDANCE_V1",
                             "step_id":step,"attempt_id":1,"effect_authority":False,
                             "repair_authorized":False,"judge_required":True}})
-                    self.assertTrue(m["consume_creator_audit_readback"](req,reply,cp)["same_cursor_repair"])
+                    self.assertTrue(m["consume_creator_judgment_readback"](req,reply,cp)["same_cursor_repair"])
+                reply["native_evaluation_readback"]["trusted_receipt_readback"]["candidate_sha256"]="0"*64
+                self.assertFalse(m["consume_creator_judgment_readback"](req,reply,cp)["advance"])
                 reply["native_evaluation_readback"]["step_id"]="foreign_step"
-                self.assertFalse(m["consume_creator_audit_readback"](req,reply,cp)["advance"])
-                self.assertFalse(m["consume_creator_audit_readback"](req,{"native_evaluation_required":True},cp)["advance"])
-                self.assertIsNone(m["consume_creator_audit_readback"](req,{},cp))
+                self.assertFalse(m["consume_creator_judgment_readback"](req,reply,cp)["advance"])
+                self.assertFalse(m["consume_creator_judgment_readback"](req,{"native_evaluation_required":True},cp)["advance"])
+                self.assertIsNone(m["consume_creator_judgment_readback"](req,{},cp))
 
     def test_creator_consumes_verified_dynamic_contract_not_presupplied_batch(self):
         eid = "EXEC-NATIVE-CREATOR-FIXTURE-005"
         first = {"step_id": "router", "evidence_ref": "fixture://first", "evidence_payload": {}}
         successor = "operational_source"
-        for mode in ("connected", "no_receiver", "wrong_cursor", "authority", "reuse_mismatch", "missing_audit"):
+        for mode in ("connected", "no_receiver", "wrong_cursor", "authority", "reuse_mismatch", "missing_judgment"):
             with self.subTest(mode=mode), patch.dict(os.environ, self.env, clear=True):
                 m = runpy.run_path(str(SCRIPT), run_name="creator_dynamic_contract")
                 calls, received = [], []
@@ -1972,7 +1974,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                                          "evidence_payload": {"harness_reuse_claim": claim} if reuse else {}}]})
                         if reuse:
                             execute["harness_reuse_claim"] = claim
-                    return 200, {**({"native_evaluation_required": True} if mode == "missing_audit" else {}),
+                    return 200, {**({"native_evaluation_required": True} if mode == "missing_judgment" else {}),
                         "outcome": "CREATOR_STEP_BATCH_RECORDED", "operation_code": "CREACION_PERFIL_LF",
                         "execution_id": eid, "child_execution_id": eid, "steps_recorded": 1,
                         "next_step": "github_write_SEPARATE_GOVERNED_GATE" if separate else cursor,
@@ -1997,15 +1999,15 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                         {"authorization": "fixture"}, native_dispatch=None if mode == "no_receiver" else worker)
                 self.assertEqual(rc, m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"])
                 self.assertEqual(len(calls), 2 if mode == "connected" else 1)
-                self.assertEqual(len(received), 0 if mode in ("no_receiver", "authority", "missing_audit") else 1)
+                self.assertEqual(len(received), 0 if mode in ("no_receiver", "authority", "missing_judgment") else 1)
                 cp = json.loads((Path(self.tmp.name)/"profile-native-continuation.json").read_text())
                 self.assertEqual(cp["dispatch_status"], "ACTION_REQUIRED")
                 self.assertFalse(cp["terminal_response_allowed"])
-                if mode == "missing_audit":
+                if mode == "missing_judgment":
                     self.assertTrue(cp["ledger_readback_required"])
                     self.assertFalse(cp["user_action_required"])
                     self.assertFalse(cp["native_evaluation_continuation"]["advance"])
-                    self.assertEqual(cp["next_action"], "RECOVER_INDEPENDENT_AUDIT_READBACK")
+                    self.assertEqual(cp["next_action"], "RECOVER_SPECIALIZED_JUDGMENT_READBACK")
                     owner = cp["owning_chat_continuation"]
                     self.assertEqual(owner["enforcement_case"], "COGNITIVE_READBACK_REQUIRED")
                     self.assertEqual(owner["action"], cp["next_action"])

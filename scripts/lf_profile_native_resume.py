@@ -950,8 +950,8 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             "y lee solo artefactos necesarios. Descubre dependencias compatibles y difiere las futuras; "
             "solicita construcción o autorización competente solo cuando sea aplicable. "
             "Registra versión, justificación, activación y evidencia de los controles. Antes de juzgar, "
-            "valida forma y contrato aplicables; usa criterios base y contextuales, juicio y auditoría "
-            "independiente según política vigente, sin omitir controles obligatorios por presupuesto. "
+            "valida forma y contrato aplicables; selecciona e invoca jueces especializados según criterios base "
+            "y contextuales. No impongas revisión independiente ni controles fuera del contrato aplicable. "
             "Persiste recibos e intentos por sus escritores oficiales; mide avance, tiempo, reutilización "
             "y consumo observable, identifica estimaciones. Aplica límites vigentes de reparación y "
             "recursos; al techo autorizado, conserva checkpoint y escala la causa sin inventar umbrales. "
@@ -977,7 +977,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             "ejecución nativa real, publicación y readback posterior. Vincula evidencia a la revisión "
             "exacta y a cada control obligatorio; un fixture o PASS de CI no prueba consumo real. "
             "APRENDIZAJE PREVENTIVO: conserva ocurrencia y causa acreditadas; identifica equivalencia "
-            "semántica y evita duplicados. Solicita validación independiente, dueño competente y "
+            "semántica y evita duplicados. Solicita validación por el juez especializado, dueño competente y "
             "registro versionado por las capacidades existentes. Un defecto estructural justifica "
             "cambio de código; un patrón adaptativo pertenece al dato gobernado. Verifica impacto "
             "y reincidencia antes de declarar prevención efectiva. No inventes reglas activas ni "
@@ -1101,7 +1101,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
                 "acreditada; cierre solo cuando el control oficial confirme todos los requisitos."
             )
     if direct_creator:
-        audit = consume_creator_audit_readback(request, reply, checkpoint)
+        audit = consume_creator_judgment_readback(request, reply, checkpoint)
         if audit is not None:
             checkpoint["native_evaluation_continuation"] = audit
             if not audit["advance"]:
@@ -2242,9 +2242,9 @@ class GitHubIssueDispatchReceiver:
 
 
 
-def consume_creator_audit_readback(request, reply, checkpoint):
+def consume_creator_judgment_readback(request, reply, checkpoint):
     """Consume authenticated recorder readback, never issue-body evidence.
-    Optional integration input; no new authority or writer.
+    Consume specialized judgment only; no independent audit is a Creator prerequisite.
     Raw audit material stays out of public checkpoints.
     """
     declared = reply.get("native_evaluation_required") is True
@@ -2252,10 +2252,9 @@ def consume_creator_audit_readback(request, reply, checkpoint):
     if packet is None and not declared:
         return None
     failure = {"state":"UNDETERMINED","code":"NATIVE_EVALUATION_READBACK_REQUIRED",
-               "action":"RECOVER_INDEPENDENT_AUDIT_READBACK","advance":False}
+               "action":"RECOVER_SPECIALIZED_JUDGMENT_READBACK","advance":False}
     try:
-        fields = {"receipt_candidate","trusted_receipt_readback","audit_decision",
-                  "trusted_review_context","trusted_review_readback"}
+        fields = {"receipt_candidate","trusted_receipt_readback"}
         if (not isinstance(packet,dict) or set(packet) != fields | {"step_id"}
                 or len(request["steps"]) != 1 or packet["step_id"] != request["steps"][0]["step_id"]
                 or packet["receipt_candidate"]["execution_id"] != request["execution_id"]
@@ -2268,7 +2267,7 @@ def consume_creator_audit_readback(request, reply, checkpoint):
             consumer = runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))
         finally:
             sys.path[:] = saved
-        outcome = consumer["accept_independent_audit_readback"](**{k:packet[k] for k in fields})
+        outcome = consumer["accept_specialized_judgment_readback"](**{k:packet[k] for k in fields})
         follow = outcome["next_contract"]
         if (follow.get("effect_authority") is not False
                 or follow.get("terminal_response_allowed") is not False
@@ -2276,10 +2275,9 @@ def consume_creator_audit_readback(request, reply, checkpoint):
             return failure
         action = follow["action"]
         projection = {"state":outcome["state"],"action":action,
-            "advance":outcome["state"] == "VERIFIED_AUDIT_READBACK" and action == "CONTINUE_CANONICAL_NEXT_CONTRACT",
+            "advance":outcome["state"] == "VERIFIED_SPECIALIZED_JUDGMENT_READBACK" and action == "CONTINUE_CANONICAL_NEXT_CONTRACT",
             "evaluated_step":packet["step_id"],"code":outcome.get("code"),
-            "review_receipt_sha256":outcome.get("review_receipt_sha256"),
-            "audit_decision_sha256":outcome.get("audit_decision_sha256")}
+            "judgment_receipt_sha256":outcome.get("judgment_receipt_sha256")}
         # A same-cursor refusal from the existing recorder is required for
         # repair. Never invent a cursor rewind after an accepted step.
         guidance = reply.get("recovery_plan",{}).get("failure_guidance")
@@ -2306,7 +2304,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
     an issue. No model invocation, authority grant, or replay of a failed batch.
     Further eligible repairs remain nonterminal; the server owns retry policy.
     """
-    def audit_allows_progress():
+    def judgment_allows_progress():
         cp = json.loads((Path.cwd() / "profile-native-continuation.json").read_text(encoding="utf-8"))
         audit = cp.get("native_evaluation_continuation")
         return audit is None or audit.get("advance") is True or audit.get("same_cursor_repair") is True
@@ -2352,7 +2350,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                     and retry.get("steps_recorded") == 1 and retry.get("next_step") != failed)
         if not record_skill_creation_checkpoint(retry_request, retry, status, accepted):
             return 1, result
-        if not audit_allows_progress():
+        if not judgment_allows_progress():
             return SKILL_CREATION_NATIVE_ACTION_REQUIRED, retry
         if accepted:
             return 0, retry
@@ -2393,7 +2391,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
             print(json.dumps({"phase": "CREATOR_CONTINUATION_CHECKPOINT", "outcome": "BLOCKED",
                               "code": "CREATOR_CONTINUATION_CHECKPOINT_INVALID"}))
             return 1
-        if not audit_allows_progress():
+        if not judgment_allows_progress():
             return SKILL_CREATION_NATIVE_ACTION_REQUIRED
         if not success:
             disposition, result = repair_current(current, result)
@@ -2419,7 +2417,7 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
                        and result.get("steps_recorded") == 1 and result.get("next_step") != name)
             if not record_skill_creation_checkpoint(current, reply, code, success):
                 return 1
-            if not audit_allows_progress():
+            if not judgment_allows_progress():
                 return SKILL_CREATION_NATIVE_ACTION_REQUIRED
             if not success:
                 disposition, result = repair_current(current, result)

@@ -4,7 +4,7 @@ root=pathlib.Path.cwd()
 m=runpy.run_path(str(root/"scripts/lf_profile_native_resume.py"),run_name="sandbox_issue_receiver")
 eid="EXEC-NATIVE-ISSUE-"+os.environ["GITHUB_RUN_ID"]
 calls=[]
-require_audit=os.environ.get("LF_NATIVE_EVALUATION_READBACK_PROBE")=="true"
+require_judgment=os.environ.get("LF_NATIVE_EVALUATION_READBACK_PROBE")=="true"
 def edge(url,body,headers):
     assert url=="http://127.0.0.1:1" and body["execution_id"]==eid
     assert body["action"]=="profile_native_creator_step_batch_v1"
@@ -30,7 +30,7 @@ def edge(url,body,headers):
                      "steps":[{"step_id":cursor,"evidence_ref":None,"evidence_payload":{}}]})
     else:
         execute["effect_authority"]=False
-    return 200,{**({"native_evaluation_required":True} if require_audit and not first else {}),
+    return 200,{**({"native_evaluation_required":True} if require_judgment and not first else {}),
                 "outcome":"CREATOR_STEP_BATCH_RECORDED","operation_code":"CREACION_PERFIL_LF",
                 "execution_id":eid,"child_execution_id":eid,"steps_recorded":1,
                 "next_step":cursor if first else "github_write_SEPARATE_GOVERNED_GATE",
@@ -47,14 +47,14 @@ rc=m["main"]({"kind":"CREATOR_STEP_BATCH","execution_id":eid,
 cp=json.loads(pathlib.Path("profile-native-continuation.json").read_text())
 assert rc==75 and len(calls)==2, (rc,len(calls))
 assert cp["next_step"]=="github_write_SEPARATE_GOVERNED_GATE" and cp["terminal_response_allowed"] is False
-if require_audit:
+if require_judgment:
     # A real native transport receipt cannot stand in for a durable cognitive
-    # judgment or independent audit. The simulated recorder deliberately omits
+    # specialized judgment. The simulated recorder deliberately omits
     # the required readback. This is a falsification experiment, not a real
-    # judgment, audit, or successful end-to-end evaluation.
+    # judgment or successful end-to-end evaluation.
     audit=cp["native_evaluation_continuation"]
     assert audit["state"]=="UNDETERMINED" and audit["advance"] is False
-    assert audit["action"]=="RECOVER_INDEPENDENT_AUDIT_READBACK"
+    assert audit["action"]=="RECOVER_SPECIALIZED_JUDGMENT_READBACK"
     assert cp["owning_chat_continuation"]["action"]==audit["action"]
     receipt_path=pathlib.Path("native-issue-dispatch-receipt.json")
     receipt=json.loads(receipt_path.read_text())
