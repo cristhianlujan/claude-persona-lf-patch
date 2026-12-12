@@ -982,6 +982,12 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             "cambio de código; un patrón adaptativo pertenece al dato gobernado. Verifica impacto "
             "y reincidencia antes de declarar prevención efectiva. No inventes reglas activas ni "
             "afirmes que una propuesta se registró sin recibo. "
+            "PERSISTENCIA MÍNIMA: usa el RUN canónico y registra intentos sobre la misma ejecución; "
+            "conserva recibos, pines y referencias verificables sin duplicar material. No confundas "
+            "un ensayo de transporte con un RUN cognitivo persistido. Consolida al cierre métricas "
+            "observadas, resultados y aprendizaje relevante. Mantén el tránsito temporal según "
+            "política vigente; sin política, cierre consolidado, dependencias y autoridad acreditadas, "
+            "no depures. La limpieza usa el procedimiento gobernado existente y readback de impacto. "
             "El cierre exige gate y readback oficiales; no basta PASS."
         )
         situation = ""

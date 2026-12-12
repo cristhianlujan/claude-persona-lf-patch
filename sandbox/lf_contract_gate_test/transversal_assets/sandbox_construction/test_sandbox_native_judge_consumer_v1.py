@@ -375,7 +375,7 @@ class NativeAuditDurableBinding(unittest.TestCase):
         self.assertFalse(p["next_contract"]["user_action_required"])
         self.assertIn("no termines en un resumen",p["next_contract"]["instruction"])
         for section in ("PREVENCIÓN APLICABLE", "GENERALIDAD", "INTEGRACIÓN MATERIAL",
-                        "REGRESIÓN SEMÁNTICA", "EVIDENCIA DE ESTADO", "APRENDIZAJE PREVENTIVO"):
+                        "REGRESIÓN SEMÁNTICA", "EVIDENCIA DE ESTADO", "APRENDIZAJE PREVENTIVO", "PERSISTENCIA MÍNIMA"):
             self.assertIn(section,p["next_contract"]["instruction"])
         self.assertIn("una prueba aislada no acredita consumo real",p["next_contract"]["instruction"])
         self.assertIn("no declares propuesta como regla activa",p["next_contract"]["instruction"].replace("\n"," ").replace("declares  propuesta","declares propuesta"))

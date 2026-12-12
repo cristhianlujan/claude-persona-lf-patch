@@ -254,7 +254,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                                  "no detiene trabajo independiente", "nunca PENDIENTE"):
                     self.assertIn(required, owner["instruction"])
                 preventive_sections = ("PREVENCIÓN APLICABLE", "GENERALIDAD", "INTEGRACIÓN MATERIAL",
-                    "REGRESIÓN SEMÁNTICA", "EVIDENCIA DE ESTADO", "APRENDIZAJE PREVENTIVO")
+                    "REGRESIÓN SEMÁNTICA", "EVIDENCIA DE ESTADO", "APRENDIZAJE PREVENTIVO", "PERSISTENCIA MÍNIMA")
                 for section in preventive_sections:
                     self.assertIn(section, owner["instruction"])
                 self.assertIn("no permite elegir un objetivo por defecto", owner["instruction"])
