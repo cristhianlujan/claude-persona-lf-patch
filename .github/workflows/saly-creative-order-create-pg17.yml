@@ -2719,7 +2719,9 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Audit exact checkout for historical operational coupling
-        run: python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py -k historical_identity_audit
+        run: |
+          python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py -k historical_identity_audit
+          python3 sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py --self-test
       - name: Actual main and active issue polling with real local dispatch claim
         env:
           SUPABASE_ENV: sandbox
