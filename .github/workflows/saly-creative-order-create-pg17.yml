@@ -328,6 +328,8 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - run: python3 sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_sandbox_native_judge_consumer_v1.py -v
+      - name: Required delivery publication readback regression
+        run: python3 -m unittest discover -s sandbox/lf_contract_gate_test/train_receipt_verifier/ -p 'test_*.py' -v
       - name: Creator specialized judgment continuation regression
         run: python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py -v
       - uses: denoland/setup-deno@v2

@@ -88,6 +88,11 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "Prueba contextos distintos y rechaza contexto ausente, ajeno o desactualizado. "
                  "INTEGRACIÓN MATERIAL: verifica productor, invocación, consumidor, recibo y "
                  "resultado por la entrada canónica; una prueba aislada no acredita consumo real. "
+                 "COMPLETITUD DEL ENTREGABLE: recupera del contrato fijado los resultados aplicables, "
+                 "dependencias y autoridades; verifica cada uno por readback oficial. Merge de fuente "
+                 "no sustituye aplicación, registro, vinculación, activación ni consumo exigidos. "
+                 "Usa el verificador de la ruta competente; si falta un resultado, ejecuta la reparación "
+                 "autorizada sin declarar cierre ni convertir desconocido en no aplicable. "
                  "REGRESIÓN SEMÁNTICA: conserva o refuerza el oráculo y verifica causa, alcance "
                  "e impacto; no cambies criterios para aprobar el sujeto. "
                  "EVIDENCIA DE ESTADO: separa candidato, integración, ejecución real, publicación "
@@ -576,20 +581,20 @@ def accept_judgment_anchor(*, prepared, trusted_anchor_result, trusted_row_readb
                 and row.get("verification_payload") == a["p_verification_payload"]
                 and all(row["receipt_payload"].get(k) == v for k,v in a["p_receipt_payload"].items()),
                 "LEDGER_READBACK_BINDING_MISMATCH")
-        return {"state": "VERIFIED_LEDGER_READBACK", "verified": True,
+        out = {"state": "VERIFIED_LEDGER_READBACK", "verified": True,
                 "receipt_ref": row["receipt_id"], "receipt_sha256": row["receipt_sha256"],
                 "composition_sha256": result["composition_sha256"], "candidate_sha256": a["p_subject_sha256"],
                 "execution_id": a["p_execution_id"], "subject_type": row["subject_type"],
                 "subject_ref": row["subject_ref"], "source_head_sha": row["source_head_sha"],
                 "persisted": True, "effect_authority": False,
-                "next_contract": accept_specialized_judgment_readback(
-                    receipt_candidate=a["p_receipt_payload"]["evaluation_receipt_candidate"],
-                    trusted_receipt_readback={"state":"VERIFIED_LEDGER_READBACK","verified":True,
-                        "receipt_ref":row["receipt_id"],"receipt_sha256":row["receipt_sha256"],
-                        "composition_sha256":result["composition_sha256"],"candidate_sha256":a["p_subject_sha256"],
-                        "execution_id":a["p_execution_id"],"subject_type":row["subject_type"],
-                        "subject_ref":row["subject_ref"],"source_head_sha":row["source_head_sha"],
-                        "persisted":True,"effect_authority":False})["next_contract"]}
+                }
+        follow = accept_specialized_judgment_readback(
+            receipt_candidate=a["p_receipt_payload"]["evaluation_receipt_candidate"],
+            trusted_receipt_readback=out)
+        out["next_contract"] = follow["next_contract"]
+        if "learning_preparation" in follow:
+            out["learning_preparation"] = follow["learning_preparation"]
+        return out
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         code = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("LEDGER_") else "LEDGER_READBACK_INVALID"
         return {"state": "UNDETERMINED", "code": code, "persisted": False, "effect_authority": False,
@@ -695,9 +700,26 @@ def accept_specialized_judgment_readback(*, receipt_candidate, trusted_receipt_r
             action, instruction, acceptance = ("COMPLETE_DEFECT_DETAILS",
                 "Completa ubicación, severidad y causa de los hallazgos del juez especializado sin cambiar el resultado.",
                 "Hallazgos completos y vinculados al juicio original.")
-        return {"state":"VERIFIED_SPECIALIZED_JUDGMENT_READBACK","verdict":verdict,
+        result = {"state":"VERIFIED_SPECIALIZED_JUDGMENT_READBACK","verdict":verdict,
                 "judgment_receipt_sha256":trusted_receipt_readback["receipt_sha256"],
                 "effect_authority":False,"next_contract":_continuation(action,instruction,acceptance)}
+        # Only an exact durable judgment readback triggers learning preparation.
+        # The same occurrence replays the same key; semantic pattern matching and
+        # official deduplication remain the existing governed EKB writer's job.
+        if verdict != "PASS":
+            rb = trusted_receipt_readback
+            finding = {"state":"JUDGMENT_CONSISTENT","verdict":verdict,
+                       "execution_id":r["execution_id"],"context":copy.deepcopy(r.get("context",{})),
+                       "defect_details":copy.deepcopy(r.get("defect_details",[])),
+                       "pending":copy.deepcopy(r.get("pending",[])),
+                       "judgment_receipt_sha256":rb["receipt_sha256"]}
+            task = prepare_learning(finding, rb["receipt_ref"])
+            result["learning_preparation"] = {
+                "state":"LEARNING_TASK_PREPARED","occurrence_key":digest(
+                    {"receipt_ref":rb["receipt_ref"],"receipt_sha256":rb["receipt_sha256"]}),
+                "task":task,"official_write":False,"activation":False,
+                "blocks_repair":False,"requires_existing_writer_and_semantic_dedup":True}
+        return result
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         return {"state":"UNDETERMINED","code":str(exc) if isinstance(exc, ValueError) else "SPECIALIZED_JUDGMENT_INVALID",
                 "effect_authority":False,"next_contract":_continuation(
