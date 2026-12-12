@@ -109,12 +109,12 @@ try {
  // Their upstream transition and native-prior authorities are explicit, isolated fixtures.
  // No live admission or grant is simulated as an operational receipt.
  await db.exec(`
- CREATE FUNCTION public.lf_execution_transition_check_v1(text,text,text,jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $ SELECT '{"decision":"ALLOW","fixture_only":true}'::jsonb $;
- CREATE FUNCTION private.lf_step_contract_set_v1(text) RETURNS jsonb LANGUAGE sql STABLE AS $ SELECT '{"init_execution":"fixture"}'::jsonb $;
- CREATE FUNCTION private.lf_effect_scope_v1(public.lf_operation_execution) RETURNS jsonb LANGUAGE sql STABLE AS $ SELECT '{"effect_authority":false}'::jsonb $;
- CREATE FUNCTION private.lf_rule_package_v1(timestamptz) RETURNS jsonb LANGUAGE sql STABLE AS $ SELECT jsonb_build_object('hash',repeat('d',64),'at',$1,'rules','{}'::jsonb) $;
- CREATE FUNCTION private.lf_sha256_jsonb_v1(jsonb) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $ SELECT encode(sha256(convert_to($1::text,'UTF8')),'hex') $;
- CREATE FUNCTION public.lf_creator_pinned_revision_read_v1(text) RETURNS text LANGUAGE sql STABLE AS $ SELECT revision_sha256 FROM private.fixture_verified_prior_pins WHERE execution_id=$1 $;
+ CREATE FUNCTION public.lf_execution_transition_check_v1(text,text,text,jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT '{"decision":"ALLOW","fixture_only":true}'::jsonb $fixture$;
+ CREATE FUNCTION private.lf_step_contract_set_v1(text) RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT '{"init_execution":"fixture"}'::jsonb $fixture$;
+ CREATE FUNCTION private.lf_effect_scope_v1(public.lf_operation_execution) RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT '{"effect_authority":false}'::jsonb $fixture$;
+ CREATE FUNCTION private.lf_rule_package_v1(timestamptz) RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT jsonb_build_object('hash',repeat('d',64),'at',$1,'rules','{}'::jsonb) $fixture$;
+ CREATE FUNCTION private.lf_sha256_jsonb_v1(jsonb) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $fixture$ SELECT encode(sha256(convert_to($1::text,'UTF8')),'hex') $fixture$;
+ CREATE FUNCTION public.lf_creator_pinned_revision_read_v1(text) RETURNS text LANGUAGE sql STABLE AS $fixture$ SELECT revision_sha256 FROM private.fixture_verified_prior_pins WHERE execution_id=$1 $fixture$;
  `);
  const reserve='supabase/migrations/20260911025454_s30_c05_generic_execution_reliability_v1.sql';
  const lifecycle='supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql';
