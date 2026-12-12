@@ -3,6 +3,7 @@
   "paths": {
     ".github/workflows/lf-edge-deploy-credential-readback.yml": "WORKFLOW",
     "sandbox/lf_contract_gate_test/edge_function_operation/test_edge_deploy_governed_workflow_v1.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-harness-recovery-edge-deploy-parity.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-recovery-edge-deploy-parity.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/edge_function_operation/test_b07_saly_native_profile_handoff_preflight_v1.py": "RUNTIME_TESTING"
   }
 }
