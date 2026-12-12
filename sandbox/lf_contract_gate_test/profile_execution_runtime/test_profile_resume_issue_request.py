@@ -1622,6 +1622,64 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertTrue(m["record_skill_creation_checkpoint"](body, response, 200, True))
                 self.assertEqual(m["run_skill_creation_dispatch"](body, response, native_dispatch=lambda cp: [{"step_id": "close", "evidence_ref":"fixture://wrong", "evidence_payload":{}}]), 1)
 
+    def test_creator_first_repairable_failure_keeps_same_run_and_consumes_next(self):
+        eid = "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001"
+        step, successor = "pack_internal_depth_validation", "examples_depth_validation"
+        def item(name, value):
+            return {"step_id": name, "evidence_ref": "fixture://transport",
+                    "evidence_payload": {"fixture": value}}
+        first, fixed, second = item(step, "bad"), item(step, "corrected"), item(successor, "next")
+        request = {"kind": "CREATOR_STEP_BATCH", "execution_id": eid,
+                   "steps": [first], "continuation_batches": [[second]]}
+        for mode in ("repair", "no_worker", "unchanged", "hard_block", "wrong_cursor", "repair_fails"):
+            with self.subTest(mode=mode), patch.dict(os.environ, self.env, clear=True):
+                m = runpy.run_path(str(SCRIPT), run_name="creator_first_failure")
+                calls, dispatched = [], []
+                def edge(url, body, headers):
+                    self.assertEqual(body["execution_id"], eid)
+                    self.assertEqual(body["action"], "profile_native_creator_step_batch_v1")
+                    calls.append(body["steps"])
+                    reply = {"execution_id": eid, "child_execution_id": eid,
+                             "operation_code": "CREACION_PERFIL_LF", "child_completed": False}
+                    if len(calls) == 1 or (mode == "repair_fails" and len(calls) == 2):
+                        cursor = "foreign_step" if mode == "wrong_cursor" else step
+                        reply.update(outcome="BLOCKED", code="DEPTH_EVIDENCE_INCOMPLETE",
+                                     repair_reason="MISSING_EVIDENCE", failed_step=step, steps_recorded=0,
+                                     retry_allowed=mode != "hard_block",
+                                     continuation_disposition="BLOCKED" if mode == "hard_block" else "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                                     next_step=None if mode == "hard_block" else step,
+                                     recovery_plan={"schema_version": "LF_HARNESS_RECOVERY_VIEW_V1",
+                                         "recovery_action": "CONTINUE_SAME_EXECUTION", "cursor": cursor,
+                                         "judge_required_for_every_build": True, "approvals_transferred": False,
+                                         "pending_steps": [{"step_id": cursor}]})
+                        return 409, reply
+                    reply.update(outcome="CREATOR_STEP_BATCH_RECORDED", steps_recorded=1,
+                                 next_step=successor if len(calls) == 2 else "evals_depth_validation",
+                                 continuation_disposition="CONTINUE", cursor_source="CANONICAL_STEP_LEDGER_READBACK")
+                    return 200, reply
+                def worker(cp):
+                    dispatched.append(cp)
+                    self.assertEqual(cp["execution_id"], eid)
+                    self.assertEqual(cp["blocked_handoff"]["cursor"], step)
+                    self.assertFalse(cp["terminal_response_allowed"])
+                    self.assertFalse(cp["blocked_handoff"]["effect_authority"])
+                    return [first if mode == "unchanged" else fixed]
+                with patch.dict(m["main"].__globals__, {"call_json": edge, "oidc": lambda: "fixture-token"}), \
+                        patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                    rc = m["run_creator_continuation"](request, {"authorization": "fixture"},
+                        native_dispatch=None if mode == "no_worker" else worker)
+                expected = 0 if mode == "repair" else 1 if mode in ("hard_block", "wrong_cursor") else m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"]
+                self.assertEqual(rc, expected)
+                self.assertEqual(calls, [[first], [fixed], [second]] if mode == "repair"
+                                 else [[first], [fixed]] if mode == "repair_fails" else [[first]])
+                self.assertEqual(len(dispatched), int(mode in ("repair", "unchanged", "repair_fails")))
+                checkpoint = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
+                self.assertFalse(checkpoint["child_completed"])
+                if mode == "repair":
+                    self.assertEqual(checkpoint["next_step"], "evals_depth_validation")
+                elif mode not in ("hard_block", "wrong_cursor"):
+                    self.assertFalse(checkpoint["owning_chat_continuation"]["terminal_response_allowed"])
+
     def test_creator_automation_chains_only_canonical_next_batch(self):
         eid = "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001"
         def item(name):
