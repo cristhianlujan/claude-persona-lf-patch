@@ -1,0 +1,16 @@
+{
+  "schema_version": "LF_HARNESS_JUDGE_AUDIT_POLICY_V1",
+  "version": "D09.1-candidate-v1",
+  "status": "CANDIDATE_PENDING_GOVERNED_BINDING",
+  "approved_definition_ref": "github://cristhianlujan/claude-persona-lf-patch/issues/5687#issuecomment-7639980602",
+  "rates_bps": {
+    "routine": 500,
+    "new_revision": 2000,
+    "mandatory": 10000
+  },
+  "scope": null,
+  "minimum_sample": null,
+  "routine_budget_units": null,
+  "parameter_rule": "Resolve scope, minimum sample and resource budget from the competent existing authority; do not invent values or treat this candidate as active.",
+  "metric_rule": "Keep random stratified and targeted/floor audits distinct, separate false PASS and false FAIL denominators and report uncertainty; no calibration or authorization from an unverified result."
+}

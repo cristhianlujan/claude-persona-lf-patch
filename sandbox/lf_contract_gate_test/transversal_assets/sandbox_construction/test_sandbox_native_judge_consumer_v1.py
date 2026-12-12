@@ -234,5 +234,47 @@ class D09Continuation(unittest.TestCase):
         x["native_result"]["verdict"] = "BLOCKED"
         self.assertEqual(judge()["next_contract"]["action"], "RESOLVE_MISSING_EVIDENCE")
 
+class D091Audit(unittest.TestCase):
+    def test_mandatory_budget_and_unresolved_policy(self):
+        from native_evaluation_consumer import resolve_judge_audit
+        x=judgment_fixture()
+        judged=accept_judgment(pinned_composition_inputs=x["pinned_composition_inputs"],
+            frozen_subject=x["trusted_output"], trusted_provenance=x["trusted_provenance"],
+            trusted_evidence=x["trusted_evidence"], native_response={k:x["native_result"][k]
+                for k in ("independent_review_claimed","verdict","results")})
+        receipt=judged["receipt_candidate"]
+        readback={"verified":True,"receipt_ref":"fixture:ledger","candidate_sha256":digest(receipt),
+                  "execution_id":receipt["execution_id"]}
+        mat={"schema_version":"LF_HARNESS_JUDGE_AUDIT_POLICY_V1","version":"fixture",
+             "scope":"fixture:scope","rates_bps":{"routine":500,"new_revision":2000,"mandatory":10000},
+             "minimum_sample":3,"routine_budget_units":0}
+        policy={"verified":True,"policy_ref":"fixture:policy","policy_sha256":digest(mat),"material":mat}
+        occ={"verified":True,"assigned_before_judgment":True,"scope":mat["scope"],
+             "execution_id":receipt["execution_id"],"plan_sha256":receipt["plan_sha256"],
+             "judge_record_ref":receipt["judge_record_ref"],"judge_revision_sha256":"a"*64,
+             "occurrence_id":"assigned-1","occurrence_ref":"fixture:occurrence","new_revision":False,
+             "high_risk":True,"disputed":False,"confirmed_error":False,"mandatory_control":False}
+        frame={"verified":True,"scope":mat["scope"],"policy_sha256":policy["policy_sha256"],
+               "judge_revision_sha256":occ["judge_revision_sha256"],"frame_ref":"fixture:frame",
+               "seed_ref":"fixture:seed","seed":"b"*64,"seed_sha256":digest("b"*64),
+               "seed_committed_before_judgment":True,"stratum":"mandatory","completed_sample":0,
+               "eligible_remaining":0,"routine_spent_units":0,"estimated_audit_units":1}
+        def run():
+            return resolve_judge_audit(receipt_candidate=receipt,trusted_receipt_readback=readback,
+                trusted_policy=policy,trusted_occurrence=occ,trusted_sampling_frame=frame)
+        out=run()
+        self.assertEqual(out["disposition"],"AUDIT_REQUIRED")
+        self.assertTrue(out["mandatory"])
+        self.assertFalse(out["representative_random_draw"])
+        self.assertFalse(out["audit_executed"])
+        occ["high_risk"]=False; frame["stratum"]="routine"
+        out=run()
+        self.assertEqual(out["disposition"],"PENDING_ROUTINE_BUDGET")
+        self.assertTrue(out["selected"])
+        self.assertEqual(out["decision_sha256"],run()["decision_sha256"])
+        mat["minimum_sample"]=None; policy["policy_sha256"]=digest(mat)
+        frame["policy_sha256"]=policy["policy_sha256"]
+        self.assertEqual(run()["code"],"AUDIT_POLICY_PARAMETERS_UNRESOLVED")
+
 if __name__ == "__main__":
     unittest.main()

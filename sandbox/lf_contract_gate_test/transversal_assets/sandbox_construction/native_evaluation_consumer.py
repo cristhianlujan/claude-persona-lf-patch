@@ -12,7 +12,7 @@ import copy
 import json
 from native_evaluation_plan_check import (
     check_composition, check_judgment, digest, identity, OFFER_FIELDS,
-    require, text, unique_ids,
+    require, text, unique_ids, sha,
 )
 from interface_catalog_v1 import discover_from_readback
 
@@ -371,15 +371,15 @@ def accept_judgment(*, pinned_composition_inputs, frozen_subject, trusted_proven
                "effect_authority": False, "persisted": False, "native_execution_attested": False}
     if incomplete:
         follow = _continuation("COMPLETE_DEFECT_DETAILS",
-            "Completa ubicación, severidad y causa probable o desconocida de los hallazgos señalados, usando el registro original. No inventes una causa ni conviertas el hallazgo en PASS.",
+            "Conserva el recibo parcial mediante la autoridad existente y completa ubicación, severidad y causa probable o desconocida de los hallazgos señalados, usando el registro original. Resuelve auditoría de la decisión registrada sin retrasar trabajo independiente. No inventes una causa ni conviertas el hallazgo en PASS.",
             "Detalles de los defectos completos y vinculados al mismo juicio.", condition="CURRENT_FINDING")
     elif checked["verdict"] == "FAIL":
         follow = _continuation("RESOLVE_REPAIR_AUTHORITY",
-            "Persiste y verifica el recibo por la vía existente. Identifica el intento fallido actual y consume D07 para recuperar estrategia. Resuelve autorización de reparación cuando aplique; corrige solo los criterios afectados y sus dependencias. Revalida evidencia y criterios afectados con el juez competente; si falta un límite vigente de intentos, resuélvelo antes de reintentar.",
+            "Persiste y verifica el recibo por la vía existente y resuelve auditoría D09.1 de esta decisión. Identifica el intento fallido actual y consume D07 para recuperar estrategia. Resuelve autorización de reparación cuando aplique; corrige solo los criterios afectados y sus dependencias. Revalida evidencia y criterios afectados con el juez competente; si falta un límite vigente de intentos, resuélvelo antes de reintentar.",
             "Recibo acreditado, reparación autorizada cuando corresponda, límite vigente e impacto; nueva evaluación de lo afectado.", condition="CURRENT_FINDING")
     elif checked["verdict"] == "BLOCKED":
         follow = _continuation("RESOLVE_MISSING_EVIDENCE",
-            "Persiste el resultado no concluyente. Recupera solo las evidencias y autoridades pendientes del juicio actual y vuelve a evaluar lo afectado. Continúa tareas independientes.",
+            "Persiste el resultado no concluyente y resuelve auditoría D09.1 de esta decisión. Recupera solo las evidencias y autoridades pendientes del juicio actual y vuelve a evaluar lo afectado. Continúa tareas independientes.",
             "Evidencia faltante recuperada o impedimento material registrado.", condition="CURRENT_GAP")
     else:
         follow = _continuation("PERSIST_AND_RESOLVE_AUDIT",
@@ -407,3 +407,112 @@ def prepare_learning(verified_finding, evidence_ref):
                   "evidence_refs": ["verified ref"], "prevention": "proposed focused change",
                   "regression": "discriminating positive/negative test",
                   "status": "CANDIDATE_ONLY"})
+
+
+def resolve_judge_audit(*, receipt_candidate, trusted_receipt_readback, trusted_policy,
+                        trusted_occurrence, trusted_sampling_frame):
+    """Candidate D09.1 selector. No ledger writer, no random seed creation, no audit execution.
+
+    The existing authoritative caller must retrieve the persisted exact receipt,
+    scope-specific approved policy, independently assigned occurrence and seed
+    (committed before judgment), risk/revision flags and sample/budget counters.
+    This pure consumer validates their binding; it cannot attest their origin.
+    A deferred audit is pending, never an approval or an unselected observation.
+    """
+    try:
+        receipt = receipt_candidate
+        require(isinstance(receipt, dict) and
+                receipt.get("schema_version") == "LF_NATIVE_EVALUATION_RECEIPT_CANDIDATE_V1" and
+                receipt.get("verdict") in ("PASS", "FAIL", "BLOCKED") and
+                receipt.get("effect_authority") is False,
+                "AUDIT_RECEIPT_INVALID")
+        require(trusted_receipt_readback.get("verified") is True and
+                text(trusted_receipt_readback.get("receipt_ref")) and
+                trusted_receipt_readback.get("candidate_sha256") == digest(receipt) and
+                trusted_receipt_readback.get("execution_id") == receipt["execution_id"],
+                "AUDIT_RECEIPT_READBACK_REQUIRED")
+        material = trusted_policy["material"]
+        require(trusted_policy.get("verified") is True and text(trusted_policy.get("policy_ref")) and
+                trusted_policy.get("policy_sha256") == digest(material) and
+                material.get("schema_version") == "LF_HARNESS_JUDGE_AUDIT_POLICY_V1" and
+                text(material.get("version")) and material.get("scope") == trusted_occurrence.get("scope"),
+                "AUDIT_POLICY_UNATTESTED")
+        rates = material["rates_bps"]
+        require(set(rates) == {"routine","new_revision","mandatory"} and
+                all(type(v) is int and 0 <= v <= 10000 for v in rates.values()) and
+                rates["mandatory"] == 10000 and rates["new_revision"] >= rates["routine"],
+                "AUDIT_POLICY_RATES_INVALID")
+        minimum = material["minimum_sample"]
+        budget = material["routine_budget_units"]
+        require(type(minimum) is int and minimum >= 0 and type(budget) is int and budget >= 0,
+                "AUDIT_POLICY_PARAMETERS_UNRESOLVED")
+        o = trusted_occurrence
+        flags = ("new_revision","high_risk","disputed","confirmed_error","mandatory_control")
+        require(o.get("verified") is True and o.get("assigned_before_judgment") is True and
+                o["execution_id"] == receipt["execution_id"] and o["plan_sha256"] == receipt["plan_sha256"] and
+                o["judge_record_ref"] == receipt["judge_record_ref"] and
+                sha(o["judge_revision_sha256"]) and text(o["occurrence_id"]) and
+                text(o["occurrence_ref"]) and all(type(o[k]) is bool for k in flags),
+                "AUDIT_OCCURRENCE_UNATTESTED")
+        f = trusted_sampling_frame
+        require(f.get("verified") is True and f.get("scope") == o["scope"] and
+                f.get("policy_sha256") == trusted_policy["policy_sha256"] and
+                f.get("judge_revision_sha256") == o["judge_revision_sha256"] and
+                text(f.get("frame_ref")) and text(f.get("seed_ref")) and
+                sha(f.get("seed")) and f.get("seed_sha256") == digest(f["seed"]) and
+                f.get("seed_committed_before_judgment") is True,
+                "AUDIT_SAMPLE_FRAME_UNATTESTED")
+        targeted = any(o[k] for k in ("high_risk","disputed","confirmed_error","mandatory_control"))
+        stratum = "mandatory" if targeted else "new_revision" if o["new_revision"] else "routine"
+        require(f.get("stratum") == stratum, "AUDIT_STRATUM_MISMATCH")
+        for k in ("completed_sample","eligible_remaining","routine_spent_units","estimated_audit_units"):
+            require(type(f.get(k)) is int and f[k] >= 0, "AUDIT_COUNTERS_INVALID")
+        # The draw is tied to an independently assigned occurrence, NOT a
+        # producer's outcome, hash or chosen judge result.
+        draw = int(digest({"seed": f["seed"], "scope": o["scope"],
+                           "occurrence_id": o["occurrence_id"],
+                           "judge_revision_sha256": o["judge_revision_sha256"]}),16)
+        random_selected = draw * 10000 < rates[stratum] * (1 << 256)
+        floor_shortfall = max(0, minimum - f["completed_sample"])
+        floor_selected = not targeted and not random_selected and floor_shortfall > 0 and f["eligible_remaining"] < floor_shortfall
+        selected = targeted or random_selected or floor_selected
+        selection_class = ("MANDATORY_TARGETED" if targeted else "RANDOM_STRATIFIED" if random_selected
+                           else "MINIMUM_SAMPLE_TOPUP" if floor_selected else "NOT_SELECTED")
+        budget_exhausted = (not targeted and selected and
+                            f["routine_spent_units"] + f["estimated_audit_units"] > budget)
+        if budget_exhausted:
+            disposition = "PENDING_ROUTINE_BUDGET"
+            follow = _continuation("REGISTER_PENDING_AUDIT_AND_CONTINUE",
+                "Registra la auditoría seleccionada como pendiente por presupuesto. No la cuentes como no seleccionada ni como revisión aprobada. Continúa el paso independiente; concilia la muestra y el presupuesto por la vía vigente.",
+                "Pendiente durable con causa, estrato y costo estimado; ningún control obligatorio omitido.")
+        elif selected:
+            disposition = "AUDIT_REQUIRED"
+            follow = _continuation("EXECUTE_COMPETENT_INDEPENDENT_AUDIT",
+                "Solicita al evaluador independiente competente una revisión de este recibo y evidencia exactos. No uses una segunda autoaprobación como independencia. Registra resultado, falso PASS o falso FAIL si se confirma y afectación; si la autoridad falta, bloquea solo el cierre que la requiere.",
+                "Recibo de auditoría independiente vinculado al original; hallazgos, evidencia y decisión; sin permiso de escritura inferido.")
+        else:
+            disposition = "NOT_SELECTED"
+            follow = _continuation("CONTINUE_CANONICAL_NEXT_CONTRACT",
+                "Registra la no selección bajo esta política y estrato. Conserva el recibo obligatorio del juicio; sigue la reparación o el siguiente paso del Harness según corresponda.",
+                "Decisión de muestreo registrada y siguiente contrato canónico ejecutable.")
+        decision = {"schema_version": "LF_HARNESS_JUDGE_AUDIT_DECISION_CANDIDATE_V1",
+                    "receipt_ref": trusted_receipt_readback["receipt_ref"],
+                    "receipt_candidate_sha256": digest(receipt), "occurrence_ref": o["occurrence_ref"],
+                    "judge_revision_sha256": o["judge_revision_sha256"],
+                    "policy_ref": trusted_policy["policy_ref"], "policy_sha256": trusted_policy["policy_sha256"],
+                    "frame_ref": f["frame_ref"], "seed_ref": f["seed_ref"], "stratum": stratum,
+                    "rate_bps": rates[stratum], "selection_class": selection_class,
+                    "selected": selected, "mandatory": targeted, "disposition": disposition,
+                    "minimum_sample_shortfall_before": floor_shortfall,
+                    "representative_random_draw": selection_class == "RANDOM_STRATIFIED",
+                    "estimate_accuracy_from_targeted": False, "audit_executed": False,
+                    "persisted": False, "effect_authority": False}
+        return {**decision, "decision_sha256": digest(decision), "next_contract": follow}
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        code = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("AUDIT_") else "AUDIT_INPUT_INVALID"
+        return {"schema_version": "LF_HARNESS_JUDGE_AUDIT_DECISION_CANDIDATE_V1",
+                "disposition": "UNDETERMINED", "code": code, "audit_executed": False,
+                "persisted": False, "effect_authority": False,
+                "next_contract": _continuation("RESOLVE_CURRENT_AUDIT_INPUT",
+                    "Recupera la política, recibo, ocurrencia o marco de muestreo que falta. No declares auditoría omitida o aprobada. Mantén los controles obligatorios y continúa trabajo independiente.",
+                    "Fuente exacta recuperada o impedimento de la auditoría registrado.")}
