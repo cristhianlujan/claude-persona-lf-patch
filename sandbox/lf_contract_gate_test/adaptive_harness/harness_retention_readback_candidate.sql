@@ -6,18 +6,19 @@ WITH classified AS (
  SELECT d.dispatch_id, d.execution_id, pg_column_size(d) AS logical_bytes,
   CASE
    WHEN e.execution_id IS NULL THEN 'PRESERVE_UNKNOWN_PARENT'
-   WHEN d.status NOT IN ('DONE','SUPERSEDED') OR d.closed_at IS NULL
+   WHEN d.operation_code IS DISTINCT FROM e.operation_code THEN 'PRESERVE_IDENTITY_MISMATCH'
+   WHEN d.status IS NULL OR d.status NOT IN ('DONE','SUPERSEDED') OR d.closed_at IS NULL
     OR EXISTS (SELECT 1 FROM private.lf_harness_dispatch_v1 pending
        WHERE pending.execution_id=d.execution_id
-       AND (pending.status NOT IN ('DONE','SUPERSEDED') OR pending.closed_at IS NULL))
+       AND (pending.status IS NULL OR pending.status NOT IN ('DONE','SUPERSEDED') OR pending.closed_at IS NULL))
      THEN 'PRESERVE_TRANSIT_OPEN'
-   WHEN e.lease_owner IS NOT NULL AND
-        (e.lease_expires_at IS NULL OR e.lease_expires_at > statement_timestamp())
+   WHEN e.lease_expires_at > statement_timestamp()
+        OR (e.lease_owner IS NOT NULL AND e.lease_expires_at IS NULL)
      THEN 'PRESERVE_LEASE'
    WHEN x.execution_id IS NOT NULL THEN 'PRESERVE_DEPRECATED_UNTIL_ARCHIVE_READBACK'
    WHEN m.closed_state IS NULL THEN 'PRESERVE_UNCLASSIFIED_RUN'
    WHEN m.closed_state NOT IN ('COMPLETED','VOID','SUPERSEDED','CLOSED_OTHER')
-     OR e.completed_at IS NULL THEN 'PRESERVE_NONTERMINAL_RUN'
+     OR e.completed_at IS NULL OR e.completed_at > statement_timestamp() THEN 'PRESERVE_NONTERMINAL_RUN'
    ELSE 'REVIEW_CLOSED_TRANSIT'
   END AS disposition
  FROM private.lf_harness_dispatch_v1 d

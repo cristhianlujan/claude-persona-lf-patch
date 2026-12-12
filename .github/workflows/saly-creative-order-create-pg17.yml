@@ -4673,6 +4673,11 @@ jobs:
           if [ "${#delta[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_PROGRESSIVE_ADMISSION_PG17_PASS' /tmp/lf_harness_lifecycle.log; fi
           grep -F 'LF_HARNESS_LIFECYCLE_GENERIC_PG17_PASS' /tmp/lf_harness_lifecycle.log
           grep -F 'LIFECYCLE_OVERHEAD' /tmp/lf_harness_lifecycle.log
+      - name: Harness transit retention read-only regression
+        env:
+          SUPABASE_ENV: sandbox
+          LF_COST_MODE: ZERO_COST_ONLY
+        run: python3 sandbox/lf_contract_gate_test/adaptive_harness/test_harness_retention_readback_pg17.py
       - name: Typed artifact pin delta
         shell: bash
         run: |
