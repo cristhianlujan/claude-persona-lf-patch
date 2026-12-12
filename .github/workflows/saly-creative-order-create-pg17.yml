@@ -4528,6 +4528,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -v cursor_reproduction=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" "${args[@]}" \
             -f supabase/tests/lf_harness_lifecycle_generic_pg17.sql 2>&1 | tee /tmp/lf_harness_lifecycle.log
           grep -F 'LF_HARNESS_D06_CURSOR_NEGATIVE_BASELINE_PG17_PASS cases=3' /tmp/lf_harness_lifecycle.log
+          grep -F 'LF_HARNESS_D06_CURSOR_CANDIDATE_PG17_PASS cases=11' /tmp/lf_harness_lifecycle.log
           if [ "${#initref[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_NATIVE_INIT_REFERENCE_REPRODUCED_AND_FIXED' /tmp/lf_harness_lifecycle.log; fi
           if [ "${#native[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_NATIVE_FRESH_ADMISSION_PG17_PASS' /tmp/lf_harness_lifecycle.log; fi
           if [ "${#hist[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_HISTORICAL_DISPATCH_PG17_PASS' /tmp/lf_harness_lifecycle.log; fi

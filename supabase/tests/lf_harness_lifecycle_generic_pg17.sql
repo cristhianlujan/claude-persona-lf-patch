@@ -444,6 +444,7 @@ END $native$;
 -- check and cursor, using isolated operation/rule data. Do not imply an
 -- end-to-end effect bypass: the downstream recorder may reject the step.
 BEGIN;
+SET LOCAL client_min_messages=notice;
 CREATE OR REPLACE FUNCTION public.lf_execution_facts_v1(p_execution_id text,p_stage text DEFAULT NULL)
 RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT '{"resolved":{},"fixture_only":true}'::jsonb $fixture$;
 CREATE OR REPLACE FUNCTION private.lf_step_stage_v1(p_operation_code text, p_step_id text)
@@ -583,5 +584,40 @@ BEGIN
  PERFORM pg_temp.ok((SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-CURSOR-FRESH')=count0 AND private.lf_execution_cursor_v1('EXEC-CURSOR-FRESH')->>'next_step'=next0,'read-only check does not record progress');
  RAISE NOTICE 'LF_HARNESS_D06_CURSOR_NEGATIVE_BASELINE_PG17_PASS cases=3 elapsed_ms=% fixture_only=true',round(extract(epoch FROM clock_timestamp()-t0)*1000,3);
 END $cursor_repro$;
+
+\i sandbox/lf_contract_gate_test/adaptive_harness/step_cursor_transition_candidate.sql
+DO $cursor_fix$
+DECLARE r jsonb; next0 text; hash0 text; n int:=0; count0 bigint; t0 timestamptz:=clock_timestamp();
+BEGIN
+ next0:=private.lf_execution_cursor_v1('EXEC-CURSOR-FRESH')->>'next_step';
+ hash0:=(private.lf_execution_pin_current_v1('EXEC-CURSOR-FRESH','STEP_CONTRACT_SET')).pin_payload->'steps'->>next0;
+ SELECT count(*) INTO count0 FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-CURSOR-FRESH';
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','build','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'HARNESS_REQUIRED_STEP_MISMATCH' AND r->>'required_next_step'='design' AND r->>'required_next_step_contract_sha256'=hash0 AND r->>'effect_authority'='false','future rejected '||r::text);n:=n+1;
+ RAISE NOTICE 'D06_FIXED_FUTURE_STEP %',r;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','unregistered-step','PRODUCE','{}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'HARNESS_STEP_NOT_REGISTERED' AND r->>'required_next_step'='design','unknown rejected '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','design','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'decision' IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED') AND r->>'required_next_step'='design' AND r->>'receipt_sha256'=private.lf_sha256_jsonb_v1(r-'receipt_sha256') AND r->>'effect_authority'='false','correct cursor '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','init_execution','ADMIT','{}');
+ PERFORM pg_temp.ok(r->>'decision' IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED') AND r->>'effect_authority'='false','existing init admission preserved '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','design','ADMIT','{}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'HARNESS_ADMISSION_STEP_MISMATCH','no admission alias '||r::text);n:=n+1;
+ PERFORM pg_temp.ok((SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id='EXEC-CURSOR-FRESH')=count0 AND private.lf_execution_cursor_v1('EXEC-CURSOR-FRESH')->>'next_step'='design','refusals cannot advance');n:=n+1;
+ -- A fresh local clean ledger row simulates the recorder; the check does not write it.
+ INSERT INTO public.lf_operation_execution_steps VALUES('EXEC-CURSOR-FRESH',1,'design','STEP_CLEAN_PASS','fixture://new-judge','{}');
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','design','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->>'required_next_step'='build' AND r->'codes' ? 'HARNESS_REQUIRED_STEP_MISMATCH','previous step cannot advance twice '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','build','PRODUCE','{"costo_cero_acreditado":true}');
+ PERFORM pg_temp.ok(r->>'decision' IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED') AND r->>'required_next_step'='build' AND r->>'requested_step_contract_sha256'=r->>'required_next_step_contract_sha256','next clean cursor '||r::text);n:=n+1;
+ RAISE NOTICE 'D06_FIXED_NEXT_STEP %',r;
+ r:=public.lf_execution_step_transition_check_v1('EXEC-CURSOR-FRESH','build','INVALID','{}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'LIFECYCLE_EVENT_INVALID','unknown event '||r::text);n:=n+1;
+ r:=public.lf_execution_step_transition_check_v1('MISSING-CURSOR-FIXTURE','build','PRODUCE','{}');
+ PERFORM pg_temp.ok(r->>'decision'='BLOCK' AND r->'codes' ? 'EXECUTION_NOT_FOUND','missing run');n:=n+1;
+ PERFORM pg_temp.ok(NOT has_function_privilege('anon','public.lf_execution_step_transition_check_v1(text,text,text,jsonb)','EXECUTE') AND has_function_privilege('service_role','public.lf_execution_step_transition_check_v1(text,text,text,jsonb)','EXECUTE'),'existing ACL');n:=n+1;
+ RAISE NOTICE 'LF_HARNESS_D06_CURSOR_CANDIDATE_PG17_PASS cases=% elapsed_ms=% fixture_only=true',n,round(extract(epoch FROM clock_timestamp()-t0)*1000,3);
+END $cursor_fix$;
+
 ROLLBACK;
 \endif
