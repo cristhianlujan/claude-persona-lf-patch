@@ -895,6 +895,174 @@ def record_skill_creation_checkpoint(request, reply, http_status, success):
             "snapshot_source": ("EXACT_STEP40_BASELINE_RECEIPT" if baseline_mode else "EXACT_CANONICAL_DESIGN_RECEIPT"),
             "source_producer": "skills/profile_creator/validators/phase4_evidence_v1.py",
         }
+    if direct_creator:
+        # The active chat consumes this existing contract, not a process exit
+        # code. Attach readable enforcement to every emitted Creator handoff.
+        # Applicability and authority remain in the pinned governed sources.
+        owner = checkpoint.setdefault("owning_chat_continuation", {
+            "owner": "CURRENT_ACTIVE_NATIVE_CHAT",
+            "action": "READBACK_AND_RESOLVE_BLOCKER" if not success else "RECOVER_CANONICAL_NEXT_CONTRACT",
+            "next_step": next_step,
+        })
+        owner.update(execution_id=child_id, operation_code=operation,
+                     terminal_response_allowed=False, user_action_required=False,
+                     continuity_required=True, ledger_readback_required=True,
+                     effect_authority=False, continue_independent_work=True)
+        # Three layers are composed once; instruction is the readable contract.
+        # The adapter does not invent a policy version, applicability receipt,
+        # budget, lifecycle status or authority. Those come from governed readback.
+        permanent = (
+            "EJECUCIÓN CONTINUA GOBERNADA. Ejecuta este contrato ahora en el chat nativo que posee "
+            "la corrida; no lo conviertas en un resumen ni solicites que el usuario diga continuar. "
+            "Mantén activa la continuidad hasta cierre gobernado, bloqueo material acreditado "
+            "o suspensión durable por dependencia real. Conserva la identidad, cursor, recibos y "
+            "checkpoint de esta ejecución; ante interrupción recupera los mismos por la ruta autorizada. "
+            "Una ejecución nueva no hereda estados, permisos ni aprobaciones. No inventes hechos, "
+            "hashes o evidencia ni desactives invariantes de seguridad. Verifica lease/fence cuando "
+            "corresponda al tramo autorizado; no retengas el lease del servidor fuera de su vigencia. "
+            "Conserva pasos limpios y continúa trabajo independiente autorizado. ZERO_COST_ONLY. "
+            "LOTE COMPLETO: inventaría todas las fallas conocidas y corrige en el mismo ciclo "
+            "todas las causas independientes dentro del alcance acreditado; no pares tras una sola. "
+            "Agrupa cambios y revalida el lote completo; respeta dependencias y controles obligatorios. "
+            "CI EN CURSO: queued/in_progress no es una salida válida. Consulta el resultado "
+            "hasta conclusión y mientras tanto ejecuta trabajo independiente autorizado. Solo "
+            "suspende al agotar el techo vigente o ante dependencia real indispensable, con "
+            "checkpoint, causa y mecanismo de reanudación acreditados; no simules un cierre. "
+            "ALCANCE: separa la edición y pruebas de la rama/sandbox ya autorizada de publicación, "
+            "producción y efectos sujetos a otras autoridades. Una brecha de otra etapa o ámbito "
+            "no detiene trabajo independiente dentro de la autorización vigente. No amplíes alcance. "
+            "SIGUIENTE CONTRATO: registrarlo no es ejecutarlo. Consúmelo de inmediato en el mismo "
+            "chat, sin devolver el turno con acciones elegibles pendientes. En cada corrida registra "
+            "contrato emitido, recibido, acción consumida, resultado, recibo, causa exacta de detención "
+            "y siguiente acción. Solo declara cierre, bloqueo acreditado o suspensión durable con "
+            "readback verificable; nunca PENDIENTE como salida terminal."
+        )
+        adaptive = (
+            "CONTROL ADAPTATIVO. Recupera la revisión fijada y los controles vigentes según etapa, "
+            "material, riesgo y fallas conocidas por el catálogo y contratos gobernados; conserva "
+            "el pin normativo y resuelve divergencias por autoridad. Usa el índice de contexto "
+            "y lee solo artefactos necesarios. Descubre dependencias compatibles y difiere las futuras; "
+            "solicita construcción o autorización competente solo cuando sea aplicable. "
+            "Registra versión, justificación, activación y evidencia de los controles. Antes de juzgar, "
+            "valida forma y contrato aplicables; usa criterios base y contextuales, juicio y auditoría "
+            "independiente según política vigente, sin omitir controles obligatorios por presupuesto. "
+            "Persiste recibos e intentos por sus escritores oficiales; mide avance, tiempo, reutilización "
+            "y consumo observable, identifica estimaciones. Aplica límites vigentes de reparación y "
+            "recursos; al techo autorizado, conserva checkpoint y escala la causa sin inventar umbrales. "
+            "Si hay dependencia externa indispensable, acredita causa, persiste checkpoint, "
+            "libera lease por autoridad y vincula reanudación antes de suspender; no simules suspensión. "
+            "El cierre exige gate y readback oficiales; no basta PASS."
+        )
+        situation = ""
+        base_instruction = permanent + "\n" + adaptive + "\nACCIÓN OBLIGATORIA. "
+        if not success:
+            h = checkpoint.get("blocked_handoff", {})
+            owner["failure_code"] = h.get("code")
+            owner["repair_reason"] = h.get("repair_reason")
+            owner["failed_step"] = h.get("failed_step")
+            owner["readback_source"] = "blocked_handoff"
+            failure_plan = reply.get("recovery_plan")
+            guidance = failure_plan.get("failure_guidance") if isinstance(failure_plan, dict) else None
+            if (isinstance(guidance, dict) and h.get("cursor") is not None
+                    and guidance.get("schema_version") == "LF_HARNESS_FAILURE_GUIDANCE_V1"
+                    and guidance.get("step_id") == h["cursor"]
+                    and type(guidance.get("attempt_id")) is int and guidance["attempt_id"] > 0
+                    and guidance.get("effect_authority") is False
+                    and guidance.get("repair_authorized") is False
+                    and guidance.get("judge_required") is True
+                    and guidance.get("next_action") in {
+                        "READ_REGISTERED_PATTERN_AND_VALIDATE_APPLICABILITY",
+                        "ANALYZE_ORIGINAL_FAILURE", "RECOVER_ORIGINAL_FAILURE_EVIDENCE",
+                        "RECONCILE_ATTEMPT_IDENTITY"}):
+                owner["failure_guidance"] = {
+                    "attempt_id": guidance["attempt_id"], "next_action": guidance["next_action"],
+                    "judge_required": True, "effect_authority": False, "repair_authorized": False}
+            repairable = (h.get("cursor") is not None
+                          and h.get("next_action") == "REPAIR_EVIDENCE_AND_REVALIDATE"
+                          and h.get("retry_allowed") is True
+                          and h["cursor"] not in {"pre_write_execution_binding_gate", "github_write",
+                                                "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"})
+            owner["enforcement_case"] = "REPAIR" if repairable else "RESOLVE_REFUSAL"
+            owner["instruction"] = base_instruction + (
+                "La falla es recuperable: no cierres ni te detengas por este primer FAIL. "
+                "Lee el contrato fijado del paso fallido mediante contract_readback_request y "
+                "el intento original del ledger. Consume D07 y los patrones EKB aplicables, "
+                "validando su correspondencia; si faltan, investiga la causa con evidencia. "
+                "Resuelve la política vigente de reparación y límites; corrige únicamente lo afectado "
+                "y sus dependencias autorizadas. Genera evidencia nueva, ejecuta el juez/control vigente "
+                "y vuelve a presentar el mismo paso por la ruta gobernada existente. "
+                "Verifica el nuevo recibo y cursor. Si PASS, lee y ejecuta de inmediato el siguiente "
+                "contrato; si FAIL recuperable, consume el nuevo contrato de reparación. "
+                "Nunca reenvíes evidencia idéntica ni simules un PASS. No modifiques contratos, "
+                "jueces, rúbricas o pruebas para aprobar el artefacto. Evalúa progreso real con "
+                "historial y evidencia: un código de error repetido por sí solo no prueba estancamiento. "
+                "Dos intentos con el mismo diff o error exacto de CI, sin cambio material verificable "
+                "en las condiciones ni progreso, activan el cortacircuito del punto afectado; "
+                "registra la evidencia y escala por el mecanismo vigente, no inventes un bloqueo "
+                "ni reenvíes el mismo intento. Una prueba defectuosa solo se corrige bajo alcance "
+                "expreso y evidencia de su defecto, preservando o reforzando el oráculo original. "
+                "Respeta el cortacircuito acreditado y los límites vigentes; si procede, escala y "
+                "propón aprendizaje por la autoridad EKB existente, sin escritura directa."
+                if repairable else
+                "No confundas el bloqueo con autorización para reintentar. Recupera el contrato, "
+                "cursor, intento original y causa mediante la vía de lectura existente. Consume "
+                "D07/EKB si aplica; resuelve la evidencia o autoridad faltante según las reglas vigentes. "
+                "Si el control competente habilita reparación, consume su nuevo contrato y revalida. "
+                "No reenvíes el paso ni ejecutes efectos sin esa habilitación. Solo reporta impedimento "
+                "material cuando esté acreditado y no exista otra acción autorizada para resolverlo."
+            )
+            owner["acceptance"] = (
+                "Misma ejecución; causa y controles aplicables acreditados; evidencia corregida; "
+                "nuevo juicio y recibo verificable; siguiente contrato consumido o nuevo contrato "
+                "de reparación emitido, o impedimento material acreditado."
+            )
+        else:
+            owner["readback_source"] = ("source_snapshot_input" if "source_snapshot_input" in checkpoint
+                                        else "recovery_plan" if "recovery_plan" in checkpoint
+                                        else "CANONICAL_STEP_LEDGER_READBACK")
+            next_contract = (harness_cursor or {}).get("next_step", {})
+            decision = next_contract.get("decision")
+            mode = next_contract.get("execute", {}).get("mode")
+            if mode == "SEPARATE_GOVERNED_GATE":
+                owner["enforcement_case"] = "SEPARATE_AUTHORITY"
+                situation = ("Resuelve la autoridad competente y el mecanismo de efecto cuando "
+                             "corresponda; jamás reutilices aprobaciones ni conviertas este contrato en un permiso. ")
+            elif decision in {"REUSE_READY", "REUSE_EXPECTED"}:
+                owner["enforcement_case"] = "REUSE_VERIFICATION"
+                situation = ("Verifica vigencia de fuente, compatibilidad, material y claim exacto "
+                             "en el plan autorizado. REUSE_EXPECTED no es permiso de reutilizar. "
+                             "Si la reutilización está acreditada, conserva artifact_sha256 y reevalúa "
+                             "con los criterios aplicables al contexto actual; no reconstruyas. "
+                             "Si no está acreditada, recupera el plan actualizado y construye solo lo "
+                             "invalidado por la decisión oficial. ")
+            elif mode == "RERUN_AND_SUBMIT":
+                owner["enforcement_case"] = "RERUN"
+                situation = ("Reejecuta el control exigido por el plan vigente, sin transferir "
+                             "aprobaciones ni saltar el gate de autorización. ")
+            elif mode == "BUILD_AND_SUBMIT" and decision == "BUILD":
+                owner["enforcement_case"] = "BUILD"
+                situation = ("Construye solo el paso afectado con alcance acreditado; si requiere "
+                             "escritura, verifica autorización y destino antes del efecto. "
+                             "No reconstruyas dependencias limpias. ")
+            elif "source_snapshot_input" in checkpoint:
+                owner["enforcement_case"] = "SOURCE_READBACK"
+                situation = ("Consume la política de fuente y el recibo exacto de este paso; "
+                             "no confundas reutilización de fuente con aprobación del resultado. ")
+            else:
+                owner["enforcement_case"] = "RECOVER_NEXT"
+                situation = ("Recupera la decisión exacta del plan canónico para el cursor antes "
+                             "de construir, reutilizar o reejecutar. ")
+            owner["instruction"] = base_instruction + situation + (
+                "El PASS del paso no cierra la corrida. Consume la acción y el siguiente paso de "
+                "este contrato con la evidencia requerida; recupera el plan canónico cuando falte. "
+                "Si corresponde un gate de autorización o escritor separado, usa únicamente su ruta "
+                "oficial. No inventes evidencia ni autoridad. Lee el recibo resultante y ejecuta el "
+                "nuevo contrato; si hay falla, consume el contrato de reparación que se emita."
+            )
+            owner["acceptance"] = (
+                "Siguiente paso canónico ejecutado y recibo verificado, o nueva acción obligatoria "
+                "acreditada; cierre solo cuando el control oficial confirme todos los requisitos."
+            )
     (Path.cwd() / "profile-native-continuation.json").write_text(
         json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
@@ -1712,11 +1880,272 @@ def run_skill_creation_dispatch(request, first_reply, *, native_dispatch=None):
     return 1
 
 
-def run_creator_continuation(request, headers):
-    """Chain only native-authored evidence already supplied in the authorized request.
-    Each batch re-enters the existing server gate; no model invocation or blind retry.
+class GitHubIssueDispatchReceiver:
+    """Native port: callable(checkpoint) -> one evidence batch or None.
+
+    No model or authority is supplied by this port. GitHub transports public
+    sandbox references; the existing runner and Edge still validate evidence.
+    A future authenticated receiver can implement the same callable without
+    changing run_creator_continuation. This adapter is sandbox-only until an
+    actual isolated native authority is registered. Never publish private data.
     """
+    REQUEST = "LF_NATIVE_DISPATCH_REQUEST_V1\n"
+    RESPONSE = "LF_NATIVE_DISPATCH_RESPONSE_V1\n"
+
+    @staticmethod
+    def digest(value):
+        return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False,
+                                        separators=(",", ":")).encode("utf-8")).hexdigest()
+
+    @classmethod
+    def from_environment(cls):
+        if os.environ.get("LF_NATIVE_DISPATCH_RECEIVER") != "GITHUB_ISSUE_SANDBOX":
+            return None
+        return cls()
+
+    def __init__(self):
+        self.repo = os.environ.get("GITHUB_REPOSITORY", "")
+        self.run = os.environ.get("GITHUB_RUN_ID", "")
+        self.head = os.environ.get("HEAD_SHA", "")
+        self.event_sha = os.environ.get("GITHUB_SHA", "")
+        self.branch = os.environ.get("GITHUB_HEAD_REF", "")
+        if (os.environ.get("SUPABASE_ENV") != "sandbox"
+                or EDGE_URL != "http://127.0.0.1:1"
+                or os.environ.get("GITHUB_EVENT_NAME") != "pull_request"
+                or os.environ.get("GITHUB_REF") == "refs/heads/main"
+                or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"
+                or not re.fullmatch(r"[0-9]+", self.run)
+                or not re.fullmatch(r"[a-f0-9]{40}", self.head)
+                or not re.fullmatch(r"[a-f0-9]{40}", self.event_sha)
+                or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", self.repo)
+                or not os.environ.get("GH_TOKEN")
+                or self.branch != "lf/harness-first-failure-continuity"):
+            raise ValueError("NATIVE_ISSUE_SANDBOX_TARGET_REQUIRED")
+        self.issue = 5687
+        self.owner = "timer:" + self.run
+        self.seen = set()
+
+    def gh(self, path, *args):
+        return json.loads(subprocess.run(["gh", "api", path, *args], check=True,
+            capture_output=True, text=True, timeout=30).stdout)
+
+    def comments(self):
+        pages = self.gh(f"repos/{self.repo}/issues/{self.issue}/comments?per_page=100",
+                        "--paginate", "--slurp")
+        return [c for page in pages for c in page]
+
+    def head_current(self):
+        p = self.gh(f"repos/{self.repo}/pulls/5832")
+        return (p.get("state") == "open" and p.get("head", {}).get("sha") == self.head
+                and p["head"].get("ref") == self.branch
+                and p["head"].get("repo", {}).get("full_name") == self.repo)
+
+    def sql(self, query, eid, cursor):
+        # Only the disposable carrier's exact run-local container is addressable.
+        # psql variables are quoted by psql, never by shell interpolation.
+        args = ["docker", "exec", "-i", "-e", "PGPASSWORD=fixture-only",
+                "lf-native-" + self.run, "psql", "-h", "127.0.0.1", "-U", "postgres",
+                "-d", "postgres", "-X", "-Atq", "-v", "ON_ERROR_STOP=1"]
+        for k, v in {"eid":eid,"cursor":cursor,"head":self.head,
+                     "event_sha":self.event_sha,"owner":self.owner}.items():
+            args += ["-v", k+"="+v]
+        return json.loads(subprocess.run(args, input=query, capture_output=True,
+                                         check=True, text=True, timeout=20).stdout)
+
+    def claim_readback(self, eid, cursor):
+        return self.sql("""SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'dispatch_id',d.dispatch_id,'execution_id',d.execution_id,'cursor_step',d.cursor_step,
+            'lane',d.lane,'status',d.status,'claimed_by',d.claimed_by,'claimed_at',d.claimed_at,
+            'head_sha',e.manifest->>'candidate_head_sha','event_sha',e.manifest->>'event_sha')), '[]')
+            FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
+            WHERE d.execution_id=:'eid' AND d.cursor_step=:'cursor' AND d.status='CLAIMED'
+            AND d.claimed_by=:'owner' AND e.status='IN_PROGRESS'
+            AND e.manifest->>'fixture_only'='true' AND e.manifest->>'candidate_head_sha'=:'head'
+            AND e.manifest->>'event_sha'=:'event_sha';""", eid, cursor)
+
+    @classmethod
+    def response_material(cls, comment, binding, request_id, owner_id):
+        # An issue comment is untrusted data. Require exact author and immutable
+        # correlation to this request, not a claimed identity inside the body.
+        raw = comment.get("body", "")
+        if (comment.get("user", {}).get("id") != owner_id
+                or comment.get("author_association") != "OWNER"
+                or type(comment.get("id")) is not int or comment["id"] <= request_id
+                or not isinstance(raw, str) or not raw.startswith(cls.RESPONSE)
+                or len(raw) > 8000):
+            return None
+        try:
+            answer = json.loads(raw[len(cls.RESPONSE):])
+        except (ValueError, TypeError):
+            return None
+        if (not isinstance(answer, dict) or set(answer) != {"binding","request_comment_id","material","material_sha256"}
+                or answer["binding"] != binding or answer["request_comment_id"] != request_id
+                or not isinstance(answer["material"], str)
+                or not 1 <= len(answer["material"]) <= 1000
+                or cls.digest(answer["material"]) != answer["material_sha256"]):
+            return None
+        return answer
+
+    def __call__(self, cp):
+        eid, cursor = cp.get("execution_id"), cp.get("next_step")
+        plan = cp.get("recovery_plan", {})
+        contract = plan.get("next_step", {}).get("execute", {})
+        # Only the explicitly synthetic, non-effect BUILD fixture may cross
+        # this PUBLIC issue boundary. Never export arbitrary checkpoint data.
+        if (not isinstance(eid, str) or eid != "EXEC-NATIVE-ISSUE-" + self.run
+                or cursor != "build" or cp.get("child_execution_id") != eid
+                or cp.get("cursor_source") != "HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK"
+                or cp.get("terminal_response_allowed") is not False
+                or cp.get("owning_chat_continuation", {}).get("effect_authority") is not False
+                or contract.get("action") != "profile_native_creator_step_batch_v1"
+                or contract.get("mode") != "BUILD_AND_SUBMIT" or contract.get("step_id") != cursor
+                or (eid,cursor) in self.seen):
+            return None
+        self.seen.add((eid,cursor))
+        if not self.head_current():
+            return None
+        owner_id = self.gh("repos/"+self.repo)["owner"]["id"]
+        # No replay: previous publications for the same head/run/step are refused.
+        for comment in self.comments():
+            raw = comment.get("body","")
+            if isinstance(raw,str) and raw.startswith(self.REQUEST):
+                try:
+                    old = json.loads(raw[len(self.REQUEST):])
+                except ValueError:
+                    continue
+                if (isinstance(old,dict) and old.get("binding",{}).get("execution_id")==eid
+                        and old.get("binding",{}).get("cursor_step")==cursor):
+                    return None
+        before = self.sql("""SELECT jsonb_build_object(
+            'eligible',count(*) FILTER (WHERE d.status='QUEUED' AND d.lane='GPT_NATIVE'),
+            'exact',count(*) FILTER (WHERE d.status='QUEUED' AND d.lane='GPT_NATIVE'
+                AND d.execution_id=:'eid' AND d.cursor_step=:'cursor'
+                AND e.manifest->>'fixture_only'='true' AND e.manifest->>'candidate_head_sha'=:'head'
+                AND e.manifest->>'event_sha'=:'event_sha'),
+            'previous',count(*) FILTER (WHERE d.execution_id=:'eid' AND d.claimed_at IS NOT NULL))
+            FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id);""",eid,cursor)
+        if before != {"eligible":1,"exact":1,"previous":0}:
+            return None
+        print("NATIVE_ACTION_REQUIRED=75; TIMER_START", flush=True)
+        started = time.monotonic()
+        time.sleep(15)
+        elapsed = round((time.monotonic()-started)*1000)
+        if elapsed < 15000 or not self.head_current():
+            return None
+        claim = self.sql("SELECT public.lf_harness_dispatch_claim_v1('GPT_NATIVE',:'owner');",eid,cursor)
+        rows = self.claim_readback(eid,cursor)
+        if (claim.get("outcome")!="CLAIMED" or claim.get("execution_id")!=eid
+                or claim.get("cursor_step")!=cursor or claim.get("lane")!="GPT_NATIVE"
+                or len(rows)!=1 or rows[0].get("dispatch_id")!=claim.get("dispatch_id")):
+            return None
+        row = rows[0]
+        binding = {"execution_id":eid,"cursor_step":cursor,"dispatch_id":row["dispatch_id"],
+                   "head_sha":self.head,"event_sha":self.event_sha,"run_id":self.run,
+                   "claim_sha256":self.digest(row),"contract_sha256":self.digest(contract)}
+        public = {"binding":binding,"branch":self.branch,"claim_readback":row,
+                  "action":contract["action"],"mode":contract["mode"],"timer_ms":elapsed,
+                  "fixture_only":True,"effect_authority":False,
+                  "task":"Propose a short, concrete three-step plan to validate an isolated sandbox build without production writes. Return material only, not a judgment or authorization."}
+        body = self.REQUEST+json.dumps(public,sort_keys=True,ensure_ascii=False)
+        posted = self.gh(f"repos/{self.repo}/issues/{self.issue}/comments","--method","POST","-f","body="+body)
+        if (posted.get("body")!=body or posted.get("user",{}).get("login")!="github-actions[bot]"
+                or type(posted.get("id")) is not int):
+            return None
+        print("NATIVE_DISPATCH_PUBLISHED="+json.dumps({"request_comment_id":posted["id"],"binding":binding}),flush=True)
+        deadline = time.monotonic()+150
+        while time.monotonic()<deadline:
+            matches=[]
+            for comment in self.comments():
+                answer = self.response_material(comment,binding,posted["id"],owner_id)
+                if answer is not None:
+                    matches.append((comment,answer))
+            if len(matches)>1:
+                return None
+            if len(matches)==1:
+                comment,answer=matches[0]
+                if not self.head_current() or self.claim_readback(eid,cursor)!=rows:
+                    return None
+                # Material is not evaluated or certified here. The existing
+                # consumer must submit it to its own recorder/judge.
+                receipt={"binding":binding,"request_comment_id":posted["id"],
+                         "response_comment_id":comment["id"],"material_sha256":answer["material_sha256"],
+                         "timer_ms":elapsed,"fixture_only":True,"production_write":False,
+                         "effect_authority":False}
+                Path("native-issue-dispatch-receipt.json").write_text(json.dumps(receipt,sort_keys=True)+"\n",encoding="utf-8")
+                print("NATIVE_DISPATCH_CONSUMED="+json.dumps(receipt),flush=True)
+                return [{"step_id":cursor,
+                         "evidence_ref":f"github://{self.repo}/issues/comments/{comment['id']}",
+                         "evidence_payload":{"sandbox_material":answer["material"],
+                                             "artifact_sha256":answer["material_sha256"]}}]
+            time.sleep(3)
+        print("NATIVE_RECEIVER_TIMEOUT_NONTERMINAL",flush=True)
+        return None
+
+
+def run_creator_continuation(request, headers, *, native_dispatch=None):
+    """Consume existing canonical gates, including one focused in-process repair.
+    The optional native worker is supplied by trusted in-process code, never by
+    an issue. No model invocation, authority grant, or replay of a failed batch.
+    Further eligible repairs remain nonterminal; the server owns retry policy.
+    """
+    def repair_current(current, result):
+        cp_path = Path.cwd() / "profile-native-continuation.json"
+        cp = json.loads(cp_path.read_text(encoding="utf-8"))
+        handoff = cp.get("blocked_handoff", {})
+        owner = cp.get("owning_chat_continuation", {})
+        failed = result.get("failed_step")
+        if (result.get("continuation_disposition") != "RETURN_TO_WORKER_FOR_SELF_REPAIR"
+                or cp.get("execution_id") != request["execution_id"]
+                or cp.get("child_execution_id") != request["execution_id"]
+                or handoff.get("cursor") != failed
+                or handoff.get("next_action") != "REPAIR_EVIDENCE_AND_REVALIDATE"
+                or owner.get("terminal_response_allowed") is not False
+                or handoff.get("effect_authority") is not False):
+            return 1, result
+        # The durable cursor identifies the failed unit; never replay other
+        # already accepted steps or cross a separate governed writer boundary.
+        cp.update(next_action="REPAIR_AND_RESUBMIT_EXACT_STEP",
+                  terminal_response_allowed=False, user_action_required=False,
+                  dispatch_status="ACTION_REQUIRED")
+        cp_path.write_text(json.dumps(cp, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+        if (native_dispatch is None or len(current["steps"]) != 1
+                or handoff.get("retry_allowed") is not True
+                or failed in {"pre_write_execution_binding_gate", "github_write",
+                              "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"}):
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, result
+        corrected = native_dispatch(cp)
+        if (not skill_dispatch_batch_valid(corrected) or len(corrected) != 1
+                or corrected[0]["step_id"] != failed
+                or corrected[0]["evidence_payload"] == current["steps"][0]["evidence_payload"]):
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, result
+        retry_request = {**request, "steps": corrected}
+        status, retry = call_json(EDGE_URL, {
+            "action": "profile_native_creator_step_batch_v1",
+            "execution_id": request["execution_id"], "steps": corrected,
+        }, {"authorization": f"Bearer {oidc()}"})
+        accepted = (status == 200 and isinstance(retry, dict)
+                    and retry.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
+                    and retry.get("execution_id") == request["execution_id"]
+                    and retry.get("steps_recorded") == 1 and retry.get("next_step") != failed)
+        if not record_skill_creation_checkpoint(retry_request, retry, status, accepted):
+            return 1, result
+        if accepted:
+            return 0, retry
+        # No local retry-limit policy or fabricated terminal state. The next
+        # eligible repair belongs to the same active native worker.
+        updated = json.loads(cp_path.read_text(encoding="utf-8"))
+        next_handoff = updated.get("blocked_handoff", {})
+        if (next_handoff.get("cursor") == failed
+                and next_handoff.get("next_action") == "REPAIR_EVIDENCE_AND_REVALIDATE"
+                and updated.get("owning_chat_continuation", {}).get("terminal_response_allowed") is False):
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED, retry
+        return 1, retry
+
     batches = [request["steps"], *request.get("continuation_batches", [])]
+    # Use the existing receiver seam, not a second scheduler. Each dynamic
+    # batch is constructed after the server's exact cursor/readback, never
+    # from a precomputed step list. The CLI has no cognitive callback.
+    accepted_steps = set()
     for index, steps in enumerate(batches):
         if index:
             headers = {"authorization": f"Bearer {oidc()}"}
@@ -1740,12 +2169,17 @@ def run_creator_continuation(request, headers):
                               "code": "CREATOR_CONTINUATION_CHECKPOINT_INVALID"}))
             return 1
         if not success:
-            return 1  # Never replay an ambiguous or rejected write automatically.
+            disposition, result = repair_current(current, result)
+            if disposition:
+                return disposition
         # Consume deterministic gates in the same authorized run, only after the
         # preceding canonical readback; never fabricate the next semantic input.
+        auto_consumed = set()
         while (result.get("next_step") in {"completeness", "manifest", "sandbox", "partial_scope_guard"}
                and not (index + 1 < len(batches) and result.get("next_step") == batches[index + 1][0]["step_id"])):
             name = result["next_step"]
+            if name in accepted_steps or name in auto_consumed or any(s["step_id"] == name for s in steps):
+                return 1
             auto_step = {"step_id": name, "evidence_ref": "server://creator-phase4/frozen-source",
                          "evidence_payload": {"blocking_codes": []}}
             current = {**request, "steps": [auto_step]}
@@ -1756,18 +2190,69 @@ def run_creator_continuation(request, headers):
             success = (code == 200 and result.get("outcome") == "CREATOR_STEP_BATCH_RECORDED"
                        and result.get("execution_id") == request["execution_id"]
                        and result.get("steps_recorded") == 1 and result.get("next_step") != name)
-            if not record_skill_creation_checkpoint(current, reply, code, success) or not success:
+            if not record_skill_creation_checkpoint(current, reply, code, success):
                 return 1
+            if not success:
+                disposition, result = repair_current(current, result)
+                if disposition:
+                    return disposition
+            auto_consumed.add(name)
+        accepted_steps.update(s["step_id"] for s in steps)
+        # Include any deterministic steps just consumed before the next handoff.
+        accepted_steps.update(auto_consumed)
+        cursor = result.get("next_step")
+        boundary = cursor in {"pre_write_execution_binding_gate", "github_write",
+                              "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"}
         if index + 1 < len(batches):
             expected = batches[index + 1][0]["step_id"]
-            cursor = result.get("next_step")
-            if (cursor != expected or cursor in {"pre_write_execution_binding_gate",
-                    "github_write", "github_write_SEPARATE_GOVERNED_GATE", "RETURN_TO_PARENT_PROFILE"}):
+            if cursor != expected or boundary or cursor in accepted_steps:
                 print(json.dumps({"phase": "CREATOR_CONTINUATION_CHECKPOINT",
                     "outcome": "BLOCKED", "code": "CREATOR_NEXT_BATCH_CURSOR_MISMATCH_OR_AUTHORITY_BOUNDARY",
                     "next_step": cursor, "planned_step": expected}))
                 return 1
-    return 0  # All supplied evidence recorded, NOT creation completion.
+            continue
+        cp_path = Path.cwd() / "profile-native-continuation.json"
+        cp = json.loads(cp_path.read_text(encoding="utf-8"))
+        owner = cp.get("owning_chat_continuation", {})
+        if (cp.get("execution_id") != request["execution_id"]
+                or cp.get("child_execution_id") != request["execution_id"]
+                or cp.get("next_step") != cursor
+                or cp.get("continuation_disposition") != "CONTINUE"
+                or cp.get("child_completed") is not False
+                or owner.get("terminal_response_allowed") is not False
+                or owner.get("effect_authority") is not False
+                or not cursor or cursor in accepted_steps):
+            return 1
+        cp.update(next_action=owner["action"], terminal_response_allowed=False,
+                  user_action_required=False, dispatch_status="ACTION_REQUIRED")
+        cp_path.write_text(json.dumps(cp, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+        # Only a fully reconciled Harness contract can drive an automatic
+        # cognitive submission. Legacy cursors remain a recoverable handoff.
+        plan = cp.get("recovery_plan", {})
+        contract = plan.get("next_step", {}).get("execute", {})
+        if (boundary or native_dispatch is None
+                or cp.get("cursor_source") != "HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK"
+                or plan.get("cursor") != cursor or contract.get("step_id") != cursor
+                or contract.get("action") != "profile_native_creator_step_batch_v1"
+                or contract.get("mode") not in {"BUILD_AND_SUBMIT", "RERUN_AND_SUBMIT", "SUBMIT_REUSE_CLAIM"}):
+            print(json.dumps({"phase": "CREATOR_CONTINUATION_CHECKPOINT",
+                "status": "NATIVE_ACTION_REQUIRED", "execution_id": request["execution_id"],
+                "next_step": cursor, "receiver_connected": native_dispatch is not None,
+                "terminal_response_allowed": False}))
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+        produced = native_dispatch(cp)
+        if (not skill_dispatch_batch_valid(produced) or len(produced) != 1
+                or produced[0]["step_id"] != cursor):
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+        # Reuse claims must match the exact claim chosen by the canonical plan.
+        payload = produced[0]["evidence_payload"]
+        if (contract["mode"] == "SUBMIT_REUSE_CLAIM"
+                and payload.get("harness_reuse_claim") != contract.get("harness_reuse_claim")):
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+        if contract["mode"] != "SUBMIT_REUSE_CLAIM" and "harness_reuse_claim" in payload:
+            return SKILL_CREATION_NATIVE_ACTION_REQUIRED
+        batches.append(produced)
+    return SKILL_CREATION_NATIVE_ACTION_REQUIRED
 
 
 def main(request=None, parent_handoff=None):
@@ -2000,7 +2485,8 @@ def main(request=None, parent_handoff=None):
         # A successful skill plan is not profile terminality, hence nonzero.
         return 1
     if isinstance(request, dict) and request.get("kind") == "CREATOR_STEP_BATCH":
-        return run_creator_continuation(request, headers)
+        return run_creator_continuation(request, headers,
+                                        native_dispatch=GitHubIssueDispatchReceiver.from_environment())
     if isinstance(request, dict) and request.get("kind") == "SKILL_STEP_BATCH":
         code, reply = call_json(EDGE_URL, {
             "action": "profile_native_skill_step_batch_v1",

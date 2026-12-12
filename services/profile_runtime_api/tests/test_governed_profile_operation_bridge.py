@@ -490,7 +490,7 @@ class Step50PgDualIsolatedSimulation(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, "PG_IMAGE_START_FAILED:" + proc.stderr[:400])
             try:
                 for _ in range(60):
-                    ready = subprocess.run(["docker", "exec", name, "pg_isready", "-U", "postgres"],
+                    ready = subprocess.run(["docker", "exec", name, "pg_isready", "-h","127.0.0.1","-U", "postgres"],
                                           capture_output=True, text=True, timeout=10)
                     if ready.returncode == 0:
                         break
@@ -1097,7 +1097,7 @@ SELECT 'ROLLBACK_RUN_COPY_EMPTY='||
             self.assertEqual(launched.returncode,0,launched.stderr[-450:])
             try:
                 for _ in range(60):
-                    if subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+                    if subprocess.run(["docker","exec",name,"pg_isready","-h","127.0.0.1","-U","postgres"],
                                       capture_output=True,timeout=10).returncode==0:
                         break
                     time.sleep(1)
@@ -1312,7 +1312,7 @@ SELECT 'CASE|ENABLED_STALE|BLOCKED_STALE|PASS_BLOCKED';
             try:
                 for _ in range(90):
                     if subprocess.run(["docker","exec",name,"pg_isready",
-                                       "-U","postgres"],capture_output=True,
+                                       "-h","127.0.0.1","-U","postgres"],capture_output=True,
                                        timeout=10).returncode==0:
                         break
                     time.sleep(1)
@@ -1546,7 +1546,7 @@ CREATE TABLE public.lf_profile_skill_selection_receipt_v1(
             try:
                 for _ in range(90):
                     ready = subprocess.run(
-                        ["docker", "exec", name, "pg_isready", "-U", "postgres"],
+                        ["docker", "exec", name, "pg_isready", "-h","127.0.0.1","-U", "postgres"],
                         capture_output=True, timeout=10
                     )
                     if ready.returncode == 0:
@@ -1665,7 +1665,7 @@ SELECT gen_random_uuid(),'RUN-TEST-01','INPUT_GOVERNANCE_CONTEXT_PACK',
             self.assertEqual(p.returncode,0,p.stderr[-800:])
             try:
                 for _ in range(90):
-                    ready=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+                    ready=subprocess.run(["docker","exec",name,"pg_isready","-h","127.0.0.1","-U","postgres"],
                         capture_output=True,timeout=10)
                     if ready.returncode==0: break
                     time.sleep(1)
@@ -1732,7 +1732,7 @@ class IgV58CurrentSourceRecurationPg17Pg18(unittest.TestCase):
             try:
                 for _ in range(90):
                     ready=subprocess.run(
-                        ["docker","exec",name,"pg_isready","-U","postgres"],
+                        ["docker","exec",name,"pg_isready","-h","127.0.0.1","-U","postgres"],
                         capture_output=True,timeout=10)
                     if ready.returncode==0:break
                     time.sleep(1)

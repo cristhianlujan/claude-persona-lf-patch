@@ -132,6 +132,9 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertFalse(ck["blocked_handoff"]["automatic_retry"])
                 self.assertFalse(ck["blocked_handoff"]["effect_authority"])
                 self.assertNotIn("execute", ck["blocked_handoff"])
+                self.assertIn("No confundas el bloqueo", ck["owning_chat_continuation"]["instruction"])
+                self.assertEqual(ck["owning_chat_continuation"]["enforcement_case"], "RESOLVE_REFUSAL")
+                self.assertNotIn("vuelve a presentar el mismo paso", ck["owning_chat_continuation"]["instruction"])
                 readback = ck["blocked_handoff"]["contract_readback_request"]
                 self.assertEqual(readback["execution_id"], eid)
                 self.assertEqual(readback["component_readback"]["query"]["mode"], "PINNED")
@@ -157,6 +160,24 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 ck = json.loads(path.read_text())
                 self.assertEqual(ck["blocked_handoff"]["next_action"], "REPAIR_EVIDENCE_AND_REVALIDATE")
                 self.assertEqual(ck["blocked_handoff"]["repair_reason"], "MISSING_EVIDENCE")
+                owner = ck["owning_chat_continuation"]
+                self.assertEqual(owner["execution_id"], eid)
+                self.assertEqual(owner["failure_code"], reply["code"])
+                self.assertTrue(owner["continuity_required"])
+                self.assertFalse(owner["user_action_required"])
+                self.assertFalse(owner["terminal_response_allowed"])
+                self.assertFalse(owner["effect_authority"])
+                self.assertIn("no cierres ni te detengas", owner["instruction"])
+                self.assertIn("contract_readback_request", owner["instruction"])
+                self.assertIn("D07", owner["instruction"])
+                self.assertEqual(owner["enforcement_case"], "REPAIR")
+                self.assertIn("un código de error repetido por sí solo", owner["instruction"])
+                self.assertIn("Dos intentos con el mismo diff o error exacto de CI", owner["instruction"])
+                self.assertIn("sin cambio material verificable", owner["instruction"])
+                self.assertIn("preservando o reforzando el oráculo original", owner["instruction"])
+                self.assertIn("No modifiques contratos", owner["instruction"])
+                self.assertIn("nuevo juicio", owner["acceptance"])
+                self.assertIn("siguiente contrato", owner["instruction"])
                 self.assertFalse(ck["blocked_handoff"]["automatic_retry"])
                 self.assertFalse(ck["child_completed"])
                 self.assertFalse(fn(request, dict(reply, child_execution_id="EXEC-OTHER"), 409, False))
@@ -218,7 +239,37 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertEqual(checkpoint["next_step"], "operational_source")
                 self.assertEqual(checkpoint["status"], "CONTINUATION_REQUIRED_NOT_COMPLETE")
                 self.assertEqual(checkpoint["recovery_plan"]["next_step"]["execute"]["request"], next_request)
-                self.assertFalse(checkpoint["owning_chat_continuation"]["terminal_response_allowed"])
+                owner = checkpoint["owning_chat_continuation"]
+                self.assertFalse(owner["terminal_response_allowed"])
+                self.assertEqual(owner["enforcement_case"], "RECOVER_NEXT")
+                self.assertIn("EJECUCIÓN CONTINUA GOBERNADA", owner["instruction"])
+                self.assertIn("CONTROL ADAPTATIVO", owner["instruction"])
+                self.assertIn("ACCIÓN OBLIGATORIA", owner["instruction"])
+                self.assertIn("ZERO_COST_ONLY", owner["instruction"])
+                for required in ("LOTE COMPLETO", "CI EN CURSO", "ALCANCE:", "SIGUIENTE CONTRATO",
+                                 "no detiene trabajo independiente", "nunca PENDIENTE"):
+                    self.assertIn(required, owner["instruction"])
+                for decision, mode, case in (
+                    ("BUILD", "BUILD_AND_SUBMIT", "BUILD"),
+                    ("RERUN_ALWAYS", "RERUN_AND_SUBMIT", "RERUN"),
+                    ("REUSE_EXPECTED", "BUILD_AND_SUBMIT", "REUSE_VERIFICATION"),
+                    ("REUSE_READY", "SUBMIT_REUSE_CLAIM", "REUSE_VERIFICATION"),
+                ):
+                    variant = copy.deepcopy(reply)
+                    pending = variant["recovery_plan"]["pending_steps"][0]
+                    pending["decision"] = decision
+                    pending["execute"]["mode"] = mode
+                    if mode == "SUBMIT_REUSE_CLAIM":
+                        claim = {"source_attempt_id": 1, "build_sha256": "a"*64,
+                                 "artifact_sha256": "b"*64}
+                        pending["execute"]["harness_reuse_claim"] = claim
+                        pending["execute"]["request"]["steps"][0]["evidence_payload"] = {"harness_reuse_claim": claim}
+                    self.assertTrue(fn(request, variant, 200, True))
+                    contract = json.loads(path.read_text())["owning_chat_continuation"]
+                    self.assertEqual(contract["enforcement_case"], case)
+                    if case == "REUSE_VERIFICATION":
+                        self.assertIn("REUSE_EXPECTED no es permiso", contract["instruction"])
+                        self.assertIn("conserva artifact_sha256", contract["instruction"])
                 for mutate in (
                     lambda x: x.pop("recovery_plan"),
                     lambda x: x["recovery_plan"].update(cursor="router"),
@@ -240,6 +291,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     "action": "github_write_SEPARATE_GOVERNED_GATE", "mode": "SEPARATE_GOVERNED_GATE",
                     "judge_evidence_required": True, "effect_authority": False}}]
                 self.assertTrue(fn(request, writer, 200, True))
+                self.assertEqual(json.loads(path.read_text())["owning_chat_continuation"]["enforcement_case"], "SEPARATE_AUTHORITY")
                 writer["recovery_plan"]["pending_steps"][0]["execute"]["effect_authority"] = True
                 self.assertFalse(fn(request, writer, 200, True))
 
@@ -1622,6 +1674,66 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertTrue(m["record_skill_creation_checkpoint"](body, response, 200, True))
                 self.assertEqual(m["run_skill_creation_dispatch"](body, response, native_dispatch=lambda cp: [{"step_id": "close", "evidence_ref":"fixture://wrong", "evidence_payload":{}}]), 1)
 
+    def test_creator_first_repairable_failure_keeps_same_run_and_consumes_next(self):
+        eid = "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001"
+        step, successor = "pack_internal_depth_validation", "examples_depth_validation"
+        def item(name, value):
+            return {"step_id": name, "evidence_ref": "fixture://transport",
+                    "evidence_payload": {"fixture": value}}
+        first, fixed, second = item(step, "bad"), item(step, "corrected"), item(successor, "next")
+        request = {"kind": "CREATOR_STEP_BATCH", "execution_id": eid,
+                   "steps": [first], "continuation_batches": [[second]]}
+        for mode in ("repair", "no_worker", "unchanged", "hard_block", "wrong_cursor", "repair_fails"):
+            with self.subTest(mode=mode), patch.dict(os.environ, self.env, clear=True):
+                m = runpy.run_path(str(SCRIPT), run_name="creator_first_failure")
+                calls, dispatched = [], []
+                def edge(url, body, headers):
+                    self.assertEqual(body["execution_id"], eid)
+                    self.assertEqual(body["action"], "profile_native_creator_step_batch_v1")
+                    calls.append(body["steps"])
+                    reply = {"execution_id": eid, "child_execution_id": eid,
+                             "operation_code": "CREACION_PERFIL_LF", "child_completed": False}
+                    if len(calls) == 1 or (mode == "repair_fails" and len(calls) == 2):
+                        cursor = "foreign_step" if mode == "wrong_cursor" else step
+                        reply.update(outcome="BLOCKED", code="DEPTH_EVIDENCE_INCOMPLETE",
+                                     repair_reason="MISSING_EVIDENCE", failed_step=step, steps_recorded=0,
+                                     retry_allowed=mode != "hard_block",
+                                     continuation_disposition="BLOCKED" if mode == "hard_block" else "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                                     next_step=None if mode == "hard_block" else step,
+                                     recovery_plan={"schema_version": "LF_HARNESS_RECOVERY_VIEW_V1",
+                                         "recovery_action": "CONTINUE_SAME_EXECUTION", "cursor": cursor,
+                                         "judge_required_for_every_build": True, "approvals_transferred": False,
+                                         "pending_steps": [{"step_id": cursor}]})
+                        return 409, reply
+                    reply.update(outcome="CREATOR_STEP_BATCH_RECORDED", steps_recorded=1,
+                                 next_step=successor if len(calls) == 2 else "evals_depth_validation",
+                                 continuation_disposition="CONTINUE", cursor_source="CANONICAL_STEP_LEDGER_READBACK")
+                    return 200, reply
+                def worker(cp):
+                    dispatched.append(cp)
+                    self.assertEqual(cp["execution_id"], eid)
+                    self.assertEqual(cp["blocked_handoff"]["cursor"], step)
+                    self.assertFalse(cp["terminal_response_allowed"])
+                    self.assertFalse(cp["blocked_handoff"]["effect_authority"])
+                    return [first if mode == "unchanged" else fixed]
+                with patch.dict(m["main"].__globals__, {"call_json": edge, "oidc": lambda: "fixture-token"}), \
+                        patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                    rc = m["run_creator_continuation"](request, {"authorization": "fixture"},
+                        native_dispatch=None if mode == "no_worker" else worker)
+                expected = 1 if mode in ("hard_block", "wrong_cursor") else m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"]
+                self.assertEqual(rc, expected)
+                self.assertEqual(calls, [[first], [fixed], [second]] if mode == "repair"
+                                 else [[first], [fixed]] if mode == "repair_fails" else [[first]])
+                self.assertEqual(len(dispatched), int(mode in ("repair", "unchanged", "repair_fails")))
+                checkpoint = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
+                self.assertFalse(checkpoint["child_completed"])
+                if mode == "repair":
+                    self.assertEqual(checkpoint["next_step"], "evals_depth_validation")
+                    self.assertIn("El PASS del paso no cierra", checkpoint["owning_chat_continuation"]["instruction"])
+                    self.assertTrue(checkpoint["owning_chat_continuation"]["continuity_required"])
+                elif mode not in ("hard_block", "wrong_cursor"):
+                    self.assertFalse(checkpoint["owning_chat_continuation"]["terminal_response_allowed"])
+
     def test_creator_automation_chains_only_canonical_next_batch(self):
         eid = "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261206-001"
         def item(name):
@@ -1665,7 +1777,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     return 200, reply
                 with patch.dict(m["main"].__globals__, {"oidc": token, "call_json": edge}), \
                         patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
-                    self.assertEqual(m["main"](), 0 if mode == "clean" else 1)
+                    self.assertEqual(m["main"](), m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"] if mode == "clean" else 1)
                 self.assertEqual(len(calls), 2 if mode == "clean" else 1)
                 self.assertEqual(len(tokens), len(calls))
                 if mode == "clean":
@@ -1682,6 +1794,86 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.event["issue"]["body"] = json.dumps(payload)
         with self.assertRaisesRegex(ValueError, "CREATOR_STEP_BATCH_INVALID"):
             self.check()
+
+    def test_public_issue_receiver_strict_correlation_and_isolation(self):
+        with patch.dict(os.environ, self.env, clear=True):
+            m=runpy.run_path(str(SCRIPT),run_name="issue_receiver_test")
+            cls=m["GitHubIssueDispatchReceiver"]
+            self.assertIsNone(cls.from_environment())
+            with patch.dict(os.environ,{"LF_NATIVE_DISPATCH_RECEIVER":"GITHUB_ISSUE_SANDBOX"}):
+                with self.assertRaisesRegex(ValueError,"NATIVE_ISSUE_SANDBOX_TARGET_REQUIRED"):
+                    cls.from_environment()
+            binding={"execution_id":"EXEC-FIXTURE","cursor_step":"build","head_sha":"a"*40,
+                     "dispatch_id":7,"claim_sha256":"b"*64,"contract_sha256":"c"*64}
+            material="Synthetic isolated evidence"
+            answer={"binding":binding,"request_comment_id":100,"material":material,
+                    "material_sha256":cls.digest(material)}
+            def comment(payload, **kw):
+                return {"id":101,"user":{"id":42},"author_association":"OWNER",
+                        "body":cls.RESPONSE+json.dumps(payload),**kw}
+            self.assertEqual(cls.response_material(comment(answer),binding,100,42),answer)
+            for bad in (comment(answer,user={"id":43}),comment(answer,author_association="NONE"),
+                        comment(answer,id=99),comment(dict(answer,request_comment_id=99)),
+                        comment(dict(answer,binding={**binding,"head_sha":"d"*40})),
+                        comment(dict(answer,material_sha256="0"*64)),
+                        comment(dict(answer,effect_authority=True))):
+                self.assertIsNone(cls.response_material(bad,binding,100,42))
+
+    def test_creator_consumes_verified_dynamic_contract_not_presupplied_batch(self):
+        eid = "EXEC-NATIVE-CREATOR-FIXTURE-005"
+        first = {"step_id": "router", "evidence_ref": "fixture://first", "evidence_payload": {}}
+        successor = "operational_source"
+        for mode in ("connected", "no_receiver", "wrong_cursor", "authority", "reuse_mismatch"):
+            with self.subTest(mode=mode), patch.dict(os.environ, self.env, clear=True):
+                m = runpy.run_path(str(SCRIPT), run_name="creator_dynamic_contract")
+                calls, received = [], []
+                def edge(url, body, headers):
+                    self.assertEqual(body["execution_id"], eid)
+                    calls.append(body["steps"])
+                    cursor = ("github_write" if mode == "authority" else successor) if len(calls) == 1 else "github_write"
+                    separate = cursor == "github_write"
+                    claim = {"source_attempt_id": 1, "build_sha256": "a"*64, "artifact_sha256": "b"*64}
+                    reuse = mode == "reuse_mismatch" and not separate
+                    execute = {"step_id": cursor, "judge_evidence_required": True,
+                               "action": "github_write_SEPARATE_GOVERNED_GATE" if separate else "profile_native_creator_step_batch_v1",
+                               "mode": "SEPARATE_GOVERNED_GATE" if separate else "SUBMIT_REUSE_CLAIM" if reuse else "BUILD_AND_SUBMIT"}
+                    if separate:
+                        execute["effect_authority"] = False
+                    else:
+                        execute.update(request_label="lf-profile-resume-governed",
+                            request={"schema_version": "LF_PROFILE_NATIVE_CREATOR_STEP_BATCH_REQUEST_V1",
+                                     "execution_id": eid, "steps": [{"step_id": cursor, "evidence_ref": None,
+                                         "evidence_payload": {"harness_reuse_claim": claim} if reuse else {}}]})
+                        if reuse:
+                            execute["harness_reuse_claim"] = claim
+                    return 200, {"outcome": "CREATOR_STEP_BATCH_RECORDED", "operation_code": "CREACION_PERFIL_LF",
+                        "execution_id": eid, "child_execution_id": eid, "steps_recorded": 1,
+                        "next_step": "github_write_SEPARATE_GOVERNED_GATE" if separate else cursor,
+                        "child_completed": False, "continuation_disposition": "CONTINUE",
+                        "cursor_source": "HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK",
+                        "recovery_plan": {"schema_version": "LF_HARNESS_RECOVERY_VIEW_V1",
+                            "recovery_action": "CONTINUE_SAME_EXECUTION", "cursor": cursor,
+                            "judge_required_for_every_build": True, "approvals_transferred": False,
+                            "pending_steps": [{"step_id": cursor, "decision": "REUSE_READY" if reuse else "BUILD",
+                                               "execute": execute}]}}
+                def worker(cp):
+                    received.append(cp)
+                    self.assertEqual(cp["execution_id"], eid)
+                    self.assertEqual(cp["next_step"], successor)
+                    self.assertFalse(cp["terminal_response_allowed"])
+                    return [{"step_id": "wrong_step" if mode == "wrong_cursor" else successor,
+                             "evidence_ref": "fixture://new-evidence",
+                             "evidence_payload": {"fixture": "new"}}]
+                with patch.dict(m["main"].__globals__, {"call_json": edge, "oidc": lambda: "fixture-token"}), \
+                        patch.object(Path, "cwd", return_value=Path(self.tmp.name)):
+                    rc = m["run_creator_continuation"]({"kind": "CREATOR_STEP_BATCH", "execution_id": eid, "steps": [first]},
+                        {"authorization": "fixture"}, native_dispatch=None if mode == "no_receiver" else worker)
+                self.assertEqual(rc, m["SKILL_CREATION_NATIVE_ACTION_REQUIRED"])
+                self.assertEqual(len(calls), 2 if mode == "connected" else 1)
+                self.assertEqual(len(received), 0 if mode in ("no_receiver", "authority") else 1)
+                cp = json.loads((Path(self.tmp.name)/"profile-native-continuation.json").read_text())
+                self.assertEqual(cp["dispatch_status"], "ACTION_REQUIRED")
+                self.assertFalse(cp["terminal_response_allowed"])
 
     def test_direct_creator_checkpoint_reuses_existing_execution_and_cannot_close(self):
         with patch.dict(os.environ, self.env, clear=True):
