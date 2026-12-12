@@ -120,6 +120,8 @@ try {
  const lifecycle='supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql';
  await db.exec(def(reserve,'public.fn_lf_operation_reserve_execution_v1'));
  await db.exec(def(lifecycle,'public.lf_execution_admit_v1'));
+ // Apply the published progressive-admission delta before comparing with live source.
+ await db.exec(read('supabase/migrations/20261211035000_lf_harness_progressive_admission_v1.sql'));
  assert.equal(await get("select md5(prosrc) result from pg_proc where oid='public.fn_lf_operation_reserve_execution_v1(text,text,text,text,text,text,text,text,text,jsonb)'::regprocedure"),'3769c3147e2a01afa7a492b97e067bfe');
  assert.equal(await get("select md5(prosrc) result from pg_proc where oid='public.lf_execution_admit_v1(text,jsonb)'::regprocedure"),'7c221050f81b26b6378d17de0d6cbe7e');
  const reserveNew=async(id,typ,key=id)=>get("select public.fn_lf_operation_reserve_execution_v1($1,'CREATOR_FIXTURE',$2,'fixture-target',$3,repeat('a',64),'fixture-actor','example/repo','profiles/new','{}'::jsonb) result",[id,typ,key]);
