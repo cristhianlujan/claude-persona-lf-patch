@@ -28,7 +28,7 @@ BEGIN
 END $setup$;
 \i :producer_binding_candidate
 DO $test$
-DECLARE e text; d jsonb; r jsonb; n int:=0; rev text;
+DECLARE e text; d jsonb; r jsonb; n int:=0; prior_revision text;
 BEGIN
  SELECT execution_id,declaration INTO STRICT e,d FROM binding_fixture;
  r:=public.lf_execution_stage_context_v1(e,'design','ENTER');
@@ -57,11 +57,11 @@ BEGIN
  r:=public.lf_execution_stage_context_v1(e,'design','ENTER');
  PERFORM pg_temp.ok(r#>>'{harness,producer_binding,reason}'='EVENT_PROVENANCE_UNVERIFIED','provenance absent');n:=n+1;
  UPDATE public.v_lf_event_contract_provenance_effective_v4 SET provenance_valid=true WHERE event_type='STEP_EVIDENCE';
- SELECT sha INTO rev FROM public.rev WHERE op='OP_GENERICA';
+ SELECT sha INTO prior_revision FROM public.rev WHERE op='OP_GENERICA';
  UPDATE public.rev SET sha=repeat('0',64) WHERE op='OP_GENERICA';
  r:=public.lf_execution_stage_context_v1(e,'design','ENTER');
  PERFORM pg_temp.ok(r#>>'{harness,producer_binding,reason}'='OPERATION_REVISION_PIN_MISMATCH','revision changed');n:=n+1;
- UPDATE public.rev SET sha=rev WHERE op='OP_GENERICA';
+ UPDATE public.rev SET sha=prior_revision WHERE op='OP_GENERICA';
  r:=public.lf_execution_transition_decide_v1(e,'design','ENTER',
  jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/1','request_sha256',repeat('1',64)));
  PERFORM pg_temp.ok(r#>>'{stage_context,harness,producer_binding,state}'='DECLARATION_VERIFIED'
