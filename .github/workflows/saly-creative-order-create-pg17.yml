@@ -4372,7 +4372,37 @@ jobs:
             -f supabase/tests/lf_operation_step_attempts_shadow_pg17.sql 2>&1 | tee /tmp/lf_harness_reuse_pilot.log
           grep -F 'LF_HARNESS_REUSE_PILOT_PG17_PASS' /tmp/lf_harness_reuse_pilot.log
           if [ "${#selfref[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_SELF_REFERENCE_V3_PASS' /tmp/lf_harness_reuse_pilot.log; fi
-          if [ "${#selfref[@]}" -gt 0 ] && [ "${#durable[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_DURABLE_EXECUTION_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
+          if [ "${#selfref[@]}" -gt 0 ] && [ "${#durable[@]}" -gt 0 ]; then
+            grep -F 'LF_HARNESS_DURABLE_EXECUTION_PG17_PASS' /tmp/lf_harness_reuse_pilot.log
+            # Consume the actual recorder output from the existing isolated SQL
+            # suite, not a separately invented Deno fixture.
+            deno eval '
+              import {creatorSpecializedJudgmentReadback as consume} from "./supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts";
+              const marker = "LF_SPECIALIZED_RECORDER_READBACK=";
+              const lines = Deno.readTextFileSync("/tmp/lf_harness_reuse_pilot.log").split("\n").filter(x=>x.includes(marker));
+              if(lines.length!==1) throw Error("exact recorder readback required");
+              const p=JSON.parse(lines[0].split(marker)[1]);
+              if(p.fixture_only!==true||p.effect_authority!==false)throw Error("sandbox identity");
+              const accepted=consume(p.execution_id,p.operation_code,p.step_id,p.evidence_ref,p.result,p.rows);
+              if(!accepted||accepted.result!=="STEP_CLEAN_PASS"||accepted.effect_authority!==false)throw Error("actual SQL recorder projection refused");
+              if(consume(p.execution_id,p.operation_code,p.step_id,p.evidence_ref,p.result,[{...p.rows[0],derived_by_judge:"FOREIGN"}])!==null)throw Error("foreign judge accepted");
+              Deno.writeTextFileSync("/tmp/lf_specialized_recorder_readback.json",JSON.stringify(accepted));
+              console.log("LF_SPECIALIZED_RECORDER_EDGE_READBACK_PASS");
+            '
+            LF_PROFILE_EDGE_URL=http://127.0.0.1:1 python3 - <<'PY'
+          import json,runpy
+          from pathlib import Path
+          row=json.loads(Path("/tmp/lf_specialized_recorder_readback.json").read_text())
+          m=runpy.run_path("scripts/lf_profile_native_resume.py",run_name="isolated_recorder_readback")
+          request={"execution_id":row["execution_id"],"steps":[{"step_id":row["step_id"]}]}
+          checkpoint={"execution_id":row["execution_id"],"operation_code":row["operation_code"]}
+          reply={"specialized_judgment_readback_required":True,"specialized_judgment_readbacks":[row]}
+          consume=m["consume_creator_specialized_step_readbacks"]
+          assert consume(request,reply,checkpoint)["advance"] is True
+          assert consume(request,reply,dict(checkpoint,execution_id="foreign"))["advance"] is False
+          print("LF_SPECIALIZED_RECORDER_SQL_EDGE_RUNNER_READBACK_PASS fixture_only=true")
+          PY
+          fi
           if ls supabase/migrations/*_lf_harness_recovery_plan_v1.sql >/dev/null 2>&1; then grep -F 'LF_HARNESS_RECOVERY_PLAN_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
           if ls supabase/migrations/*_lf_harness_adaptive_context_v1.sql >/dev/null 2>&1; then grep -F 'LF_HARNESS_ADAPTIVE_CONTEXT_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
           if [ "${#durable[@]}" -gt 0 ] && [ "${#recovery[@]}" -gt 0 ] && [ "${#context[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_INTEGRATED_E2E_PG17_PASS' /tmp/lf_harness_reuse_pilot.log; fi
