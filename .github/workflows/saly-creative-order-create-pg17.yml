@@ -335,6 +335,11 @@ jobs:
           deno-version: v2.x
       - name: Creator canonical recorder readback regression
         run: deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Harness exact evaluator qualification regression
+        run: node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/harness_component.test.mjs
 
   lf-sandbox-evaluation-seed-v1:
     name: LF sandbox reusable evaluation source integrity

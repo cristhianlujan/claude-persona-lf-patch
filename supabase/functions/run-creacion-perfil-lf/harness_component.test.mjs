@@ -9,7 +9,7 @@ const pin = "b94a8999ae1dd14bfc5016eadd60eccb6987ca6003c0569510d47466a278e3db";
 const component = (activation) => ({
   key: { type: "EVALUATOR", code: "CREACION_PERFIL_LF/MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1" },
   identity: { state: "PRESENT", source: "lf_component_registry" }, contract: { state: "KNOWN", kind: "EXACT_SHA256", sha256: "1".repeat(64) },
-  revision: { state: "KNOWN", kind: "COMPONENT_SHA256", sha256: j18 }, qualification: { state: "QUALIFIED", revision_sha256: pin },
+  revision: { state: "KNOWN", kind: "COMPONENT_SHA256", sha256: j18 }, qualification: { state: "QUALIFIED", revision_sha256: j18, receipt_id: "fixture:qualification" },
   activation, evidence: { effective_judge: { state: "PRESENT", kind: "COMPONENT_SHA256", judge_sha: j18 } },
   dependencies: { coverage: "PARTIAL", truncated: false, items: [{ relation: "JUDGES", to: { step_id: "evals_depth" }, state: "PRESENT", source: "bindings" },
     { relation: "USES", to: { type: "OPERATION", code: "CREACION_PERFIL_LF" }, state: "UNDETERMINED", reason: "NOT_REGISTERED" }] } });
@@ -52,4 +52,27 @@ test("ABSENT or UNDETERMINED revision never backs reuse; foreign or malformed re
   assert.equal(ref.checkpoint.resume_from, "CHECKPOINT_PAYLOAD");
   assert.equal(consumeComponentReadback({ ...pinned, execution_id: "EXEC-OTHER-0000000" }, exec), null);
   assert.equal(consumeComponentReadback({ version: 2 }, exec), null);
+});
+
+// Exact evaluator qualification is not a semantic accuracy measurement. The
+// same readback must not count an old revision or missing receipt as qualified.
+test("D09.1 exact evaluator qualification, no inferred accuracy or new review gate", () => {
+  const good = consumeComponentReadback(current, exec).planning[0];
+  assert.equal(good.qualified, true);
+  assert.equal(good.evaluator_quality.semantic_false_pass_rate, null);
+  assert.equal(good.evaluator_quality.semantic_false_fail_rate, null);
+  assert.equal(good.evaluator_quality.next_action, "CONSUME_SPECIALIZED_JUDGE");
+  assert.equal(good.evaluator_quality.new_block, false);
+  for (const qualification of [
+    { state: "QUALIFIED", revision_sha256: pin, receipt_id: "fixture:stale" },
+    { state: "QUALIFIED", revision_sha256: j18 },
+    { state: "REVOKED", revision_sha256: j18, receipt_id: "fixture:revoked" },
+  ]) {
+    const view = {...current, components: [{...current.components[0], qualification}]};
+    const p = consumeComponentReadback(view, exec).planning[0];
+    assert.equal(p.qualified, false);
+    assert.equal(p.evaluator_quality.qualification_receipt_id, null);
+    assert.equal(p.evaluator_quality.next_action, "RESOLVE_APPLICABLE_SPECIALIZED_JUDGE_QUALIFICATION");
+    assert.equal(p.evaluator_quality.effect_authority, false);
+  }
 });

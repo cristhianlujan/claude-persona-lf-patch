@@ -13,6 +13,8 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/HARNESS_RETENTION_CONTRACT_CANDIDATE.md": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_retention_readback_pg17.py": "TRANSVERSAL_ASSETS",
     "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
-    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION"
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/run-creacion-perfil-lf/harness_component.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/run-creacion-perfil-lf/harness_component.test.mjs": "SUPABASE_FUNCTION"
   }
 }
