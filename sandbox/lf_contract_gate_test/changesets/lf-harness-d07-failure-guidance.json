@@ -6,6 +6,7 @@
     "supabase/functions/run-creacion-perfil-lf/harness_recovery.ts": "SUPABASE_FUNCTION",
     "supabase/functions/run-creacion-perfil-lf/harness_recovery.test.mjs": "SUPABASE_FUNCTION",
     ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
-    "sandbox/lf_contract_gate_test/changesets/lf-harness-d07-failure-guidance.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-d07-failure-guidance.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261212071500_lf_harness_failure_guidance_v1.sql": "MIGRATION"
   }
 }

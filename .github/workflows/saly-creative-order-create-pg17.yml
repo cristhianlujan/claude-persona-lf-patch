@@ -40,6 +40,7 @@ on:
       - 'supabase/tests/lf_operation_step_attempts_shadow_pg17.sql'
       - 'supabase/migrations/*_lf_harness_governed_reuse_scope_v1.sql'
       - 'supabase/migrations/*_lf_harness_governed_recovery_integration_v1.sql'
+      - 'supabase/migrations/*_lf_harness_failure_guidance_v1.sql'
       - 'supabase/tests/lf_harness_governed_recovery_integration_pg17.sql'
       - 'supabase/tests/lf_harness_governed_reuse_scope_pg17.sql'
       - 'supabase/tests/fixtures/lf_creator_recorder_live_v1.sql'
@@ -53,6 +54,7 @@ on:
       - 'supabase/migrations/*_lf_harness_lifecycle_generic_v1.sql'
       - 'supabase/migrations/*_lf_harness_step_cursor_enforcement_v1.sql'
       - 'supabase/migrations/*_lf_harness_progressive_guidance_v1.sql'
+      - 'supabase/migrations/*_lf_harness_current_step_authority_guidance_v1.sql'
       - 'supabase/tests/lf_harness_lifecycle_generic_pg17.sql'
       - 'supabase/migrations/*_lf_harness_progressive_admission_v1.sql'
       - 'supabase/migrations/*_lf_harness_historical_dispatch_guard_v1.sql'
@@ -4258,11 +4260,18 @@ jobs:
             if [ "${#gi[@]}" -gt 0 ]; then
               test "${#gi[@]}" = 1
               proof=()
-              if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then proof=(-v d07_failure_proof=1); fi
+              if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then
+                fg=(supabase/migrations/*_lf_harness_failure_guidance_v1.sql)
+                test "${#fg[@]}" = 1
+                proof=(-v d07_failure_proof=1 -v failure_release="${fg[0]}" -v failure_release_code="$(basename "${fg[0]}" .sql)")
+              fi
               psql -X -v ON_ERROR_STOP=1 "${proof[@]}" -v migration_governed_recovery="${gi[0]}" -f supabase/tests/lf_harness_governed_recovery_integration_pg17.sql 2>&1 | tee /tmp/lf_harness_governed_recovery.log
               grep -F 'LF_HARNESS_GOVERNED_RECOVERY_INTEGRATION_PG17_PASS 8/8' /tmp/lf_harness_governed_recovery.log
               grep -F 'LF_HARNESS_D05_D12_INCREMENTAL_PG17_PASS runs=3' /tmp/lf_harness_governed_recovery.log
-              if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then grep -F 'LF_HARNESS_D07_FAILURE_GUIDANCE_PG17_PASS cases=7' /tmp/lf_harness_governed_recovery.log; fi
+              if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then
+                grep -F 'LF_HARNESS_D07_FAILURE_GUIDANCE_PG17_PASS cases=7' /tmp/lf_harness_governed_recovery.log
+                grep -F 'LF_HARNESS_D07_RELEASE_EXACT_PASS' /tmp/lf_harness_governed_recovery.log
+              fi
             fi
           fi
 
@@ -4674,10 +4683,15 @@ jobs:
             test "${#b[@]}" = 1 && test "${#c[@]}" = 1
             sha256sum "${b[0]}" "${c[0]}" supabase/tests/lf_harness_transition_receipt_binding_pg17.sql
             extra=(-v migration_binding="${b[0]}" -v migration_binding_code="$(basename "${b[0]}" .sql)" -v migration_consumer="${c[0]}" -f supabase/tests/lf_harness_transition_receipt_binding_pg17.sql)
-            if [[ "$GITHUB_HEAD_REF" == "lf/harness-d05-d12-incremental-governed-proof" ]]; then
+            if [[ "$GITHUB_HEAD_REF" == "lf/harness-d05-d12-incremental-governed-proof" || "$GITHUB_HEAD_REF" == "lf/harness-d03-authority-classification-alignment" ]]; then
               g=(supabase/migrations/*_lf_harness_progressive_guidance_v1.sql)
               test "${#g[@]}" = 1
               extra=(-v progressive_authority_proof=1 -v guidance_release="${g[0]}" -v guidance_release_code="$(basename "${g[0]}" .sql)" "${extra[@]}")
+              if [[ "$GITHUB_HEAD_REF" == "lf/harness-d03-authority-classification-alignment" ]]; then
+                h=(supabase/migrations/*_lf_harness_current_step_authority_guidance_v1.sql)
+                test "${#h[@]}" = 1
+                extra=(-v current_step_authority_proof=1 -v step_authority_release="${h[0]}" -v step_authority_release_code="$(basename "${h[0]}" .sql)" "${extra[@]}")
+              fi
             fi
           fi
           psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
@@ -4686,12 +4700,13 @@ jobs:
             -f supabase/tests/lf_harness_lifecycle_normative_consumption_pg17.sql "${extra[@]}" 2>&1 | tee /tmp/lf_harness_normative.log
           grep -F 'LF_HARNESS_LIFECYCLE_NORMATIVE_CONSUMPTION_PG17_PASS' /tmp/lf_harness_normative.log
           if [ "${#b[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_TRANSITION_RECEIPT_BINDING_PG17_PASS' /tmp/lf_harness_normative.log; fi
-          if [[ "$GITHUB_HEAD_REF" == "lf/harness-d05-d12-incremental-governed-proof" ]]; then
+          if [[ "$GITHUB_HEAD_REF" == "lf/harness-d05-d12-incremental-governed-proof" || "$GITHUB_HEAD_REF" == "lf/harness-d03-authority-classification-alignment" ]]; then
             grep -F 'LF_HARNESS_D03_PROGRESSIVE_AUTHORITY_PG17_PASS cases=8' /tmp/lf_harness_normative.log
             grep -F 'LF_HARNESS_PROGRESSIVE_GUIDANCE_RELEASE_EXACT_PASS' /tmp/lf_harness_normative.log
+            if [[ "$GITHUB_HEAD_REF" == "lf/harness-d03-authority-classification-alignment" ]]; then grep -F 'LF_HARNESS_D03_CURRENT_STEP_AUTHORITY_PG17_PASS cases=6' /tmp/lf_harness_normative.log; fi
           fi
       - name: Preserve progressive authority evidence
-        if: ${{ always() && github.head_ref == 'lf/harness-d05-d12-incremental-governed-proof' }}
+        if: ${{ always() && (github.head_ref == 'lf/harness-d05-d12-incremental-governed-proof' || github.head_ref == 'lf/harness-d03-authority-classification-alignment') }}
         uses: actions/upload-artifact@v4
         with:
           name: lf-harness-progressive-authority-${{ github.event.pull_request.head.sha }}

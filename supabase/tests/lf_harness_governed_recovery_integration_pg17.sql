@@ -237,13 +237,25 @@ END $incremental$;
 
 
 \if :{?d07_failure_proof}
-BEGIN;
-SET LOCAL client_min_messages=notice;
+SET client_min_messages=notice;
 DO $preimage$
 BEGIN
  IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='public.lf_harness_recovery_plan_v1(text)'::regprocedure)<>'b1872b9a845d6cc38d5dd681daf83ae7' THEN RAISE EXCEPTION 'D07_LIVE_SOURCE_MISMATCH'; END IF;
 END $preimage$;
-\i sandbox/lf_contract_gate_test/adaptive_harness/failure_guidance_candidate.sql
+UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE operation_code='ACTUALIZACION_DB_LF';
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES('EXEC-DB-TRAIN-PR11-'||left(:'failure_release_code',14)||'-R11','ACTUALIZACION_DB_LF','MIGRATION',:'failure_release_code',
+ 'cristhianlujan/claude-persona-lf-patch',:'failure_release','IN_PROGRESS',
+ '{"producer":"lf-migration-merge-train","pr":"11","train_run_id":"11"}');
+\i :failure_release
+DO $installed$
+BEGIN
+ IF position('lf_harness_current_failure_guidance_v1' in (SELECT prosrc FROM pg_proc WHERE oid='public.lf_harness_recovery_plan_v1(text)'::regprocedure))=0
+ THEN RAISE EXCEPTION 'D07_RELEASE_NOT_INSTALLED'; END IF;
+ RAISE NOTICE 'LF_HARNESS_D07_RELEASE_EXACT_PASS fixture_only=true';
+END $installed$;
+BEGIN;
+SET LOCAL client_min_messages=notice;
 DO $failure$
 DECLARE id0 text:='EXEC-INC-3'; r jsonb; g jsonb; a0 bigint; n int:=0; old_count bigint; known_code text; old_frequency integer; obs timestamptz;
 BEGIN
