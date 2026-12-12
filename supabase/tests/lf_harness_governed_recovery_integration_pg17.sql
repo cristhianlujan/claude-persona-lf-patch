@@ -217,7 +217,7 @@ BEGIN
   IF public.lf_harness_reuse_candidate_v1(id,'authorize')->>'reason' IS DISTINCT FROM 'STEP_NOT_REUSABLE'
    THEN RAISE EXCEPTION 'INC_AUTHORIZATION_REUSE:%',id; END IF;
   p:=public.lf_harness_recovery_plan_v1(id);
-  IF p->>'cursor' IS DISTINCT FROM CASE i WHEN 1 THEN 'b' WHEN 2 THEN 'x' ELSE 'authorize' END
+  IF p->>'cursor' IS DISTINCT FROM (CASE i WHEN 1 THEN 'b' WHEN 2 THEN 'x' ELSE 'authorize' END)
    THEN RAISE EXCEPTION 'INC_NEXT_CURSOR:%:%',id,p; END IF;
   IF i=1 THEN SELECT md5(jsonb_agg(to_jsonb(z) ORDER BY step_order)::text) INTO before1 FROM public.lf_operation_execution_steps z WHERE execution_id=id;
   ELSIF i=2 THEN SELECT md5(jsonb_agg(to_jsonb(z) ORDER BY step_order)::text) INTO before2 FROM public.lf_operation_execution_steps z WHERE execution_id=id; END IF;
