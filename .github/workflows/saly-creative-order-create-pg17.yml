@@ -4457,6 +4457,9 @@ jobs:
               psql -X -v ON_ERROR_STOP=1 "${proof[@]}" -v migration_governed_recovery="${gi[0]}" -f supabase/tests/lf_harness_governed_recovery_integration_pg17.sql 2>&1 | tee /tmp/lf_harness_governed_recovery.log
               grep -F 'LF_HARNESS_GOVERNED_RECOVERY_INTEGRATION_PG17_PASS 8/8' /tmp/lf_harness_governed_recovery.log
               grep -F 'LF_HARNESS_D05_D12_INCREMENTAL_PG17_PASS runs=3' /tmp/lf_harness_governed_recovery.log
+              psql -X -v ON_ERROR_STOP=1 -v candidate_state=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_state_candidate.sql -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_state_pg17.sql 2>&1 | tee /tmp/lf_harness_durable_state.log
+              grep -F 'LF_HARNESS_C4_LEGACY_STATE_BASELINE_REPRODUCED' /tmp/lf_harness_durable_state.log
+              grep -F 'LF_HARNESS_C4_CANONICAL_DURABLE_STATE_PG17_PASS 12/12' /tmp/lf_harness_durable_state.log
               if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then
                 grep -F 'LF_HARNESS_D07_FAILURE_GUIDANCE_PG17_PASS cases=7' /tmp/lf_harness_governed_recovery.log
                 grep -F 'LF_HARNESS_D07_RELEASE_EXACT_PASS' /tmp/lf_harness_governed_recovery.log
