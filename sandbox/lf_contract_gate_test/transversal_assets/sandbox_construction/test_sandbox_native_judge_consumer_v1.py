@@ -125,6 +125,8 @@ class CognitiveHandoff(unittest.TestCase):
             self.assertEqual(out["code"],"PRE_STOP_RESOLUTION_READBACK_REQUIRED")
             self.assertEqual(out["next_contract"]["action"],"RESOLVE_CAUSE_REUSE_AND_RESUBMIT")
             self.assertFalse(out["next_contract"]["terminal_response_allowed"])
+            self.assertIn("TABLA DE ENFORCEMENT:",out["next_contract"]["instruction"])
+            self.assertIn("texto literal emitido",out["next_contract"]["instruction"])
             # Positive case reuses the same actual validator, not just a predicate.
             # All evidence is synthetic and cannot authorize an operational stop.
             actual=fixture()["discovery"][0]

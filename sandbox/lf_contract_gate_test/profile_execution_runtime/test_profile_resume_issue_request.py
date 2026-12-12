@@ -1979,6 +1979,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.assertEqual(out["original_action"],"ORIGINAL")
                 self.assertEqual(out["analysis_route"],"EXISTING_CONTEXTUAL_SPECIALIZED_JUDGMENT")
                 self.assertIn("pre_stop_resolution_ref",out["analysis_instruction"])
+                self.assertIn("TABLA DE ENFORCEMENT:",out["instruction"])
+                self.assertIn("texto literal emitido",out["instruction"])
                 self.assertFalse(out["terminal_response_allowed"])
                 self.assertFalse(out["blocker_accredited"])
                 self.assertFalse(out["effect_authority"])

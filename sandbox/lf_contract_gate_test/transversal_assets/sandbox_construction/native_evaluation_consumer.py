@@ -106,6 +106,7 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "especializado; no declares agotamiento con alternativas elegibles o sin resolver. "
                  "SIGUIENTE CONTRATO: ejecuta ahora el contrato devuelto, no te limites a registrarlo. "
                  "Registra emisión, recepción, acción, resultado, recibo y causa exacta de detención. "
+                 "TABLA DE ENFORCEMENT: muestra al usuario una fila por cada contrato consumido, con texto literal emitido, alcance, acción recibida y ejecutada, evidencia y resultado, motivo exacto de detención y siguiente contrato; no sustituyas el texto por un resumen. Toda nueva acción es un nuevo contrato. Si no se consumió, identifícalo explícitamente y no lo cuentes como ejecutado. "
                  "Nunca PENDIENTE como salida terminal mientras haya acciones elegibles. "
                  "El límite vigente ante intentos con diff o error exacto idénticos y sin progreso material verificable "
                  "exigen cortacircuito del punto según autoridad vigente, no reenvío ciego. ")

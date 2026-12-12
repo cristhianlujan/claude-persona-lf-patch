@@ -944,7 +944,8 @@ def record_skill_creation_checkpoint(request, reply, http_status, success, *, tr
             "SIGUIENTE CONTRATO: registrarlo no es ejecutarlo. Consúmelo de inmediato en el mismo "
             "chat, sin devolver el turno con acciones elegibles pendientes. En cada corrida registra "
             "contrato emitido, recibido, acción consumida, resultado, recibo, causa exacta de detención "
-            "y siguiente acción. Solo declara cierre, bloqueo acreditado o suspensión durable con "
+            "y siguiente acción. TABLA DE ENFORCEMENT: muestra al usuario una fila por cada contrato consumido, con texto literal emitido, alcance, acción recibida y ejecutada, evidencia y resultado, motivo exacto de detención y siguiente contrato; no sustituyas el texto por un resumen. Toda nueva acción es un nuevo contrato. Si no se consumió, identifícalo explícitamente y no lo cuentes como ejecutado. "
+            "Solo declara cierre, bloqueo acreditado o suspensión durable con "
             "readback verificable; nunca PENDIENTE como salida terminal."
         )
         adaptive = (
@@ -2399,6 +2400,7 @@ def harness_pre_stop_resolution(checkpoint, reason, *, request_sha256=None, rece
             "Reemite la solicitud original con la misma identidad y cursor solo cuando el control "
             "competente habilite el reintento; si ya hubo efecto, recupera su recibo sin repetirlo. "
             "Consume el nuevo resultado y todos los contratos independientes autorizados. "
+            "TABLA DE ENFORCEMENT: muestra al usuario una fila por cada contrato consumido, con texto literal emitido, alcance, acción recibida y ejecutada, evidencia y resultado, motivo exacto de detención y siguiente contrato; no sustituyas el texto por un resumen. Toda nueva acción es un nuevo contrato. Si no se consumió, identifícalo explícitamente y no lo cuentes como ejecutado. "
             "Solo un cierre o impedimento material acreditado por la autoridad aplicable permite "
             "detener el tramo afectado. No amplíes alcance, no inventes recibos, no repitas material."
         ),
