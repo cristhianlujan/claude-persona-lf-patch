@@ -1,7 +1,7 @@
 import {prepareCreatorReadback,readProfileComponents} from "./component_readback.mjs";
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 import {buildReuseEvidence,publicReuseView,withTransportTelemetry} from "../run-creacion-perfil-lf/harness_reuse.ts";
-import {readRecoveryView,staleRevisionRecovery} from "../run-creacion-perfil-lf/harness_recovery.ts";
+import {readRecoveryView,creatorRecoveryView,staleRevisionRecovery} from "../run-creacion-perfil-lf/harness_recovery.ts";
 import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typed.ts";
 import {parseContextRead,readContext,readContextIndex} from "../run-creacion-perfil-lf/harness_context.ts";
 import {consumeComponentReadback} from "../run-creacion-perfil-lf/harness_component.ts";
@@ -85,7 +85,7 @@ function respond(body: Payload, status = 200): Response {
 
 // Capability 5: the read-only recovery plan (dirty nodes only); absent when it cannot be read.
 async function recoveryField(call: (name: string, args: Payload) => Promise<unknown>, executionId: string): Promise<Payload> {
-  const view=await readRecoveryView(call,executionId);
+  const view=await readRecoveryView(call,executionId,creatorRecoveryView);
   return view?{recovery_plan:view}:{};
 }
 
@@ -1164,6 +1164,25 @@ async function creatorReadRows(config:Config, fetchFn:Fetcher, id:string, select
    return r.ok&&Array.isArray(d)?d:null;
  }catch{return null;}
 }
+/** Minimal projection of the existing specialized judge result, not a new ledger.
+ * The caller invokes this only after the leased recorder, using a server-side row
+ * read while the same lease is held. No native semantic independence is inferred.
+ */
+export function creatorSpecializedJudgmentReadback(executionId:string,operation:string,stepId:string,
+  evidenceRef:unknown,result:Payload,rows:unknown):Payload|null{
+ const row=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+ if(!row||row.execution_id!==executionId||row.step_id!==stepId||row.status!=="STEP_CLEAN_PASS"||
+   typeof evidenceRef!=="string"||!evidenceRef.trim()||row.evidence_ref!==evidenceRef||
+   typeof row.judge_code!=="string"||!row.judge_code.trim()||row.derived_by_judge!==row.judge_code||
+   row.judge_result!==row.status||row.derived_result!==row.status||
+   row.recorder!=="lf_record_creacion_perfil_step_v1"||
+   result.outcome!=="STEP_RECORDED"||result.status!==row.status||result.step_id!==stepId||
+   (result.replay!==true&&(result.execution_id!==executionId||result.operation_code!==operation||
+     result.mini_judge_code!==row.judge_code||result.mini_judge_result!==row.status)))return null;
+ return {schema_version:"LF_CREATOR_SPECIALIZED_STEP_READBACK_V1",execution_id:executionId,
+   operation_code:operation,step_id:stepId,judge_code:row.judge_code,result:row.judge_result,
+   source:"CANONICAL_STEP_LEDGER_READBACK",replay:result.replay===true,effect_authority:false};
+}
 async function creatorCheckpointRead(config:Config,fetchFn:Fetcher,id:string):Promise<any|null>{
  try{
    const r=await fetchFn(config.supabaseUrl+"/rest/v1/lf_operation_execution?execution_id=eq."+encodeURIComponent(id)+"&select=execution_id,status,checkpoint_seq,checkpoint_payload,manifest",
@@ -1185,7 +1204,7 @@ function phase4ReceiptRows(value:unknown):boolean{
  }
  return true;
 }
-async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:readonly string[],config:Config,fetchFn:Fetcher,identity:CallerIdentity):Promise<Response>{
+async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:readonly string[],config:Config,fetchFn:Fetcher,identity:CallerIdentity,genericAdmission:boolean):Promise<Response>{
  if(!phase4Object(request)||!["READ","APPEND"].includes(String(request.mode))||
     !PHASE4_SHA.test(String(request.plan_sha256??""))||
     !SHA40_RE.test(String(request.candidate_tree??""))||
@@ -1205,7 +1224,11 @@ async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:r
     source?.commit_sha!==request.commit_sha||source?.repository!==config.repository||source?.target_path!==child.target_path)
    return blocked("CREATOR_PHASE4_CHECKPOINT_CURSOR_OR_SOURCE_MISMATCH");
  const grant=child.manifest?.creator_continuity_binding as Payload;
- if(grant?.candidate_tree!==request.candidate_tree)return blocked("CREATOR_PHASE4_CHECKPOINT_GRANT_MISMATCH",403);
+ // Historical grants keep their exact candidate binding. Fresh/generic creation has already
+ // passed the server-owned generic admission and continuity checks in recordSkillChildSteps.
+ // Never accept an admission or grant from the request body.
+ if(genericAdmission ? !!grant || design?.candidate_tree!==request.candidate_tree : grant?.candidate_tree!==request.candidate_tree)
+   return blocked("CREATOR_PHASE4_CHECKPOINT_GRANT_MISMATCH",403);
  if(request.mode==="APPEND"){
    if(!Array.isArray(request.tasks)||!Array.isArray(request.rows)||request.tasks.length!==request.rows.length||
       !Array.isArray(design?.files)||JSON.stringify(request.tasks).length>12000)
@@ -1258,6 +1281,15 @@ async function creatorPhase4Checkpoint(child:Execution,request:unknown,ordered:r
    if(!state)return blocked("CREATOR_PHASE4_CHECKPOINT_STATE_CONFLICT");
    const live=await creatorReadRows(config,fetchFn,id,"step_id,status");
    if(!live||resolveSkillCreationCursor(ordered,live)!==cursor)return blocked("CREATOR_PHASE4_CHECKPOINT_CURSOR_MOVED");
+   if(genericAdmission){
+     // Recheck the existing continuation authority under the same fenced lease.
+     const decision=await creatorScalar(config,fetchFn,"lf_execution_continuation_decide_v1",{p_execution_id:id}) as Payload|null;
+     if(decision?.decision!=="SAME_EXECUTION"||decision.execution_id!==id||decision.operation_code!==child.operation_code)
+       return blocked("CREATOR_PHASE4_CHECKPOINT_CONTINUITY_CHANGED");
+     const current=await creatorReadRows(config,fetchFn,id,"step_id,status,evidence_payload",["canonical_design"]);
+     const currentDesign=current?.find(x=>x.step_id==="canonical_design"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.design_complete;
+     if(JSON.stringify(currentDesign)!==JSON.stringify(design))return blocked("CREATOR_PHASE4_CHECKPOINT_CURSOR_OR_SOURCE_MISMATCH");
+   }
    const batches=state.plans[plan]??[];
    if(!Array.isArray(batches))return blocked("CREATOR_PHASE4_CHECKPOINT_STATE_CONFLICT");
    const index=Number(request.batch_index);
@@ -1622,7 +1654,7 @@ async function recordSkillChildSteps(
    if(!plan)return blocked("SKILL_CREATE_STEP_CONTRACT_INVALID");
    ({contracts,ordered,boundary}=plan);
  }
- if(checkpointOnly)return creatorPhase4Checkpoint(child,body.phase4_checkpoint,ordered,config,fetchFn,identity);
+ if(checkpointOnly)return creatorPhase4Checkpoint(child,body.phase4_checkpoint,ordered,config,fetchFn,identity,generic!==null);
  for(const item of steps){
    const pos=ordered.indexOf(String((item as Payload).step_id));
    if(pos<0)return blocked("SKILL_CHILD_STEP_ITEM_INVALID",400);
@@ -1649,6 +1681,7 @@ async function recordSkillChildSteps(
  let creationClosed=false;
  let completed=0;
  const receipts:Payload[]=[];
+ const specializedJudgments:Payload[]=[];
  const transitions:Payload[]=[];
  // Adaptive Harness durable execution: one existing execution lease per Creator batch; every step goes through the
  // leased recorder (single writer, no-progress stop) and the lease is always released or expires.
@@ -1664,13 +1697,32 @@ async function recordSkillChildSteps(
  for(const item of steps){
    const step=item as Payload;
    let recorded:{result?:Payload;error?:Response};
+   let submittedEvidenceRef:unknown=step.evidence_ref;
    if(generic){
      const check=await harnessRpc("lf_execution_step_transition_check_v1",{p_execution_id:childId,p_step_id:step.step_id,p_event:"PRODUCE",p_facts:{}}).catch(()=>null);
-     if(!check||check.decision==="BLOCK")
-       return respond({outcome:"BLOCKED",code:check?"LIFECYCLE_TRANSITION_BLOCKED":"LIFECYCLE_TRANSITION_UNAVAILABLE",transition:check,
-         execution_id:actorExecutionId,child_execution_id:childId,failed_step:step.step_id,steps_recorded:completed,write_executed:false},409);
+     // Unknown/malformed decisions are not permission to proceed. Surface the
+     // Harness cursor, not a worker-inferred next step, on a refused transition.
+     if(!check||!["ALLOW","ALLOW_NORMATIVE_NODE_UNDECLARED","ALLOW_WITH_UNDETERMINED"].includes(String(check.decision))){
+       const refused=check?.decision==="BLOCK";
+       const next=typeof check?.required_next_step==="string"&&check.required_next_step.trim()&&
+         typeof check.required_next_step_contract_sha256==="string"&&/^[0-9a-f]{64}$/.test(check.required_next_step_contract_sha256)
+         ?check.required_next_step:null;
+       return respond({outcome:"BLOCKED",code:refused?"LIFECYCLE_TRANSITION_BLOCKED":"LIFECYCLE_TRANSITION_UNAVAILABLE",transition:check,
+         execution_id:actorExecutionId,child_execution_id:childId,failed_step:step.step_id,steps_recorded:completed,write_executed:false,
+         next_step:refused?next:null,next_step_contract_sha256:refused&&next?check?.required_next_step_contract_sha256:null,
+         cursor_source:refused&&next?"HARNESS_TRANSITION_CHECK":null,effect_authority:false},409);
+     }
+     const guidance=check.authorization_guidance as Payload|undefined;
+     // Transport the canonical advisory only when bound to this checked step.
+     // Missing advice is not a new gate; no advisory grants effect authority.
+     const qualifiedGuidance=guidance?.schema_version==="LF_HARNESS_PROGRESSIVE_AUTHORITY_GUIDANCE_V1"
+       &&guidance.step_id===step.step_id&&guidance.effect_authority===false
+       &&guidance.authority_granted===false&&guidance.new_block===false
+       &&typeof guidance.next_action==="string"&&guidance.next_action.length>0
+       ?guidance:undefined;
      transitions.push({step_id:step.step_id,stage:check.stage,decision:check.decision,receipt_sha256:check.receipt_sha256,
-       undetermined:(check.normative as Payload|undefined)?.undetermined_count??0});
+       undetermined:(check.normative as Payload|undefined)?.undetermined_count??0,
+       ...(qualifiedGuidance?{authorization_guidance:qualifiedGuidance}:{})});
    }
    if(creating){
      let evidence={...(step.evidence_payload as Payload)};
@@ -1733,6 +1785,7 @@ async function recordSkillChildSteps(
            return blocked("SKILL_CREATE_STEP_GITHUB_READBACK_MISMATCH");
        }
      }
+     submittedEvidenceRef=verifiedRef;
      recorded=directCreator?await rpc(config,fetchFn,LEASED_RECORDER_RPC,
        leasedRecorderArgs(childId,step.step_id as string,verifiedRef as string,evidence,actorExecutionId,lease!)):
        await rpc(config,fetchFn,"lf_record_creacion_skill_step_v1",{
@@ -1768,13 +1821,29 @@ async function recordSkillChildSteps(
          failed_step:step.step_id,steps_recorded:completed,
          continuation_disposition:repairable?"RETURN_TO_WORKER_FOR_SELF_REPAIR":"BLOCKED",
          next_step:repairable?step.step_id:null,ledger_readback_required:true,
-         ...(directCreator?{repair_reason:result?.repair_reason??null,retry_allowed:result?.retry_allowed===true,...durableView(result),
+         ...(directCreator?{repair_reason:result?.repair_reason??null,retry_allowed:result?.retry_allowed===true,
+           // Recorder-owned code identifiers only; never copy evidence payloads.
+           blocking_codes:Array.isArray(result?.blocking_codes)?result.blocking_codes.filter((v:unknown)=>typeof v==="string"&&/^[A-Z0-9_]{1,160}$/.test(v)).slice(0,32):[],
+           ...durableView(result),
            ...await recoveryField(harnessRpc,childId)}:{}),
          child_completed:false,no_file_write:true},409);
      }
      return respond({outcome:"BLOCKED",code:result?.code??"SKILL_CHILD_STEP_NOT_CLEAN",
        execution_id:actorExecutionId,child_execution_id:childId,
        failed_step:step.step_id,steps_recorded:completed},409);
+   }
+   // Reconcile the actual specialized judge while the same lease is held. A
+   // persisted step with a failed transport readback is not a repairable build.
+   if(directCreator){
+     const judgeRows=await creatorReadRows(config,fetchFn,childId,
+       "execution_id,step_id,status,evidence_ref,judge_code:evidence_payload->>mini_judge_code,judge_result:evidence_payload->>mini_judge_result,derived_by_judge:evidence_payload->>derived_by_judge,derived_result:evidence_payload->>derived_result,recorder:evidence_payload->>recorded_by_rpc",
+       [String(step.step_id)]);
+     const judgment=creatorSpecializedJudgmentReadback(childId,child.operation_code,String(step.step_id),submittedEvidenceRef,result,judgeRows);
+     if(!judgment)return respond({outcome:"BLOCKED",code:"CREATOR_SPECIALIZED_JUDGMENT_READBACK_REQUIRED",
+       execution_id:actorExecutionId,child_execution_id:childId,operation_code:child.operation_code,
+       failed_step:step.step_id,steps_recorded:completed+1,continuation_disposition:"BLOCKED",
+       next_step:null,ledger_readback_required:true,retry_allowed:false,child_completed:false,no_file_write:true},409);
+     specializedJudgments.push(judgment);
    }
    completed++;
    creationClosed=creating&&step.step_id==="close"&&result.execution_status==="CONTROLLED_READ_ONLY_PASS";
@@ -1805,7 +1874,25 @@ async function recordSkillChildSteps(
  const creationCursor=skillCreation||directCreator;
  // For the direct historical grant the prewrite binding gate is itself outside scope.
  const cursor=creationCursor?resolveSkillCreationCursor(ordered,entries):null;
- const nextStep=creationClosed?"RETURN_TO_PARENT_PROFILE":creationCursor?cursor:
+ // Generic executions must consume the database Harness's actual recovery decision.
+ // The local ledger remains an independent reconciliation, never a substitute for that decision.
+ const recovery=directCreator&&!creationClosed?await recoveryField(harnessRpc,childId):{};
+ let directedCursor:string|null=null;
+ if(generic&&!creationClosed){
+   const plan=recovery.recovery_plan as Payload|undefined;
+   const step=plan?.cursor;
+   const pending=Array.isArray(plan?.pending_steps)?plan.pending_steps:[];
+   if(plan?.recovery_action!=="CONTINUE_SAME_EXECUTION"||typeof step!=="string"||
+     pending[0]?.step_id!==step||!pending[0]?.execute||!ordered.includes(step)||
+     entries.some(row=>row.step_id===step&&row.status===cleanStatus)){
+     return respond({outcome:"BLOCKED",code:"CREATOR_HARNESS_NEXT_ACTION_UNVERIFIED",
+       execution_id:actorExecutionId,child_execution_id:childId,steps_recorded:completed,steps:receipts,
+       ledger_readback_required:true,continuation_disposition:"BLOCKED",next_step:null,
+       ...recovery,no_file_write:true,child_completed:false},409);
+   }
+   directedCursor=step==="github_write"?"github_write_SEPARATE_GOVERNED_GATE":step;
+ }
+ const nextStep=creationClosed?"RETURN_TO_PARENT_PROFILE":creationCursor?(generic?directedCursor:cursor):
    last===boundary-1?"github_write_SEPARATE_GOVERNED_GATE":ordered[last+1];
  if(creationCursor&&!nextStep)return blocked(directCreator?"CREATOR_CONTINUITY_CURSOR_UNRESOLVED":"SKILL_CREATION_CURSOR_UNRESOLVED",409);
  let sourceInput:Payload|undefined;
@@ -1815,19 +1902,23 @@ async function recordSkillChildSteps(
    if(phase4Object(policy)){
      if(policy.step_id!==nextStep||typeof policy.mode!=="string")
        return blocked("CREATOR_SNAPSHOT_STEP_POLICY_INVALID");
-     if(["repo_matrix_read","contract_read","repo_inventory_full"].includes(nextStep)){
-       const matrixRows=nextStep==="repo_matrix_read"?[]:await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["repo_matrix_read"]);
+     // Source mode is supplied by the current registered step contract.
+     // Exact matrix/design receipt locators belong to this Creator adapter.
+     const pinBaseline=policy.mode==="PIN_BASELINE_SOURCE";
+     const reuseBaseline=policy.mode==="REUSE_BASELINE_SOURCE"||policy.mode==="REUSE_BASELINE_INVENTORY";
+     if(pinBaseline||reuseBaseline){
+       const matrixRows=pinBaseline?[]:await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["repo_matrix_read"]);
        const prior=matrixRows?.find(x=>x.step_id==="repo_matrix_read"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload;
        const matrix=prior?.matriz_repos_lf_yaml_read;
        const prefix="github://"+child.target_repo+"@";
        const ref=String(matrix?.github_matrix_ref??"");
        const pinned=ref.startsWith(prefix)?ref.slice(prefix.length,prefix.length+40):"";
-       if(nextStep!=="repo_matrix_read"&&(!SHA40_RE.test(pinned)||ref!==prefix+pinned+"/gobernanza/repositorios/matriz_repos_lf.yaml"))
+       if(reuseBaseline&&(!SHA40_RE.test(pinned)||ref!==prefix+pinned+"/gobernanza/repositorios/matriz_repos_lf.yaml"))
          return blocked("CREATOR_BASELINE_CURSOR_SOURCE_UNRESOLVED");
        sourceInput={policy,execution_id:child.execution_id,repository:child.target_repo,target_path:child.target_path,
-         baseline_commit:nextStep==="repo_matrix_read"?null:pinned,
-         next_action:nextStep==="repo_matrix_read"?"PIN_BASELINE_MAIN_AND_READ_MATRIX":"REUSE_PINNED_BASELINE_SOURCE"};
-     }else if(nextStep==="canonical_design"){
+         baseline_commit:pinBaseline?null:pinned,
+         next_action:pinBaseline?"PIN_BASELINE_MAIN_AND_READ_MATRIX":"REUSE_PINNED_BASELINE_SOURCE"};
+     }else if(policy.mode==="SEAL_FROZEN_SOURCE"){
        sourceInput={policy,next_action:"SEAL_FROZEN_CANDIDATE_SOURCE",execution_id:child.execution_id};
      }else{
        // Read only the exact source design receipt, not the complete ledger.
@@ -1865,12 +1956,13 @@ async function recordSkillChildSteps(
    execution_id:actorExecutionId,child_execution_id:childId,
    operation_code:child.operation_code,steps_recorded:completed,
    steps:receipts,next_step:nextStep,
+   ...(directCreator?{specialized_judgment_readback_required:true,specialized_judgment_readbacks:specializedJudgments}:{}),
    ...(generic?{lifecycle:{...generic,transitions}}:{}),
    ...(creationCursor?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
-      cursor_source:"CANONICAL_STEP_LEDGER_READBACK"}:{}),
+      cursor_source:generic&&!creationClosed?"HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK":"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    ...(sourceInput?{source_snapshot_input:sourceInput}:{}),
    ...(nextReuse?{next_step_reuse_candidate:nextReuse}:{}),
-   ...(directCreator&&!creationClosed?await recoveryField(async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;},childId):{}),
+   ...recovery,
    ...(nextContext?{next_step_context_index:nextContext}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
 }

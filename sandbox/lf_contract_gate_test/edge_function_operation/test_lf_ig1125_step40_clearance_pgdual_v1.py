@@ -47,7 +47,7 @@ class ClearBlockedIgFindingsPGDual(unittest.TestCase):
     self.assertEqual(created.returncode,0,created.stderr[-1200:])
     try:
      for _ in range(120):
-      ready=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+      ready=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
          capture_output=True,text=True,timeout=10)
       if ready.returncode==0:
        logs=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=10)

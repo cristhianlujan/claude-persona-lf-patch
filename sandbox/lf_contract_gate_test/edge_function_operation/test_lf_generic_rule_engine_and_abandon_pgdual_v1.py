@@ -131,7 +131,7 @@ SELECT 'OLD1_REASON='||(manifest->>'abandoned_reason')
                 self.assertEqual(started.returncode,0,started.stderr[-2000:])
                 try:
                     for _ in range(90):
-                        ready=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+                        ready=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
                            capture_output=True,text=True,timeout=10)
                         if ready.returncode==0:
                             logs=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=10)

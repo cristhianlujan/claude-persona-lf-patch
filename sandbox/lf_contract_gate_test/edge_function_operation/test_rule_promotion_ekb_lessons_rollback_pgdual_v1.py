@@ -46,7 +46,7 @@ class PromotionEKBRollback(unittest.TestCase):
                 try:
                     for _ in range(80):
                         ready = subprocess.run(
-                            ["docker", "exec", container, "pg_isready", "-U", "postgres"],
+                            ["docker", "exec", container, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
                             capture_output=True, timeout=8)
                         if ready.returncode == 0:
                             logs = subprocess.run(["docker", "logs", container],

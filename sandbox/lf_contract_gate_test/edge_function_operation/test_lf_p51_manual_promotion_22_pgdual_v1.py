@@ -173,7 +173,7 @@ class P51ManualPromotion22PGDual(unittest.TestCase):
                     ready=None
                     for _ in range(90):
                         ready=subprocess.run(["docker","exec",container,"pg_isready",
-                          "-U","postgres"],capture_output=True,text=True,timeout=15)
+                          "-h", "127.0.0.1", "-U","postgres"],capture_output=True,text=True,timeout=15)
                         if ready.returncode==0:
                             logs=subprocess.run(["docker","logs",container],
                                capture_output=True,text=True,timeout=15)

@@ -243,7 +243,7 @@ class TestIgTicketParentPlanPgDual(unittest.TestCase):
       capture_output=True,timeout=8)
     initialized="PostgreSQL init process complete; ready for start up." in (
       logs.stdout+logs.stderr)
-    p=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+    p=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
       text=True,capture_output=True,timeout=8)
     if initialized and p.returncode==0: break
     time.sleep(.75)

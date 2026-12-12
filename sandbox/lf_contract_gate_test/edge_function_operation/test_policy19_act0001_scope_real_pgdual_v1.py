@@ -70,7 +70,7 @@ class _ScopeLab:
         if p.returncode: raise AssertionError("DOCKER_UNAVAILABLE "+p.stderr[-800:])
         try:
             for _ in range(70):
-                r=subprocess.run(["docker","exec",cls.container,"pg_isready","-U","postgres"],
+                r=subprocess.run(["docker","exec",cls.container,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
                      capture_output=True,timeout=10)
                 if r.returncode==0:break
                 time.sleep(1)

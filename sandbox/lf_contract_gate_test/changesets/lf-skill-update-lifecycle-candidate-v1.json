@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-skill-update-lifecycle-candidate-v1",
+  "paths": {
+    "supabase/migrations/20261211185000_lf_skill_update_lifecycle_candidate_v1.sql": "MIGRATION",
+    "supabase/tests/lf_skill_update_lifecycle_candidate_pg17.mjs": "RUNTIME_TESTING",
+    "docs/lf_harness_direct_admission_h01_h02.md": "TRANSVERSAL_ASSETS",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-skill-update-lifecycle-candidate-v1.json": "CHANGESET_MANIFEST"
+  }
+}
