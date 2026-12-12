@@ -1886,7 +1886,12 @@ class GitHubIssueDispatchReceiver:
     No model or authority is supplied by this port. GitHub transports public
     sandbox references; the existing runner and Edge still validate evidence.
     A future authenticated receiver can implement the same callable without
-    changing run_creator_continuation. This adapter is sandbox-only until an
+    changing run_creator_continuation. C01 verifies event/target/authority;
+    C02/C04 repair all known independent failures within the authorized scope;
+    C05 polls all required CI to terminal and uses only the governed Train
+    with explicit merge authority; C03/C06 consume the next exact claim,
+    with timer and SHA/cursor deduplication. Open PR discovery is not
+    authorization. This port never selects or merges unrelated pull requests. This adapter is sandbox-only until an
     actual isolated native authority is registered. Never publish private data.
     """
     REQUEST = "LF_NATIVE_DISPATCH_REQUEST_V1\n"
@@ -1908,7 +1913,9 @@ class GitHubIssueDispatchReceiver:
         self.run = os.environ.get("GITHUB_RUN_ID", "")
         self.head = os.environ.get("HEAD_SHA", "")
         self.event_sha = os.environ.get("GITHUB_SHA", "")
-        self.branch = os.environ.get("GITHUB_HEAD_REF", "")
+        self.branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME", "")
+        self.pr_number = 0
+        self.issue = 0
         if (os.environ.get("SUPABASE_ENV") != "sandbox"
                 or EDGE_URL != "http://127.0.0.1:1"
                 or os.environ.get("GITHUB_EVENT_NAME") != "pull_request"
@@ -1919,9 +1926,26 @@ class GitHubIssueDispatchReceiver:
                 or not re.fullmatch(r"[a-f0-9]{40}", self.event_sha)
                 or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", self.repo)
                 or not os.environ.get("GH_TOKEN")
-                or self.branch != "lf/harness-first-failure-continuity"):
+                or not self.branch or self.branch == "main"
+                or os.environ.get("LF_COST_MODE") != "ZERO_COST_ONLY"):
             raise ValueError("NATIVE_ISSUE_SANDBOX_TARGET_REQUIRED")
-        self.issue = 5687
+        # Resolve active PR from the actual event, not a branch-name convention.
+        try:
+            event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+            active = event["pull_request"]
+            self.pr_number = active["number"]
+            configured = os.environ.get("TRACKING_ISSUE", "").strip()
+            self.issue = int(configured) if configured else self.pr_number
+            if (type(self.pr_number) is not int or self.pr_number <= 0 or self.issue <= 0
+                    or event.get("number") != self.pr_number
+                    or active["head"]["sha"] != self.head
+                    or active["head"]["ref"] != self.branch
+                    or active["head"]["repo"]["full_name"] != self.repo
+                    or active["base"]["repo"]["full_name"] != self.repo
+                    or active.get("state") != "open"):
+                raise ValueError("invalid binding")
+        except (ValueError, TypeError, KeyError, OSError):
+            raise ValueError("NATIVE_ISSUE_EVENT_BINDING_INVALID") from None
         self.owner = "timer:" + self.run
         self.seen = set()
 
@@ -1935,7 +1959,7 @@ class GitHubIssueDispatchReceiver:
         return [c for page in pages for c in page]
 
     def head_current(self):
-        p = self.gh(f"repos/{self.repo}/pulls/5832")
+        p = self.gh(f"repos/{self.repo}/pulls/{self.pr_number}")
         return (p.get("state") == "open" and p.get("head", {}).get("sha") == self.head
                 and p["head"].get("ref") == self.branch
                 and p["head"].get("repo", {}).get("full_name") == self.repo)
@@ -1947,7 +1971,8 @@ class GitHubIssueDispatchReceiver:
                 "lf-native-" + self.run, "psql", "-h", "127.0.0.1", "-U", "postgres",
                 "-d", "postgres", "-X", "-Atq", "-v", "ON_ERROR_STOP=1"]
         for k, v in {"eid":eid,"cursor":cursor,"head":self.head,
-                     "event_sha":self.event_sha,"owner":self.owner}.items():
+                     "event_sha":self.event_sha,"owner":self.owner,
+                     "pr_number":str(self.pr_number),"tracking_issue":str(self.issue),"branch":self.branch}.items():
             args += ["-v", k+"="+v]
         return json.loads(subprocess.run(args, input=query, capture_output=True,
                                          check=True, text=True, timeout=20).stdout)
@@ -1956,12 +1981,16 @@ class GitHubIssueDispatchReceiver:
         return self.sql("""SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'dispatch_id',d.dispatch_id,'execution_id',d.execution_id,'cursor_step',d.cursor_step,
             'lane',d.lane,'status',d.status,'claimed_by',d.claimed_by,'claimed_at',d.claimed_at,
-            'head_sha',e.manifest->>'candidate_head_sha','event_sha',e.manifest->>'event_sha')), '[]')
+            'head_sha',e.manifest->>'candidate_head_sha','event_sha',e.manifest->>'event_sha',
+            'pr_number',e.manifest->'pr_number','tracking_issue',e.manifest->'tracking_issue',
+            'branch',e.manifest->>'branch')), '[]')
             FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
             WHERE d.execution_id=:'eid' AND d.cursor_step=:'cursor' AND d.status='CLAIMED'
             AND d.claimed_by=:'owner' AND e.status='IN_PROGRESS'
             AND e.manifest->>'fixture_only'='true' AND e.manifest->>'candidate_head_sha'=:'head'
-            AND e.manifest->>'event_sha'=:'event_sha';""", eid, cursor)
+            AND e.manifest->>'event_sha'=:'event_sha' AND e.manifest->>'pr_number'=:'pr_number'
+            AND e.manifest->>'tracking_issue'=:'tracking_issue' AND e.manifest->>'branch'=:'branch'
+            AND e.manifest->>'cost_mode'='ZERO_COST_ONLY';""", eid, cursor)
 
     @classmethod
     def response_material(cls, comment, binding, request_id, owner_id):
@@ -1990,19 +2019,24 @@ class GitHubIssueDispatchReceiver:
         eid, cursor = cp.get("execution_id"), cp.get("next_step")
         plan = cp.get("recovery_plan", {})
         contract = plan.get("next_step", {}).get("execute", {})
-        # Only the explicitly synthetic, non-effect BUILD fixture may cross
+        # Only explicitly synthetic non-effect material may cross
         # this PUBLIC issue boundary. Never export arbitrary checkpoint data.
-        if (not isinstance(eid, str) or eid != "EXEC-NATIVE-ISSUE-" + self.run
-                or cursor != "build" or cp.get("child_execution_id") != eid
+        if (not isinstance(eid, str) or not re.fullmatch(r"[A-Za-z0-9:._-]{3,200}",eid)
+                or not isinstance(cursor,str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,95}",cursor)
+                or cp.get("child_execution_id") != eid
                 or cp.get("cursor_source") != "HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK"
                 or cp.get("terminal_response_allowed") is not False
                 or cp.get("owning_chat_continuation", {}).get("effect_authority") is not False
                 or contract.get("action") != "profile_native_creator_step_batch_v1"
-                or contract.get("mode") != "BUILD_AND_SUBMIT" or contract.get("step_id") != cursor
+                or contract.get("mode") not in {"BUILD_AND_SUBMIT","RERUN_AND_SUBMIT"}
+                or contract.get("step_id") != cursor
                 or (eid,cursor) in self.seen):
             return None
         self.seen.add((eid,cursor))
         if not self.head_current():
+            return None
+        issue = self.gh(f"repos/{self.repo}/issues/{self.issue}")
+        if issue.get("number") != self.issue or issue.get("state") != "open":
             return None
         owner_id = self.gh("repos/"+self.repo)["owner"]["id"]
         # No replay: previous publications for the same head/run/step are refused.
@@ -2013,16 +2047,21 @@ class GitHubIssueDispatchReceiver:
                     old = json.loads(raw[len(self.REQUEST):])
                 except ValueError:
                     continue
-                if (isinstance(old,dict) and old.get("binding",{}).get("execution_id")==eid
-                        and old.get("binding",{}).get("cursor_step")==cursor):
+                previous_binding = old.get("binding") if isinstance(old,dict) else None
+                if (isinstance(previous_binding,dict)
+                        and previous_binding.get("pr_number")==self.pr_number
+                        and previous_binding.get("head_sha")==self.head
+                        and previous_binding.get("cursor_step")==cursor):
                     return None
         before = self.sql("""SELECT jsonb_build_object(
             'eligible',count(*) FILTER (WHERE d.status='QUEUED' AND d.lane='GPT_NATIVE'),
             'exact',count(*) FILTER (WHERE d.status='QUEUED' AND d.lane='GPT_NATIVE'
                 AND d.execution_id=:'eid' AND d.cursor_step=:'cursor'
                 AND e.manifest->>'fixture_only'='true' AND e.manifest->>'candidate_head_sha'=:'head'
-                AND e.manifest->>'event_sha'=:'event_sha'),
-            'previous',count(*) FILTER (WHERE d.execution_id=:'eid' AND d.claimed_at IS NOT NULL))
+                AND e.manifest->>'event_sha'=:'event_sha'
+                AND e.manifest->>'pr_number'=:'pr_number' AND e.manifest->>'tracking_issue'=:'tracking_issue'
+                AND e.manifest->>'branch'=:'branch' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'),
+            'previous',count(*) FILTER (WHERE d.execution_id=:'eid' AND d.cursor_step=:'cursor' AND d.claimed_at IS NOT NULL))
             FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id);""",eid,cursor)
         if before != {"eligible":1,"exact":1,"previous":0}:
             return None
@@ -2041,6 +2080,7 @@ class GitHubIssueDispatchReceiver:
         row = rows[0]
         binding = {"execution_id":eid,"cursor_step":cursor,"dispatch_id":row["dispatch_id"],
                    "head_sha":self.head,"event_sha":self.event_sha,"run_id":self.run,
+                   "pr_number":self.pr_number,"tracking_issue":self.issue,
                    "claim_sha256":self.digest(row),"contract_sha256":self.digest(contract)}
         public = {"binding":binding,"branch":self.branch,"claim_readback":row,
                   "action":contract["action"],"mode":contract["mode"],"timer_ms":elapsed,

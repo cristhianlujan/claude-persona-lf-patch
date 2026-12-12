@@ -1819,6 +1819,34 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                         comment(dict(answer,effect_authority=True))):
                 self.assertIsNone(cls.response_material(bad,binding,100,42))
 
+    def test_issue_receiver_resolves_event_and_tracking_configuration(self):
+        for number, issue, branch in ((7,21,"lf/alpha"),(42,99,"lf/beta"),(80,None,"fix/other")):
+            with self.subTest(number=number), patch.dict(os.environ,self.env,clear=True):
+                env={"LF_PROFILE_EDGE_URL":"http://127.0.0.1:1","SUPABASE_ENV":"sandbox",
+                     "LF_COST_MODE":"ZERO_COST_ONLY","LF_NATIVE_DISPATCH_RECEIVER":"GITHUB_ISSUE_SANDBOX",
+                     "GITHUB_EVENT_NAME":"pull_request","GITHUB_REF":f"refs/pull/{number}/merge",
+                     "GITHUB_RUN_ID":"1234","GITHUB_RUN_ATTEMPT":"1","HEAD_SHA":"a"*40,
+                     "GITHUB_SHA":"b"*40,"GITHUB_HEAD_REF":branch,"GH_TOKEN":"fixture"}
+                if issue is not None:
+                    env["TRACKING_ISSUE"]=str(issue)
+                event={"number":number,"pull_request":{"number":number,"state":"open",
+                       "head":{"ref":branch,"sha":"a"*40,"repo":{"full_name":"test-owner/test-repo"}},
+                       "base":{"repo":{"full_name":"test-owner/test-repo"}}}}
+                self.event_path.write_text(json.dumps(event))
+                with patch.dict(os.environ,env):
+                    m=runpy.run_path(str(SCRIPT),run_name="generic_issue_binding")
+                    receiver=m["GitHubIssueDispatchReceiver"].from_environment()
+                    self.assertEqual((receiver.pr_number,receiver.issue,receiver.branch),(number,issue or number,branch))
+                    with patch.object(receiver,"gh",return_value=event["pull_request"]) as gh:
+                        self.assertTrue(receiver.head_current())
+                        gh.assert_called_once_with(f"repos/test-owner/test-repo/pulls/{number}")
+                    with patch.dict(os.environ,{"HEAD_SHA":"c"*40}):
+                        with self.assertRaisesRegex(ValueError,"NATIVE_ISSUE_EVENT_BINDING_INVALID"):
+                            m["GitHubIssueDispatchReceiver"].from_environment()
+                    with patch.dict(os.environ,{"SUPABASE_ENV":"production"}):
+                        with self.assertRaisesRegex(ValueError,"NATIVE_ISSUE_SANDBOX_TARGET_REQUIRED"):
+                            m["GitHubIssueDispatchReceiver"].from_environment()
+
     def test_creator_consumes_verified_dynamic_contract_not_presupplied_batch(self):
         eid = "EXEC-NATIVE-CREATOR-FIXTURE-005"
         first = {"step_id": "router", "evidence_ref": "fixture://first", "evidence_payload": {}}
