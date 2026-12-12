@@ -2,6 +2,8 @@ name: SALY Creative Order PG17 (isolated)
 on:
   pull_request:
     paths:
+      - 'supabase/tests/lf_destination_output_contract_only_pg17.mjs'
+      - 'sandbox/lf_contract_gate_test/destination_resolution_v3/**'
       - 'supabase/migrations/*_lf_capability_interface_discovery_v1.sql'
       - 'supabase/tests/lf_capability_interface_source_pg17.mjs'
       - 'supabase/migrations/*_lf_evaluation_material_readback_v1.sql'
@@ -199,6 +201,31 @@ on:
 permissions:
   contents: read
 jobs:
+  lf-destination-output-contract-only:
+    name: LF destination output contract-only PG17 (candidate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Verify unchanged entity and original Router snapshot
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pglite /tmp/lf-destination-contract-only
+          (cd /tmp/pglite && npm init -y >/dev/null && npm install --no-audit --no-fund @electric-sql/pglite@0.3.16)
+          node supabase/tests/lf_destination_output_contract_only_pg17.mjs . /tmp/pglite/node_modules/@electric-sql/pglite/dist | tee /tmp/lf-destination-contract-only/receipt.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lf-destination-contract-only-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
+          path: /tmp/lf-destination-contract-only/receipt.log
+          if-no-files-found: error
   lf-direct-operation-root-admission:
     name: LF direct operation root admission PG17
     if: ${{ github.head_ref == 'lf/direct-operation-root-admission-v1' }}
