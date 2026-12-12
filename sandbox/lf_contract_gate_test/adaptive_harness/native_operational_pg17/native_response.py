@@ -27,7 +27,7 @@ def build(request, request_comment_id, material, receiver):
     if request["phase"] == "CLAIM" and material != request["reply_format"]:
         raise ValueError("NATIVE_RESPONSE_CLAIM_MISMATCH")
     payload = json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    if not 1 <= len(payload) <= 1000:
+    if not 1 <= len(payload) <= receiver.MATERIAL_MAX_CHARS:
         raise ValueError("NATIVE_RESPONSE_MATERIAL_SIZE")
     return {"binding": binding, "request_comment_id": request_comment_id,
             "material": payload, "material_sha256": receiver.digest(payload)}
@@ -56,6 +56,20 @@ def self_test(receiver):
         pass
     else:
         raise AssertionError("effect scope unexpectedly accepted")
+    # Four full source references must fit; oversized messages remain rejected.
+    evaluation = {"verdict": "PASS", "findings": [
+        {"criterion": f"criterion_{i}", "verdict": "PASS",
+         "reason": "Synthetic transport regression only; no operational judgment.",
+         "evidence_ref": "github://fixture/" + uuid.uuid4().hex + "/" + "x"*160}
+        for i in range(4)]}
+    eval_binding = dict(binding, phase="EVALUATE")
+    eval_request = dict(request, binding=eval_binding, phase="EVALUATE")
+    long_answer = build(eval_request, ident, evaluation, receiver)
+    assert 1000 < len(long_answer["material"]) <= receiver.MATERIAL_MAX_CHARS
+    assert receiver.response_material(dict(comment, body=PREFIX+json.dumps(long_answer)), eval_binding, ident, owner) == long_answer
+    oversized = dict(long_answer, material="x"*(receiver.MATERIAL_MAX_CHARS+1))
+    oversized["material_sha256"] = receiver.digest(oversized["material"])
+    assert receiver.response_material(dict(comment, body=PREFIX+json.dumps(oversized)), eval_binding, ident, owner) is None
     print("NATIVE_RESPONSE_DIGEST_CONTRACT_PASS")
 
 if __name__ == "__main__":

@@ -2115,6 +2115,9 @@ class GitHubIssueDispatchReceiver:
     """
     REQUEST = "LF_NATIVE_DISPATCH_REQUEST_V1\n"
     RESPONSE = "LF_NATIVE_DISPATCH_RESPONSE_V1\n"
+    # Bound public response size; allow every registered criterion to cite its exact source.
+    MATERIAL_MAX_CHARS = 4096
+    RESPONSE_MAX_CHARS = 12000
 
     @staticmethod
     def digest(value):
@@ -2254,7 +2257,7 @@ class GitHubIssueDispatchReceiver:
                 or comment.get("author_association") != "OWNER"
                 or type(comment.get("id")) is not int or comment["id"] <= request_id
                 or not isinstance(raw, str) or not raw.startswith(cls.RESPONSE)
-                or len(raw) > 8000):
+                or len(raw) > cls.RESPONSE_MAX_CHARS):
             return None
         try:
             answer = json.loads(raw[len(cls.RESPONSE):])
@@ -2263,7 +2266,7 @@ class GitHubIssueDispatchReceiver:
         if (not isinstance(answer, dict) or set(answer) != {"binding","request_comment_id","material","material_sha256"}
                 or answer["binding"] != binding or answer["request_comment_id"] != request_id
                 or not isinstance(answer["material"], str)
-                or not 1 <= len(answer["material"]) <= 1000
+                or not 1 <= len(answer["material"]) <= cls.MATERIAL_MAX_CHARS
                 or cls.digest(answer["material"]) != answer["material_sha256"]):
             return None
         return answer
