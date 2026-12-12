@@ -107,7 +107,7 @@ class DualGatePgDual(unittest.TestCase):
                     ready = None
                     for _ in range(100):
                         ready = subprocess.run(["docker","exec",name,"pg_isready",
-                           "-U","postgres"],capture_output=True,timeout=8)
+                           "-h", "127.0.0.1", "-U","postgres"],capture_output=True,timeout=8)
                         logs = subprocess.run(["docker","logs",name],
                            capture_output=True,text=True,timeout=8)
                         if ready.returncode==0 and (

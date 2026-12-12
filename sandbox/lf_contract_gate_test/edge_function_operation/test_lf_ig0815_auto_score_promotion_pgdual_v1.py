@@ -242,7 +242,7 @@ class IG0815DualPG(unittest.TestCase):
     self.assertEqual(run.returncode,0,run.stderr)
     try:
      for _ in range(90):
-      ready=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+      ready=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
        capture_output=True,text=True,timeout=10)
       if ready.returncode==0:
        logs=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=10)

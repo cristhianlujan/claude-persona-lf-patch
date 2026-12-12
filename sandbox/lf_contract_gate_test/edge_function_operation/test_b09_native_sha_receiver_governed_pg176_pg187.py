@@ -70,7 +70,7 @@ class B09NativeShaGoverned(unittest.TestCase):
                     self.assertEqual(x.returncode,0,"SQL_FAILED "+x.stderr[-3500:])
                 return x.stdout.strip()
             for _ in range(50):
-                ok=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+                ok=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
                                   capture_output=True,timeout=15)
                 if ok.returncode==0:break
                 time.sleep(1)

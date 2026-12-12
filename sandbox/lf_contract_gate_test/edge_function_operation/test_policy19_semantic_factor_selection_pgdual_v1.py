@@ -63,7 +63,7 @@ class Base:
         try:
             for _ in range(70):
                 ready=subprocess.run(["docker","exec",cls.container,"pg_isready",
-                  "-U","postgres"],capture_output=True,timeout=10)
+                  "-h", "127.0.0.1", "-U","postgres"],capture_output=True,timeout=10)
                 if ready.returncode==0:break
                 time.sleep(1)
             else:raise AssertionError("PG_READY_TIMEOUT")

@@ -220,7 +220,7 @@ class IGCuratorPolicyAutobindPGDual(unittest.TestCase):
     self.assertEqual(start.returncode,0,start.stderr)
     try:
      for _ in range(120):
-      ready=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+      ready=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
        capture_output=True,timeout=8)
       log=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=8)
       if ready.returncode==0 and "PostgreSQL init process complete; ready for start up." in log.stdout+log.stderr: break

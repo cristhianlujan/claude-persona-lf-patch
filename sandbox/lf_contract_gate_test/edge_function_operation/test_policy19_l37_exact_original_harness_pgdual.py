@@ -78,7 +78,7 @@ class TestPolicy19L37OriginalAndIndependent(unittest.TestCase):
         try:
             for _ in range(70):
                 ready=subprocess.run(["docker","exec",container,"pg_isready",
-                    "-U","postgres","-d","postgres"],capture_output=True,timeout=10)
+                    "-h", "127.0.0.1", "-U","postgres","-d","postgres"],capture_output=True,timeout=10)
                 if ready.returncode==0: break
                 time.sleep(1)
             else: raise AssertionError("L37_PG_READY_TIMEOUT")
