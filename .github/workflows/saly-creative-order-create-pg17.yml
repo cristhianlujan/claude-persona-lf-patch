@@ -4314,6 +4314,9 @@ jobs:
       - name: Harness public artifact reference boundary
         run: |
           deno test supabase/functions/lf-profiles-governance-caller-v1/harness_lifecycle_test.ts
+          if [ -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_jcs_transport.ts ]; then
+            deno test --allow-read=sandbox/lf_contract_gate_test/adaptive_harness/lf_jcs_vectors_v1.json sandbox/lf_contract_gate_test/adaptive_harness/test_harness_jcs_transport.ts
+          fi
           python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py -k test_harness_artifact_ref_public_transport
       - name: Replay shadow ledger migration in disposable PG17
         shell: bash
@@ -4437,6 +4440,11 @@ jobs:
             test "${#g[@]}" = 1
             psql -X -v ON_ERROR_STOP=1 -v migration_governed_reuse="${g[0]}" -f supabase/tests/lf_harness_governed_reuse_scope_pg17.sql 2>&1 | tee /tmp/lf_harness_governed_reuse.log
             grep -F 'LF_HARNESS_GOVERNED_REUSE_SCOPE_PG17_PASS 9/9' /tmp/lf_harness_governed_reuse.log
+            if [ -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_attempt_telemetry_capture_pg17.sql ]; then
+              psql -X -v ON_ERROR_STOP=1 -v candidate_capture=sandbox/lf_contract_gate_test/adaptive_harness/harness_attempt_telemetry_capture_candidate.sql -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_attempt_telemetry_capture_pg17.sql 2>&1 | tee /tmp/lf_harness_telemetry_capture.log
+              grep -F 'LF_HARNESS_C2_INVALID_METRIC_BASELINE_REPRODUCED' /tmp/lf_harness_telemetry_capture.log
+              grep -F 'LF_HARNESS_C2_TELEMETRY_CAPTURE_PG17_PASS 7/7' /tmp/lf_harness_telemetry_capture.log
+            fi
             gi=(supabase/migrations/*_lf_harness_governed_recovery_integration_v1.sql)
             if [ "${#gi[@]}" -gt 0 ]; then
               test "${#gi[@]}" = 1

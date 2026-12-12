@@ -34,6 +34,11 @@ class JcsVectors(unittest.TestCase):
     def test_sha_known(self) -> None:
         self.assertEqual(sha256_hex({"a": 1.0}), sha256_hex(loads('{"a":1}')))
 
+    def test_invalid_object_keys_rejected(self) -> None:
+        for value in ({1: "x"}, {"\ud800": "x"}, {"nested": {"\udfff": "x"}}):
+            with self.subTest(value=repr(value)), self.assertRaises(JcsError):
+                canonicalize(value)
+
     def test_duplicate_key_rejected(self) -> None:
         with self.assertRaises(JcsError):
             loads('{"a":1,"a":2}')

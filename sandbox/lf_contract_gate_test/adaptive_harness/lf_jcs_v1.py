@@ -100,6 +100,10 @@ def canonicalize(v: Any) -> str:
     if isinstance(v, list):
         return "[" + ",".join(canonicalize(x) for x in v) + "]"
     if isinstance(v, dict):
+        if any(not isinstance(k, str) for k in v):
+            raise JcsError("object key is not a string")
+        if any(any(0xD800 <= ord(ch) <= 0xDFFF for ch in k) for k in v):
+            raise JcsError("lone surrogate in object key")
         keys = sorted(v.keys(), key=lambda k: k.encode("utf-16-be"))
         return "{" + ",".join(_string(k) + ":" + canonicalize(v[k]) for k in keys) + "}"
     raise JcsError(f"unsupported type {type(v).__name__}")

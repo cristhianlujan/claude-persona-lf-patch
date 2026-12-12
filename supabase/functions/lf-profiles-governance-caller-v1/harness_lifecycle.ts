@@ -16,14 +16,41 @@ const EXEC_RE = /^[A-Za-z0-9:._-]{3,200}$/;
 const STEP_RE = /^[a-z][a-z0-9_]{1,80}$/;
 const REF_RE = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/\S{1,400}$/;
 
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return "[" + v.map(canonical).join(",") + "]";
-  if (v && typeof v === "object") {
-    return "{" + Object.keys(v as Payload).sort().map((k) => JSON.stringify(k) + ":" + canonical((v as Payload)[k])).join(",") + "}";
+// RFC 8785 JSON data-model validation before binding transport identity.
+// Same canonical bytes as before for valid inputs; invalid strings/numbers
+// must not silently hash as another value.
+function canonicalString(s: string): string {
+  for (let i = 0; i < s.length; i++) {
+    const u = s.charCodeAt(i);
+    if (u >= 0xd800 && u <= 0xdbff) {
+      const low = s.charCodeAt(++i);
+      if (!(low >= 0xdc00 && low <= 0xdfff)) throw new Error("JCS_LONE_SURROGATE");
+    } else if (u >= 0xdc00 && u <= 0xdfff) throw new Error("JCS_LONE_SURROGATE");
   }
-  return JSON.stringify(v);
+  return JSON.stringify(s);
 }
-export async function requestSha256(body: Payload): Promise<string> {
+function canonical(v: unknown): string {
+  if (v === null || typeof v === "boolean") return JSON.stringify(v);
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) throw new Error("JCS_NON_FINITE_NUMBER");
+    return JSON.stringify(v);
+  }
+  if (typeof v === "string") return canonicalString(v);
+  if (Array.isArray(v)) {
+    const items: string[] = [];
+    for (let i = 0; i < v.length; i++) {
+      if (!Object.hasOwn(v, i)) throw new Error("JCS_UNSUPPORTED_VALUE");
+      items.push(canonical(v[i]));
+    }
+    return "[" + items.join(",") + "]";
+  }
+  if (v && typeof v === "object" &&
+      (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)) {
+    return "{" + Object.keys(v as Payload).sort().map((k) => canonicalString(k) + ":" + canonical((v as Payload)[k])).join(",") + "}";
+  }
+  throw new Error("JCS_UNSUPPORTED_VALUE");
+}
+export async function requestSha256(body: unknown): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical(body)));
   return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -87,9 +114,12 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
   const refs = body.evidence_refs === undefined ? {} : obj(body.evidence_refs);
   if (!facts || !refs) return bad("HARNESS_LIFECYCLE_FACTS_INVALID");
   if (Object.values(refs).some((r) => typeof r !== "string" || !REF_RE.test(r))) return bad("HARNESS_LIFECYCLE_EVIDENCE_REF_INVALID");
+  let requestHash: string;
+  try { requestHash = await requestSha256(body); }
+  catch { return bad("HARNESS_LIFECYCLE_REQUEST_CANONICAL_INVALID"); }
   const occurrence: Payload = {
     authority_receipt_ref: `github-oidc://${identity.repository}/actions/runs/${identity.run_id}`,
-    request_sha256: await requestSha256(body),
+    request_sha256: requestHash,
   };
   if (typeof body.event_id === "string" && REF_RE.test(body.event_id)) occurrence.event_id = body.event_id;
   return await call("lf_execution_transition_decide_v1", {
