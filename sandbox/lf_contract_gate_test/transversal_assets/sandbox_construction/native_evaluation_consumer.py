@@ -71,10 +71,11 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                   policy=None, authorized_events=None):
     # Render advice from the pinned contract; projection never grants permission.
     scoped_modules = ("ddl", "declarative_dml", "publication")
+    guidance = ("ci", "parent", "learning")
     if policy is None:
         # Existing callers without a scoped admission retain the full guarded text.
         require(authorized_events is None, "CONTINUATION_PROJECTION_SCOPE_UNVERIFIED")
-        applicable = set(scoped_modules)
+        applicable = set(scoped_modules + guidance)
     else:
         require(isinstance(policy, dict)
                 and policy.get("policy_code") == "POL-LF-HARNESS-MODULAR-CONFIGURATION"
@@ -84,6 +85,9 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                 and isinstance(authorized_events, (tuple, list)),
                 "CONTINUATION_PROJECTION_SCOPE_UNVERIFIED")
         modules = {name: policy["modules"].get(name) for name in scoped_modules}
+        # Older snapshots without a declaration retain the guarded guidance.
+        modules.update({name: policy["modules"][name] for name in guidance
+                        if name in policy["modules"]})
         require(all(isinstance(module, dict) and isinstance(module.get("when"), str)
                     and type(module.get("required")) is bool
                     and module.get("activation") in {"ENABLED", "CONDITIONAL", "DISABLED"}
@@ -95,6 +99,12 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
         applicable = {name for name, module in modules.items()
                       if module["when"] in authorized_events
                       and (module["required"] or module["activation"] != "DISABLED")}
+        # Both native paths pass () even for enabled guidance. Keep the original
+        # conditional advice when the carrier supplies no event information.
+        # This fallback never selects DDL, DML, publication or effect authority.
+        applicable.update(name for name in guidance
+                          if name not in modules or modules[name]["activation"] == "ENABLED"
+                          or (not authorized_events and modules[name]["activation"] == "CONDITIONAL"))
     publication = (
         "Con PASE y todos los checks aplicables PASS en el head exacto, juicios, readbacks, autorización "
         "y preflight de cola acreditados, encola de inmediato el Merge Train vigente, sin merge directo "
@@ -140,10 +150,10 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "conserva evidencia y no transfieras aprobaciones. ZERO_COST_ONLY. "
                  "LOTE COMPLETO: inventaría todas las fallas conocidas, repara en el mismo ciclo "
                  "las causas independientes autorizadas y revalida el conjunto; no pares tras una sola. "
-                 "CI EN CURSO: queued/in_progress no es salida terminal; consulta hasta conclusión y "
+                 + ("CI EN CURSO: queued/in_progress no es salida terminal; consulta hasta conclusión y "
                  "consume trabajo independiente mientras tanto. Respeta el techo vigente; solo "
-                 "suspende por dependencia indispensable o techo acreditado con checkpoint y reanudación. "
-                 "MANDATE_ENTRY_REQUIRED: ante mandato operativo autorizado nuevo o retomado, recupera "
+                 "suspende por dependencia indispensable o techo acreditado con checkpoint y reanudación. " if "ci" in applicable else "")
+                 + "MANDATE_ENTRY_REQUIRED: ante mandato operativo autorizado nuevo o retomado, recupera "
                  "la ejecución exacta, pin y cursor vigentes; si no existe RUN, resuelve e invoca la admisión "
                  "y despacho canónicos aplicables, verifica recibo ligado a la ejecución y consume el primer contrato elegible. "
                  "Un plan o comentario no es RUN. Si no se produce RUN, traza transporte y admisión, identifica "
@@ -151,29 +161,32 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "autorizada y trabajo independiente. No adoptes RUN ajeno/histórico, inventes contrato ni autoridad, "
                  "ni crees dispatcher paralelo. Sin autoridad indispensable o ante límite acreditado, conserva "
                  "suspensión no terminal salvo disposición terminal de autoridad competente; no prometas interceptar el host. "
-                 "PARENT_EXECUTION_ENSURE_ACTIVE (subcontrol de MANDATE_ENTRY_REQUIRED): si el mandato requiere padre, "
+                 + ("PARENT_EXECUTION_ENSURE_ACTIVE (subcontrol de MANDATE_ENTRY_REQUIRED): si el mandato requiere padre, "
                  "recupera el padre autorizado exacto y verifica digest de solicitud, revisión, contrato fijado, cursor y estado activo "
                  "antes de despachar dependencias. Si falta, usa la misma admisión canónica y su idempotencia para esa solicitud; "
-                 "relee el recibo de admisión y el estado activo. Ante padre cerrado, ajeno, ambiguo o con drift, reconcilia antes de despachar. "
-                 "Resuelve el binding de capacidad para esa ejecución por la autoridad canónica de la capacidad. "
+                 "relee el recibo de admisión y el estado activo. Ante padre cerrado, ajeno, ambiguo o con drift, reconcilia antes de despachar. " if "parent" in applicable else
+                 "Si el mandato exige padre, verifica su admisión y estado activo antes de despachar dependencias. ")
+                 + "Resuelve el binding de capacidad para esa ejecución por la autoridad canónica de la capacidad. "
                  "La admisión no otorga autoridad de efecto. "
                  "CANONICAL_CLAIM_RESPONSE_REQUIRED: usa exclusivamente native_response.py o copia íntegramente "
                  "su response_body publicado por el carrier autenticado; jamás calcules hashes o payloads manualmente. "
                  "Ante CLAIM_RESPONSE_REJECTED_HASH_MISMATCH u otro rechazo correlacionado recuperable, "
                  "corrige con el generador una sola vez en la misma solicitud viva, verifica consumo y EVALUATE. "
                  "No reutilices ofertas vencidas, no alteres identidad, autoridad ni recorder. "
-                 "NO_LOGS_WHILE_IN_PROGRESS: consulta estado exacto y todas las páginas pertinentes; "
+                 + ("NO_LOGS_WHILE_IN_PROGRESS: consulta estado exacto y todas las páginas pertinentes; "
                  "no solicites logs de run/job queued o in_progress. HTTP 404 prematuro no acredita bloqueo. "
-                 "Lee logs solo con completed y verifica conclusión y revisión. "
-                 "NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM: CI activo o CLAIM sin EVALUATE no es "
+                 "Lee logs solo con completed y verifica conclusión y revisión. " if "ci" in applicable else "")
+                 + "NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM: "
+                 + ("CI activo o " if "ci" in applicable else "")
+                 + "CLAIM sin EVALUATE no es "
                  "SUSPENDED_WAITING_DEPENDENCY; valida claim, fence, pin y head, consume y verifica el recorder. "
                  "No dupliques claims ni inventes evaluaciones. "
-                 "WORK_WHILE_CI_RUNS: avanza trabajo independiente autorizado entre polls; sin trabajo "
-                 "independiente elegible sigue consultando el carrier hasta completed. "
-                 "NO_PENDING_CLOSURE_AND_AUTO_MERGE: nunca uses Abierto o Pendiente como resultado terminal. "
+                 + ("WORK_WHILE_CI_RUNS: avanza trabajo independiente autorizado entre polls; sin trabajo "
+                 "independiente elegible sigue consultando el carrier hasta completed. " if "ci" in applicable else "")
+                 + "NO_PENDING_CLOSURE_AND_AUTO_MERGE: nunca uses Abierto o Pendiente como resultado terminal. "
                  "Exige cierre canónico o BLOCKED_* acreditado con causa, evidencia, alternativas y siguiente contrato. "
-                 "Con cero despachos abiertos y mandato padre incompleto, recupera, emite, reclama y consume "
-                 "la siguiente obligación elegible por admisión/dispatch canónicos; no inventes autoridad. "
+                 + ("Con cero despachos abiertos y mandato padre incompleto, recupera, emite, reclama y consume "
+                 "la siguiente obligación elegible por admisión/dispatch canónicos; no inventes autoridad. " if "parent" in applicable else "")
                  + publication
                  + "No confundas el cierre local con el mandato padre. "
                  + seed
@@ -197,22 +210,25 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "e impacto; no cambies criterios para aprobar el sujeto. "
                  "EVIDENCIA DE ESTADO: separa candidato, integración, ejecución real, publicación "
                  "y readback de la revisión exacta. No simules evidencia ni independencia. "
-                 "APRENDIZAJE PREVENTIVO: generaliza causas acreditadas, deduplica, solicita "
+                 + ("APRENDIZAJE PREVENTIVO: generaliza causas acreditadas, deduplica, solicita "
                  "validación por el juez especializado y registro por el dueño vigente; diferencia defecto "
                  "estructural de patrón adaptativo. Verifica impacto y reincidencia; no declares "
-                 "propuesta como regla activa. "
-                 "PERSISTENCIA MÍNIMA: conserva el RUN canónico, intentos, recibos y referencias "
-                 "verificables sin duplicar material. Consolida métricas y aprendizaje; el tránsito "
+                 "propuesta como regla activa. " if "learning" in applicable else "")
+                 + "PERSISTENCIA MÍNIMA: conserva el RUN canónico, intentos, recibos y referencias "
+                 "verificables sin duplicar material. "
+                 + ("Consolida métricas y aprendizaje; " if "learning" in applicable else "Consolida métricas; ")
+                 + "el tránsito "
                  "es temporal según política vigente. Sin cierre, readback y autoridad acreditados "
                  "no depures. Un recibo de transporte no acredita juicio persistido. "
                  "ANTES DE DETENER: identifica causa, consulta capacidades y soluciones existentes, "
                  "evalúa alternativas con evidencia, corrige la brecha y reemite la solicitud autorizada. "
                  "Si afirmas impedimento material, somete el análisis vinculado a la resolución al mismo juez "
                  "especializado; no declares agotamiento con alternativas elegibles o sin resolver. "
-                 "CIERRE JERÁRQUICO: cerrar un hijo y liberar su lease no acredita el mandato padre. "
+                 + ("CIERRE JERÁRQUICO: cerrar un hijo y liberar su lease no acredita el mandato padre. "
                  "Recupera el vínculo, revisión y recibo del padre por su autoridad; si queda una obligación elegible, "
-                 "emite, reclama y consume su contrato con el lease del destino. No inventes un padre, no reabras un hijo cerrado ni transfieras autoridad. "
-                 "El porcentaje o un PASS de CI no sustituye criterios, recibos ni admisión de publicación. "
+                 "emite, reclama y consume su contrato con el lease del destino. No inventes un padre, no reabras un hijo cerrado ni transfieras autoridad. " if "parent" in applicable else
+                 "Si hay padre, conserva su vínculo y consume las obligaciones elegibles con el lease del destino. ")
+                 + "El porcentaje o un PASS de CI no sustituye criterios, recibos ni admisión de publicación. "
                  "SIGUIENTE CONTRATO: ejecuta ahora el contrato devuelto, no te limites a registrarlo. "
                  "Registra emisión, recepción, acción, resultado, recibo y causa exacta de detención. "
                  "TABLA DE ENFORCEMENT: muestra al usuario una fila por cada contrato consumido, con texto literal emitido, alcance, acción recibida y ejecutada, evidencia y resultado, motivo exacto de detención y siguiente contrato; no sustituyas el texto por un resumen. Toda nueva acción es un nuevo contrato. Si no se consumió, identifícalo explícitamente y no lo cuentes como ejecutado. "
