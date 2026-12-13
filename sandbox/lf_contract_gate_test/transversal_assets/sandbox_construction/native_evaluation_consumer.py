@@ -78,7 +78,8 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
     else:
         require(isinstance(policy, dict)
                 and policy.get("policy_code") == "POL-LF-HARNESS-MODULAR-CONFIGURATION"
-                and policy.get("policy_version") == "v1.0"
+                and isinstance(policy.get("policy_version"), str)
+                and bool(policy["policy_version"].strip())
                 and isinstance(policy.get("modules"), dict)
                 and isinstance(authorized_events, (tuple, list)),
                 "CONTINUATION_PROJECTION_SCOPE_UNVERIFIED")

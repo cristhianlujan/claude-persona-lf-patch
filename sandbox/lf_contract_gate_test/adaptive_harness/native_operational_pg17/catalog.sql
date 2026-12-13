@@ -56,3 +56,268 @@ CREATE VIEW public.v_lf_operation_execution_judge AS SELECT c.execution_id,
 \i sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_recorder_candidate.sql
 CREATE TRIGGER trg_lf_harness_lease_guard_v1 BEFORE INSERT OR UPDATE ON public.lf_operation_execution_steps FOR EACH ROW EXECUTE FUNCTION private.fn_lf_harness_lease_guard_v1();
 CREATE TRIGGER trg_lf_operation_step_attempts_shadow_v1 AFTER INSERT OR UPDATE ON public.lf_operation_execution_steps FOR EACH ROW EXECUTE FUNCTION private.fn_lf_step_attempt_shadow_capture_v1();
+
+-- Isolated readback of the active policy in Supabase. Keep the canonical hash
+-- and origin as data. Admission queries the registry, never parses this file.
+INSERT INTO public.lf_policy_versions
+SELECT policy_code,policy_version,policy_payload,policy_sha,status,effective_at,source_ref
+FROM jsonb_populate_record(NULL::public.lf_policy_versions,$registry$
+{
+  "policy_code": "POL-LF-HARNESS-MODULAR-CONFIGURATION",
+  "policy_version": "v1.0",
+  "policy_payload": {
+    "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+    "modules": {
+      "ci": {
+        "when": "EXACT_CARRIER_CI_RUN",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "NO_LOGS_WHILE_IN_PROGRESS",
+            "path": "CLAUDE.md"
+          },
+          {
+            "id": "NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
+            "path": "CLAUDE.md"
+          },
+          {
+            "id": "WORK_WHILE_CI_RUNS",
+            "path": "CLAUDE.md"
+          }
+        ],
+        "activation": "CONDITIONAL",
+        "depends_on": [
+          "core"
+        ]
+      },
+      "ddl": {
+        "when": "REQUIRED_PERSISTENT_DDL",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "Mandatory database migration route",
+            "path": "CLAUDE.md"
+          },
+          {
+            "id": "GOVERNED_DB_MATERIALIZATION_REQUIRED",
+            "path": "CLAUDE.md"
+          }
+        ],
+        "activation": "DISABLED",
+        "depends_on": [
+          "publication"
+        ]
+      },
+      "core": {
+        "when": "AUTHORIZED_COGNITIVE_OPERATION",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "ZERO_COST_ONLY",
+            "path": "AGENTS.md"
+          },
+          {
+            "id": "PRV-CFG-001",
+            "path": "AGENTS.md"
+          },
+          {
+            "id": "MANDATE_ENTRY_REQUIRED",
+            "path": "AGENTS.md"
+          },
+          {
+            "id": "mandatory exit readback",
+            "path": "AGENTS.md"
+          }
+        ],
+        "activation": "ENABLED",
+        "depends_on": []
+      },
+      "claim": {
+        "when": "NATIVE_OFFER",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "CANONICAL_CLAIM_RESPONSE_REQUIRED",
+            "path": "AGENTS.md"
+          },
+          {
+            "id": "NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
+            "path": "AGENTS.md"
+          }
+        ],
+        "activation": "ENABLED",
+        "depends_on": [
+          "core",
+          "lease_fence"
+        ]
+      },
+      "parent": {
+        "when": "EXPLICIT_PARENT_CONTRACT",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "PARENT_EXECUTION_ENSURE_ACTIVE",
+            "path": "AGENTS.md"
+          },
+          {
+            "id": "CIERRE JERÁRQUICO",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py"
+          }
+        ],
+        "activation": "CONDITIONAL",
+        "depends_on": [
+          "core",
+          "recorder"
+        ]
+      },
+      "evaluate": {
+        "when": "CLAIMED_CONTRACT",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "PREVENCIÓN APLICABLE",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py"
+          },
+          {
+            "id": "REGRESIÓN SEMÁNTICA",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py"
+          },
+          {
+            "id": "EVIDENCIA DE ESTADO",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py"
+          }
+        ],
+        "activation": "ENABLED",
+        "depends_on": [
+          "claim"
+        ]
+      },
+      "learning": {
+        "when": "VERIFIED_DEFECT_WITH_LEARNING_OBLIGATION",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "APRENDIZAJE PREVENTIVO",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py"
+          },
+          {
+            "id": "prepare_learning",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py"
+          }
+        ],
+        "activation": "CONDITIONAL",
+        "depends_on": [
+          "recorder"
+        ]
+      },
+      "recorder": {
+        "when": "JUDGMENT_OR_RECOVERY_RESULT",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "resolve_refusal",
+            "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+          },
+          {
+            "id": "terminal_readback",
+            "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+          }
+        ],
+        "activation": "ENABLED",
+        "depends_on": [
+          "evaluate",
+          "lease_fence"
+        ]
+      },
+      "lease_fence": {
+        "when": "LOCAL_DISPATCH",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "lf_native_sandbox_claim_v1",
+            "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql"
+          },
+          {
+            "id": "lf_native_sandbox_settle_v1",
+            "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql"
+          }
+        ],
+        "activation": "ENABLED",
+        "depends_on": [
+          "core"
+        ]
+      },
+      "publication": {
+        "when": "AUTHORIZED_PUBLICATION",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "One merge path to `main`: the Train queue",
+            "path": "CLAUDE.md"
+          },
+          {
+            "id": "NO_PENDING_CLOSURE_AND_AUTO_MERGE",
+            "path": "CLAUDE.md"
+          },
+          {
+            "id": "PASE required check",
+            "path": "CLAUDE.md"
+          }
+        ],
+        "activation": "DISABLED",
+        "depends_on": [
+          "ci"
+        ]
+      },
+      "declarative_dml": {
+        "when": "REQUIRED_PERSISTENT_DECLARATION",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "GOVERNED_DB_MATERIALIZATION_REQUIRED",
+            "path": "AGENTS.md"
+          },
+          {
+            "id": "CONTRACT_SEED_BEFORE_CONSUMER",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py"
+          }
+        ],
+        "activation": "DISABLED",
+        "depends_on": [
+          "publication"
+        ]
+      },
+      "effect_authority": {
+        "when": "AUTHORIZED_EFFECT",
+        "required": true,
+        "rule_refs": [
+          {
+            "id": "transition_decide",
+            "path": "supabase/functions/lf-profiles-governance-caller-v1/harness_lifecycle.ts"
+          },
+          {
+            "id": "INTEGRACIÓN MATERIAL",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py"
+          },
+          {
+            "id": "prepare_judgment_anchor",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py"
+          }
+        ],
+        "activation": "DISABLED",
+        "depends_on": [
+          "lease_fence",
+          "recorder",
+          "declarative_dml"
+        ]
+      }
+    },
+    "policy_code": "POL-LF-HARNESS-MODULAR-CONFIGURATION",
+    "policy_version": "v1.0"
+  },
+  "policy_sha": "6f6da482d12f8a4daa9004aa6248fdb7d905b898298852da39d97bdf91d144f0",
+  "status": "ACTIVE",
+  "effective_at": "2026-12-13 14:02:04.808114+00",
+  "source_ref": "supabase/migrations/20261213140102_lf_harness_modular_configuration_v1.sql"
+}
+$registry$::jsonb);
