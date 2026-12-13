@@ -10,13 +10,87 @@ DECLARE
   contract_id constant text := 'CONTRACT-HARNESS-SANDBOX-AUDIT-LF-v0.1';
   bootstrap_id text;
   reservation jsonb;
-  declaration jsonb := jsonb_build_object(
-    'sandbox_only',true,'production_allowed',false,'runtime_effect_enabled',false,
-    'purpose','One new dry-run audit record per authorized execution',
-    'target','public.lf_sandbox_runs','mutation_kind','INSERT_NEW','max_rows',1,
-    'execution_mode','DRY_RUN','production_blocked',true,'operation_code',op);
+  declaration jsonb := $contract$
+{
+  "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+  "contract_code": "CONTRACT-HARNESS-SANDBOX-AUDIT-LF-v0.1",
+  "contract_path": "sandbox/lf_contract_gate_test/adaptive_harness/harness_sandbox_audit_contract_candidate.json",
+  "required_before_write": [
+    "AUTHENTICATED_NATIVE_TRANSPORT",
+    "EXACT_OPERATION_REVISION",
+    "CANONICAL_DISPATCH_RECEIPT_AND_BINDING",
+    "APPLICABLE_NUCLEUS_EFFECT_DECISION",
+    "LIVE_LEASE_AND_FENCE",
+    "PINNED_PAYLOAD_SHA256",
+    "INSERT_TARGET_ABSENT"
+  ],
+  "allowed": {
+    "runtime_effect_enabled": false,
+    "sandbox_only": true,
+    "production_allowed": false,
+    "sandbox_construction": {
+      "domain_code": "LF",
+      "targets": [
+        {
+          "code": "REGISTER_RUN_LF",
+          "schema": "public",
+          "relation": "lf_sandbox_runs",
+          "invoker_ref": "private.lf_sandbox_run_record_v2(text,jsonb,jsonb)",
+          "actions": {
+            "REGISTER_RUN": {
+              "effect": "MUTATION",
+              "mutation_kind": "INSERT_NEW",
+              "invoker_definition_sha256": "00891d6640d440487801ac668861feca6b3380e0dbb88883684ce59ebb123a5a",
+              "columns": [
+                "created_by",
+                "execution_mode",
+                "operation_code",
+                "production_blocked",
+                "run_id",
+                "run_notes",
+                "run_status",
+                "updated_by_execution_id"
+              ],
+              "max_rows": 1,
+              "row_constraint": {
+                "key": "run_id",
+                "fixed_equals": {
+                  "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+                  "execution_mode": "DRY_RUN",
+                  "production_blocked": true,
+                  "run_notes": "SANDBOX_DOMAIN:LF"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "blocked": [
+    "BUSINESS_TABLE_EFFECT",
+    "CROSS_DOMAIN",
+    "UPDATE",
+    "DELETE",
+    "DDL",
+    "UNREGISTERED_WRITER",
+    "UNAUTHORIZED_PUBLICATION",
+    "REUSE_EXISTING_ROW"
+  ],
+  "required_after_write": [
+    "EXACT_ONE_ROW_READBACK",
+    "CANONICAL_EFFECT_RECEIPT",
+    "NO_BUSINESS_EFFECT"
+  ]
+}
+$contract$::jsonb;
   declaration_sha text := private.lf_sha256_jsonb_v1(declaration);
 BEGIN
+  IF declaration_sha IS DISTINCT FROM 'da6fffe60c2a6c337ab1eebaaf83775a66242403d627b4795f77b2db4c9ca79c'
+     OR declaration->>'operation_code' IS DISTINCT FROM op
+     OR declaration->>'contract_code' IS DISTINCT FROM contract_id THEN
+    RAISE EXCEPTION 'HARNESS_SANDBOX_DECLARATION_DRIFT';
+  END IF;
   SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
   WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.status='IN_PROGRESS'
     AND e.target_type='MIGRATION'
@@ -51,11 +125,13 @@ BEGIN
       (operation_code,version,status,source_model,source_repo,source_paths,notes,
        operation_family,operation_domain,operation_type,applies_to_asset_type,created_by_execution_id)
     VALUES (op,'v0.1',candidate,'SUPABASE_STRUCTURED_OPERATION',tr.target_repo,
-      jsonb_build_array(tr.target_path),'Isolated dry-run audit. No active writer or authority.',
+      jsonb_build_array(declaration->>'contract_path'),'Isolated dry-run audit. No active writer or authority.',
       'HARNESS','SANDBOX','AUDIT','CAPABILITY',bootstrap_id);
     INSERT INTO public.lf_operation_contracts
-      (operation_code,contract_code,contract_path,contract_sha,allowed,status,created_by_execution_id)
-    VALUES (op,contract_id,tr.target_path,declaration_sha,declaration,candidate,bootstrap_id);
+      (operation_code,contract_code,contract_path,contract_sha,allowed,status,created_by_execution_id,
+       required_before_write,blocked,required_after_write)
+    VALUES (op,contract_id,declaration->>'contract_path',declaration_sha,declaration->'allowed',candidate,bootstrap_id,
+      declaration->'required_before_write',declaration->'blocked',declaration->'required_after_write');
   END IF;
 
   -- A replay must find the same isolated declaration. Do not repair drift by overwrite.
@@ -67,7 +143,11 @@ BEGIN
       AND r.version='v0.1' AND r.source_repo=tr.target_repo
       AND r.source_paths=jsonb_build_array(c.contract_path)
       AND c.contract_code=contract_id AND c.status=candidate
-      AND c.contract_sha=declaration_sha AND c.allowed=declaration
+      AND c.contract_sha=declaration_sha AND c.allowed=declaration->'allowed'
+      AND c.contract_path=declaration->>'contract_path'
+      AND c.blocked=declaration->'blocked'
+      AND c.required_before_write=declaration->'required_before_write'
+      AND c.required_after_write=declaration->'required_after_write'
       AND c.created_by_execution_id=b.execution_id
       AND b.operation_code='VULNERABILITY_COVERAGE_REPAIR_LF' AND b.target_code=op
       AND b.manifest->>'bootstrap_operation_code'=op
