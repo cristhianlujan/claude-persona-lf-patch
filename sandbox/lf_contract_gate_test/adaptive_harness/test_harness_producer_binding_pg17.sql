@@ -156,4 +156,40 @@ BEGIN
     'unverified producer cannot reach calculator at effect '||r::text);
  RAISE NOTICE 'LF_HARNESS_FACT_RECEIPT_BINDING_CANDIDATE cases=12 fixture_only=true effect_authority=false';
 END $test$;
+
+-- Same disposable transaction and actual operation-contract registry. No
+-- authenticated effect is synthesized from a successful policy readback.
+DO $sandbox_contract$
+DECLARE e text; op text; c text; ch text; ph text; p jsonb; r jsonb; old_allowed jsonb; old_status text;
+BEGIN
+ SELECT execution_id INTO STRICT e FROM binding_fixture;
+ SELECT operation_code INTO STRICT op FROM public.lf_operation_execution WHERE execution_id=e;
+ SELECT contract_code,contract_sha,allowed,status INTO STRICT c,ch,old_allowed,old_status
+  FROM public.lf_operation_contracts WHERE operation_code=op;
+ r:=private.lf_harness_sandbox_contract_binding_v1(e,c,ch,repeat('0',64),'run','register');
+ PERFORM pg_temp.ok(r->>'state'='BLOCKED' AND r->>'code'='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE','no applicable effect contract');
+ p:=jsonb_build_object('domain_code','fixture','targets',jsonb_build_array(jsonb_build_object(
+   'code','run','schema','public','relation','lf_sandbox_runs',
+   'invoker_ref','private.lf_sandbox_run_record_v2(text,jsonb,jsonb)',
+   'actions',jsonb_build_object('register',jsonb_build_object('effect','MUTATION','mutation_kind','INSERT_NEW',
+     'max_rows',1,'invoker_definition_sha256',repeat('a',64),
+     'row_constraint',jsonb_build_object('key','run_id','fixed_equals',
+        jsonb_build_object('operation_code',op,'execution_mode','DRY_RUN','production_blocked',true)))))));
+ ph:=private.lf_sha256_jsonb_v1(p);
+ UPDATE public.lf_operation_contracts SET status='ACTIVE_ENFORCEMENT',
+  allowed=allowed||jsonb_build_object('sandbox_only',true,'production_allowed',false,
+      'runtime_effect_enabled',true,'sandbox_construction',p) WHERE contract_code=c;
+ r:=private.lf_harness_sandbox_contract_binding_v1(e,c,ch,ph,'run','register');
+ PERFORM pg_temp.ok(r->>'state'='CONTRACT_BOUND' AND r->>'effect_authority'='false','exact policy bound without granting effect');
+ r:=private.lf_harness_sandbox_contract_binding_v1(e,c,repeat('0',64),ph,'run','register');
+ PERFORM pg_temp.ok(r->>'code'='BLOCKED_SANDBOX_CONTRACT_PIN_DRIFT','wrong contract digest');
+ r:=private.lf_harness_sandbox_contract_binding_v1(e,c,ch,ph,'foreign','register');
+ PERFORM pg_temp.ok(r->>'code'='BLOCKED_SANDBOX_TARGET_ACTION_UNBOUND','foreign target');
+ UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{production_allowed}','true') WHERE contract_code=c;
+ r:=private.lf_harness_sandbox_contract_binding_v1(e,c,ch,ph,'run','register');
+ PERFORM pg_temp.ok(r->>'code'='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED','production scope denied');
+ PERFORM pg_temp.ok(NOT has_function_privilege('service_role',
+  'private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)','EXECUTE'),'private binding no new grant');
+ RAISE NOTICE 'LF_HARNESS_SANDBOX_CONTRACT_BINDING_CANDIDATE_PASS cases=6 effect_authority=false';
+END $sandbox_contract$;
 ROLLBACK;
