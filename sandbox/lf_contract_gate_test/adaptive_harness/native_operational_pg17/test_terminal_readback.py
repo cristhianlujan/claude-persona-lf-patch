@@ -216,6 +216,53 @@ class ExitGate(unittest.TestCase):
         before = m["admit_operation"](carrier, "POLICY-PROBE-OLD", "OP_POLICY_PROBE_OLD", steps,
                                       template, {}, scope)["modular_configuration"]
         self.assertEqual(before["snapshot"], source)
+
+        # Use the complete admitted PG17 snapshot for both native call shapes.
+        # Neither the ordinary contract nor its repair receives an event list.
+        pinned = m["modular_policy_readback"](carrier, "POLICY-PROBE-OLD")["snapshot"]["policy_payload"]
+        markers = {
+            "ci": ("CI EN CURSO:", "NO_LOGS_WHILE_IN_PROGRESS:", "WORK_WHILE_CI_RUNS:"),
+            "parent": ("PARENT_EXECUTION_ENSURE_ACTIVE", "CIERRE JERÁRQUICO:"),
+            "learning": ("APRENDIZAJE PREVENTIVO:",),
+        }
+        minimum = copy.deepcopy(pinned)
+        for key in markers:
+            minimum["modules"][key]["activation"] = "DISABLED"
+        for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT", "RESOLVE_CAUSE_REUSE_AND_RESUBMIT"):
+            def render(payload, events=()):
+                return make(action, "instruction", "acceptance", policy=payload, authorized_events=events)
+
+            original = render(pinned)
+            legacy = copy.deepcopy(pinned)
+            for key in markers:
+                del legacy["modules"][key]
+            if all(pinned["modules"][k]["activation"] == "CONDITIONAL" for k in markers):
+                self.assertEqual(original, render(legacy))
+            off = render(minimum)
+            self.assertLess(len(off["instruction"]), len(render(legacy)["instruction"]))
+            self.assertFalse(off["effect_authority"])
+            for invariant in ("INTEGRACIÓN MATERIAL:", "La admisión no otorga autoridad de efecto.",
+                              "CANONICAL_CLAIM_RESPONSE_REQUIRED", "CLAIM sin EVALUATE no es",
+                              "valida claim, fence, pin y head", "No confundas el cierre local",
+                              "Exige cierre canónico o BLOCKED_*", "ZERO_COST_ONLY"):
+                self.assertIn(invariant, off["instruction"])
+            for key in markers:
+                with self.subTest(action=action, module=key):
+                    enabled = copy.deepcopy(minimum)
+                    enabled["modules"][key]["activation"] = "ENABLED"
+                    on = render(enabled)
+                    self.assertFalse(on["effect_authority"])
+                    for other, other_labels in markers.items():
+                        for label in other_labels:
+                            self.assertNotIn(label, off["instruction"])
+                            self.assertEqual(label in on["instruction"], other == key)
+                            self.assertEqual(label in original["instruction"],
+                                             pinned["modules"][other]["activation"] != "DISABLED")
+                    if minimum["modules"][key]["required"]:
+                        self.assertEqual(on, render(minimum, (minimum["modules"][key]["when"],)))
+                    enabled["modules"][key]["activation"] = "DISABLED"
+                    self.assertEqual(off, render(enabled))
+        self.assertEqual(pinned, source["policy_payload"])
         code = policy["policy_code"]
         sql("""BEGIN;
           UPDATE public.lf_policy_versions SET status='SUPERSEDED'
