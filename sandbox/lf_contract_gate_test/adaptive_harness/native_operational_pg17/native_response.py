@@ -32,6 +32,41 @@ def build(request, request_comment_id, material, receiver):
     return {"binding": binding, "request_comment_id": request_comment_id,
             "material": payload, "material_sha256": receiver.digest(payload)}
 
+def format_response(envelope):
+    """The only encoder for a native response; preserve the material string."""
+    return PREFIX + json.dumps(envelope, ensure_ascii=False, separators=(",", ":"))
+
+
+def inspect_claim_response(comment, binding, request_id, owner_id, canonical, receiver):
+    """Classify only responses correlated to this request; never grant authority."""
+    raw = comment.get("body", "")
+    cid = comment.get("id")
+    if (type(cid) is not int or cid <= request_id or not isinstance(raw, str)
+            or not raw.startswith(PREFIX)):
+        return None
+    # Do not parse an unbounded message or mistake unrelated traffic for a retry.
+    if len(raw) > receiver.RESPONSE_MAX_CHARS:
+        return None
+    try:
+        answer = json.loads(raw[len(PREFIX):])
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(answer, dict) or answer.get("request_comment_id") != request_id:
+        return None
+    if comment.get("user", {}).get("id") != owner_id or comment.get("author_association") != "OWNER":
+        return "CLAIM_RESPONSE_REJECTED_AUTHOR_MISMATCH"
+    if answer.get("binding") != binding:
+        return "CLAIM_RESPONSE_REJECTED_BINDING_MISMATCH"
+    payload = answer.get("material")
+    if not isinstance(payload, str) or not 1 <= len(payload) <= receiver.MATERIAL_MAX_CHARS:
+        return "CLAIM_RESPONSE_REJECTED_MATERIAL_INVALID"
+    if receiver.digest(payload) != answer.get("material_sha256"):
+        return "CLAIM_RESPONSE_REJECTED_HASH_MISMATCH"
+    if answer != canonical or receiver.response_material(comment, binding, request_id, owner_id) != canonical:
+        return "CLAIM_RESPONSE_REJECTED_NONCANONICAL"
+    return "ACCEPTED"
+
+
 def self_test(receiver):
     import hashlib
     import uuid
@@ -47,8 +82,15 @@ def self_test(receiver):
                "author_association": "OWNER",
                "body": PREFIX + json.dumps(response)}
     assert receiver.response_material(comment, binding, ident, owner) == response
+    assert inspect_claim_response(comment, binding, ident, owner, response, receiver) == "ACCEPTED"
+    assert format_response(response).startswith(PREFIX)
     wrong = dict(response, material_sha256=hashlib.sha256(response["material"].encode()).hexdigest())
     assert receiver.response_material(dict(comment, body=PREFIX+json.dumps(wrong)), binding, ident, owner) is None
+    rejected = dict(comment, body=format_response(wrong))
+    assert inspect_claim_response(rejected, binding, ident, owner, response, receiver) == "CLAIM_RESPONSE_REJECTED_HASH_MISMATCH"
+    assert inspect_claim_response(dict(comment, user={"id": owner+1}), binding, ident, owner, response, receiver) == "CLAIM_RESPONSE_REJECTED_AUTHOR_MISMATCH"
+    assert inspect_claim_response(dict(comment, body=format_response(dict(response, binding={}))), binding, ident, owner, response, receiver) == "CLAIM_RESPONSE_REJECTED_BINDING_MISMATCH"
+    assert inspect_claim_response(dict(comment, body=format_response(dict(response, request_comment_id=ident+2))), binding, ident, owner, response, receiver) is None
     assert receiver.response_material(comment, binding, ident, owner+1) is None
     try:
         build(dict(request, effect_authority=True), ident, material, receiver)
@@ -83,4 +125,4 @@ if __name__ == "__main__":
         self_test(receiver)
     else:
         envelope = json.load(sys.stdin)
-        print(PREFIX + json.dumps(build(envelope["request"], envelope["request_comment_id"], envelope["material"], receiver), ensure_ascii=False, separators=(",", ":")))
+        print(format_response(build(envelope["request"], envelope["request_comment_id"], envelope["material"], receiver)))
