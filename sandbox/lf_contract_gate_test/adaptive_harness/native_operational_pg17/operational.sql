@@ -1,12 +1,107 @@
 -- Real local PG17 operation. Same existing pins, dispatch queue, lease/fence,
 -- common recorder and attempt ledger. No new registry or production write path.
+
+-- Parent relationship is the same immutable operation-contract material on
+-- both executions, bound at admission. No independent registry or effect grant.
+CREATE FUNCTION private.lf_native_sandbox_parent_link_v1(p_execution_id text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE e public.lf_operation_execution%ROWTYPE; p public.lf_operation_execution%ROWTYPE;
+ c public.lf_operation_execution%ROWTYPE; b jsonb; cb jsonb; pb jsonb;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ SELECT allowed->'native_parent_binding' INTO b FROM public.lf_operation_contracts
+  WHERE operation_code=e.operation_code AND status='ACTIVE_ENFORCEMENT' AND allowed ? 'native_continuation_template';
+ IF jsonb_typeof(b) IS DISTINCT FROM 'object' OR b='{}'::jsonb
+  OR b->>'schema_version' IS DISTINCT FROM 'LF_NATIVE_SANDBOX_PARENT_BINDING_V1'
+  OR b->>'parent_execution_id' IS NULL OR b->>'child_execution_id' IS NULL
+  OR b->>'parent_execution_id'=b->>'child_execution_id'
+  OR p_execution_id NOT IN (b->>'parent_execution_id',b->>'child_execution_id') THEN RETURN NULL; END IF;
+ SELECT * INTO p FROM public.lf_operation_execution WHERE execution_id=b->>'parent_execution_id';
+ SELECT * INTO c FROM public.lf_operation_execution WHERE execution_id=b->>'child_execution_id';
+ IF p.execution_id IS NULL OR c.execution_id IS NULL OR p.operation_code=c.operation_code
+  OR c.created_by_execution_id IS DISTINCT FROM p.execution_id
+  OR p.manifest->'native_parent_binding' IS DISTINCT FROM b OR c.manifest->'native_parent_binding' IS DISTINCT FROM b
+  OR p.request_sha256 IS DISTINCT FROM b->>'parent_request_sha256'
+  OR c.request_sha256 IS DISTINCT FROM b->>'child_request_sha256'
+  OR p.target_repo IS DISTINCT FROM c.target_repo OR p.target_code IS DISTINCT FROM b->>'head_sha'
+  OR c.target_code IS DISTINCT FROM b->>'head_sha'
+  OR p.manifest->>'native_sandbox' IS DISTINCT FROM 'true' OR c.manifest->>'native_sandbox' IS DISTINCT FROM 'true'
+  OR p.manifest->>'cost_mode' IS DISTINCT FROM 'ZERO_COST_ONLY' OR c.manifest->>'cost_mode' IS DISTINCT FROM 'ZERO_COST_ONLY'
+  OR p.manifest->>'event_sha' IS DISTINCT FROM b->>'event_sha' OR c.manifest->>'event_sha' IS DISTINCT FROM b->>'event_sha'
+  OR p.manifest->>'run_id' IS DISTINCT FROM b->>'run_id' OR c.manifest->>'run_id' IS DISTINCT FROM b->>'run_id'
+  OR p.manifest->>'candidate_head_sha' IS DISTINCT FROM b->>'head_sha' OR c.manifest->>'candidate_head_sha' IS DISTINCT FROM b->>'head_sha'
+  OR (private.lf_execution_pin_current_v1(p.execution_id,'OPERATION_REVISION')).pin_sha256 IS DISTINCT FROM public.lf_operation_revision_sha256_v1(p.operation_code)
+  OR (private.lf_execution_pin_current_v1(c.execution_id,'OPERATION_REVISION')).pin_sha256 IS DISTINCT FROM public.lf_operation_revision_sha256_v1(c.operation_code)
+ THEN RETURN NULL; END IF;
+ SELECT allowed->'native_parent_binding' INTO pb FROM public.lf_operation_contracts
+  WHERE operation_code=p.operation_code AND status='ACTIVE_ENFORCEMENT' AND allowed ? 'native_continuation_template';
+ SELECT allowed->'native_parent_binding' INTO cb FROM public.lf_operation_contracts
+  WHERE operation_code=c.operation_code AND status='ACTIVE_ENFORCEMENT' AND allowed ? 'native_continuation_template';
+ IF pb IS DISTINCT FROM b OR cb IS DISTINCT FROM b THEN RETURN NULL; END IF;
+ RETURN b;
+END $fn$;
+
+CREATE FUNCTION private.lf_native_sandbox_child_terminal_v1(p_parent text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE b jsonb; c public.lf_operation_execution%ROWTYPE; cur jsonb; j jsonb;
+ n int; unique_steps int; receipts jsonb;
+BEGIN
+ b:=private.lf_native_sandbox_parent_link_v1(p_parent);
+ IF b IS NULL OR b->>'parent_execution_id' IS DISTINCT FROM p_parent THEN RETURN NULL; END IF;
+ SELECT * INTO c FROM public.lf_operation_execution WHERE execution_id=b->>'child_execution_id';
+ cur:=private.lf_execution_cursor_v1(c.execution_id);
+ IF c.status IS DISTINCT FROM 'COMPLETED' OR c.lease_owner IS NOT NULL OR c.lease_expires_at IS NOT NULL
+  OR (cur->>'required')::int<=0 OR (cur->>'pending')::int<>0
+  OR EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 d WHERE d.execution_id=c.execution_id AND d.status<>'DONE')
+ THEN RETURN NULL; END IF;
+ SELECT to_jsonb(x) INTO j FROM public.v_lf_operation_execution_judge x WHERE execution_id=c.execution_id;
+ IF j->>'judge_result' IS DISTINCT FROM 'PASS' OR (j->>'required_steps')::int IS DISTINCT FROM (cur->>'required')::int THEN RETURN NULL; END IF;
+ SELECT count(*),count(distinct d.cursor_step),coalesce(jsonb_agg(p.pin_sha256 ORDER BY p.seq),'[]'::jsonb)
+ INTO n,unique_steps,receipts
+ FROM private.lf_execution_pins_v1 p
+ JOIN private.lf_harness_dispatch_v1 d ON d.execution_id=p.execution_id AND p.pin_key='native-consumed:'||d.dispatch_id
+ JOIN private.lf_execution_pins_v1 cp ON cp.execution_id=p.execution_id AND cp.pin_key='native-contract:'||d.dispatch_id
+ JOIN private.lf_operation_step_attempts_v1 a ON a.execution_id=p.execution_id AND a.step_id=d.cursor_step AND a.attempt_id::text=p.pin_payload->>'attempt_id'
+ WHERE p.execution_id=c.execution_id AND p.pin_kind='ARTIFACT' AND cp.pin_kind='ARTIFACT'
+ AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+ AND cp.pin_sha256=private.lf_canonical_sha256_v1(cp.pin_payload)
+ AND p.pin_payload->>'contract_pin_sha256'=cp.pin_sha256
+ AND p.pin_payload->>'execution_id'=c.execution_id AND p.pin_payload->>'step_id'=d.cursor_step
+ AND p.pin_payload->>'dispatch_id'=d.dispatch_id::text AND p.pin_payload->>'state'='CONSUMED'
+ AND p.pin_payload->>'effect_authority'='false' AND d.status='DONE' AND a.outcome='CLEAN' AND a.identity_verifiable;
+ IF n IS DISTINCT FROM (cur->>'required')::int OR unique_steps<>n
+  OR (SELECT count(*) FROM private.lf_harness_dispatch_v1 WHERE execution_id=c.execution_id)<>n
+  OR (SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id=c.execution_id AND pin_key LIKE 'native-consumed:%')<>n
+  OR (SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id=c.execution_id AND pin_key LIKE 'native-contract:%')<>n
+ THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('schema_version','LF_NATIVE_SANDBOX_CHILD_TERMINAL_V1','binding',b,
+  'child_execution_id',c.execution_id,'child_operation_revision_sha256',(private.lf_execution_pin_current_v1(c.execution_id,'OPERATION_REVISION')).pin_sha256,
+  'child_contracts_consumed',n,'child_receipt_sha256s',receipts,'effect_authority',false);
+END $fn$;
+
 CREATE FUNCTION private.lf_native_sandbox_offer_v1(p_execution_id text) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
-DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1; v jsonb;
+DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1; v jsonb; b jsonb; declared jsonb; proof jsonb; pin private.lf_execution_pins_v1;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
  IF e.manifest->>'native_sandbox' IS DISTINCT FROM 'true' OR e.manifest->>'cost_mode' IS DISTINCT FROM 'ZERO_COST_ONLY'
  THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_SANDBOX_SCOPE_REQUIRED'); END IF;
+ IF (private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).pin_sha256
+    IS DISTINCT FROM public.lf_operation_revision_sha256_v1(e.operation_code)
+ THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_OPERATION_REVISION_DRIFT','effect_authority',false); END IF;
+ SELECT allowed->'native_parent_binding' INTO declared FROM public.lf_operation_contracts
+  WHERE operation_code=e.operation_code AND status='ACTIVE_ENFORCEMENT' AND allowed ? 'native_continuation_template';
+ IF coalesce(declared,'{}'::jsonb)<>'{}'::jsonb OR coalesce(e.manifest->'native_parent_binding','{}'::jsonb)<>'{}'::jsonb THEN
+  b:=private.lf_native_sandbox_parent_link_v1(p_execution_id);
+  IF b IS NULL THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_PARENT_BINDING_INVALID','effect_authority',false); END IF;
+  IF b->>'parent_execution_id'=p_execution_id THEN
+   proof:=private.lf_native_sandbox_child_terminal_v1(p_execution_id);
+   pin:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT','native-child-terminal:'||(b->>'child_execution_id'));
+   IF proof IS NULL OR pin.seq IS NULL OR pin.pin_payload IS DISTINCT FROM proof
+     OR pin.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(proof)
+   THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_PARENT_CHILD_TERMINAL_REQUIRED','effect_authority',false); END IF;
+  END IF;
+ END IF;
  IF e.status='COMPLETED' THEN RETURN jsonb_build_object('state','NO_OPEN_DISPATCH','code','EXECUTION_STATUS_COMPLETED','effect_authority',false); END IF;
  IF e.status IS DISTINCT FROM 'IN_PROGRESS' THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_SANDBOX_SCOPE_REQUIRED'); END IF;
  SELECT * INTO d FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND status='QUEUED';
@@ -19,10 +114,40 @@ BEGIN
  RETURN jsonb_build_object('state','OPEN','offer',v,'offer_sha256',private.lf_canonical_sha256_v1(v),'effect_authority',false);
 END $fn$;
 
+
+-- Consume the verified terminal child readback in the parent's existing pin
+-- store; a repeated request can only read back the exact same proof.
+CREATE FUNCTION public.lf_native_sandbox_bind_child_terminal_v1(p_parent text,p_child text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE e public.lf_operation_execution%ROWTYPE; proof jsonb; h text; pin private.lf_execution_pins_v1; outcome text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_parent FOR UPDATE;
+ proof:=private.lf_native_sandbox_child_terminal_v1(p_parent);
+ IF proof IS NULL OR proof->>'child_execution_id' IS DISTINCT FROM p_child
+ THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_CHILD_TERMINAL_UNVERIFIED','effect_authority',false); END IF;
+ h:=private.lf_canonical_sha256_v1(proof);
+ pin:=private.lf_execution_pin_current_v1(p_parent,'ARTIFACT','native-child-terminal:'||p_child);
+ IF pin.seq IS NOT NULL THEN
+  IF pin.pin_sha256 IS DISTINCT FROM h OR pin.pin_payload IS DISTINCT FROM proof
+  THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_CHILD_TERMINAL_PIN_MISMATCH','effect_authority',false); END IF;
+  outcome:='REPLAY_BOUND';
+ ELSE
+  IF e.status IS DISTINCT FROM 'IN_PROGRESS' OR e.lease_owner IS NOT NULL
+   OR EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_parent AND status IN ('CLAIMED','DONE'))
+  THEN RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_PARENT_ACTIVATION_STATE_INVALID','effect_authority',false); END IF;
+  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+  VALUES(p_parent,'ARTIFACT','native-child-terminal:'||p_child,h,proof,'E1');
+  PERFORM public.lf_harness_dispatch_enqueue_v1(50);
+  outcome:='BOUND';
+ END IF;
+ RETURN jsonb_build_object('state',outcome,'proof',proof,'proof_sha256',h,
+  'offer',private.lf_native_sandbox_offer_v1(p_parent),'effect_authority',false);
+END $fn$;
+
 CREATE FUNCTION public.lf_native_sandbox_claim_v1(p_execution_id text,p_dispatch_id bigint,p_offer_sha256 text,p_owner text,p_claim_ref text,p_ttl integer)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1; o jsonb;b jsonb;l jsonb;c jsonb;j jsonb;v jsonb;
- cfg jsonb; ct jsonb; claim jsonb; body jsonb; h text; chk jsonb; st text;
+ cfg jsonb; ct jsonb; claim jsonb; body jsonb; h text; chk jsonb; st text; child_proof private.lf_execution_pins_v1;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
  SELECT * INTO d FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND dispatch_id=p_dispatch_id FOR UPDATE;
@@ -57,6 +182,17 @@ BEGIN
   'instruction',(cfg->>'instruction')||' TAREA REGISTRADA: '||(c->>'purpose'),
   'acceptance','Resultado cognitivo vinculado a los criterios y persistido por el recorder; recibo exacto y cursor leído.',
   'task',(c->'input_required')||jsonb_build_object('evidence_refs',(c#>'{input_required,evidence_refs}')||coalesce((SELECT jsonb_agg('pg17://'||e.execution_id||'/receipt/'||p.pin_sha256 ORDER BY p.seq) FROM private.lf_execution_pins_v1 p WHERE p.execution_id=e.execution_id AND p.pin_key LIKE 'native-consumed:%'),'[]'::jsonb)||coalesce((SELECT jsonb_agg(x.value) FROM private.lf_execution_pins_v1 p CROSS JOIN LATERAL jsonb_array_elements(coalesce(p.pin_payload#>'{candidate_artifact,source_refs}','[]'::jsonb)) x WHERE p.execution_id=e.execution_id AND p.pin_key LIKE 'native-consumed:%'),'[]'::jsonb)),'criteria',j->'pass_if','step_contract_sha256',private.lf_step_contract_set_v1(e.operation_code)->>d.cursor_step);
+ -- A parent evaluation must receive the bound child's exact receipts,
+ -- not only a claim that a child finished.
+ IF e.manifest#>>'{native_parent_binding,parent_execution_id}'=e.execution_id THEN
+  child_proof:=private.lf_execution_pin_current_v1(e.execution_id,'ARTIFACT','native-child-terminal:'||(e.manifest#>>'{native_parent_binding,child_execution_id}'));
+  IF child_proof.seq IS NULL OR child_proof.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(child_proof.pin_payload)
+  THEN RAISE EXCEPTION 'NATIVE_PARENT_CHILD_TERMINAL_REQUIRED'; END IF;
+  ct:=ct||jsonb_build_object('task',(ct->'task')||jsonb_build_object('child_terminal',child_proof.pin_payload,
+   'evidence_refs',(ct#>'{task,evidence_refs}')||jsonb_build_array('pg17://'||e.execution_id||'/receipt/'||child_proof.pin_sha256)
+    ||(SELECT coalesce(jsonb_agg('pg17://'||(child_proof.pin_payload->>'child_execution_id')||'/receipt/'||x),'[]'::jsonb)
+       FROM jsonb_array_elements_text(child_proof.pin_payload->'child_receipt_sha256s') x)));
+ END IF;
  body:=jsonb_build_object('contract',ct,'dispatch_claim',claim,'dispatch_claim_sha256',private.lf_canonical_sha256_v1(claim),
   'transition_receipt',chk,'effect_authority',false);
  h:=private.lf_canonical_sha256_v1(body);
@@ -188,3 +324,6 @@ GRANT EXECUTE ON FUNCTION private.lf_native_sandbox_offer_v1(text),private.lf_na
  public.lf_native_sandbox_claim_v1(text,bigint,text,text,text,integer),
  public.lf_native_sandbox_settle_v1(text,bigint,text,bigint,jsonb),
  public.lf_record_native_sandbox_step_v1(text,text,text,jsonb,text) TO service_role;
+
+REVOKE ALL ON FUNCTION private.lf_native_sandbox_parent_link_v1(text),private.lf_native_sandbox_child_terminal_v1(text),public.lf_native_sandbox_bind_child_terminal_v1(text,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.lf_native_sandbox_bind_child_terminal_v1(text,text) TO service_role;
