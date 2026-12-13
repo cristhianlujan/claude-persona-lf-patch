@@ -7,3 +7,7 @@ Scope of this carrier: source-bound native assessment of S26 structural repair a
 ## Native carrier preflight
 
 Before the initial eligible pull_request event, resolve the tracking issue from the current authorized mandate. When the repository variable is absent, supply exactly one `LF_SANDBOX_TRACKING_ISSUE` event marker; never embed a tracking identifier in runtime code. If the marker is missing or ambiguous, the receiver rejects event binding before admission. Repair the PR metadata, verify the exact binding and generate a fresh first-attempt event on a classified candidate. A failed event is not a consumed contract or a resumable PG17 checkpoint. Keep all required checks and the same sandbox scope.
+
+## Rejudge boundary
+
+The additional PG17 qualification uses the existing selector, claim guard and attempt trigger with a transactional revision projection in a disposable database. It tests same-binding judge material change, binding drift, request drift and nontransferable authority. A clean step receipt in this fixture is not an independent model judgment. The production revision provider and actual native rejudge remain separately unverified. The parent mandate is not represented by the isolated execution; no claim of parent completion.
