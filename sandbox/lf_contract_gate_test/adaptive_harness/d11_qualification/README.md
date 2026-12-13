@@ -1,0 +1,5 @@
+# D11 qualification — bounded sandbox candidate
+
+No D11 installation, no EKB writes, no official S26 replacement, no production authority. The S26 candidate is a byte-exact copy of the locally tested repair; existing S26 literals are preserved as historical compatibility, not generalized D11 policy. The new test suite runs on the existing Actions native evaluation artifact job. Synthetic fixtures do not attest ACT-0046, actual semantic independence, actual artifact reuse or prevention.
+
+Scope of this carrier: source-bound native assessment of S26 structural repair and depth/continuity coverage. Do not confuse a PASS for these narrow criteria with complete D11. The remaining S26 admission, real reuse, real learning invocation, token telemetry and evolutionary enforcement integrations remain open. The native session must evaluate source evidence and report limitations, consume each issued contract, never transfer permissions. No separate gate/selector. No local network Git/DNS; connector readback and GitHub Actions only.
