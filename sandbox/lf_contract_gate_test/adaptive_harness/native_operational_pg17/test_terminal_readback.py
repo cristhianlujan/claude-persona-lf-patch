@@ -195,6 +195,7 @@ class SuccessorReadback(unittest.TestCase):
         class Receiver:
             def __init__(self,rows):
                 self.rows=iter(rows); self.enqueues=0
+            def head_current(self): return True
             def sql(self,q,*args):
                 if "lf_harness_dispatch_enqueue_v1" in q:
                     self.enqueues+=1; return {"enqueued":1}
@@ -217,6 +218,14 @@ class SuccessorReadback(unittest.TestCase):
     def test_canonical_block_is_preserved(self):
         with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK.*NATIVE_PARENT_BINDING_INVALID"):
             self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_PARENT_BINDING_INVALID"}}])
+    def test_missing_receipt_digest(self):
+        self.receipt["receipt_sha256"]=""
+        with self.assertRaisesRegex(RuntimeError,"RECEIPT_REQUIRED"):
+            self.call([])
+    def test_offer_still_absent_after_queue(self):
+        rb={"execution":self.active,"offer":{"state":"NO_OPEN_DISPATCH"}}
+        with self.assertRaisesRegex(RuntimeError,"OFFER_NOT_RECOVERED"):
+            self.call([rb,rb])
     def test_completed_scope_only(self):
         self.receipt.update(step_id="apply",next_cursor=None)
         e={**self.active,"status":"COMPLETED","cursor_step":None}

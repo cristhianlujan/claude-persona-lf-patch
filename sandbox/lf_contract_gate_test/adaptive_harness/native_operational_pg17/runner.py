@@ -449,7 +449,8 @@ def admit_operation(receiver,eid,op,steps,template,binding):
 def resolve_consumed_successor(receiver, eid, settled, steps):
     """A consumed receipt is not a continuation receipt. Reconcile the
     canonical cursor and recover a missing queue offer within this same run."""
-    require(settled.get("state")=="CONSUMED" and settled.get("execution_id")==eid,
+    require(settled.get("state")=="CONSUMED" and settled.get("execution_id")==eid
+            and re.fullmatch(r"[0-9a-f]{64}",settled.get("receipt_sha256") or ""),
             "NATIVE_SUCCESSOR_RECEIPT_REQUIRED")
     order=[s["step_id"] for s in steps]
     current=settled.get("step_id")
@@ -477,6 +478,7 @@ def resolve_consumed_successor(receiver, eid, settled, steps):
     require(e.get("status")=="IN_PROGRESS","NATIVE_SUCCESSOR_EXECUTION_NOT_ACTIVE")
     if o.get("state")=="NO_OPEN_DISPATCH":
         # Use the existing run-local queue, not a synthetic dispatch or receipt.
+        require(receiver.head_current(),"NATIVE_SUCCESSOR_HEAD_CHANGED")
         receiver.sql("SELECT public.lf_harness_dispatch_enqueue_v1(50);",eid,expected)
         e,o=verify(read())
     if o.get("state")=="BLOCKED":
