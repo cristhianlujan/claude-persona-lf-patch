@@ -489,4 +489,25 @@ class GovernedMaterialization(unittest.TestCase):
         self.assertNotIn("INSERT INTO public.",migration)
         self.assertNotIn("UPDATE public.",migration)
 
+class GlobalGuidance(unittest.TestCase):
+    def test_core_closure_and_publication_guidance_have_distinct_owners(self):
+        root = Path(__file__).resolve().parents[4]
+        agents = (root / "AGENTS.md").read_text(encoding="utf-8")
+        claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
+        for guidance in (agents, claude):
+            with self.subTest(guidance=guidance.splitlines()[0]):
+                closure = next(line for line in guidance.splitlines()
+                               if line.startswith("- **`NO_PENDING_CLOSURE_AND_AUTO_MERGE`"))
+                self.assertIn("open_dispatches == 0", closure)
+                self.assertIn("canonical admission/dispatch route", closure)
+                self.assertIn("evidenced `BLOCKED_*`", closure)
+                self.assertNotIn("Merge Train", closure)
+                self.assertIn("`GOVERNED_DB_MATERIALIZATION_REQUIRED`", guidance)
+        self.assertIn("CLAUDE.md#harness-modular-configuration", agents)
+        self.assertIn("exact configuration recorded in its verified admission snapshot", claude)
+        self.assertIn("exact contract and authorized event", claude)
+        self.assertIn("never seed or count them as installed configuration", claude)
+        self.assertEqual(claude.count("Poll the exact Train and PR to terminal"), 1)
+
+
 if __name__=="__main__": unittest.main()
