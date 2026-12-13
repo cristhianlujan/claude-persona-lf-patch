@@ -407,6 +407,9 @@ BEGIN
      'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
      'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
      'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+     'migration_required',true,'migration_idempotent_required',true,
+     'source_only_sufficient',false,'consumer_allowed',false,
      'verify_readback_before_consumer',true,'effect_authority',false,
      'production_write_allowed',false);
   ELSIF matches<>1 THEN
@@ -504,6 +507,10 @@ BEGIN
  END IF;
  RETURN jsonb_build_object('state','BLOCKED','code','SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED',
   'contract_binding',bound0,'identity',identity0,'effect_authority',false,
+  'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+  'migration_required',true,'migration_idempotent_required',true,
+  'source_only_sufficient',false,'consumer_allowed',false,
+  'verify_readback_before_consumer',true,'production_write_allowed',false,
   'next_authority','AUTHENTICATED_OCCURRENCE_PRODUCER_AND_NORMATIVE_PEP');
 END $bridge$;
 REVOKE ALL ON FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(text,uuid,jsonb,jsonb,text,bigint,text)
