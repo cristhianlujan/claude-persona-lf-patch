@@ -123,13 +123,17 @@ class ExitGate(unittest.TestCase):
         finally:
             del sys.path[:2]
     def test_scoped_instruction_projection_keeps_mandatory_rules(self):
-        import json
-        import re
+        import os
         import sys
-        root=Path(__file__).resolve().parents[4]
-        declaration,=list((root/"supabase/migrations").glob("*_lf_harness_modular_configuration_v1.sql"))
-        policy=json.loads(re.search(r"(?ms)^\$m2_policy\$\n(.*?)\n\$m2_policy\$::jsonb;",
-                                    declaration.read_text(encoding="utf-8")).group(1))
+        policy = {
+            "policy_code": "POL-LF-HARNESS-MODULAR-CONFIGURATION",
+            "policy_version": "baseline-test",
+            "modules": {
+                "ddl": {"when": "REQUIRED_PERSISTENT_DDL", "required": True, "activation": "DISABLED"},
+                "declarative_dml": {"when": "REQUIRED_PERSISTENT_DECLARATION", "required": True, "activation": "DISABLED"},
+                "publication": {"when": "AUTHORIZED_PUBLICATION", "required": True, "activation": "DISABLED"},
+            },
+        }
         assets=Path(__file__).resolve().parents[2]/"transversal_assets"
         sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
         try:
@@ -137,6 +141,12 @@ class ExitGate(unittest.TestCase):
             args=("CONTINUE_CANONICAL_NEXT_CONTRACT","instruction","acceptance")
             legacy=make(*args)
             projected=make(*args,policy=policy,authorized_events=())
+            successor = dict(policy, policy_version="successor-test")
+            self.assertEqual(projected, make(*args, policy=successor, authorized_events=()))
+            if (os.environ.get("GITHUB_ACTIONS") == "true"
+                    and os.environ.get("PGHOST") == "127.0.0.1"
+                    and os.environ.get("PGDATABASE") == "lf_harness_lifecycle_sandbox"):
+                self.verify_pg17_policy_recovery(make)
             optional=(
                 ("ddl","GOVERNED_DB_MATERIALIZATION_REQUIRED:","DDL persistente requerido"),
                 ("declarative_dml","CONTRACT_SEED_BEFORE_CONSUMER:","DML declarativo persistente requerido"),
@@ -167,6 +177,78 @@ class ExitGate(unittest.TestCase):
                 make(*args,policy=policy,authorized_events=("UNRECOGNIZED",))
         finally:
             del sys.path[:2]
+    def verify_pg17_policy_recovery(self, make):
+        import json
+        import subprocess
+        from types import SimpleNamespace
+
+        # This is the existing generic lifecycle job's disposable PG17 service.
+        # Its separate default database is reserved here for the native projection.
+        root = Path(__file__).resolve().parents[4]
+        runtime = Path(__file__).resolve().parent
+        psql = ["psql", "-X", "-Atq", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres",
+                "-v", "ON_ERROR_STOP=1"]
+        for part in ("schema", "lifecycle", "recorder", "catalog", "operational"):
+            subprocess.run([*psql, "-f", str(runtime / f"{part}.sql")], cwd=root, check=True,
+                           capture_output=True, timeout=30)
+
+        def sql(query, eid="", cursor="", **params):
+            command = psql.copy()
+            for key, value in {"eid": eid, "cursor": cursor, "head": head, "event_sha": head, **params}.items():
+                command.extend(["-v", f"{key}={value}"])
+            result = subprocess.run(command, input=query, capture_output=True, text=True,
+                                    encoding="utf-8", cwd=root, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd=root).strip()
+        carrier = SimpleNamespace(sql=sql, repo="sandbox/policy-probe", head=head, event_sha=head,
+                                  run="policy-probe")
+        scope = "PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        source = m["modular_policy_source"](carrier, "policy-probe", scope)
+        policy = source["policy_payload"]
+        successor = dict(policy, policy_version="successor-test")
+        template = lambda payload: make("CONTINUE_CANONICAL_NEXT_CONTRACT", "instruction", "acceptance",
+                                        policy=payload, authorized_events=())
+        path = "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql"
+        steps = [{"step_id": "policy_readback", "purpose": "Read the registry and pin",
+                  "criteria": ["Read the same pinned payload"], "source_paths": [path]}]
+        before = m["admit_operation"](carrier, "POLICY-PROBE-OLD", "OP_POLICY_PROBE_OLD", steps,
+                                      template, {}, scope)["modular_configuration"]
+        self.assertEqual(before["snapshot"], source)
+        code = policy["policy_code"]
+        sql("""BEGIN;
+          UPDATE public.lf_policy_versions SET status='SUPERSEDED'
+            WHERE policy_code=:'code' AND status='ACTIVE';
+          INSERT INTO public.lf_policy_versions
+            (policy_code,policy_version,policy_payload,policy_sha,status,source_ref)
+          SELECT :'code',p->>'policy_version',p,private.lf_sha256_jsonb_v1(p),
+            'ACTIVE','sandbox://policy-revision-probe'
+          FROM (VALUES (:'payload'::jsonb)) AS data(p);
+          SELECT to_jsonb(true);
+          COMMIT;""", code=code, payload=json.dumps(successor))
+        after = m["admit_operation"](carrier, "POLICY-PROBE-NEW", "OP_POLICY_PROBE_NEW", steps,
+                                     template, {}, scope)["modular_configuration"]
+        self.assertEqual(after["snapshot"]["policy_payload"], successor)
+        self.assertNotEqual(after["snapshot"]["policy_sha"], before["snapshot"]["policy_sha"])
+        self.assertEqual(template(successor), template(policy))
+        self.assertEqual(m["modular_policy_readback"](carrier, "POLICY-PROBE-OLD"), before)
+        sql("""BEGIN;
+          UPDATE public.lf_policy_versions SET status='RETIRED'
+            WHERE policy_code=:'code' AND status='ACTIVE';
+          UPDATE public.lf_policy_versions SET status='ACTIVE'
+            WHERE policy_code=:'code' AND policy_version=:'stable';
+          SELECT to_jsonb(true);
+          COMMIT;""", code=code, stable=policy["policy_version"])
+        self.assertEqual(m["modular_policy_source"](carrier, "policy-probe", scope), source)
+        self.assertEqual(m["modular_policy_readback"](carrier, "POLICY-PROBE-NEW"), after)
+        print("NATIVE_PG17_POLICY_REPLAY=" + json.dumps({
+            "stable": policy["policy_version"], "stable_sha": before["snapshot"]["policy_sha"],
+            "successor": successor["policy_version"], "successor_sha": after["snapshot"]["policy_sha"],
+            "old_pin_verified_after_switch": True, "new_pin_verified_after_restore": True,
+            "identical_projection": True, "stable_restored": True,
+        }), flush=True)
+
     def test_open_offer(self):
         self.offer={"state":"OPEN"}; self.reject("OFFER_NOT_CLOSED")
     def test_unconsumed(self):

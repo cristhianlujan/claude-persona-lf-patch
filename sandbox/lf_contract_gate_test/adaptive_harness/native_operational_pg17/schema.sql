@@ -12,6 +12,22 @@ CREATE SCHEMA private; CREATE SCHEMA plataforma; CREATE SCHEMA extensions;
 CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
 CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;
 SET search_path=public,private,plataforma,extensions;
+
+-- Projection of the canonical policy registry columns used by local admission.
+-- This schema is loaded only in the disposable PG17 carrier.
+CREATE TABLE public.lf_policy_versions (
+ policy_code text NOT NULL,
+ policy_version text NOT NULL,
+ policy_payload jsonb NOT NULL,
+ policy_sha text NOT NULL CHECK (policy_sha ~ '^[0-9a-f]{64}$'),
+ status text NOT NULL CHECK (status IN ('ACTIVE','SUPERSEDED','CANDIDATE','RETIRED')),
+ effective_at timestamptz NOT NULL DEFAULT now(),
+ source_ref text,
+ PRIMARY KEY (policy_code, policy_version),
+ UNIQUE (policy_code, policy_sha)
+);
+CREATE UNIQUE INDEX ux_lf_policy_versions_one_active
+ ON public.lf_policy_versions (policy_code) WHERE status='ACTIVE';
 CREATE TABLE "plataforma"."nucleo_aplicaciones" (
  "regla" text NOT NULL,
  "nodo" text NOT NULL,

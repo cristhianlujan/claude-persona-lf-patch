@@ -519,21 +519,18 @@ def prepare_steps(receiver,root,steps):
         step["evidence_refs"]=refs
         step["source_sha256"]=source_hashes
 
-def modular_policy_source(receiver,root,scope):
-    """Use the one policy declaration destined for the existing versioned registry."""
-    paths=list((root/"supabase/migrations").glob("*_lf_harness_modular_configuration_v1.sql"))
-    require(len(paths)==1,"NATIVE_MODULAR_POLICY_SOURCE_NOT_UNIQUE")
-    path=paths[0]
-    relative=path.relative_to(root).as_posix()
-    committed=subprocess.check_output(["git","show",f"{receiver.head}:{relative}"],cwd=root)
-    require(path.read_bytes()==committed,"NATIVE_MODULAR_POLICY_SOURCE_DRIFT")
-    blocks=re.findall(rb"(?ms)^\$m2_policy\$\n(.*?)\n\$m2_policy\$::jsonb;",committed)
-    require(len(blocks)==1,"NATIVE_MODULAR_POLICY_DECLARATION_INVALID")
-    payload=json.loads(blocks[0])
-    require(payload.get("scope")==scope and isinstance(payload.get("policy_code"),str)
-            and isinstance(payload.get("policy_version"),str) and isinstance(payload.get("modules"),dict),
-            "NATIVE_MODULAR_POLICY_SCOPE_MISMATCH")
-    return {"source_ref":relative,"policy_payload":payload}
+def modular_policy_source(receiver, eid, scope):
+    """Read the current version for a new admission from the policy registry."""
+    rows = receiver.sql("""SELECT coalesce(jsonb_agg(jsonb_build_object(
+      'source_ref',v.source_ref,'policy_payload',v.policy_payload,'policy_sha',v.policy_sha)), '[]'::jsonb)
+      FROM public.lf_policy_versions v
+      WHERE v.policy_code='POL-LF-HARNESS-MODULAR-CONFIGURATION' AND v.status='ACTIVE'
+        AND v.policy_payload->>'scope'=:'scope'
+        AND v.policy_payload->>'policy_code'=v.policy_code
+        AND v.policy_payload->>'policy_version'=v.policy_version
+        AND v.policy_sha=private.lf_sha256_jsonb_v1(v.policy_payload);""", eid, "", scope=scope)
+    require(len(rows)==1, "NATIVE_MODULAR_POLICY_SOURCE_NOT_UNIQUE")
+    return rows[0]
 
 
 def modular_policy_readback(receiver,eid):
@@ -551,7 +548,8 @@ def modular_policy_readback(receiver,eid):
     return result
 
 
-def admit_operation(receiver,eid,op,steps,continuation_template,binding,policy_source):
+def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope):
+    policy_source=modular_policy_source(receiver,eid,scope)
     template=continuation_template(policy_source["policy_payload"])
     observed={"runtime_real_autorizado":True,"costo_cero_acreditado":True,"evidencia_sustituta":False,"bypass_generador":False}
     manifest={"native_sandbox":True,"cost_mode":"ZERO_COST_ONLY","executor_mode":"GPT_NATIVE",
@@ -560,6 +558,17 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,policy_s
     # Registration and admission are actual PG17 transactions. All task names
     # are data supplied by the active event and then resolved from the registry.
     init=receiver.sql(r"""BEGIN;
+      -- Re-read and hold the same active row through admission. If it changed
+      -- after rendering, \gset aborts this transaction before any writes.
+      SELECT policy_sha AS admitted_policy_sha
+      FROM public.lf_policy_versions
+      WHERE policy_code=(:'policy_source'::jsonb)#>>'{policy_payload,policy_code}'
+        AND policy_version=(:'policy_source'::jsonb)#>>'{policy_payload,policy_version}'
+        AND policy_sha=(:'policy_source'::jsonb)->>'policy_sha'
+        AND policy_payload=(:'policy_source'::jsonb)->'policy_payload'
+        AND source_ref IS NOT DISTINCT FROM ((:'policy_source'::jsonb)->>'source_ref')
+        AND status='ACTIVE'
+      FOR SHARE \gset
       INSERT INTO public.lf_operation_registry(operation_code,version,status,source_repo,source_paths,applies_to_asset_type,lifecycle_state_code)
       VALUES(:'op','v1','ACTIVE',:'repo',:'paths'::jsonb,'OTHER','OP_ACTIVE');
       INSERT INTO private.lf_harness_execution_status_map_v1 VALUES(:'op','IN_PROGRESS','ACTIVE'),(:'op','COMPLETED','COMPLETED');
@@ -585,8 +594,7 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,policy_s
        jsonb_build_object('harness_durable_recorder',jsonb_build_object('schema_version','LF_HARNESS_DURABLE_RECORDER_BINDING_V1',
         'recorder','lf_record_native_sandbox_step_v1','definition_sha256',encode(sha256(convert_to(pg_get_functiondef('public.lf_record_native_sandbox_step_v1(text,text,text,jsonb,text)'::regprocedure),'UTF8')),'hex')),
         'native_continuation_template',:'template'::jsonb,'native_parent_binding',:'binding'::jsonb,
-        'harness_modular_configuration',:'policy_source'::jsonb||jsonb_build_object(
-          'policy_sha',private.lf_sha256_jsonb_v1(:'policy_source'::jsonb->'policy_payload')),
+        'harness_modular_configuration',:'policy_source'::jsonb,
         'harness_reuse_scope_sha256',private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at'))
       FROM private.lf_harness_shadow_scope_v1 q WHERE operation_code=:'op';
       INSERT INTO private.lf_harness_step_class_v1(operation_code,classification_version,classified_for_revision_sha256,step_id,effect_class,destination_phase,never_reuse,rationale)
@@ -810,7 +818,6 @@ def _run(receiver,native_dispatch):
     config=json.loads(matches[0]); steps=config["steps"]
     require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
     require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
-    policy_source=modular_policy_source(receiver,root,config["scope"])
     prepare_steps(receiver,root,steps)
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
@@ -834,7 +841,7 @@ def _run(receiver,native_dispatch):
     owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
     receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
     if parent_steps is None:
-        init=admit_operation(receiver,eid,op,steps,continuation_template,{},policy_source)
+        init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"])
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
         consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
         return 0
@@ -850,9 +857,9 @@ def _run(receiver,native_dispatch):
       'child_request_sha256',private.lf_canonical_sha256_v1(:'child_steps'::jsonb),
       'head_sha',:'head','event_sha',:'event_sha','run_id',:'run_id');""",
       eid,"",parent=parent,parent_steps=compact(parent_steps),child_steps=compact(steps),run_id=receiver.run)
-    parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,policy_source)
+    parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"])
     ensure_active_parent(receiver,parent,binding,parent_steps[0]["step_id"],parent_init["admission"])
-    init=admit_operation(receiver,eid,op,steps,continuation_template,binding,policy_source)
+    init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"])
     require(init["offer"]["state"]=="OPEN","NATIVE_CHILD_OPEN_FAILED")
     pre=receiver.sql("""SELECT jsonb_build_object('offer',private.lf_native_sandbox_offer_v1(:'eid'),
       'binding',public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child'));""",parent,"",child=eid)
