@@ -216,7 +216,9 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
        "Un defecto real de código exige NEW_REVISION_REQUIRED, "
        "sin mutar el head activo ni cambiar el juicio para aprobar. Si falta autoridad, "
        "SEPARATE_AUTHORITY_REQUIRED. No declares independencia ni cierre del mandato padre.",
-       "Causa y evidencia verificables, disposición explícita y corrección material cuando corresponda.")
+       "Causa y evidencia verificables, disposición explícita y corrección material cuando corresponda.",
+       policy=modular_policy_readback(receiver,b["execution_id"])["snapshot"]["policy_payload"],
+       authorized_events=())
     contract.update(execution_id=b["execution_id"],step_id=b["cursor_step"],
                     original_contract_pin_sha256=b["contract_pin_sha256"],refusal=rb,
                     original_judgment=original,original_response_ref=entry.get("native_response_ref"),
@@ -549,7 +551,8 @@ def modular_policy_readback(receiver,eid):
     return result
 
 
-def admit_operation(receiver,eid,op,steps,template,binding,policy_source):
+def admit_operation(receiver,eid,op,steps,continuation_template,binding,policy_source):
+    template=continuation_template(policy_source["policy_payload"])
     observed={"runtime_real_autorizado":True,"costo_cero_acreditado":True,"evidencia_sustituta":False,"bypass_generador":False}
     manifest={"native_sandbox":True,"cost_mode":"ZERO_COST_ONLY","executor_mode":"GPT_NATIVE",
       "execution_mode":"GPT_NATIVE","model_id":"native","candidate_head_sha":receiver.head,"event_sha":receiver.event_sha,
@@ -605,6 +608,8 @@ def admit_operation(receiver,eid,op,steps,template,binding,policy_source):
     require(revisions==[snapshot["operation_revision_sha256"]]
             and {k:snapshot["snapshot"].get(k) for k in policy_source}==policy_source,
             "NATIVE_MODULAR_POLICY_ADMISSION_MISMATCH")
+    require(template==continuation_template(snapshot["snapshot"]["policy_payload"]),
+            "NATIVE_CONTINUATION_PROJECTION_READBACK_MISMATCH")
     init["modular_configuration"]=snapshot
     print("NATIVE_PG17_ADMISSION_OPEN="+compact(init),flush=True)
     return init
@@ -818,15 +823,18 @@ def _run(receiver,native_dispatch):
     sys.path[:0]=[str(consumer_dir),str(selector_dir)]
     try: consumer=runpy.run_path(str(consumer_dir/"native_evaluation_consumer.py"))
     finally: del sys.path[:2]
-    template=consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT",
-       "Consume el contrato del despacho reclamado y evalúa las fuentes exactas; no afirmes independencia ni autoridad de efecto.",
-       "Recibo persistido, cursor canónico leído y siguiente despacho atendido.")
+    # This authorized event is exclusively cognitive. It declares no materialization or publication event.
+    def continuation_template(policy):
+        return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT",
+           "Consume el contrato del despacho reclamado y evalúa las fuentes exactas; no afirmes independencia ni autoridad de efecto.",
+           "Recibo persistido, cursor canónico leído y siguiente despacho atendido.",
+           policy=policy,authorized_events=())
     eid="EXEC-NATIVE-"+receiver.run
     op="OP_NATIVE_"+receiver.run
     owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
     receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
     if parent_steps is None:
-        init=admit_operation(receiver,eid,op,steps,template,{},policy_source)
+        init=admit_operation(receiver,eid,op,steps,continuation_template,{},policy_source)
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
         consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
         return 0
@@ -842,9 +850,9 @@ def _run(receiver,native_dispatch):
       'child_request_sha256',private.lf_canonical_sha256_v1(:'child_steps'::jsonb),
       'head_sha',:'head','event_sha',:'event_sha','run_id',:'run_id');""",
       eid,"",parent=parent,parent_steps=compact(parent_steps),child_steps=compact(steps),run_id=receiver.run)
-    parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,template,binding,policy_source)
+    parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,policy_source)
     ensure_active_parent(receiver,parent,binding,parent_steps[0]["step_id"],parent_init["admission"])
-    init=admit_operation(receiver,eid,op,steps,template,binding,policy_source)
+    init=admit_operation(receiver,eid,op,steps,continuation_template,binding,policy_source)
     require(init["offer"]["state"]=="OPEN","NATIVE_CHILD_OPEN_FAILED")
     pre=receiver.sql("""SELECT jsonb_build_object('offer',private.lf_native_sandbox_offer_v1(:'eid'),
       'binding',public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child'));""",parent,"",child=eid)

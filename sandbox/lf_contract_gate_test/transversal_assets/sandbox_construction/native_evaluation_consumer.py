@@ -67,8 +67,72 @@ LEARN_INSTRUCTION = (
 )
 
 
-def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANCE"):
-    # Internal cognitive contract, not an operation ID or authorization grant.
+def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANCE",
+                  policy=None, authorized_events=None):
+    # Render advice from the pinned contract; projection never grants permission.
+    scoped_modules = ("ddl", "declarative_dml", "publication")
+    if policy is None:
+        # Existing callers without a scoped admission retain the full guarded text.
+        require(authorized_events is None, "CONTINUATION_PROJECTION_SCOPE_UNVERIFIED")
+        applicable = set(scoped_modules)
+    else:
+        require(isinstance(policy, dict)
+                and policy.get("policy_code") == "POL-LF-HARNESS-MODULAR-CONFIGURATION"
+                and policy.get("policy_version") == "v1.0"
+                and isinstance(policy.get("modules"), dict)
+                and isinstance(authorized_events, (tuple, list)),
+                "CONTINUATION_PROJECTION_SCOPE_UNVERIFIED")
+        modules = {name: policy["modules"].get(name) for name in scoped_modules}
+        require(all(isinstance(module, dict) and isinstance(module.get("when"), str)
+                    and type(module.get("required")) is bool
+                    and module.get("activation") in {"ENABLED", "CONDITIONAL", "DISABLED"}
+                    for module in modules.values()), "CONTINUATION_PROJECTION_POLICY_INVALID")
+        known_events = {module["when"] for module in modules.values()}
+        require(all(isinstance(event, str) and event in known_events for event in authorized_events),
+                "CONTINUATION_PROJECTION_EVENT_UNKNOWN")
+        # A disabled declaration cannot conceal a mandatory rule for an applicable event.
+        applicable = {name for name, module in modules.items()
+                      if module["when"] in authorized_events
+                      and (module["required"] or module["activation"] != "DISABLED")}
+    publication = (
+        "Con PASE y todos los checks aplicables PASS en el head exacto, juicios, readbacks, autorización "
+        "y preflight de cola acreditados, encola de inmediato el Merge Train vigente, sin merge directo "
+        "ni nueva microaprobación. Consulta Train y PR hasta terminal y verifica main; un check obligatorio "
+        "skipped no habilita merge. "
+        if "publication" in applicable else ""
+    )
+    seed = (
+        "CONTRACT_SEED_BEFORE_CONSUMER: cuando un efecto sandbox requiere un contrato activo único "
+        "y el readback exacto devuelve cero, resuelve la declaración normativa y el scope autorizado, "
+        "prepara una migración lf_ idempotente por ACTUALIZACION_DB_LF y el Merge Train existente, "
+        "aplica solo con autoridad acreditada y relee cardinalidad exactamente uno antes del consumidor. "
+        "No actives producción, no inventes grants ni productor, no transfieras autoridad. "
+        "Si no existe la declaración o autoridad necesaria, acredita BLOCKED_*; si hay duplicados, "
+        "bloquea sin insertar otro contrato. El seed no equivale a autoridad de efecto. "
+        if "declarative_dml" in applicable else ""
+    )
+    materialization = ""
+    ddl = "ddl" in applicable
+    dml = "declarative_dml" in applicable
+    if ddl or dml:
+        material = (
+            "DDL y DML declarativo persistente requeridos, incluidos contratos, políticas y definiciones autorizadas de capacidad o productor. "
+            if ddl and dml else
+            "DDL persistente requerido para los objetos autorizados. "
+            if ddl else
+            "DML declarativo persistente requerido, incluidos contratos, políticas y definiciones autorizadas de capacidad o productor. "
+        )
+        materialization = (
+            "GOVERNED_DB_MATERIALIZATION_REQUIRED: el contrato exacto determina el "
+            + material
+            + "Aplica el material declarativo faltante con migración lf_ idempotente por ACTUALIZACION_DB_LF y el Merge Train existente; "
+            "verifica el recibo de aplicación, los objetos instalados, las revisiones exactas y las cardinalidades en Supabase. "
+            "Genera y verifica durante la ejecución real, mediante sus autoridades canónicas, "
+            "el estado de ejecución, los bindings por ejecución, leases, fences, despachos y recibos. "
+            "No siembres registros dinámicos por migración. Antes del consumidor verifica el material declarativo y la evidencia "
+            "dinámica aplicable, incluida la autoridad productor–Ledger–PEP; un merge de fuente o fixture no acredita esos resultados. "
+            "Conserva ZERO_COST_ONLY y cero escrituras en tablas productivas. "
+        )
     permanent = ("CONTINUIDAD OBLIGATORIA. Ejecuta ahora esta acción en el mismo chat nativo y "
                  "la misma ejecución; no termines en un resumen ni solicites al usuario continuar. "
                  "Recupera cursor, revisión fijada y controles aplicables por las autoridades vigentes; "
@@ -109,27 +173,11 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "Exige cierre canónico o BLOCKED_* acreditado con causa, evidencia, alternativas y siguiente contrato. "
                  "Con cero despachos abiertos y mandato padre incompleto, recupera, emite, reclama y consume "
                  "la siguiente obligación elegible por admisión/dispatch canónicos; no inventes autoridad. "
-                 "Con PASE y todos los checks aplicables PASS en el head exacto, juicios, readbacks, autorización "
-                 "y preflight de cola acreditados, encola de inmediato el Merge Train vigente, sin merge directo "
-                 "ni nueva microaprobación. Consulta Train y PR hasta terminal y verifica main; un check obligatorio "
-                 "skipped no habilita merge. No confundas el cierre local con el mandato padre. "
-                 "CONTRACT_SEED_BEFORE_CONSUMER: cuando un efecto sandbox requiere un contrato activo único "
-                 "y el readback exacto devuelve cero, resuelve la declaración normativa y el scope autorizado, "
-                 "prepara una migración lf_ idempotente por ACTUALIZACION_DB_LF y el Merge Train existente, "
-                 "aplica solo con autoridad acreditada y relee cardinalidad exactamente uno antes del consumidor. "
-                 "No actives producción, no inventes grants ni productor, no transfieras autoridad. "
-                 "Si no existe la declaración o autoridad necesaria, acredita BLOCKED_*; si hay duplicados, "
-                 "bloquea sin insertar otro contrato. El seed no equivale a autoridad de efecto. "
-                 "GOVERNED_DB_MATERIALIZATION_REQUIRED: el contrato exacto determina el DDL y DML declarativo persistente "
-                 "requeridos, incluidos contratos, políticas y definiciones autorizadas de capacidad o productor. "
-                 "Aplica el material declarativo faltante con migración lf_ idempotente por ACTUALIZACION_DB_LF y el Merge Train existente; "
-                 "verifica el recibo de aplicación, los objetos instalados, las revisiones exactas y las cardinalidades en Supabase. "
-                 "Genera y verifica durante la ejecución real, mediante sus autoridades canónicas, "
-                 "el estado de ejecución, los bindings por ejecución, leases, fences, despachos y recibos. "
-                 "No siembres registros dinámicos por migración. Antes del consumidor verifica el material declarativo y la evidencia "
-                 "dinámica aplicable, incluida la autoridad productor–Ledger–PEP; un merge de fuente o fixture no acredita esos resultados. "
-                 "Conserva ZERO_COST_ONLY y cero escrituras en tablas productivas. "
-                 "ALCANCE: distingue reparación y pruebas en rama/sandbox autorizada de los efectos "
+                 + publication
+                 + "No confundas el cierre local con el mandato padre. "
+                 + seed
+                 + materialization
+                 + "ALCANCE: distingue reparación y pruebas en rama/sandbox autorizada de los efectos "
                  "de publicación y producción; una brecha de otra autoridad no bloquea trabajo independiente. "
                  "PREVENCIÓN APLICABLE: recupera reglas vigentes pertinentes y vincula su versión "
                  "a criterios, controles y evidencia antes de juzgar. No omitas una prevención "
