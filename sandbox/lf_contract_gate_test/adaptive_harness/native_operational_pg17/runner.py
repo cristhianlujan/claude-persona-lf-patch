@@ -708,6 +708,27 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         print("LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE="+compact(checkpoint["exit_gate"]),flush=True)
         raise
 
+def ensure_active_parent(receiver,parent,binding,first_step,admission):
+    """Verify the parent created by the existing disposable admission before admitting its child."""
+    readback=receiver.sql("""SELECT jsonb_build_object(
+      'state',public.lf_harness_execution_state_v1(e.execution_id),
+      'request_sha256',e.request_sha256,
+      'parent_binding',e.manifest->'native_parent_binding',
+      'revision_sha256',public.lf_operation_revision_sha256_v1(e.operation_code))
+      FROM public.lf_operation_execution e WHERE e.execution_id=:'eid';""",parent,"") or {}
+    state=readback.get("state") or {}
+    revisions=[p.get("sha256") for p in admission.get("pins",[]) if p.get("kind")=="OPERATION_REVISION"]
+    revision=readback.get("revision_sha256") or ""
+    require(admission.get("outcome")=="ADMITTED"
+            and admission.get("execution_id")==parent==binding.get("parent_execution_id")==state.get("execution_id")
+            and state.get("status")=="IN_PROGRESS" and state.get("closed_state")=="ACTIVE"
+            and state.get("cursor_step")==first_step and state.get("effect_authority") is False
+            and re.fullmatch(r"[0-9a-f]{64}",revision) and revisions==[revision]
+            and readback.get("parent_binding")==binding
+            and readback.get("request_sha256")==binding.get("parent_request_sha256"),
+            "PARENT_EXECUTION_ENSURE_ACTIVE_READBACK_REQUIRED")
+
+
 def parent_activation_readback(bound,binding,child):
     # Authority comes from the same PG17 transaction, never from a percentage
     # or an assertion in a response. This checks the carrier's exact readback.
@@ -778,6 +799,7 @@ def _run(receiver,native_dispatch):
       'head_sha',:'head','event_sha',:'event_sha','run_id',:'run_id');""",
       eid,"",parent=parent,parent_steps=compact(parent_steps),child_steps=compact(steps),run_id=receiver.run)
     parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,template,binding)
+    ensure_active_parent(receiver,parent,binding,parent_steps[0]["step_id"],parent_init["admission"])
     init=admit_operation(receiver,eid,op,steps,template,binding)
     require(init["offer"]["state"]=="OPEN","NATIVE_CHILD_OPEN_FAILED")
     pre=receiver.sql("""SELECT jsonb_build_object('offer',private.lf_native_sandbox_offer_v1(:'eid'),
