@@ -122,6 +122,51 @@ class ExitGate(unittest.TestCase):
                 self.assertTrue(contract["continue_independent_work"])
         finally:
             del sys.path[:2]
+    def test_scoped_instruction_projection_keeps_mandatory_rules(self):
+        import json
+        import re
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        declaration,=list((root/"supabase/migrations").glob("*_lf_harness_modular_configuration_v1.sql"))
+        policy=json.loads(re.search(r"(?ms)^\$m2_policy\$\n(.*?)\n\$m2_policy\$::jsonb;",
+                                    declaration.read_text(encoding="utf-8")).group(1))
+        assets=Path(__file__).resolve().parents[2]/"transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            args=("CONTINUE_CANONICAL_NEXT_CONTRACT","instruction","acceptance")
+            legacy=make(*args)
+            projected=make(*args,policy=policy,authorized_events=())
+            optional=(
+                ("ddl","GOVERNED_DB_MATERIALIZATION_REQUIRED:","DDL persistente requerido"),
+                ("declarative_dml","CONTRACT_SEED_BEFORE_CONSUMER:","DML declarativo persistente requerido"),
+                ("publication","Con PASE y todos los checks aplicables PASS","encola de inmediato el Merge Train"),
+            )
+            for key,marker,detail in optional:
+                with self.subTest(module=key):
+                    event=policy["modules"][key]["when"]
+                    applicable=make(*args,policy=policy,authorized_events=(event,))["instruction"]
+                    self.assertIn(marker,legacy["instruction"])
+                    self.assertNotIn(marker,projected["instruction"])
+                    self.assertIn(marker,applicable)
+                    self.assertIn(detail,applicable)
+                    for other,other_marker,_ in optional:
+                        if other!=key and not (key=="declarative_dml" and other=="ddl"):
+                            self.assertNotIn(other_marker,applicable)
+                    if key=="declarative_dml":
+                        self.assertIn("GOVERNED_DB_MATERIALIZATION_REQUIRED:",applicable)
+                    if key=="ddl":
+                        self.assertNotIn("DML declarativo persistente requerido",applicable)
+            for core in ("Exige cierre canónico o BLOCKED_*","No confundas el cierre local con el mandato padre.",
+                         "CANONICAL_CLAIM_RESPONSE_REQUIRED","NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
+                         "lease del destino","APRENDIZAJE PREVENTIVO","TABLA DE ENFORCEMENT"):
+                self.assertIn(core,projected["instruction"])
+            self.assertEqual({k:v for k,v in projected.items() if k!="instruction"},
+                             {k:v for k,v in legacy.items() if k!="instruction"})
+            with self.assertRaisesRegex(ValueError,"CONTINUATION_PROJECTION_EVENT_UNKNOWN"):
+                make(*args,policy=policy,authorized_events=("UNRECOGNIZED",))
+        finally:
+            del sys.path[:2]
     def test_open_offer(self):
         self.offer={"state":"OPEN"}; self.reject("OFFER_NOT_CLOSED")
     def test_unconsumed(self):
