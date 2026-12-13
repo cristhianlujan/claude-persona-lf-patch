@@ -446,6 +446,48 @@ def admit_operation(receiver,eid,op,steps,template,binding):
     print("NATIVE_PG17_ADMISSION_OPEN="+compact(init),flush=True)
     return init
 
+def resolve_consumed_successor(receiver, eid, settled, steps):
+    """A consumed receipt is not a continuation receipt. Reconcile the
+    canonical cursor and recover a missing queue offer within this same run."""
+    require(settled.get("state")=="CONSUMED" and settled.get("execution_id")==eid,
+            "NATIVE_SUCCESSOR_RECEIPT_REQUIRED")
+    order=[s["step_id"] for s in steps]
+    current=settled.get("step_id")
+    require(current in order,"NATIVE_SUCCESSOR_STEP_UNBOUND")
+    i=order.index(current)
+    expected=order[i+1] if i+1<len(order) else None
+    require(settled.get("next_cursor")==expected,"NATIVE_SUCCESSOR_CURSOR_MISMATCH")
+    def read():
+        return receiver.sql("""SELECT jsonb_build_object(
+          'execution',public.lf_harness_execution_state_v1(:'eid'),
+          'offer',private.lf_native_sandbox_offer_v1(:'eid'));""",eid,"")
+    def verify(rb):
+        e=rb.get("execution",{}); o=rb.get("offer",{})
+        require(e.get("execution_id")==eid and e.get("effect_authority") is False,
+                "NATIVE_SUCCESSOR_CANONICAL_READBACK_INVALID")
+        require(e.get("cursor_step")==expected,"NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH")
+        require(e.get("lease",{}).get("held") is False,"NATIVE_SUCCESSOR_PREVIOUS_LEASE_HELD")
+        return e,o
+    e,o=verify(read())
+    if expected is None:
+        require(e.get("status")=="COMPLETED" and o.get("state")=="NO_OPEN_DISPATCH"
+                and o.get("code")=="EXECUTION_STATUS_COMPLETED",
+                "NATIVE_SUCCESSOR_LOCAL_TERMINAL_UNVERIFIED")
+        return o
+    require(e.get("status")=="IN_PROGRESS","NATIVE_SUCCESSOR_EXECUTION_NOT_ACTIVE")
+    if o.get("state")=="NO_OPEN_DISPATCH":
+        # Use the existing run-local queue, not a synthetic dispatch or receipt.
+        receiver.sql("SELECT public.lf_harness_dispatch_enqueue_v1(50);",eid,expected)
+        e,o=verify(read())
+    if o.get("state")=="BLOCKED":
+        raise RuntimeError("NATIVE_SUCCESSOR_CANONICAL_BLOCK:"+compact(o))
+    require(o.get("state")=="OPEN" and o.get("offer",{}).get("execution_id")==eid
+            and o["offer"].get("cursor_step")==expected and o.get("effect_authority") is False,
+            "NATIVE_SUCCESSOR_OFFER_NOT_RECOVERED")
+    print("NATIVE_PG17_SUCCESSOR_READBACK="+compact({"execution_id":eid,
+        "consumed_receipt_sha256":settled.get("receipt_sha256"),"next_offer":o}),flush=True)
+    return o
+
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None):
     history=[]
     offer=init["offer"]
@@ -510,7 +552,7 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 require(claimed["contract"]["task"]["kind"]=="EVALUATE",
                         "NATIVE_BUILD_REPAIR_REQUIRES_GOVERNED_HANDOFF")
                 answer=resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,ans,history[-1])
-            offer=settled["next_offer"]
+            offer=resolve_consumed_successor(receiver,eid,settled,steps)
         final=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
          'dispatches',(SELECT jsonb_agg(to_jsonb(d) ORDER BY dispatch_id) FROM private.lf_harness_dispatch_v1 d WHERE execution_id=:'eid'),
          'attempts',(SELECT jsonb_agg(jsonb_build_object('attempt_id',attempt_id,'step_id',step_id,'outcome',outcome,'identity_verifiable',identity_verifiable) ORDER BY attempt_id) FROM private.lf_operation_step_attempts_v1 WHERE execution_id=:'eid'),
