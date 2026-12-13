@@ -6,7 +6,7 @@ CREATE OR REPLACE FUNCTION public.lf_execution_admit_v1(p_execution_id text, p_f
  SET search_path TO 'pg_catalog'
 AS $function$
 DECLARE e public.lf_operation_execution%ROWTYPE; chk jsonb; rev text; src text := 'OPERATION_REVISION_AT_ADMISSION';
- cs jsonb; es jsonb; pkg jsonb; adopted boolean; durable_cfg jsonb;
+ cs jsonb; es jsonb; pkg jsonb; adopted boolean; durable_cfg jsonb; modular_cfg jsonb;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
  IF NOT FOUND THEN RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_FOUND'); END IF;
@@ -46,12 +46,25 @@ BEGIN
   RETURN jsonb_build_object('outcome','BLOCKED','code',durable_cfg->>'code','check',chk); END IF;
  IF durable_cfg->>'ok'='true' AND (adopted OR rev IS DISTINCT FROM public.lf_operation_revision_sha256_v1(e.operation_code)) THEN
   RETURN jsonb_build_object('outcome','BLOCKED','code','HARNESS_DURABLE_FRESH_ADMISSION_REQUIRED','check',chk); END IF;
+ IF e.manifest->>'native_sandbox'='true' THEN
+  modular_cfg:=(SELECT c.allowed->'harness_modular_configuration'
+    FROM public.lf_operation_contracts c
+    WHERE c.operation_code=e.operation_code AND c.status='ACTIVE_ENFORCEMENT'
+      AND c.allowed ? 'harness_modular_configuration');
+ END IF;
+ IF modular_cfg IS NOT NULL AND (
+    modular_cfg->>'policy_sha' IS DISTINCT FROM private.lf_sha256_jsonb_v1(modular_cfg->'policy_payload')
+    OR modular_cfg#>>'{policy_payload,scope}' IS DISTINCT FROM 'PUBLIC_SOURCE_SANDBOX_NON_EFFECT'
+ ) THEN
+  RAISE EXCEPTION 'NATIVE_MODULAR_POLICY_ADMISSION_INVALID';
+ END IF;
  cs := private.lf_step_contract_set_v1(e.operation_code);
  es := private.lf_effect_scope_v1(e);
  pkg := private.lf_rule_package_v1(clock_timestamp());
  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage) VALUES
   (p_execution_id,'OPERATION_REVISION',e.operation_code,rev,jsonb_build_object('source',src,'adopted',adopted)||
-   CASE WHEN durable_cfg->>'ok'='true' THEN jsonb_build_object('harness_durable_recorder',durable_cfg->'binding') ELSE '{}'::jsonb END,'E1'),
+   CASE WHEN durable_cfg->>'ok'='true' THEN jsonb_build_object('harness_durable_recorder',durable_cfg->'binding') ELSE '{}'::jsonb END ||
+   CASE WHEN modular_cfg IS NOT NULL THEN jsonb_build_object('harness_modular_configuration',modular_cfg) ELSE '{}'::jsonb END,'E1'),
   (p_execution_id,'STEP_CONTRACT_SET',e.operation_code,private.lf_sha256_jsonb_v1(cs),jsonb_build_object('steps',cs,'adopted',adopted),'E1'),
   (p_execution_id,'EFFECT_SCOPE','',private.lf_sha256_jsonb_v1(es),es,'E1'),
   (p_execution_id,'RULE_PACKAGE','GLOBAL',pkg->>'hash',jsonb_build_object('at',pkg->>'at','rule_count',(SELECT count(*) FROM jsonb_object_keys(pkg->'rules'))),'E1');
