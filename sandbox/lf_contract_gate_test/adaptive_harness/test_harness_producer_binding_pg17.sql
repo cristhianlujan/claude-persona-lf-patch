@@ -188,6 +188,14 @@ BEGIN
       'runtime_effect_enabled',true,'sandbox_construction',p) WHERE contract_code=c;
  r:=private.lf_harness_sandbox_contract_binding_v1(e,c,ch,ph,'run','register');
  PERFORM pg_temp.ok(r->>'state'='CONTRACT_BOUND' AND r->>'effect_authority'='false','exact policy bound without granting effect');
+ -- Duplicate applicable contracts must be refused, never seeded again.
+ INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_sha,status,allowed)
+ SELECT operation_code,contract_code||'-duplicate',contract_sha,status,allowed
+ FROM public.lf_operation_contracts WHERE operation_code=op AND contract_code=c;
+ r:=private.lf_harness_sandbox_contract_binding_v1(e,c,ch,ph,'run','register');
+ PERFORM pg_temp.ok(r->>'state'='BLOCKED' AND r->>'code'='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE'
+  AND r->>'effect_authority'='false','multiple contracts refuse seed');
+ DELETE FROM public.lf_operation_contracts WHERE operation_code=op AND contract_code=c||'-duplicate';
  r:=private.lf_harness_sandbox_contract_binding_v1(e,c,repeat('0',64),ph,'run','register');
  PERFORM pg_temp.ok(r->>'code'='BLOCKED_SANDBOX_CONTRACT_PIN_DRIFT','wrong contract digest');
  r:=private.lf_harness_sandbox_contract_binding_v1(e,c,ch,ph,'foreign','register');
@@ -197,6 +205,6 @@ BEGIN
  PERFORM pg_temp.ok(r->>'code'='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED','production scope denied');
  PERFORM pg_temp.ok(NOT has_function_privilege('service_role',
   'private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)','EXECUTE'),'private binding no new grant');
- RAISE NOTICE 'LF_HARNESS_SANDBOX_CONTRACT_BINDING_CANDIDATE_PASS cases=7 effect_authority=false';
+ RAISE NOTICE 'LF_HARNESS_SANDBOX_CONTRACT_BINDING_CANDIDATE_PASS cases=8 effect_authority=false';
 END $sandbox_contract$;
 ROLLBACK;
