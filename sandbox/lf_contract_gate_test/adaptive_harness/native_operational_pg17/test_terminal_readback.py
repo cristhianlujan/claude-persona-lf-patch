@@ -26,11 +26,11 @@ class ClaimTransport(unittest.TestCase):
             def digest(self,v):
                 return hashlib.sha256(json.dumps(v,sort_keys=True,ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
             def response_material(self,c,b,r,o):
-                a=json.loads(c["body"].split("\\n",1)[1])
+                a=json.loads(c["body"].split("\n",1)[1])
                 return a if a["material_sha256"]==self.digest(a["material"]) else None
             def gh(self,path,*args):
                 body=args[-1].split("body=",1)[1]
-                self.notices.append(json.loads(body.split("\\n",1)[1]))
+                self.notices.append(json.loads(body.split("\n",1)[1]))
                 return {"body":body,"user":{"login":"github-actions[bot]"},"id":100+len(self.notices)}
         self.receiver=Receiver()
         self.canonical=self.helper["build"](self.public,10,self.public["reply_format"],self.receiver)

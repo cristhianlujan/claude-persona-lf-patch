@@ -262,7 +262,7 @@ def claim_notice(receiver, public, posted, code, canonical_body, *, rejected_id=
     if retry_remaining:
         material["response_body"]=canonical_body
         material["instruction"]="Send the exact native_response.py response_body as the authenticated owner; never hand-build hashes."
-    body="LF_NATIVE_CLAIM_TRANSPORT_V1\\n"+compact(material)
+    body="LF_NATIVE_CLAIM_TRANSPORT_V1\n"+compact(material)
     receipt=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments",
                         "--method","POST","-f","body="+body)
     require(receipt.get("body")==body and receipt.get("user",{}).get("login")=="github-actions[bot]",
