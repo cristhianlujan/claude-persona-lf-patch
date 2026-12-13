@@ -46,10 +46,13 @@ class ExitGate(unittest.TestCase):
             make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
             for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
                 contract=make(action,"fixture","fixture")
-                for rule in ("NO_LOGS_WHILE_IN_PROGRESS","NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
+                for rule in ("MANDATE_ENTRY_REQUIRED", "NO_LOGS_WHILE_IN_PROGRESS","NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
                              "WORK_WHILE_CI_RUNS","NO_PENDING_CLOSURE_AND_AUTO_MERGE",
                              "CONTRACT_SEED_BEFORE_CONSUMER"):
                     self.assertIn(rule,contract["instruction"])
+                for invariant in ("Un plan o comentario no es RUN", "primer hop faltante o fallido",
+                                  "No adoptes RUN ajeno/histórico", "suspensión no terminal"):
+                    self.assertIn(invariant,contract["instruction"])
                 self.assertFalse(contract["effect_authority"])
                 self.assertFalse(contract["terminal_response_allowed"])
                 self.assertTrue(contract["continue_independent_work"])
