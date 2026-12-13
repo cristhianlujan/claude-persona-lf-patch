@@ -321,3 +321,21 @@ FROM jsonb_populate_record(NULL::public.lf_policy_versions,$registry$
   "source_ref": "supabase/migrations/20261213140102_lf_harness_modular_configuration_v1.sql"
 }
 $registry$::jsonb);
+
+-- M4.2 experiment in the disposable PG17 sandbox only.
+WITH stable AS (
+ UPDATE public.lf_policy_versions SET status='SUPERSEDED'
+ WHERE policy_code='POL-LF-HARNESS-MODULAR-CONFIGURATION' AND status='ACTIVE'
+ RETURNING policy_code,policy_version,policy_payload
+), minimum AS (
+ SELECT policy_code, policy_payload || jsonb_build_object(
+   'policy_version',policy_version || '-sandbox-minimum',
+   'modules', (SELECT jsonb_object_agg(key, CASE WHEN value->>'activation'='CONDITIONAL'
+             THEN value || '{"activation":"DISABLED"}'::jsonb ELSE value END)
+              FROM jsonb_each(policy_payload->'modules'))) AS payload
+ FROM stable
+)
+INSERT INTO public.lf_policy_versions
+ (policy_code,policy_version,policy_payload,policy_sha,status,source_ref)
+SELECT policy_code,payload->>'policy_version',payload,private.lf_sha256_jsonb_v1(payload),
+ 'ACTIVE','sandbox://harness/minimum' FROM minimum;
