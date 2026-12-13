@@ -47,7 +47,8 @@ class ExitGate(unittest.TestCase):
             for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
                 contract=make(action,"fixture","fixture")
                 for rule in ("NO_LOGS_WHILE_IN_PROGRESS","NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
-                             "WORK_WHILE_CI_RUNS","NO_PENDING_CLOSURE_AND_AUTO_MERGE"):
+                             "WORK_WHILE_CI_RUNS","NO_PENDING_CLOSURE_AND_AUTO_MERGE",
+                             "CONTRACT_SEED_BEFORE_CONSUMER"):
                     self.assertIn(rule,contract["instruction"])
                 self.assertFalse(contract["effect_authority"])
                 self.assertFalse(contract["terminal_response_allowed"])
@@ -251,5 +252,81 @@ class SuccessorReadback(unittest.TestCase):
         e={**self.active,"status":"COMPLETED","cursor_step":None}
         o={"state":"NO_OPEN_DISPATCH","code":"EXECUTION_STATUS_COMPLETED"}
         self.assertEqual(self.call([{"execution":e,"offer":o}]),(o,0))
+
+
+
+class PostMergeReconciliation(unittest.TestCase):
+    def setUp(self):
+        self.head="a"*40
+        self.synced="b"*40
+        self.merge="c"*40
+        self.repo="fixture/repository"
+        self.branch="fixture-branch"
+        self.pr={"number":len(self.branch),"state":"closed","merged":True,"merged_at":"fixture-time",
+                 "merge_commit_sha":self.merge,
+                 "head":{"ref":self.branch,"sha":self.synced,"repo":{"full_name":self.repo}},
+                 "base":{"ref":"main","repo":{"full_name":self.repo}}}
+    def receiver(self):
+        test=self
+        class Receiver:
+            repo=test.repo
+            branch=test.branch
+            head=test.head
+            run="fixture-run"
+            pr_number=test.pr["number"]
+            def head_current(self): return False
+            def gh(self,path):
+                if "/pulls/" in path:
+                    return test.pr
+                old=path.split("/compare/")[1].split("...")[0]
+                return {"status":"ahead","behind_by":0,"merge_base_commit":{"sha":old}}
+        return Receiver()
+    def test_verified_merge_is_neutral(self):
+        with self.assertRaisesRegex(RuntimeError,"^SUPERSEDED_BY_MERGE$"):
+            m["require_current"](self.receiver(),"NATIVE_HEAD_CHANGED")
+        proof=m["merged_disposition"](self.receiver())
+        self.assertFalse(proof["parent_completion_attested"])
+        self.assertFalse(proof["effect_authority"])
+        self.assertFalse(proof["terminal_response_allowed"])
+    def test_closed_unmerged_is_not_neutral(self):
+        self.pr["merged"]=False
+        with self.assertRaisesRegex(RuntimeError,"^NATIVE_HEAD_CHANGED$"):
+            m["require_current"](self.receiver(),"NATIVE_HEAD_CHANGED")
+    def test_foreign_base_is_not_neutral(self):
+        self.pr["base"]["ref"]="foreign"
+        self.assertIsNone(m["merged_disposition"](self.receiver()))
+    def test_foreign_source_is_not_neutral(self):
+        self.pr["head"]["repo"]["full_name"]="other/repo"
+        self.assertIsNone(m["merged_disposition"](self.receiver()))
+    def test_rewritten_head_is_not_neutral(self):
+        r=self.receiver()
+        orig=r.gh
+        r.gh=lambda path: {"status":"diverged","behind_by":1} if "/compare/" in path else orig(path)
+        self.assertIsNone(m["merged_disposition"](r))
+    def test_late_dispatch_returns_zero_without_attesting_completion(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+        r=self.receiver()
+        def sql(query,*args,**kwargs):
+            if "UPDATE private.lf_harness_dispatch_v1" in query:
+                return {"closed":[{"status":"SUPERSEDED"}],"effect_authority":False}
+            return {"open_dispatches":0}
+        r.sql=sql
+        with tempfile.TemporaryDirectory() as tmp:
+            def superseded(*args):
+                m["require_current"](r,"NATIVE_HEAD_CHANGED")
+            with patch.dict(m["run"].__globals__,{"_run":superseded}), patch.dict("os.environ",{"TEST_DIR":tmp}):
+                self.assertEqual(m["run"](r,None),0)
+                receipt=json.loads((Path(tmp)/"native-issue-dispatch-receipt.json").read_text())
+                self.assertEqual(receipt["state"],"SUPERSEDED_BY_MERGE")
+                self.assertFalse(receipt["parent_completion_attested"])
+                self.assertEqual(receipt["open_dispatches"],0)
+    def test_unrelated_failure_still_raises(self):
+        from unittest.mock import patch
+        def failure(*args): raise RuntimeError("UNRELATED_FAILURE")
+        with patch.dict(m["run"].__globals__,{"_run":failure}):
+            with self.assertRaisesRegex(RuntimeError,"UNRELATED_FAILURE"):
+                m["run"](self.receiver(),None)
 
 if __name__=="__main__": unittest.main()
