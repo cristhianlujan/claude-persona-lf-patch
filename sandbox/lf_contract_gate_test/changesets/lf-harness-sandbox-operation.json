@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-harness-sandbox-operation",
+  "paths": {
+    "supabase/migrations/20261213233112_lf_harness_sandbox_operation_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-sandbox-operation.json": "CHANGESET_MANIFEST"
+  }
+}
