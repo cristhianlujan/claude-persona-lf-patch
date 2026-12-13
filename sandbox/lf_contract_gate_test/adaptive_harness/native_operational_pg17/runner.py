@@ -362,16 +362,10 @@ def failure_checkpoint(receiver,eid,history,offer,reason):
                          "next_action":"RECONCILE_CANONICAL_STATE_AND_CONSUME_AUTHORIZED_NEXT_CONTRACT",
                          "parent_completion_attested":False,"terminal_response_allowed":False}}
 
-def run(receiver,native_dispatch):
-    require(os.environ.get("SUPABASE_ENV")=="sandbox" and os.environ.get("LF_COST_MODE")=="ZERO_COST_ONLY"
-            and os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX")=="true","NATIVE_SANDBOX_REQUIRED")
-    root=Path.cwd()
-    event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-    raw=event["pull_request"]["body"]
-    matches=re.findall(r"(?ms)^<!-- LF_NATIVE_OPERATION_CONFIG\n(.*?)\n-->\s*$",raw)
-    require(len(matches)==1,"NATIVE_OPERATION_CONFIG_REQUIRED")
-    config=json.loads(matches[0]); steps=config["steps"]
-    require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT" and 1<=len(steps)<=8
+
+def prepare_steps(receiver,root,steps):
+    require(isinstance(steps,list) and 1<=len(steps)<=8
+            and all(isinstance(s,dict) and isinstance(s.get("step_id"),str) for s in steps)
             and len({s["step_id"] for s in steps})==len(steps),"NATIVE_OPERATION_CONFIG_INVALID")
     for step in steps:
         require(re.fullmatch(r"[a-z][a-z0-9_]{1,80}",step["step_id"]) and 1<=len(step["criteria"])<=4
@@ -400,23 +394,12 @@ def run(receiver,native_dispatch):
             source_hashes[ref]=hashlib.sha256(committed).hexdigest()
         step["evidence_refs"]=refs
         step["source_sha256"]=source_hashes
-    # Existing native cognitive contract generator, not a second template.
-    consumer_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction"
-    selector_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/capability_selector"
-    import sys
-    sys.path[:0]=[str(consumer_dir),str(selector_dir)]
-    try: consumer=runpy.run_path(str(consumer_dir/"native_evaluation_consumer.py"))
-    finally: del sys.path[:2]
-    template=consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT",
-       "Consume el contrato del despacho reclamado y evalúa las fuentes exactas; no afirmes independencia ni autoridad de efecto.",
-       "Recibo persistido, cursor canónico leído y siguiente despacho atendido.")
-    eid="EXEC-NATIVE-"+receiver.run
-    op="OP_NATIVE_"+receiver.run
-    owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
+
+def admit_operation(receiver,eid,op,steps,template,binding):
     observed={"runtime_real_autorizado":True,"costo_cero_acreditado":True,"evidencia_sustituta":False,"bypass_generador":False}
     manifest={"native_sandbox":True,"cost_mode":"ZERO_COST_ONLY","executor_mode":"GPT_NATIVE",
       "execution_mode":"GPT_NATIVE","model_id":"native","candidate_head_sha":receiver.head,"event_sha":receiver.event_sha,
-      "run_id":receiver.run,"observed_facts":observed}
+      "run_id":receiver.run,"observed_facts":observed,"native_parent_binding":binding}
     # Registration and admission are actual PG17 transactions. All task names
     # are data supplied by the active event and then resolved from the registry.
     init=receiver.sql(r"""BEGIN;
@@ -444,24 +427,27 @@ def run(receiver,native_dispatch):
       SELECT :'op','NATIVE_OPERATION','event://native-operation',private.lf_canonical_sha256_v1(:'steps'::jsonb),'ACTIVE_ENFORCEMENT',
        jsonb_build_object('harness_durable_recorder',jsonb_build_object('schema_version','LF_HARNESS_DURABLE_RECORDER_BINDING_V1',
         'recorder','lf_record_native_sandbox_step_v1','definition_sha256',encode(sha256(convert_to(pg_get_functiondef('public.lf_record_native_sandbox_step_v1(text,text,text,jsonb,text)'::regprocedure),'UTF8')),'hex')),
-        'native_continuation_template',:'template'::jsonb,'harness_reuse_scope_sha256',private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at'))
+        'native_continuation_template',:'template'::jsonb,'native_parent_binding',:'binding'::jsonb,'harness_reuse_scope_sha256',private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at'))
       FROM private.lf_harness_shadow_scope_v1 q WHERE operation_code=:'op';
       INSERT INTO private.lf_harness_step_class_v1(operation_code,classification_version,classified_for_revision_sha256,step_id,effect_class,destination_phase,never_reuse,rationale)
       SELECT operation_code,1,public.lf_operation_revision_sha256_v1(operation_code),step_id,'COGNITIVE_RESULT','PRELIMINARY',true,'native sandbox operation'
       FROM public.lf_operation_steps WHERE operation_code=:'op';
       INSERT INTO private.lf_harness_step_edges_v1(operation_code,dependency_version,step_id,input_kind,derivation)
       SELECT operation_code,1,step_id,'REQUEST','INFERRED_SEMANTIC' FROM public.lf_operation_steps WHERE operation_code=:'op';
-      INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,idempotency_key,request_sha256)
-      VALUES(:'eid',:'op','OTHER',:'head',:'repo','sandbox/native','IN_PROGRESS',:'manifest'::jsonb,:'eid',private.lf_canonical_sha256_v1(:'steps'::jsonb));
+      INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,idempotency_key,request_sha256,created_by_execution_id)
+      VALUES(:'eid',:'op','OTHER',:'head',:'repo','sandbox/native','IN_PROGRESS',:'manifest'::jsonb,:'eid',private.lf_canonical_sha256_v1(:'steps'::jsonb),:'creator');
       SELECT public.lf_execution_admit_v1(:'eid',:'facts'::jsonb) AS admission \gset
       SELECT public.lf_harness_dispatch_enqueue_v1(50) AS enqueued \gset
       SELECT jsonb_build_object('admission',:'admission'::jsonb,'enqueued',:'enqueued'::jsonb,'offer',private.lf_native_sandbox_offer_v1(:'eid'));
       COMMIT;""",eid,"",op=op,repo=receiver.repo,paths=compact([p for s in steps for p in s["source_paths"]]),
-      steps=compact(steps),template=compact(template),manifest=compact(manifest),facts=compact(observed))
-    require(init["admission"]["outcome"]=="ADMITTED" and init["offer"]["state"]=="OPEN","NATIVE_ADMISSION_OR_OPEN_FAILED:"+compact(init))
+      steps=compact(steps),template=compact(template),manifest=compact(manifest),facts=compact(observed),binding=compact(binding),
+      creator=binding.get("parent_execution_id",eid))
+    require(init["admission"]["outcome"]=="ADMITTED","NATIVE_ADMISSION_FAILED:"+compact(init))
     print("NATIVE_PG17_ADMISSION_OPEN="+compact(init),flush=True)
+    return init
+
+def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None):
     history=[]
-    receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
     offer=init["offer"]
     try:
         while offer["state"]=="OPEN":
@@ -541,9 +527,129 @@ def run(receiver,native_dispatch):
          "production_write":False,"paid_model_api_calls":0,"schema_projection":True}
         receipt_path.write_text(compact(receipt)+"\n")
         print("LF_HARNESS_NATIVE_OPERATIONAL_RECEIPT="+compact(receipt),flush=True)
-        return 0
+        return receipt
     except Exception as exc:
         checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
+        if prior_child is not None:
+            checkpoint["child_receipt"]=prior_child
         receipt_path.write_text(compact(checkpoint)+"\n")
         print("LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE="+compact(checkpoint["exit_gate"]),flush=True)
+        raise
+
+def parent_activation_readback(bound,binding,child):
+    # Authority comes from the same PG17 transaction, never from a percentage
+    # or an assertion in a response. This checks the carrier's exact readback.
+    gate=child["exit_gate"]
+    proof=bound.get("proof") or {}
+    offer=bound.get("offer") or {}
+    require(bound.get("state") in {"BOUND","REPLAY_BOUND"}
+            and bound.get("effect_authority") is False
+            and proof.get("effect_authority") is False
+            and proof.get("binding")==binding
+            and proof.get("child_execution_id")==child.get("execution_id")==binding["child_execution_id"]
+            and gate.get("state")=="TERMINAL_READBACK_VERIFIED"
+            and gate.get("open_dispatches")==0 and gate.get("lease_held") is False
+            and proof.get("child_contracts_consumed")==gate.get("contracts_consumed")
+            and proof.get("child_receipt_sha256s")==[h["receipt"]["receipt_sha256"] for h in child["history"]]
+            and isinstance(bound.get("proof_sha256"),str)
+            and re.fullmatch(r"[0-9a-f]{64}",bound["proof_sha256"])
+            and offer.get("state")=="OPEN"
+            and offer.get("offer",{}).get("execution_id")==binding["parent_execution_id"],
+            "NATIVE_PARENT_CONTINUATION_READBACK_REQUIRED")
+    return offer
+
+def run(receiver,native_dispatch):
+    require(os.environ.get("SUPABASE_ENV")=="sandbox" and os.environ.get("LF_COST_MODE")=="ZERO_COST_ONLY"
+            and os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX")=="true","NATIVE_SANDBOX_REQUIRED")
+    root=Path.cwd()
+    event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+    raw=event["pull_request"]["body"]
+    matches=re.findall(r"(?ms)^<!-- LF_NATIVE_OPERATION_CONFIG\n(.*?)\n-->\s*$",raw)
+    require(len(matches)==1,"NATIVE_OPERATION_CONFIG_REQUIRED")
+    config=json.loads(matches[0]); steps=config["steps"]
+    require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT" and receiver.head_current(),
+            "NATIVE_OPERATION_CONFIG_INVALID")
+    prepare_steps(receiver,root,steps)
+    parent_steps=config.get("parent_steps")
+    if "parent_steps" in config:
+        prepare_steps(receiver,root,parent_steps)
+        require(len(steps)+len(parent_steps)<=8,"NATIVE_MANDATE_STEP_BUDGET_EXCEEDED")
+    # Existing native cognitive contract generator, not a second template.
+    consumer_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction"
+    selector_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/capability_selector"
+    import sys
+    sys.path[:0]=[str(consumer_dir),str(selector_dir)]
+    try: consumer=runpy.run_path(str(consumer_dir/"native_evaluation_consumer.py"))
+    finally: del sys.path[:2]
+    template=consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT",
+       "Consume el contrato del despacho reclamado y evalúa las fuentes exactas; no afirmes independencia ni autoridad de efecto.",
+       "Recibo persistido, cursor canónico leído y siguiente despacho atendido.")
+    eid="EXEC-NATIVE-"+receiver.run
+    op="OP_NATIVE_"+receiver.run
+    owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
+    receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
+    if parent_steps is None:
+        init=admit_operation(receiver,eid,op,steps,template,{})
+        require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
+        consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
+        return 0
+
+    # Both operations and their exact relationship are pinned from the owner
+    # event before the first claim. This is an isolated sandbox mandate, not
+    # adoption of a historical execution or official effect authority.
+    parent=eid+"-PARENT"
+    binding=receiver.sql("""SELECT jsonb_build_object(
+      'schema_version','LF_NATIVE_SANDBOX_PARENT_BINDING_V1',
+      'parent_execution_id',:'parent','child_execution_id',:'eid',
+      'parent_request_sha256',private.lf_canonical_sha256_v1(:'parent_steps'::jsonb),
+      'child_request_sha256',private.lf_canonical_sha256_v1(:'child_steps'::jsonb),
+      'head_sha',:'head','event_sha',:'event_sha','run_id',:'run_id');""",
+      eid,"",parent=parent,parent_steps=compact(parent_steps),child_steps=compact(steps),run_id=receiver.run)
+    parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,template,binding)
+    init=admit_operation(receiver,eid,op,steps,template,binding)
+    require(init["offer"]["state"]=="OPEN","NATIVE_CHILD_OPEN_FAILED")
+    pre=receiver.sql("""SELECT jsonb_build_object('offer',private.lf_native_sandbox_offer_v1(:'eid'),
+      'binding',public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child'));""",parent,"",child=eid)
+    require(pre["offer"]["code"]=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED"
+            and pre["binding"]["state"]=="BLOCKED","NATIVE_PARENT_EARLY_DISPATCH_NOT_REFUSED")
+    print("NATIVE_PARENT_EARLY_GATE="+compact(pre),flush=True)
+    # Check that a missing manifest pin cannot be mistaken for an unlinked
+    # standalone execution; changes are rolled back in the disposable DB.
+    drift=receiver.sql("""BEGIN;
+      UPDATE public.lf_operation_execution SET manifest=manifest-'native_parent_binding' WHERE execution_id=:'eid';
+      SELECT private.lf_native_sandbox_offer_v1(:'eid');
+      ROLLBACK;""",parent,"")
+    require(drift.get("code")=="NATIVE_PARENT_BINDING_INVALID","NATIVE_PARENT_DRIFT_NOT_REFUSED")
+    child=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
+    parent_offer=None
+    parent_started=False
+    result=None
+    try:
+        wrong=receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'eid');",parent,"")
+        require(wrong.get("state")=="BLOCKED","NATIVE_FOREIGN_CHILD_NOT_REFUSED")
+        bound=receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child');",parent,"",child=eid)
+        parent_offer=parent_activation_readback(bound,binding,child)
+        replay=receiver.sql("SELECT public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child');",parent,"",child=eid)
+        require(replay.get("state")=="REPLAY_BOUND" and replay.get("proof_sha256")==bound.get("proof_sha256")
+                and replay.get("offer")==parent_offer,"NATIVE_PARENT_BINDING_REPLAY_MISMATCH")
+        print("NATIVE_PARENT_CONTINUATION_BOUND="+compact(bound),flush=True)
+        parent_init["offer"]=parent_offer
+        parent_started=True
+        result=consume_operation(receiver,native_dispatch,consumer,owner,parent,parent_steps,parent_init,receipt_path,prior_child=child)
+        result["child_receipt"]=child
+        result["parent_binding_readback"]=bound
+        result["exit_gate"].update({"scope":"PINNED_SANDBOX_MANDATE_ONLY",
+            "parent_completion_attested":True,"terminal_response_allowed":False,
+            "mandate_contracts_consumed":child["exit_gate"]["contracts_consumed"]+result["exit_gate"]["contracts_consumed"],
+            "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT"})
+        receipt_path.write_text(compact(result)+"\n")
+        print("NATIVE_PG17_PARENT_TERMINAL="+compact(result["exit_gate"]),flush=True)
+        return 0
+    except Exception as exc:
+        # Do not replace the child's verified receipt with an apparent overall
+        # completion if parent activation or execution fails.
+        if not parent_started or result is not None:
+            c=failure_checkpoint(receiver,parent,result["history"] if result else [],parent_offer,str(exc))
+            c["child_receipt"]=child
+            receipt_path.write_text(compact(c)+"\n")
         raise

@@ -144,4 +144,40 @@ class RepairedExitGate(unittest.TestCase):
         self.history[0]["receipt"]["native_judgment_sha256"]="0"*64
         self.reject("REPAIR_CORRECTED_JUDGMENT_MISMATCH")
 
+
+class ParentActivation(unittest.TestCase):
+    def setUp(self):
+        self.binding={"parent_execution_id":"parent","child_execution_id":"child"}
+        self.child={"execution_id":"child","exit_gate":{"state":"TERMINAL_READBACK_VERIFIED",
+                    "open_dispatches":0,"lease_held":False,"contracts_consumed":2},
+                    "history":[{"receipt":{"receipt_sha256":"a"*64}},{"receipt":{"receipt_sha256":"b"*64}}]}
+        self.bound={"state":"BOUND","effect_authority":False,
+                    "proof":{"binding":self.binding,"child_execution_id":"child","child_contracts_consumed":2,"effect_authority":False,
+                             "child_receipt_sha256s":["a"*64,"b"*64]},
+                    "proof_sha256":"c"*64,"offer":{"state":"OPEN","offer":{"execution_id":"parent"}}}
+    def check(self):
+        return m["parent_activation_readback"](self.bound,self.binding,self.child)
+    def reject(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PARENT_CONTINUATION_READBACK_REQUIRED"): self.check()
+    def test_two_child_contracts_do_not_complete_parent(self):
+        self.assertEqual(self.check()["offer"]["execution_id"],"parent")
+    def test_child_lease_still_live(self):
+        self.child["exit_gate"]["lease_held"]=True; self.reject()
+    def test_child_receipt_mismatch(self):
+        self.bound["proof"]["child_receipt_sha256s"]=["a"*64,"f"*64]; self.reject()
+    def test_wrong_parent_offer(self):
+        self.bound["offer"]["offer"]["execution_id"]="foreign"; self.reject()
+    def test_blocked_parent(self):
+        self.bound["state"]="BLOCKED"; self.reject()
+    def test_effect_authority_not_transferred(self):
+        self.bound["effect_authority"]=True; self.reject()
+    def test_child_proof_no_effect(self):
+        self.bound["proof"]["effect_authority"]=True; self.reject()
+    def test_unconsumed_child(self):
+        self.child["exit_gate"]["contracts_consumed"]=1; self.reject()
+    def test_parent_missing(self):
+        self.bound["offer"]={}; self.reject()
+    def test_exact_replay(self):
+        self.bound["state"]="REPLAY_BOUND"; self.assertEqual(self.check()["state"],"OPEN")
+
 if __name__=="__main__": unittest.main()
