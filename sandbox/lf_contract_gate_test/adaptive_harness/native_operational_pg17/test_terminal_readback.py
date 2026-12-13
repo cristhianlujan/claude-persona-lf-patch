@@ -33,7 +33,27 @@ class ExitGate(unittest.TestCase):
     def reject(self,code):
         with self.assertRaisesRegex(RuntimeError,code): self.verify()
     def test_clean(self):
-        self.assertEqual(self.verify()["state"],"TERMINAL_READBACK_VERIFIED")
+        result=self.verify()
+        self.assertEqual(result["state"],"TERMINAL_READBACK_VERIFIED")
+        self.assertFalse(result["terminal_response_allowed"])
+        self.assertFalse(result["parent_completion_attested"])
+        self.assertEqual(result["next_action"],"RECOVER_CANONICAL_PARENT_CONTRACT")
+    def test_generated_anti_stop_contract_preserves_authority(self):
+        import sys
+        assets=Path(__file__).resolve().parents[2]/"transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                contract=make(action,"fixture","fixture")
+                for rule in ("NO_LOGS_WHILE_IN_PROGRESS","NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
+                             "WORK_WHILE_CI_RUNS","NO_PENDING_CLOSURE_AND_AUTO_MERGE"):
+                    self.assertIn(rule,contract["instruction"])
+                self.assertFalse(contract["effect_authority"])
+                self.assertFalse(contract["terminal_response_allowed"])
+                self.assertTrue(contract["continue_independent_work"])
+        finally:
+            del sys.path[:2]
     def test_open_offer(self):
         self.offer={"state":"OPEN"}; self.reject("OFFER_NOT_CLOSED")
     def test_unconsumed(self):
