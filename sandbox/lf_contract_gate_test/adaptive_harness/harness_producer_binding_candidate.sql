@@ -399,7 +399,17 @@ BEGIN
   SELECT count(*) INTO matches FROM public.lf_operation_contracts x
    WHERE x.operation_code=e.operation_code AND x.status='ACTIVE_ENFORCEMENT'
    AND x.allowed ? 'sandbox_construction';
-  IF matches<>1 THEN
+  IF matches=0 THEN
+   -- Missing seed is a governed predecessor obligation, not permission to write.
+   RETURN jsonb_build_object('state','SEED_REQUIRED','code','CONTRACT_SEED_BEFORE_CONSUMER',
+     'execution_id',p_execution_id,'operation_code',e.operation_code,
+     'contract_code',p_contract_code,'contract_sha256',p_contract_sha,
+     'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
+     'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
+     'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'verify_readback_before_consumer',true,'effect_authority',false,
+     'production_write_allowed',false);
+  ELSIF matches<>1 THEN
    reason0:='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE';
   ELSE
    SELECT * INTO c FROM public.lf_operation_contracts x WHERE x.operation_code=e.operation_code
