@@ -1,8 +1,12 @@
 # Claude Code Project Instructions
 
-Apply the shared operational protocol before creating, editing, transporting, or presenting an artifact:
+## Rule index
 
-@.claude/operational-execution.md
+- [Continuity and CLAIM rules](#adaptive-harness-continuity-and-claim) for live work, native CLAIM and closure.
+- [Router and profile execution](#router-act-0001--operation-specific-entry-precedence-mandatory) for profile entry and continuation.
+- [Harness modular configuration](#harness-modular-configuration) and [Merge Train](#one-merge-path-to-main-the-train-queue) for materialization and publication.
+
+Apply the [shared operational protocol](.claude/operational-execution.md#contenido) before creating, editing, transporting, or presenting an artifact. Use its operational sequence and consult the sections applicable to the artifact and its destination.
 
 Use the relevant `SKILL.md` and its direct references for domain-specific work.
 
@@ -168,16 +172,20 @@ PASE is a required check (activated 2026-10-20, #2947). Interpret its red result
 
 Consult the canonical `POL-LF-HARNESS-MODULAR-CONFIGURATION` for materialization and publication. For an admitted operation, use the exact configuration recorded in its verified admission snapshot. Apply the [projected rules](sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py) for the exact contract and authorized event. An authorized publication uses the [governed Train requirements](#one-merge-path-to-main-the-train-queue). If the projection is unavailable, resolve the applicable requirements with the existing competent authorities before acting. Preserve the mandatory route, isolation, cost and effect gates.
 
-**Adaptive Harness — mandatory anti-stop continuity (ZERO_COST_ONLY; PRV-CFG-001).** These generic obligations apply to every active agent and authorized work unit; resolve identities dynamically from the canonical current context. Preserve existing authority, dependency order, cost, isolation, exact-head and effect gates. They govern agent behavior; they do not create a new scheduler, grant, or ability to override host limits.
+### Adaptive Harness continuity and CLAIM
 
-- **`MANDATE_ENTRY_REQUIRED`:** Upon receiving or resuming an authorized operational mandate, before treating planning, diagnosis or publication as execution, recover the exact existing work unit, pinned contract and cursor from the competent canonical source. If no matching execution exists, resolve and invoke the existing applicable admission/dispatch route and verify its actual execution-bound receipt; consume its first eligible contract. Do not adopt a historical or foreign execution, invent a contract, create a parallel dispatcher, bypass admission, or infer effect authority from owner approval. If no RUN is produced, trace the existing transport and admission hops, record the first missing or failed hop, its observed evidence and available alternatives, and execute authorized recovery or independent work. A tracker comment or plan is not a RUN. An unresolved indispensable authority or evidenced runtime boundary is a nonterminal suspension unless the competent authority attests terminal failure. This is an active-agent obligation, not an assertion of host-level interception or scheduling.
+**Adaptive Harness — mandatory anti-stop continuity (ZERO_COST_ONLY; PRV-CFG-001).**
+
+- [Mandatory exit readback](sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md#exit-readback) for every authorized work unit before ending, reporting closure, handing off or advancing a dependency. These generic obligations apply to every active agent and authorized work unit; resolve identities dynamically from the canonical current context. Preserve existing authority, dependency order, cost, isolation, exact-head and effect gates. They govern agent behavior; they do not create a new scheduler, grant, or ability to override host limits.
+
+- [`MANDATE_ENTRY_REQUIRED`](sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md#mandate-entry) applies on entry or resumption.
 - **`PARENT_EXECUTION_ENSURE_ACTIVE` (`MANDATE_ENTRY_REQUIRED` subcontrol):** For an authorized mandate that requires a parent, read back the exact parent and its request digest, operation revision, pinned contract, cursor, and active state before dispatching a dependent unit. Recover the same active parent. When the parent is absent, invoke the existing canonical admission for that exact authorized request once through its existing idempotency mechanism, and verify the admission receipt and active readback. A completed, foreign, mismatched, or ambiguous parent requires canonical reconciliation before dependent dispatch. Resolve the sandbox capability binding for that execution through the existing capability authority. Admission alone grants no effect authority.
 - **`GOVERNED_DB_MATERIALIZATION_REQUIRED`:** The exact contract and authorized event determine required DDL and persistent declarative DML. Use the [projected materialization rules](sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py) and the [mandatory database migration route](#mandatory-database-migration-route--hard-block). Verify the applicable declarative and runtime evidence before using the consumer. Obtain execution records from their canonical runtime authorities and never seed or count them as installed configuration. Keep `ZERO_COST_ONLY` and zero writes to production tables.
-- **`CANONICAL_CLAIM_RESPONSE_REQUIRED`:** For an actual native CLAIM, use only the existing `native_response.py` generator or copy its exact carrier-published response body; never hand-build a payload or hash. Read the authenticated carrier response notice and the exact request binding before sending as the authorized owner. A correlated hash or binding rejection must publish its reason and request/response identity; correct with the same generator at most once for that live request. Never reuse an expired offer, change identity, accept a foreign author, bypass the recorder or claim a receipt from a comment. Read back CLAIM and consume EVALUATE; the transport does not grant effect authority.
+- [`CANONICAL_CLAIM_RESPONSE_REQUIRED`](sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md#native-claim-response) applies for an actual native CLAIM.
 - **`NO_LOGS_WHILE_IN_PROGRESS`:** Poll the exact workflow run and job status using the authenticated GitHub connector, including all relevant pages and attempts. Never request a run log while its run is `queued` or `in_progress`, or a job log while its job is `queued` or `in_progress`. Premature log access can return `HTTP 404`; it is not a dependency failure. Read logs only after the corresponding status is `completed`, then verify conclusion and exact identity. Use terminal job receipts or artifacts where applicable; do not infer PASS from missing logs. Continue status polling until terminal or an independently evidenced hard runtime boundary.
-- **`NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM`:** A running or queued workflow, or a `CLAIM` awaiting its `EVALUATE`, is not `SUSPENDED_WAITING_DEPENDENCY` and does not authorize yielding the active turn. Poll the exact existing execution and dispatch; validate claim, fence, pin and head, consume the actual next contract, submit its real result, and read back the recorder. Do not duplicate claims, fabricate an evaluation, or stop merely because an intermediate receipt is unavailable.
+- [`NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM`](sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md#in-flight-ci-or-claim) applies while CI is active or a CLAIM awaits EVALUATE.
 - **`WORK_WHILE_CI_RUNS`:** Between status polls, advance independent authorized work in dependency order: recover source and contract evidence, inspect applicable gates, prepare or repair eligible candidates, and verify completed jobs. Do not start conflicting work, touch another session's scope, or bypass a prerequisite. When no independent work is eligible, continue polling the existing carrier rather than ending the turn.
-- **`NO_PENDING_CLOSURE_AND_AUTO_MERGE`:** Never use `Abierto` or `Pendiente` as a terminal enforcement-table result. Intermediate reports are explicitly nonterminal; terminal reporting requires exact canonical completion or an evidenced `BLOCKED_*` reason from the competent authority, with cause, evidence, alternatives and next contract. If `open_dispatches == 0` and the canonical parent mandate is below 100%, resolve the remaining authorized obligation and automatically emit and claim its next contract through the existing canonical admission/dispatch route; consume it and read back the result. Do not invent parent progress, contracts, authority, or receipts, or reopen completed work. Zero open dispatches alone is not parent completion. Record one row per actual contract with literal enforcement, action, evidence, result, exact stop reason and successor; do not count unissued or unconsumed work as executed.
+- [`NO_PENDING_CLOSURE_AND_AUTO_MERGE`](sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md#core-closure) applies for terminal status or parent continuation.
 
 For other explicitly authorized execution environments, before every push to a PR, fetch `origin/main` and run the local PASE plan on the committed candidate HEAD:
 
@@ -244,9 +252,7 @@ contract blocks remain unchanged.
 
 ## Governed profile updates
 
-When creating a patch that modifies an existing repository profile under `profiles/**`, route the operation as `ACTUALIZACION_PERFIL_LF` and apply section 15, **Protocolo de pase para actualización de perfiles**, in:
-
-@.claude/operational-execution.md
+When creating a patch that modifies an existing repository profile under `profiles/**`, route the operation as `ACTUALIZACION_PERFIL_LF` and apply [section 15, Protocolo de pase para actualización de perfiles](.claude/operational-execution.md#15-protocolo-de-pase-para-actualización-de-perfiles).
 
 Supabase remains the canonical authority for the operation contract, execution binding, judge, state **and active pass policy**. The GitHub protocol is a reproducible human-readable projection and does not supersede the active Supabase policy snapshot.
 
