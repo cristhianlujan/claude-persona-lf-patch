@@ -18,6 +18,181 @@ def require(ok,code):
     if not ok:
         raise RuntimeError(code)
 
+def repair_readback(receiver, binding):
+    """Read the current refusal and unsuccessful attempt for the exact live claim."""
+    return receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
+      'refusal_id',r.refusal_id,'code',r.code,'output_sha256',r.output_sha256,
+      'block_sha256',r.block_sha256,'step_contract_sha256',r.step_contract_sha256,
+      'attempt_id',a.attempt_id,'attempt_outcome',a.outcome)
+      FROM public.lf_operation_execution e
+      JOIN private.lf_harness_dispatch_v1 d USING(execution_id)
+      JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id
+        AND p.pin_key='native-contract:'||d.dispatch_id
+      CROSS JOIN LATERAL (SELECT * FROM private.lf_harness_step_refusals_v1 r
+        WHERE r.execution_id=e.execution_id AND r.step_id=d.cursor_step
+        ORDER BY r.refusal_id DESC LIMIT 1) r
+      CROSS JOIN LATERAL (SELECT * FROM private.lf_operation_step_attempts_v1 a
+        WHERE a.execution_id=e.execution_id AND a.step_id=d.cursor_step
+        ORDER BY a.attempt_id DESC LIMIT 1) a
+      WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'
+        AND e.status='IN_PROGRESS' AND e.manifest->>'native_sandbox'='true'
+        AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+        AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+        AND d.status='CLAIMED' AND e.lease_owner=d.claimed_by
+        AND e.lease_fence=:'fence'::bigint AND e.lease_expires_at>clock_timestamp()
+        AND r.lease_owner=e.lease_owner AND r.lease_fence=e.lease_fence
+        AND r.refused_by='RECORDER' AND a.identity_verifiable IS TRUE AND a.outcome IN ('BLOCKED','RETURN','FAIL')
+        AND p.pin_sha256=:'pin' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+        AND p.pin_payload->>'dispatch_claim_sha256'=:'claim_sha'
+        AND private.lf_execution_cursor_v1(e.execution_id)->>'next_step'=d.cursor_step
+        AND public.lf_harness_execution_state_v1(e.execution_id)->>'state'='AWAITING_SELF_REPAIR'
+      ),'{}'::jsonb);""", binding["execution_id"],binding["cursor_step"],
+      did=str(binding["dispatch_id"]),fence=str(binding["lease_fence"]),
+      pin=binding["contract_pin_sha256"],claim_sha=binding["dispatch_claim_sha256"],
+      run_id=receiver.run)
+
+
+def repair_key(binding):
+    return "native-repair:"+str(binding["dispatch_id"])+":"+str(binding["repair_refusal_id"])
+
+
+def pin_repair(receiver, binding, key, payload):
+    """Reuse the local append-only execution pin ledger, never a live DB writer."""
+    require(receiver.head_current(),"NATIVE_HEAD_CHANGED")
+    return receiver.sql("""WITH ins AS (
+      INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+      SELECT e.execution_id,'ARTIFACT',:'repair_key',
+        private.lf_canonical_sha256_v1(:'payload'::jsonb),:'payload'::jsonb,p.stage
+      FROM public.lf_operation_execution e JOIN private.lf_harness_dispatch_v1 d USING(execution_id)
+      JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id
+        AND p.pin_key='native-contract:'||d.dispatch_id
+      WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint
+        AND d.cursor_step=:'cursor' AND d.status='CLAIMED' AND e.status='IN_PROGRESS'
+        AND e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+        AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+        AND e.lease_owner=d.claimed_by AND e.lease_fence=:'fence'::bigint
+        AND e.lease_expires_at>clock_timestamp() AND p.pin_sha256=:'pin'
+        AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+        AND p.pin_payload->>'dispatch_claim_sha256'=:'claim_sha'
+        AND private.lf_execution_cursor_v1(e.execution_id)->>'next_step'=d.cursor_step
+        AND NOT EXISTS (SELECT 1 FROM private.lf_execution_pins_v1 x
+          WHERE x.execution_id=e.execution_id AND x.pin_key=:'repair_key')
+      RETURNING pin_sha256,pin_payload)
+      SELECT coalesce((SELECT jsonb_build_object('sha256',pin_sha256,'payload',pin_payload)
+        FROM ins),'{}'::jsonb);""",binding["execution_id"],binding["cursor_step"],
+      did=str(binding["dispatch_id"]),fence=str(binding["lease_fence"]),
+      pin=binding["contract_pin_sha256"],claim_sha=binding["dispatch_claim_sha256"],
+      run_id=receiver.run,repair_key=key,payload=compact(payload))
+
+
+def verify_repair_request(receiver, binding, task):
+    require("repair_refusal_id" in binding and "repair_pin_sha256" in binding,
+            "NATIVE_REPAIR_BINDING_INCOMPLETE")
+    repair=task.get("repair_contract")
+    require(isinstance(repair,dict) and repair.get("effect_authority") is False
+            and repair.get("refusal")==repair_readback(receiver,binding)
+            and repair["refusal"].get("refusal_id")==binding["repair_refusal_id"],
+            "NATIVE_REPAIR_REFUSAL_READBACK_REQUIRED")
+    rb=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
+      'sha256',p.pin_sha256,'payload',p.pin_payload)
+      FROM private.lf_execution_pins_v1 p WHERE p.execution_id=:'eid'
+        AND p.pin_key=:'repair_key' AND p.pin_sha256=:'repair_sha'
+        AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)),'{}'::jsonb);""",
+      binding["execution_id"],binding["cursor_step"],repair_key=repair_key(binding),
+      repair_sha=binding["repair_pin_sha256"])
+    require(rb.get("sha256")==binding["repair_pin_sha256"] and rb.get("payload")==repair,
+            "NATIVE_REPAIR_CONTRACT_PIN_REQUIRED")
+
+
+def repair_disposition(material, original, contract):
+    """A repair judgment cannot expand the original immutable evidence scope."""
+    require(isinstance(material,dict) and set(material)=={
+      "disposition","cause","evidence_ref","corrected_judgment"},"NATIVE_REPAIR_RESPONSE_INVALID")
+    require(isinstance(material["cause"],str) and bool(material["cause"].strip())
+            and material["evidence_ref"] in contract["task"]["evidence_refs"],
+            "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    action=material["disposition"]
+    require(action in {"REVALIDATE_EVIDENCE","NEW_REVISION_REQUIRED","SEPARATE_AUTHORITY_REQUIRED"},
+            "NATIVE_REPAIR_DISPOSITION_INVALID")
+    corrected=material["corrected_judgment"]
+    if action!="REVALIDATE_EVIDENCE":
+        require(corrected is None,"NATIVE_REPAIR_SCOPE_EXPANSION")
+        return action,None
+    require(contract["task"]["kind"]=="EVALUATE" and isinstance(corrected,dict)
+            and set(corrected)=={"verdict","findings"} and corrected.get("verdict")=="PASS"
+            and isinstance(corrected.get("findings"),list)
+            and len(corrected["findings"])==len(contract["criteria"]),
+            "NATIVE_REPAIR_CORRECTED_JUDGMENT_INVALID")
+    prior={f["criterion"]:f for f in original.get("findings",[]) if isinstance(f,dict) and "criterion" in f}
+    findings=corrected["findings"]
+    require(all(isinstance(f,dict) and set(f)=={"criterion","verdict","reason","evidence_ref"}
+                and f["verdict"]=="PASS" and isinstance(f["reason"],str) and f["reason"].strip()
+                and f["evidence_ref"] in contract["task"]["evidence_refs"] for f in findings)
+            and {f["criterion"] for f in findings}==set(contract["criteria"])
+            and any(f["criterion"] in prior and f["verdict"]!=prior[f["criterion"]].get("verdict")
+                    and f["reason"]!=prior[f["criterion"]].get("reason")
+                    and f["evidence_ref"]!=prior[f["criterion"]].get("evidence_ref") for f in findings),
+            "NATIVE_REPAIR_NO_MATERIAL_CORRECTION")
+    return action,corrected
+
+
+def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,entry):
+    """Consume a new, refusal-bound recovery contract before a legal retry."""
+    b=handoff["binding"]
+    rb=repair_readback(receiver,b)
+    require(rb and rb.get("code")==settled.get("code")
+            and settled.get("state")=="BLOCKED" and settled.get("dispatch_id")==b["dispatch_id"]
+            and settled.get("contract_pin_sha256")==b["contract_pin_sha256"],
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    history=entry.setdefault("repairs",[])
+    require(not any(r["refusal"]["output_sha256"]==rb["output_sha256"]
+                    and r["refusal"]["block_sha256"]==rb["block_sha256"] for r in history),
+            "NATIVE_REPAIR_REPEATED_NO_PROGRESS")
+    contract=consumer["_continuation"]("RESOLVE_CAUSE_REUSE_AND_RESUBMIT",
+       "Analiza la negativa exacta y su causa. Usa únicamente las fuentes fijadas. "
+       "REVALIDATE_EVIDENCE solo si demuestras un error de lectura o juicio con otra referencia "
+       "exacta ya registrada del mismo contenido inmutable; cambiar solo el texto no basta. "
+       "Un defecto real de código exige NEW_REVISION_REQUIRED, "
+       "sin mutar el head activo ni cambiar el juicio para aprobar. Si falta autoridad, "
+       "SEPARATE_AUTHORITY_REQUIRED. No declares independencia ni cierre del mandato padre.",
+       "Causa y evidencia verificables, disposición explícita y corrección material cuando corresponda.")
+    contract.update(execution_id=b["execution_id"],step_id=b["cursor_step"],
+                    original_contract_pin_sha256=b["contract_pin_sha256"],refusal=rb,
+                    original_judgment=original,original_response_ref=entry.get("native_response_ref"),
+                    registered_evidence_refs=handoff["task"]["contract"]["task"]["evidence_refs"])
+    rbinding={**b,"repair_refusal_id":rb["refusal_id"]}
+    pinned=pin_repair(receiver,rbinding,repair_key(rbinding),contract)
+    require(pinned.get("payload")==contract and re.fullmatch(r"[0-9a-f]{64}",pinned.get("sha256","")),
+            "NATIVE_REPAIR_CONTRACT_NOT_PINNED")
+    rbinding["repair_pin_sha256"]=pinned["sha256"]
+    row={"binding":rbinding,"contract":contract,"refusal":rb,"state":"ISSUED_NOT_CONSUMED",
+         "failed_settlement":settled,"original_response_ref":entry.get("native_response_ref")}
+    history.append(row)
+    task={**handoff["task"],"repair_contract":contract}
+    request={**handoff,"binding":rbinding,"task":task,"reply_format":{
+      "disposition":"REVALIDATE_EVIDENCE | NEW_REVISION_REQUIRED | SEPARATE_AUTHORITY_REQUIRED",
+      "cause":"actual cause and evidence","evidence_ref":"exact registered ref",
+      "corrected_judgment":"full original judgment shape or null"}}
+    answer=native_dispatch(request)
+    verify_repair_request(receiver,rbinding,task)
+    action,corrected=repair_disposition(answer["material"],original,handoff["task"]["contract"])
+    corrected_sha=receiver.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:\'answer\'::jsonb));",
+      b["execution_id"],b["cursor_step"],answer=compact(corrected)) if corrected is not None else None
+    receipt={"repair_pin_sha256":pinned["sha256"],"refusal_id":rb["refusal_id"],
+      "corrected_judgment_sha256":corrected_sha,
+      "attempt_id":rb["attempt_id"],"disposition":action,"response_ref":answer["response_ref"],
+      "response_sha256":answer["material_sha256"],"effect_authority":False}
+    readback=pin_repair(receiver,rbinding,"native-repair-consumed:"+str(b["dispatch_id"])+":"+str(rb["refusal_id"]),receipt)
+    require(readback.get("payload")==receipt and re.fullmatch(r"[0-9a-f]{64}",readback.get("sha256","")),
+            "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+    row.update(state="CONSUMED",receipt=receipt,receipt_sha256=readback["sha256"])
+    print("NATIVE_REPAIR_CONTRACT_CONSUMED="+compact(receipt),flush=True)
+    require(action=="REVALIDATE_EVIDENCE","NATIVE_REPAIR_REQUIRES_GOVERNED_HANDOFF:"+action)
+    # The existing recorder validates the corrected evidence again; no PASS is manufactured.
+    return {"material":corrected,"response_ref":answer["response_ref"],
+            "repair_receipt":receipt,"repair_receipt_sha256":readback["sha256"]}
+
+
 def exchange(receiver,cp):
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
             and cp.get("effect_authority") is False and receiver.head_current(),"NATIVE_HANDOFF_INVALID")
@@ -42,6 +217,8 @@ def exchange(receiver,cp):
           pin=binding["contract_pin_sha256"],claim_sha=binding["dispatch_claim_sha256"],run_id=receiver.run)
         require(verified.get("valid") is True and verified.get("contract")==cp["task"]["contract"],
                 "NATIVE_CONTRACT_CLAIM_READBACK_REQUIRED")
+        if "repair_refusal_id" in binding or "repair_pin_sha256" in binding:
+            verify_repair_request(receiver,binding,cp["task"])
     elif binding["phase"]=="CLAIM":
         offer=receiver.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",binding["execution_id"],binding["cursor_step"])
         require(offer.get("state")=="OPEN" and offer.get("offer_sha256")==binding["offer_sha256"]
@@ -111,10 +288,45 @@ def terminal_readback(final, history, steps, eid, offer):
             and e.get("steps_clean")==e.get("steps_total")==len(expected),"NATIVE_TERMINAL_CONTRACTS_PENDING")
     dispatches=final.get("dispatches") or []
     attempts=final.get("attempts") or []
-    require(len(dispatches)==len(expected)==len(attempts) and e.get("ledger",{}).get("attempts")==len(attempts),
+    repairs=[r for h in history for r in h.get("repairs",[])]
+    require(len(dispatches)==len(expected) and len(attempts)==len(expected)+len(repairs)
+            and e.get("ledger",{}).get("attempts")==len(attempts),
             "NATIVE_TERMINAL_LEDGER_COUNT_MISMATCH")
-    for i,(h,d,a,step) in enumerate(zip(history,dispatches,attempts,expected)):
+    repair_pins=final.get("repair_pins") or []
+    require(len(repair_pins)==2*len(repairs),"NATIVE_TERMINAL_REPAIR_PIN_COUNT_MISMATCH")
+    by_key={p["key"]:p for p in repair_pins}
+    require(len(by_key)==len(repair_pins),"NATIVE_TERMINAL_REPAIR_PIN_DUPLICATE")
+    attempt_index=0
+    for i,(h,d,step) in enumerate(zip(history,dispatches,expected)):
+        for repair in h.get("repairs",[]):
+            failed=attempts[attempt_index]; attempt_index+=1
+            rb=repair["binding"]; refused=repair["refusal"]; rr=repair["receipt"]
+            key=repair_key(rb)
+            p=by_key.get(key,{})
+            rp=by_key.get("native-repair-consumed:"+str(rb["dispatch_id"])+":"+str(rb["repair_refusal_id"]),{})
+            require(repair.get("state")=="CONSUMED" and rb.get("execution_id")==eid
+                    and rb.get("dispatch_id")==d.get("dispatch_id") and rb.get("cursor_step")==step
+                    and rb.get("contract_pin_sha256")==h["binding"].get("contract_pin_sha256")
+                    and rb.get("dispatch_claim_sha256")==h["binding"].get("dispatch_claim_sha256")
+                    and rb.get("lease_fence")==h["binding"].get("lease_fence")
+                    and refused.get("refusal_id")==rb.get("repair_refusal_id")==rr.get("refusal_id")
+                    and failed.get("step_id")==step and failed.get("attempt_id")==refused.get("attempt_id")==rr.get("attempt_id")
+                    and failed.get("outcome")==refused.get("attempt_outcome") and failed.get("outcome") in {"BLOCKED","RETURN","FAIL"}
+                    and rr.get("disposition")=="REVALIDATE_EVIDENCE" and rr.get("effect_authority") is False
+                    and p.get("sha256")==rb.get("repair_pin_sha256")==rr.get("repair_pin_sha256")
+                    and p.get("payload")==repair.get("contract") and p.get("verified") is True
+                    and rp.get("sha256")==repair.get("receipt_sha256") and rp.get("payload")==rr
+                    and rp.get("verified") is True,
+                    "NATIVE_TERMINAL_REPAIR_READBACK_MISMATCH")
+        a=attempts[attempt_index]; attempt_index+=1
         b=h["binding"]; r=h["receipt"]
+        if h.get("repairs"):
+            last=h["repairs"][-1]["receipt"]
+            require(r.get("native_judgment_sha256")==last.get("corrected_judgment_sha256")
+                    and r.get("evidence_ref")==last.get("response_ref")
+                    and isinstance(last.get("corrected_judgment_sha256"),str)
+                    and re.fullmatch(r"[0-9a-f]{64}",last["corrected_judgment_sha256"]),
+                    "NATIVE_TERMINAL_REPAIR_CORRECTED_JUDGMENT_MISMATCH")
         require(b.get("execution_id")==r.get("execution_id")==d.get("execution_id")==eid
                 and b.get("dispatch_id")==r.get("dispatch_id")==d.get("dispatch_id")
                 and b.get("cursor_step")==r.get("step_id")==d.get("cursor_step")==a.get("step_id")==step
@@ -129,7 +341,10 @@ def terminal_readback(final, history, steps, eid, offer):
                 and r.get("next_cursor")== (expected[i+1] if i+1<len(expected) else None),
                 "NATIVE_TERMINAL_CONTRACT_READBACK_MISMATCH")
     return {"state":"TERMINAL_READBACK_VERIFIED","execution_id":eid,"contracts_consumed":len(expected),
-            "next_cursor":None,"open_dispatches":0,"lease_held":False,"effect_authority":False}
+            "next_cursor":None,"open_dispatches":0,"lease_held":False,"effect_authority":False,
+            "repair_contracts_consumed":len(repairs),"scope":"LOCAL_PINNED_OPERATION_ONLY",
+            "parent_completion_attested":False,"terminal_response_allowed":False,
+            "next_action":"RECOVER_CANONICAL_PARENT_CONTRACT"}
 
 def failure_checkpoint(receiver,eid,history,offer,reason):
     # The DB is disposable: an observed cursor is evidence, not a promise of resumability.
@@ -144,7 +359,8 @@ def failure_checkpoint(receiver,eid,history,offer,reason):
             "exit_gate":{"state":"NONTERMINAL_OR_UNVERIFIED","reason":reason,
                          "canonical_readback":readback,"last_observed_offer":offer,
                          "durable_resume_attested":False,
-                         "next_action":"RECONCILE_CANONICAL_STATE_AND_CONSUME_AUTHORIZED_NEXT_CONTRACT"}}
+                         "next_action":"RECONCILE_CANONICAL_STATE_AND_CONSUME_AUTHORIZED_NEXT_CONTRACT",
+                         "parent_completion_attested":False,"terminal_response_allowed":False}}
 
 def run(receiver,native_dispatch):
     require(os.environ.get("SUPABASE_ENV")=="sandbox" and os.environ.get("LF_COST_MODE")=="ZERO_COST_ONLY"
@@ -281,30 +497,43 @@ def run(receiver,native_dispatch):
                 raise RuntimeError("NATIVE_WRONG_FENCE_NOT_REFUSED")
             history[-1]["wrong_fence_emission_refused"]=True
             answer=native_dispatch(handoff)
-            ans=answer["material"]; ref=answer["response_ref"]
-            digest=receiver.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:'answer'::jsonb));",eid,cursor,answer=compact(ans))
-            evidence={"native_judgment":ans,"native_receipt":{"dispatch_id":did,"lease_fence":bind["lease_fence"],
-                "contract_pin_sha256":bind["contract_pin_sha256"],"dispatch_claim_sha256":bind["dispatch_claim_sha256"],
-                "response_ref":ref,"judgment_sha256":digest,"native_owner_verified":True,"independence_attested":False}}
-            if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
-                require(ans.get("verdict")=="PASS","NATIVE_BUILD_REQUIRES_ACTUAL_CANDIDATE")
-                evidence["candidate_artifact"]=verify_candidate(receiver,claimed["contract"],ans)
-                history[-1]["verified_candidate_artifact"]=evidence["candidate_artifact"]
-                history[-1]["native_response_ref"]=ref
-            settled=receiver.sql(r"""BEGIN;
-              SET LOCAL ROLE service_role;
-              SELECT public.lf_harness_record_step_leased_v1(:'eid',:'cursor',:'ref',:'evidence'::jsonb,:'eid',:'native_owner',:'fence'::bigint) AS result \gset
-              SELECT public.lf_native_sandbox_settle_v1(:'eid',:'did'::bigint,:'native_owner',:'fence'::bigint,:'result'::jsonb);
-              COMMIT;""",eid,cursor,ref=ref,evidence=compact(evidence),native_owner=owner,fence=str(bind["lease_fence"]),did=str(did))
-            print("NATIVE_PG17_CONSUMED="+compact(settled),flush=True)
-            history[-1].update({"native_response_ref":ref,"receipt":settled})
-            require(settled["state"]=="CONSUMED","NATIVE_RECORDER_REQUIRES_REPAIR:"+compact(settled))
+            while True:
+                ans=answer["material"]; ref=answer["response_ref"]
+                digest=receiver.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:'answer'::jsonb));",eid,cursor,answer=compact(ans))
+                evidence={"native_judgment":ans,"native_receipt":{"dispatch_id":did,"lease_fence":bind["lease_fence"],
+                    "contract_pin_sha256":bind["contract_pin_sha256"],"dispatch_claim_sha256":bind["dispatch_claim_sha256"],
+                    "response_ref":ref,"judgment_sha256":digest,"native_owner_verified":True,"independence_attested":False}}
+                if "repair_receipt" in answer:
+                    require(answer["repair_receipt"]["corrected_judgment_sha256"]==digest,
+                            "NATIVE_REPAIR_CORRECTED_DIGEST_MISMATCH")
+                    evidence["native_receipt"]["repair_receipt_sha256"]=answer["repair_receipt_sha256"]
+                if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
+                    require(ans.get("verdict")=="PASS","NATIVE_BUILD_REQUIRES_ACTUAL_CANDIDATE")
+                    evidence["candidate_artifact"]=verify_candidate(receiver,claimed["contract"],ans)
+                    history[-1]["verified_candidate_artifact"]=evidence["candidate_artifact"]
+                    history[-1]["native_response_ref"]=ref
+                settled=receiver.sql(r"""BEGIN;
+                  SET LOCAL ROLE service_role;
+                  SELECT public.lf_harness_record_step_leased_v1(:'eid',:'cursor',:'ref',:'evidence'::jsonb,:'eid',:'native_owner',:'fence'::bigint) AS result \gset
+                  SELECT public.lf_native_sandbox_settle_v1(:'eid',:'did'::bigint,:'native_owner',:'fence'::bigint,:'result'::jsonb);
+                  COMMIT;""",eid,cursor,ref=ref,evidence=compact(evidence),native_owner=owner,fence=str(bind["lease_fence"]),did=str(did))
+                print("NATIVE_PG17_CONSUMED="+compact(settled),flush=True)
+                history[-1].update({"native_response_ref":ref,"receipt":settled})
+                if settled["state"]=="CONSUMED":
+                    break
+                require(claimed["contract"]["task"]["kind"]=="EVALUATE",
+                        "NATIVE_BUILD_REPAIR_REQUIRES_GOVERNED_HANDOFF")
+                answer=resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,ans,history[-1])
             offer=settled["next_offer"]
         final=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
          'dispatches',(SELECT jsonb_agg(to_jsonb(d) ORDER BY dispatch_id) FROM private.lf_harness_dispatch_v1 d WHERE execution_id=:'eid'),
          'attempts',(SELECT jsonb_agg(jsonb_build_object('attempt_id',attempt_id,'step_id',step_id,'outcome',outcome,'identity_verifiable',identity_verifiable) ORDER BY attempt_id) FROM private.lf_operation_step_attempts_v1 WHERE execution_id=:'eid'),
          'contracts_issued',(SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key LIKE 'native-contract:%'),
-         'contracts_consumed',(SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key LIKE 'native-consumed:%'));""",eid,"")
+         'contracts_consumed',(SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key LIKE 'native-consumed:%'),
+         'repair_pins',(SELECT coalesce(jsonb_agg(jsonb_build_object('key',pin_key,'sha256',pin_sha256,
+           'payload',pin_payload,'verified',pin_sha256=private.lf_canonical_sha256_v1(pin_payload)) ORDER BY seq),'[]'::jsonb)
+           FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid'
+             AND (pin_key LIKE 'native-repair:%' OR pin_key LIKE 'native-repair-consumed:%')));""",eid,"")
         exit_gate=terminal_readback(final,history,steps,eid,offer)
         receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":eid,"history":history,"final":final,"exit_gate":exit_gate,
          "admission":init["admission"],"head_sha":receiver.head,"run_id":receiver.run,

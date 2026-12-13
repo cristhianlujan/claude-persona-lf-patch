@@ -70,4 +70,78 @@ class ExitGate(unittest.TestCase):
         self.assertIsNone(c["exit_gate"]["canonical_readback"])
         self.assertFalse(c["exit_gate"]["durable_resume_attested"])
 
+class RefusalRecovery(unittest.TestCase):
+    def setUp(self):
+        self.ref="github://fixture/repo@revision/source.py"
+        self.ref2="github://fixture/repo@revision/other_source.py"
+        self.contract={"criteria":["proof"],"task":{"kind":"EVALUATE","evidence_refs":[self.ref,self.ref2]}}
+        self.original={"verdict":"FAIL","findings":[{"criterion":"proof","verdict":"FAIL",
+          "reason":"Wrong source read","evidence_ref":self.ref}]}
+        self.answer={"disposition":"REVALIDATE_EVIDENCE","cause":"Exact pinned source proves reading error",
+          "evidence_ref":self.ref,"corrected_judgment":{"verdict":"PASS","findings":[{"criterion":"proof",
+          "verdict":"PASS","reason":"Corrected evidence on immutable source","evidence_ref":self.ref2}]}}
+    def test_changed_evidence_revalidation(self):
+        action,judgment=m["repair_disposition"](self.answer,self.original,self.contract)
+        self.assertEqual(action,"REVALIDATE_EVIDENCE")
+        self.assertEqual(judgment,self.answer["corrected_judgment"])
+    def test_source_repair_never_claims_corrected_pass(self):
+        self.answer.update(disposition="NEW_REVISION_REQUIRED",corrected_judgment=None)
+        self.assertEqual(m["repair_disposition"](self.answer,self.original,self.contract),("NEW_REVISION_REQUIRED",None))
+        self.answer["corrected_judgment"]=self.original
+        with self.assertRaisesRegex(RuntimeError,"SCOPE_EXPANSION"):
+            m["repair_disposition"](self.answer,self.original,self.contract)
+    def test_foreign_source_rejected(self):
+        self.answer["corrected_judgment"]["findings"][0]["evidence_ref"]="foreign"
+        with self.assertRaisesRegex(RuntimeError,"NO_MATERIAL_CORRECTION"):
+            m["repair_disposition"](self.answer,self.original,self.contract)
+    def test_same_reason_rejected(self):
+        self.answer["corrected_judgment"]["findings"][0]["reason"]=self.original["findings"][0]["reason"]
+        with self.assertRaisesRegex(RuntimeError,"NO_MATERIAL_CORRECTION"):
+            m["repair_disposition"](self.answer,self.original,self.contract)
+    def test_same_source_rejected(self):
+        self.answer["corrected_judgment"]["findings"][0]["evidence_ref"]=self.ref
+        with self.assertRaisesRegex(RuntimeError,"NO_MATERIAL_CORRECTION"):
+            m["repair_disposition"](self.answer,self.original,self.contract)
+    def test_build_not_reclassified_as_evaluation(self):
+        self.contract["task"]["kind"]="BUILD_CANDIDATE"
+        with self.assertRaisesRegex(RuntimeError,"CORRECTED_JUDGMENT_INVALID"):
+            m["repair_disposition"](self.answer,self.original,self.contract)
+
+class RepairedExitGate(unittest.TestCase):
+    verify=ExitGate.verify
+    reject=ExitGate.reject
+    def setUp(self):
+        ExitGate.setUp(self)
+        h=self.history[0]; binding={**h["binding"],"repair_refusal_id":17,"repair_pin_sha256":"e"*64}
+        refusal={"refusal_id":17,"attempt_id":1,"attempt_outcome":"BLOCKED"}
+        h["receipt"]["attempt_id"]=2
+        h["receipt"]["native_judgment_sha256"]="9"*64
+        self.history[1]["receipt"]["attempt_id"]=3
+        self.final["attempts"][0]["attempt_id"]=2
+        self.final["attempts"][1]["attempt_id"]=3
+        contract={"refusal":refusal,"effect_authority":False}
+        receipt={"refusal_id":17,"attempt_id":1,"disposition":"REVALIDATE_EVIDENCE",
+          "effect_authority":False,"repair_pin_sha256":"e"*64,
+          "response_ref":h["receipt"]["evidence_ref"],"corrected_judgment_sha256":"9"*64}
+        h["repairs"]=[{"binding":binding,"contract":contract,"refusal":refusal,"state":"CONSUMED",
+          "receipt":receipt,"receipt_sha256":"f"*64}]
+        self.final["attempts"].insert(0,{"step_id":"first","attempt_id":1,"outcome":"BLOCKED","identity_verifiable":True})
+        self.final["execution"]["ledger"]["attempts"]=3
+        self.final["repair_pins"]=[{"key":"native-repair:1:17","sha256":"e"*64,"payload":contract,"verified":True},
+          {"key":"native-repair-consumed:1:17","sha256":"f"*64,"payload":receipt,"verified":True}]
+    def test_repair_readback(self):
+        result=self.verify()
+        self.assertEqual(result["repair_contracts_consumed"],1)
+        self.assertFalse(result["parent_completion_attested"])
+        self.assertFalse(result["terminal_response_allowed"])
+    def test_missing_repair_pin(self):
+        self.final["repair_pins"].pop()
+        self.reject("REPAIR_PIN_COUNT_MISMATCH")
+    def test_unconsumed_repair(self):
+        self.history[0]["repairs"][0]["state"]="ISSUED_NOT_CONSUMED"
+        self.reject("REPAIR_READBACK_MISMATCH")
+    def test_wrong_corrected_judgment(self):
+        self.history[0]["receipt"]["native_judgment_sha256"]="0"*64
+        self.reject("REPAIR_CORRECTED_JUDGMENT_MISMATCH")
+
 if __name__=="__main__": unittest.main()
