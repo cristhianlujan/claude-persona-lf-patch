@@ -106,12 +106,15 @@ class ExitGate(unittest.TestCase):
             make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
             for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
                 contract=make(action,"fixture","fixture")
-                for rule in ("MANDATE_ENTRY_REQUIRED","CANONICAL_CLAIM_RESPONSE_REQUIRED","NO_LOGS_WHILE_IN_PROGRESS","NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
+                for rule in ("MANDATE_ENTRY_REQUIRED","PARENT_EXECUTION_ENSURE_ACTIVE","CANONICAL_CLAIM_RESPONSE_REQUIRED","NO_LOGS_WHILE_IN_PROGRESS","NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
                              "WORK_WHILE_CI_RUNS","NO_PENDING_CLOSURE_AND_AUTO_MERGE",
                              "CONTRACT_SEED_BEFORE_CONSUMER","GOVERNED_DB_MATERIALIZATION_REQUIRED"):
                     self.assertIn(rule,contract["instruction"])
                 for invariant in ("Un plan o comentario no es RUN", "primer hop faltante o fallido",
                                   "No adoptes RUN ajeno/histórico", "suspensión no terminal",
+                                  "misma admisión canónica", "binding de capacidad para esa ejecución",
+                                  "DDL y DML declarativo persistente", "No siembres registros dinámicos por migración",
+                                  "leases, fences, despachos y recibos",
                                   "native_response.py", "CLAIM_RESPONSE_REJECTED_HASH_MISMATCH"):
                     self.assertIn(invariant,contract["instruction"])
                 self.assertFalse(contract["effect_authority"])
@@ -228,6 +231,34 @@ class RepairedExitGate(unittest.TestCase):
     def test_wrong_corrected_judgment(self):
         self.history[0]["receipt"]["native_judgment_sha256"]="0"*64
         self.reject("REPAIR_CORRECTED_JUDGMENT_MISMATCH")
+
+
+class ParentEntry(unittest.TestCase):
+    def test_existing_admission_requires_exact_active_parent_readback(self):
+        from unittest.mock import Mock
+        parent="parent"
+        binding={"parent_execution_id":parent,"parent_request_sha256":"a"*64}
+        admission={"outcome":"ADMITTED","execution_id":parent,
+                   "pins":[{"kind":"OPERATION_REVISION","sha256":"b"*64}]}
+        readback={"state":{"execution_id":parent,"status":"IN_PROGRESS","closed_state":"ACTIVE",
+                           "cursor_step":"first","effect_authority":False},
+                  "request_sha256":"a"*64,"revision_sha256":"b"*64,"parent_binding":binding}
+        receiver=Mock()
+        receiver.sql.return_value=readback
+        check=m["ensure_active_parent"]
+        check(receiver,parent,binding,"first",admission)
+        for tampered in (
+            None,
+            {**readback,"state":{**readback["state"],"status":"COMPLETED"}},
+            {**readback,"state":{**readback["state"],"execution_id":"foreign"}},
+            {**readback,"state":{**readback["state"],"cursor_step":"other"}},
+            {**readback,"request_sha256":"c"*64},
+            {**readback,"revision_sha256":"c"*64},
+        ):
+            with self.subTest(readback=tampered):
+                receiver.sql.return_value=tampered
+                with self.assertRaisesRegex(RuntimeError,"PARENT_EXECUTION_ENSURE_ACTIVE_READBACK_REQUIRED"):
+                    check(receiver,parent,binding,"first",admission)
 
 
 class ParentActivation(unittest.TestCase):
