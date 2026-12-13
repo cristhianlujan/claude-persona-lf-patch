@@ -33,7 +33,27 @@ class ExitGate(unittest.TestCase):
     def reject(self,code):
         with self.assertRaisesRegex(RuntimeError,code): self.verify()
     def test_clean(self):
-        self.assertEqual(self.verify()["state"],"TERMINAL_READBACK_VERIFIED")
+        result=self.verify()
+        self.assertEqual(result["state"],"TERMINAL_READBACK_VERIFIED")
+        self.assertFalse(result["terminal_response_allowed"])
+        self.assertFalse(result["parent_completion_attested"])
+        self.assertEqual(result["next_action"],"RECOVER_CANONICAL_PARENT_CONTRACT")
+    def test_generated_anti_stop_contract_preserves_authority(self):
+        import sys
+        assets=Path(__file__).resolve().parents[2]/"transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                contract=make(action,"fixture","fixture")
+                for rule in ("NO_LOGS_WHILE_IN_PROGRESS","NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
+                             "WORK_WHILE_CI_RUNS","NO_PENDING_CLOSURE_AND_AUTO_MERGE"):
+                    self.assertIn(rule,contract["instruction"])
+                self.assertFalse(contract["effect_authority"])
+                self.assertFalse(contract["terminal_response_allowed"])
+                self.assertTrue(contract["continue_independent_work"])
+        finally:
+            del sys.path[:2]
     def test_open_offer(self):
         self.offer={"state":"OPEN"}; self.reject("OFFER_NOT_CLOSED")
     def test_unconsumed(self):
@@ -179,5 +199,57 @@ class ParentActivation(unittest.TestCase):
         self.bound["offer"]={}; self.reject()
     def test_exact_replay(self):
         self.bound["state"]="REPLAY_BOUND"; self.assertEqual(self.check()["state"],"OPEN")
+
+
+class SuccessorReadback(unittest.TestCase):
+    def setUp(self):
+        self.eid="fixture-current"
+        self.steps=[{"step_id":"inspect"},{"step_id":"apply"}]
+        self.receipt={"state":"CONSUMED","execution_id":self.eid,"step_id":"inspect",
+                      "receipt_sha256":"c"*64,"next_cursor":"apply"}
+        self.active={"execution_id":self.eid,"status":"IN_PROGRESS","cursor_step":"apply",
+                     "effect_authority":False,"lease":{"held":False}}
+        self.open={"state":"OPEN","effect_authority":False,
+                   "offer":{"execution_id":self.eid,"cursor_step":"apply"}}
+    def call(self,readbacks):
+        class Receiver:
+            def __init__(self,rows):
+                self.rows=iter(rows); self.enqueues=0
+            def head_current(self): return True
+            def sql(self,q,*args):
+                if "lf_harness_dispatch_enqueue_v1" in q:
+                    self.enqueues+=1; return {"enqueued":1}
+                return next(self.rows)
+        r=Receiver(readbacks)
+        return m["resolve_consumed_successor"](r,self.eid,self.receipt,self.steps),r.enqueues
+    def test_existing_offer(self):
+        self.assertEqual(self.call([{"execution":self.active,"offer":self.open}]),(self.open,0))
+    def test_recover_missing_offer(self):
+        self.assertEqual(self.call([{"execution":self.active,"offer":{"state":"NO_OPEN_DISPATCH"}},
+                                    {"execution":self.active,"offer":self.open}]),(self.open,1))
+    def test_foreign_offer(self):
+        o=copy.deepcopy(self.open);o["offer"]["execution_id"]="foreign"
+        with self.assertRaisesRegex(RuntimeError,"OFFER_NOT_RECOVERED"):
+            self.call([{"execution":self.active,"offer":o}])
+    def test_false_local_close(self):
+        self.receipt["next_cursor"]=None
+        with self.assertRaisesRegex(RuntimeError,"CURSOR_MISMATCH"):
+            self.call([])
+    def test_canonical_block_is_preserved(self):
+        with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK.*NATIVE_PARENT_BINDING_INVALID"):
+            self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_PARENT_BINDING_INVALID"}}])
+    def test_missing_receipt_digest(self):
+        self.receipt["receipt_sha256"]=""
+        with self.assertRaisesRegex(RuntimeError,"RECEIPT_REQUIRED"):
+            self.call([])
+    def test_offer_still_absent_after_queue(self):
+        rb={"execution":self.active,"offer":{"state":"NO_OPEN_DISPATCH"}}
+        with self.assertRaisesRegex(RuntimeError,"OFFER_NOT_RECOVERED"):
+            self.call([rb,rb])
+    def test_completed_scope_only(self):
+        self.receipt.update(step_id="apply",next_cursor=None)
+        e={**self.active,"status":"COMPLETED","cursor_step":None}
+        o={"state":"NO_OPEN_DISPATCH","code":"EXECUTION_STATUS_COMPLETED"}
+        self.assertEqual(self.call([{"execution":e,"offer":o}]),(o,0))
 
 if __name__=="__main__": unittest.main()
