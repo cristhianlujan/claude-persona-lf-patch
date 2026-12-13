@@ -48,7 +48,7 @@ class ExitGate(unittest.TestCase):
                 contract=make(action,"fixture","fixture")
                 for rule in ("NO_LOGS_WHILE_IN_PROGRESS","NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
                              "WORK_WHILE_CI_RUNS","NO_PENDING_CLOSURE_AND_AUTO_MERGE",
-                             "CONTRACT_SEED_BEFORE_CONSUMER"):
+                             "CONTRACT_SEED_BEFORE_CONSUMER","GOVERNED_DB_MATERIALIZATION_REQUIRED"):
                     self.assertIn(rule,contract["instruction"])
                 self.assertFalse(contract["effect_authority"])
                 self.assertFalse(contract["terminal_response_allowed"])
@@ -328,5 +328,25 @@ class PostMergeReconciliation(unittest.TestCase):
         with patch.dict(m["run"].__globals__,{"_run":failure}):
             with self.assertRaisesRegex(RuntimeError,"UNRELATED_FAILURE"):
                 m["run"](self.receiver(),None)
+
+
+class GovernedMaterialization(unittest.TestCase):
+    def test_migration_exact_candidate_and_no_effect_grants(self):
+        root=Path(__file__).resolve().parents[4]
+        candidates=list((root/"supabase/migrations").glob("*_lf_harness_governed_db_materialization_v1.sql"))
+        self.assertEqual(len(candidates),1)
+        migration=candidates[0].read_text(encoding="utf-8")
+        candidate=(Path(__file__).resolve().parents[1]/"harness_producer_binding_candidate.sql").read_text(encoding="utf-8")
+        marker="CREATE FUNCTION private.lf_harness_sandbox_contract_binding_v1("
+        expected=candidate[candidate.index(marker):].strip().replace(
+            "CREATE FUNCTION private.lf_harness_sandbox_","CREATE OR REPLACE FUNCTION private.lf_harness_sandbox_")
+        actual=migration.split("-- BEGIN EXACT CANDIDATE DEFINITIONS",1)[1].split("-- END EXACT CANDIDATE DEFINITIONS",1)[0].strip()
+        self.assertEqual(actual,expected)
+        self.assertIn("ROUTER_DOWNSTREAM_AUTHORITY_VALID",migration)
+        self.assertIn("GOVERNED_DB_MATERIALIZATION_REQUIRED",migration)
+        self.assertIn("SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED",migration)
+        self.assertNotIn("GRANT EXECUTE",migration)
+        self.assertNotIn("INSERT INTO public.",migration)
+        self.assertNotIn("UPDATE public.",migration)
 
 if __name__=="__main__": unittest.main()
