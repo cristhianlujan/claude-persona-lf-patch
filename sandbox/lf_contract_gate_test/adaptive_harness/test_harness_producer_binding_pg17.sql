@@ -167,7 +167,14 @@ BEGIN
  SELECT contract_code,contract_sha,allowed,status INTO STRICT c,ch,old_allowed,old_status
   FROM public.lf_operation_contracts WHERE operation_code=op;
  r:=private.lf_harness_sandbox_contract_binding_v1(e,c,ch,repeat('0',64),'run','register');
- PERFORM pg_temp.ok(r->>'state'='BLOCKED' AND r->>'code'='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE','no applicable effect contract');
+ PERFORM pg_temp.ok(r->>'state'='SEED_REQUIRED' AND r->>'code'='CONTRACT_SEED_BEFORE_CONSUMER'
+  AND r->>'required_count'='1' AND r->>'actual_count'='0'
+  AND r->>'required_action'='ACTUALIZACION_DB_LF'
+  AND r->>'verify_readback_before_consumer'='true'
+  AND r->>'effect_authority'='false' AND r->>'production_write_allowed'='false',
+  'zero contracts requires governed seed before effect');
+ r:=private.lf_harness_sandbox_contract_binding_v1(e,c,'invalid',repeat('0',64),'run','register');
+ PERFORM pg_temp.ok(r->>'code'='BLOCKED_SANDBOX_CONTRACT_PIN_INVALID','invalid pin cannot require seed');
  p:=jsonb_build_object('domain_code','fixture','targets',jsonb_build_array(jsonb_build_object(
    'code','run','schema','public','relation','lf_sandbox_runs',
    'invoker_ref','private.lf_sandbox_run_record_v2(text,jsonb,jsonb)',
@@ -190,6 +197,6 @@ BEGIN
  PERFORM pg_temp.ok(r->>'code'='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED','production scope denied');
  PERFORM pg_temp.ok(NOT has_function_privilege('service_role',
   'private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)','EXECUTE'),'private binding no new grant');
- RAISE NOTICE 'LF_HARNESS_SANDBOX_CONTRACT_BINDING_CANDIDATE_PASS cases=6 effect_authority=false';
+ RAISE NOTICE 'LF_HARNESS_SANDBOX_CONTRACT_BINDING_CANDIDATE_PASS cases=7 effect_authority=false';
 END $sandbox_contract$;
 ROLLBACK;
