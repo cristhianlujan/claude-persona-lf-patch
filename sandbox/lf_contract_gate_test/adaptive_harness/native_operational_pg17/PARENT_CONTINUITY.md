@@ -1,0 +1,7 @@
+# Native sandbox parent continuity
+
+The optional `parent_steps` in the owner-authored, exact-head event declares remaining non-effect obligations of a fresh sandbox mandate. The existing `steps` are its child operation. Both are admitted and pinned before the first claim. The parent's offer cannot be claimed until a verified terminal child readback is anchored in the parent's existing ARTIFACT pin store; the exact parent offer is then consumed through the existing native dispatcher and recorder. Local child leases are still released normally. No existing live parent, approval, or effect authority is adopted. No additional registry, production database write, paid model API, Router, or workflow change.
+
+The carrier exercises early activation refusal, missing binding refusal (rolled back), wrong child refusal, replay of the same proof, and actual child-to-parent offer readback. Unit cases exercise the carrier's readback acceptance boundary. The proof pins both request digests, event/head, exact child receipts and current revisions. Closure refers only to the pinned sandbox mandate; the broader owner's mandate still requires its own canonical readback. Events without parent_steps retain local-only closure. An incomplete disposable execution is not a durable resumable checkpoint.
+
+This candidate does not install a live parent binding, prove persistent sandbox recovery across workflows, enable any candidate skill, or certify semantic learning/reuse/telemetry. A passing CI result is not publication authority.
