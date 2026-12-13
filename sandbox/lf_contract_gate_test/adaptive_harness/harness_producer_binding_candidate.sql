@@ -399,7 +399,17 @@ BEGIN
   SELECT count(*) INTO matches FROM public.lf_operation_contracts x
    WHERE x.operation_code=e.operation_code AND x.status='ACTIVE_ENFORCEMENT'
    AND x.allowed ? 'sandbox_construction';
-  IF matches<>1 THEN
+  IF matches=0 THEN
+   -- Missing seed is a governed predecessor obligation, not permission to write.
+   RETURN jsonb_build_object('state','SEED_REQUIRED','code','CONTRACT_SEED_BEFORE_CONSUMER',
+     'execution_id',p_execution_id,'operation_code',e.operation_code,
+     'contract_code',p_contract_code,'contract_sha256',p_contract_sha,
+     'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
+     'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
+     'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'verify_readback_before_consumer',true,'effect_authority',false,
+     'production_write_allowed',false);
+  ELSIF matches<>1 THEN
    reason0:='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE';
   ELSE
    SELECT * INTO c FROM public.lf_operation_contracts x WHERE x.operation_code=e.operation_code
@@ -457,15 +467,29 @@ CREATE FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $bridge$
 DECLARE identity0 jsonb; bound0 jsonb; pin0 jsonb; dispatch0 record;
 BEGIN
- identity0:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,
-  p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+ -- Resolve the exact dispatcher pin before invoking the identity consumer.
+ -- A missing seed cannot authorize, reserve, or execute an effect.
  SELECT d.dispatch_scope,d.consumer_execution_id,d.capability_code
  INTO STRICT dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1 d
  WHERE d.receipt_id=p_dispatch_receipt_id;
  pin0:=dispatch0.dispatch_scope->'sandbox_construction';
  IF dispatch0.consumer_execution_id IS DISTINCT FROM p_execution_id
   OR dispatch0.capability_code IS DISTINCT FROM 'SANDBOX_CONSTRUCTION'
-  OR identity0->>'execution_id' IS DISTINCT FROM p_execution_id
+  OR pin0->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+  OR pin0->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
+  OR pin0->>'actor_execution_id' IS DISTINCT FROM p_actor_execution_id
+  OR nullif(btrim(p_actor_execution_id),'') IS NULL
+  OR p_request->>'target_code' IS DISTINCT FROM pin0->>'target_code'
+  OR p_request->>'action' IS DISTINCT FROM pin0->>'action'
+ THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ bound0:=private.lf_harness_sandbox_contract_binding_v1(p_execution_id,pin0->>'contract_code',
+  pin0->>'contract_sha256',pin0->>'policy_sha256',pin0->>'target_code',pin0->>'action');
+ IF bound0->>'state' IS DISTINCT FROM 'CONTRACT_BOUND' THEN RETURN bound0; END IF;
+ identity0:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,
+  p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+ IF identity0->>'execution_id' IS DISTINCT FROM p_execution_id
   OR identity0->>'dispatch_receipt_id' IS DISTINCT FROM p_dispatch_receipt_id::text
   OR identity0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
   OR identity0->>'contract_sha256' IS DISTINCT FROM pin0->>'contract_sha256'
@@ -474,9 +498,10 @@ BEGIN
   OR identity0->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN
   RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
  END IF;
- bound0:=private.lf_harness_sandbox_contract_binding_v1(p_execution_id,pin0->>'contract_code',
-  pin0->>'contract_sha256',pin0->>'policy_sha256',identity0#>>'{plan,target_code}',identity0#>>'{plan,action}');
- IF bound0->>'state' IS DISTINCT FROM 'CONTRACT_BOUND' THEN RETURN bound0; END IF;
+ IF identity0#>>'{plan,target_code}' IS DISTINCT FROM pin0->>'target_code'
+  OR identity0#>>'{plan,action}' IS DISTINCT FROM pin0->>'action' THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
  RETURN jsonb_build_object('state','BLOCKED','code','SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED',
   'contract_binding',bound0,'identity',identity0,'effect_authority',false,
   'next_authority','AUTHENTICATED_OCCURRENCE_PRODUCER_AND_NORMATIVE_PEP');
