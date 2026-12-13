@@ -18,6 +18,67 @@ def require(ok,code):
     if not ok:
         raise RuntimeError(code)
 
+# A merge supersedes only the exact source attempt, never the parent mandate.
+# The authenticated GitHub API, not a stale event or a comment, supplies proof.
+def merged_disposition(receiver):
+    p=receiver.gh(f"repos/{receiver.repo}/pulls/{receiver.pr_number}")
+    head=p.get("head") or {}
+    base=p.get("base") or {}
+    merged=p.get("merge_commit_sha")
+    if not (p.get("number")==receiver.pr_number and p.get("state")=="closed"
+            and p.get("merged") is True and p.get("merged_at")
+            and head.get("ref")==receiver.branch
+            and (head.get("repo") or {}).get("full_name")==receiver.repo
+            and base.get("ref")=="main"
+            and (base.get("repo") or {}).get("full_name")==receiver.repo
+            and re.fullmatch(r"[a-f0-9]{40}",head.get("sha") or "")
+            and re.fullmatch(r"[a-f0-9]{40}",merged or "")):
+        return None
+    # A Train synchronization may advance the source branch. Do not treat
+    # unrelated or rewritten source as superseded by this merge.
+    def ancestor(old,new):
+        if old==new:
+            return True
+        comparison=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{new}")
+        return (comparison.get("status") in ("ahead","identical")
+                and comparison.get("behind_by")==0
+                and (comparison.get("merge_base_commit") or {}).get("sha")==old)
+    if not ancestor(receiver.head,head["sha"]) or not ancestor(merged,"main"):
+        return None
+    return {"state":"SUPERSEDED_BY_MERGE","pr_number":receiver.pr_number,
+            "candidate_head_sha":receiver.head,"merged_head_sha":head["sha"],
+            "merge_commit_sha":merged,"merged_at":p["merged_at"],"run_id":receiver.run,
+            "effect_authority":False,"parent_completion_attested":False,
+            "terminal_response_allowed":False}
+
+
+def require_current(receiver, code):
+    if receiver.head_current():
+        return
+    if merged_disposition(receiver) is not None:
+        raise RuntimeError("SUPERSEDED_BY_MERGE")
+    raise RuntimeError(code)
+
+
+def reconcile_merged_dispatches(receiver, proof):
+    # This port addresses only its existing disposable PG17 container.
+    # Close transport dispatches, not executions, judgments or parent mandates.
+    return receiver.sql("""WITH scope AS MATERIALIZED (
+      SELECT e.execution_id FROM public.lf_operation_execution e
+       WHERE e.manifest->>'native_sandbox'='true'
+         AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+         AND e.manifest->>'candidate_head_sha'=:'head'
+         AND e.manifest->>'event_sha'=:'event_sha'
+         AND e.manifest->>'run_id'=:'run_id'
+    ), closed AS (
+      UPDATE private.lf_harness_dispatch_v1 d SET status='SUPERSEDED',closed_at=clock_timestamp()
+       FROM scope s WHERE d.execution_id=s.execution_id AND d.status IN ('QUEUED','CLAIMED')
+       RETURNING d.execution_id,d.dispatch_id,d.status
+    )
+    SELECT jsonb_build_object('closed',coalesce((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.dispatch_id)
+      FROM closed c),'[]'::jsonb),'effect_authority',false);""","","",run_id=proof["run_id"])
+
+
 def repair_readback(receiver, binding):
     """Read the current refusal and unsuccessful attempt for the exact live claim."""
     return receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
@@ -58,7 +119,7 @@ def repair_key(binding):
 
 def pin_repair(receiver, binding, key, payload):
     """Reuse the local append-only execution pin ledger, never a live DB writer."""
-    require(receiver.head_current(),"NATIVE_HEAD_CHANGED")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
     return receiver.sql("""WITH ins AS (
       INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
       SELECT e.execution_id,'ARTIFACT',:'repair_key',
@@ -195,7 +256,8 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
 
 def exchange(receiver,cp):
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
-            and cp.get("effect_authority") is False and receiver.head_current(),"NATIVE_HANDOFF_INVALID")
+            and cp.get("effect_authority") is False,"NATIVE_HANDOFF_INVALID")
+    require_current(receiver,"NATIVE_HANDOFF_INVALID")
     issue=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
     owner=receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
     require(issue.get("state")=="open" and issue.get("pull_request") is None
@@ -232,7 +294,7 @@ def exchange(receiver,cp):
             require(previous.get("binding")!=binding,"NATIVE_HANDOFF_ALREADY_PUBLISHED")
     if binding["phase"]=="CLAIM":
         time.sleep(15)
-    require(receiver.head_current(),"NATIVE_HEAD_CHANGED")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
     public={"binding":binding,"phase":binding["phase"],"task":cp["task"],"effect_authority":False,
             "sandbox":True,"reply_format":cp["reply_format"]}
     body=receiver.REQUEST+compact(public)
@@ -241,6 +303,7 @@ def exchange(receiver,cp):
     print("NATIVE_OPERATIONAL_PUBLISHED="+compact({"binding":binding,"request_comment_id":posted["id"]}),flush=True)
     deadline=time.monotonic()+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
     while time.monotonic()<deadline:
+        require_current(receiver,"NATIVE_HEAD_CHANGED")
         matches=[]
         for c in receiver.comments():
             a=receiver.response_material(c,binding,posted["id"],owner)
@@ -248,7 +311,7 @@ def exchange(receiver,cp):
         require(len(matches)<=1,"NATIVE_RESPONSE_AMBIGUOUS")
         if matches:
             c,a=matches[0]
-            require(receiver.head_current(),"NATIVE_HEAD_CHANGED")
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
             result=json.loads(a["material"])
             require(isinstance(result,dict),"NATIVE_RESPONSE_OBJECT_REQUIRED")
             return {"material":result,"response_ref":f"github://{receiver.repo}/issues/comments/{c['id']}",
@@ -478,7 +541,7 @@ def resolve_consumed_successor(receiver, eid, settled, steps):
     require(e.get("status")=="IN_PROGRESS","NATIVE_SUCCESSOR_EXECUTION_NOT_ACTIVE")
     if o.get("state")=="NO_OPEN_DISPATCH":
         # Use the existing run-local queue, not a synthetic dispatch or receipt.
-        require(receiver.head_current(),"NATIVE_SUCCESSOR_HEAD_CHANGED")
+        require_current(receiver,"NATIVE_SUCCESSOR_HEAD_CHANGED")
         receiver.sql("SELECT public.lf_harness_dispatch_enqueue_v1(50);",eid,expected)
         e,o=verify(read())
     if o.get("state")=="BLOCKED":
@@ -503,6 +566,7 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                      "task":{"offer":o,"instruction":"Reclama este despacho exacto en la sesión nativa activa; aún no emitas juicio."},
                      "reply_format":{"intent":"CLAIM","dispatch_id":did,"offer_sha256":offer["offer_sha256"]},"effect_authority":False}
             ack=native_dispatch(request)
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
             require(ack["material"]==request["reply_format"],"NATIVE_CLAIM_RESPONSE_MISMATCH")
             claimed=receiver.sql("SELECT public.lf_native_sandbox_claim_v1(:'eid',:'did'::bigint,:'offer',:'native_owner',:'claim_ref',:'ttl'::int);",
               eid,cursor,did=str(did),offer=offer["offer_sha256"],native_owner=owner,claim_ref=ack["response_ref"],ttl=os.environ.get("LF_NATIVE_LEASE_TTL","240"))
@@ -522,6 +586,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
             try:
                 native_dispatch({**handoff,"binding":{**bind,"lease_fence":bind["lease_fence"]+1}})
             except RuntimeError as exc:
+                if str(exc)=="SUPERSEDED_BY_MERGE":
+                    raise
                 require(str(exc)=="NATIVE_CONTRACT_CLAIM_READBACK_REQUIRED","NATIVE_WRONG_FENCE_REFUSAL_MISMATCH")
             else:
                 raise RuntimeError("NATIVE_WRONG_FENCE_NOT_REFUSED")
@@ -542,6 +608,7 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                     evidence["candidate_artifact"]=verify_candidate(receiver,claimed["contract"],ans)
                     history[-1]["verified_candidate_artifact"]=evidence["candidate_artifact"]
                     history[-1]["native_response_ref"]=ref
+                require_current(receiver,"NATIVE_HEAD_CHANGED")
                 settled=receiver.sql(r"""BEGIN;
                   SET LOCAL ROLE service_role;
                   SELECT public.lf_harness_record_step_leased_v1(:'eid',:'cursor',:'ref',:'evidence'::jsonb,:'eid',:'native_owner',:'fence'::bigint) AS result \gset
@@ -573,6 +640,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         print("LF_HARNESS_NATIVE_OPERATIONAL_RECEIPT="+compact(receipt),flush=True)
         return receipt
     except Exception as exc:
+        if str(exc)=="SUPERSEDED_BY_MERGE":
+            raise
         checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
         if prior_child is not None:
             checkpoint["child_receipt"]=prior_child
@@ -602,7 +671,7 @@ def parent_activation_readback(bound,binding,child):
             "NATIVE_PARENT_CONTINUATION_READBACK_REQUIRED")
     return offer
 
-def run(receiver,native_dispatch):
+def _run(receiver,native_dispatch):
     require(os.environ.get("SUPABASE_ENV")=="sandbox" and os.environ.get("LF_COST_MODE")=="ZERO_COST_ONLY"
             and os.environ.get("LF_NATIVE_OPERATIONAL_SANDBOX")=="true","NATIVE_SANDBOX_REQUIRED")
     root=Path.cwd()
@@ -611,8 +680,8 @@ def run(receiver,native_dispatch):
     matches=re.findall(r"(?ms)^<!-- LF_NATIVE_OPERATION_CONFIG\n(.*?)\n-->\s*$",raw)
     require(len(matches)==1,"NATIVE_OPERATION_CONFIG_REQUIRED")
     config=json.loads(matches[0]); steps=config["steps"]
-    require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT" and receiver.head_current(),
-            "NATIVE_OPERATION_CONFIG_INVALID")
+    require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
+    require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
     prepare_steps(receiver,root,steps)
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
@@ -690,6 +759,8 @@ def run(receiver,native_dispatch):
         print("NATIVE_PG17_PARENT_TERMINAL="+compact(result["exit_gate"]),flush=True)
         return 0
     except Exception as exc:
+        if str(exc)=="SUPERSEDED_BY_MERGE":
+            raise
         # Do not replace the child's verified receipt with an apparent overall
         # completion if parent activation or execution fails.
         if not parent_started or result is not None:
@@ -697,3 +768,33 @@ def run(receiver,native_dispatch):
             c["child_receipt"]=child
             receipt_path.write_text(compact(c)+"\n")
         raise
+
+
+
+def run(receiver,native_dispatch):
+    try:
+        return _run(receiver,native_dispatch)
+    except RuntimeError as exc:
+        if str(exc)!="SUPERSEDED_BY_MERGE":
+            raise
+        # Recheck merge evidence before classifying the CI carrier as neutral.
+        proof=merged_disposition(receiver)
+        require(proof is not None,"NATIVE_MERGE_PROOF_LOST")
+        closed=reconcile_merged_dispatches(receiver,proof)
+        require(closed.get("effect_authority") is False and isinstance(closed.get("closed"),list)
+                and all(x.get("status")=="SUPERSEDED" for x in closed["closed"]),
+                "NATIVE_MERGE_DISPATCH_READBACK_INVALID")
+        # A separate read confirms the run-scoped dispatches are now terminal.
+        remaining=receiver.sql("""SELECT jsonb_build_object('open_dispatches',count(*))
+          FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
+          WHERE e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+            AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'event_sha'=:'event_sha'
+            AND e.manifest->>'run_id'=:'run_id' AND d.status IN ('QUEUED','CLAIMED');""","","",run_id=receiver.run)
+        require(remaining.get("open_dispatches")==0,"NATIVE_MERGE_DISPATCHES_REMAIN_OPEN")
+        proof.update({"dispatches_superseded":closed["closed"],"open_dispatches":0,
+                      "production_write":False,"paid_model_api_calls":0,
+                      "next_action":"RECOVER_CANONICAL_PARENT_CONTRACT"})
+        path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
+        path.write_text(compact(proof)+"\n")
+        print("NATIVE_PG17_SUPERSEDED_BY_MERGE="+compact(proof),flush=True)
+        return 0
