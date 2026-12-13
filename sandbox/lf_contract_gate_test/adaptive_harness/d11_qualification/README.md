@@ -11,3 +11,7 @@ Before the initial eligible pull_request event, resolve the tracking issue from 
 ## Rejudge boundary
 
 The additional PG17 qualification uses the existing selector, claim guard and attempt trigger with a transactional revision projection in a disposable database. It tests same-binding judge material change, binding drift, request drift and nontransferable authority. A clean step receipt in this fixture is not an independent model judgment. The production revision provider and actual native rejudge remain separately unverified. The parent mandate is not represented by the isolated execution; no claim of parent completion.
+
+## Preserved negative readback and repair disposition
+
+The first execution of the new rejudge test was rejected by the actual append-only classification guard. A source-bound native repair contract required a new revision. This follow-up keeps the guard intact and explicitly diagnoses the existing behavior: stale classification refuses reuse; a new immutable classification changes build identity even if the worker contract and request remain equal. A same-revision reuse is a control, not proof of cross-revision reuse. The original acceptance goal (compatible judge-only revision, preserved build/artifact, fresh evaluation) remains OPEN and is not replaced by the diagnostic pass. No production function is patched; the revision producer is a disposable projection.
