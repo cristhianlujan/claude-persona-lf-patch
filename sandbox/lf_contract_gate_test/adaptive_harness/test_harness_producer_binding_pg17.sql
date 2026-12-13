@@ -171,6 +171,9 @@ BEGIN
   AND r->>'required_count'='1' AND r->>'actual_count'='0'
   AND r->>'required_action'='ACTUALIZACION_DB_LF'
   AND r->>'verify_readback_before_consumer'='true'
+  AND r->>'prevention_rule'='GOVERNED_DB_MATERIALIZATION_REQUIRED'
+  AND r->>'migration_required'='true' AND r->>'migration_idempotent_required'='true'
+  AND r->>'source_only_sufficient'='false' AND r->>'consumer_allowed'='false'
   AND r->>'effect_authority'='false' AND r->>'production_write_allowed'='false',
   'zero contracts requires governed seed before effect');
  r:=private.lf_harness_sandbox_contract_binding_v1(e,c,'invalid',repeat('0',64),'run','register');

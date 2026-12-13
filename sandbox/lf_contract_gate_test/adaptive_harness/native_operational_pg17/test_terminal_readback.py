@@ -8,6 +8,66 @@ m=runpy.run_path(str(Path(__file__).with_name("runner.py")))
 check=m["terminal_readback"]
 checkpoint=m["failure_checkpoint"]
 
+class ClaimTransport(unittest.TestCase):
+    def setUp(self):
+        import hashlib
+        import json
+        self.helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+        self.binding={"phase":"CLAIM","dispatch_id":7}
+        self.public={"binding":self.binding,"phase":"CLAIM","sandbox":True,"effect_authority":False,
+                     "reply_format":{"intent":"CLAIM","dispatch_id":7}}
+        self.posted={"id":10}
+        self.owner=13
+        self.state={"owner_rejections":0,"rejected_ids":set()}
+        class Receiver:
+            repo="fixture/repo"; issue=1
+            MATERIAL_MAX_CHARS=4096; RESPONSE_MAX_CHARS=12000
+            def __init__(self): self.notices=[]
+            def digest(self,v):
+                return hashlib.sha256(json.dumps(v,sort_keys=True,ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
+            def response_material(self,c,b,r,o):
+                a=json.loads(c["body"].split("\\n",1)[1])
+                return a if a["material_sha256"]==self.digest(a["material"]) else None
+            def gh(self,path,*args):
+                body=args[-1].split("body=",1)[1]
+                self.notices.append(json.loads(body.split("\\n",1)[1]))
+                return {"body":body,"user":{"login":"github-actions[bot]"},"id":100+len(self.notices)}
+        self.receiver=Receiver()
+        self.canonical=self.helper["build"](self.public,10,self.public["reply_format"],self.receiver)
+        self.body=self.helper["format_response"](self.canonical)
+    def comment(self,cid,answer=None,owner=None):
+        return {"id":cid,"user":{"id":self.owner if owner is None else owner},"author_association":"OWNER",
+                "body":self.helper["format_response"](self.canonical if answer is None else answer)}
+    def scan(self,comments):
+        from unittest.mock import patch
+        f=m["collect_claim_responses"]
+        with patch.dict(f.__globals__,{"require_current":lambda *a:None}):
+            return f(self.receiver,self.public,self.posted,self.owner,self.canonical,self.body,self.helper,self.state,comments)
+    def test_hash_rejection_notice_and_same_request_retry(self):
+        bad=self.comment(11,dict(self.canonical,material_sha256="invalid"))
+        self.assertEqual(self.scan([bad]),[])
+        receipt=self.receiver.notices[0]
+        self.assertEqual(receipt["code"],"CLAIM_RESPONSE_REJECTED_HASH_MISMATCH")
+        self.assertEqual(receipt["response_body"],self.body)
+        self.assertEqual(receipt["request_comment_id"],self.posted["id"])
+        self.assertEqual(receipt["response_comment_id"],11)
+        self.assertEqual(receipt["retry_remaining"],1)
+        self.assertFalse(receipt["effect_authority"])
+        self.assertEqual(len(self.scan([bad,self.comment(12)])),1)
+        self.assertEqual(len(self.receiver.notices),1)
+    def test_second_bad_response_exhausts_retry(self):
+        bad=dict(self.canonical,material_sha256="invalid")
+        self.scan([self.comment(11,bad)])
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_CLAIM_RESPONSE_RETRY_EXHAUSTED"):
+            self.scan([self.comment(11,bad),self.comment(12,bad)])
+        self.assertEqual(self.receiver.notices[-1]["retry_remaining"],0)
+        self.assertNotIn("response_body",self.receiver.notices[-1])
+    def test_foreign_author_does_not_consume_retry(self):
+        self.assertEqual(self.scan([self.comment(11,owner=self.owner+1)]),[])
+        self.assertEqual(self.state["owner_rejections"],0)
+        self.assertEqual(len(self.scan([self.comment(12)])),1)
+
+
 class ExitGate(unittest.TestCase):
     def setUp(self):
         self.eid="test-fresh-execution"
@@ -46,12 +106,13 @@ class ExitGate(unittest.TestCase):
             make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
             for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
                 contract=make(action,"fixture","fixture")
-                for rule in ("MANDATE_ENTRY_REQUIRED", "NO_LOGS_WHILE_IN_PROGRESS","NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
+                for rule in ("MANDATE_ENTRY_REQUIRED","CANONICAL_CLAIM_RESPONSE_REQUIRED","NO_LOGS_WHILE_IN_PROGRESS","NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
                              "WORK_WHILE_CI_RUNS","NO_PENDING_CLOSURE_AND_AUTO_MERGE",
-                             "CONTRACT_SEED_BEFORE_CONSUMER"):
+                             "CONTRACT_SEED_BEFORE_CONSUMER","GOVERNED_DB_MATERIALIZATION_REQUIRED"):
                     self.assertIn(rule,contract["instruction"])
                 for invariant in ("Un plan o comentario no es RUN", "primer hop faltante o fallido",
-                                  "No adoptes RUN ajeno/histórico", "suspensión no terminal"):
+                                  "No adoptes RUN ajeno/histórico", "suspensión no terminal",
+                                  "native_response.py", "CLAIM_RESPONSE_REJECTED_HASH_MISMATCH"):
                     self.assertIn(invariant,contract["instruction"])
                 self.assertFalse(contract["effect_authority"])
                 self.assertFalse(contract["terminal_response_allowed"])
@@ -331,5 +392,25 @@ class PostMergeReconciliation(unittest.TestCase):
         with patch.dict(m["run"].__globals__,{"_run":failure}):
             with self.assertRaisesRegex(RuntimeError,"UNRELATED_FAILURE"):
                 m["run"](self.receiver(),None)
+
+
+class GovernedMaterialization(unittest.TestCase):
+    def test_migration_exact_candidate_and_no_effect_grants(self):
+        root=Path(__file__).resolve().parents[4]
+        candidates=list((root/"supabase/migrations").glob("*_lf_harness_governed_db_materialization_v1.sql"))
+        self.assertEqual(len(candidates),1)
+        migration=candidates[0].read_text(encoding="utf-8")
+        candidate=(Path(__file__).resolve().parents[1]/"harness_producer_binding_candidate.sql").read_text(encoding="utf-8")
+        marker="CREATE FUNCTION private.lf_harness_sandbox_contract_binding_v1("
+        expected=candidate[candidate.index(marker):].strip().replace(
+            "CREATE FUNCTION private.lf_harness_sandbox_","CREATE OR REPLACE FUNCTION private.lf_harness_sandbox_")
+        actual=migration.split("-- BEGIN EXACT CANDIDATE DEFINITIONS",1)[1].split("-- END EXACT CANDIDATE DEFINITIONS",1)[0].strip()
+        self.assertEqual(actual,expected)
+        self.assertIn("ROUTER_DOWNSTREAM_AUTHORITY_VALID",migration)
+        self.assertIn("GOVERNED_DB_MATERIALIZATION_REQUIRED",migration)
+        self.assertIn("SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED",migration)
+        self.assertNotIn("GRANT EXECUTE",migration)
+        self.assertNotIn("INSERT INTO public.",migration)
+        self.assertNotIn("UPDATE public.",migration)
 
 if __name__=="__main__": unittest.main()

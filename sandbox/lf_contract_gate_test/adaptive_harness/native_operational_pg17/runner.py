@@ -254,6 +254,52 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
             "repair_receipt":receipt,"repair_receipt_sha256":readback["sha256"]}
 
 
+def claim_notice(receiver, public, posted, code, canonical_body, *, rejected_id=None, retry_remaining=1):
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    material={"code":code,"binding":public["binding"],"request_comment_id":posted["id"],
+              "response_comment_id":rejected_id,"retry_remaining":retry_remaining,
+              "effect_authority":False}
+    if retry_remaining:
+        material["response_body"]=canonical_body
+        material["instruction"]="Send the exact native_response.py response_body as the authenticated owner; never hand-build hashes."
+    body="LF_NATIVE_CLAIM_TRANSPORT_V1\\n"+compact(material)
+    receipt=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments",
+                        "--method","POST","-f","body="+body)
+    require(receipt.get("body")==body and receipt.get("user",{}).get("login")=="github-actions[bot]",
+            "NATIVE_CLAIM_NOTICE_UNVERIFIED")
+    print("NATIVE_CLAIM_TRANSPORT="+compact({**material,"notice_comment_id":receipt["id"]}),flush=True)
+    return receipt
+
+
+def collect_claim_responses(receiver, public, posted, owner, canonical, canonical_body, helper, state, comments):
+    """A correlated invalid owner response receives one bounded corrective retry."""
+    binding=public["binding"]
+    matches=[]
+    for c in sorted(comments,key=lambda item:item.get("id",0)):
+        code=helper["inspect_claim_response"](c,binding,posted["id"],owner,canonical,receiver)
+        if code is None:
+            continue
+        cid=c["id"]
+        if code=="ACCEPTED":
+            matches.append((c,canonical))
+            continue
+        if cid in state["rejected_ids"]:
+            continue
+        state["rejected_ids"].add(cid)
+        if code=="CLAIM_RESPONSE_REJECTED_AUTHOR_MISMATCH":
+            # An untrusted author must not exhaust the owner's retry allowance.
+            print("NATIVE_CLAIM_TRANSPORT="+compact({"code":code,"binding":binding,
+                  "request_comment_id":posted["id"],"response_comment_id":cid,
+                  "retry_allowed":False,"effect_authority":False}),flush=True)
+            continue
+        state["owner_rejections"]+=1
+        remaining=max(0,2-state["owner_rejections"])
+        claim_notice(receiver,public,posted,code,canonical_body,rejected_id=cid,
+                     retry_remaining=remaining)
+        require(remaining>0,"NATIVE_CLAIM_RESPONSE_RETRY_EXHAUSTED:"+code)
+    return matches
+
+
 def exchange(receiver,cp):
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
             and cp.get("effect_authority") is False,"NATIVE_HANDOFF_INVALID")
@@ -301,13 +347,24 @@ def exchange(receiver,cp):
     posted=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments","--method","POST","-f","body="+body)
     require(posted.get("body")==body and posted.get("user",{}).get("login")=="github-actions[bot]","NATIVE_PUBLICATION_UNVERIFIED")
     print("NATIVE_OPERATIONAL_PUBLISHED="+compact({"binding":binding,"request_comment_id":posted["id"]}),flush=True)
+    helper=None
+    if binding["phase"]=="CLAIM":
+        helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+        canonical=helper["build"](public,posted["id"],public["reply_format"],receiver)
+        canonical_body=helper["format_response"](canonical)
+        state={"owner_rejections":0,"rejected_ids":set()}
+        claim_notice(receiver,public,posted,"CLAIM_RESPONSE_CANONICAL_READY",canonical_body)
     deadline=time.monotonic()+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
     while time.monotonic()<deadline:
         require_current(receiver,"NATIVE_HEAD_CHANGED")
-        matches=[]
-        for c in receiver.comments():
-            a=receiver.response_material(c,binding,posted["id"],owner)
-            if a is not None: matches.append((c,a))
+        comments=receiver.comments()
+        if helper is not None:
+            matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
+        else:
+            matches=[]
+            for c in comments:
+                a=receiver.response_material(c,binding,posted["id"],owner)
+                if a is not None: matches.append((c,a))
         require(len(matches)<=1,"NATIVE_RESPONSE_AMBIGUOUS")
         if matches:
             c,a=matches[0]
@@ -318,6 +375,8 @@ def exchange(receiver,cp):
                     "request_comment_id":posted["id"],"response_comment_id":c["id"],
                     "owner_id":owner,"material_sha256":a["material_sha256"]}
         time.sleep(2)
+    if helper is not None and state["owner_rejections"]:
+        raise RuntimeError("NATIVE_CLAIM_RESPONSE_RETRY_TIMEOUT_NONTERMINAL")
     raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
 
 def verify_candidate(receiver,contract,answer):
