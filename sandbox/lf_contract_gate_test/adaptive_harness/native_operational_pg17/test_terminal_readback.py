@@ -401,7 +401,7 @@ class ExitGate(unittest.TestCase):
         # The actual sealed dispatch consumes the pinned configuration, but
         # does not interpret an UNBOUND rule as a waiver or an observed PASS.
         entry = control["overrides"][0]
-        projection_sql = """SELECT private.lf_native_sandbox_rule_configuration_v1(:'eid',:'stage');"""
+        projection_sql = """SELECT coalesce(private.lf_native_sandbox_rule_configuration_v1(:'eid',:'stage'),'null'::jsonb);"""
         self.assertIsNone(sql(projection_sql, "POLICY-PROBE-OLD", stage=entry["lifecycle_stage"]))
         projected = sql(projection_sql, "POLICY-PROBE-NEW", stage=entry["lifecycle_stage"])
         self.assertEqual(projected["status"],"CANDIDATE_READBACK")
