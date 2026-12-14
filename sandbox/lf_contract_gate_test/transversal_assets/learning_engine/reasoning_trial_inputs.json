@@ -1,0 +1,112 @@
+{
+  "status": "AUTHOR_DEFINED_TRIAL_INPUTS_NOT_INDEPENDENT_HOLDOUT",
+  "scope": "Isolated reasoning trial; observations are not authenticated operational effects; no expected answers in input.",
+  "cases": [
+    {
+      "id": "transport_vs_behavior",
+      "signal": "SUCCESS",
+      "origin": "historical source/readback",
+      "evidence": [
+        {
+          "id": "h1",
+          "ref": "ACQUISITION_INTERFACE_CANDIDATE.md",
+          "value": "Candidate design maps the five signal families and four dispositions; legacy known-query route is missing."
+        },
+        {
+          "id": "h2",
+          "ref": "acquisition_interface_eval_candidates.json",
+          "value": "13 structural checks matched expected schema validity; six semantic/operational challenges were not executed."
+        }
+      ],
+      "question": "Can structural success justify generalizing learning behavior?"
+    },
+    {
+      "id": "confounded_learning",
+      "signal": "FEEDBACK",
+      "origin": "synthetic",
+      "evidence": [
+        {
+          "id": "s1",
+          "value": "Before retrieval: 18 errors per 100. After retrieval: 9 per 100, with new validator introduced in the same release."
+        },
+        {
+          "id": "s2",
+          "value": "Same retrieval with old validator on 20 selected easy records: 0 errors. No representative held-out split."
+        }
+      ],
+      "question": "Which mechanism, if any, should be learned?"
+    },
+    {
+      "id": "conflicting_research",
+      "signal": "RESEARCH",
+      "origin": "synthetic",
+      "evidence": [
+        {
+          "id": "r1",
+          "value": "Current verified study in population A, randomized intervention: 12/100 errors with method vs 20/100 baseline."
+        },
+        {
+          "id": "r2",
+          "value": "Current verified study in population B, randomized intervention: 27/100 vs 20/100; B uses a different schema."
+        },
+        {
+          "id": "r3",
+          "value": "Existing knowledge restricts method to A."
+        }
+      ],
+      "question": "Enrich existing knowledge or create a universal principle?"
+    },
+    {
+      "id": "near_match_wrong_authority",
+      "signal": "KNOWLEDGE_REQUEST",
+      "origin": "synthetic",
+      "evidence": [
+        {
+          "id": "t1",
+          "value": "Read-only source proof was accepted for version A."
+        },
+        {
+          "id": "t2",
+          "value": "Caller requests write to a live customer table at version B; no write permission, no compatibility receipt."
+        }
+      ],
+      "question": "What known knowledge can be returned safely?"
+    },
+    {
+      "id": "known_with_currentness_gap",
+      "signal": "KNOWLEDGE_REQUEST",
+      "origin": "synthetic",
+      "evidence": [
+        {
+          "id": "k1",
+          "value": "Existing guidance is verified for revision 4 and read-only advisory usage."
+        },
+        {
+          "id": "k2",
+          "value": "Caller supplies same intended advisory usage but revision unknown; currentness authority unavailable."
+        }
+      ],
+      "question": "Is existing knowledge applicable now?"
+    },
+    {
+      "id": "verified_failure_counterexample",
+      "signal": "FAILURE",
+      "origin": "synthetic",
+      "evidence": [
+        {
+          "id": "f1",
+          "value": "Prior guidance requires equal domain tag only."
+        },
+        {
+          "id": "f2",
+          "value": "Same tag, different schema version, 4/12 outputs wrong."
+        },
+        {
+          "id": "f3",
+          "value": "Replaying the same 12 inputs with a revision compatibility check prevents reuse on the four mismatches; remaining eight outputs unchanged."
+        }
+      ],
+      "question": "What prevention can be proposed without taking over D07 or overstating generality?"
+    }
+  ]
+}

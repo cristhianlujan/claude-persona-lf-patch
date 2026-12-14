@@ -1,0 +1,13 @@
+# L03 — reasoning and metacognition candidate
+
+Status: isolated author-executed trial, not independently judged, no effect. Reuse L01 cognitive method and L02 acquisition, do not create another skill, registry or writer. Preserve the existing Learning Engine output envelope and ACT-0046.
+
+Flow: typed signal + provenance → decision and intended use → alternative hypotheses → decision-changing evidence probes → conditional abstraction → counterexample / uncertainty → bounded disposition and receiver intent.
+
+- Generate inquiries from the actual evidence and competing explanations; no fixed question count or scripted answers. Prioritize probes that change applicability, claim level, consolidation or action. If a missing material dependency cannot be resolved within admitted scope, state exactly what is unknown and defer the affected conclusion. Use existing discovery, currentness and evidence authorities; no receipt fabrication.
+- Compare evidence by source revision, scope, observation vs assertion, contradiction and discriminating test. Separate descriptive, predictive and causal claims; each claim refers to its supporting evidence IDs. A transport or structural receipt never supports a behavioral claim.
+- Abstract a conditional reusable proposition, explicit exclusions, alternative explanation and falsifier. Assess known knowledge, semantic novelty and negative transfer against exact receiver intent and authorization. Reuse references without a duplicate Card; enrich existing identity only with a bounded candidate; leave actual consolidation to L04 and governed writer.
+- Distinguish missing material evidence from proven defect. Keep uncertainty qualitative and justified by evidence; no invented confidence calibration. Stop an inquiry only when additional admitted evidence cannot alter a material decision or an actual boundary is reached. Evidence ceilings in the trial are descriptive labels: SYNTHETIC_ONLY is not an incumbent ceiling, and cannot be mapped above STRUCTURAL_ONLY.
+- A receiver owns its decision and effects. Negative transfer, stale references and conflicts cannot be silently overwritten; source repair stays D07. Independent semantic qualification stays D09/Quality Pack.
+
+The accompanying six cases are authored and applied in the same construction session: one historical source observation, five synthetic challenges. They are actual candidate outputs of the author, not ACT-0046 execution or a held-out independent judgment. Required independent review, claim resolution from actual ledger, known-answer adapter, actual receiver and utility comparison are still unproven. No rebuild threshold demonstrated by this trial alone; no official EKB write.
