@@ -214,6 +214,8 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "Si solo suprime síntoma o depende de origen no probado, retorna a investigación. "
                  "Ejecuta mínima reparación autorizada, verifica caso real y casos diferentes con oráculo independiente cuando disponible; no declares generalización ni independencia sin prueba. "
                  "Registra consultas generadas, hipótesis, fuentes, aristas, falsadores y resultados en superficies SRCR existentes; aprendizaje EKB verificado y cursor siguiente. "
+                 "SALIDA_DIAGNOSTICA_SRCR: consume detalle estructurado del error cuando exista; por cada dependencia material reporta estado PASS/FAIL/NO_EVALUADO, origen y autoridad exactos, archivo/función/línea y código literal, entrada, esperado, observado, evidencia/revisión y arista causal anterior. "
+                 "Retrocede hasta la mínima frontera defectuosa demostrable; separa causa inmediata, causa sistémica acreditada o desconocida, y control de escape. Recomienda reparación mínima solo con cadena y falsador; incluye prueba de corrección, primer bloqueo restante y siguiente acción. No llames causa raíz al primer mensaje agregado ni a una dependencia no evaluada. "
                  "Sin motor paralelo, nuevas autoridades, bypass, API pagada ni activación sin calificación. "
                  + ("PARENT_EXECUTION_ENSURE_ACTIVE (subcontrol de MANDATE_ENTRY_REQUIRED): si el mandato requiere padre, "
                  "recupera el padre autorizado exacto y verifica digest de solicitud, revisión, contrato fijado, cursor y estado activo "
