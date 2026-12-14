@@ -234,3 +234,59 @@ BEGIN
 END $output$;
 REVOKE ALL ON FUNCTION private.lf_harness_required_output_v1(jsonb,jsonb)
  FROM PUBLIC,anon,authenticated,service_role;
+
+-- Post-transition readback. Only the existing receipt and its bound provider
+-- supply evidence. Same-version preservation is not a cross-version waiver.
+CREATE FUNCTION private.lf_harness_contract_boundary_readback_v1(
+ p_execution text,p_step text,p_event text,p_receipt text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $boundary$
+DECLARE
+ t private.lf_execution_transition_receipts_v1%ROWTYPE;
+ ctx jsonb; b jsonb; o jsonb; nd jsonb; proof jsonb; verified jsonb;
+ same_version boolean; vocabulary boolean; separate boolean;
+BEGIN
+ SELECT * INTO t FROM private.lf_execution_transition_receipts_v1
+ WHERE execution_id=p_execution AND step_id=p_step AND event=p_event AND receipt_sha256=p_receipt;
+ IF NOT FOUND OR t.receipt_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(t.decision_material)
+ OR t.decision_material->'occurrence' IS DISTINCT FROM t.occurrence
+ OR t.decision_material->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN RETURN NULL; END IF;
+ nd:=t.decision_material->'normative_direct';
+ IF jsonb_typeof(nd->'producer_binding_receipts') IS DISTINCT FROM 'array' THEN RETURN NULL; END IF;
+ IF jsonb_array_length(nd->'producer_binding_receipts')<>1 THEN RETURN NULL; END IF;
+ proof:=nd#>'{producer_binding_receipts,0}';
+ IF proof->>'state' IS DISTINCT FROM 'PRODUCER_MATERIAL_BOUND' THEN RETURN NULL; END IF;
+ verified:=private.lf_harness_fact_receipt_binding_v1(p_execution,p_step,p_event,
+   proof->>'prepared_receipt_sha256',proof->>'ledger_ref');
+ IF verified IS DISTINCT FROM proof THEN RETURN NULL; END IF;
+ ctx:=public.lf_execution_stage_context_v1(p_execution,p_step,p_event);
+ IF t.stage_context_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(ctx) THEN RETURN NULL; END IF;
+ b:=ctx#>'{harness,producer_binding}'; o:=t.occurrence;
+ IF b->>'state' IS DISTINCT FROM 'DECLARATION_VERIFIED' THEN RETURN NULL; END IF;
+ SELECT count(*)=1 INTO same_version FROM public.v_lf_event_contract_provenance_effective_v4 v
+ WHERE v.provenance_valid AND v.event_type=b->>'event_code'
+ AND v.contract_version::text=o->>'event_contract_version'
+ AND v.contract_sha256=o->>'event_contract_sha256'
+ AND v.contract_sha256=b->>'event_contract_sha256'
+ AND o->'event_contract_version'=ctx#>'{event,contract_version}'
+ AND o->>'event_contract_ref'=ctx#>>'{event,contract_ref}'
+ AND o->>'step_contract_sha256'=b->>'step_contract_sha256'
+ AND o->>'operation_revision_sha256'=b->>'operation_revision_sha256';
+ IF same_version IS NOT TRUE THEN RETURN NULL; END IF;
+ vocabulary:=o->>'harness_action'=p_event AND o->>'step_id'=p_step
+  AND o->>'execution_id'=p_execution AND nd->>'status'=t.normative_status
+  AND t.normative_status IN ('CALCULATED_COMPLIANT','VIOLATION')
+  AND nd->'caller_facts_used'='false'::jsonb
+  AND EXISTS(SELECT 1 FROM private.lf_harness_event_map_v1 m
+    WHERE m.harness_event=p_event AND m.event_code=b->>'event_code');
+ -- Record evidence of a distinct calculation, never a semantic PASS from
+ -- transport. A schema requirement must still be resolved at its own stage.
+ separate:=vocabulary AND t.normative_calculation_digest=nd->>'calculation_digest'
+  AND t.normative_calculation_digest ~ '^[0-9a-f]{64}$'
+  AND nd->>'package_digest' ~ '^[0-9a-f]{64}$'
+  AND nd->>'calculation_digest'<>proof->>'subject_sha256';
+ RETURN jsonb_build_object('event_version_preserved',same_version,
+  'event_and_consumer_bound',vocabulary,'separate_calculation_observed',separate,
+  'normative_status',t.normative_status,'effect_authority',false);
+END $boundary$;
+REVOKE ALL ON FUNCTION private.lf_harness_contract_boundary_readback_v1(text,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;

@@ -231,6 +231,18 @@ BEGIN
   AND r->>'effect_authority'='false'
   AND r#>>'{occurrence_binding,occurrence_authority_verified}'='false',
   'D03 actual material consumed by normative receipt adapter '||r::text);n:=n+1;
+ DECLARE boundary0 jsonb;
+ BEGIN
+  boundary0:=private.lf_harness_contract_boundary_readback_v1(e,'init_execution','ADMIT',r->>'receipt_sha256');
+  PERFORM pg_temp.ok(boundary0->'event_version_preserved' IS NOT DISTINCT FROM 'true'::jsonb,'D03 pinned event '||coalesce(boundary0::text,'absent'));
+  PERFORM pg_temp.ok(boundary0->'event_and_consumer_bound' IS NOT DISTINCT FROM 'true'::jsonb,'D03 vocabulary and binding');
+  PERFORM pg_temp.ok(boundary0->'separate_calculation_observed' IS NOT DISTINCT FROM 'true'::jsonb,'D03 separate calculation '||boundary0::text);
+  PERFORM pg_temp.ok(private.lf_harness_contract_boundary_readback_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256') IS NULL,'D03 prepared is not evaluated');
+  PERFORM pg_temp.ok(private.lf_harness_contract_boundary_readback_v1(e,'init_execution','ADMIT',anchor->>'receipt_sha256') IS NULL,'D03 transport is not judgment');
+  PERFORM pg_temp.ok(private.lf_harness_contract_boundary_readback_v1(e,'init_execution','OTHER',r->>'receipt_sha256') IS NULL,'D03 wrong event');
+  PERFORM pg_temp.ok(private.lf_harness_contract_boundary_readback_v1(e||'-other','init_execution','ADMIT',r->>'receipt_sha256') IS NULL,'D03 wrong execution');
+  RAISE NOTICE 'LF_D03_CONTRACT_BOUNDARY_READBACK_PASS cases=7 package_authority=fixture normative_promotion=false';
+ END;
  BEGIN
   UPDATE private.lf_evidence_ledger_v1 SET subject_sha256=repeat('0',64) WHERE receipt_id=(anchor->>'receipt_id')::uuid;
   RAISE EXCEPTION 'D03_LEDGER_MUTATION_NOT_DENIED';
