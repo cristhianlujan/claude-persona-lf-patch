@@ -1,0 +1,120 @@
+{
+  "schema_version": "SALY_VISUAL_ARCHITECTURE_CANDIDATE_V03",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "mode": "DIRECT_NATIVE_DEVELOPMENT",
+  "cost_mode": "ZERO_COST_ONLY",
+  "effects": {
+    "router": false,
+    "profile": false,
+    "production": false,
+    "publication": false,
+    "paid_api": false,
+    "official_tokens": false
+  },
+  "architecture": {
+    "layers": [
+      "knowledge",
+      "semantic_direction",
+      "visual_generation",
+      "evaluation",
+      "identity_consolidation"
+    ],
+    "transversal": "existing_harness",
+    "new_engines": 0
+  },
+  "knowledge": [
+    {
+      "class": "K1",
+      "material": "Stable principles and existing creative cognition method",
+      "source_paths": [
+        "scripts/saly_visual_director_v44.py",
+        "scripts/saly_creative_cognition_v44.py",
+        "skills/creative_factory/SKILL.md"
+      ],
+      "freshness": "review on material evidence change",
+      "status": "SOURCE_RECOVERY_REQUIRED"
+    },
+    {
+      "class": "K2",
+      "material": "Current competitive identities and tool capabilities",
+      "freshness": "domain and risk dependent",
+      "status": "REVALIDATION_REQUIRED"
+    },
+    {
+      "class": "K3",
+      "material": "Project-specific audience, identity constraints and decisions",
+      "freshness": "verify at each relevant decision",
+      "status": "PRIVATE_SOURCE_READBACK_REQUIRED"
+    }
+  ],
+  "learning": {
+    "code": "KNOWLEDGE-LIFECYCLE-CONTEXT-001",
+    "status": "REGISTERED_EKB",
+    "enforcement": "NOT_ATTESTED"
+  },
+  "phases": [
+    {
+      "id": "F0",
+      "gate": "knowledge inventory and source authority",
+      "status": "NOT_ACCREDITED"
+    },
+    {
+      "id": "F1",
+      "gate": "brand strategy",
+      "status": "NOT_ACCREDITED"
+    },
+    {
+      "id": "F2",
+      "gate": "Champion and two Challengers, complete territories",
+      "status": "NOT_ACCREDITED"
+    },
+    {
+      "id": "F3",
+      "gate": "provider-independent master JSON",
+      "status": "NOT_ACCREDITED"
+    },
+    {
+      "id": "F4",
+      "gate": "compile and verify prompt",
+      "status": "NOT_ACCREDITED"
+    },
+    {
+      "id": "F5",
+      "gate": "render evidence",
+      "status": "NOT_ACCREDITED"
+    },
+    {
+      "id": "F6",
+      "gate": "visual judgment and stress tests",
+      "status": "NOT_ACCREDITED"
+    },
+    {
+      "id": "F7",
+      "gate": "comparative selection",
+      "status": "NOT_ACCREDITED"
+    },
+    {
+      "id": "F8",
+      "gate": "reproducible brandbook and design system",
+      "status": "NOT_ACCREDITED"
+    },
+    {
+      "id": "F9",
+      "gate": "qualification and future profile binding",
+      "status": "NOT_ACCREDITED"
+    }
+  ],
+  "continuity": {
+    "cursor": "F0",
+    "pass_requires": "verified sources, provenance, freshness and applicability",
+    "on_failure": "repair earliest affected dependency, preserve unaffected verified gates",
+    "private_sources": "not included in carrier; no substituted evidence",
+    "harness_receipt": "not yet issued"
+  },
+  "limitations": [
+    "No claims about actual audience research",
+    "No private files or asset bytes included",
+    "No visual generation until strategy gates pass",
+    "No official activation"
+  ]
+}
