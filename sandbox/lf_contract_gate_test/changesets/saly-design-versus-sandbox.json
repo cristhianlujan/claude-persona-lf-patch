@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-design-versus-sandbox",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/saly_design_versus_candidate.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-design-versus-sandbox.json": "CHANGESET_MANIFEST"
+  }
+}
