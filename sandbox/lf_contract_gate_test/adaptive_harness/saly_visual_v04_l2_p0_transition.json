@@ -1,0 +1,60 @@
+{
+  "schema_version": "SALY_VISUAL_ARCHITECTURE_V04_P0_TRANSITION_CANDIDATE",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "cost_mode": "ZERO_COST_ONLY",
+  "prior": {
+    "run_id": "49372331230",
+    "state": "TERMINAL_READBACK_VERIFIED",
+    "contracts_consumed": 1,
+    "open_dispatches": 0,
+    "receipt_sha256": "7a239940fb9581c1d8072ffddec712440cb091743a70f2de861ad7699e1010f2",
+    "scope": "LOCAL_PINNED_OPERATION_ONLY",
+    "parent_complete": false
+  },
+  "requested_transition": "P0_CLOSED -> P1_IN_PROGRESS",
+  "transition_state": "CANDIDATE_AWAITING_CARRIER_JUDGMENT",
+  "knowledge": {
+    "K1": "stable principles from pinned V4.4 director/cognition, WCAG 2.1 and DTCG subset",
+    "K2": "6 sampled visual identities (Mercury, Clara, Nubank historical, Buk, Rippling, Payflow historical) plus Ramp current documentary case and One Canal structural source; no statistical or exhaustive current site audit",
+    "K3": "salary advance business context and owner mandate; no audience research or product claims",
+    "source_refs": [
+      "https://www.instrument.com/work/mercury",
+      "https://www.clara.com/es-mx/productos/tarjeta-credito-empresarial",
+      "https://www.pentagram.com/archive/item/36112",
+      "https://koto.com/projects/nubank",
+      "https://www.buk.co/recursos/estudios-de-gestion-de-personas",
+      "https://danschwer.com/project/rippling",
+      "https://www.tukunastudio.com/project/payflow-app",
+      "https://www.itsnicethat.com/articles/ramp-rebrand-graphic-design-sponsored-content-101226",
+      "https://www.onecanalperu.com/"
+    ],
+    "ekb_code": "KNOWLEDGE-LIFECYCLE-CONTEXT-001",
+    "ekb_readback": "ACTIVO",
+    "unverified": "One Canal image access; exhaustive market census, user preference, independent judge, actual vector master"
+  },
+  "identity": {
+    "policy": "OFFICIAL_HASH_VERIFIED_ASSET",
+    "current_approved_registry_entries": 8,
+    "actual_original_bytes_verified": 1,
+    "primary_format": "PNG",
+    "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+    "vector_info": "VECTOR_MASTER_NOT_IN_REGISTRY",
+    "strict_identity_local": true,
+    "render_checks": "4/4 PASS_STRICT_IDENTITY",
+    "regression": "12/12 PASS including altered bytes, resized, re-encoded, unregistered raster and unregistered SVG negatives; SVG positive is synthetic fixture only"
+  },
+  "evidence_local_sha256": {
+    "identity_lock.v1.json": "cf520e140e7b05db99283f9ba053c7e65cf5a083a6c33c7aeb4f449d402f5d6b",
+    "knowledge_packet.v1.json": "fc26d5f69ee9a736c83fbda5cdc900a1e1bc7ad8474429e4390ca033a8eb078d",
+    "sdk/visual_engine/qa_checks.py": "9d89cdeea82080e59e835d29af048500e34df96ffc9fa269d5bc8d0ef4b854ac",
+    "output/A_identity/summary.json": "0c727e97aefc3483bbe5cfec5c3fa41e16b60959753a872600c7a5027b0e3d63",
+    "output/A_identity_tests.json": "271609389530e899792f53d80b34ba159a995f3171d566db1e28dfa6ee5bbc52"
+  },
+  "limitations": [
+    "Local tests run in ChatGPT sandbox; carrier sees evidence digest and cognitive review, not an independent re-run of Python/Chromium",
+    "Private brand bytes excluded from GitHub carrier",
+    "Minimum six sampled visual references, not full market census",
+    "No activation, merge, production, paid API, Router or profile"
+  ],
+  "next": "P1_IN_PROGRESS, develop T2/T3 and compare same copy/channel formats, no winner until paired review and real editorial photography"
+}

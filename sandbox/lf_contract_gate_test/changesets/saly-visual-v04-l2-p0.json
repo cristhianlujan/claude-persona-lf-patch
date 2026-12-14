@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-visual-v04-l2-p0",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/saly_visual_v04_l2_p0_transition.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-visual-v04-l2-p0.json": "CHANGESET_MANIFEST"
+  }
+}
