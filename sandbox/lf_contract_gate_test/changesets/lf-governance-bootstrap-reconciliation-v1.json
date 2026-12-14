@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-governance-bootstrap-reconciliation-v1",
+  "paths": {
+    "supabase/migrations/20261214034300_lf_governance_bootstrap_reconciliation_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-governance-bootstrap-reconciliation-v1.json": "CHANGESET_MANIFEST"
+  }
+}
