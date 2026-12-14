@@ -27,5 +27,233 @@
     ],
     "authority": "CONFIGURATION_CANDIDATE_ONLY",
     "effect_authority": false
+  },
+  "sandbox_catalog_readback": {
+    "rule": {
+      "clave": "ekb_prevention_closure",
+      "codigo": "EKB_PREVENTION_CLOSURE",
+      "estado": "VIGENTE",
+      "familia": "EKB",
+      "created_at": "2026-12-09T23:41:42.265411+00:00",
+      "naturaleza": "CONDUCTA",
+      "capa_ejecucion": null,
+      "regla_legacy_id": null
+    },
+    "facts": [
+      {
+        "codigo": "ekb_preflight_relevant_valid",
+        "unidad": "ninguna",
+        "campo_id": null,
+        "tabla_ref": null,
+        "tipo_dato": "boolean",
+        "created_at": "2026-12-09T23:41:42.265411+00:00",
+        "columna_ref": null,
+        "descripcion": "Control aplicable ekb_preflight_relevant_valid de EKB_PREVENTION_CLOSURE; verdadero solo con evidencia verificable según su contrato y etapa; no aplica se acredita explícitamente."
+      },
+      {
+        "codigo": "ekb_error_learning_receipt_valid",
+        "unidad": "ninguna",
+        "campo_id": null,
+        "tabla_ref": null,
+        "tipo_dato": "boolean",
+        "created_at": "2026-12-09T23:41:42.265411+00:00",
+        "columna_ref": null,
+        "descripcion": "Control aplicable ekb_error_learning_receipt_valid de EKB_PREVENTION_CLOSURE; verdadero solo con evidencia verificable según su contrato y etapa; no aplica se acredita explícitamente."
+      }
+    ],
+    "tests": [
+      {
+        "n": 1,
+        "regla": "EKB_PREVENTION_CLOSURE",
+        "entrada": {
+          "ekb_preflight_relevant_valid": true,
+          "ekb_error_learning_receipt_valid": true
+        },
+        "version": 2,
+        "esperado": false,
+        "casuistica": "NO_SE_CUMPLE",
+        "created_at": "2026-12-10T12:19:50.105147+00:00"
+      },
+      {
+        "n": 2,
+        "regla": "EKB_PREVENTION_CLOSURE",
+        "entrada": {
+          "ekb_preflight_relevant_valid": false,
+          "ekb_error_learning_receipt_valid": true
+        },
+        "version": 2,
+        "esperado": true,
+        "casuistica": "SE_CUMPLE",
+        "created_at": "2026-12-10T12:19:50.105147+00:00"
+      },
+      {
+        "n": 3,
+        "regla": "EKB_PREVENTION_CLOSURE",
+        "entrada": {
+          "ekb_preflight_relevant_valid": null,
+          "ekb_error_learning_receipt_valid": true
+        },
+        "version": 2,
+        "esperado": true,
+        "casuistica": "SE_CUMPLE",
+        "created_at": "2026-12-10T12:19:50.105147+00:00"
+      },
+      {
+        "n": 4,
+        "regla": "EKB_PREVENTION_CLOSURE",
+        "entrada": {
+          "ekb_preflight_relevant_valid": true,
+          "ekb_error_learning_receipt_valid": false
+        },
+        "version": 2,
+        "esperado": true,
+        "casuistica": "SE_CUMPLE",
+        "created_at": "2026-12-10T12:19:50.105147+00:00"
+      },
+      {
+        "n": 5,
+        "regla": "EKB_PREVENTION_CLOSURE",
+        "entrada": {
+          "ekb_preflight_relevant_valid": true,
+          "ekb_error_learning_receipt_valid": null
+        },
+        "version": 2,
+        "esperado": true,
+        "casuistica": "SE_CUMPLE",
+        "created_at": "2026-12-10T12:19:50.105147+00:00"
+      }
+    ],
+    "versions": [
+      {
+        "hash": "73d6a5fff01ed17cf83cff6134f3dd8c57df973cbb1f554c8c2218431da42947",
+        "ficha": {
+          "modo": "FIJA",
+          "tipo": "CAMBIO",
+          "clase": "TRANSVERSAL",
+          "clave": "ekb_prevention_closure",
+          "dueno": "LF_GOVERNANCE",
+          "codigo": "EKB_PREVENTION_CLOSURE",
+          "efecto": "BLOQUEAR",
+          "origen": {
+            "ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5663",
+            "tipo": "CHAT",
+            "solicitante": "Cristhian Lujan"
+          },
+          "titulo": "Prevención y registro de aprendizaje EKB",
+          "alcance": "GLOBAL",
+          "familia": "EKB",
+          "impacto": "IMPLEMENTAR",
+          "autoridad": "POL-LF-CONSTRUCTION-SAFEGUARDS",
+          "condicion": {
+            "op": "o",
+            "der": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "ekb_error_learning_receipt_valid"
+              }
+            },
+            "izq": {
+              "op": "!=",
+              "der": {
+                "lit": true
+              },
+              "izq": {
+                "hecho": "ekb_preflight_relevant_valid"
+              }
+            }
+          },
+          "naturaleza": "CONDUCTA",
+          "plazo_dias": 0,
+          "descripcion": "Antes de ejecutar, consultar EKB y reglas de prevención pertinentes por firma de tarea y convertir hallazgos aplicables en controles. No cerrar un bloque con errores nuevos o recurrentes sin registrar el aprendizaje o incrementar la recurrencia mediante el mecanismo gobernado; no duplicar entradas ni fabricar recibos. Mantener evidencia causal y prevención accionable. B21, GOV-010. Exigibilidad desde la publicación de esta versión por homologación de obligación constructiva existente; no implica certificación del consumo ni retiro de controles previos.",
+          "aplicabilidad": {
+            "groups": [
+              {
+                "requirements": [
+                  {
+                    "fact_code": "ekb_preflight_relevant_valid",
+                    "value_type": "boolean",
+                    "when_due_semantic": "antes de ejecutar"
+                  }
+                ],
+                "condition_path": [
+                  "izq"
+                ],
+                "required_facts": [
+                  "ekb_preflight_relevant_valid"
+                ]
+              },
+              {
+                "requirements": [
+                  {
+                    "fact_code": "ekb_error_learning_receipt_valid",
+                    "value_type": "boolean",
+                    "when_due_semantic": "al cerrar bloque con error nuevo o recurrente"
+                  }
+                ],
+                "condition_path": [
+                  "der"
+                ],
+                "required_facts": [
+                  "ekb_error_learning_receipt_valid"
+                ]
+              }
+            ],
+            "binding_state": "UNBOUND",
+            "schema_version": "NUCLEO_APPLICABILITY_V1",
+            "scope_semantic": "Inicio de ejecución y cierre de bloque con errores."
+          }
+        },
+        "regla": "EKB_PREVENTION_CLOSURE",
+        "efecto": "BLOQUEAR",
+        "estado": "PUBLICADA",
+        "origen": {
+          "ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5663",
+          "tipo": "CHAT",
+          "solicitante": "Cristhian Lujan"
+        },
+        "titulo": "Prevención y registro de aprendizaje EKB",
+        "impacto": "IMPLEMENTAR",
+        "version": 2,
+        "autoridad": "POL-LF-CONSTRUCTION-SAFEGUARDS",
+        "condicion": {
+          "op": "o",
+          "der": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "ekb_error_learning_receipt_valid"
+            }
+          },
+          "izq": {
+            "op": "!=",
+            "der": {
+              "lit": true
+            },
+            "izq": {
+              "hecho": "ekb_preflight_relevant_valid"
+            }
+          }
+        },
+        "created_at": "2026-12-10T12:19:50.105147+00:00",
+        "plazo_dias": 0,
+        "descripcion": "Antes de ejecutar, consultar EKB y reglas de prevención pertinentes por firma de tarea y convertir hallazgos aplicables en controles. No cerrar un bloque con errores nuevos o recurrentes sin registrar el aprendizaje o incrementar la recurrencia mediante el mecanismo gobernado; no duplicar entradas ni fabricar recibos. Mantener evidencia causal y prevención accionable. B21, GOV-010. Exigibilidad desde la publicación de esta versión por homologación de obligación constructiva existente; no implica certificación del consumo ni retiro de controles previos.",
+        "vigente_hasta": null,
+        "exigible_desde": "2026-12-10T12:19:50.105147+00:00",
+        "publicada_desde": "2026-12-10T12:19:50.105147+00:00"
+      }
+    ],
+    "applications": [
+      {
+        "modo": "FIJA",
+        "nodo": "GLOBAL",
+        "regla": "EKB_PREVENTION_CLOSURE",
+        "created_at": "2026-12-09T23:41:42.265411+00:00"
+      }
+    ]
   }
 }
