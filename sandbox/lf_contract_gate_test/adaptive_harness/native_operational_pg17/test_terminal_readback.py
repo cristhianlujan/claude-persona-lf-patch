@@ -353,6 +353,77 @@ class ExitGate(unittest.TestCase):
           COMMIT;""", code=code, stable=policy["policy_version"])
         self.assertEqual(m["modular_policy_source"](carrier, "policy-probe", scope), source)
         self.assertEqual(m["modular_policy_readback"](carrier, "POLICY-PROBE-NEW"), after)
+        # D03: capture real historical references at a fresh no-effect admission.
+        subprocess.run([*psql, "-f", str(runtime / "d03_pinned_reference_fixture.sql")],
+                       cwd=root, check=True, capture_output=True, timeout=30)
+        old_pin=sql("""SELECT private.lf_harness_normative_reference_readback_v1(:'eid','E4');""",
+                    "POLICY-PROBE-OLD")
+        self.assertEqual(old_pin["reason"],"PINNED_NORMATIVE_REFERENCE_SNAPSHOT_MISSING")
+        new_eid="POLICY-PROBE-PINNED-NORMATIVE"
+        declared=sql("""BEGIN;
+          UPDATE public.lf_operation_contracts SET allowed=allowed||jsonb_build_object(
+            'lifecycle',jsonb_build_object('domain','plataforma','events',jsonb_build_array(
+             jsonb_build_object('step_id','policy_readback','event_code','STEP_EVIDENCE','harness_action','PRODUCE',
+              'event_contract_sha256',repeat('e',64),'step_contract_sha256',private.lf_step_contract_set_v1(operation_code)->>'policy_readback'))))
+          WHERE operation_code='OP_POLICY_PROBE_OLD' AND allowed ? 'native_continuation_template';
+          INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,idempotency_key,request_sha256,created_by_execution_id)
+          SELECT :'eid',operation_code,target_type,:'eid',target_repo,target_path,'IN_PROGRESS',manifest,:'eid',request_sha256,:'eid'
+          FROM public.lf_operation_execution WHERE execution_id='POLICY-PROBE-OLD';
+          SELECT public.lf_execution_admit_v1(:'eid',(SELECT manifest->'observed_facts'
+            FROM public.lf_operation_execution WHERE execution_id=:'eid'));
+          COMMIT;""",new_eid)
+        self.assertEqual(declared["outcome"],"ADMITTED",declared)
+        query="""SELECT private.lf_harness_normative_reference_readback_v1(:'eid',:'stage');"""
+        refs=sql(query,new_eid,stage="E4")
+        self.assertEqual(refs["state"],"PINNED_REFERENCES_RESOLVED",refs)
+        self.assertEqual(refs["historical_readback"]["status"],"REPLAYABLE_REFERENCES")
+        self.assertFalse(refs["normative_calculated"])
+        self.assertFalse(refs["effect_authority"])
+        self.assertTrue(any(r["rule_code"]=="ZERO_COST_ONLY" and
+                            r["applicability"]=="UNDETERMINED" for r in refs["manifest"]["rules"]))
+        self.assertEqual(sql(query,new_eid,stage="E9")["state"],"UNDETERMINED")
+        self.assertEqual(sql(query,new_eid,stage="E4"),refs)
+        # Real published calculator, evaluated at the frozen timestamp.
+        # Event declaration is a local fixture, not live producer/PEP authority.
+        ctx=sql("""SELECT jsonb_build_object('operation_code',operation_code,
+          'operation_revision_sha256',(private.lf_execution_pin_current_v1(:'eid','OPERATION_REVISION')).pin_sha256,
+          'lifecycle_stage','E4','event_contract_ref','supabase://private/lf_event_type_contracts_v2/STEP_EVIDENCE',
+          'event_contract_sha256',repeat('e',64),'event_contract_version',1,'effect_scope','NO_EFFECT',
+          'domain','plataforma','harness_action','PRODUCE','occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
+          'step_contract_sha256',(private.lf_execution_pin_current_v1(:'eid','STEP_CONTRACT_SET')).pin_payload->'steps'->>'policy_readback')
+          FROM public.lf_operation_execution WHERE execution_id=:'eid';""",new_eid)
+        occ={k:v for k,v in ctx.items() if k in ("operation_revision_sha256","event_contract_ref",
+             "event_contract_sha256","event_contract_version","effect_scope","domain","harness_action","step_contract_sha256")}
+        occ.update(schema_version="LF_HARNESS_OCCURRENCE_BINDING_V1",execution_id=new_eid,
+                   step_id="policy_readback",event_id="sandbox://pinned-calculation-probe",
+                   authority_receipt_ref="sandbox://fixture-authority",request_sha256="a"*64)
+        context={k:v for k,v in ctx.items() if k!="step_contract_sha256"}
+        evaluate="""SELECT private.lf_harness_normative_calculate_pinned_v1(:'eid','E4',:'context'::jsonb,:'occ'::jsonb,'[]'::jsonb);"""
+        pinned=sql(evaluate,new_eid,context=json.dumps(context),occ=json.dumps(occ))
+        self.assertEqual(pinned["basis"],"PINNED")
+        self.assertEqual(pinned["status"],"UNDETERMINED",pinned)
+        self.assertEqual(pinned["calculation"]["manifest"]["at_utc"],refs["manifest"]["at_utc"])
+        self.assertEqual(pinned["calculation"]["manifest"]["rules"][0]["digest"],refs["manifest"]["rules"][0]["digest"])
+        self.assertEqual(pinned["historical_readback"]["status"],"REPLAYABLE_REFERENCES")
+        self.assertFalse(pinned["fact_authority_verified"])
+        self.assertFalse(pinned["effect_authority"])
+        self.assertFalse(pinned["evidence_registered"])
+        self.assertEqual(pinned["observation_readback"]["observations"],[])
+        self.assertEqual(pinned["evidence_material"]["occurrence"],occ)
+        injected=sql(evaluate.replace("'[]'::jsonb",":'refs'::jsonb"),new_eid,context=json.dumps(context),
+                     occ=json.dumps(occ),refs=json.dumps([{"facts":{"contract_input_shape_valid":True}}]))
+        self.assertEqual(injected["status"],"UNDETERMINED",injected)
+        self.assertIn(injected["reason"],("PINNED_EVIDENCE_UNRESOLVED","PINNED_OBSERVATION_READER_UNAVAILABLE"))
+        wrong=dict(occ,step_contract_sha256="f"*64)
+        self.assertEqual(sql(evaluate,new_eid,context=json.dumps(context),occ=json.dumps(wrong))["reason"],"PINNED_NORMATIVE_CONTEXT_MISMATCH")
+        drift=sql("""BEGIN;
+          DELETE FROM plataforma.nucleo_aplicaciones WHERE regla='ZERO_COST_ONLY';
+          SELECT private.lf_harness_normative_calculate_pinned_v1(:'eid','E4',:'context'::jsonb,:'occ'::jsonb,'[]'::jsonb);
+          ROLLBACK;""",new_eid,context=json.dumps(context),occ=json.dumps(occ))
+        self.assertEqual(drift["reason"],"PINNED_NORMATIVE_REFERENCE_DRIFT",drift)
+        self.assertEqual(sql(evaluate,new_eid,context=json.dumps(context),occ=json.dumps(occ)),pinned)
+        print("D03_PINNED_CALCULATION_READBACK="+json.dumps(pinned),flush=True)
+        print("D03_PINNED_REFERENCE_READBACK="+json.dumps(refs),flush=True)
         print("NATIVE_PG17_POLICY_REPLAY=" + json.dumps({
             "stable": policy["policy_version"], "stable_sha": before["snapshot"]["policy_sha"],
             "successor": successor["policy_version"], "successor_sha": after["snapshot"]["policy_sha"],
@@ -712,6 +783,87 @@ class GlobalGuidance(unittest.TestCase):
                     if not events:
                         self.assertNotIn("encola de inmediato el Merge Train",c["instruction"])
                         self.assertNotIn("GOVERNED_DB_MATERIALIZATION_REQUIRED:",c["instruction"])
+        finally:
+            del sys.path[:2]
+
+    def test_governed_route_block_requires_supported_semantic_preflight(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
+        for marker in ("NO_LITERAL_RETRY_ON_ROUTE_BLOCK", "42501", "explicit_target_intent",
+                       "BLOCK_EXPLICIT_TARGET_INTENT_ATTESTATION_REQUIRED", "BLOCK_ASSET_TYPE_UNRESOLVED",
+                       "not an invented argument", "a denial alone never authorizes a migration",
+                       "No new authority is created"):
+            self.assertIn(marker,rules)
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                c=make(action,"fixture","fixture")
+                for marker in ("NO_LITERAL_RETRY_ON_ROUTE_BLOCK","asset_type","explicit_target_intent",
+                               "42501 permission denied","ACTUALIZACION_DB_LF","PASE exacto y Merge Train",
+                               "La denegación no autoriza migración","BLOCK_EXPLICIT_TARGET_INTENT_ATTESTATION_REQUIRED",
+                               "BLOCK_ASSET_TYPE_UNRESOLVED","no reintento literal","handoff semántico existente"):
+                    self.assertIn(marker,c["instruction"])
+                self.assertFalse(c["effect_authority"])
+                self.assertFalse(c["terminal_response_allowed"])
+                self.assertFalse(c["user_action_required"])
+        finally:
+            del sys.path[:2]
+
+    def test_schema_signature_and_immutable_successor_preflight(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
+        for marker in ("SCHEMA_SIGNATURE_PRECHECK","IMMUTABLE_RULE_VERSION_SUCCESSOR_REQUIRED",
+                       "argument names/types","constraints and triggers","promotion of a successor",
+                       "A registered resolver is not proof of a producer","cannot become BOUND or PASS"):
+            self.assertIn(marker,rules)
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                c=make(action,"fixture","fixture")
+                for marker in ("SCHEMA_SIGNATURE_PRECHECK","IMMUTABLE_RULE_VERSION_SUCCESSOR_REQUIRED",
+                               "no UPDATE","promoción de sucesora","no BOUND ni PASS",
+                               "candidato integrado bloqueado"):
+                    self.assertIn(marker,c["instruction"])
+                self.assertFalse(c["effect_authority"])
+                self.assertFalse(c["terminal_response_allowed"])
+        finally:
+            del sys.path[:2]
+
+    def test_recursive_causal_diagnosis_delivered_without_authority_expansion(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
+        method=rules.split("**Recursive causal diagnosis",1)[1].split("**Internal-message attribution",1)[0]
+        for marker in ("dynamic method catalog","case-specific questions","not a fixed questionnaire",
+                       "Follow upstream dependency edges","before designing a corrective patch",
+                       "Only after the applicable causal origin is established",
+                       "held-out or historical cases","existing EKB process",
+                       "not diagnostic effectiveness"):
+            self.assertIn(marker.casefold(),method.casefold())
+        self.assertNotIn("Ask the following questions",method)
+        self.assertTrue((root/"profiles/systemic_root_cause_repair_lf/contracts/dynamic_method_catalog.v1.json").is_file())
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                c=make(action,"fixture","fixture")
+                for marker in ("DIAGNOSTICO_CAUSAL_RECURSIVO","genera semánticamente preguntas",
+                               "no cuestionario fijo","retrocede y ramifica",
+                               "CIERRE_CAUSAL","DISEÑO_POST_ORIGEN",
+                               "retorna a investigación","oráculo independiente",
+                               "aprendizaje EKB verificado"):
+                    self.assertIn(marker,c["instruction"])
+                self.assertLess(c["instruction"].index("CIERRE_CAUSAL"),c["instruction"].index("DISEÑO_POST_ORIGEN"))
+                self.assertFalse(c["effect_authority"])
+                self.assertFalse(c["terminal_response_allowed"])
+                self.assertFalse(c["user_action_required"])
         finally:
             del sys.path[:2]
 

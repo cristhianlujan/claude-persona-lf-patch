@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the actual LF/SALY migrations and 17 autopruebas in a disposable PG17 container."""
 import argparse
+import json
 import pathlib
 import re
 import subprocess
@@ -126,6 +127,236 @@ def replay_paths(relevant):
         paths[base[0].name] = base[0]
     return [paths[name] for name in sorted(paths)]
 
+def hydrate_normative_producer_replay_dependencies(container):
+    """Provision exact published schema/source slices for cross-module replay.
+    Disposable PG17 only. No fabricated producer facts, judgments or receipts.
+    Missing/ambiguous sources fail closed; the migration runs unchanged.
+    """
+    def source(suffix):
+        matches = list(MIG.glob("*_" + suffix + ".sql"))
+        if len(matches) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_SOURCE_NOT_UNIQUE " + suffix)
+        return matches[0].read_text(encoding="utf-8")
+
+    def segment(body, first, last):
+        if body.count(first) != 1 or body.count(last) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_SOURCE_ANCHOR " + first)
+        start, end = body.index(first), body.index(last)
+        if end <= start:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_SOURCE_ORDER " + first)
+        return body[start:end]
+
+    def relation_missing(name):
+        return psql(container, "SELECT to_regclass(" + sql_literal(name) + ") IS NULL;").stdout.strip() == "t"
+
+    def function_missing(signature):
+        return psql(container, "SELECT to_regprocedure(" + sql_literal(signature) + ") IS NULL;").stdout.strip() == "t"
+
+    psql(container, "CREATE SCHEMA IF NOT EXISTS private;")
+    harness = source("lf_harness_lifecycle_generic_v1")
+    transitions = source("lf_harness_lifecycle_normative_consumption_v1")
+    receipt = source("lf_harness_transition_receipt_binding_v1")
+    ledger = source("lf_evidence_ledger_v1")
+    if relation_missing("public.lf_operation_execution"):
+        schema = (HERE.parent / "adaptive_harness/native_operational_pg17/schema.sql").read_text(encoding="utf-8")
+        definitions = re.findall(r'CREATE TABLE "public"\."lf_operation_execution" \([\s\S]*?\n\);', schema)
+        keys = [line for line in schema.splitlines() if line.startswith('ALTER TABLE "public"."lf_operation_execution" ADD CONSTRAINT "lf_operation_execution_pkey" ')]
+        if len(definitions) != 1 or len(keys) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_EXECUTION_SCHEMA_UNRESOLVED")
+        psql(container, definitions[0] + "\n" + keys[0])
+    if relation_missing("private.lf_lifecycle_stages_v1"):
+        psql(container, segment(harness, "CREATE TABLE private.lf_lifecycle_stages_v1(", "-- 2. Step -> stage"))
+    if relation_missing("private.lf_execution_pins_v1"):
+        psql(container, segment(harness, "CREATE TABLE private.lf_execution_pins_v1(", "-- 4. Dispatch queue"))
+    if relation_missing("private.lf_harness_dispatch_v1"):
+        psql(container, segment(harness, "CREATE TABLE private.lf_harness_dispatch_v1(", "-- 5. Helpers."))
+    if function_missing("private.lf_sha256_jsonb_v1(jsonb)"):
+        psql(container, segment(harness, "CREATE FUNCTION private.lf_sha256_jsonb_v1(", "CREATE FUNCTION private.lf_execution_pin_current_v1("))
+    if relation_missing("private.lf_execution_transition_receipts_v1"):
+        psql(container, segment(transitions, "CREATE TABLE private.lf_execution_transition_receipts_v1(", "-- 3. Real context"))
+    if psql(container, "SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('private.lf_execution_transition_receipts_v1') AND attname='decision_material' AND NOT attisdropped);").stdout.strip() != "t":
+        psql(container, segment(receipt, "ALTER TABLE private.lf_execution_transition_receipts_v1 ADD COLUMN decision_material", "CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1("))
+    if function_missing("public.lf_execution_stage_context_v1(text,text,text)"):
+        psql(container, segment(transitions, "CREATE FUNCTION public.lf_execution_stage_context_v1(", "-- 4. Transition decision"))
+    if function_missing("public.lf_execution_facts_v1(text,text)"):
+        # Reuse the existing exact definition projection, not its rule rows or
+        # synthetic declaration/authority. The function is not invoked here.
+        fixture = (HERE.parent / "adaptive_harness/native_operational_pg17/d03_stage_context_readback_fixture.sql").read_text(encoding="utf-8")
+        first = "CREATE OR REPLACE FUNCTION public.lf_execution_facts_v1("
+        if fixture.count(first) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_FACT_SOURCE_UNRESOLVED")
+        body = fixture[fixture.index(first):]
+        finish = body.find("END $function$;")
+        if finish < 0:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_FACT_SOURCE_END_MISSING")
+        psql(container, body[:finish + len("END $function$;")])
+    if relation_missing("public.lf_capability_registry"):
+        capability = source("lf_capability_registry_destination_resolution_v1")
+        psql(container, segment(capability, "create table public.lf_capability_registry (", "create table public.lf_capability_version_registry ("))
+    if relation_missing("private.lf_evidence_resolver_registry_v1"):
+        psql(container, segment(ledger, "create table private.lf_evidence_resolver_registry_v1 (", "alter table private.lf_evidence_resolver_registry_v1 enable row level security;"))
+        psql(container, "ALTER TABLE private.lf_evidence_resolver_registry_v1 ENABLE ROW LEVEL SECURITY;")
+    # Reuse the published DML, not a second resolver registry. The historical
+    # parent is a read-only official projection, confined to this disposable
+    # database; it is never a synthetic active execution or an effect receipt.
+    snapshot = json.loads((HERE / "resolver_registry_replay_readback.json").read_text(encoding="utf-8"))
+    source_path = ROOT / snapshot["source_path"]
+    if (source_path.parent != MIG or source_path.read_text(encoding="utf-8") != ledger
+            or git("hash-object", str(source_path)).strip() != snapshot["source_blob_sha"]):
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_SOURCE_DRIFT")
+    parents = snapshot["execution_rows"]
+    declared = snapshot["resolver_rows"]
+    if (not parents or not declared
+            or any(p["status"] != "COMPLETED" or p["target_path"] != snapshot["source_path"] for p in parents)
+            or {p["execution_id"] for p in parents} != {r["created_by_execution_id"] for r in declared}
+            or len({r["resolver_id"] for r in declared}) != len(declared)):
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_PROVENANCE_INVALID")
+    parent_cols = ("execution_id", "operation_code", "target_type", "target_code", "target_repo",
+                   "target_path", "status", "created_by_execution_id", "started_at", "completed_at",
+                   "created_at", "updated_at")
+    parent_columns = ",".join(parent_cols)
+    parent_json = sql_literal(json.dumps(parents))
+    psql(container, "INSERT INTO public.lf_operation_execution (" + parent_columns + ") SELECT "
+         + parent_columns + " FROM jsonb_populate_recordset(NULL::public.lf_operation_execution,"
+         + parent_json + "::jsonb) ON CONFLICT (execution_id) DO NOTHING;")
+    # Validate the whole projected row; compare typed values in SQL so
+    # timestamp serialization does not substitute for identity/parity.
+    if psql(container, "SELECT NOT EXISTS(SELECT 1 FROM jsonb_populate_recordset(NULL::public.lf_operation_execution,"
+            + parent_json + "::jsonb) p LEFT JOIN public.lf_operation_execution e USING(execution_id) WHERE "
+            + " OR ".join("e." + c + " IS DISTINCT FROM p." + c for c in parent_cols)
+            + ");").stdout.strip() != "t":
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_PROVENANCE_DRIFT")
+    if psql(container, "SELECT count(*) FROM private.lf_evidence_resolver_registry_v1;").stdout.strip() == "0":
+        psql(container, segment(ledger, "insert into private.lf_evidence_resolver_registry_v1(",
+                                "create or replace function private.fn_lf_evidence_resolver_registry_immutable_v1()"))
+    resolver_cols = ("resolver_id", "provider", "verification_method", "trust_level", "active",
+                     "description", "created_by_execution_id")
+    actual = json.loads(psql(container, "SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY resolver_id),'[]'::jsonb) FROM (SELECT "
+                              + ",".join(resolver_cols) + " FROM private.lf_evidence_resolver_registry_v1) r;").stdout)
+    if actual != sorted(declared, key=lambda r: r["resolver_id"]):
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_DECLARATION_DRIFT")
+    print("NORMATIVE_REPLAY_RESOLVER_DECLARATIONS_VERIFIED count=" + str(len(actual)) + " fixture_only=true effect_authority=false", flush=True)
+    if relation_missing("private.lf_evidence_ledger_v1"):
+        psql(container, segment(ledger, "create table private.lf_evidence_ledger_v1 (", "alter table private.lf_evidence_ledger_v1 enable row level security;"))
+    # Hydrate the entire positive declaration frontier together. Reuse the
+    # official catalog readback and published event-map source, never seed
+    # transitions, producer receipts, judgments or active executions.
+    projection = snapshot["catalog_projection"]
+    for artifact in projection["sources"]:
+        path = ROOT / artifact["path"]
+        if path.parent != MIG or git("hash-object", str(path)).strip() != artifact["blob_sha"]:
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:" + artifact["path"])
+    identifier = re.compile(r"[a-z_][a-z0-9_]*")
+    allowed_types = {"text", "integer", "bigint", "boolean", "jsonb", "text[]", "timestamp with time zone"}
+    def exact_rows(relation, rows, columns):
+        cols = ",".join(columns)
+        value = sql_literal(json.dumps(rows))
+        projected = "SELECT " + cols + " FROM jsonb_populate_recordset(NULL::" + relation + "," + value + "::jsonb)"
+        live = "SELECT " + cols + " FROM " + relation
+        if psql(container, "SELECT NOT EXISTS((" + live + " EXCEPT ALL " + projected + ") UNION ALL ("
+                + projected + " EXCEPT ALL " + live + "));").stdout.strip() != "t":
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DRIFT:" + relation)
+    for table in projection["tables"]:
+        relation = table["relation"]
+        parts = relation.split(".")
+        columns = table["columns"]
+        names = [c["name"] for c in columns]
+        keys = table["primary_key"]
+        if (len(parts) != 2 or parts[0] not in {"public", "private"}
+                or not all(identifier.fullmatch(x) for x in parts + names + keys)
+                or len(set(names)) != len(names) or not set(keys).issubset(names)
+                or any(c["type"] not in allowed_types for c in columns)
+                or any(set(row) != set(names) for row in table["rows"])):
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_SHAPE_INVALID:" + relation)
+        # Replay every official column default, including explicit absence.
+        # The isolated runner consumes the catalog readback, not a live DSN.
+        if any("column_default" not in c or
+               (c["column_default"] is not None and
+                (not isinstance(c["column_default"], str) or not c["column_default"].strip()))
+               for c in columns):
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DEFAULT_MISSING:" + relation)
+        if relation_missing(relation):
+            definitions = [
+                c["name"] + " " + c["type"]
+                + (" DEFAULT (" + c["column_default"] + ")" if c["column_default"] is not None else "")
+                + (" NOT NULL" if c["not_null"] else "")
+                for c in columns
+            ]
+            if keys:
+                definitions.append("PRIMARY KEY (" + ",".join(keys) + ")")
+            psql(container, "CREATE TABLE " + relation + "(" + ",".join(definitions) + ");")
+        # Read back the actual catalog before any declaration or successor DML.
+        actual_defaults = json.loads(psql(container,
+            "SELECT coalesce(jsonb_object_agg(a.attname,pg_get_expr(d.adbin,d.adrelid)),'{}'::jsonb) "
+            "FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum "
+            "WHERE a.attrelid=to_regclass(" + sql_literal(relation) + ") "
+            "AND a.attnum>0 AND NOT a.attisdropped;").stdout)
+        expected_defaults = {c["name"]: c["column_default"] for c in columns}
+        if actual_defaults != expected_defaults:
+            drift = sorted(k for k in set(actual_defaults) | set(expected_defaults)
+                           if k not in actual_defaults or k not in expected_defaults
+                           or actual_defaults[k] != expected_defaults[k])
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DEFAULT_DRIFT:" + relation + ":" + ",".join(drift))
+        print("NORMATIVE_REPLAY_CATALOG_DEFAULT_PARITY relation=" + relation
+              + " columns=" + str(len(columns))
+              + " defaults=" + str(sum(v is not None for v in expected_defaults.values())), flush=True)
+        if psql(container, "SELECT count(*) FROM " + relation + ";").stdout.strip() == "0" and table["rows"]:
+            cols = ",".join(names)
+            psql(container, "INSERT INTO " + relation + "(" + cols + ") SELECT " + cols
+                 + " FROM jsonb_populate_recordset(NULL::" + relation + ","
+                 + sql_literal(json.dumps(table["rows"])) + "::jsonb);")
+        exact_rows(relation, table["rows"], names)
+    if relation_missing("private.lf_harness_event_map_v1"):
+        psql(container, segment(transitions, "CREATE TABLE private.lf_harness_event_map_v1(", "-- 2. Append-only transition receipts."))
+    exact_rows("private.lf_harness_event_map_v1", projection["event_map_rows"], ["harness_event", "event_code"])
+    if function_missing("private.lf_step_stage_v1(text,text)"):
+        stage_source = (HERE.parent / "adaptive_harness/native_operational_pg17/d03_stage_context_readback_fixture.sql").read_text(encoding="utf-8")
+        psql(container, segment(stage_source, "CREATE OR REPLACE FUNCTION private.lf_step_stage_v1(",
+                                "CREATE OR REPLACE FUNCTION private.lf_operation_revision_material_v1("))
+    # Install the exact existing stage reader projection and its definitions;
+    # only structural catalog relations, not runtime claims or evidence.
+    if function_missing("private.lf_operation_stage_contract_readback_v1(jsonb)"):
+        schema = (HERE.parent / "adaptive_harness/native_operational_pg17/schema.sql").read_text(encoding="utf-8")
+        stage_source = (HERE.parent / "adaptive_harness/native_operational_pg17/d03_stage_context_readback_fixture.sql").read_text(encoding="utf-8")
+        for relation in ("lf_operation_registry", "lf_operation_step_judge_bindings"):
+            if relation_missing("public." + relation):
+                pattern = r'CREATE TABLE "public"\."' + re.escape(relation) + r'" \([\s\S]*?\n\);'
+                definitions = re.findall(pattern, schema)
+                if len(definitions) != 1:
+                    raise RuntimeError("NORMATIVE_REPLAY_STAGE_SCHEMA_UNRESOLVED:" + relation)
+                psql(container, definitions[0])
+        if relation_missing("private.lf_component_revisions_v1"):
+            definitions = [line for line in stage_source.splitlines() if line.startswith("CREATE TABLE private.lf_component_revisions_v1(")]
+            if len(definitions) != 1:
+                raise RuntimeError("NORMATIVE_REPLAY_COMPONENT_SCHEMA_UNRESOLVED")
+            psql(container, definitions[0])
+        psql(container, "CREATE SCHEMA IF NOT EXISTS extensions; CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;")
+        for signature, first, last in (
+            ("private.lf_component_digest_v1(jsonb)", "private.lf_component_digest_v1(", "private.lf_execution_pin_current_v1("),
+            ("private.lf_execution_pin_current_v1(text,text,text)", "private.lf_execution_pin_current_v1(", "private.lf_step_contract_set_v1("),
+            ("private.lf_step_contract_set_v1(text)", "private.lf_step_contract_set_v1(", "private.lf_step_stage_v1("),
+            ("private.lf_operation_revision_material_v1(text)", "private.lf_operation_revision_material_v1(", "public.lf_operation_revision_sha256_v1("),
+            ("public.lf_operation_revision_sha256_v1(text)", "public.lf_operation_revision_sha256_v1(", "private.lf_operation_revision_material_ref_v1("),
+            ("private.lf_operation_revision_material_ref_v1(text,text,text,text)", "private.lf_operation_revision_material_ref_v1(", "private.lf_operation_stage_contract_readback_v1("),
+            ("private.lf_operation_stage_contract_readback_v1(jsonb)", "private.lf_operation_stage_contract_readback_v1(", "plataforma.nucleo_contexto_consumo_v1("),
+        ):
+            if function_missing(signature):
+                psql(container, segment(stage_source, "CREATE OR REPLACE FUNCTION " + first, "CREATE OR REPLACE FUNCTION " + last))
+    view_name = "public.v_lf_event_contract_provenance_effective_v4"
+    view_source = projection["provenance_view"]["definition"]
+    if relation_missing(view_name):
+        psql(container, "CREATE VIEW " + view_name + " AS " + view_source)
+    view_actual = psql(container, "SELECT pg_get_viewdef(" + sql_literal(view_name) + "::regclass,true);").stdout
+    if re.sub(r"\s+", " ", view_actual.strip()) != re.sub(r"\s+", " ", view_source.strip()):
+        raise RuntimeError("NORMATIVE_REPLAY_EVENT_PROVENANCE_VIEW_DRIFT")
+    view_rows = projection["provenance_view"]["rows"]
+    if not view_rows:
+        raise RuntimeError("NORMATIVE_REPLAY_EVENT_PROVENANCE_EMPTY")
+    exact_rows(view_name, view_rows, list(view_rows[0]))
+    print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true catalog_tables="
+          + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
@@ -237,7 +468,11 @@ def main():
                 continue
             # A consumer migration outside the Núcleo replays on the minimal LF execution surface, with a
             # synthetic Train execution for its exact file name so its own authority block runs unchanged.
-            if not CORE_NAME.fullmatch(path.name) and "lf_router_downstream_authority_validate_v1" in path.read_text():
+            migration_text = path.read_text(encoding="utf-8")
+            normative_replay = ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_text
+                                and "private.lf_evidence_resolver_registry_v1" in migration_text
+                                and "plataforma.nucleo_regla_versiones" in migration_text)
+            if not normative_replay and not CORE_NAME.fullmatch(path.name) and "lf_router_downstream_authority_validate_v1" in migration_text:
                 psql(name, (HERE / "harness_consumer_pg17.sql").read_text())
                 code = path.name[:-4]
                 psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest) "
@@ -963,6 +1198,33 @@ INSERT INTO transversal.decision_log VALUES
                         or psql(name, snapshot).stdout != prior):
                     raise RuntimeError("MN2_FINAL_OUTER_ROLLBACK_FAILED")
                 print("MN2_FINAL_OUTER_ROLLBACK_PASS 2/2, 23/23", flush=True)
+            # A cross-module producer migration needs the existing Harness
+            # source projection as well as the actual Núcleo catalog. Do not
+            # drop it from replay or synthesize a successful normative receipt.
+            migration_sql = path.read_text(encoding="utf-8")
+            if ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_sql
+                    and "private.lf_evidence_resolver_registry_v1" in migration_sql
+                    and "plataforma.nucleo_regla_versiones" in migration_sql):
+                hydrate_normative_producer_replay_dependencies(name)
+                if "lf_router_downstream_authority_validate_v1" in migration_sql:
+                    # Existing isolated Train transport fixture, after the full schema.
+                    transport = (HERE / "harness_consumer_pg17.sql").read_text()
+                    authority_start = "CREATE OR REPLACE FUNCTION public.lf_router_downstream_authority_validate_v1("
+                    if transport.count(authority_start) != 1:
+                        raise RuntimeError("NORMATIVE_REPLAY_TRAIN_FIXTURE_SOURCE_UNRESOLVED")
+                    psql(name, transport[transport.index(authority_start):])
+                    code = path.stem
+                    fixture_pr = str(uuid.uuid4().int % (10**12) + 1)
+                    fixture_run = str(uuid.uuid4().int % (10**12) + 1)
+                    fixture_id = "EXEC-DB-TRAIN-PR" + fixture_pr + "-" + code[:14] + "-R" + fixture_run
+                    manifest = {"producer": "lf-migration-merge-train", "pr": fixture_pr,
+                                "train_run_id": fixture_run, "fixture_only": True, "effect_authority": False}
+                    values = [fixture_id, "ACTUALIZACION_DB_LF", "MIGRATION", code,
+                              git("config", "--get", "remote.origin.url").strip(), str(path.relative_to(ROOT)),
+                              "IN_PROGRESS", json.dumps(manifest), fixture_id]
+                    psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
+                         "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
+                         + ",".join(sql_literal(x) for x in values) + ");")
             replay = psql(name, path.read_text())
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
