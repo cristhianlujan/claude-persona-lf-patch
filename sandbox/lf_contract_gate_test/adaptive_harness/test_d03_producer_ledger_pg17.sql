@@ -3,6 +3,7 @@
 -- adapter and producer-binding candidate. Only orchestration authority and
 -- the rule package/calculator boundary are explicitly local fixtures.
 -- No synthetic receipt insertion in this case; no production grant.
+\ir d03_fact_material_candidate.sql
 CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 DO $ext$ BEGIN
