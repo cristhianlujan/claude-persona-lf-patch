@@ -188,6 +188,50 @@ def qualify(testcase):
         testcase.assertEqual(proof["receipt_sha256"],replay["receipt_sha256"])
         testcase.assertEqual(run("SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id="+literal(boot)+";"),"0")
         print("LF_BOOTSTRAP_RECONCILIATION_CANDIDATE_PASS fixture_only=true cases=8 effect_authority=false")
+        # Actual D03 stage registration migration, same governed declaration fixture.
+        next_candidates=list((root/"supabase/migrations").glob("*_lf_harness_d03_readonly_stage_binding_v1.sql"))
+        testcase.assertEqual(len(next_candidates),1)
+        nxt=next_candidates[0]
+        names2=("lf_operation_steps","lf_operation_step_contracts","lf_operation_judges","lf_operation_step_judge_bindings","lf_router_action_registry")
+        definitions2=[]
+        for name in names2:
+            matches=re.findall(r'CREATE TABLE "public"\."'+re.escape(name)+r'" \([\s\S]*?\n\);',schema)
+            testcase.assertEqual(len(matches),1,name)
+            definitions2.extend(matches)
+        for line in schema.splitlines():
+            if any(line.startswith('ALTER TABLE "public"."' + name + '" ADD CONSTRAINT ') for name in names2):
+                definitions2.append(line)
+        run("\n".join(definitions2))
+        for name in names2[:4]:
+            run("CREATE TRIGGER d03_provenance_guard BEFORE INSERT OR UPDATE ON public."+name+
+                " FOR EACH ROW EXECUTE FUNCTION public.fn_lf_operation_provenance_guard_v1();")
+        run(path=runtime/"d03_stage_context_readback_fixture.sql")
+        pr2=str(secrets.randbelow(900000)+100000)
+        run2=str(secrets.randbelow(900000000)+100000000)
+        tr2="EXEC-DB-TRAIN-PR"+pr2+"-"+nxt.stem[:14]+"-R"+run2
+        m2=json.dumps({"producer":"lf-migration-merge-train","pr":pr2,"train_run_id":run2})
+        run("INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,request_sha256,created_by_execution_id) VALUES ("+",".join(
+            [literal(tr2),"'ACTUALIZACION_DB_LF'","'MIGRATION'",literal(nxt.stem),"'fixture/repo'",literal("supabase/migrations/"+nxt.name),
+             "'IN_PROGRESS'",literal(m2)+"::jsonb",literal(hashlib.sha256(nxt.read_bytes()).hexdigest()),literal(tr2)])+");")
+        run("INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status) VALUES ("+
+             literal(tr2)+",1,'preflight','PASS_CLEAN'); INSERT INTO public.declaration_train_fixture VALUES ("+literal(tr2)+",false);")
+        run(path=nxt,error="D03_STAGE_TRAIN_AUTHORITY_REQUIRED")
+        testcase.assertEqual(run("SELECT count(*) FROM public.lf_operation_steps WHERE operation_code="+literal(op)+";"),"0")
+        run("UPDATE public.declaration_train_fixture SET valid=true WHERE execution_id="+literal(tr2)+";")
+        run(path=nxt)
+        proof2=json.loads(run("SELECT manifest->'stage_declaration_readback' FROM public.lf_operation_execution WHERE created_by_execution_id="+literal(tr2)+" AND target_code="+literal(op)+" AND status='COMPLETED';"))
+        testcase.assertEqual(proof2["stage_output"]["state"],"PRESENT")
+        testcase.assertEqual(proof2["normative_context"]["status"],"CONTEXT_MAPPED")
+        testcase.assertEqual(proof2["normative_output"]["reason"],"INTEGRATION_BINDING_PENDING")
+        testcase.assertFalse(proof2["effect_authority"])
+        testcase.assertFalse(proof2["runtime_activation"])
+        testcase.assertEqual(run("SELECT count(*) FROM public.lf_operation_execution WHERE operation_code="+literal(op)+";"),"0")
+        testcase.assertEqual(run("SELECT count(*) FROM public.lf_operation_step_judge_bindings WHERE operation_code="+literal(op)+" AND status='ACTIVE_ENFORCEMENT';"),"0")
+        testcase.assertEqual(run("SELECT status FROM public.lf_operation_registry WHERE operation_code="+literal(op)+";"),"CANDIDATO_READ_ONLY")
+        testcase.assertEqual(run("SELECT count(*) FROM public.lf_operation_contracts WHERE operation_code="+literal(op)+" AND status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO') AND allowed ? 'sandbox_construction';"),"0")
+        run(path=nxt,error="D03_STAGE_DECLARATION_PREIMAGE_DRIFT")
+        print("LF_D03_READONLY_STAGE_DECLARATION_PASS context=MAPPED normative=INTEGRATION_BINDING_PENDING effect_authority=false fixture_train=true")
+
 
     finally:
         run("DROP DATABASE " + db + ";", database="postgres")
