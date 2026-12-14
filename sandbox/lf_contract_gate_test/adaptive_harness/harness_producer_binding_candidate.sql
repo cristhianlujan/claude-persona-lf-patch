@@ -234,6 +234,7 @@ DECLARE e public.lf_operation_execution%ROWTYPE; st private.lf_lifecycle_stages_
  ref0 jsonb; ref_text text; parts text[]; ids jsonb:='[]'::jsonb; consumer jsonb; material jsonb;
  nstatus text:='NOT_EVALUATED'; nreason text; codes jsonb; decision text; core jsonb; rsha text;
  producer_proof jsonb; producer_receipts jsonb:='[]'::jsonb;
+ caller0 jsonb; caller_bound boolean:=false;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
  IF NOT FOUND THEN RETURN jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_DECISION_V1',
@@ -257,6 +258,29 @@ BEGIN
  scope0:=CASE WHEN st.effect_stage THEN 'EFFECT' ELSE 'NO_EFFECT' END;
  transport:=jsonb_build_object('authority_receipt_ref',p_occurrence->>'authority_receipt_ref',
   'request_sha256',p_occurrence->>'request_sha256');
+ -- Transport metadata is derived by the existing authenticated Edge. Match
+ -- the admitted execution; never promote the metadata itself to authority.
+ IF st.effect_stage THEN
+  caller0:=p_occurrence->'authenticated_caller';
+  caller_bound:=coalesce(jsonb_typeof(caller0)='object'
+   AND caller0->>'method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+   AND e.status='IN_PROGRESS'
+   AND nullif(e.manifest->>'governed_caller_method','') IS NOT NULL
+   AND caller0->>'repository'=e.manifest->>'caller_repository'
+   AND caller0->>'workflow_ref'=e.manifest->>'caller_workflow_ref'
+   AND caller0->>'workflow_sha'=e.manifest->>'caller_workflow_sha'
+   AND caller0->>'workflow_sha' ~ '^[0-9a-f]{40}$'
+   AND caller0->>'run_id' ~ '^[0-9]{1,30}$'
+   AND transport->>'authority_receipt_ref'=
+       'github-oidc://'||(caller0->>'repository')||'/actions/runs/'||(caller0->>'run_id'),false);
+  transport:=transport||jsonb_build_object('execution_context_bound',caller_bound);
+  IF caller_bound THEN
+   transport:=transport||jsonb_build_object('authenticated_caller',jsonb_build_object(
+    'method',caller0->>'method','repository',caller0->>'repository',
+    'workflow_ref',caller0->>'workflow_ref','workflow_sha',caller0->>'workflow_sha',
+    'run_id',caller0->>'run_id'));
+  END IF;
+ END IF;
  event0:=nullif(btrim(p_occurrence->>'event_id'),'');
  IF coalesce(transport->>'authority_receipt_ref','') !~ '^github-oidc://[^/]+/[^/]+/actions/runs/[0-9]+$'
  OR coalesce(transport->>'request_sha256','') !~ '^[0-9a-f]{64}$' THEN
@@ -302,6 +326,16 @@ BEGIN
    THEN reason0:='NORMATIVE_OCCURRENCE_CONTEXT_CHANGED';
   ELSE
    occ:=src.occurrence; phase:='REUSED';
+   IF st.effect_stage THEN
+    -- Compare the admitted workflow and the sealed prepared transport. A
+    -- different run is recorded independently and is not a grant.
+    caller_bound:=caller_bound
+     AND src.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
+     AND coalesce((src.decision_material#>'{transport,authenticated_caller}')-'run_id'
+                  = (transport->'authenticated_caller')-'run_id',false);
+    caller_bound:=coalesce(caller_bound,false);
+    transport:=transport||jsonb_build_object('execution_context_bound',caller_bound);
+   END IF;
    -- Effect paths may not silently fall back to unbound caller ledger material.
    -- A declaration with no normative outputs may still be evaluated by the
    -- existing calculator with no evidence; it does not gain effect authority.
@@ -377,6 +411,9 @@ BEGIN
    codes:=codes||to_jsonb('LIFECYCLE_NORMATIVE_NOT_COMPLIANT_AT_EFFECT:'||coalesce(nreason,nstatus)); END IF;
   -- A sealed proposal and a calculation are not the event/producer/PEP authority.
   -- Do not enable the effect before the existing authorized producer and writer are linked.
+  IF NOT caller_bound THEN
+   codes:=codes||'"LIFECYCLE_EFFECT_OCCURRENCE_CONTEXT_UNBOUND"';
+  END IF;
   codes:=codes||'"LIFECYCLE_EFFECT_AUTHORITY_UNATTESTED"';
  END IF;
  decision:=CASE WHEN jsonb_array_length(codes)>0 OR structural->>'decision'='BLOCK' THEN 'BLOCK'
