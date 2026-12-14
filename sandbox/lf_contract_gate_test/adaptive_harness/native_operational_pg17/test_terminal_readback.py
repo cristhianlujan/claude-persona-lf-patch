@@ -794,6 +794,33 @@ class GlobalGuidance(unittest.TestCase):
         finally:
             del sys.path[:2]
 
+    def test_recursive_causal_diagnosis_delivered_without_authority_expansion(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
+        for marker in ("Recursive causal diagnosis","Systemic Root Cause Repair LF",
+                       "who declared it","fields, types, requiredness","counterexample/negative falsifier",
+                       "follow that dependency to its origin","first bad control, escape control",
+                       "gap-resolution cascade","visited identities","existing EKB preparation"):
+            self.assertIn(marker,rules)
+        self.assertTrue((root/"profiles/systemic_root_cause_repair_lf/SKILL.md").is_file())
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                c=make(action,"fixture","fixture")
+                for marker in ("DIAGNOSTICO_CAUSAL_RECURSIVO","quién declara el contrato exacto",
+                               "campos, tipos, obligatoriedad","contraejemplo falsador",
+                               "retrocede a esa dependencia y repite","control de escape",
+                               "cascada SRCR de fuentes","evidencia nueva","aprendizaje EKB existente"):
+                    self.assertIn(marker,c["instruction"])
+                self.assertFalse(c["effect_authority"])
+                self.assertFalse(c["terminal_response_allowed"])
+                self.assertFalse(c["user_action_required"])
+        finally:
+            del sys.path[:2]
+
     def test_internal_message_attribution_preserves_platform_and_recipient_boundaries(self):
         import sys
         root=Path(__file__).resolve().parents[4]
