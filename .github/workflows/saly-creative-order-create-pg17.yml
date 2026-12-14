@@ -2712,8 +2712,9 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: read
     concurrency:
-      group: lf-native-issue-${{ github.event.pull_request.head.sha }}
+      group: lf-native-issue-${{ github.event.pull_request.number }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4

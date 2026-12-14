@@ -67,6 +67,76 @@ def inspect_claim_response(comment, binding, request_id, owner_id, canonical, re
     return "ACCEPTED"
 
 
+# The existing Actions artifact is the transport. It is not an execution
+# approval: only exact, authenticated, terminal sandbox provenance is accepted.
+def read_recovery_archive(archive, artifact, run, mandate):
+    import hashlib
+    import io
+    import zipfile
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    def need(ok):
+        if not ok:
+            raise ValueError(code)
+    need(isinstance(archive,bytes) and 0<len(archive)<=8_000_000
+         and artifact.get("digest")=="sha256:"+hashlib.sha256(archive).hexdigest()
+         and artifact.get("expired") is False
+         and artifact.get("name")=="lf-native-issue-receiver-receipt"
+         and artifact.get("workflow_run",{}).get("id")==run.get("id")
+         and artifact.get("workflow_run",{}).get("head_sha")==run.get("head_sha")
+         and run.get("status")=="completed" and run.get("run_attempt")==1
+         and run.get("event")=="pull_request"
+         and run.get("head_repository",{}).get("full_name")==mandate["repository"]
+         and run.get("head_branch")==mandate["branch"]
+         and any(x.get("number")==mandate["pr_number"] for x in run.get("pull_requests",[])))
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as z:
+            entries=z.infolist()
+            need(len(entries)==1 and entries[0].filename=="native-issue-dispatch-receipt.json"
+                 and 0<entries[0].file_size<=8_000_000)
+            receipt=json.loads(z.read(entries[0]))
+    except (zipfile.BadZipFile,UnicodeError,ValueError) as exc:
+        raise ValueError(code) from exc
+    proof=receipt.get("recovery_continuity",{})
+    need(receipt.get("head_sha")==run.get("head_sha")
+         and str(receipt.get("run_id"))==str(run.get("id"))
+         and receipt.get("effect_authority") is False
+         and proof.get("mandate")==mandate
+         and proof.get("source_head_sha")==run.get("head_sha")
+         and str(proof.get("source_run_id"))==str(run.get("id"))
+         and proof.get("effect_authority") is False
+         and proof.get("historical_approvals_transfer") is False
+         and proof.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+         and type(proof.get("attempts_used")) is int and 0<=proof["attempts_used"]<=3
+         and isinstance(proof.get("last_failures"),dict)
+         and isinstance(proof.get("local_parent_execution_id"),str)
+         and bool(proof["local_parent_execution_id"])
+         and isinstance(proof.get("ledger_readback"),dict))
+    ledger=proof["ledger_readback"]
+    parent=proof.get("parent_readback",{})
+    need(parent.get("execution_id")==proof["local_parent_execution_id"]
+         and parent.get("scope")==mandate
+         and all(isinstance(parent.get(k),str) and len(parent[k])==64
+                 and all(c in "0123456789abcdef" for c in parent[k])
+                 for k in ("request_sha256","operation_revision_sha256"))
+         and type(ledger.get("scope_count")) is int and ledger["scope_count"] in (1,2)
+         and all(type(ledger.get(k)) is int and ledger[k]>=0
+                 for k in ("total","verified","attempts_used","rejudges","inherited_attempts_used"))
+         and ledger["total"]==ledger["verified"]==ledger["attempts_used"]+ledger["rejudges"]
+         and proof["attempts_used"]==ledger["attempts_used"]+ledger["inherited_attempts_used"]
+         and (ledger["inherited_attempts_used"]==0 or
+             isinstance(proof.get("prior_archive_digest"),str)
+             and proof["prior_archive_digest"].startswith("sha256:")))
+    for row in proof["last_failures"].values():
+        need(isinstance(row,dict) and row.get("identity_verifiable") is True
+             and row.get("outcome") in ("FAIL","BLOCKED","RETURN")
+             and all(isinstance(row.get(k),str) and len(row[k])==64
+                 and all(c in "0123456789abcdef" for c in row[k])
+                 for k in ("artifact_sha256","error_sha256")))
+    return {"proof":proof,"artifact_id":artifact["id"],"archive_digest":artifact["digest"],
+            "source_run_id":str(run["id"]),"source_head_sha":run["head_sha"],
+            "effect_authority":False}
+
+
 def self_test(receiver):
     import hashlib
     import uuid

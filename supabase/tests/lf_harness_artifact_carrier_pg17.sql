@@ -101,6 +101,17 @@ BEGIN
  r:=public.lf_execution_artifact_carrier_v1('EXEC-CARRIER',c||'{"run_id":"78"}',p);PERFORM pg_temp.ok(r->>'idempotent'='true','replay different run');n:=n+1;
  UPDATE public.lf_operation_execution SET manifest=manifest||'{"fixture_router_valid":false}' WHERE execution_id='EXEC-CARRIER';
  r:=public.lf_execution_artifact_carrier_v1('EXEC-CARRIER',c,p);PERFORM pg_temp.ok(r->>'code'='ARTIFACT_CARRIER_ROUTER_UNATTESTED','router denial');n:=n+1;
+ -- D07: exercise the published function's actual refusal for a fresh execution
+ -- with a changed run/workflow identity. Existing same-execution cross-run READ
+ -- above is valid; no historical admission may be invented for the fresh ID.
+ RAISE NOTICE 'LF_D07_EXISTING_CARRIER_PIN_REFUSAL %',r;
+ r:=public.lf_execution_artifact_carrier_v1('EXEC-NATIVE-'||gen_random_uuid()::text,
+   c||jsonb_build_object('run_id',((c->>'run_id')::numeric+2)::text,
+                        'workflow_sha',substr(encode(sha256(convert_to(gen_random_uuid()::text,'UTF8')),'hex'),1,40)),
+   jsonb_build_object('op','READ','key',p->>'key','sha256',h));
+ -- The caller contract requires run_id to be a JSON string.
+ PERFORM pg_temp.ok(r->>'code'='ARTIFACT_CARRIER_SCOPE_UNATTESTED','fresh execution must not adopt old artifact');
+ RAISE NOTICE 'LF_D07_EXISTING_CARRIER_FRESH_EXECUTION_REFUSAL %',r;
  PERFORM pg_temp.ok(NOT has_function_privilege('anon','public.lf_execution_artifact_carrier_v1(text,jsonb,jsonb)','EXECUTE') AND NOT has_function_privilege('authenticated','public.lf_execution_artifact_carrier_v1(text,jsonb,jsonb)','EXECUTE') AND has_function_privilege('service_role','public.lf_execution_artifact_carrier_v1(text,jsonb,jsonb)','EXECUTE'),'ACL');n:=n+1;
  RAISE WARNING 'LF_HARNESS_ARTIFACT_CARRIER_PG17_PASS %/9',n;
 END $t$;

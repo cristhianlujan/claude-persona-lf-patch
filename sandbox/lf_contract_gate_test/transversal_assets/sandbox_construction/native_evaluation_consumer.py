@@ -67,6 +67,26 @@ LEARN_INSTRUCTION = (
 )
 
 
+def bounded_recovery_settings(policy=None, *, attempts_used=0):
+    """Shared optional recovery budget; no effect or execution authority.
+
+    A legacy snapshot has the owner-approved default. A successor may set
+    recorder.recovery to disable this automation or lower its budget.
+    """
+    require(type(attempts_used) is int and attempts_used >= 0,
+            "CONTINUATION_PROJECTION_POLICY_INVALID")
+    modules = policy.get("modules", {}) if policy is not None else {}
+    recorder = modules.get("recorder", {})
+    settings = recorder.get("recovery", {"enabled": True, "max_attempts": 3})
+    require(isinstance(settings, dict) and type(settings.get("enabled")) is bool
+            and type(settings.get("max_attempts")) is int
+            and 1 <= settings["max_attempts"] <= 3,
+            "CONTINUATION_PROJECTION_POLICY_INVALID")
+    return {"enabled": settings["enabled"], "max_attempts": settings["max_attempts"],
+            "remaining": max(0, settings["max_attempts"] - attempts_used)
+                         if settings["enabled"] else 0}
+
+
 def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANCE",
                   policy=None, authorized_events=None, unresolved_guidance=()):
     # Render advice from the pinned contract; projection never grants permission.
@@ -151,12 +171,28 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
             "dinámica aplicable, incluida la autoridad productor–Ledger–PEP; un merge de fuente o fixture no acredita esos resultados. "
             "Conserva ZERO_COST_ONLY y cero escrituras en tablas productivas. "
         )
+    recovery = bounded_recovery_settings(policy)
+    cycle = (
+        "RECUPERACIÓN ACOTADA: ante FAIL/BLOCKED recuperable en CI, PASE o evaluación, "
+        f"ejecuta hasta {recovery['max_attempts']} intentos de reparación material por mandato en el turno activo, "
+        "sin esperar otro prompt. Cuenta cada intento desde el primer cambio, también entre revisiones "
+        "del mismo candidato; no reinicies por nuevo job, despacho o SHA. Reutiliza el diagnóstico causal "
+        "y la negativa/recibo existentes, revalida la revisión exacta y continúa si PASS. "
+        "No reintentes sin delta causal, autoridad o evidencia; si requiere nueva revisión, conserva "
+        "la anterior y usa la ruta gobernada vigente. Al agotar presupuesto, registra el checkpoint "
+        "y la próxima acción; no afirmes cierre ni vuelvas a pedir permiso para trabajo independiente ya autorizado. "
+        if recovery["enabled"] else
+        "RECUPERACIÓN ACOTADA: automatización desactivada; conserva recibo, causa y siguiente acción "
+        "gobernada. No inicia otro intento automático; los controles obligatorios y el trabajo "
+        "independiente autorizado siguen vigentes. "
+    )
     permanent = ("CONTINUIDAD OBLIGATORIA. Ejecuta ahora esta acción en el mismo chat nativo y "
                  "la misma ejecución; no termines en un resumen ni solicites al usuario continuar. "
                  "Recupera cursor, revisión fijada y controles aplicables por las autoridades vigentes; "
                  "conserva evidencia y no transfieras aprobaciones. ZERO_COST_ONLY. "
                  "LOTE COMPLETO: inventaría todas las fallas conocidas, repara en el mismo ciclo "
-                 "las causas independientes autorizadas y revalida el conjunto; no pares tras una sola. "
+                 "las causas independientes autorizadas dentro del presupuesto aplicable y revalida el conjunto; no pares tras una sola. "
+                 + cycle
                  + ("CI EN CURSO: queued/in_progress no es salida terminal; consulta hasta conclusión y "
                  "consume trabajo independiente mientras tanto. Respeta el techo vigente; solo "
                  "suspende por dependencia indispensable o techo acreditado con checkpoint y reanudación. " if "ci" in applicable else "")
@@ -1119,9 +1155,20 @@ def accept_independent_audit_readback(*, receipt_candidate, trusted_receipt_read
                 "Discrepancia resuelta, juicio corregido y evidencia releída o impedimento acreditado.")
         elif original == "FAIL":
             follow = _continuation("RESOLVE_REPAIR_AUTHORITY",
-                "Conserva el juicio FAIL auditado; recupera estrategia la orientación de recuperación vigente, intento, límite y autoridad "
-                "vigentes. Repara lo afectado y revalida; la auditoría PASS no convierte el sujeto en PASS.",
+                "Conserva el juicio FAIL auditado; consume D07 por la recuperación vigente del mismo cursor: "
+                "RESOLVE_CAUSE_REUSE_AND_RESUBMIT, con negativa e intento actuales y autoridad verificada. "
+                "Aplica NO_LITERAL_RETRY_ON_ROUTE_BLOCK, conserva el presupuesto del mandato y revalida "
+                "el material afectado; exige el recibo Bootstrap Parity de PG17 cuando sea aplicable. "
+                "La auditoría PASS no convierte el sujeto en PASS.",
                 "Reparación y nueva evaluación del mismo cursor acreditadas.")
+            follow["recovery_context"]={
+                "action":"RESOLVE_CAUSE_REUSE_AND_RESUBMIT",
+                "original_receipt_ref":s["subject_receipt_id"],
+                "original_receipt_sha256":trusted_receipt_readback["receipt_sha256"],
+                "audit_receipt_ref":final["receipt_id"],
+                "audit_receipt_sha256":final["receipt_sha256"],
+                "requires_current_refusal":True,"same_cursor_required":True,
+                "effect_authority":False}
         elif original == "BLOCKED":
             follow = _continuation("RESOLVE_MISSING_EVIDENCE",
                 "Conserva el bloqueo original auditado y recupera solo la evidencia o autoridad faltante. "
