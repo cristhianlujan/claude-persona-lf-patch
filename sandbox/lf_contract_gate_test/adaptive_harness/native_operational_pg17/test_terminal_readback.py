@@ -1067,4 +1067,119 @@ class GlobalGuidance(unittest.TestCase):
         self.assertEqual(claude.count("Poll the exact Train and PR to terminal"), 1)
 
 
+
+
+class BoundedRecoveryLoop(unittest.TestCase):
+    """Exercise the existing runner loop with deterministic boundary doubles.
+    This is not live native, semantic diagnosis, or production attestation.
+    """
+    def run_scenario(self, settlements, *, enabled=True, limit=3, child_repairs=0,
+                     expected_error=None):
+        import json
+        import sys
+        from unittest.mock import Mock, patch
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            consumer=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))
+        finally:
+            del sys.path[:2]
+        policy={"modules":{"recorder":{"recovery":{"enabled":enabled,"max_attempts":limit}}}}
+        snapshot={"snapshot":{"policy_payload":policy}}
+        steps=[{"step_id":s} for s in ("first","second")]
+        def opened(index):
+            return {"state":"OPEN","offer":{"dispatch_id":index+1,
+                    "cursor_step":steps[index]["step_id"]},"offer_sha256":"fixture-offer"}
+        init={"offer":opened(0),"modular_configuration":snapshot,"admission":{}}
+        pending=iter(settlements)
+        claims=[]; repairs=[]; successors=[]; observed=[]
+        receiver=Mock()
+        receiver.head=receiver.event_sha=receiver.run="fixture"
+        receiver.pr_number=receiver.issue=None
+        def sql(query,eid,cursor,**kwargs):
+            if "lf_native_sandbox_claim_v1" in query:
+                return {"state":"CLAIMED","dispatch_claim":{"lease_fence":1},
+                        "contract_pin_sha256":"fixture-pin","dispatch_claim_sha256":"fixture-claim",
+                        "contract":{"task":{"kind":"EVALUATE"}}}
+            if "lf_canonical_sha256_v1" in query and "lf_native_sandbox_settle_v1" not in query:
+                return "fixture-digest"
+            if "lf_native_sandbox_settle_v1" in query:
+                state=next(pending)
+                observed.append((cursor,state))
+                return {"state":state}
+            if "'repair_pins'" in query:
+                return {}
+            self.fail("Unexpected receiver query: "+query)
+        receiver.sql.side_effect=sql
+        def dispatch(request):
+            b=request["binding"]
+            if b["phase"]=="CLAIM":
+                claims.append(b["cursor_step"])
+                return {"material":request["reply_format"],"response_ref":"fixture-claim"}
+            if b["lease_fence"]!=1:
+                raise RuntimeError("NATIVE_CONTRACT_CLAIM_READBACK_REQUIRED")
+            return {"material":{"verdict":"FAIL"},"response_ref":"fixture-judgment"}
+        def repair(receiver, dispatch, consumer, handoff, settled, original, entry):
+            cursor=handoff["binding"]["cursor_step"]
+            repairs.append(cursor)
+            entry.setdefault("repairs",[]).append({"state":"CONSUMED"})
+            return {"material":{"verdict":"PASS"},"response_ref":"fixture-repair"}
+        def successor(receiver,eid,settled,steps):
+            successors.append(claims[-1])
+            return opened(1) if len(successors)==1 else {"state":"NO_OPEN_DISPATCH"}
+        def checkpoint(receiver,eid,history,offer,reason):
+            return {"exit_gate":{"reason":reason,"terminal_response_allowed":False},"history":history}
+        output=Mock()
+        prior={"history":[{"repairs":[{} for _ in range(child_repairs)]}]} if child_repairs else None
+        runner=m["consume_operation"]
+        with patch.dict(runner.__globals__,{"require_current":lambda *a:None,
+                 "resolve_refusal":repair,"resolve_consumed_successor":successor,
+                 "terminal_readback":lambda *a:{"fixture_only":True},
+                 "modular_policy_readback":lambda *a:snapshot,"failure_checkpoint":checkpoint}):
+            if expected_error:
+                with self.assertRaisesRegex(RuntimeError,expected_error):
+                    runner(receiver,dispatch,consumer,"fixture-owner","fixture-execution",
+                           steps,init,output,prior_child=prior)
+            else:
+                runner(receiver,dispatch,consumer,"fixture-owner","fixture-execution",
+                       steps,init,output,prior_child=prior)
+        self.assertIsNone(next(pending,None),"Unused settlement: runner did not follow expected path")
+        record=json.loads(output.write_text.call_args.args[0])
+        self.assertFalse(record.get("effect_authority",False))
+        return claims,repairs,successors,observed,record
+
+    def test_repair_then_continue_next_step(self):
+        claims,repairs,successors,observed,record=self.run_scenario(
+            ["BLOCKED","CONSUMED","CONSUMED"])
+        self.assertEqual(claims,["first","second"])
+        self.assertEqual(repairs,["first"])
+        self.assertEqual(successors,claims)
+        self.assertEqual(observed,[("first","BLOCKED"),("first","CONSUMED"),("second","CONSUMED")])
+        self.assertEqual(record["exit_gate"],{"fixture_only":True})
+
+    def test_budget_shared_across_steps(self):
+        claims,repairs,successors,_,record=self.run_scenario(
+            ["BLOCKED","CONSUMED","BLOCKED"],limit=1,expected_error="REPAIR_BUDGET_EXHAUSTED")
+        self.assertEqual(claims,["first","second"])
+        self.assertEqual(repairs,["first"])
+        self.assertEqual(successors,["first"])
+        self.assertFalse(record["exit_gate"]["terminal_response_allowed"])
+
+    def test_budget_shared_with_child(self):
+        _,repairs,successors,_,record=self.run_scenario(
+            ["BLOCKED"],child_repairs=3,expected_error="REPAIR_BUDGET_EXHAUSTED")
+        self.assertEqual(repairs,[])
+        self.assertEqual(successors,[])
+        self.assertEqual(len(record["child_receipt"]["history"][0]["repairs"]),3)
+
+    def test_off_preserves_block_and_no_retry(self):
+        _,repairs,successors,_,record=self.run_scenario(
+            ["BLOCKED"],enabled=False,expected_error="AUTOMATIC_RECOVERY_DISABLED")
+        self.assertEqual(repairs,[])
+        self.assertEqual(successors,[])
+        self.assertEqual(record["history"][0]["receipt"]["state"],"BLOCKED")
+        self.assertFalse(record["exit_gate"]["terminal_response_allowed"])
+
+
 if __name__=="__main__": unittest.main()
