@@ -677,6 +677,29 @@ class GlobalGuidance(unittest.TestCase):
         finally:
             del sys.path[:2]
 
+    def test_schema_signature_and_immutable_successor_preflight(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
+        for marker in ("SCHEMA_SIGNATURE_PRECHECK","IMMUTABLE_RULE_VERSION_SUCCESSOR_REQUIRED",
+                       "argument names/types","constraints and triggers","promotion of a successor",
+                       "A registered resolver is not proof of a producer","cannot become BOUND or PASS"):
+            self.assertIn(marker,rules)
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                c=make(action,"fixture","fixture")
+                for marker in ("SCHEMA_SIGNATURE_PRECHECK","IMMUTABLE_RULE_VERSION_SUCCESSOR_REQUIRED",
+                               "no UPDATE","promoción de sucesora","no BOUND ni PASS",
+                               "candidato integrado bloqueado"):
+                    self.assertIn(marker,c["instruction"])
+                self.assertFalse(c["effect_authority"])
+                self.assertFalse(c["terminal_response_allowed"])
+        finally:
+            del sys.path[:2]
+
     def test_internal_message_attribution_preserves_platform_and_recipient_boundaries(self):
         import sys
         root=Path(__file__).resolve().parents[4]
