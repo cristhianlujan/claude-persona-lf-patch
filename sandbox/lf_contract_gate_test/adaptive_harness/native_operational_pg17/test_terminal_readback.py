@@ -600,6 +600,9 @@ class PostMergeReconciliation(unittest.TestCase):
 
 
 class GovernedMaterialization(unittest.TestCase):
+    def test_exact_sandbox_operation_declaration_pg17(self):
+        runpy.run_path(str(Path(__file__).with_name('test_operation_declaration_pg17.py')))["qualify"](self)
+
     def test_migration_exact_candidate_and_no_effect_grants(self):
         root=Path(__file__).resolve().parents[4]
         candidates=list((root/"supabase/migrations").glob("*_lf_harness_governed_db_materialization_v1.sql"))
