@@ -1157,6 +1157,122 @@ class GlobalGuidance(unittest.TestCase):
 
 
 
+class OpenCausalRecovery(unittest.TestCase):
+    """Same open incident entry for distinct causal graphs, not live effect authority."""
+    def setUp(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            self.consumer=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))
+        finally:
+            del sys.path[:2]
+
+    def scenario(self, origin, chain, *, unknown=False, repeat=False, used=0):
+        import hashlib
+        key=lambda s:hashlib.sha256(s.encode()).hexdigest()
+        make=m["recovery_incident"]
+        incident=make(mandate="fixture-mandate",origin=origin,literal="observed rejection",
+                      artifact_sha256=key("before"),evidence_ref="fixture://terminal",
+                      observations={"material":chain[0]})
+        graph={}
+        for i,node in enumerate(["incident"]+chain):
+            next_node=(["incident"]+chain)[i+1:i+2]
+            graph[node]={"key":node,"state":"FAILED" if next_node or not unknown else "UNKNOWN",
+                         "dependencies":next_node,"dependencies_complete":True,
+                         "evidence_ref":"fixture://readback/"+node,"source_ref":"fixture://source/"+node,
+                         "falsifier_ref":"fixture://probe/"+node,"root_cause_verified":not next_node and not unknown}
+        class Port:
+            def __init__(self): self.used=used;self.records=[];self.applied=[];self.continued=[]
+            def inspect(self,inc,node): return graph[node]
+            def attempts_readback(self,mandate):
+                return {"verified":True,"mandate":mandate,"attempts_used":self.used,
+                        "last_failure":incident if repeat else None}
+            def plan(self,inc,trace):
+                return {"authority_verified":True,"mandate":inc["mandate"],"artifact_sha256":inc["artifact_sha256"],
+                        "production_write":False,"paid_model_api_calls":0,"frontier":trace["minimum_frontier"],
+                        "delta_ref":"fixture://delta","authority_ref":"fixture://authority"}
+            def reserve(self,inc,plan,history):
+                self.used+=1
+                return {"verified":True,"mandate":inc["mandate"],"attempts_used":self.used,
+                        "delta_ref":plan["delta_ref"],"receipt_ref":"fixture://reservation"}
+            def apply(self,inc,plan,res):
+                self.applied.append(plan["frontier"])
+                return {"verified":True,"delta_ref":plan["delta_ref"],"production_write":False,
+                        "paid_model_api_calls":0,"artifact_sha256":key("after")}
+            def revalidate(self,inc,applied):
+                return {"terminal":True,"verified":True,"artifact_sha256":applied["artifact_sha256"],
+                        "outcome":"PASS","evidence_ref":"fixture://terminal-pass"}
+            def record(self,r): self.records.append(r)
+            def continue_current(self,inc,validation): self.continued.append(validation)
+        port=Port()
+        result=m["resolve_incident"](incident,self.consumer,port)
+        return result,port
+
+    def test_sql_gate_recovers_at_data_origin(self):
+        result,port=self.scenario("PASE",["emitter","predicate","relation","missing seed"])
+        self.assertEqual(result["state"],"REVALIDATED")
+        self.assertEqual(port.applied,[["missing seed"]])
+        self.assertEqual(port.used,1)
+        self.assertEqual(len(port.continued),1)
+
+    def test_future_origin_recovers_at_contract_dependency(self):
+        result,port=self.scenario("future consumer",["receiver","contract","binding","provider","signature"])
+        self.assertEqual(result["state"],"REVALIDATED")
+        self.assertEqual(port.applied,[["signature"]])
+        self.assertEqual(len(port.continued),1)
+
+    def test_unknown_repeated_and_exhausted_never_apply(self):
+        for options,expected in (({"unknown":True},"NEEDS_MORE_EVIDENCE"),
+                                 ({"repeat":True},"NO_PROGRESS"),({"used":3},"BUDGET_EXHAUSTED")):
+            result,port=self.scenario("PG17",["dependency"],**options)
+            self.assertEqual(result["state"],expected)
+            self.assertEqual(port.applied,[])
+            self.assertEqual(port.continued,[])
+            self.assertFalse(result["effect_authority"])
+
+    def test_terminal_literal_emitter_disambiguation(self):
+        source="""DO $one$ BEGIN
+ IF false THEN RAISE EXCEPTION 'OBSERVED_FAILURE'; END IF;
+ END $one$;
+ DO $two$ BEGIN
+ IF true THEN RAISE EXCEPTION 'OBSERVED_FAILURE'
+ USING DETAIL=jsonb_build_object('missing_rows',0)::text; END IF;
+ END $two$;"""
+        observed=m["observed_process_failure"]('ERROR: OBSERVED_FAILURE\nDETAIL: {"missing_rows":0}\nCONTEXT: inline_code_block')
+        candidates=m["sql_emitter_candidates"](source,observed)
+        self.assertEqual(len(candidates),1)
+        self.assertEqual(candidates[0]["detail_matches"],1)
+        self.assertIn("missing_rows",observed["details"][0])
+        self.assertEqual(m["sql_emitter_candidates"](source,{"literal":"unrelated engine error"}),[])
+
+    def test_unadmitted_ci_observation_is_not_a_repair_budget(self):
+        class Port:
+            def inspect(self,inc,key):
+                return {"key":key,"state":"UNKNOWN","dependencies":[],"dependencies_complete":False,
+                        "evidence_ref":"fixture://terminal"}
+            def attempts_readback(self,mandate): return {"verified":False,"mandate":mandate}
+            def record(self,r): self.recorded=r
+        p=Port()
+        result=m["resolve_incident"]({"mandate":"fixture-mandate"},self.consumer,p)
+        self.assertEqual(result["state"],"NEEDS_MORE_EVIDENCE")
+        self.assertFalse(result["authority_verified"])
+        self.assertNotIn("budget",result)
+
+    def test_branching_and_cycles(self):
+        graph={"incident":["left","right"],"left":["origin"],"right":["origin"],"origin":[]}
+        def inspect(incident,key):
+            return {"key":key,"state":"FAILED","dependencies":graph[key],"dependencies_complete":True,
+                    "evidence_ref":"fixture://readback/"+key,"source_ref":"fixture://source/"+key,
+                    "falsifier_ref":"fixture://probe/"+key,"root_cause_verified":not graph[key]}
+        result=m["causal_frontier"]({},inspect)
+        self.assertEqual(result["minimum_frontier"],["origin"])
+        self.assertTrue(result["root_cause_verified"])
+        graph["origin"]=["incident"]
+        self.assertFalse(m["causal_frontier"]({},inspect)["root_cause_verified"])
+
+
 class BoundedRecoveryLoop(unittest.TestCase):
     """Exercise the existing runner loop with deterministic boundary doubles.
     This is not live native, semantic diagnosis, or production attestation.

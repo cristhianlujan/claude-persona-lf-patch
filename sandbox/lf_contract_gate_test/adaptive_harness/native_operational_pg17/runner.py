@@ -275,6 +275,227 @@ def native_repair_projection_context(receiver, eid):
             "unresolved_guidance":("learning",)}
 
 
+
+def repeated_failed_identity(current, prior):
+    """Shared no-progress predicate for verified, failed material."""
+    if not (prior and prior.get("identity_verifiable") is True
+            and prior.get("outcome") in ("BLOCKED","RETURN","FAIL")
+            and current.get("attempt_outcome",current.get("outcome")) in ("BLOCKED","RETURN","FAIL")):
+        return False,False
+    def same(key):
+        value=current.get(key)
+        return isinstance(value,str) and re.fullmatch(r"[0-9a-f]{64}",value) is not None and prior.get(key)==value
+    return same("artifact_sha256"),same("error_sha256")
+
+
+def recovery_incident(*, mandate, origin, literal, artifact_sha256, evidence_ref, observations=None):
+    """Normalize any admitted incident; origin is open vocabulary, not a routing switch."""
+    require(all(isinstance(v,str) and v.strip() for v in (mandate,origin,literal,evidence_ref))
+            and isinstance(artifact_sha256,str) and re.fullmatch(r"[0-9a-f]{64}",artifact_sha256),
+            "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    observed={} if observations is None else observations
+    require(isinstance(observed,dict),"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    return {"mandate":mandate,"origin":origin,"literal":literal,"artifact_sha256":artifact_sha256,
+            "error_sha256":hashlib.sha256(compact({"literal":literal,"observations":observed}).encode()).hexdigest(),
+            "observations":observed,"evidence_ref":evidence_ref,"outcome":"FAIL",
+            "identity_verifiable":True,"effect_authority":False}
+
+
+
+def observed_process_failure(stderr):
+    """Extract terminal process observations, without a dictionary of errors."""
+    errors=re.findall(r"(?m)^.*?\b(?:ERROR|FATAL):\s*(.+)$",stderr)
+    details=re.findall(r"(?m)^.*?\bDETAIL:\s*(.+)$",stderr)
+    context=re.findall(r"(?m)^.*?\bCONTEXT:\s*(.+)$",stderr)
+    parsed=[]
+    for detail in details:
+        try:
+            parsed.append(json.loads(detail))
+        except (TypeError,ValueError):
+            parsed.append(detail)
+    return {"literal":errors[-1] if errors else stderr.strip().splitlines()[-1] if stderr.strip() else "nonzero process exit",
+            "details":parsed,"context":context}
+
+
+def sql_emitter_candidates(source, observation):
+    """Locate literal emitters in SQL dollar blocks; ambiguity stays explicit.
+
+    Use the observed structured detail keys as discriminators, not error
+    names or preselected dependencies. This is localization, not root proof.
+    """
+    literal=observation["literal"]
+    tokens=set(re.findall(r"[A-Za-z_][A-Za-z_0-9]+",literal))
+    details=set()
+    for d in observation.get("details",[]):
+        if isinstance(d,dict):
+            details.update(d)
+    candidates=[]
+    # Locate the actual bounded body containing each literal occurrence.
+    # Dollar delimiters are dynamically derived from source.
+    blocks=list(re.finditer(r"(?s)(\$[A-Za-z_0-9]*\$)(.*?)\1",source))
+    for hit in re.finditer(re.escape(literal),source):
+        block=next((b for b in blocks if b.start(2)<=hit.start()<b.end(2)),None)
+        if block is None:
+            left=source.rfind("\n",0,hit.start())+1
+            right=source.find("\n",hit.end())
+            if right<0: right=len(source)
+        else:
+            left,right=block.start(2),block.end(2)
+        body=source[left:right]
+        line=source.count("\n",0,hit.start())+1
+        # Prefer a literal emitter over references in commentary/test text.
+        line_text=source[source.rfind("\n",0,hit.start())+1:source.find("\n",hit.end()) if "\n" in source[hit.end():] else len(source)]
+        score=sum(1 for k in details if re.search(r"['\"]"+re.escape(k)+r"['\"]",body))
+        refs=sorted(set(re.findall(r"\b([a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*)\b",body,re.I)))
+        candidates.append({"line":line,"body_sha256":hashlib.sha256(body.encode()).hexdigest(),
+                           "detail_matches":score,"literal_emitter":bool(re.search(r"\bRAISE\b",line_text,re.I)),
+                           "references":refs})
+    if not candidates and tokens:
+        # Natural database errors may not occur literally in source. Leave
+        # localization unverified; never choose a name-based guess.
+        return []
+    if candidates:
+        best=max((int(c["literal_emitter"]),c["detail_matches"]) for c in candidates)
+        candidates=[c for c in candidates if (int(c["literal_emitter"]),c["detail_matches"])==best]
+    return candidates
+
+
+def causal_frontier(incident, inspect):
+    """Traverse actual dependency edges supplied by a competent evidence port.
+
+    The inspector derives questions and discriminating checks from the current
+    evidence, not a fixed list of incident names. The graph is open-depth.
+    A code locator, missing row or semantic hypothesis alone is not a root proof.
+    """
+    nodes={}; active=set(); visited=set(); frontier=[]; unresolved=[]
+    def walk(key):
+        if key in active:
+            unresolved.append({"node":key,"reason":"dependency cycle"})
+            return
+        if key in visited:
+            return
+        active.add(key)
+        row=inspect(incident,key)
+        require(isinstance(row,dict) and row.get("key")==key
+                and row.get("state") in ("FAILED","SATISFIED","UNKNOWN")
+                and isinstance(row.get("evidence_ref"),str) and row["evidence_ref"].strip()
+                and type(row.get("dependencies_complete")) is bool
+                and isinstance(row.get("dependencies"),list)
+                and all(isinstance(d,str) and d for d in row["dependencies"]),
+                "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        nodes[key]=row
+        if row["state"]!="SATISFIED":
+            for child in dict.fromkeys(row["dependencies"]):
+                walk(child)
+            failed_children=[d for d in row["dependencies"]
+                             if nodes.get(d,{}).get("state")!="SATISFIED"]
+            if row["state"]=="UNKNOWN" or not row["dependencies_complete"]:
+                unresolved.append({"node":key,"reason":"causal evidence incomplete"})
+            elif not failed_children:
+                if (row.get("root_cause_verified") is True
+                    and isinstance(row.get("falsifier_ref"),str) and row["falsifier_ref"].strip()
+                    and isinstance(row.get("source_ref"),str) and row["source_ref"].strip()):
+                    frontier.append(key)
+                else:
+                    unresolved.append({"node":key,"reason":"causal origin not verified"})
+        active.remove(key)
+        visited.add(key)
+    walk("incident")
+    return {"nodes":nodes,"minimum_frontier":frontier,"unresolved":unresolved,
+            "root_cause_verified":bool(frontier) and not unresolved,
+            "effect_authority":False}
+
+
+def resolve_incident(incident,consumer,port,policy=None):
+    """Open entry to the existing D07 budget and no-progress enforcement.
+
+    A competent port supplies observed dependency readbacks, mandate attempt
+    readback, governed reservation, patch application and terminal validation.
+    Its reservation must persist before material changes. No new store, effect
+    authority, caller-provided PASS or publication path is created here.
+    """
+    current=incident
+    while True:
+        graph=causal_frontier(current,port.inspect)
+        record={"incident":current,"causal_graph":graph,"effect_authority":False}
+        # The port is the existing admitted carrier. It must read back the
+        # whole mandate, not a per-job counter or a caller's local estimate.
+        history=port.attempts_readback(current["mandate"])
+        if not (isinstance(history,dict) and history.get("verified") is True
+                and history.get("mandate")==current["mandate"]
+                and type(history.get("attempts_used")) is int and history["attempts_used"]>=0):
+            # A terminal CI process can supply causal evidence before the
+            # admitted mandate carrier is reachable. Never invent its budget.
+            record.update(state="NEEDS_MORE_EVIDENCE",attempts_readback=history,
+                          authority_verified=False)
+            port.record(record)
+            return record
+        budget=consumer["bounded_recovery_settings"](policy,attempts_used=history["attempts_used"])
+        record["budget"]=budget
+        prior=history.get("last_failure")
+        if prior is not None:
+            require(prior.get("mandate")==current["mandate"],"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+        if any(repeated_failed_identity(current,prior)):
+            record.update(state="NO_PROGRESS",enforcement="NATIVE_REPAIR_REPEATED_NO_PROGRESS")
+            port.record(record)
+            return record
+        if not budget["remaining"] or not graph["root_cause_verified"]:
+            record.update(state="NEEDS_MORE_EVIDENCE" if budget["remaining"] else "BUDGET_EXHAUSTED")
+            port.record(record)
+            return record
+        proposal=port.plan(current,graph)
+        # Planning is not a grant. Only the competent, read-back authority
+        # may admit a material delta on this exact current artifact.
+        if not (isinstance(proposal,dict) and proposal.get("authority_verified") is True
+                and proposal.get("mandate")==current["mandate"]
+                and proposal.get("artifact_sha256")==current["artifact_sha256"]
+                and proposal.get("production_write") is False and proposal.get("paid_model_api_calls")==0
+                and set(proposal.get("frontier",[]))==set(graph["minimum_frontier"])
+                and isinstance(proposal.get("delta_ref"),str) and proposal["delta_ref"].strip()
+                and isinstance(proposal.get("authority_ref"),str) and proposal["authority_ref"].strip()):
+            record.update(state="NEEDS_MORE_EVIDENCE",proposal=proposal)
+            port.record(record)
+            return record
+        reserved=port.reserve(current,proposal,history)
+        require(isinstance(reserved,dict) and reserved.get("verified") is True
+                and reserved.get("mandate")==current["mandate"]
+                and reserved.get("attempts_used")==history["attempts_used"]+1
+                and reserved.get("delta_ref")==proposal["delta_ref"]
+                and isinstance(reserved.get("receipt_ref"),str) and reserved["receipt_ref"],
+                "NATIVE_REPAIR_CONTRACT_NOT_PINNED")
+        applied=port.apply(current,proposal,reserved)
+        require(isinstance(applied,dict) and applied.get("verified") is True
+                and applied.get("delta_ref")==proposal["delta_ref"]
+                and applied.get("production_write") is False and applied.get("paid_model_api_calls")==0
+                and isinstance(applied.get("artifact_sha256"),str)
+                and re.fullmatch(r"[0-9a-f]{64}",applied["artifact_sha256"])
+                and applied["artifact_sha256"]!=current["artifact_sha256"],
+                "NATIVE_REPAIR_NO_MATERIAL_CORRECTION")
+        validation=port.revalidate(current,applied)
+        require(isinstance(validation,dict) and validation.get("terminal") is True
+                and validation.get("verified") is True
+                and validation.get("artifact_sha256")==applied["artifact_sha256"]
+                and isinstance(validation.get("evidence_ref"),str) and validation["evidence_ref"],
+                "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        record.update(proposal=proposal,reservation=reserved,applied=applied,revalidation=validation)
+        if validation.get("outcome")=="PASS":
+            record.update(state="REVALIDATED")
+            port.record(record)
+            # Continuation belongs to the same carrier, not an invented
+            # grant. Its own acceptance gates still govern publication.
+            port.continue_current(current,validation)
+            return record
+        successor=validation.get("incident")
+        require(isinstance(successor,dict) and successor.get("mandate")==current["mandate"]
+                and successor.get("artifact_sha256")==applied["artifact_sha256"]
+                and successor.get("outcome") in ("FAIL","BLOCKED","RETURN")
+                and successor.get("identity_verifiable") is True,
+                "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        record.update(state="REVALIDATION_FAILED")
+        port.record(record)
+        current=successor
+
+
 def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,entry):
     """Consume a new, refusal-bound recovery contract before a legal retry."""
     b=handoff["binding"]
@@ -286,20 +507,7 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
     # Read the previous recorded attempt for this exact cursor, not the mutable
     # current step row or a new build SHA. This ledger is run-local in PG17.
     prior=rb.get("prior_attempt") or entry.get("prior_revision_attempt") or {}
-    repeated_artifact=(prior.get("identity_verifiable") is True
-        and prior.get("outcome") in ("BLOCKED","RETURN","FAIL")
-        and rb.get("attempt_outcome") in ("BLOCKED","RETURN","FAIL")
-        and isinstance(rb.get("artifact_sha256"),str)
-        and re.fullmatch(r"[0-9a-f]{64}",rb["artifact_sha256"])
-        and prior.get("artifact_sha256")==rb["artifact_sha256"])
-    # The recorder's block digest is already the canonical SHA256 of the
-    # normalized error payload; do not hash the changing build/evaluation.
-    repeated_error=(prior.get("identity_verifiable") is True
-        and prior.get("outcome") in ("BLOCKED","RETURN","FAIL")
-        and rb.get("attempt_outcome") in ("BLOCKED","RETURN","FAIL")
-        and isinstance(rb.get("error_sha256"),str)
-        and re.fullmatch(r"[0-9a-f]{64}",rb["error_sha256"])
-        and prior.get("error_sha256")==rb["error_sha256"])
+    repeated_artifact,repeated_error=repeated_failed_identity(rb,prior)
     if repeated_artifact or repeated_error:
         entry["recovery_block"]={"code":"BLOCKED_NO_PROGRESS",
             "enforcement":"NATIVE_REPAIR_REPEATED_NO_PROGRESS",
@@ -324,6 +532,10 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
             "NATIVE_REPAIR_REPEATED_NO_PROGRESS")
     contract=consumer["_continuation"]("RESOLVE_CAUSE_REUSE_AND_RESUBMIT",
        "Analiza la negativa exacta y su causa. Usa únicamente las fuentes fijadas. "
+       "Recorre desde la observación hasta el emisor exacto, sus dependencias reales, "
+       "el origen falsado y la frontera mínima reparable; la profundidad es abierta. "
+       "Distingue cada dependencia comprobada, desconocida o fallida y no conviertas "
+       "una ausencia de autoridad en defecto de código. "
        "REVALIDATE_EVIDENCE solo si demuestras un error de lectura o juicio con otra referencia "
        "exacta ya registrada del mismo contenido inmutable; cambiar solo el texto no basta. "
        "Un defecto real de código exige NEW_REVISION_REQUIRED, "

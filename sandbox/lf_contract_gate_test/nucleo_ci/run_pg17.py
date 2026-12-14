@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Run the actual LF/SALY migrations and 17 autopruebas in a disposable PG17 container."""
 import argparse
+import hashlib
 import json
 import pathlib
 import re
+import runpy
 import subprocess
 import time
 import uuid
@@ -61,6 +63,92 @@ def run_cmd(args, *, data=None, check=True):
 def psql(container, data, *, check=True):
     return run_cmd(["docker", "exec", "-i", container, "psql", "-X", "-U", "postgres", "-d", "postgres",
                     "-v", "ON_ERROR_STOP=1", "-At"], data=data, check=check)
+
+def trace_terminal_replay_failure(container, path, result):
+    """Use D07's existing incident entry on a real completed PG17 process.
+
+    This port reads the exact source and isolated catalog. It is not the
+    authenticated native repair carrier and cannot reserve an attempt or
+    publish. Return unresolved evidence to the existing governed handoff.
+    """
+    module=runpy.run_path(str(HERE.parent/"adaptive_harness/native_operational_pg17/runner.py"))
+    observed=module["observed_process_failure"](result.stderr)
+    source=path.read_text(encoding="utf-8")
+    artifact=hashlib.sha256(source.encode()).hexdigest()
+    source_ref=str(path.relative_to(ROOT))
+    inc=module["recovery_incident"](mandate="unadmitted:"+git("rev-parse","HEAD").strip(),
+          origin="terminal PG17 replay",literal=observed["literal"],artifact_sha256=artifact,
+          evidence_ref="pg17://terminal-process/"+hashlib.sha256(result.stderr.encode()).hexdigest(),
+          observations={"details":observed["details"],"context":observed["context"]})
+    candidates=module["sql_emitter_candidates"](source,observed)
+    catalog=psql(container,"SELECT coalesce(jsonb_agg(nspname ORDER BY nspname),'[]'::jsonb) "
+                 "FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname<>'information_schema';",check=False)
+    schemas=set(json.loads(catalog.stdout)) if catalog.returncode==0 else set()
+    evidence={}
+    def catalog_node(ref):
+        # Only identifiers from the actual source and schemas from this
+        # disposable catalog. No dynamic execution of discovered functions.
+        query="""SELECT jsonb_build_object('relations',coalesce((SELECT jsonb_agg(jsonb_build_object(
+              'kind',c.relkind,'columns',(SELECT coalesce(jsonb_agg(jsonb_build_object('name',a.attname,
+               'type',format_type(a.atttypid,a.atttypmod),'not_null',a.attnotnull,
+               'default',pg_get_expr(d.adbin,d.adrelid)) ORDER BY a.attnum),'[]'::jsonb)
+              FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+              WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped),
+              'view_definition',CASE WHEN c.relkind IN ('v','m') THEN pg_get_viewdef(c.oid,true) END))
+             FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+             WHERE n.nspname||'.'||c.relname="""+sql_literal(ref)+"""),'[]'::jsonb),
+          'routines',coalesce((SELECT jsonb_agg(jsonb_build_object('signature',pg_get_function_identity_arguments(p.oid),
+              'definition',pg_get_functiondef(p.oid)))
+             FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+             WHERE n.nspname||'.'||p.proname="""+sql_literal(ref)+""" AND p.prokind IN ('f','p')),'[]'::jsonb));"""
+        read=psql(container,query,check=False)
+        if read.returncode:
+            return {"catalog_error":module["observed_process_failure"](read.stderr)}
+        return json.loads(read.stdout)
+    def source_dependencies(body):
+        return sorted({x for x in re.findall(r"\b[a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*\b",body,re.I)
+                       if x.partition(".")[0] in schemas})
+    def inspect(incident,key):
+        base={"key":key,"state":"UNKNOWN","dependencies":[],"dependencies_complete":False,
+              "evidence_ref":incident["evidence_ref"],"root_cause_verified":False}
+        if key=="incident":
+            return {**base,"state":"FAILED","dependencies":["source:"+str(c["line"]) for c in candidates],
+                    "dependencies_complete":len(candidates)==1,"observations":incident["observations"]}
+        if key.startswith("source:"):
+            item=next(c for c in candidates if str(c["line"])==key.partition(":")[2])
+            refs=[r for r in item["references"] if r.partition(".")[0] in schemas]
+            return {**base,"source_ref":source_ref+"#L"+str(item["line"]),
+                    "state":"FAILED" if len(candidates)==1 else "UNKNOWN",
+                    "dependencies":["catalog:"+r for r in refs],"localization":item,
+                    "dependencies_complete":False}
+        ref=key.partition(":")[2]
+        if ref not in evidence:
+            # Bound resource use, not causal depth; unresolved frontier
+            # remains explicit if this observational port cannot go further.
+            if len(evidence)>=96:
+                return {**base,"reason":"catalog observation resource ceiling"}
+            evidence[ref]=catalog_node(ref)
+        data=evidence[ref]
+        definitions=[r.get("definition","") for r in data.get("routines",[])]
+        definitions += [r.get("view_definition") or "" for r in data.get("relations",[])]
+        deps=sorted({r for d in definitions for r in source_dependencies(d) if r!=ref})
+        return {**base,"source_ref":"pg17://catalog/"+ref,
+                "evidence_ref":"pg17://catalog/"+ref+"#"+hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest(),
+                "catalog":{"relations":data.get("relations",[]),
+                           "routine_signatures":[r["signature"] for r in data.get("routines",[])],
+                           "catalog_error":data.get("catalog_error")},
+                "dependencies":["catalog:"+r for r in deps]}
+    class Port:
+        def inspect(self,incident,key): return inspect(incident,key)
+        def attempts_readback(self,mandate):
+            # A CI process is not admission of the parent D07 mandate.
+            return {"verified":False,"mandate":mandate,"reason":"no admitted native recovery carrier in replay"}
+        def record(self,record):
+            print("LF_RECOVERY_INCIDENT="+json.dumps(record,sort_keys=True,ensure_ascii=False),flush=True)
+    # The shared resolver accepts the incident but cannot apply without
+    # verified mandate budget and a competent material repair port.
+    return module["resolve_incident"](inc,{},Port())
+
 
 def sql_literal(value):
     return "'" + value.replace("'", "''") + "'"
@@ -1225,7 +1313,11 @@ INSERT INTO transversal.decision_log VALUES
                     psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
                          "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
                          + ",".join(sql_literal(x) for x in values) + ");")
-            replay = psql(name, path.read_text())
+            replay = psql(name, migration_sql, check=False)
+            if replay.returncode:
+                print(replay.stdout + replay.stderr, flush=True)
+                trace_terminal_replay_failure(name,path,replay)
+                replay.check_returncode()
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
                 if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2
