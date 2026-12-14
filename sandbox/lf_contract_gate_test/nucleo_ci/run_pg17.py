@@ -126,6 +126,79 @@ def replay_paths(relevant):
         paths[base[0].name] = base[0]
     return [paths[name] for name in sorted(paths)]
 
+def hydrate_normative_producer_replay_dependencies(container):
+    """Provision exact published schema/source slices for cross-module replay.
+    Disposable PG17 only. No fabricated producer facts, judgments or receipts.
+    Missing/ambiguous sources fail closed; the migration runs unchanged.
+    """
+    def source(suffix):
+        matches = list(MIG.glob("*_" + suffix + ".sql"))
+        if len(matches) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_SOURCE_NOT_UNIQUE " + suffix)
+        return matches[0].read_text(encoding="utf-8")
+
+    def segment(body, first, last):
+        if body.count(first) != 1 or body.count(last) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_SOURCE_ANCHOR " + first)
+        start, end = body.index(first), body.index(last)
+        if end <= start:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_SOURCE_ORDER " + first)
+        return body[start:end]
+
+    def relation_missing(name):
+        return psql(container, "SELECT to_regclass(" + sql_literal(name) + ") IS NULL;").stdout.strip() == "t"
+
+    def function_missing(signature):
+        return psql(container, "SELECT to_regprocedure(" + sql_literal(signature) + ") IS NULL;").stdout.strip() == "t"
+
+    psql(container, "CREATE SCHEMA IF NOT EXISTS private;")
+    harness = source("lf_harness_lifecycle_generic_v1")
+    transitions = source("lf_harness_lifecycle_normative_consumption_v1")
+    receipt = source("lf_harness_transition_receipt_binding_v1")
+    ledger = source("lf_evidence_ledger_v1")
+    if relation_missing("public.lf_operation_execution"):
+        schema = (HERE.parent / "adaptive_harness/native_operational_pg17/schema.sql").read_text(encoding="utf-8")
+        definitions = re.findall(r'CREATE TABLE "public"\."lf_operation_execution" \([\s\S]*?\n\);', schema)
+        keys = [line for line in schema.splitlines() if line.startswith('ALTER TABLE "public"."lf_operation_execution" ADD CONSTRAINT "lf_operation_execution_pkey" ')]
+        if len(definitions) != 1 or len(keys) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_EXECUTION_SCHEMA_UNRESOLVED")
+        psql(container, definitions[0] + "\n" + keys[0])
+    if relation_missing("private.lf_lifecycle_stages_v1"):
+        psql(container, segment(harness, "CREATE TABLE private.lf_lifecycle_stages_v1(", "-- 2. Step -> stage"))
+    if relation_missing("private.lf_execution_pins_v1"):
+        psql(container, segment(harness, "CREATE TABLE private.lf_execution_pins_v1(", "-- 4. Dispatch queue"))
+    if relation_missing("private.lf_harness_dispatch_v1"):
+        psql(container, segment(harness, "CREATE TABLE private.lf_harness_dispatch_v1(", "-- 5. Helpers."))
+    if function_missing("private.lf_sha256_jsonb_v1(jsonb)"):
+        psql(container, segment(harness, "CREATE FUNCTION private.lf_sha256_jsonb_v1(", "CREATE FUNCTION private.lf_execution_pin_current_v1("))
+    if relation_missing("private.lf_execution_transition_receipts_v1"):
+        psql(container, segment(transitions, "CREATE TABLE private.lf_execution_transition_receipts_v1(", "-- 3. Real context"))
+    if psql(container, "SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('private.lf_execution_transition_receipts_v1') AND attname='decision_material' AND NOT attisdropped);").stdout.strip() != "t":
+        psql(container, segment(receipt, "ALTER TABLE private.lf_execution_transition_receipts_v1 ADD COLUMN decision_material", "CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1("))
+    if function_missing("public.lf_execution_stage_context_v1(text,text,text)"):
+        psql(container, segment(transitions, "CREATE FUNCTION public.lf_execution_stage_context_v1(", "-- 4. Transition decision"))
+    if function_missing("public.lf_execution_facts_v1(text,text)"):
+        # Reuse the existing exact definition projection, not its rule rows or
+        # synthetic declaration/authority. The function is not invoked here.
+        fixture = (HERE.parent / "adaptive_harness/native_operational_pg17/d03_stage_context_readback_fixture.sql").read_text(encoding="utf-8")
+        first = "CREATE OR REPLACE FUNCTION public.lf_execution_facts_v1("
+        if fixture.count(first) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_FACT_SOURCE_UNRESOLVED")
+        body = fixture[fixture.index(first):]
+        finish = body.find("END $function$;")
+        if finish < 0:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_FACT_SOURCE_END_MISSING")
+        psql(container, body[:finish + len("END $function$;")])
+    if relation_missing("public.lf_capability_registry"):
+        capability = source("lf_capability_registry_destination_resolution_v1")
+        psql(container, segment(capability, "create table public.lf_capability_registry (", "create table public.lf_capability_version_registry ("))
+    if relation_missing("private.lf_evidence_resolver_registry_v1"):
+        psql(container, segment(ledger, "create table private.lf_evidence_resolver_registry_v1 (", "alter table private.lf_evidence_resolver_registry_v1 enable row level security;"))
+    if relation_missing("private.lf_evidence_ledger_v1"):
+        psql(container, segment(ledger, "create table private.lf_evidence_ledger_v1 (", "alter table private.lf_evidence_ledger_v1 enable row level security;"))
+    print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT schema_only=true effect_authority=false", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
@@ -963,6 +1036,14 @@ INSERT INTO transversal.decision_log VALUES
                         or psql(name, snapshot).stdout != prior):
                     raise RuntimeError("MN2_FINAL_OUTER_ROLLBACK_FAILED")
                 print("MN2_FINAL_OUTER_ROLLBACK_PASS 2/2, 23/23", flush=True)
+            # A cross-module producer migration needs the existing Harness
+            # source projection as well as the actual Núcleo catalog. Do not
+            # drop it from replay or synthesize a successful normative receipt.
+            migration_sql = path.read_text(encoding="utf-8")
+            if ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_sql
+                    and "private.lf_evidence_resolver_registry_v1" in migration_sql
+                    and "plataforma.nucleo_regla_versiones" in migration_sql):
+                hydrate_normative_producer_replay_dependencies(name)
             replay = psql(name, path.read_text())
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
