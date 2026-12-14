@@ -212,6 +212,13 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "No reabras un proceso cerrado, transfieras autoridad, inventes sucesor, avances fuera del alcance ni pidas otra aprobación vigente. "
                  "Solo termina con cierre canónico del mandato original o impedimento indispensable acreditado tras alternativas y trabajo independiente; "
                  "conserva el cursor de reanudación y distingue suspensión de cierre. "
+                 "RECONCILIACIÓN DE CICLO ACTIVO (NO_PENDING_CLOSURE_AND_AUTO_MERGE): inventaría los registros no terminales vinculados y exigidos por el mandato fijado, incluidos bootstrap/procedencia, publicaciones, materializaciones, hijos, CI y despachos. "
+                 "Resuelve titularidad, dependencia y disposición terminal según contrato canónico; no por nombre ni lista fija de estados. "
+                 "Train, padre o job exitoso no cierra un registro relacionado. Lee identidad, estado, cursor, lease/fence, recibos y resultado del productor. "
+                 "Distingue trabajo vivo, registro huérfano/obsoleto e histórico no conflictivo acreditado. Consulta trabajo vivo y recupera registro huérfano por su ruta competente existente; verifica cierre exacto. "
+                 "No fuerces estados, fabriques pasos, reutilices lease ni infieras autoridad. Si falta ruta elegible, registra primer hop, actor, entrada/ref, regla/versión, salida observada, esperado, evidencia y siguiente acción; conserva checkpoint no terminal y continúa trabajo independiente. "
+                 "No repitas PASS sin drift, delta causal o regresión documentada. Prepara aprendizaje y deduplica por ruta existente; candidato de aprendizaje no sustituye corrección preventiva. "
+                 "Aplica aun sin módulo CI o parent. "
                  + publication
                  + "No confundas el cierre local con el mandato padre. "
                  + seed
