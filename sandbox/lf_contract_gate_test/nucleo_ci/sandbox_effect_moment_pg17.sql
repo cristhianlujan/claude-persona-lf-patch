@@ -68,6 +68,11 @@ BEGIN
  IF r->>'state' IS DISTINCT FROM 'UNDETERMINED' OR r->>'reason' IS DISTINCT FROM 'FACT_MATERIAL_INPUT_SHAPE_INVALID'
   OR r->'effect_authority' IS DISTINCT FROM 'false'::jsonb OR r->'material' IS DISTINCT FROM 'null'::jsonb
  THEN RAISE EXCEPTION 'D04_EFFECT_PRODUCER_UNPREPARED_ACCEPTED';END IF;
+ r:=public.lf_execution_transition_decide_v1('missing-d04-sandbox-execution','missing','COMPLETE');
+ IF r->>'decision' IS DISTINCT FROM 'BLOCK'
+  OR r->'effect_authority' IS DISTINCT FROM 'false'::jsonb
+  OR r->'sandbox_completion_readback_verified' IS NOT DISTINCT FROM 'true'::jsonb
+ THEN RAISE EXCEPTION 'D04_COMPLETE_UNAUTHORIZED_ACCEPTED';END IF;
  RAISE NOTICE 'D04_EFFECT_PRODUCER_NEGATIVE_PASS no_effect_preserved=true effect_authority=false actions=ENTER,COMPLETE';
 END $effect_producer$;
 ROLLBACK;

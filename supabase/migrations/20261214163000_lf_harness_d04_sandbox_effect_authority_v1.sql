@@ -113,6 +113,8 @@ DECLARE e public.lf_operation_execution%ROWTYPE; st private.lf_lifecycle_stages_
  caller0 jsonb; caller_bound boolean:=false;
  effect_req jsonb; effect_identity jsonb; rule0 record; rule_digest text; groups0 jsonb;
  effect_authority0 boolean:=false;
+ completion_verified0 boolean:=false; completion_proof0 jsonb; completion_material0 jsonb;
+ completion_rederived0 jsonb; completion_ref0 text[]; completion_count0 int:=0;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
  IF NOT FOUND THEN RETURN jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_DECISION_V1',
@@ -353,7 +355,56 @@ BEGIN
        AND o#>'{facts,operation_effect_mode_contract_valid}'='true'::jsonb),false);
    END IF;
   END IF;
-  IF NOT effect_authority0 THEN codes:=codes||'"LIFECYCLE_EFFECT_AUTHORITY_UNATTESTED"'; END IF;
+  -- COMPLETE confirms the earlier authorized ENTER, never grants a second write.
+  IF caller_bound AND phase='REUSED' AND p_event='COMPLETE'
+   AND structural->>'decision'='ALLOW' AND jsonb_array_length(codes)=0
+   AND nstatus='CALCULATED_COMPLIANT'
+   AND consumer#>>'{observation_readback,status}'='OBSERVATIONS_READBACK' THEN
+   SELECT v.version,v.ficha INTO rule0 FROM plataforma.nucleo_regla_versiones v
+    WHERE v.regla='VERSIONED_CONTRACT_BOUNDARY' AND v.version=4 AND v.estado='PUBLICADA'
+     AND v.vigente_hasta IS NULL AND v.ficha#>>'{aplicabilidad,binding_state}'='BOUND';
+   IF FOUND THEN
+    rule_digest:=plataforma.nucleo_hash_paquete_v1('VERSIONED_CONTRACT_BOUNDARY',rule0.version);
+    groups0:=plataforma.nucleo_aplicabilidad_grupos_v1(rule0.ficha->'condicion',rule0.ficha->'aplicabilidad',
+     jsonb_build_object('operation_code',e.operation_code,'operation_revision_sha256',occ->>'operation_revision_sha256',
+      'lifecycle_stage',st.stage,'event_contract_ref',occ->>'event_contract_ref',
+      'event_contract_sha256',occ->>'event_contract_sha256','effect_scope',scope0,'domain',occ->>'domain',
+      'harness_action',p_event,'occurrence_schema_version',occ->>'schema_version'));
+    IF groups0->>'status'='SELECTED'
+     AND EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(consumer#>'{calculation,manifest,rules}','[]'::jsonb)) r
+      WHERE r->>'rule_code'='VERSIONED_CONTRACT_BOUNDARY' AND r->>'revision'=rule0.version::text
+       AND r->>'digest'=rule_digest AND r->>'applicability'='SELECTED')
+     AND EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(consumer#>'{observation_readback,observations}','[]'::jsonb)) o
+      WHERE o->>'rule_code'='VERSIONED_CONTRACT_BOUNDARY' AND o->>'revision'=rule0.version::text
+       AND o->>'digest'=rule_digest AND o->'occurrence'=occ
+       AND o#>'{facts,operation_effect_mode_contract_valid}'='true'::jsonb) THEN
+     FOR completion_proof0 IN SELECT value FROM jsonb_array_elements(producer_receipts) LOOP
+      completion_ref0:=regexp_match(completion_proof0->>'ledger_ref',
+       '^supabase://private/lf_evidence_ledger_v1/([0-9a-f-]{36})#([0-9a-f]{64})$');
+      CONTINUE WHEN completion_ref0 IS NULL OR completion_proof0->>'state' IS DISTINCT FROM 'PRODUCER_MATERIAL_BOUND';
+      SELECT l.receipt_payload->'normative_fact_material' INTO completion_material0
+       FROM private.lf_evidence_ledger_v1 l
+       WHERE l.receipt_id=completion_ref0[1]::uuid AND l.receipt_sha256=completion_ref0[2]
+        AND l.execution_id=p_execution_id AND l.subject_sha256=completion_proof0->>'subject_sha256';
+      CONTINUE WHEN NOT FOUND OR completion_material0#>'{facts,operation_effect_mode_contract_valid,value}' IS DISTINCT FROM 'true'::jsonb;
+      completion_rederived0:=private.lf_harness_prepare_fact_material_candidate_v1(
+       p_execution_id,p_step_id,p_event,src.receipt_sha256,completion_material0->>'output_code');
+      IF completion_rederived0->>'state'='MATERIAL_PREPARED'
+       AND completion_rederived0->'effect_authority'='false'::jsonb
+       AND completion_rederived0->'material'=completion_material0
+       AND completion_rederived0->>'subject_sha256'=completion_proof0->>'subject_sha256'
+       AND completion_material0#>>'{source_receipts,operation_effect_mode_contract_valid,authorization_receipt_sha256}' ~ '^[0-9a-f]{64}$'
+       AND completion_material0#>>'{source_receipts,operation_effect_mode_contract_valid,terminal_receipt_sha256}' ~ '^[0-9a-f]{64}$'
+       AND jsonb_typeof(completion_material0#>'{source_receipts,operation_effect_mode_contract_valid,terminal_ledger}')='object'
+      THEN completion_count0:=completion_count0+1; END IF;
+     END LOOP;
+     completion_verified0:=completion_count0=1;
+    END IF;
+   END IF;
+  END IF;
+  IF NOT effect_authority0 AND NOT completion_verified0 THEN
+   codes:=codes||'"LIFECYCLE_EFFECT_AUTHORITY_UNATTESTED"';
+  END IF;
  END IF;
  decision:=CASE WHEN jsonb_array_length(codes)>0 OR structural->>'decision'='BLOCK' THEN 'BLOCK'
   ELSE coalesce(structural->>'decision','BLOCK') END;
@@ -374,6 +425,7 @@ BEGIN
     'receipt_ids',ids,'evidence_material_sha256',CASE WHEN material IS NOT NULL THEN consumer->>'evidence_material_sha256' END,
     'evidence_registered',false,'caller_facts_used',false),
   'normative_evidence_material',material,'effect_authority',effect_authority0,
+  'sandbox_completion_readback_verified',completion_verified0,
   'sandbox_effect_candidate_identity',CASE WHEN phase='PREPARED' AND st.effect_stage AND p_event='ENTER'
     AND caller_bound AND effect_identity->'effect_authority'='false'::jsonb
     AND transport->>'sandbox_effect_identity_sha256'=private.lf_sha256_jsonb_v1(effect_identity) THEN effect_identity END,
@@ -763,10 +815,15 @@ BEGIN
            'transition_receipt_sha256',source_sha0,'ledger_ref',proof0->>'ledger_ref','source_action',source_action0));
        ELSIF rb->'resolved'->kv.key IS NULL OR rb->'resolved'->kv.key='null'::jsonb THEN
         reason0:='FACT_MATERIAL_VALUE_UNDETERMINED';EXIT;
+       ELSIF kv.value#>>'{}' IS DISTINCT FROM 'supabase://public/lf_execution_facts_v1#resolved/'||kv.key
+        OR (d#>ARRAY['fact_resolver_definition_sha256',kv.key] IS NOT NULL
+         AND d#>>ARRAY['fact_resolver_definition_sha256',kv.key] IS DISTINCT FROM b->>'producer_definition_sha256')
+       THEN reason0:='FACT_MATERIAL_MAPPING_INVALID';EXIT;
        ELSIF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key
-        AND h.tipo_dato='boolean' AND jsonb_typeof(rb->'resolved'->kv.key)='boolean') THEN
-        -- This adapter supports boolean facts only. Other types need their
-        -- competent producer contract; never guess coercion or semantics.
+        AND ((h.tipo_dato='boolean' AND jsonb_typeof(rb->'resolved'->kv.key)='boolean')
+          OR (h.tipo_dato='text' AND jsonb_typeof(rb->'resolved'->kv.key)='string'
+           AND nullif(btrim(rb->'resolved'->>kv.key),'') IS NOT NULL))) THEN
+        -- Native catalog types only. No coercion or manufactured provider.
         reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT;
        ELSE vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',rb->'resolved'->kv.key));
        END IF;
