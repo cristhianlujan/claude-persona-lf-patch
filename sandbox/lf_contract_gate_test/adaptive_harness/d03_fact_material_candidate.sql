@@ -184,8 +184,7 @@ BEGIN
     IF n<>1 THEN reason0:='FACT_MATERIAL_OUTPUT_NOT_UNIQUE';
     ELSIF jsonb_typeof(d->'fact_resolver_refs') IS DISTINCT FROM 'object' THEN reason0:='FACT_MATERIAL_MAPPING_INVALID';
     ELSIF (SELECT count(*) FROM jsonb_object_keys(d->'fact_resolver_refs')) NOT BETWEEN 1 AND 64 THEN reason0:='FACT_MATERIAL_MAPPING_INVALID';
-    ELSIF d->>'resolver_id' IS DISTINCT FROM 'LF_SUPABASE_READBACK_V1'
-     OR (SELECT count(*) FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active
+    ELSIF (SELECT count(*) FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active
        AND x.trust_level='TRUSTED_PROVIDER_BOUND' AND x.provider='SUPABASE'
        AND x.verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST')<>1
      OR NOT EXISTS(SELECT 1 FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active

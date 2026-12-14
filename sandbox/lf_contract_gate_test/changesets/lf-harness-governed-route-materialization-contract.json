@@ -12,6 +12,7 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/d03_fact_material_candidate.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/test_d03_producer_ledger_pg17.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/harness_producer_binding_candidate.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/nucleo_ci/resolver_registry_replay_readback.json": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/nucleo_ci/resolver_registry_replay_readback.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_producer_binding_pg17.sql": "RUNTIME_TESTING"
   }
 }

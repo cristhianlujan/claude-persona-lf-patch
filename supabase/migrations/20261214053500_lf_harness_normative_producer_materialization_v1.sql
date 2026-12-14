@@ -418,8 +418,7 @@ BEGIN
     IF n<>1 THEN reason0:='FACT_MATERIAL_OUTPUT_NOT_UNIQUE';
     ELSIF jsonb_typeof(d->'fact_resolver_refs') IS DISTINCT FROM 'object' THEN reason0:='FACT_MATERIAL_MAPPING_INVALID';
     ELSIF (SELECT count(*) FROM jsonb_object_keys(d->'fact_resolver_refs')) NOT BETWEEN 1 AND 64 THEN reason0:='FACT_MATERIAL_MAPPING_INVALID';
-    ELSIF d->>'resolver_id' IS DISTINCT FROM 'LF_SUPABASE_READBACK_V1'
-     OR (SELECT count(*) FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active
+    ELSIF (SELECT count(*) FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active
        AND x.trust_level='TRUSTED_PROVIDER_BOUND' AND x.provider='SUPABASE'
        AND x.verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST')<>1
      OR NOT EXISTS(SELECT 1 FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active
@@ -1308,6 +1307,7 @@ BEGIN
     'required_groups',jsonb_array_length(prior.ficha#>'{aplicabilidad,groups}'),
     'positively_declared_groups',jsonb_array_length(groups0),'gaps',gaps0,'effect_authority',false)::text;
  END IF;
+ RAISE NOTICE 'NORMATIVE_FACT_BINDING_CANDIDATE groups=% required=% effect_authority=false',jsonb_array_length(groups0),jsonb_array_length(prior.ficha#>'{aplicabilidad,groups}');
  m:=(prior.ficha->'aplicabilidad')||jsonb_build_object('binding_state','BOUND','groups',groups0);
  SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n)
  INTO tests FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=prior.regla AND t.version=prior.version;
