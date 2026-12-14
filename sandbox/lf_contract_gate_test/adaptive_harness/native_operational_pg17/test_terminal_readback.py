@@ -477,6 +477,34 @@ class RefusalRecovery(unittest.TestCase):
         self.answer={"disposition":"REVALIDATE_EVIDENCE","cause":"Exact pinned source proves reading error",
           "evidence_ref":self.ref,"corrected_judgment":{"verdict":"PASS","findings":[{"criterion":"proof",
           "verdict":"PASS","reason":"Corrected evidence on immutable source","evidence_ref":self.ref2}]}}
+    def test_durable_repeated_artifact_stops_before_dispatch(self):
+        # Exercise the actual refusal boundary with a deterministic readback double.
+        # This is not a cross-workflow or live native attestation.
+        import hashlib
+        from unittest.mock import Mock, patch
+        sha=lambda value:hashlib.sha256(value.encode()).hexdigest()
+        binding={"execution_id":"fixture-execution","cursor_step":"fixture-step",
+                 "dispatch_id":1,"contract_pin_sha256":sha("contract")}
+        settled={"state":"BLOCKED","code":"fixture-failure","dispatch_id":1,
+                 "contract_pin_sha256":binding["contract_pin_sha256"]}
+        rb={"code":settled["code"],"attempt_id":2,"refusal_id":2,
+            "output_sha256":sha("new output"),"block_sha256":sha("new block"),
+            "artifact_sha256":sha("unchanged artifact"),"build_sha256":sha("revision two"),
+            "evaluation_sha256":sha("evaluation two"),"attempt_outcome":"FAIL",
+            "prior_attempt":{"attempt_id":1,"outcome":"FAIL","identity_verifiable":True,
+                             "artifact_sha256":sha("unchanged artifact"),
+                             "build_sha256":sha("revision one"),
+                             "evaluation_sha256":sha("evaluation one")}}
+        handoff={"binding":binding,"task":{"contract":self.contract}}
+        dispatch=Mock()
+        consumer={"_continuation":Mock(side_effect=AssertionError("Repair must not be dispatched"))}
+        resolver=m["resolve_refusal"]
+        with patch.dict(resolver.__globals__,{"repair_readback":lambda *_:rb}):
+            with self.assertRaisesRegex(RuntimeError,"BLOCKED_NO_PROGRESS"):
+                resolver(Mock(),dispatch,consumer,handoff,settled,self.original,{})
+        dispatch.assert_not_called()
+        consumer["_continuation"].assert_not_called()
+
     def test_changed_evidence_revalidation(self):
         action,judgment=m["repair_disposition"](self.answer,self.original,self.contract)
         self.assertEqual(action,"REVALIDATE_EVIDENCE")
