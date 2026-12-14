@@ -782,6 +782,17 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                     break
                 require(claimed["contract"]["task"]["kind"]=="EVALUATE",
                         "NATIVE_BUILD_REPAIR_REQUIRES_GOVERNED_HANDOFF")
+                # The same admitted mandate shares one budget across its steps
+                # and its verified child, not a new budget per refusal/dispatch.
+                prior_history=prior_child["history"] if prior_child is not None else []
+                used=sum(len(h.get("repairs",[])) for h in prior_history+history)
+                recovery=consumer["bounded_recovery_settings"](
+                    init["modular_configuration"]["snapshot"]["policy_payload"],
+                    attempts_used=used)
+                require(recovery["remaining"]>0,
+                        "NATIVE_REPAIR_REQUIRES_GOVERNED_HANDOFF:"+
+                        ("AUTOMATIC_RECOVERY_DISABLED" if not recovery["enabled"]
+                         else "REPAIR_BUDGET_EXHAUSTED"))
                 answer=resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,ans,history[-1])
             offer=resolve_consumed_successor(receiver,eid,settled,steps)
         final=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
