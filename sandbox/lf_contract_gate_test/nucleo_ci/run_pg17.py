@@ -1303,6 +1303,9 @@ INSERT INTO transversal.decision_log VALUES
                          "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
                          + ",".join(sql_literal(x) for x in values) + ");")
             replay = psql(name, path.read_text())
+            if sandbox_effect_replay:
+                effect_moments = psql(name, (HERE / "sandbox_effect_moment_pg17.sql").read_text(encoding="utf-8"))
+                print(effect_moments.stdout + effect_moments.stderr, flush=True)
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
                 if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2

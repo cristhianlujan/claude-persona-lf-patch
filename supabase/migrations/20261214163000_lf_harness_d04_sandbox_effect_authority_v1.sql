@@ -16,6 +16,88 @@ BEGIN
  THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_TRAIN_AUTHORITY_REQUIRED'; END IF;
 END $authority$;
 
+-- Context-specific resolver mapping is additive; v2/v3 metadata and the
+-- NO_EFFECT resolver remain unchanged. A complete binding is not authority.
+CREATE OR REPLACE FUNCTION plataforma.nucleo_aplicabilidad_grupos_v1(p_condicion jsonb, p_metadata jsonb, p_contexto jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ IMMUTABLE
+ SET search_path TO 'pg_catalog', 'plataforma'
+AS $function$
+DECLARE g jsonb;m jsonb;paths jsonb;sub jsonb;hechos jsonb;bindings jsonb;
+        ctx jsonb;matches int;disposition text;selected_bindings jsonb;moment_bindings jsonb;outcome jsonb:='[]'::jsonb;
+        required_keys text[]:=ARRAY['operation_code','operation_revision_sha256','lifecycle_stage','event_contract_ref','effect_scope'];
+BEGIN
+ IF jsonb_typeof(p_metadata) IS DISTINCT FROM 'object'
+ OR jsonb_typeof(p_metadata->'groups') IS DISTINCT FROM 'array'
+ OR jsonb_typeof(p_contexto) IS DISTINCT FROM 'object'
+ OR p_metadata->>'schema_version' IS DISTINCT FROM 'NUCLEO_APPLICABILITY_V1'
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','INVALID_CONTRACT_OR_CONTEXT');END IF;
+ -- Internal normative definition may be complete before the integration binding.
+ -- Unbound never selects an event, asserts NOT_DUE or grants effect authority.
+ IF p_metadata->>'binding_state'='UNBOUND' THEN
+  RETURN jsonb_build_object('status','UNDETERMINED','reason','INTEGRATION_BINDING_PENDING','effect_authority',false);
+ END IF;
+ IF NOT p_contexto ?& required_keys OR EXISTS(SELECT 1 FROM unnest(required_keys) k
+ WHERE jsonb_typeof(p_contexto->k) IS DISTINCT FROM 'string' OR btrim(p_contexto->>k)='')
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','INCOMPLETE_CONTEXT');END IF;
+ IF (p_contexto->>'operation_revision_sha256') !~ '^[0-9a-f]{64}$' THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','INVALID_REVISION');END IF;
+ SELECT jsonb_agg(value->'condition_path') INTO paths FROM jsonb_array_elements(p_metadata->'groups');
+ -- Use the same structural partition helper tested in MN2-B.
+ IF NOT plataforma.nucleo_particion_condicion_valida_v1(p_condicion,paths) THEN
+ RETURN jsonb_build_object('status','UNDETERMINED','reason','INVALID_PARTITION');END IF;
+ FOR g IN SELECT value FROM jsonb_array_elements(p_metadata->'groups') LOOP
+  sub:=p_condicion#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+  SELECT coalesce(jsonb_agg(DISTINCT value),'[]'::jsonb) INTO hechos
+  FROM jsonb_path_query(sub,'$.**.hecho') x(value);
+  bindings:=g->'fact_resolver_refs';
+  IF jsonb_typeof(bindings) IS DISTINCT FROM 'object' OR
+    EXISTS(SELECT 1 FROM jsonb_array_elements_text(hechos) h WHERE NOT bindings ? h) OR
+    EXISTS(SELECT 1 FROM jsonb_each(bindings) x WHERE NOT hechos ? x.key
+       OR jsonb_typeof(x.value) IS DISTINCT FROM 'string' OR btrim(x.value#>>'{}')='')
+  THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_RESOLVER_BINDING_INVALID');END IF;
+  IF jsonb_typeof(g->'moments') IS DISTINCT FROM 'array' OR jsonb_array_length(g->'moments')=0 THEN
+  RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENTS_MISSING');END IF;
+  matches:=0;disposition:='UNDETERMINED';selected_bindings:=bindings;
+  FOR m IN SELECT value FROM jsonb_array_elements(g->'moments') LOOP
+   ctx:=m->'context';
+   IF jsonb_typeof(ctx) IS DISTINCT FROM 'object' OR coalesce(m->>'disposition','') NOT IN ('APPLICABLE_DUE','NOT_DUE')
+   THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENT_INVALID');END IF;
+   IF ctx ? 'selector_kind' THEN
+    -- Validate declared selector shape without relying on the current caller.
+    IF NOT plataforma.nucleo_momento_coincide_v1(ctx,ctx||jsonb_build_object('operation_code','SHAPE_ONLY','operation_revision_sha256',repeat('0',64)))
+    THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENT_INVALID');END IF;
+   ELSIF NOT ctx ?& required_keys OR EXISTS(SELECT 1 FROM unnest(required_keys) k WHERE jsonb_typeof(ctx->k) IS DISTINCT FROM 'string' OR btrim(ctx->>k)='')
+     OR (ctx->>'operation_revision_sha256') !~ '^[0-9a-f]{64}$'
+   THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENT_INVALID');END IF;
+   -- A successor may bind an exact moment to a different competent
+   -- resolver. Historical metadata without this optional key retains its
+   -- original group mapping. No implicit fallback from an invalid override.
+   moment_bindings:=bindings;
+   IF m ? 'fact_resolver_refs' THEN
+    moment_bindings:=m->'fact_resolver_refs';
+    IF m->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE'
+     OR jsonb_typeof(moment_bindings) IS DISTINCT FROM 'object'
+     OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(hechos) h WHERE NOT moment_bindings ? h)
+     OR EXISTS(SELECT 1 FROM jsonb_each(moment_bindings) x WHERE NOT hechos ? x.key
+       OR jsonb_typeof(x.value) IS DISTINCT FROM 'string' OR btrim(x.value#>>'{}')='')
+    THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_RESOLVER_BINDING_INVALID');END IF;
+   END IF;
+   IF plataforma.nucleo_momento_coincide_v1(ctx,p_contexto) THEN
+    matches:=matches+1;disposition:=m->>'disposition';selected_bindings:=moment_bindings;
+   END IF;
+  END LOOP;
+  IF matches<>1 THEN disposition:='UNDETERMINED';END IF;
+  outcome:=outcome||jsonb_build_array(jsonb_build_object('condition_path',g->'condition_path',
+    'disposition',disposition,'required_facts',CASE WHEN disposition='APPLICABLE_DUE' THEN hechos ELSE '[]'::jsonb END,
+    'fact_resolver_refs',CASE WHEN disposition='APPLICABLE_DUE' THEN selected_bindings ELSE '{}'::jsonb END));
+ END LOOP;
+ RETURN jsonb_build_object('status',CASE WHEN EXISTS(SELECT 1 FROM jsonb_array_elements(outcome) x
+ WHERE x->>'disposition'='UNDETERMINED') THEN 'UNDETERMINED' ELSE 'SELECTED' END,
+ 'groups',outcome,'effect_authority',false);
+END $function$;
+
 CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1(p_execution_id text, p_step_id text, p_event text, p_occurrence jsonb DEFAULT '{}'::jsonb, p_facts jsonb DEFAULT '{}'::jsonb, p_evidence_refs jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
