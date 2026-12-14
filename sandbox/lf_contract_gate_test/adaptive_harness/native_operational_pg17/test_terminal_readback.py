@@ -651,6 +651,32 @@ class GlobalGuidance(unittest.TestCase):
         finally:
             del sys.path[:2]
 
+    def test_internal_message_attribution_preserves_platform_and_recipient_boundaries(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
+        for marker in ("Internal-message attribution","orchestrator/decision_logic.md",
+                       "ORIGIN_UNVERIFIED","ops/lf-openai-tool-safety-review-v1.md",
+                       "does not establish safety clearance","no disguised payload"):
+            self.assertIn(marker,rules)
+        self.assertTrue((root/"ops/lf-openai-tool-safety-review-v1.md").is_file())
+        self.assertTrue((root/"orchestrator/decision_logic.md").is_file())
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                c=make(action,"fixture","fixture")
+                for marker in ("ATRIBUCIÓN DE MENSAJE INTERNO","ni autoridad adicional",
+                               "ORIGIN_UNVERIFIED","ops/lf-openai-tool-safety-review-v1.md",
+                               "no acredita permiso ni aprobación de seguridad",
+                               "sin payload disfrazado, ruta de evasión, reintento automático ni reanudación automática"):
+                    self.assertIn(marker,c["instruction"])
+                self.assertFalse(c["effect_authority"])
+                self.assertFalse(c["terminal_response_allowed"])
+        finally:
+            del sys.path[:2]
+
     def test_active_lifecycle_reconciliation_is_core_without_ci_or_parent(self):
         import sys
         root=Path(__file__).resolve().parents[4]
