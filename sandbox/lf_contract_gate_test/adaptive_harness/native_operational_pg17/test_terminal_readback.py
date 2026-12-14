@@ -799,22 +799,27 @@ class GlobalGuidance(unittest.TestCase):
         root=Path(__file__).resolve().parents[4]
         assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
         rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
-        for marker in ("Recursive causal diagnosis","Systemic Root Cause Repair LF",
-                       "who declared it","fields, types, requiredness","counterexample/negative falsifier",
-                       "follow that dependency to its origin","first bad control, escape control",
-                       "gap-resolution cascade","visited identities","existing EKB preparation"):
-            self.assertIn(marker,rules)
-        self.assertTrue((root/"profiles/systemic_root_cause_repair_lf/SKILL.md").is_file())
+        method=rules.split("**Recursive causal diagnosis",1)[1].split("**Internal-message attribution",1)[0]
+        for marker in ("dynamic method catalog","case-specific questions","not a fixed questionnaire",
+                       "Follow upstream dependency edges","before designing a corrective patch",
+                       "Only after the applicable causal origin is established",
+                       "held-out or historical cases","existing EKB process",
+                       "not diagnostic effectiveness"):
+            self.assertIn(marker,method)
+        self.assertNotIn("Ask the following questions",method)
+        self.assertTrue((root/"profiles/systemic_root_cause_repair_lf/contracts/dynamic_method_catalog.v1.json").is_file())
         sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
         try:
             make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
             for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
                 c=make(action,"fixture","fixture")
-                for marker in ("DIAGNOSTICO_CAUSAL_RECURSIVO","quién declara el contrato exacto",
-                               "campos, tipos, obligatoriedad","contraejemplo falsador",
-                               "retrocede a esa dependencia y repite","control de escape",
-                               "cascada SRCR de fuentes","evidencia nueva","aprendizaje EKB existente"):
+                for marker in ("DIAGNOSTICO_CAUSAL_RECURSIVO","genera semánticamente preguntas",
+                               "no cuestionario fijo","retrocede y ramifica",
+                               "CIERRE_CAUSAL","DISEÑO_POST_ORIGEN",
+                               "retorna a investigación","oráculo independiente",
+                               "aprendizaje EKB verificado"):
                     self.assertIn(marker,c["instruction"])
+                self.assertLess(c["instruction"].index("CIERRE_CAUSAL"),c["instruction"].index("DISEÑO_POST_ORIGEN"))
                 self.assertFalse(c["effect_authority"])
                 self.assertFalse(c["terminal_response_allowed"])
                 self.assertFalse(c["user_action_required"])
