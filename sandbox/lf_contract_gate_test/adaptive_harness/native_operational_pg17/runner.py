@@ -84,7 +84,13 @@ def repair_readback(receiver, binding):
     return receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
       'refusal_id',r.refusal_id,'code',r.code,'output_sha256',r.output_sha256,
       'block_sha256',r.block_sha256,'step_contract_sha256',r.step_contract_sha256,
-      'attempt_id',a.attempt_id,'attempt_outcome',a.outcome)
+      'attempt_id',a.attempt_id,'attempt_outcome',a.outcome,
+      'artifact_sha256',a.artifact_sha256,'build_sha256',a.build_sha256,
+      'evaluation_sha256',a.evaluation_sha256,'reuse_decision',a.reuse_decision,
+      'prior_attempt',CASE WHEN prev.attempt_id IS NOT NULL THEN jsonb_build_object(
+        'attempt_id',prev.attempt_id,'outcome',prev.outcome,
+        'identity_verifiable',prev.identity_verifiable,'artifact_sha256',prev.artifact_sha256,
+        'build_sha256',prev.build_sha256,'evaluation_sha256',prev.evaluation_sha256) END)
       FROM public.lf_operation_execution e
       JOIN private.lf_harness_dispatch_v1 d USING(execution_id)
       JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id
@@ -95,6 +101,11 @@ def repair_readback(receiver, binding):
       CROSS JOIN LATERAL (SELECT * FROM private.lf_operation_step_attempts_v1 a
         WHERE a.execution_id=e.execution_id AND a.step_id=d.cursor_step
         ORDER BY a.attempt_id DESC LIMIT 1) a
+      LEFT JOIN LATERAL (SELECT prev.attempt_id,prev.outcome,prev.identity_verifiable,
+        prev.artifact_sha256,prev.build_sha256,prev.evaluation_sha256
+        FROM private.lf_operation_step_attempts_v1 prev
+        WHERE prev.execution_id=e.execution_id AND prev.step_id=d.cursor_step
+          AND prev.attempt_id<a.attempt_id ORDER BY prev.attempt_id DESC LIMIT 1) prev ON true
       WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'
         AND e.status='IN_PROGRESS' AND e.manifest->>'native_sandbox'='true'
         AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
@@ -244,6 +255,23 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
             and settled.get("state")=="BLOCKED" and settled.get("dispatch_id")==b["dispatch_id"]
             and settled.get("contract_pin_sha256")==b["contract_pin_sha256"],
             "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    # Read the previous recorded attempt for this exact cursor, not the mutable
+    # current step row or a new build SHA. This ledger is run-local in PG17.
+    prior=rb.get("prior_attempt") or {}
+    repeated_artifact=(prior.get("identity_verifiable") is True
+        and prior.get("outcome") in ("BLOCKED","RETURN","FAIL")
+        and rb.get("attempt_outcome") in ("BLOCKED","RETURN","FAIL")
+        and isinstance(rb.get("artifact_sha256"),str)
+        and re.fullmatch(r"[0-9a-f]{64}",rb["artifact_sha256"])
+        and prior.get("artifact_sha256")==rb["artifact_sha256"])
+    if repeated_artifact:
+        entry["recovery_block"]={"code":"BLOCKED_NO_PROGRESS",
+            "enforcement":"NATIVE_REPAIR_REPEATED_NO_PROGRESS",
+            "execution_id":b["execution_id"],"step_id":b["cursor_step"],
+            "attempt_id":rb["attempt_id"],"prior_attempt_id":prior["attempt_id"],
+            "artifact_sha256":rb["artifact_sha256"],"refusal":rb,
+            "action":"NO_AUTOMATIC_RETRY","effect_authority":False}
+        raise RuntimeError("BLOCKED_NO_PROGRESS:NATIVE_REPAIR_REPEATED_NO_PROGRESS")
     history=entry.setdefault("repairs",[])
     require(not any(r["refusal"]["output_sha256"]==rb["output_sha256"]
                     and r["refusal"]["block_sha256"]==rb["block_sha256"] for r in history),
