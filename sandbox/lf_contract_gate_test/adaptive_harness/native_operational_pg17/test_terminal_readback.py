@@ -619,6 +619,35 @@ class GovernedMaterialization(unittest.TestCase):
         self.assertNotIn("UPDATE public.",migration)
 
 class GlobalGuidance(unittest.TestCase):
+    def test_governed_route_resolution_is_core_without_effect_module(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
+        self.assertIn("Governed route resolution for every next action",rules)
+        self.assertIn("In development and execution alike",rules)
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            policy={"policy_code":"POL-LF-HARNESS-MODULAR-CONFIGURATION","policy_version":"fixture",
+                    "modules":{k:{"activation":"DISABLED","required":True,"when":k}
+                               for k in ("ddl","declarative_dml","publication")}}
+            for events in ((),("publication",),("ddl",),("declarative_dml",)):
+                for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                    c=make(action,"fixture","fixture",policy=policy,authorized_events=events)
+                    for marker in ("RESOLUCIÓN DE RUTA GOBERNADA","en desarrollo y ejecución",
+                                   "ruta registrada, carrier competente", "rechazo esperado del conector RO",
+                                   "ni concede efectos", "registra ruta, invocación, resultado y readback"):
+                        self.assertIn(marker,c["instruction"])
+                    self.assertFalse(c["effect_authority"])
+                    self.assertFalse(c["terminal_response_allowed"])
+                    self.assertFalse(c["user_action_required"])
+                    if not events:
+                        self.assertNotIn("encola de inmediato el Merge Train",c["instruction"])
+                        self.assertNotIn("GOVERNED_DB_MATERIALIZATION_REQUIRED:",c["instruction"])
+        finally:
+            del sys.path[:2]
+
     def test_cross_process_continuity_is_core_even_without_parent_projection(self):
         import sys
         root=Path(__file__).resolve().parents[4]
