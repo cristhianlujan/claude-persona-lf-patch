@@ -496,7 +496,7 @@ class ExitGate(unittest.TestCase):
                     text=True,capture_output=True,timeout=30)
                 if failed.returncode==0: raise RuntimeError("gate failure not reproduced")
                 observation=m["observed_process_failure"](failed.stderr)
-                inc=m["recovery_incident"](mandate=mandate["mandate_sha256"],origin=self.desc["origin"],
+                inc=m["recovery_incident"](mandate="unadmitted:"+carrier.head,origin=self.desc["origin"],
                     literal=observation["literal"],artifact_sha256=digest(data),
                     evidence_ref="pg17://terminal/"+digest(failed.stderr),
                     observations={"field":field,"expected":expected,"actual":self.document().get(field)})
@@ -540,17 +540,19 @@ class ExitGate(unittest.TestCase):
             first=SQLAdapter(Path(tmp)/"declaration.json",dict(case,origin="PASE"),True)
             incident,_=first.execute_gate()
             self.assertIsNotNone(incident)
-            result=m["admitted_external_recovery"](carrier,eid,init,consumer,incident,first)
+            result=m["receive_external_incident"](incident,admitted={"receiver":carrier,"execution_id":eid,
+                "init":init,"consumer":consumer,"adapter":first})
             self.assertEqual(result["state"],"REVALIDATED")
             self.assertEqual(count(),1)
             self.assertEqual(first.applied,1)
             self.assertEqual(len(first.continued),1)
-            self.assertEqual(result["learning_preparation"]["kind"],"PROPOSE_GOVERNED_LEARNING")
+            self.assertEqual(result["learning_preparation"]["phase"],"PROPOSE_GOVERNED_LEARNING")
             # Different actual dependency and origin, same resolver/budget.
             second=SQLAdapter(Path(tmp)/"contract.json",
                               {"field":"provider_binding","expected":"bound","origin":"PG17"},False)
             incident,_=second.execute_gate()
-            result=m["admitted_external_recovery"](carrier,eid,init,consumer,incident,second)
+            result=m["receive_external_incident"](incident,admitted={"receiver":carrier,"execution_id":eid,
+                "init":init,"consumer":consumer,"adapter":second})
             self.assertEqual(result["state"],"NO_PROGRESS")
             self.assertEqual(result["enforcement"],"NATIVE_REPAIR_REPEATED_NO_PROGRESS")
             self.assertEqual(count(),2)

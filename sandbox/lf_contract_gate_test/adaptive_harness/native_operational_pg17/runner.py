@@ -506,7 +506,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
     """
     require_current(receiver,"NATIVE_HEAD_CHANGED")
     mandate=init.get("direct_mandate")
-    require(isinstance(mandate,dict) and incident.get("mandate")==mandate.get("mandate_sha256")
+    require(isinstance(mandate,dict)
+            and incident.get("mandate") in (mandate.get("mandate_sha256"),"unadmitted:"+receiver.head)
             and init.get("admission",{}).get("outcome")=="ADMITTED"
             and incident.get("effect_authority") is False,
             "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
@@ -541,11 +542,24 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
     # Verify the external terminal observation through the competent adapter
     # before reserving anything. No authority is inherited from a previous run.
-    proof=adapter.verify_incident(incident,scope)
-    require(isinstance(proof,dict) and proof.get("verified") is True
-            and proof.get("terminal") is True and proof.get("incident")==incident
-            and proof.get("head_sha")==receiver.head and proof.get("production_write") is False,
-            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    def bind_observation(raw):
+        require(raw.get("mandate") in (mandate["mandate_sha256"],"unadmitted:"+receiver.head)
+                and raw==recovery_incident(mandate=raw["mandate"],origin=raw["origin"],
+                    literal=raw["literal"],artifact_sha256=raw["artifact_sha256"],
+                    evidence_ref=raw["evidence_ref"],observations=raw["observations"]),
+                "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        proof=adapter.verify_incident(raw,scope)
+        require(isinstance(proof,dict) and proof.get("verified") is True
+                and proof.get("terminal") is True and proof.get("incident")==raw
+                and proof.get("head_sha")==receiver.head and proof.get("production_write") is False,
+                "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+        # The read-only external incident can be rebound only after terminal
+        # provider evidence and the existing mandate have both been verified.
+        # Preserve the original observation digest. No prior authority transfers.
+        bound={**raw,"mandate":mandate["mandate_sha256"]}
+        return bound,{**proof,"incident":bound,
+                      "source_incident_sha256":hashlib.sha256(compact(raw).encode()).hexdigest()}
+    incident,proof=bind_observation(incident)
 
     def pin(key,payload):
         require_current(receiver,"NATIVE_HEAD_CHANGED")
@@ -640,12 +654,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
         def revalidate(self,inc,applied):
             result=adapter.revalidate(inc,applied)
             if result.get("outcome")!="PASS" and isinstance(result.get("incident"),dict):
-                next_inc=result["incident"]
-                p=adapter.verify_incident(next_inc,scope)
-                require(p.get("verified") is True and p.get("terminal") is True
-                        and p.get("incident")==next_inc and p.get("head_sha")==receiver.head
-                        and p.get("production_write") is False,"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+                next_inc,p=bind_observation(result["incident"])
                 self.proofs[next_inc["artifact_sha256"]]=p
+                result={**result,"incident":next_inc}
             return result
         def record(self,record):
             if self.active is not None:
@@ -662,15 +673,45 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 learning=consumer["prepare_learning"]({"state":"JUDGMENT_CONSISTENT","verdict":"FAIL",
                       "recovery_evidence":evidence},ref)
                 record["learning_preparation"]=learning
+                # Preserve the existing 24 KB pin envelope. The full graph and
+                # learning contract travel through the carrier's result port;
+                # the append-only pin stores identity, exact digests and refs.
+                material_sha=hashlib.sha256(compact(record).encode()).hexdigest()
+                validation=record.get("revalidation",{})
+                projected={"state":record["state"],"material_sha256":material_sha,
+                           "error_sha256":record["incident"]["error_sha256"],
+                           "artifact_sha256":record["incident"]["artifact_sha256"],
+                           "graph_sha256":hashlib.sha256(compact(record["causal_graph"]).encode()).hexdigest(),
+                           "revalidation":{k:validation.get(k) for k in ("terminal","verified","outcome","artifact_sha256","evidence_ref")},
+                           "learning":{"phase":learning["phase"],
+                                       "input_sha256":hashlib.sha256(compact(learning["input"]).encode()).hexdigest(),
+                                       "contract_sha256":hashlib.sha256(compact(learning).encode()).hexdigest(),
+                                       "status":"CANDIDATE_ONLY","evidence_ref":ref},
+                           "effect_authority":False}
                 record["receipt_ref"]="pg17://"+eid+"/receipt/"+pin(
                     "native-external-result:"+key.partition(":")[2],
-                    {"reservation_sha256":digest,"record":record,"effect_authority":False})
+                    {"reservation_sha256":digest,"record":projected,"effect_authority":False})
                 self.active=None
             adapter.record(record)
         def continue_current(self,inc,validation):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             adapter.continue_current(inc,validation)
     return resolve_incident(incident,consumer,Port(),policy)
+
+
+def receive_external_incident(incident, *, observer=None, admitted=None):
+    """One entry for external producers. A verified carrier is optional for
+    observation but indispensable for automatic material repair.
+
+    admitted is runtime dependency injection by the existing carrier, not a
+    field interpreted from the failure text or the public incident payload.
+    """
+    if admitted is None:
+        require(observer is not None,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        return resolve_incident(incident,{},observer)
+    return admitted_external_recovery(admitted["receiver"],admitted["execution_id"],
+        admitted["init"],admitted["consumer"],incident,admitted["adapter"],
+        admitted.get("prior_child"))
 
 
 def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,entry):
