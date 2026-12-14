@@ -127,7 +127,7 @@ def replay_paths(relevant):
         paths[base[0].name] = base[0]
     return [paths[name] for name in sorted(paths)]
 
-def hydrate_normative_producer_replay_dependencies(container):
+def hydrate_normative_producer_replay_dependencies(container, sandbox_effect=False):
     """Provision exact published schema/source slices for cross-module replay.
     Disposable PG17 only. No fabricated producer facts, judgments or receipts.
     Missing/ambiguous sources fail closed; the migration runs unchanged.
@@ -353,6 +353,77 @@ def hydrate_normative_producer_replay_dependencies(container):
     if not view_rows:
         raise RuntimeError("NORMATIVE_REPLAY_EVENT_PROVENANCE_EMPTY")
     exact_rows(view_name, view_rows, list(view_rows[0]))
+    if sandbox_effect:
+        # Reconstruct the typed effect frontier from schema-only catalog readback.
+        # The snapshot must never seed a dispatch, reserve an effect, or assert authority.
+        effect_projection = json.loads((HERE / "sandbox_effect_schema_readback.json").read_text(encoding="utf-8"))
+        effect_tables = effect_projection["tables"]
+        allowed_effect_types = allowed_types | {"uuid"}
+        created = set()
+        if not effect_tables or len({t["relation"] for t in effect_tables}) != len(effect_tables):
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_SHAPE_INVALID:sandbox_effect")
+        for table in effect_tables:
+            relation = table["relation"]
+            parts = relation.split(".")
+            columns = table["columns"]
+            names = [c["name"] for c in columns]
+            if (len(parts) != 2 or parts[0] not in {"public", "private"}
+                    or not all(identifier.fullmatch(x) for x in parts + names)
+                    or len(set(names)) != len(names)
+                    or any(c["type"] not in allowed_effect_types
+                           or "column_default" not in c
+                           or (c["column_default"] is not None and
+                               (not isinstance(c["column_default"], str) or not c["column_default"].strip()))
+                           or not isinstance(c["not_null"], bool) for c in columns)
+                    or not isinstance(table["relrowsecurity"], bool)
+                    or not isinstance(table["relforcerowsecurity"], bool)):
+                raise RuntimeError("NORMATIVE_REPLAY_CATALOG_SHAPE_INVALID:" + relation)
+            if relation_missing(relation):
+                definitions = [
+                    c["name"] + " " + c["type"]
+                    + (" DEFAULT (" + c["column_default"] + ")" if c["column_default"] is not None else "")
+                    + (" NOT NULL" if c["not_null"] else "")
+                    for c in columns
+                ]
+                psql(container, "CREATE TABLE " + relation + "(" + ",".join(definitions) + ");")
+                created.add(relation)
+        # Add actual constraints after every relation exists. Existing objects
+        # are compared, not silently rewritten or weakened to make replay pass.
+        for table in effect_tables:
+            relation = table["relation"]
+            constraints = table["constraints"]
+            if (len({c["name"] for c in constraints}) != len(constraints)
+                    or any(not identifier.fullmatch(c["name"]) or c["type"] not in {"p", "u", "c", "f"}
+                           or not isinstance(c["definition"], str) or not c["definition"].strip()
+                           for c in constraints)):
+                raise RuntimeError("NORMATIVE_REPLAY_CATALOG_SHAPE_INVALID:" + relation)
+            if relation in created:
+                for c in sorted(constraints, key=lambda c: c["type"] == "f"):
+                    psql(container, "ALTER TABLE " + relation + " ADD CONSTRAINT " + c["name"] + " " + c["definition"] + ";")
+                if table["relrowsecurity"]:
+                    psql(container, "ALTER TABLE " + relation + " ENABLE ROW LEVEL SECURITY;")
+                if table["relforcerowsecurity"]:
+                    psql(container, "ALTER TABLE " + relation + " FORCE ROW LEVEL SECURITY;")
+            rel = sql_literal(relation) + "::regclass"
+            actual_columns = json.loads(psql(container,
+                "SELECT jsonb_agg(jsonb_build_object('name',a.attname,'type',format_type(a.atttypid,a.atttypmod),"
+                "'not_null',a.attnotnull,'column_default',pg_get_expr(d.adbin,d.adrelid)) ORDER BY a.attnum) "
+                "FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum "
+                "WHERE a.attrelid=" + rel + " AND a.attnum>0 AND NOT a.attisdropped;").stdout)
+            actual_constraints = json.loads(psql(container,
+                "SELECT coalesce(jsonb_agg(jsonb_build_object('name',conname,'definition',pg_get_constraintdef(oid,true),"
+                "'type',contype) ORDER BY conname),'[]'::jsonb) FROM pg_constraint WHERE conrelid=" + rel + ";").stdout)
+            security = json.loads(psql(container, "SELECT jsonb_build_array(relrowsecurity,relforcerowsecurity) "
+                                        "FROM pg_class WHERE oid=" + rel + ";").stdout)
+            if actual_columns != table["columns"]:
+                raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DEFAULT_DRIFT:" + relation)
+            if actual_constraints != constraints or security != [table["relrowsecurity"], table["relforcerowsecurity"]]:
+                raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DRIFT:" + relation)
+            if relation in created and psql(container, "SELECT count(*) FROM " + relation + ";").stdout.strip() != "0":
+                raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DRIFT:" + relation)
+            print("NORMATIVE_REPLAY_SANDBOX_SCHEMA_PARITY relation=" + relation
+                  + " columns=" + str(len(actual_columns)) + " constraints=" + str(len(actual_constraints))
+                  + " fixture_only=true effect_authority=false", flush=True)
     print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true catalog_tables="
           + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
 
@@ -1202,7 +1273,12 @@ INSERT INTO transversal.decision_log VALUES
             # source projection as well as the actual Núcleo catalog. Do not
             # drop it from replay or synthesize a successful normative receipt.
             migration_sql = path.read_text(encoding="utf-8")
-            if ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_sql
+            sandbox_effect_replay = ("CREATE OR REPLACE FUNCTION private.lf_sandbox_construction_apply_v2(" in migration_sql
+                                     and "plataforma.nucleo_regla_versiones" in migration_sql)
+            if sandbox_effect_replay:
+                hydrate_normative_producer_replay_dependencies(name, sandbox_effect=True)
+                psql(name, (HERE / "sandbox_effect_schema_pg17.sql").read_text(encoding="utf-8"))
+            elif ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_sql
                     and "private.lf_evidence_resolver_registry_v1" in migration_sql
                     and "plataforma.nucleo_regla_versiones" in migration_sql):
                 hydrate_normative_producer_replay_dependencies(name)

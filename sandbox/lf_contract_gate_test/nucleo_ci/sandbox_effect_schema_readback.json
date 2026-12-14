@@ -1,0 +1,392 @@
+{
+  "purpose": "Official pg_catalog schema-only readback for disposable PG17 sandbox effect replay. No execution, authority, reservation, or ledger rows are projected.",
+  "tables": [
+    {
+      "relation": "private.lf_orchestrator_dispatch_receipts_v1",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "columns": [
+        {
+          "name": "receipt_id",
+          "type": "uuid",
+          "not_null": true,
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "name": "orchestrator_execution_id",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "consumer_execution_id",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "capability_code",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "plan_digest",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "dispatch_scope",
+          "type": "jsonb",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "orchestrator_operation_code",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "orchestrator_operation_version",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "guard_code",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "receipt_sha256",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "issued_by_execution_id",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "issued_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        }
+      ],
+      "constraints": [
+        {
+          "name": "lf_orchestrator_dispatch_rece_orchestrator_execution_id_con_key",
+          "type": "u",
+          "definition": "UNIQUE (orchestrator_execution_id, consumer_execution_id, capability_code, plan_digest)"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipt_orchestrator_execution_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (orchestrator_execution_id) REFERENCES lf_operation_execution(execution_id) ON DELETE RESTRICT"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_capability_code_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (capability_code) REFERENCES lf_capability_registry(capability_code) ON DELETE RESTRICT"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_consumer_execution_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (consumer_execution_id) REFERENCES lf_operation_execution(execution_id) ON DELETE RESTRICT"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_dispatch_scope_check",
+          "type": "c",
+          "definition": "CHECK (jsonb_typeof(dispatch_scope) = 'object'::text)"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (receipt_id)"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_plan_digest_check",
+          "type": "c",
+          "definition": "CHECK (plan_digest ~ '^[0-9a-f]{64}$'::text)"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_receipt_sha256_check",
+          "type": "c",
+          "definition": "CHECK (receipt_sha256 ~ '^[0-9a-f]{64}$'::text)"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_receipt_sha256_key",
+          "type": "u",
+          "definition": "UNIQUE (receipt_sha256)"
+        }
+      ]
+    },
+    {
+      "relation": "public.lf_operation_effect_guard",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "columns": [
+        {
+          "name": "execution_id",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "effect_scope",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "effect_request_sha256",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "dispatch_key",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "not_null": true,
+          "column_default": "'RESERVED'::text"
+        },
+        {
+          "name": "receipt",
+          "type": "jsonb",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "reserved_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        },
+        {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "created_by_execution_id",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "updated_by_execution_id",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        }
+      ],
+      "constraints": [
+        {
+          "name": "lf_operation_effect_guard_check",
+          "type": "c",
+          "definition": "CHECK (state = 'RESERVED'::text AND resolved_at IS NULL AND receipt IS NULL OR (state = ANY (ARRAY['SUCCEEDED'::text, 'ABANDONED'::text])) AND resolved_at IS NOT NULL AND receipt IS NOT NULL AND jsonb_typeof(receipt) = 'object'::text)"
+        },
+        {
+          "name": "lf_operation_effect_guard_dispatch_key_check",
+          "type": "c",
+          "definition": "CHECK (btrim(dispatch_key) <> ''::text AND length(dispatch_key) <= 200)"
+        },
+        {
+          "name": "lf_operation_effect_guard_dispatch_key_key",
+          "type": "u",
+          "definition": "UNIQUE (dispatch_key)"
+        },
+        {
+          "name": "lf_operation_effect_guard_effect_request_sha256_check",
+          "type": "c",
+          "definition": "CHECK (effect_request_sha256 ~ '^[0-9a-f]{64}$'::text)"
+        },
+        {
+          "name": "lf_operation_effect_guard_effect_scope_check",
+          "type": "c",
+          "definition": "CHECK (btrim(effect_scope) <> ''::text AND length(effect_scope) <= 200)"
+        },
+        {
+          "name": "lf_operation_effect_guard_execution_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (execution_id) REFERENCES lf_operation_execution(execution_id) ON UPDATE RESTRICT ON DELETE RESTRICT"
+        },
+        {
+          "name": "lf_operation_effect_guard_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (execution_id, effect_scope)"
+        },
+        {
+          "name": "lf_operation_effect_guard_state_check",
+          "type": "c",
+          "definition": "CHECK (state = ANY (ARRAY['RESERVED'::text, 'SUCCEEDED'::text, 'ABANDONED'::text]))"
+        }
+      ]
+    },
+    {
+      "relation": "public.lf_sandbox_runs",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "uuid",
+          "not_null": true,
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "name": "operation_code",
+          "type": "text",
+          "not_null": true,
+          "column_default": "'HOMOLOGACION_FUENTES_DIGITALES_LF'::text"
+        },
+        {
+          "name": "execution_mode",
+          "type": "text",
+          "not_null": true,
+          "column_default": "'DRY_RUN'::text"
+        },
+        {
+          "name": "production_blocked",
+          "type": "boolean",
+          "not_null": true,
+          "column_default": "true"
+        },
+        {
+          "name": "total_records_in",
+          "type": "integer",
+          "not_null": false,
+          "column_default": "0"
+        },
+        {
+          "name": "records_approved",
+          "type": "integer",
+          "not_null": false,
+          "column_default": "0"
+        },
+        {
+          "name": "records_rejected",
+          "type": "integer",
+          "not_null": false,
+          "column_default": "0"
+        },
+        {
+          "name": "records_needs_review",
+          "type": "integer",
+          "not_null": false,
+          "column_default": "0"
+        },
+        {
+          "name": "records_duplicate",
+          "type": "integer",
+          "not_null": false,
+          "column_default": "0"
+        },
+        {
+          "name": "run_status",
+          "type": "text",
+          "not_null": true,
+          "column_default": "'OPEN'::text"
+        },
+        {
+          "name": "run_notes",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "error_detail",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "actor_id",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "actor_role",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "evidence_event_id",
+          "type": "bigint",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "created_by",
+          "type": "text",
+          "not_null": true,
+          "column_default": "'SKILL_HOMOLOGACION_FUENTES_DIGITALES_LF_CANDIDATO'::text"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        },
+        {
+          "name": "updated_by_execution_id",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        }
+      ],
+      "constraints": [
+        {
+          "name": "lf_sandbox_runs_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (run_id)"
+        }
+      ]
+    }
+  ]
+}
