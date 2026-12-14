@@ -64,8 +64,8 @@ def psql(container, data, *, check=True):
     return run_cmd(["docker", "exec", "-i", container, "psql", "-X", "-U", "postgres", "-d", "postgres",
                     "-v", "ON_ERROR_STOP=1", "-At"], data=data, check=check)
 
-
-def trace_terminal_replay_failure(container, path, result, *, admitted=None):
+def trace_terminal_replay_failure(container, path, result, *, admitted=None,
+                                  source_root=ROOT, sql_runner=psql):
     """Use D07's existing incident entry on a real completed PG17 process.
 
     This port reads the exact source and isolated catalog. It is not the
@@ -76,13 +76,14 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None):
     observed=module["observed_process_failure"](result.stderr)
     source=path.read_text(encoding="utf-8")
     artifact=hashlib.sha256(source.encode()).hexdigest()
-    source_ref=str(path.relative_to(ROOT))
+    source_ref=path.relative_to(source_root).as_posix()
     inc=module["recovery_incident"](mandate="unadmitted:"+git("rev-parse","HEAD").strip(),
           origin="terminal PG17 replay",literal=observed["literal"],artifact_sha256=artifact,
           evidence_ref="pg17://terminal-process/"+hashlib.sha256(result.stderr.encode()).hexdigest(),
-          observations={"details":observed["details"],"context":observed["context"]})
+          observations={"details":observed["details"],"context":observed["context"],
+                        "source_path":source_ref})
     candidates=module["sql_emitter_candidates"](source,observed)
-    catalog=psql(container,"SELECT coalesce(jsonb_agg(nspname ORDER BY nspname),'[]'::jsonb) "
+    catalog=sql_runner(container,"SELECT coalesce(jsonb_agg(nspname ORDER BY nspname),'[]'::jsonb) "
                  "FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname<>'information_schema';",check=False)
     schemas=set(json.loads(catalog.stdout)) if catalog.returncode==0 else set()
     evidence={}
@@ -102,7 +103,7 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None):
               'definition',pg_get_functiondef(p.oid)))
              FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
              WHERE n.nspname||'.'||p.proname="""+sql_literal(ref)+""" AND p.prokind IN ('f','p')),'[]'::jsonb));"""
-        read=psql(container,query,check=False)
+        read=sql_runner(container,query,check=False)
         if read.returncode:
             return {"catalog_error":module["observed_process_failure"](read.stderr)}
         return json.loads(read.stdout)
@@ -149,6 +150,29 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None):
     # The shared resolver accepts the incident but cannot apply without
     # verified mandate budget and a competent material repair port.
     return module["receive_external_incident"](inc,observer=Port(),admitted=admitted)
+
+
+def replay_governed_migration(container,path,migration_sql,*,admitted=None,
+                              source_root=ROOT,sql_runner=psql):
+    """Run the exact source and forward terminal failure to an admitted port.
+
+    The native owner may supply a runtime factory for an already admitted
+    mandate. Ordinary CI without that context remains observation-only.
+    A successful repair qualifies a different artifact, not the failing HEAD.
+    """
+    result=sql_runner(container,migration_sql,check=False)
+    recovery=None
+    if result.returncode:
+        print(result.stdout + result.stderr,flush=True)
+        if migration_sql!=path.read_text(encoding="utf-8"):
+            raise RuntimeError("NATIVE_SOURCE_WORKTREE_MISMATCH")
+        context=admitted(container,path,result) if callable(admitted) else admitted
+        recovery=trace_terminal_replay_failure(container,path,result,admitted=context,
+                                               source_root=source_root,sql_runner=sql_runner)
+        if recovery.get("state")=="REVALIDATED":
+            print("LF_GOVERNED_MIGRATION_REVALIDATED candidate_only=true original_replay_failed=true",
+                  flush=True)
+    return result,recovery
 
 
 def sql_literal(value):
@@ -600,7 +624,7 @@ END $d04_predecessor$;
           + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
 
 
-def main():
+def main(*,admitted_recovery=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
     ap.add_argument("--head", required=True)
@@ -1474,12 +1498,11 @@ INSERT INTO transversal.decision_log VALUES
                     psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
                          "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
                          + ",".join(sql_literal(x) for x in values) + ");")
-            # Every ordinary migration replay uses the same terminal incident
-            # entry. No PR, migration name or error-specific branch is needed.
-            replay = psql(name, migration_sql, check=False)
+            replay,recovery = replay_governed_migration(
+                name,path,migration_sql,admitted=admitted_recovery)
             if replay.returncode:
-                print(replay.stdout + replay.stderr, flush=True)
-                trace_terminal_replay_failure(name,path,replay)
+                # A repaired sandbox artifact is not an exact-HEAD PASE PASS.
+                # The admitted port owns continuation and independent revalidation.
                 replay.check_returncode()
             if sandbox_effect_replay and "-- BEGIN D04 DECLARATIVE PROPOSAL" in migration_sql:
                 print(replay.stdout + replay.stderr, flush=True)
