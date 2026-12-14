@@ -210,9 +210,9 @@ def qualify(testcase):
         run2=str(secrets.randbelow(900000000)+100000000)
         tr2="EXEC-DB-TRAIN-PR"+pr2+"-"+nxt.stem[:14]+"-R"+run2
         m2=json.dumps({"producer":"lf-migration-merge-train","pr":pr2,"train_run_id":run2})
-        run("INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,request_sha256,created_by_execution_id) VALUES ("+",".join(
+        run("INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,idempotency_key,request_sha256,created_by_execution_id) VALUES ("+",".join(
             [literal(tr2),"'ACTUALIZACION_DB_LF'","'MIGRATION'",literal(nxt.stem),"'fixture/repo'",literal("supabase/migrations/"+nxt.name),
-             "'IN_PROGRESS'",literal(m2)+"::jsonb",literal(hashlib.sha256(nxt.read_bytes()).hexdigest()),literal(tr2)])+");")
+             "'IN_PROGRESS'",literal(m2)+"::jsonb",literal("fixture:"+run2),literal(hashlib.sha256(nxt.read_bytes()).hexdigest()),literal(tr2)])+");")
         run("INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status) VALUES ("+
              literal(tr2)+",1,'preflight','PASS_CLEAN'); INSERT INTO public.declaration_train_fixture VALUES ("+literal(tr2)+",false);")
         run(path=nxt,error="D03_STAGE_TRAIN_AUTHORITY_REQUIRED")
