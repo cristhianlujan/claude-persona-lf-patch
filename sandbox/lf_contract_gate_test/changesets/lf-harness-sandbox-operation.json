@@ -3,6 +3,9 @@
   "paths": {
     "sandbox/lf_contract_gate_test/adaptive_harness/harness_sandbox_audit_contract_candidate.json": "RUNTIME_TESTING",
     "supabase/migrations/20261213233112_lf_harness_sandbox_operation_v1.sql": "MIGRATION",
-    "sandbox/lf_contract_gate_test/changesets/lf-harness-sandbox-operation.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-sandbox-operation.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_operation_declaration_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operation_declaration_fixture.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING"
   }
 }
