@@ -139,5 +139,55 @@ def qualify(testcase):
         testcase.assertEqual(snapshot()["contract_count"],2)
         cases.append("duplicate_denied")
         print("LF_HARNESS_SANDBOX_DECLARATION_PG17_PASS fixture_only=true cases="+str(len(cases))+" "+",".join(cases))
+        # Reuse the original declaration and actual reservation/registry guards.
+        # New closure candidate uses only a controlled repair Train fixture.
+        run("DELETE FROM public.lf_operation_contracts WHERE contract_code="+literal(contract_code+"-fixture-duplicate")+";")
+        testcase.assertEqual(snapshot(),first)
+        run("CREATE TABLE public.lf_operation_effect_guard(execution_id text NOT NULL, state text NOT NULL);")
+        run(path=runtime/"bootstrap_reconciliation_candidate.sql")
+        boot=run("SELECT created_by_execution_id FROM public.lf_operation_registry WHERE operation_code="+literal(op)+";")
+        repair_pr=str(secrets.randbelow(900000)+100000)
+        repair_run=str(secrets.randbelow(900000000)+100000000)
+        repair_code=migration.stem[:14]+"_lf_governance_bootstrap_reconciliation_v1"
+        repair="EXEC-DB-TRAIN-PR"+repair_pr+"-"+migration.stem[:14]+"-R"+repair_run
+        repair_manifest=json.dumps({"producer":"lf-migration-merge-train","pr":repair_pr,"train_run_id":repair_run})
+        run("INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("+",".join(
+            [literal(repair),"'ACTUALIZACION_DB_LF'","'MIGRATION'",literal(repair_code),"'fixture/repo'",
+             literal("supabase/migrations/"+repair_code+".sql"),"'IN_PROGRESS'",literal(repair_manifest)+"::jsonb",literal(repair)])+");")
+        run("INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status) VALUES ("+literal(repair)+",1,'preflight','PASS_CLEAN');"
+            " INSERT INTO public.declaration_train_fixture VALUES ("+literal(repair)+",false);")
+        def close(error=None, doc=declared):
+            raw=run("SELECT private.lf_governed_bootstrap_reconcile_candidate_v1("+literal(boot)+","+literal(repair)+","+literal(doc)+"::jsonb);",error=error)
+            return json.loads(raw) if error is None else None
+        close(error="BOOTSTRAP_RECONCILIATION_AUTHORITY_REQUIRED")
+        testcase.assertEqual(snapshot(),first)
+        run("UPDATE public.declaration_train_fixture SET valid=true WHERE execution_id="+literal(repair)+";")
+        close(error="BOOTSTRAP_SOURCE_TRAIN_UNPROVEN")
+        testcase.assertEqual(snapshot(),first)
+        closure={"pr":pr,"train_run_id":run_id,"ledger":{"version":migration.stem[:14],"name":migration.stem[15:]},"parity":"PASS","merge_sha":secrets.token_hex(20)}
+        run("INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status) VALUES ("+literal(eid)+",2,'patch','PASS_CLEAN'),("+literal(eid)+",3,'verify','PASS_CLEAN');"
+            " UPDATE public.lf_operation_execution SET status='COMPLETED',completed_at=now(),manifest=manifest||"+literal(json.dumps({"operation_closed":True,"closed_by":"lf_close_db_operation_execution_v1","closure_evidence":closure}))+"::jsonb WHERE execution_id="+literal(eid)+";")
+        close(error="BOOTSTRAP_DECLARATION_INVALID",doc="{}")
+        run("UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{runtime_effect_enabled}','true') WHERE contract_code="+literal(contract_code)+";")
+        close(error="BOOTSTRAP_MATERIALIZATION_DRIFT")
+        run("UPDATE public.lf_operation_contracts SET allowed="+literal(json.dumps(candidate["allowed"]))+"::jsonb WHERE contract_code="+literal(contract_code)+";")
+        run("UPDATE public.lf_operation_execution SET lease_owner='fixture',lease_expires_at=now()+interval '1 minute',lease_fence=1 WHERE execution_id="+literal(boot)+";")
+        close(error="BOOTSTRAP_HAS_OPERATIONAL_WORK")
+        run("UPDATE public.lf_operation_execution SET lease_owner=NULL,lease_expires_at=NULL,lease_fence=0 WHERE execution_id="+literal(boot)+";")
+        run("INSERT INTO public.lf_operation_effect_guard VALUES ("+literal(boot)+",'RESERVED');")
+        close(error="BOOTSTRAP_HAS_OPERATIONAL_WORK")
+        run("DELETE FROM public.lf_operation_effect_guard WHERE execution_id="+literal(boot)+";")
+        proof=close()
+        testcase.assertEqual(proof["result"],"BOOTSTRAP_DECLARATION_COMPLETED")
+        testcase.assertFalse(proof["effect_authority"])
+        testcase.assertFalse(proof["parent_completion_attested"])
+        after=snapshot()
+        testcase.assertEqual(after,dict(first,bootstrap_status="COMPLETED"))
+        replay=close()
+        testcase.assertEqual(replay["result"],"REPLAY_ALREADY_COMPLETED")
+        testcase.assertEqual(proof["receipt_sha256"],replay["receipt_sha256"])
+        testcase.assertEqual(run("SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id="+literal(boot)+";"),"0")
+        print("LF_BOOTSTRAP_RECONCILIATION_CANDIDATE_PASS fixture_only=true cases=8 effect_authority=false")
+
     finally:
         run("DROP DATABASE " + db + ";", database="postgres")
