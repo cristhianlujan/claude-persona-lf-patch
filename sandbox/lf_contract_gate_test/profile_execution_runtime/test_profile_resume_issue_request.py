@@ -12,7 +12,29 @@ LABEL = "lf-profile-resume-governed"
 valid_gate2 = runpy.run_path(str(Path(__file__).with_name("test_lf_profile_begin_payload.py")))["valid"]
 
 
+from test_context_provider_candidate import ContextProviderTests
+
+
 class NativeProfileIssueRequestTest(unittest.TestCase):
+    def test_phrase_business_is_shape_not_literal_allowlist(self):
+        literal = "Revisar contexto autorizado"
+        for business in ("LF", "SALY", "FUTURE_BUSINESS"):
+            req = {"schema_version": "LF_PROFILE_RUN_FROM_PHRASE_V1",
+                   "request_text": literal, "executor_mode": "GPT_NATIVE",
+                   "stage1_decision": {"schema_version": "LF_ROUTER_STAGE1_V2",
+                       "texto_original": literal, "negocio_codigo": business,
+                       "downstream_execution_allowed": False},
+                   "profile_semantic_decision": {"decision": "SELECTED",
+                       "selected_profile_code": "PERFIL-UI-ARCHITECT"}}
+            self.event["issue"]["body"] = json.dumps(req)
+            self.assertEqual(self.check()["stage1_decision"]["negocio_codigo"], business)
+        for invalid in (None, "", "  ", " LF", "LF ", 3, []):
+            req["stage1_decision"]["negocio_codigo"] = invalid
+            self.event["issue"]["body"] = json.dumps(req)
+            with self.assertRaisesRegex(ValueError, "PROFILE_PHRASE_SEMANTIC_INVALID"):
+                self.check()
+
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
