@@ -496,6 +496,166 @@ def resolve_incident(incident,consumer,port,policy=None):
         current=successor
 
 
+
+def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior_child=None):
+    """Bind an external observation to the *existing* admitted no-effect carrier.
+
+    The adapter is runtime code, not a payload from an incident. It provides
+    semantic inspection and authorized repair/revalidation in its own sandbox.
+    A process error alone cannot establish admission, a budget or write scope.
+    """
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    mandate=init.get("direct_mandate")
+    require(isinstance(mandate,dict) and incident.get("mandate")==mandate.get("mandate_sha256")
+            and init.get("admission",{}).get("outcome")=="ADMITTED"
+            and incident.get("effect_authority") is False,
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    snapshot=modular_policy_readback(receiver,eid)
+    require(snapshot==init["modular_configuration"],"NATIVE_MODULAR_POLICY_READBACK_CHANGED")
+    policy=snapshot["snapshot"]["policy_payload"]
+    require(policy.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+            and all(policy["modules"][x]["activation"]=="DISABLED"
+                    for x in ("publication","ddl","declarative_dml","effect_authority")),
+            "NATIVE_ENTRY_EFFECT_MODULE_NOT_DISABLED")
+    scope=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
+       'execution_id',e.execution_id,'mandate',e.manifest->'direct_mandate',
+       'revision',p.pin_sha256,'verified',p.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code),
+       'source_paths',r.source_paths)
+       FROM public.lf_operation_execution e
+       JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_kind='OPERATION_REVISION'
+       JOIN public.lf_operation_registry r ON r.operation_code=e.operation_code
+       WHERE e.execution_id=:'eid' AND e.status='IN_PROGRESS'
+       AND e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+       AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+       AND e.manifest->'direct_mandate'=:'mandate'::jsonb),'{}'::jsonb);""",
+       eid,"",run_id=receiver.run,mandate=compact(mandate))
+    require(scope.get("verified") is True and scope.get("mandate")==mandate
+            and scope.get("revision")==snapshot["operation_revision_sha256"],
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    # Verify the external terminal observation through the competent adapter
+    # before reserving anything. No authority is inherited from a previous run.
+    proof=adapter.verify_incident(incident,scope)
+    require(isinstance(proof,dict) and proof.get("verified") is True
+            and proof.get("terminal") is True and proof.get("incident")==incident
+            and proof.get("head_sha")==receiver.head and proof.get("production_write") is False,
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+
+    def pin(key,payload):
+        require_current(receiver,"NATIVE_HEAD_CHANGED")
+        rb=receiver.sql("""WITH ins AS (
+          INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+          SELECT e.execution_id,'ARTIFACT',:'key',private.lf_canonical_sha256_v1(:'payload'::jsonb),
+            :'payload'::jsonb,p.stage
+          FROM public.lf_operation_execution e JOIN private.lf_execution_pins_v1 p
+            ON p.execution_id=e.execution_id AND p.pin_kind='OPERATION_REVISION'
+          WHERE e.execution_id=:'eid' AND e.status='IN_PROGRESS'
+            AND e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+            AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+            AND e.manifest->'direct_mandate'=:'mandate'::jsonb AND p.pin_sha256=:'revision'
+            AND p.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)
+            AND NOT EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 x
+                 WHERE x.execution_id=e.execution_id AND x.pin_key=:'key')
+          RETURNING pin_sha256,pin_payload)
+          SELECT coalesce((SELECT jsonb_build_object('sha256',pin_sha256,'payload',pin_payload) FROM ins),'{}'::jsonb);""",
+          eid,"",key=key,payload=compact(payload),run_id=receiver.run,
+          mandate=compact(mandate),revision=scope["revision"])
+        require(rb.get("payload")==payload and re.fullmatch(r"[0-9a-f]{64}",rb.get("sha256","")),
+                "NATIVE_REPAIR_CONTRACT_NOT_PINNED")
+        # Independent read, not the INSERT RETURNING alone.
+        read=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('sha256',pin_sha256,'payload',pin_payload)
+           FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key=:'key'
+             AND pin_sha256=private.lf_canonical_sha256_v1(pin_payload)),'{}'::jsonb);""",
+           eid,"",key=key)
+        require(read==rb,"NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        return rb["sha256"]
+
+    class Port:
+        def __init__(self):
+            self.active=None
+            self.proofs={incident["artifact_sha256"]:proof}
+        def inspect(self,inc,key):
+            return adapter.inspect(inc,key)
+        def attempts_readback(self,mandate_sha):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            require(mandate_sha==mandate["mandate_sha256"],"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+            rb=recovery_attempts_readback(receiver,eid,[],prior_child,details=True)
+            previous=rb.get("prior_recovery")
+            require(previous==init.get("prior_recovery"),"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+            last=receiver.sql("""SELECT coalesce((SELECT p.pin_payload->'incident'
+             FROM private.lf_execution_pins_v1 p WHERE p.execution_id=:'eid'
+               AND p.pin_key LIKE 'native-external-repair:%'
+               AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+             ORDER BY p.seq DESC LIMIT 1),'null'::jsonb);""",eid,"")
+            if last is None and previous:
+                last=previous["proof"]["last_failures"].get("external:"+init.get("mandate_role","child"))
+            return {"verified":True,"mandate":mandate_sha,
+                    "attempts_used":rb["attempts_used"]+rb["inherited_attempts_used"],"last_failure":last}
+        def plan(self,inc,graph):
+            plan=adapter.plan(inc,graph,scope)
+            require(isinstance(plan,dict) and plan.get("authority_verified") is True
+                    and plan.get("authority_ref")==scope["revision"]
+                    and plan.get("production_write") is False,
+                    "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+            return plan
+        def reserve(self,inc,plan,history):
+            require(self.active is None,"NATIVE_REPAIR_CONTRACT_NOT_PINNED")
+            latest=self.attempts_readback(inc["mandate"])
+            require(latest==history and consumer["bounded_recovery_settings"](policy,
+                    attempts_used=latest["attempts_used"])["remaining"]>0,
+                    "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+            verified=self.proofs.get(inc["artifact_sha256"])
+            require(verified is not None and verified["incident"]==inc,"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+            payload={"incident":inc,"observation":verified,"mandate":mandate,
+                     "revision":scope["revision"],"delta_ref":plan["delta_ref"],
+                     "effect_authority":False,"production_write":False}
+            key="native-external-repair:"+str(latest["attempts_used"]+1)
+            digest=pin(key,payload)
+            self.active=(key,digest)
+            now=self.attempts_readback(inc["mandate"])
+            require(now["attempts_used"]==latest["attempts_used"]+1,"NATIVE_REPAIR_CONTRACT_NOT_PINNED")
+            return {"verified":True,"mandate":inc["mandate"],"attempts_used":now["attempts_used"],
+                    "delta_ref":plan["delta_ref"],"receipt_ref":"pg17://"+eid+"/receipt/"+digest}
+        def apply(self,inc,plan,reservation):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            require(self.active is not None and reservation["receipt_ref"].endswith(self.active[1]),
+                    "NATIVE_REPAIR_CONTRACT_NOT_PINNED")
+            return adapter.apply(inc,plan,reservation)
+        def revalidate(self,inc,applied):
+            result=adapter.revalidate(inc,applied)
+            if result.get("outcome")!="PASS" and isinstance(result.get("incident"),dict):
+                next_inc=result["incident"]
+                p=adapter.verify_incident(next_inc,scope)
+                require(p.get("verified") is True and p.get("terminal") is True
+                        and p.get("incident")==next_inc and p.get("head_sha")==receiver.head
+                        and p.get("production_write") is False,"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+                self.proofs[next_inc["artifact_sha256"]]=p
+            return result
+        def record(self,record):
+            if self.active is not None:
+                key,digest=self.active
+                evidence={"error_sha256":record["incident"]["error_sha256"],
+                    "artifact_sha256":record["incident"]["artifact_sha256"],
+                    "causal_boundary":{"state":"CAUSE_REPORTED",
+                        "root_cause_verified":record["causal_graph"]["root_cause_verified"]},
+                    "minimum_boundary":record["causal_graph"]["minimum_frontier"],
+                    "revalidation":record.get("revalidation"),"learning_promoted":False,
+                    "effect_authority":False}
+                ref="pg17://"+eid+"/receipt/"+digest
+                # Existing Learning Engine candidate surface; no EKB promotion.
+                learning=consumer["prepare_learning"]({"state":"JUDGMENT_CONSISTENT","verdict":"FAIL",
+                      "recovery_evidence":evidence},ref)
+                record["learning_preparation"]=learning
+                record["receipt_ref"]="pg17://"+eid+"/receipt/"+pin(
+                    "native-external-result:"+key.partition(":")[2],
+                    {"reservation_sha256":digest,"record":record,"effect_authority":False})
+                self.active=None
+            adapter.record(record)
+        def continue_current(self,inc,validation):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            adapter.continue_current(inc,validation)
+    return resolve_incident(incident,consumer,Port(),policy)
+
+
 def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,entry):
     """Consume a new, refusal-bound recovery contract before a legal retry."""
     b=handoff["binding"]
@@ -1186,6 +1346,26 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
                 last.pop(k)
         last.update({k:v for k,v in child_proof.get("last_failures",{}).items()
                      if k.startswith("child:")})
+    external_key="external:"+role
+    # Only query the additional pin family when it exists in the same ledger.
+    # The result readback determines whether a failed artifact is still pending.
+    external=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('incident',p.pin_payload->'incident',
+      'result',(SELECT x.pin_payload#>>'{record,state}' FROM private.lf_execution_pins_v1 x
+          WHERE x.execution_id=p.execution_id AND x.pin_key='native-external-result:'||split_part(p.pin_key,':',2)
+          AND x.pin_sha256=private.lf_canonical_sha256_v1(x.pin_payload)))
+      FROM private.lf_execution_pins_v1 p WHERE p.execution_id=:'eid'
+      AND p.pin_key LIKE 'native-external-repair:%'
+      AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+      ORDER BY p.seq DESC LIMIT 1),'{}'::jsonb);""",eid,"")
+    if external.get("incident"):
+        if external.get("result")=="REVALIDATED":
+            last.pop(external_key,None)
+        else:
+            last[external_key]=external["incident"]
+    if prior_child is not None:
+        child_last=prior_child.get("recovery_continuity",{}).get("last_failures",{})
+        if "external:child" in child_last:
+            last["external:child"]=child_last["external:child"]
     parent=init.get("local_parent_execution_id",eid)
     parent_rb=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
         'execution_id',p.execution_id,'request_sha256',p.request_sha256,
@@ -1266,6 +1446,24 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
         AND a.outcome IN ('BLOCKED','RETURN','FAIL')
       LEFT JOIN private.lf_operation_step_attempts_v1 src ON src.attempt_id=a.would_reuse_from_attempt_id
       WHERE p.pin_kind='ARTIFACT' AND p.pin_key LIKE 'native-repair:%'
+      UNION ALL
+      SELECT (p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+          AND p.pin_payload->'mandate'=e.manifest->'direct_mandate'
+          AND p.pin_payload->>'revision'=r.pin_sha256
+          AND r.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)
+          AND p.pin_payload#>>'{incident,mandate}'=e.manifest#>>'{direct_mandate,mandate_sha256}'
+          AND p.pin_payload#>'{incident,identity_verifiable}'='true'::jsonb
+          AND p.pin_payload#>'{observation,verified}'='true'::jsonb
+          AND p.pin_payload#>'{observation,terminal}'='true'::jsonb
+          AND p.pin_payload#>'{observation,incident}'=p.pin_payload->'incident'
+          AND p.pin_payload#>>'{observation,head_sha}'=e.manifest->>'candidate_head_sha'
+          AND p.pin_payload->'effect_authority'='false'::jsonb
+          AND p.pin_payload->'production_write'='false'::jsonb) IS TRUE AS verified,
+          false AS rejudge
+      FROM scope s JOIN public.lf_operation_execution e USING(execution_id)
+      JOIN private.lf_execution_pins_v1 p USING(execution_id)
+      JOIN private.lf_execution_pins_v1 r ON r.execution_id=e.execution_id AND r.pin_kind='OPERATION_REVISION'
+      WHERE p.pin_kind='ARTIFACT' AND p.pin_key LIKE 'native-external-repair:%'
     ) SELECT jsonb_build_object('scope_count',(SELECT count(*) FROM scope),
       'total',count(*),'verified',count(*) FILTER (WHERE verified IS TRUE),
       'attempts_used',count(*) FILTER (WHERE verified IS TRUE AND NOT rejudge),
