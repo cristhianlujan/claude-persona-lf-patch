@@ -354,6 +354,79 @@ def hydrate_normative_producer_replay_dependencies(container, sandbox_effect=Fal
         raise RuntimeError("NORMATIVE_REPLAY_EVENT_PROVENANCE_EMPTY")
     exact_rows(view_name, view_rows, list(view_rows[0]))
     if sandbox_effect:
+        # Reconstruct the *published* v3 declaration from its original reviewed
+        # source and historical judgment. Only in disposable PG17. The new v4
+        # candidate has no judgment or effect authority seeded by this replay.
+        predecessor_path = next(iter(MIG.glob("*_lf_harness_normative_producer_materialization_v1.sql")), None)
+        if predecessor_path is None or len(list(MIG.glob("*_lf_harness_normative_producer_materialization_v1.sql"))) != 1:
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:predecessor")
+        predecessor_source = predecessor_path.read_text(encoding="utf-8")
+        def reviewed_json(tag):
+            token = "$" + tag + "$"
+            parts = predecessor_source.split(token)
+            if len(parts) != 3:
+                raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:" + tag)
+            return json.loads(parts[1])
+        reviewed = reviewed_json("reviewed")
+        reviewed_event = reviewed_json("snapshot")
+        reviewed_scores = reviewed_json("scores")
+        event_rows = [r for r in view_rows if r.get("provenance_valid") is True
+                      and r.get("contract_snapshot") == reviewed_event]
+        if len(event_rows) != 1:
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:reviewed_event")
+        event_digest = event_rows[0]["contract_sha256"]
+        if not re.fullmatch(r"[0-9a-f]{64}", event_digest):
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:event_digest")
+        package_json = json.dumps(reviewed, ensure_ascii=False).replace("@REVIEWED_EVENT_DIGEST@", event_digest)
+        psql(container, """
+DO $d04_predecessor$
+DECLARE
+ package0 jsonb := """ + sql_literal(package_json) + """::jsonb;
+ scores0 jsonb := """ + sql_literal(json.dumps(reviewed_scores, ensure_ascii=False)) + """::jsonb;
+ current0 record; proposed0 jsonb; result0 jsonb; readback0 jsonb; rubric0 jsonb;
+ digest0 text;
+BEGIN
+ SELECT version,estado,ficha INTO STRICT current0 FROM plataforma.nucleo_regla_versiones
+ WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+ SELECT jsonb_agg(jsonb_build_object('codigo',r.codigo,'dimension',r.dimension,'criterio',r.criterio) ORDER BY r.codigo)
+ INTO rubric0 FROM plataforma.nucleo_rubrica r WHERE r.estado='ACTIVO';
+ IF rubric0 IS DISTINCT FROM package0->'rubric'
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED: published predecessor rubric drift'; END IF;
+ IF current0.version=2 THEN
+  proposed0:=(package0->'ficha')||jsonb_build_object('pruebas',package0->'tests');
+  result0:=plataforma.nucleo_regla_proponer_v1(proposed0,true);
+  IF result0->>'resultado' IS DISTINCT FROM 'CANDIDATA' OR result0->>'version' IS DISTINCT FROM '3'
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED: predecessor proposal %',result0; END IF;
+ ELSIF current0.version<>3 THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED: predecessor version %',current0.version;
+ END IF;
+ SELECT jsonb_build_object('ficha',v.ficha,'tests',(SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n)
+ FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=v.regla AND t.version=v.version),'rubric',rubric0)
+ INTO STRICT readback0 FROM plataforma.nucleo_regla_versiones v WHERE v.regla='VERSIONED_CONTRACT_BOUNDARY' AND v.version=3;
+ IF readback0 IS DISTINCT FROM package0 THEN
+  RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED: exact predecessor package drift'; END IF;
+ IF current0.version=2 THEN
+  digest0:=plataforma.nucleo_hash_paquete_v1('VERSIONED_CONTRACT_BOUNDARY',3);
+  -- Re-execute only the exact already published historical contextual review,
+  -- verified above against the original ficha, cases and rubric. No v4 review.
+  PERFORM plataforma.nucleo_juicio_registrar_v1(jsonb_build_object('regla','VERSIONED_CONTRACT_BOUNDARY','hash_evaluado',digest0,
+   'veredicto','PASS','juez','GPT-6.2','modo','CONTEXTO_ACTUAL','revisor_es_productor',true,'llamadas_modelo',0,
+   'evidencia_ref',""" + sql_literal(str(predecessor_path.relative_to(ROOT)) + "#contextual-judgment") + """,'puntajes',scores0));
+  result0:=plataforma.nucleo_regla_promover_v1('VERSIONED_CONTRACT_BOUNDARY',NULL);
+  IF result0->>'resultado' IS DISTINCT FROM 'PROMOVIDA_AUTO'
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED: predecessor promotion %',result0; END IF;
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones WHERE regla='VERSIONED_CONTRACT_BOUNDARY'
+   AND version=3 AND estado='PUBLICADA' AND vigente_hasta IS NULL AND ficha#>>'{aplicabilidad,binding_state}'='BOUND')
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED: predecessor readback'; END IF;
+END $d04_predecessor$;
+""")
+        # Exact existing sandbox policy reader, not a fake successful writer.
+        governed_source = source("lf_harness_governed_db_materialization_v1")
+        binding_start = "CREATE OR REPLACE FUNCTION private.lf_harness_sandbox_contract_binding_v1("
+        binding_end = "-- Exact bridge material for the existing pre-reservation seam"
+        if function_missing("private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)"):
+            psql(container, segment(governed_source, binding_start, binding_end))
+        print("D04_PREDECESSOR_DECLARATION_PARITY version=3 fixture_only=true effect_authority=false", flush=True)
         # Reconstruct the typed effect frontier from schema-only catalog readback.
         # The snapshot must never seed a dispatch, reserve an effect, or assert authority.
         effect_projection = json.loads((HERE / "sandbox_effect_schema_readback.json").read_text(encoding="utf-8"))
@@ -1302,7 +1375,17 @@ INSERT INTO transversal.decision_log VALUES
                     psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
                          "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
                          + ",".join(sql_literal(x) for x in values) + ");")
-            replay = psql(name, path.read_text())
+            if sandbox_effect_replay and "-- BEGIN D04 DECLARATIVE PROPOSAL" in migration_sql:
+                # Execute the exact migration in a disposable database and
+                # preserve the complete diagnostic if publication is refused.
+                # An unresolved declaration must remain a failing CI control.
+                trial = psql(name, migration_sql, check=False)
+                print(trial.stdout + trial.stderr, flush=True)
+                if trial.returncode:
+                    raise RuntimeError("D04_DECLARATIVE_PUBLICATION_NOT_ATTESTED")
+                replay = trial
+            else:
+                replay = psql(name, path.read_text())
             if sandbox_effect_replay:
                 effect_moments = psql(name, (HERE / "sandbox_effect_moment_pg17.sql").read_text(encoding="utf-8"))
                 print(effect_moments.stdout + effect_moments.stderr, flush=True)
