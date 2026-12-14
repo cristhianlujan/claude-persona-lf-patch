@@ -407,7 +407,7 @@ class ExitGate(unittest.TestCase):
         self.assertEqual(projected["status"],"CANDIDATE_READBACK")
         self.assertEqual(projected["policy_sha"],after["snapshot"]["policy_sha"])
         self.assertEqual(projected["items"],[{
-            "rule_code":entry["rule_code"],"rule_version":str(entry["rule_version"]),
+            "rule_code":entry["rule_code"],"rule_version":entry["rule_version"],
             "condition_path":entry["condition_path"],"configured_mode":"OBSERVE_ONLY",
             "effective_mode":"ENFORCE","closure_mode":"ENFORCE",
             "reason":"INTEGRATION_BINDING_PENDING"}])
