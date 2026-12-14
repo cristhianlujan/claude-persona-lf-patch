@@ -173,7 +173,7 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
         )
     recovery = bounded_recovery_settings(policy)
     cycle = (
-        "RECUPERACIÓN ACOTADA: ante FAIL/BLOCKED recuperable en CI, PASE o evaluación, "
+        "RECUPERACIÓN ACOTADA: ante cualquier incidente recuperable observado en runner, CI, PASE, PG17, readback o consumidor futuro, "
         f"ejecuta hasta {recovery['max_attempts']} intentos de reparación material por mandato en el turno activo, "
         "sin esperar otro prompt. Cuenta cada intento desde el primer cambio, también entre revisiones "
         "del mismo candidato; no reinicies por nuevo job, despacho o SHA. Reutiliza el diagnóstico causal "
