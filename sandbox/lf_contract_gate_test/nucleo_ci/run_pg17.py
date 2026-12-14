@@ -363,10 +363,20 @@ def hydrate_normative_producer_replay_dependencies(container, sandbox_effect=Fal
         predecessor_source = predecessor_path.read_text(encoding="utf-8")
         def reviewed_json(tag):
             token = "$" + tag + "$"
+            # The same dollar delimiter can name a PL/pgSQL body elsewhere.
+            # Select the unique JSON object, not an unrelated function body.
+            objects = []
             parts = predecessor_source.split(token)
-            if len(parts) != 3:
+            for body in parts[1::2]:
+                try:
+                    value = json.loads(body)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(value, dict):
+                    objects.append(value)
+            if len(objects) != 1:
                 raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:" + tag)
-            return json.loads(parts[1])
+            return objects[0]
         reviewed = reviewed_json("reviewed")
         reviewed_event = reviewed_json("snapshot")
         reviewed_scores = reviewed_json("scores")
