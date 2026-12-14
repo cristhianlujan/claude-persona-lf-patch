@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the actual LF/SALY migrations and 17 autopruebas in a disposable PG17 container."""
 import argparse
+import json
 import pathlib
 import re
 import subprocess
@@ -194,9 +195,50 @@ def hydrate_normative_producer_replay_dependencies(container):
         psql(container, segment(capability, "create table public.lf_capability_registry (", "create table public.lf_capability_version_registry ("))
     if relation_missing("private.lf_evidence_resolver_registry_v1"):
         psql(container, segment(ledger, "create table private.lf_evidence_resolver_registry_v1 (", "alter table private.lf_evidence_resolver_registry_v1 enable row level security;"))
+        psql(container, "ALTER TABLE private.lf_evidence_resolver_registry_v1 ENABLE ROW LEVEL SECURITY;")
+    # Reuse the published DML, not a second resolver registry. The historical
+    # parent is a read-only official projection, confined to this disposable
+    # database; it is never a synthetic active execution or an effect receipt.
+    snapshot = json.loads((HERE / "resolver_registry_replay_readback.json").read_text(encoding="utf-8"))
+    source_path = ROOT / snapshot["source_path"]
+    if (source_path.parent != MIG or source_path.read_text(encoding="utf-8") != ledger
+            or git("hash-object", str(source_path)).strip() != snapshot["source_blob_sha"]):
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_SOURCE_DRIFT")
+    parents = snapshot["execution_rows"]
+    declared = snapshot["resolver_rows"]
+    if (not parents or not declared
+            or any(p["status"] != "COMPLETED" or p["target_path"] != snapshot["source_path"] for p in parents)
+            or {p["execution_id"] for p in parents} != {r["created_by_execution_id"] for r in declared}
+            or len({r["resolver_id"] for r in declared}) != len(declared)):
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_PROVENANCE_INVALID")
+    parent_cols = ("execution_id", "operation_code", "target_type", "target_code", "target_repo",
+                   "target_path", "status", "created_by_execution_id", "started_at", "completed_at",
+                   "created_at", "updated_at")
+    parent_columns = ",".join(parent_cols)
+    parent_json = sql_literal(json.dumps(parents))
+    psql(container, "INSERT INTO public.lf_operation_execution (" + parent_columns + ") SELECT "
+         + parent_columns + " FROM jsonb_populate_recordset(NULL::public.lf_operation_execution,"
+         + parent_json + "::jsonb) ON CONFLICT (execution_id) DO NOTHING;")
+    # Validate the whole projected row; compare typed values in SQL so
+    # timestamp serialization does not substitute for identity/parity.
+    if psql(container, "SELECT NOT EXISTS(SELECT 1 FROM jsonb_populate_recordset(NULL::public.lf_operation_execution,"
+            + parent_json + "::jsonb) p LEFT JOIN public.lf_operation_execution e USING(execution_id) WHERE "
+            + " OR ".join("e." + c + " IS DISTINCT FROM p." + c for c in parent_cols)
+            + ");").stdout.strip() != "t":
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_PROVENANCE_DRIFT")
+    if psql(container, "SELECT count(*) FROM private.lf_evidence_resolver_registry_v1;").stdout.strip() == "0":
+        psql(container, segment(ledger, "insert into private.lf_evidence_resolver_registry_v1(",
+                                "create or replace function private.fn_lf_evidence_resolver_registry_immutable_v1()"))
+    resolver_cols = ("resolver_id", "provider", "verification_method", "trust_level", "active",
+                     "description", "created_by_execution_id")
+    actual = json.loads(psql(container, "SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY resolver_id),'[]'::jsonb) FROM (SELECT "
+                              + ",".join(resolver_cols) + " FROM private.lf_evidence_resolver_registry_v1) r;").stdout)
+    if actual != sorted(declared, key=lambda r: r["resolver_id"]):
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_DECLARATION_DRIFT")
+    print("NORMATIVE_REPLAY_RESOLVER_DECLARATIONS_VERIFIED count=" + str(len(actual)) + " fixture_only=true effect_authority=false", flush=True)
     if relation_missing("private.lf_evidence_ledger_v1"):
         psql(container, segment(ledger, "create table private.lf_evidence_ledger_v1 (", "alter table private.lf_evidence_ledger_v1 enable row level security;"))
-    print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT schema_only=true effect_authority=false", flush=True)
+    print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true effect_authority=false", flush=True)
 
 
 def main():

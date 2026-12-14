@@ -1,0 +1,41 @@
+{
+  "purpose": "Disposable PG17 replay only. Read-only projection of official historical declaration provenance; never runtime, effect, or judgment authority.",
+  "source_path": "supabase/migrations/20260914170500_lf_evidence_ledger_v1.sql",
+  "source_blob_sha": "682a6c9379a352baa309cccaf2dba0a6d53432f4",
+  "execution_rows": [
+    {
+      "execution_id": "EXEC-S31-EVIDENCE-LEDGER-V1-20260914-001",
+      "operation_code": "ACTUALIZACION_DB_LF",
+      "target_type": "MIGRATION",
+      "target_code": "S31_EVIDENCE_LEDGER_V1",
+      "target_repo": "cristhianlujan/claude-persona-lf-patch",
+      "target_path": "supabase/migrations/20260914170500_lf_evidence_ledger_v1.sql",
+      "status": "COMPLETED",
+      "created_by_execution_id": "EXEC-S31-CURRENTNESS-AUTHORITY-REGISTRY-20260914-001",
+      "started_at": "2026-09-14 17:03:45.67444+00",
+      "completed_at": "2026-09-14 17:13:31.764379+00",
+      "created_at": "2026-09-14 17:03:45.67444+00",
+      "updated_at": "2026-09-14 17:13:31.764379+00"
+    }
+  ],
+  "resolver_rows": [
+    {
+      "resolver_id": "LF_GITHUB_SOURCE_READBACK_V1",
+      "provider": "GITHUB",
+      "verification_method": "GITHUB_API_READBACK_PLUS_OFFLINE_HASH",
+      "trust_level": "TRUSTED_PROVIDER_BOUND",
+      "active": true,
+      "description": "GitHub provider-bound source readback with independently recomputed local/offline material digest.",
+      "created_by_execution_id": "EXEC-S31-EVIDENCE-LEDGER-V1-20260914-001"
+    },
+    {
+      "resolver_id": "LF_SUPABASE_READBACK_V1",
+      "provider": "SUPABASE",
+      "verification_method": "SUPABASE_SQL_READBACK_PLUS_DB_DIGEST",
+      "trust_level": "TRUSTED_PROVIDER_BOUND",
+      "active": true,
+      "description": "Supabase SQL readback with database-side digest recomputation for durable LF evidence.",
+      "created_by_execution_id": "EXEC-S31-EVIDENCE-LEDGER-V1-20260914-001"
+    }
+  ]
+}
