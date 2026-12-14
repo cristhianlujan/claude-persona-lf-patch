@@ -185,6 +185,28 @@ BEGIN
  PERFORM pg_temp.ok(input_proof->>'state'='PRODUCER_MATERIAL_BOUND'
   AND input_proof->>'subject_sha256'=input_material->>'subject_sha256'
   AND input_proof->>'fact_authority_verified'='false' AND input_proof->>'effect_authority'='false', 'D03 group1 exact receipt binding '||input_proof::text);
+ -- Validate after the real anchor was read back. No output fact is
+ -- included in the material whose own receipt supplies the evidence.
+ DECLARE
+  declaration0 constant jsonb:='{"normative_fact_material":"object","effect_authority":false}'::jsonb;
+  observed0 jsonb;
+ BEGIN
+  SELECT jsonb_build_object('normative_fact_material',x.receipt_payload->'normative_fact_material',
+                            'effect_authority',input_material->'effect_authority')
+    INTO STRICT observed0 FROM private.lf_evidence_ledger_v1 x
+   WHERE x.receipt_id=(input_anchor->>'receipt_id')::uuid
+     AND x.receipt_sha256=input_anchor->>'receipt_sha256'
+     AND x.subject_sha256=input_proof->>'subject_sha256';
+  PERFORM pg_temp.ok(private.lf_harness_required_output_v1(declaration0,observed0) IS TRUE,'D03 actual readback shape');
+  PERFORM pg_temp.ok(private.lf_harness_required_output_v1(declaration0,NULL) IS NULL,'D03 not yet produced');
+  PERFORM pg_temp.ok(private.lf_harness_required_output_v1(declaration0||'{"unknown":"text"}',observed0) IS NULL,'D03 unknown declaration');
+  PERFORM pg_temp.ok(private.lf_harness_required_output_v1(declaration0,observed0-'normative_fact_material') IS FALSE,'D03 missing material');
+  PERFORM pg_temp.ok(private.lf_harness_required_output_v1(declaration0,observed0||'{"normative_fact_material":[]}') IS FALSE,'D03 wrong material type');
+  PERFORM pg_temp.ok(private.lf_harness_required_output_v1(declaration0,observed0-'effect_authority') IS FALSE,'D03 missing mode');
+  PERFORM pg_temp.ok(private.lf_harness_required_output_v1(declaration0,observed0||'{"effect_authority":"false"}') IS FALSE,'D03 no string coercion');
+  PERFORM pg_temp.ok(private.lf_harness_required_output_v1(declaration0,observed0||'{"effect_authority":true}') IS FALSE,'D03 effect mismatch');
+  RAISE NOTICE 'LF_D03_REQUIRED_OUTPUT_READBACK_PASS cases=8 normative_promotion=false';
+ END;
  RAISE NOTICE 'LF_D03_INPUT_SHAPE_RECEIPT_BINDING_PASS cases=3 fixture_only=true normative_promotion=false effect_authority=false';
  anchor:=public.fn_lf_evidence_ledger_anchor_v1(e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL','HARNESS_OCCURRENCE',source_ref,
     material->>'subject_sha256',revision,prep#>>'{occurrence,authority_receipt_ref}','LF_SUPABASE_READBACK_V1',

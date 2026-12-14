@@ -219,3 +219,18 @@ BEGIN
 END $prep$;
 REVOKE ALL ON FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)
  FROM PUBLIC,anon,authenticated,service_role;
+
+-- D03 group 2. Inspect the completed provider response, never PREPARED inputs.
+-- This is shape only. Authority and quality remain separate decisions.
+CREATE FUNCTION private.lf_harness_required_output_v1(
+ p_declaration jsonb,p_output jsonb
+) RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path=pg_catalog AS $output$
+BEGIN
+ IF p_declaration IS DISTINCT FROM '{"normative_fact_material":"object","effect_authority":false}'::jsonb
+    OR p_output IS NULL OR p_output='null'::jsonb THEN RETURN NULL; END IF;
+ RETURN jsonb_typeof(p_output)='object'
+    AND jsonb_typeof(p_output->'normative_fact_material') IS NOT DISTINCT FROM 'object'
+    AND p_output->'effect_authority' IS NOT DISTINCT FROM 'false'::jsonb;
+END $output$;
+REVOKE ALL ON FUNCTION private.lf_harness_required_output_v1(jsonb,jsonb)
+ FROM PUBLIC,anon,authenticated,service_role;
