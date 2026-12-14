@@ -177,6 +177,70 @@ class ExitGate(unittest.TestCase):
                 make(*args,policy=policy,authorized_events=("UNRECOGNIZED",))
         finally:
             del sys.path[:2]
+    def test_native_carrier_projects_observed_events_without_effect_authority(self):
+        import sys
+        from unittest.mock import patch
+        assets=Path(__file__).resolve().parents[2]/"transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            # Event identities are configuration values, deliberately different
+            # from the current policy to check that they are not hardcoded.
+            modules={name:{"when":name.upper()+"_FIXTURE_EVENT","required":True,
+                           "activation":"DISABLED" if name in ("ddl","declarative_dml","publication")
+                           else "CONDITIONAL"}
+                     for name in ("ddl","declarative_dml","publication","ci","parent","learning")}
+            policy={"policy_code":"POL-LF-HARNESS-MODULAR-CONFIGURATION",
+                    "policy_version":"fixture","modules":modules}
+            args=("CONTINUE_CANONICAL_NEXT_CONTRACT","instruction","acceptance")
+            events=m["native_continuation_events"]
+            self.assertEqual(events(policy,parent_required=False),(modules["ci"]["when"],))
+            self.assertEqual(events(policy,parent_required=True),
+                             (modules["ci"]["when"],modules["parent"]["when"]))
+            full=make(*args,policy=policy,authorized_events=())
+            standalone=make(*args,policy=policy,authorized_events=events(policy,parent_required=False))
+            linked=make(*args,policy=policy,authorized_events=events(policy,parent_required=True))
+            for projected in (standalone,linked):
+                self.assertFalse(projected["effect_authority"])
+                self.assertFalse(projected["terminal_response_allowed"])
+                self.assertIn("NO_LOGS_WHILE_IN_PROGRESS:",projected["instruction"])
+                self.assertIn("ZERO_COST_ONLY",projected["instruction"])
+                self.assertIn("CANONICAL_CLAIM_RESPONSE_REQUIRED",projected["instruction"])
+                self.assertIn("Prepara aprendizaje y deduplica",projected["instruction"])
+                for marker in ("GOVERNED_DB_MATERIALIZATION_REQUIRED:","CONTRACT_SEED_BEFORE_CONSUMER:",
+                               "encola de inmediato el Merge Train","APRENDIZAJE PREVENTIVO:"):
+                    self.assertNotIn(marker,projected["instruction"])
+                self.assertEqual({k:v for k,v in projected.items() if k!="instruction"},
+                                 {k:v for k,v in full.items() if k!="instruction"})
+            self.assertNotIn("CIERRE JERÁRQUICO:",standalone["instruction"])
+            self.assertIn("CIERRE JERÁRQUICO:",linked["instruction"])
+            self.assertLess(len(standalone["instruction"]),len(linked["instruction"]))
+            self.assertLess(len(linked["instruction"]),len(full["instruction"]))
+            repair=m["native_repair_projection_context"]
+            class Receiver:
+                def __init__(self, value): self.value=value
+                def sql(self,*args,**kwargs): return self.value
+            for declaration in ({},{"parent_execution_id":"fixture-parent","child_execution_id":"fixture-child"}):
+                row={"declared":declaration,"manifest":declaration,"verified":declaration}
+                with patch.dict(repair.__globals__,{"modular_policy_readback":lambda *a:{"snapshot":{"policy_payload":policy}}}):
+                    kwargs=repair(Receiver(row),"fixture")
+                    result=make(*args,**kwargs)
+                    self.assertIn("APRENDIZAJE PREVENTIVO:",result["instruction"])
+                    self.assertEqual("CIERRE JERÁRQUICO:" in result["instruction"],bool(declaration))
+                    self.assertFalse(result["effect_authority"])
+                    with self.assertRaisesRegex(RuntimeError,"NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED"):
+                        repair(Receiver({**row,"verified":None}),"fixture")
+            with self.assertRaisesRegex(ValueError,"CONTINUATION_PROJECTION_GUIDANCE_UNKNOWN"):
+                make(*args,policy=policy,authorized_events=events(policy,parent_required=False),
+                     unresolved_guidance=("publication",))
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED"):
+                events(policy,parent_required=None)
+            print("NATIVE_PROJECTION_BYTES",len(full["instruction"].encode("utf-8")),
+                  len(standalone["instruction"].encode("utf-8")),
+                  len(linked["instruction"].encode("utf-8")))
+        finally:
+            del sys.path[:2]
+
     def verify_pg17_policy_recovery(self, make):
         import json
         import subprocess
