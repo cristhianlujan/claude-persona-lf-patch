@@ -192,8 +192,16 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "independiente elegible sigue consultando el carrier hasta completed. " if "ci" in applicable else "")
                  + "NO_PENDING_CLOSURE_AND_AUTO_MERGE: nunca uses Abierto o Pendiente como resultado terminal. "
                  "Exige cierre canónico o BLOCKED_* acreditado con causa, evidencia, alternativas y siguiente contrato. "
-                 + ("Con cero despachos abiertos y mandato padre incompleto, recupera, emite, reclama y consume "
-                 "la siguiente obligación elegible por admisión/dispatch canónicos; no inventes autoridad. " if "parent" in applicable else "")
+                 + "Con cero despachos abiertos y mandato padre incompleto, recupera, emite, reclama y consume "
+                 "la siguiente obligación elegible por admisión/dispatch canónicos; no inventes autoridad. "
+                 "CONTINUIDAD ENTRE PROCESOS: al cerrar un contrato, reparación, hijo, publicación u otro proceso acotado, "
+                 "reconcilia su recibo con el mandato original autorizado y recupera el cursor del plan/dependencias canónicos. "
+                 "Un recibo local solo cierra su alcance. Identifica y ejecuta ahora el siguiente proceso u obligación elegible en orden, "
+                 "recuperando su ejecución exacta o admitiéndola una vez por la ruta competente idempotente, con autoridad, pins y recibo propios. "
+                 "Aplica aun sin módulo parent o vínculo padre explícito en el carrier cerrado. "
+                 "No reabras un proceso cerrado, transfieras autoridad, inventes sucesor, avances fuera del alcance ni pidas otra aprobación vigente. "
+                 "Solo termina con cierre canónico del mandato original o impedimento indispensable acreditado tras alternativas y trabajo independiente; "
+                 "conserva el cursor de reanudación y distingue suspensión de cierre. "
                  + publication
                  + "No confundas el cierre local con el mandato padre. "
                  + seed
