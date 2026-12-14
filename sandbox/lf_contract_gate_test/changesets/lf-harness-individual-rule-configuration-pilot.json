@@ -3,6 +3,7 @@
   "paths": {
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/rule_enforcement_policy_candidate.json": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-harness-individual-rule-configuration-pilot.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-individual-rule-configuration-pilot.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql": "RUNTIME_TESTING"
   }
 }
