@@ -407,6 +407,13 @@ class ExitGate(unittest.TestCase):
         self.assertEqual(pinned["historical_readback"]["status"],"REPLAYABLE_REFERENCES")
         self.assertFalse(pinned["fact_authority_verified"])
         self.assertFalse(pinned["effect_authority"])
+        self.assertFalse(pinned["evidence_registered"])
+        self.assertEqual(pinned["observation_readback"]["observations"],[])
+        self.assertEqual(pinned["evidence_material"]["occurrence"],occ)
+        injected=sql(evaluate.replace("'[]'::jsonb",":'refs'::jsonb"),new_eid,context=json.dumps(context),
+                     occ=json.dumps(occ),refs=json.dumps([{"facts":{"contract_input_shape_valid":True}}]))
+        self.assertEqual(injected["status"],"UNDETERMINED",injected)
+        self.assertIn(injected["reason"],("PINNED_EVIDENCE_UNRESOLVED","PINNED_OBSERVATION_READER_UNAVAILABLE"))
         wrong=dict(occ,step_contract_sha256="f"*64)
         self.assertEqual(sql(evaluate,new_eid,context=json.dumps(context),occ=json.dumps(wrong))["reason"],"PINNED_NORMATIVE_CONTEXT_MISMATCH")
         drift=sql("""BEGIN;

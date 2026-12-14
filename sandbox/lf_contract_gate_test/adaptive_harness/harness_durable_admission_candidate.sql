@@ -87,9 +87,9 @@ REVOKE ALL ON FUNCTION private.lf_harness_normative_reference_readback_v1(text,t
 -- authoritative observation provider. A changed catalog cannot substitute
 -- another rule or parameter for a pin, even at the same historical date.
 CREATE FUNCTION private.lf_harness_normative_calculate_pinned_v1(
- p_execution_id text,p_stage text,p_context jsonb,p_occurrence jsonb,p_observations jsonb
+ p_execution_id text,p_stage text,p_context jsonb,p_occurrence jsonb,p_receipt_ids jsonb
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $pinned_calc$
-DECLARE ref0 jsonb; m jsonb; pkg jsonb; calc jsonb; rr jsonb; expected jsonb; observed jsonb;
+DECLARE ref0 jsonb; m jsonb; pkg jsonb; calc jsonb; rr jsonb; expected jsonb; observed jsonb; evidence jsonb; material0 jsonb;
  op private.lf_execution_pins_v1; steps private.lf_execution_pins_v1;
  e public.lf_operation_execution%ROWTYPE; event0 record; n int;
 BEGIN
@@ -104,7 +104,7 @@ BEGIN
  IF NOT FOUND OR e.operation_code IS DISTINCT FROM op.pin_key
  OR jsonb_typeof(p_context) IS DISTINCT FROM 'object'
  OR jsonb_typeof(p_occurrence) IS DISTINCT FROM 'object'
- OR jsonb_typeof(p_observations) IS DISTINCT FROM 'array'
+ OR jsonb_typeof(p_receipt_ids) IS DISTINCT FROM 'array'
  OR p_context->>'operation_code' IS DISTINCT FROM op.pin_key
  OR p_context->>'operation_revision_sha256' IS DISTINCT FROM op.pin_sha256
  OR p_context->>'lifecycle_stage' IS DISTINCT FROM p_stage
@@ -156,7 +156,19 @@ BEGIN
  INTO observed FROM jsonb_array_elements(pkg#>'{manifest,rules}') r;
  IF expected IS DISTINCT FROM observed THEN RETURN jsonb_build_object('status','UNDETERMINED',
   'reason','PINNED_NORMATIVE_REFERENCE_DRIFT','basis','PINNED','effect_authority',false); END IF;
- calc:=plataforma.nucleo_consumo_decision_calcular_v1(m->>'node_ref',(m->>'at_utc')::timestamptz,p_context,p_occurrence,p_observations);
+ -- Never accept caller facts on the pinned path. Use the same trusted
+ -- observation reader as CURRENT, against the historically resolved manifest.
+ IF p_receipt_ids='[]'::jsonb THEN
+  evidence:=jsonb_build_object('status','UNDETERMINED','observations','[]'::jsonb,'effect_authority',false);
+ ELSIF to_regprocedure('private.lf_normative_observations_readback_v1(jsonb,jsonb,jsonb)') IS NULL THEN
+  RETURN jsonb_build_object('status','UNDETERMINED','reason','PINNED_OBSERVATION_READER_UNAVAILABLE','basis','PINNED','effect_authority',false);
+ ELSE
+  evidence:=private.lf_normative_observations_readback_v1(pkg->'manifest',p_occurrence,p_receipt_ids);
+  IF evidence->>'status' IS DISTINCT FROM 'OBSERVATIONS_READBACK'
+    OR jsonb_typeof(evidence->'observations') IS DISTINCT FROM 'array' OR evidence->'observations'='[]'::jsonb
+  THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PINNED_EVIDENCE_UNRESOLVED','basis','PINNED','effect_authority',false); END IF;
+ END IF;
+ calc:=plataforma.nucleo_consumo_decision_calcular_v1(m->>'node_ref',(m->>'at_utc')::timestamptz,p_context,p_occurrence,evidence->'observations');
  IF calc->>'package_digest' IS DISTINCT FROM pkg->>'digest'
  OR calc->'manifest' IS DISTINCT FROM pkg->'manifest'
  THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PINNED_NORMATIVE_CALCULATION_DRIFT',
@@ -165,7 +177,13 @@ BEGIN
  IF rr->>'status' IS DISTINCT FROM 'REPLAYABLE_REFERENCES'
  THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PINNED_NORMATIVE_PACKAGE_UNREPLAYABLE',
   'basis','PINNED','effect_authority',false); END IF;
- RETURN jsonb_build_object('status',calc->>'status','basis','PINNED','reference_snapshot_sha256',ref0->>'snapshot_sha256',
+ IF calc->>'status'='CALCULATED_COMPLIANT' AND evidence->>'status' IS DISTINCT FROM 'OBSERVATIONS_READBACK'
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','PINNED_EVIDENCE_UNRESOLVED','basis','PINNED','effect_authority',false); END IF;
+ material0:=jsonb_build_object('occurrence',p_occurrence,'stage_context',p_context,'calculation',calc,
+  'historical_readback',rr,'observation_readback',evidence,'status',calc->>'status','effect_authority',false);
+ RETURN jsonb_build_object('observation_readback',evidence,'evidence_registered',false,
+  'evidence_material',material0,'evidence_material_sha256',private.lf_sha256_jsonb_v1(material0),
+  'status',calc->>'status','basis','PINNED','reference_snapshot_sha256',ref0->>'snapshot_sha256',
   'calculation',calc,'historical_readback',rr,'occurrence_authority_verified',false,'fact_authority_verified',false,'effect_authority',false);
 END $pinned_calc$;
 REVOKE ALL ON FUNCTION private.lf_harness_normative_calculate_pinned_v1(text,text,jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;

@@ -325,12 +325,25 @@ BEGIN
     END IF;
    END LOOP;
    IF reason0 IS NOT NULL THEN phase:='REJECTED';
-   ELSIF st.normative_basis IS DISTINCT FROM 'CURRENT' THEN reason0:='NORMATIVE_PINNED_CONSUMER_UNAVAILABLE';
+   ELSIF st.normative_basis IS DISTINCT FROM 'CURRENT' AND
+    (st.normative_basis IS DISTINCT FROM 'PINNED' OR st.effect_stage IS DISTINCT FROM false
+     OR occ->>'effect_scope' IS DISTINCT FROM 'NO_EFFECT'
+     OR to_regprocedure('private.lf_harness_normative_calculate_pinned_v1(text,text,jsonb,jsonb,jsonb)') IS NULL)
+   THEN reason0:='NORMATIVE_PINNED_CONSUMER_UNAVAILABLE';
    ELSE
+    IF st.normative_basis='PINNED' THEN
+     consumer:=private.lf_harness_normative_calculate_pinned_v1(p_execution_id,st.stage,
+      jsonb_build_object('operation_code',e.operation_code,'operation_revision_sha256',occ->'operation_revision_sha256',
+       'lifecycle_stage',st.stage,'event_contract_ref',occ->'event_contract_ref',
+       'event_contract_sha256',occ->'event_contract_sha256','event_contract_version',occ->'event_contract_version',
+       'effect_scope',occ->'effect_scope','domain',occ->'domain','harness_action',p_event,
+       'occurrence_schema_version',occ->'schema_version'),occ,ids);
+    ELSE
     consumer:=private.lf_normative_consume_receipts_current_v1(
       jsonb_strip_nulls(jsonb_build_object('schema_version','LF_OPERATION_STAGE_QUERY_V1','mode','CURRENT',
        'operation_code',e.operation_code,'execution_id',p_execution_id,'step_id',p_step_id,
        'operation_contract_code',ctx#>>'{harness,lifecycle_contract_code}','event_code',ctx#>>'{harness,event_code}')),occ,ids);
+    END IF;
     nstatus:=coalesce(consumer->>'status','UNDETERMINED'); reason0:=consumer->>'reason';
     IF consumer ? 'evidence_material' THEN
      IF consumer->>'evidence_material_sha256' IS DISTINCT FROM private.lf_sha256_jsonb_v1(consumer->'evidence_material') THEN
