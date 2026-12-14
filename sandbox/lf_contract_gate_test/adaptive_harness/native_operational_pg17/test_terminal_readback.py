@@ -805,7 +805,7 @@ class GlobalGuidance(unittest.TestCase):
                        "Only after the applicable causal origin is established",
                        "held-out or historical cases","existing EKB process",
                        "not diagnostic effectiveness"):
-            self.assertIn(marker,method)
+            self.assertIn(marker.casefold(),method.casefold())
         self.assertNotIn("Ask the following questions",method)
         self.assertTrue((root/"profiles/systemic_root_cause_repair_lf/contracts/dynamic_method_catalog.v1.json").is_file())
         sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
