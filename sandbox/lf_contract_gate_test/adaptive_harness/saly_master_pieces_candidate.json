@@ -89,5 +89,11 @@
     "limits": "Generated conceptual photo, rendered images inspected, no independent judgment, print or WCAG certification. Photo green not exact color token."
   },
   "recommendation": "REVISE creative differentiation, A+C more spatially integrated in this round. B3 less distinctive; retain both, no owner selection. Next compare a proprietary graphic resource independent of photo; only then test another support.",
-  "effect_authority": false
+  "effect_authority": false,
+  "admission_correction": {
+    "prior_run": 49217268860,
+    "error": "NATIVE_STEP_CONFIG_INVALID",
+    "cause": "Both criterion labels exceeded carrier length 100; shortened equivalent criteria only, no new scope",
+    "evidence_artifacts_unchanged": true
+  }
 }
