@@ -121,6 +121,19 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
     authority_receipt_ref: `github-oidc://${identity.repository}/actions/runs/${identity.run_id}`,
     request_sha256: requestHash,
   };
+  // Only the authenticated Edge identity may supply transport context. A
+  // matching execution context is evidence of binding, not effect permission.
+  if (identity.method === "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1"
+      && typeof identity.workflow_ref === "string"
+      && identity.workflow_ref.startsWith(identity.repository + "/.github/workflows/")
+      && typeof identity.workflow_sha === "string" && /^[0-9a-f]{40}$/.test(identity.workflow_sha)
+      && /^[0-9]{1,30}$/.test(identity.run_id)) {
+    occurrence.authenticated_caller = {
+      method: identity.method, repository: identity.repository,
+      workflow_ref: identity.workflow_ref, workflow_sha: identity.workflow_sha,
+      run_id: identity.run_id,
+    };
+  }
   if (typeof body.event_id === "string" && REF_RE.test(body.event_id)) occurrence.event_id = body.event_id;
   return await call("lf_execution_transition_decide_v1", {
     p_execution_id: exec, p_step_id: step, p_event: event, p_occurrence: occurrence, p_facts: facts, p_evidence_refs: refs,
