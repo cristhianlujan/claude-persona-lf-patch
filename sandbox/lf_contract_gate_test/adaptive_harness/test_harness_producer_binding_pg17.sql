@@ -165,6 +165,37 @@ BEGIN
     AND r->'codes' ? 'LIFECYCLE_EFFECT_AUTHORITY_UNATTESTED',
     'unverified producer cannot reach calculator at effect '||r::text);
  RAISE NOTICE 'LF_HARNESS_FACT_RECEIPT_BINDING_CANDIDATE cases=12 fixture_only=true effect_authority=false';
+ -- A real context comparison, in the disposable fixture only. Even a bound
+ -- authenticated transport may not turn the existing NO_EFFECT rule into permission.
+ DECLARE
+  caller jsonb; req jsonb; bound jsonb; replay jsonb; wrong jsonb;
+ BEGIN
+  caller:=jsonb_build_object('method','GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1',
+   'repository','fixture/repo','workflow_ref','fixture/repo/.github/workflows/native.yml@refs/heads/main',
+   'workflow_sha',left(private.lf_sha256_jsonb_v1(to_jsonb(e)),40),
+   'run_id',(extract(epoch from clock_timestamp())*1000000)::bigint::text);
+  UPDATE public.lf_operation_execution SET manifest=manifest||jsonb_build_object(
+   'governed_caller_method',caller->>'method','caller_repository',caller->>'repository',
+   'caller_workflow_ref',caller->>'workflow_ref','caller_workflow_sha',caller->>'workflow_sha')
+   WHERE execution_id=e;
+  req:=jsonb_build_object('authority_receipt_ref','github-oidc://'||(caller->>'repository')||'/actions/runs/'||(caller->>'run_id'),
+   'request_sha256',private.lf_sha256_jsonb_v1(caller),'authenticated_caller',caller);
+  bound:=public.lf_execution_transition_decide_v1(e,'design','ENTER',req);
+  PERFORM pg_temp.ok(bound#>>'{transport,execution_context_bound}'='true'
+   AND bound#>'{transport,authenticated_caller}'=caller
+   AND bound->>'effect_authority'='false' AND bound->>'decision'='BLOCK','D04 bound transport is not effect authority');
+  replay:=public.lf_execution_transition_decide_v1(e,'design','ENTER',
+   req||jsonb_build_object('event_id',bound#>>'{occurrence,event_id}'));
+  PERFORM pg_temp.ok(replay#>>'{transport,execution_context_bound}'='true' AND replay->>'effect_authority'='false',
+   'D04 sealed matching transport remains blocked');
+  wrong:=public.lf_execution_transition_decide_v1(e,'design','ENTER',
+   jsonb_set(req,'{authenticated_caller,workflow_sha}',to_jsonb(left(private.lf_sha256_jsonb_v1(to_jsonb(req)),40)))
+    ||jsonb_build_object('event_id',bound#>>'{occurrence,event_id}'));
+  PERFORM pg_temp.ok(wrong#>>'{transport,execution_context_bound}'='false'
+   AND wrong->'codes' ? 'LIFECYCLE_EFFECT_OCCURRENCE_CONTEXT_UNBOUND'
+   AND wrong->>'effect_authority'='false','D04 crossed workflow cannot be bound');
+  RAISE NOTICE 'LF_D04_AUTHENTICATED_TRANSPORT_CONTEXT_PASS cases=3 fixture_only=true effect_authority=false';
+ END;
 END $test$;
 
 -- Same disposable transaction and actual operation-contract registry. No
