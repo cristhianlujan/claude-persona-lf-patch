@@ -9,6 +9,15 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  o jsonb; d jsonb; rb jsonb; m jsonb; vals jsonb:='{}'::jsonb; kv record; n int;
  reason0 text; p_oid regprocedure;
 BEGIN
+ -- Provider input contract: SQL text arguments identify a sealed PREPARED
+ -- receipt and declared output, not caller-supplied fact values. The three
+ -- logical step inputs are recovered below from the receipt and admission pins.
+ IF EXISTS (SELECT 1 FROM unnest(ARRAY[p_execution_id,p_step_id,p_event,p_output_code]) x(v)
+             WHERE nullif(btrim(x.v),'') IS NULL)
+ OR coalesce(p_prepared_sha,'') !~ '^[0-9a-f]{64}$'
+ THEN RETURN jsonb_build_object('state','UNDETERMINED','reason','FACT_MATERIAL_INPUT_SHAPE_INVALID',
+   'material',NULL,'persisted',false,'provider_readback_verified',false,
+   'fact_authority_verified',false,'effect_authority',false); END IF;
  ctx:=public.lf_execution_stage_context_v1(p_execution_id,p_step_id,p_event);
  b:=ctx#>'{harness,producer_binding}';
  p_oid:=to_regprocedure('public.lf_execution_facts_v1(text,text)');
@@ -28,7 +37,24 @@ BEGIN
     WHERE x.execution_id=p_execution_id AND x.step_id=p_step_id AND x.event=p_event
      AND x.receipt_sha256=p_prepared_sha AND x.decision_material#>>'{occurrence_binding,phase}'='PREPARED';
    o:=pr.occurrence;
-   IF pr.receipt_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(pr.decision_material)
+   -- The producer of LF_HARNESS_OCCURRENCE_BINDING_V1 is the existing
+   -- transition decision function. Preserve its native JSON types; ->>
+   -- alone would silently coerce number/boolean/object into text.
+   IF jsonb_typeof(o) IS DISTINCT FROM 'object'
+    OR o->>'schema_version' IS DISTINCT FROM 'LF_HARNESS_OCCURRENCE_BINDING_V1'
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['schema_version','execution_id','event_id',
+       'authority_receipt_ref','request_sha256','effect_scope','operation_revision_sha256',
+       'event_contract_ref','event_contract_sha256','step_id','step_contract_sha256',
+       'harness_action','domain']) x(k)
+      WHERE jsonb_typeof(o->x.k) IS DISTINCT FROM 'string' OR nullif(btrim(o->>x.k),'') IS NULL)
+    OR jsonb_typeof(o->'event_contract_version') IS DISTINCT FROM 'number'
+    OR coalesce(o->>'event_contract_version','') !~ '^[1-9][0-9]*$'
+    OR coalesce(o->>'request_sha256','') !~ '^[0-9a-f]{64}$'
+    OR coalesce(o->>'authority_receipt_ref','') !~ '^github-oidc://[^/]+/[^/]+/actions/runs/[0-9]+$'
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['operation_revision_sha256','step_contract_sha256','event_contract_sha256']) x(k)
+       WHERE coalesce(o->>x.k,'') !~ '^[0-9a-f]{64}$')
+   THEN reason0:='FACT_MATERIAL_OCCURRENCE_SHAPE_INVALID';
+   ELSIF pr.receipt_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(pr.decision_material)
     OR pr.decision_material->'occurrence' IS DISTINCT FROM o
     OR pr.stage_context_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(ctx)
     OR o->>'operation_revision_sha256' IS DISTINCT FROM b->>'operation_revision_sha256'

@@ -74,6 +74,17 @@ BEGIN
  UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d)) WHERE contract_code='CONTRACT-OP';
  prep:=public.lf_execution_transition_decide_v1(e,'init_execution','ADMIT',auth);
  PERFORM pg_temp.ok(prep#>>'{occurrence_binding,phase}'='PREPARED' AND prep#>>'{occurrence,effect_scope}'='NO_EFFECT','D03 prepared '||prep::text);
+ -- Test provider signature preflight, before lookup or PIP invocation.
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(NULL,'init_execution','ADMIT',prep->>'receipt_sha256','HARNESS_FACTS');
+ PERFORM pg_temp.ok(r->>'reason'='FACT_MATERIAL_INPUT_SHAPE_INVALID' AND r->'material'='null'::jsonb,'D03 required execution');n:=n+1;
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(e,' ','ADMIT',prep->>'receipt_sha256','HARNESS_FACTS');
+ PERFORM pg_temp.ok(r->>'reason'='FACT_MATERIAL_INPUT_SHAPE_INVALID','D03 empty step');n:=n+1;
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution',NULL,prep->>'receipt_sha256','HARNESS_FACTS');
+ PERFORM pg_temp.ok(r->>'reason'='FACT_MATERIAL_INPUT_SHAPE_INVALID','D03 required action');n:=n+1;
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT','not-a-digest','HARNESS_FACTS');
+ PERFORM pg_temp.ok(r->>'reason'='FACT_MATERIAL_INPUT_SHAPE_INVALID','D03 malformed seal digest');n:=n+1;
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','');
+ PERFORM pg_temp.ok(r->>'reason'='FACT_MATERIAL_INPUT_SHAPE_INVALID','D03 required output');n:=n+1;
  r:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',repeat('0',64),'HARNESS_FACTS');
  PERFORM pg_temp.ok(r->>'reason'='FACT_MATERIAL_OCCURRENCE_UNRESOLVED','D03 wrong occurrence '||r::text);n:=n+1;
  r:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','UNDECLARED');
