@@ -1323,6 +1323,17 @@ BEGIN
   v:=(trial->>'version')::int;
  END IF;
  digest0:=plataforma.nucleo_hash_paquete_v1(prior.regla,v);
+ -- Expose the exact normative package only when its competent review is absent.
+ -- This is review material, not a judgment or a promotion authorization.
+ IF NOT EXISTS (SELECT 1 FROM plataforma.nucleo_juicios j
+    WHERE j.regla=prior.regla AND j.version=v AND j.hash_evaluado=digest0) THEN
+  RAISE NOTICE 'NORMATIVE_SUCCESSOR_REVIEW_PACKAGE %',jsonb_build_object(
+    'rule',prior.regla,'version',v,'package_digest',digest0,
+    'ficha',(SELECT x.ficha FROM plataforma.nucleo_regla_versiones x WHERE x.regla=prior.regla AND x.version=v),
+    'tests',tests,'rubric',(SELECT jsonb_agg(jsonb_build_object('codigo',r.codigo,'dimension',r.dimension,'criterio',r.criterio) ORDER BY r.codigo)
+      FROM plataforma.nucleo_rubrica r WHERE r.estado='ACTIVO'),
+    'review_state','PENDING','effect_authority',false);
+ END IF;
  -- Only the canonical evaluation may promote. No copied judgment, automatic
  -- human decision, self-issued receipt or edit of a published version.
  verdict:=plataforma.nucleo_regla_promover_v1(prior.regla,NULL);
