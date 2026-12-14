@@ -5,6 +5,7 @@
     "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-harness-governed-route-materialization-contract.json": "CHANGESET_MANIFEST",
-    "supabase/migrations/20261214053500_lf_harness_normative_producer_materialization_v1.sql": "MIGRATION"
+    "supabase/migrations/20261214053500_lf_harness_normative_producer_materialization_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING"
   }
 }
