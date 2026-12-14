@@ -401,6 +401,8 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  resolver_oid0 regprocedure; value0 boolean; source_refs0 jsonb:='{}'::jsonb;
  prior_contract0 jsonb;continuity0 jsonb;
  effect_identity0 jsonb; sandbox_binding0 jsonb; dispatch_pin0 jsonb;
+ effect_auth0 private.lf_execution_transition_receipts_v1%ROWTYPE;
+ terminal0 jsonb; terminal_ledger0 jsonb; row0 jsonb; rule_digest0 text;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -507,17 +509,45 @@ BEGIN
         vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',shape0));
        ELSIF kv.key='operation_effect_mode_contract_valid' THEN
         IF o->>'effect_scope'='EFFECT' THEN
-         -- The existing typed pre-effect identity is calculated by the PEP,
-         -- not supplied as an asserted fact. Only its sealed ENTER receipt
-         -- can reach this resolver. COMPLETE needs a separate terminal source.
+         -- ENTER uses its sealed candidate identity; COMPLETE uses an earlier
+         -- authorized ENTER and its independently persisted terminal readback.
+         -- Neither result grants the caller a new effect authorization.
          mode_oid:=to_regprocedure('private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)');
          IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_sandbox_contract_binding_v1#resolved/operation_effect_mode_contract_valid'
           OR mode_oid IS NULL OR d#>>'{fact_resolver_definition_sha256,operation_effect_mode_contract_valid}' IS DISTINCT FROM
             encode(sha256(convert_to(pg_get_functiondef(mode_oid),'UTF8')),'hex')
          THEN reason0:='FACT_MATERIAL_EFFECT_RESOLVER_UNVERIFIED';EXIT;END IF;
-         effect_identity0:=pr.decision_material->'sandbox_effect_candidate_identity';
-         IF p_event IS DISTINCT FROM 'ENTER'
-          OR pr.decision_material#>'{transport,execution_context_bound}' IS DISTINCT FROM 'true'::jsonb
+         IF p_event='ENTER' THEN
+          effect_auth0:=pr;
+          effect_identity0:=pr.decision_material->'sandbox_effect_candidate_identity';
+         ELSIF p_event='COMPLETE' THEN
+          SELECT plataforma.nucleo_hash_paquete_v1(v.regla,v.version) INTO rule_digest0
+           FROM plataforma.nucleo_regla_versiones v
+           WHERE v.regla='VERSIONED_CONTRACT_BOUNDARY' AND v.version=4 AND v.estado='PUBLICADA'
+            AND v.vigente_hasta IS NULL AND v.ficha#>>'{aplicabilidad,binding_state}'='BOUND';
+          IF rule_digest0 IS NULL THEN reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;END IF;
+          BEGIN
+           SELECT x.* INTO STRICT effect_auth0 FROM private.lf_execution_transition_receipts_v1 x
+            WHERE x.execution_id=p_execution_id AND x.step_id=p_step_id AND x.event='ENTER'
+             AND x.seq<pr.seq AND x.decision='ALLOW' AND x.normative_status='CALCULATED_COMPLIANT'
+             AND x.receipt_sha256=private.lf_sha256_jsonb_v1(x.decision_material)
+             AND x.decision_material->'occurrence'=x.occurrence
+             AND x.decision_material->'effect_authority'='true'::jsonb
+             AND x.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
+             AND x.decision_material#>>'{occurrence_binding,phase}'='REUSED'
+             AND x.decision_material->>'sandbox_effect_rule_digest'=rule_digest0
+             AND x.occurrence->>'operation_revision_sha256'=o->>'operation_revision_sha256'
+             AND x.occurrence->>'step_contract_sha256'=o->>'step_contract_sha256'
+             AND x.occurrence->>'effect_scope'='EFFECT'
+             AND (x.decision_material#>'{transport,authenticated_caller}')-'run_id'
+              = (pr.decision_material#>'{transport,authenticated_caller}')-'run_id';
+          EXCEPTION WHEN no_data_found OR too_many_rows THEN
+           reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;
+          END;
+          effect_identity0:=effect_auth0.decision_material->'sandbox_effect_identity';
+         ELSE reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;
+         END IF;
+         IF pr.decision_material#>'{transport,execution_context_bound}' IS DISTINCT FROM 'true'::jsonb
           OR pr.decision_material->'effect_authority' IS DISTINCT FROM 'false'::jsonb
           OR jsonb_typeof(effect_identity0) IS DISTINCT FROM 'object'
           OR effect_identity0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
@@ -531,7 +561,7 @@ BEGIN
           OR effect_identity0#>>'{plan,target_schema}' IS DISTINCT FROM 'public'
           OR effect_identity0#>>'{plan,target_relation}' IS DISTINCT FROM 'lf_sandbox_runs'
           OR effect_identity0#>'{plan,limit}' IS DISTINCT FROM '1'::jsonb
-          OR pr.decision_material#>>'{transport,sandbox_effect_identity_sha256}' IS DISTINCT FROM
+          OR effect_auth0.decision_material#>>'{transport,sandbox_effect_identity_sha256}' IS DISTINCT FROM
              private.lf_sha256_jsonb_v1(effect_identity0)
          THEN reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;END IF;
          SELECT count(*),jsonb_agg(x.dispatch_scope->'sandbox_construction')->0 INTO n,dispatch_pin0
@@ -566,12 +596,68 @@ BEGIN
          THEN reason0:='FACT_MATERIAL_EFFECT_CONTRACT_UNRESOLVED';EXIT;END IF;
          IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
          THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT;END IF;
+         IF p_event='COMPLETE' THEN
+          SELECT count(*),jsonb_agg(g.receipt)->0 INTO n,terminal0
+           FROM public.lf_operation_effect_guard g WHERE g.execution_id=p_execution_id
+            AND g.effect_scope=effect_identity0->>'effect_scope'
+            AND g.effect_request_sha256=effect_identity0->>'request_sha256'
+            AND g.dispatch_key=effect_identity0->>'dispatch_key' AND g.state='SUCCEEDED';
+          IF n<>1 OR jsonb_typeof(terminal0) IS DISTINCT FROM 'object'
+           OR terminal0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_EFFECT_RECEIPT_V2'
+           OR terminal0->>'execution_id' IS DISTINCT FROM p_execution_id
+           OR terminal0->>'dispatch_receipt_id' IS DISTINCT FROM effect_identity0->>'dispatch_receipt_id'
+           OR terminal0->>'operation_code' IS DISTINCT FROM effect_identity0->>'operation_code'
+           OR terminal0->>'domain_code' IS DISTINCT FROM effect_identity0->>'domain_code'
+           OR terminal0->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+           OR terminal0->>'effect_scope' IS DISTINCT FROM effect_identity0->>'effect_scope'
+           OR terminal0->>'request_sha256' IS DISTINCT FROM effect_identity0->>'request_sha256'
+           OR terminal0->>'manifest_sha256' IS DISTINCT FROM effect_identity0->>'manifest_sha256'
+           OR terminal0->>'contract_sha256' IS DISTINCT FROM effect_identity0->>'contract_sha256'
+           OR terminal0->>'policy_sha256' IS DISTINCT FROM effect_identity0->>'policy_sha256'
+           OR terminal0->>'writer_sha256' IS DISTINCT FROM effect_identity0->>'writer_sha256'
+           OR terminal0->>'target_schema' IS DISTINCT FROM 'public'
+           OR terminal0->>'target_relation' IS DISTINCT FROM 'lf_sandbox_runs'
+           OR terminal0->'row_equals' IS DISTINCT FROM effect_identity0#>'{plan,row_equals}'
+           OR terminal0->'affected_rows' IS DISTINCT FROM '1'::jsonb
+           OR terminal0->'production_effect_authorized' IS DISTINCT FROM 'false'::jsonb
+          THEN reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;END IF;
+          SELECT count(*),jsonb_agg(to_jsonb(t))->0 INTO n,row0 FROM public.lf_sandbox_runs t
+           WHERE t.run_id::text=effect_identity0->>'row_key' AND to_jsonb(t) @> (terminal0->'row_equals');
+          IF n<>1 OR private.lf_component_digest_v1(row0) IS DISTINCT FROM terminal0->>'row_sha256'
+          THEN reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;END IF;
+          SELECT count(*),jsonb_agg(jsonb_build_object('receipt_id',l.receipt_id,'receipt_sha256',l.receipt_sha256))->0
+           INTO n,terminal_ledger0 FROM private.lf_evidence_ledger_v1 l
+           JOIN private.lf_evidence_resolver_registry_v1 er ON er.resolver_id=l.resolver_id
+           WHERE l.execution_id=p_execution_id AND l.capability_code='SANDBOX_CONSTRUCTION'
+            AND l.gate_code='SANDBOX_SCOPED_WRITE' AND l.receipt_kind='LF_SANDBOX_EFFECT_RECEIPT_V2'
+            AND l.subject_type='EFFECT_RECEIPT'
+            AND l.subject_ref='supabase://public/lf_operation_effect_guard/'||p_execution_id||'/'||(terminal0->>'effect_scope')
+            AND l.subject_sha256=private.lf_sha256_jsonb_v1(terminal0)
+            AND l.source_head_sha=effect_auth0.decision_material#>>'{transport,authenticated_caller,workflow_sha}'
+            AND l.authority_ref=effect_auth0.decision_material#>>'{transport,authority_receipt_ref}'
+            AND l.verification_state='VERIFIED' AND l.provider='SUPABASE'
+            AND l.verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST'
+            AND er.active AND er.provider=l.provider AND er.verification_method=l.verification_method
+            AND er.trust_level='TRUSTED_PROVIDER_BOUND'
+            AND l.verification_payload->'provider_readback_verified'='true'::jsonb
+            AND l.verification_payload->'digest_recomputed'='true'::jsonb
+            AND l.verification_payload->>'sandbox_row_sha256'=terminal0->>'row_sha256'
+            AND l.verification_payload->>'terminal_receipt_sha256'=l.subject_sha256
+            AND l.receipt_payload->'terminal_receipt'=terminal0
+            AND l.receipt_payload->>'authorization_receipt_sha256'=effect_auth0.receipt_sha256
+            AND l.receipt_payload->'production_effect_authorized'='false'::jsonb;
+          IF n<>1 THEN reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;END IF;
+         END IF;
          -- A verified contract classification is a fact, never effect
          -- authorization. The original PEP and reservation gates still decide.
          vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',true));
          source_refs0:=source_refs0||jsonb_build_object(kv.key,jsonb_build_object(
           'prepared_receipt_sha256',p_prepared_sha,'identity_sha256',private.lf_sha256_jsonb_v1(effect_identity0),
-          'binding_sha256',private.lf_sha256_jsonb_v1(sandbox_binding0)));
+          'binding_sha256',private.lf_sha256_jsonb_v1(sandbox_binding0))
+          ||CASE WHEN p_event='COMPLETE' THEN jsonb_build_object(
+             'authorization_receipt_sha256',effect_auth0.receipt_sha256,
+             'terminal_receipt_sha256',private.lf_sha256_jsonb_v1(terminal0),
+             'terminal_ledger',terminal_ledger0) ELSE '{}'::jsonb END);
         ELSE
          mode_oid:=to_regprocedure('private.lf_harness_no_effect_mode_contract_v1(jsonb,jsonb,boolean,text)');
          IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_no_effect_mode_contract_v1#resolved/operation_effect_mode_contract_valid'
