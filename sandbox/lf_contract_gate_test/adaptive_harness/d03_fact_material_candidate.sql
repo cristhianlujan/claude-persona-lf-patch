@@ -2,12 +2,45 @@
 -- producer. No arbitrary producer invocation, caller facts, ledger write or
 -- verification/authority claim. The existing ledger and normative consumer
 -- remain responsible for their own contracts.
+-- Validate the exact required-field declaration and provider-owned types.
+-- An unsupported declaration remains unknown, not a failing input.
+CREATE FUNCTION private.lf_harness_contract_input_shape_v1(
+ p_required jsonb,p_types jsonb,p_material jsonb
+) RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path=pg_catalog AS $shape$
+DECLARE k text; typ text;
+BEGIN
+ IF jsonb_typeof(p_required) IS DISTINCT FROM 'array'
+ OR jsonb_typeof(p_types) IS DISTINCT FROM 'object' THEN RETURN NULL; END IF;
+ IF jsonb_array_length(p_required)=0 OR EXISTS(
+   SELECT 1 FROM jsonb_array_elements(p_required) x(v)
+   WHERE jsonb_typeof(x.v) IS DISTINCT FROM 'string' OR nullif(btrim(x.v#>>'{}'),'') IS NULL
+ ) THEN RETURN NULL; END IF;
+ IF (SELECT array_agg(x.v ORDER BY x.v) FROM jsonb_array_elements_text(p_required) x(v))
+    IS DISTINCT FROM (SELECT array_agg(x.k ORDER BY x.k) FROM jsonb_object_keys(p_types) x(k))
+ OR EXISTS(SELECT 1 FROM jsonb_each(p_types) x
+    WHERE jsonb_typeof(x.value) IS DISTINCT FROM 'string'
+     OR x.value#>>'{}' NOT IN ('object','array','string','number','boolean','sha256'))
+ THEN RETURN NULL; END IF;
+ IF jsonb_typeof(p_material) IS DISTINCT FROM 'object' THEN RETURN false; END IF;
+ FOR k,typ IN SELECT key,value FROM jsonb_each_text(p_types) LOOP
+  IF typ='sha256' THEN
+   IF jsonb_typeof(p_material->k) IS DISTINCT FROM 'string'
+    OR coalesce(p_material->>k,'') !~ '^[0-9a-f]{64}$' THEN RETURN false; END IF;
+  ELSIF jsonb_typeof(p_material->k) IS DISTINCT FROM typ
+   OR (typ='string' AND nullif(btrim(p_material->>k),'') IS NULL)
+  THEN RETURN false; END IF;
+ END LOOP;
+ RETURN true;
+END $shape$;
+REVOKE ALL ON FUNCTION private.lf_harness_contract_input_shape_v1(jsonb,jsonb,jsonb)
+ FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(
  p_execution_id text,p_step_id text,p_event text,p_prepared_sha text,p_output_code text
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $prep$
 DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTYPE;
  o jsonb; d jsonb; rb jsonb; m jsonb; vals jsonb:='{}'::jsonb; kv record; n int;
- reason0 text; p_oid regprocedure;
+ reason0 text; p_oid regprocedure; required0 jsonb; shape0 boolean; shape_oid regprocedure;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -92,6 +125,27 @@ BEGIN
       FOR kv IN SELECT key,value FROM jsonb_each(d->'fact_resolver_refs') LOOP
        IF jsonb_typeof(kv.value) IS DISTINCT FROM 'string' OR nullif(btrim(kv.value#>>'{}'),'') IS NULL THEN
         reason0:='FACT_MATERIAL_MAPPING_INVALID';EXIT;
+       ELSIF kv.key='contract_input_shape_valid' THEN
+        -- Only the provider's three logical inputs are supported here.
+        -- The live step declaration must match; no inference from field names.
+        shape_oid:=to_regprocedure('private.lf_harness_contract_input_shape_v1(jsonb,jsonb,jsonb)');
+        IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_contract_input_shape_v1#resolved/contract_input_shape_valid'
+        OR shape_oid IS NULL
+        OR d#>>'{fact_resolver_definition_sha256,contract_input_shape_valid}' IS DISTINCT FROM
+           encode(sha256(convert_to(pg_get_functiondef(shape_oid),'UTF8')),'hex')
+        THEN reason0:='FACT_MATERIAL_INPUT_RESOLVER_UNVERIFIED';EXIT; END IF;
+        SELECT count(*),(jsonb_agg(to_jsonb(s)->'input_required')->0) INTO n,required0
+         FROM public.lf_operation_step_contracts s WHERE s.operation_code=ctx->>'operation_code'
+          AND s.step_id=p_step_id AND s.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO');
+        IF n<>1 THEN reason0:='FACT_MATERIAL_INPUT_CONTRACT_UNRESOLVED';EXIT; END IF;
+        shape0:=private.lf_harness_contract_input_shape_v1(required0,
+         '{"sealed_occurrence":"object","operation_revision_pin":"sha256","step_contract_pin":"sha256"}'::jsonb,
+         jsonb_build_object('sealed_occurrence',o,'operation_revision_pin',b->'operation_revision_sha256',
+                            'step_contract_pin',b->'step_contract_sha256'));
+        IF shape0 IS NULL THEN reason0:='FACT_MATERIAL_INPUT_CONTRACT_UNSUPPORTED';EXIT; END IF;
+        IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
+        THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
+        vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',shape0));
        ELSIF rb->'resolved'->kv.key IS NULL OR rb->'resolved'->kv.key='null'::jsonb THEN
         reason0:='FACT_MATERIAL_VALUE_UNDETERMINED';EXIT;
        ELSIF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key
