@@ -72,13 +72,31 @@ class PaseRecovery(unittest.TestCase):
              'File "/fixture/contextlib.py", line 1, in __enter__\n'
              f'File "/fixture/sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py", line {line}, in runtime\n'
              '    psql(name,(RUNTIME/(part+".sql")).read_text(encoding="utf-8"))\n'
-             f"subprocess.CalledProcessError: Command ['docker', 'exec', '-i', 'lf-native-{run}', 'psql'] returned non-zero exit status 3.")
+             "subprocess.CalledProcessError: "+str(subprocess.CalledProcessError(
+                 3,["docker","exec","-i","lf-native-"+str(run),"psql"])))
         check=m["pase_setup_failure_before_admission"]
         self.assertTrue(check(source,log,run))
         self.assertFalse(check(source,log+"\nNATIVE_PG17_ADMISSION_OPEN={}",run))
         self.assertFalse(check(source,log,run+1))
         self.assertFalse(check(source,log.replace("in runtime","in open_carrier"),run))
         self.assertFalse(check(source,"missing receipt",run))
+        opener=next(n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef) and n.name=="open_carrier")
+        call=next(n.lineno for n in ast.walk(f) if isinstance(n,ast.Call)
+                  and isinstance(n.func,ast.Name) and n.func.id=="open_carrier")
+        prior=next(n.lineno for n in ast.walk(opener) if isinstance(n,ast.Call)
+                  and isinstance(n.func,ast.Subscript) and isinstance(n.func.slice,ast.Constant)
+                  and n.func.slice.value=="previous_recovery_receipt")
+        history=('File "/fixture/run_pg17.py", line 1, in <module>\n'
+                 '    with runtime() as admitted_recovery:\n'
+                 'File "/fixture/contextlib.py", line 1, in __enter__\n'
+                 f'File "/fixture/sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py", line {call}, in runtime\n'
+                 '    eid,init,step=open_carrier(receiver,config,consumer)\n'
+                 f'File "/fixture/sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py", line {prior}, in open_carrier\n'
+                 '    prior=m["previous_recovery_receipt"](receiver,mandate)\n'
+                 'RuntimeError: ARTIFACT_CARRIER_SCOPE_UNATTESTED')
+        self.assertTrue(check(source,history,run))
+        self.assertFalse(check(source,history+"\nLF_RECOVERY_INCIDENT={}",run))
+        self.assertFalse(check(source,history.replace("ARTIFACT_CARRIER_SCOPE_UNATTESTED","UNKNOWN"),run))
 
     def test_pase_material_repair_and_cross_channel_budget(self):
         consumer=p.load_consumer()

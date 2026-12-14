@@ -1335,33 +1335,51 @@ def consolidate_recovery_archives(archives):
     return prior
 
 def pase_setup_failure_before_admission(source,log,run_id):
-    """Positive terminal traceback + exact old source, not absence of a receipt.
+    """Positive terminal traceback + exact old source, not receipt absence.
 
-    This only excludes failure of the disposable catalog load in __enter__.
-    No other missing archive is treated as a zero-attempt carrier.
+    Only failures in catalog bootstrap or read-only historical archive lookup
+    before admission may be excluded. A missing admitted archive is fatal.
     """
     import ast
     try:
+        if ("in __enter__" not in log or "with runtime() as admitted_recovery:" not in log
+                or "NATIVE_PG17_ADMISSION_OPEN=" in log or "LF_RECOVERY_INCIDENT=" in log):
+            return False
         tree=ast.parse(source)
         runtime=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="runtime")
-        admission=[n.lineno for n in ast.walk(runtime) if isinstance(n,ast.Call)
+        open_call=[n.lineno for n in ast.walk(runtime) if isinstance(n,ast.Call)
                    and isinstance(n.func,ast.Name) and n.func.id=="open_carrier"]
-        match=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery\.py", line (\d+), in runtime\s*\n[^\n]*psql\(name,\(RUNTIME/\(part\+"\.sql"\)\)\.read_text\(encoding="utf-8"\)\)',log)
-        if len(match)!=1 or len(admission)!=1:
+        def frame(function,statement):
+            return re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery\.py", line (\d+), in '
+                              +function+r'\s*\n[^\n]*'+re.escape(statement),log)
+        setup='psql(name,(RUNTIME/(part+".sql")).read_text(encoding="utf-8"))'
+        match=frame("runtime",setup)
+        if len(match)==1 and len(open_call)==1:
+            line=int(match[0])
+            calls=[n for n in ast.walk(runtime) if isinstance(n,ast.Call)
+                   and n.lineno==line and isinstance(n.func,ast.Name) and n.func.id=="psql"]
+            expected=ast.parse(setup).body[0].value
+            if (len(calls)==1 and line<open_call[0]
+                    and ast.dump(calls[0],include_attributes=False)==ast.dump(expected,include_attributes=False)):
+                return re.search(r"subprocess\.CalledProcessError: Command '\[.*'lf-native-"
+                                 +re.escape(str(run_id))+r"'.*'psql'.*\]' returned non-zero exit status 3\.",log) is not None
+        # A failed read of earlier recovery evidence cannot have reserved a
+        # new attempt. Each underlying earlier run is still verified in order.
+        open_frame=frame("runtime","eid,init,step=open_carrier(receiver,config,consumer)")
+        prior_frame=frame("open_carrier",'prior=m["previous_recovery_receipt"](receiver,mandate)')
+        if len(open_frame)!=1 or len(prior_frame)!=1 or open_call!=[int(open_frame[0])]:
             return False
-        line=int(match[0])
-        calls=[n for n in ast.walk(runtime) if isinstance(n,ast.Call)
-               and n.lineno==line and isinstance(n.func,ast.Name) and n.func.id=="psql"]
-        if len(calls)!=1 or not line<admission[0]:
-            return False
-        expected=ast.parse('psql(name,(RUNTIME/(part+".sql")).read_text(encoding="utf-8"))').body[0].value
-        if ast.dump(calls[0],include_attributes=False)!=ast.dump(expected,include_attributes=False):
-            return False
-        return ("in __enter__" in log
-                and "with runtime() as admitted_recovery:" in log
-                and re.search(r"subprocess\.CalledProcessError: Command \[.*'lf-native-"+re.escape(str(run_id))+r"'.*'psql'.*\] returned non-zero exit status 3\.",log) is not None
-                and "NATIVE_PG17_ADMISSION_OPEN=" not in log
-                and "LF_RECOVERY_INCIDENT=" not in log)
+        opener=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="open_carrier")
+        def call_lines(name):
+            return [n.lineno for n in ast.walk(opener) if isinstance(n,ast.Call)
+                    and isinstance(n.func,ast.Subscript) and isinstance(n.func.value,ast.Name)
+                    and n.func.value.id=="m" and isinstance(n.func.slice,ast.Constant)
+                    and n.func.slice.value==name]
+        prior_line=call_lines("previous_recovery_receipt")
+        admit_line=call_lines("admit_operation")
+        return (prior_line==[int(prior_frame[0])] and len(admit_line)==1
+                and prior_line[0]<admit_line[0]
+                and "RuntimeError: ARTIFACT_CARRIER_SCOPE_UNATTESTED" in log)
     except (SyntaxError,StopIteration,ValueError,TypeError):
         return False
 
@@ -1376,12 +1394,15 @@ def verified_pase_bootstrap_failure(receiver,run,job):
     source=subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
                           capture_output=True,text=True,timeout=30,check=False)
     if source.returncode!=0:
+        print("LF_PASE_PRE_ADMISSION_PROOF source_read_failed=true run_id="+str(run["id"]),flush=True)
         return False
     logs=subprocess.run(["gh","api",f"repos/{receiver.repo}/actions/jobs/{job['id']}/logs"],
                         capture_output=True,timeout=30,check=False)
     if logs.returncode!=0 or len(logs.stdout)>8_000_000:
+        print("LF_PASE_PRE_ADMISSION_PROOF terminal_log_read_failed=true run_id="+str(run["id"]),flush=True)
         return False
     if not pase_setup_failure_before_admission(source.stdout,logs.stdout.decode("utf-8","replace"),run["id"]):
+        print("LF_PASE_PRE_ADMISSION_PROOF terminal_trace_unverified=true run_id="+str(run["id"]),flush=True)
         return False
     print("LF_PASE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
           "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs.stdout).hexdigest(),
