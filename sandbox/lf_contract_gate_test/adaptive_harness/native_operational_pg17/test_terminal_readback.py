@@ -619,6 +619,58 @@ class GovernedMaterialization(unittest.TestCase):
         self.assertNotIn("UPDATE public.",migration)
 
 class GlobalGuidance(unittest.TestCase):
+    def test_mandate_entry_precedes_router_and_projects_to_contract(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        for file,marker in (("AGENTS.md","**LF Router stage continuity"),("CLAUDE.md","## Router ACT-0001")):
+            source=(root/file).read_text(encoding="utf-8")
+            self.assertLess(source.index("**Mandatory mandate entry, before Router/profile selection:**"),source.index(marker))
+            self.assertIn("continuity-and-claim.md#mandate-entry",source)
+        rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
+        self.assertIn("PUBLIC_SOURCE_SANDBOX_NON_EFFECT",rules)
+        self.assertIn("retain ACT-0001 and Gate 2",rules)
+        self.assertIn("before the child",rules)
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            policy={"policy_code":"POL-LF-HARNESS-MODULAR-CONFIGURATION","policy_version":"fixture",
+                    "modules":{k:{"activation":"DISABLED","required":True,"when":k}
+                               for k in ("ddl","declarative_dml","publication")}}
+            for args in ({},{"policy":policy,"authorized_events":()}):
+                c=make("CONTINUE_CANONICAL_NEXT_CONTRACT","instruction","acceptance",**args)
+                for marker in ("SELECCIÓN DE ENTRADA (MANDATE_ENTRY_REQUIRED)","PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+                               "conserva Router/Gate 2","antes del hijo","No inventes autoridad",
+                               "siguiente contrato elegible ya autorizado"):
+                    self.assertIn(marker,c["instruction"])
+                self.assertFalse(c["effect_authority"])
+                self.assertFalse(c["terminal_response_allowed"])
+        finally:
+            del sys.path[:2]
+
+    def test_no_effect_entry_rejects_wrong_scope_and_enabled_effects(self):
+        from types import SimpleNamespace
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        policy={"scope":scope,"modules":{k:{"activation":"DISABLED"}
+                for k in ("publication","ddl","declarative_dml","effect_authority")}}
+        row={"policy_payload":policy,"policy_sha":"fixture"}
+        def check(candidate):
+            return m["modular_policy_source"](SimpleNamespace(sql=lambda *a,**kw:[candidate]),"fixture",scope)
+        self.assertEqual(check(row),row)
+        wrong=copy.deepcopy(row)
+        wrong["policy_payload"]["scope"]="OPERATION"
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_ENTRY_SCOPE_MISMATCH"):
+            check(wrong)
+        for name in policy["modules"]:
+            with self.subTest(module=name):
+                bad=copy.deepcopy(row)
+                bad["policy_payload"]["modules"][name]["activation"]="ENABLED"
+                with self.assertRaisesRegex(RuntimeError,"NATIVE_ENTRY_EFFECT_MODULE_NOT_DISABLED"):
+                    check(bad)
+                del bad["policy_payload"]["modules"][name]
+                with self.assertRaisesRegex(RuntimeError,"NATIVE_ENTRY_EFFECT_MODULE_NOT_DISABLED"):
+                    check(bad)
+
     def test_core_closure_and_publication_guidance_have_distinct_owners(self):
         root = Path(__file__).resolve().parents[4]
         agents = (root / "AGENTS.md").read_text(encoding="utf-8")

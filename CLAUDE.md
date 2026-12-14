@@ -22,6 +22,8 @@ For every artifact operation:
 
 Preserve this sequence for delegated agents and subagents.
 
+**Mandatory mandate entry, before Router/profile selection:** Apply [`MANDATE_ENTRY_REQUIRED` — construction/operation selection](sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md#mandate-entry) to the literal authorized scope and existing execution. For authorized isolated construction without effects, use the existing `PUBLIC_SOURCE_SANDBOX_NON_EFFECT` carrier and current modular policy; do not route it through a profile merely because the component being built is not operational. Recover and consume the applicable existing contract now. Profile execution, persistent changes, publication and effects retain their separately governed routes. No new approval is needed for an eligible action already within the mandate.
+
 ## Router ACT-0001 — operation-specific entry precedence (mandatory)
 
 The user request determines the **operation before asset discovery**. For `EJECUCION_PERFIL_LF` (e.g. "entra por el Router y revisa/mejora/completa reglas de Login B2B"), the **same ACT-0001** must use its **context V2** entry: `lf_router_pipeline_context_begin_v2` → `lf_router_pipeline_context_stage1_submit_v2` (`LF_ROUTER_STAGE1_V2`, `PRODUCTO`, `LF`, `ambiguo=false` when clear) → semantic profile selection → Gate 2 `READY` → `HANDOFF_CONTEXT_TO_SELECTED_PROFILE`. The profile owns BEGIN via the existing GitHub Issue/OIDC/Edge transport, not the Router.
