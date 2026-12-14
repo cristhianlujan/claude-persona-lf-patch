@@ -819,14 +819,16 @@ def previous_recovery_receipt(receiver,mandate):
         if run.get("head_repository",{}).get("full_name")!=receiver.repo:
             continue
         prs=run.get("pull_requests",[])
-        if not any(x.get("number")==receiver.pr_number for x in prs):
+        if prs and not any(x.get("number")==receiver.pr_number for x in prs):
             continue
-        require(run.get("status")=="completed" and run.get("run_attempt")==1,code)
+        require(run.get("workflow_id")==current["workflow_id"]
+                and run.get("status")=="completed" and run.get("run_attempt")==1,code)
         jobs=all_rows(f"{root}/runs/{run['id']}/attempts/1/jobs?per_page=100","jobs")
         native=[j for j in jobs if j.get("name")=="LF Harness isolated active native issue receiver"]
         if not native or (len(native)==1 and native[0].get("conclusion")=="skipped"):
             continue
-        require(len(native)==1 and native[0].get("status")=="completed"
+        require(any(x.get("number")==receiver.pr_number for x in prs)
+                and len(native)==1 and native[0].get("status")=="completed"
                 and native[0].get("head_sha")==run.get("head_sha")
                 and native[0].get("run_id")==run["id"],code)
         old=run["head_sha"]
@@ -893,10 +895,11 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
     mandate=init.get("direct_mandate")
     if not isinstance(mandate,dict):
         return None
-    previous=init.get("prior_recovery")
+    details=recovery_attempts_readback(receiver,eid,history,prior_child,details=True)
+    previous=details.get("prior_recovery")
     prior=previous["proof"] if previous else {}
     inherited=prior.get("attempts_used",0)
-    details=recovery_attempts_readback(receiver,eid,history,prior_child,details=True)
+    require(previous==init.get("prior_recovery"),"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
     last=dict(prior.get("last_failures",{}))
     role=init.get("mandate_role","child")
     for h in history:
@@ -907,6 +910,10 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
             rb=(h.get("recovery_block") or {}).get("refusal")
             if rb is None and h.get("repairs"):
                 rb=h["repairs"][-1].get("refusal")
+            if h is history[-1] and h.get("receipt",{}).get("state")=="BLOCKED":
+                observed=repair_readback(receiver,h["binding"])
+                if observed:
+                    rb=observed
             if rb and all(re.fullmatch(r"[0-9a-f]{64}",rb.get(k) or "")
                           for k in ("artifact_sha256","error_sha256")):
                 last[key]={**rb,"outcome":rb["attempt_outcome"],"identity_verifiable":True}
@@ -917,12 +924,32 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
                 last.pop(k)
         last.update({k:v for k,v in child_proof.get("last_failures",{}).items()
                      if k.startswith("child:")})
+    parent=init.get("local_parent_execution_id",eid)
+    parent_rb=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
+        'execution_id',p.execution_id,'request_sha256',p.request_sha256,
+        'operation_revision_sha256',r.pin_sha256,'scope',p.manifest->'direct_mandate')
+      FROM public.lf_operation_execution p
+      JOIN private.lf_execution_pins_v1 r ON r.execution_id=p.execution_id AND r.pin_kind='OPERATION_REVISION'
+      WHERE p.execution_id=:'parent' AND p.manifest->'direct_mandate'=:'mandate'::jsonb
+        AND p.manifest->>'native_sandbox'='true' AND p.manifest->>'cost_mode'='ZERO_COST_ONLY'
+        AND p.manifest->>'candidate_head_sha'=:'head' AND p.manifest->>'run_id'=:'run_id'
+        AND r.pin_sha256=public.lf_operation_revision_sha256_v1(p.operation_code)
+        AND (p.execution_id=:'eid' OR
+          private.lf_native_sandbox_parent_link_v1(:'eid')->>'parent_execution_id'=p.execution_id)),'{}'::jsonb);""",
+      eid,"",parent=parent,mandate=compact(mandate),run_id=receiver.run)
+    require(parent_rb.get("execution_id")==parent and parent_rb.get("scope")==mandate
+            and all(re.fullmatch(r"[0-9a-f]{64}",parent_rb.get(k) or "")
+                    for k in ("request_sha256","operation_revision_sha256")),
+            "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
+    # Do not nest earlier archives indefinitely; preserve their exact digest and
+    # count while the current archive holds the current ledger readback.
+    ledger={k:v for k,v in details.items() if k!="prior_recovery"}
     return {"mandate":mandate,"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
             "source_head_sha":receiver.head,"source_run_id":receiver.run,
-            "local_parent_execution_id":init.get("local_parent_execution_id",eid),
+            "local_parent_execution_id":parent,"parent_readback":parent_rb,
             "attempts_used":inherited+details["attempts_used"],"last_failures":last,
-            "ledger_readback":details,"historical_approvals_transfer":False,
-            "effect_authority":False}
+            "ledger_readback":ledger,"prior_archive_digest":previous["archive_digest"] if previous else None,
+            "historical_approvals_transfer":False,"effect_authority":False}
 
 
 def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=False):
@@ -950,6 +977,17 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
         AND c.manifest->>'native_sandbox'='true' AND c.manifest->>'cost_mode'='ZERO_COST_ONLY'
         AND c.manifest->>'candidate_head_sha'=:'head' AND c.manifest->>'run_id'=:'run_id'
         AND private.lf_native_sandbox_parent_link_v1(c.execution_id)->>'parent_execution_id'=:'eid'
+    ), prior AS (
+      SELECT p.pin_payload AS payload,
+        p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+        AND p.pin_payload#>'{proof,mandate}'=e.manifest->'direct_mandate'
+        AND p.pin_payload#>>'{proof,scope}'='PUBLIC_SOURCE_SANDBOX_NON_EFFECT'
+        AND p.pin_payload#>'{proof,historical_approvals_transfer}'='false'::jsonb
+        AND p.pin_payload#>'{proof,effect_authority}'='false'::jsonb
+        AND p.pin_payload->'effect_authority'='false'::jsonb AS verified
+      FROM scope s JOIN public.lf_operation_execution e USING(execution_id)
+      JOIN private.lf_execution_pins_v1 p USING(execution_id)
+      WHERE s.execution_id=:'eid' AND p.pin_kind='ARTIFACT' AND p.pin_key='native-recovery-prior'
     ), repair AS (
       SELECT p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
           AND a.attempt_id IS NOT NULL AND a.identity_verifiable AS verified,
@@ -968,7 +1006,10 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     ) SELECT jsonb_build_object('scope_count',(SELECT count(*) FROM scope),
       'total',count(*),'verified',count(*) FILTER (WHERE verified IS TRUE),
       'attempts_used',count(*) FILTER (WHERE verified IS TRUE AND NOT rejudge),
-      'rejudges',count(*) FILTER (WHERE verified IS TRUE AND rejudge)) FROM repair;""",
+      'rejudges',count(*) FILTER (WHERE verified IS TRUE AND rejudge),
+      'prior_count',(SELECT count(*) FROM prior),
+      'prior_verified',(SELECT count(*) FROM prior WHERE verified IS TRUE),
+      'prior_recovery',(SELECT payload FROM prior WHERE verified IS TRUE LIMIT 1)) FROM repair;""",
       eid,"",child=child,run_id=receiver.run)
     require(isinstance(rb,dict) and rb.get("scope_count")== (2 if prior_child is not None else 1)
             and type(rb.get("total")) is int and rb.get("verified")==rb["total"]
@@ -976,7 +1017,16 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
             and rb["attempts_used"]>=0 and rb["rejudges"]>=0
             and rb["attempts_used"]+rb["rejudges"]==rb["total"],
             "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
-    return rb if details else rb["attempts_used"]
+    prior_count=rb.get("prior_count",0)
+    previous=rb.get("prior_recovery")
+    require(type(prior_count) is int and prior_count in (0,1)
+            and rb.get("prior_verified",0)==prior_count
+            and (prior_count==0)==(previous is None),
+            "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+    inherited=previous["proof"]["attempts_used"] if previous else 0
+    require(type(inherited) is int and 0<=inherited<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+    rb["inherited_attempts_used"]=inherited
+    return rb if details else rb["attempts_used"]+inherited
 
 
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None):
@@ -1056,10 +1106,12 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                         "NATIVE_BUILD_REPAIR_REQUIRES_GOVERNED_HANDOFF")
                 # The same admitted mandate shares one budget across its steps
                 # and its verified child, not a new budget per refusal/dispatch.
-                used=recovery_attempts_readback(receiver,eid,history,prior_child)
-                if inherited:
-                    used+=inherited["proof"]["attempts_used"]
-                    prior_failure=inherited["proof"]["last_failures"].get(
+                budget=recovery_attempts_readback(receiver,eid,history,prior_child,details=True)
+                previous=budget.get("prior_recovery")
+                require(previous==inherited,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+                used=budget["attempts_used"]+budget["inherited_attempts_used"]
+                if previous:
+                    prior_failure=previous["proof"]["last_failures"].get(
                         init.get("mandate_role","child")+":"+cursor)
                     if prior_failure and not history[-1].get("repairs"):
                         history[-1]["prior_revision_attempt"]=prior_failure

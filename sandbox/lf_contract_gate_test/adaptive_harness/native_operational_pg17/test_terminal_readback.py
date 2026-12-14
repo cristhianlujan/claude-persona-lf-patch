@@ -1318,18 +1318,31 @@ class RecoveryLedgerPG17(unittest.TestCase):
 
         first_name,command=open_container()
         first=Receiver(command,"first")
+        first.repo="fixture/recovery"; first.branch="fixture-branch"
+        first.pr_number=int(uuid.uuid4().int % 1_000_000)+1
+        first.issue=int(uuid.uuid4().int % 1_000_000)+1
+        config={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":[{"step_id":step}]}
+        mandate=m["direct_mandate_identity"](first,config)
         first.sql("""INSERT INTO public.lf_operation_registry
           (operation_code,version,status,source_repo,source_paths,applies_to_asset_type,lifecycle_state_code)
           VALUES(:'op','v1','ACTIVE','fixture/recovery','[]'::jsonb,'OTHER','OP_ACTIVE');
           INSERT INTO public.lf_operation_execution
-          (execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+          (execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,
+           idempotency_key,request_sha256)
           VALUES(:'eid',:'op','OTHER',:'head','fixture/recovery','sandbox/native','IN_PROGRESS',
             jsonb_build_object('native_sandbox',true,'cost_mode','ZERO_COST_ONLY',
-              'candidate_head_sha',:'head','run_id',:'run_id','fixture_only',true));
-          SELECT jsonb_build_object('execution_id',:'eid');""",eid,step,op=op,run_id=first.run)
+              'candidate_head_sha',:'head','run_id',:'run_id','fixture_only',true,
+              'direct_mandate',:'mandate'::jsonb),:'eid',:'request_sha');
+          INSERT INTO private.lf_execution_pins_v1
+            (execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+          SELECT :'eid','OPERATION_REVISION','',public.lf_operation_revision_sha256_v1(:'op'),'{}'::jsonb,
+            (SELECT stage FROM private.lf_lifecycle_stages_v1 WHERE code='ADMISSION');
+          SELECT jsonb_build_object('execution_id',:'eid');""",eid,step,op=op,run_id=first.run,
+            mandate=json.dumps(mandate),request_sha=sha(nonce+"request"))
 
-        def add_attempt(number,build,artifact,evaluation,rejudge_source=None):
-            return first.sql("""WITH a AS (
+        def add_attempt(number,build,artifact,evaluation,rejudge_source=None,receiver=None,execution=None):
+            receiver=receiver or first; execution=execution or eid
+            return receiver.sql("""WITH a AS (
               INSERT INTO private.lf_operation_step_attempts_v1
                 (execution_id,step_id,step_order,attempt_no,tg_op,step_status,operation_code,
                  target_code,contract_source,identity_verifiable,effect_class,outcome,
@@ -1352,12 +1365,38 @@ class RecoveryLedgerPG17(unittest.TestCase):
                 (SELECT stage FROM private.lf_lifecycle_stages_v1 WHERE code='RECOVERY')
               FROM material RETURNING seq
             ) SELECT jsonb_build_object('attempt_id',a.attempt_id,'pin',pin.seq)
-              FROM a CROSS JOIN pin;""",eid,step,op=op,attempt_no=number,
+              FROM a CROSS JOIN pin;""",execution,step,op=op,attempt_no=number,
                 build=build,artifact=artifact,evaluation=evaluation,
                 source="" if rejudge_source is None else rejudge_source)["attempt_id"]
 
         add_attempt(1,sha(nonce+"build-a"),sha(nonce+"artifact-a"),sha(nonce+"eval-a"))
         self.assertEqual(m["recovery_attempts_readback"](first,eid,[]),1)
+        # Export one real ledger count from container A. The archive metadata is
+        # a transport fixture; no claim of a live GitHub run or native judgment.
+        proof=m["recovery_continuity_checkpoint"](first,eid,[],None,
+            {"direct_mandate":mandate,"local_parent_execution_id":eid})
+        self.assertEqual(proof["attempts_used"],1)
+        import io
+        import zipfile
+        raw=io.BytesIO()
+        receipt={"head_sha":first.head,"run_id":first.run,"effect_authority":False,
+                 "recovery_continuity":proof}
+        with zipfile.ZipFile(raw,"w",compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr("native-issue-dispatch-receipt.json",json.dumps(receipt))
+        archive=raw.getvalue()
+        run={"id":int(first.run),"head_sha":first.head,"status":"completed",
+             "run_attempt":1,"event":"pull_request","head_repository":{"full_name":first.repo},
+             "head_branch":first.branch,"pull_requests":[{"number":first.pr_number}]}
+        artifact_meta={"id":uuid.uuid4().int,"digest":"sha256:"+hashlib.sha256(archive).hexdigest(),
+            "expired":False,"name":"lf-native-issue-receiver-receipt",
+            "workflow_run":{"id":run["id"],"head_sha":first.head}}
+        helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+        prior=helper["read_recovery_archive"](archive,artifact_meta,run,mandate)
+        self.assertEqual(prior["proof"]["attempts_used"],1)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            helper["read_recovery_archive"](archive+b"corrupt",artifact_meta,run,mandate)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            helper["read_recovery_archive"](archive,artifact_meta,run,dict(mandate,branch="foreign"))
         build,artifact=sha(nonce+"build-b"),sha(nonce+"artifact-b")
         previous=add_attempt(2,build,artifact,sha(nonce+"eval-b"))
         self.assertEqual(m["recovery_attempts_readback"](first,eid,[]),2)
@@ -1380,5 +1419,37 @@ class RecoveryLedgerPG17(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"^NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED$") as gate:
             m["recovery_attempts_readback"](second,eid,[])
         print("LF_D07_PG17_FRESH_CONTAINER_REFUSAL="+str(gate.exception),flush=True)
+        second.repo=first.repo; second.branch=first.branch; second.pr_number=first.pr_number
+        second.issue=first.issue
+        self.assertEqual(m["direct_mandate_identity"](second,config),mandate)
+        successor="fixture-"+uuid.uuid4().hex
+        second.sql("""INSERT INTO public.lf_operation_registry
+          (operation_code,version,status,source_repo,source_paths,applies_to_asset_type,lifecycle_state_code)
+          VALUES(:'op','v1','ACTIVE','fixture/recovery','[]'::jsonb,'OTHER','OP_ACTIVE');
+          INSERT INTO public.lf_operation_execution
+          (execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,
+           idempotency_key,request_sha256)
+          VALUES(:'eid',:'op','OTHER',:'head','fixture/recovery','sandbox/native','IN_PROGRESS',
+            jsonb_build_object('native_sandbox',true,'cost_mode','ZERO_COST_ONLY',
+              'candidate_head_sha',:'head','run_id',:'run_id','fixture_only',true,
+              'direct_mandate',:'mandate'::jsonb),:'eid',:'request_sha');
+          INSERT INTO private.lf_execution_pins_v1
+            (execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+          SELECT :'eid','OPERATION_REVISION','',public.lf_operation_revision_sha256_v1(:'op'),'{}'::jsonb,
+            (SELECT stage FROM private.lf_lifecycle_stages_v1 WHERE code='ADMISSION');
+          SELECT jsonb_build_object('execution_id',:'eid');""",successor,step,op=op,run_id=second.run,
+            mandate=json.dumps(mandate),request_sha=sha(nonce+"request"))
+        m["bind_prior_recovery"](second,successor,mandate,prior)
+        self.assertEqual(m["recovery_attempts_readback"](second,successor,[]),1)
+        new_attempt=add_attempt(1,build,artifact,sha(nonce+"new-eval"),receiver=second,execution=successor)
+        self.assertEqual(m["recovery_attempts_readback"](second,successor,[]),2)
+        add_attempt(2,build,artifact,sha(nonce+"new-rejudge"),new_attempt,receiver=second,execution=successor)
+        self.assertEqual(m["recovery_attempts_readback"](second,successor,[]),2)
+        final_proof=m["recovery_continuity_checkpoint"](second,successor,[],None,
+            {"direct_mandate":mandate,"prior_recovery":prior,"local_parent_execution_id":successor})
+        self.assertEqual(final_proof["attempts_used"],2)
+        self.assertEqual(final_proof["prior_archive_digest"],artifact_meta["digest"])
+        self.assertFalse(final_proof["historical_approvals_transfer"])
+        print("LF_D07_PG17_DIRECT_MANDATE_CONTINUITY=1,2,2; ARCHIVE_DIGEST_VERIFIED",flush=True)
 
 if __name__=="__main__": unittest.main()
