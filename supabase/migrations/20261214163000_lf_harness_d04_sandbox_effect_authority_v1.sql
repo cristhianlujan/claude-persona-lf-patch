@@ -506,4 +506,172 @@ BEGIN
   RETURN jsonb_build_object('state',CASE WHEN reservation->>'result'='REPLAY_SUCCEEDED_EFFECT'
     THEN 'REPLAY_SUCCEEDED_EFFECT' ELSE 'EFFECT_SUCCEEDED' END,'receipt',receipt,'ledger',ledger0);
 END $apply$;
+
+-- D04 declarative successor. Build from the exact current package and its
+-- declared semantic timing. This does not certify a producer or a writer.
+-- BEGIN D04 DECLARATIVE PROPOSAL
+DO $d04_proposal$
+DECLARE
+ prior plataforma.nucleo_regla_versiones%ROWTYPE;
+ g jsonb; historical jsonb; m jsonb; context0 jsonb; new_moments jsonb;
+ groups0 jsonb:='[]'::jsonb; fact0 text; refs0 jsonb; ref0 text;
+ resolver0 text; provider0 regprocedure; event0 record; stage0 record;
+ tests0 jsonb; proposal0 jsonb; result0 jsonb; candidate_version int; digest0 text;
+ issue0 text; old_moment_count int; selected0 jsonb; action0 text;
+BEGIN
+ SELECT * INTO STRICT prior FROM plataforma.nucleo_regla_versiones
+ WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND estado='PUBLICADA' AND vigente_hasta IS NULL FOR SHARE;
+ IF prior.version=4 THEN
+  IF prior.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+   OR (SELECT count(*) FROM jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') z
+    WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(z->'moments') y WHERE y#>>'{context,effect_scope}'='EFFECT'))<>7
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+  RETURN;
+ END IF;
+ IF prior.version<>3 OR prior.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+  OR jsonb_typeof(prior.ficha#>'{aplicabilidad,groups}') IS DISTINCT FROM 'array'
+  OR jsonb_array_length(prior.ficha#>'{aplicabilidad,groups}')<>7
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Exact published predecessor v3 BOUND is required'; END IF;
+ SELECT resolver_id INTO STRICT resolver0 FROM private.lf_evidence_resolver_registry_v1
+ WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+ AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+ SELECT s.stage,s.nucleo_nodo INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1 s
+ WHERE s.code='FORMALIZATION' AND s.effect_stage AND s.normative_basis='CURRENT';
+ -- Resolve the catalog identity for each existing Harness action. No event
+ -- digest or instance identity is copied into this migration.
+ FOR g IN SELECT value FROM jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') LOOP
+  IF jsonb_typeof(g->'moments') IS DISTINCT FROM 'array'
+   OR jsonb_array_length(g->'required_facts')<>1
+   OR jsonb_typeof(g->'fact_resolver_refs') IS DISTINCT FROM 'object'
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+  fact0:=g#>>'{required_facts,0}';
+  historical:=g->'moments'; old_moment_count:=jsonb_array_length(historical);
+  new_moments:=historical;
+  FOR action0 IN SELECT unnest(ARRAY['ENTER','COMPLETE']) LOOP
+   SELECT v.event_type,v.contract_sha256 INTO STRICT event0
+   FROM private.lf_harness_event_map_v1 em
+   JOIN public.v_lf_event_contract_provenance_effective_v4 v
+    ON v.event_type=em.event_code AND v.provenance_valid
+   JOIN private.lf_event_type_contracts_v2 ec ON ec.event_type=v.event_type
+    AND ec.contract_version=v.contract_version AND ec.contract_sha256=v.contract_sha256 AND ec.active
+   WHERE em.harness_event=action0;
+   IF coalesce(event0.contract_sha256,'') !~ '^[0-9a-f]{64}$'
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+   -- The old PRODUCE timing represents the pre-operation input boundary.
+   -- ENTER is its effect-stage counterpart; COMPLETE retains output timing.
+   -- This is reviewable candidate applicability, not an observed fact.
+   SELECT h.value INTO STRICT m FROM jsonb_array_elements(historical) h(value)
+   WHERE h.value#>>'{context,effect_scope}'='NO_EFFECT'
+    AND h.value#>>'{context,selector_kind}'='SHARED_EVENT_ACTION_CONTRACT'
+    AND h.value#>>'{context,harness_action}'=CASE WHEN action0='ENTER' THEN 'PRODUCE' ELSE 'COMPLETE' END;
+   context0:=jsonb_build_object('selector_kind','SHARED_EVENT_ACTION_CONTRACT','domain','plataforma',
+    'harness_action',action0,'lifecycle_stage',stage0.stage,'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
+    'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||event0.event_type,
+    'event_contract_sha256',event0.contract_sha256,'effect_scope','EFFECT');
+   refs0:=g->'fact_resolver_refs';
+   IF fact0='operation_effect_mode_contract_valid' THEN
+    provider0:=to_regprocedure('private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)');
+    IF provider0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Sandbox binding resolver absent'; END IF;
+    refs0:=jsonb_build_object(fact0,'supabase://private/lf_harness_sandbox_contract_binding_v1#resolved/'||fact0);
+   END IF;
+   ref0:=refs0->>fact0;
+   IF nullif(btrim(ref0),'') IS NULL OR m->>'disposition' NOT IN ('APPLICABLE_DUE','NOT_DUE')
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+   new_moments:=new_moments||jsonb_build_array(jsonb_build_object('context',context0,'disposition',m->>'disposition')
+    ||CASE WHEN m->>'disposition'='APPLICABLE_DUE' AND refs0 IS DISTINCT FROM g->'fact_resolver_refs'
+       THEN jsonb_build_object('fact_resolver_refs',refs0) ELSE '{}'::jsonb END);
+  END LOOP;
+  IF jsonb_array_length(new_moments)<>old_moment_count+2
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+  groups0:=groups0||jsonb_build_array(g||jsonb_build_object('moments',new_moments));
+ END LOOP;
+ SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n)
+ INTO tests0 FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=prior.regla AND t.version=prior.version;
+ IF jsonb_typeof(tests0) IS DISTINCT FROM 'array' OR jsonb_array_length(tests0)=0
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ proposal0:=prior.ficha||jsonb_build_object('origen',jsonb_build_object('tipo','MIGRACION',
+  'ref','lf_harness_d04_sandbox_effect_authority_v1','solicitante',prior.ficha->>'dueno'),
+  'tipo','CAMBIO','aplicabilidad',(prior.ficha->'aplicabilidad')||jsonb_build_object('binding_state','BOUND','groups',groups0),
+  'pruebas',tests0);
+ issue0:=plataforma.nucleo_aplicabilidad_metadata_problema_v1(proposal0->'condicion',proposal0->'aplicabilidad');
+ IF issue0 IS NOT NULL OR jsonb_array_length(groups0)<>7
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=coalesce(issue0,'Required groups missing'); END IF;
+ SELECT v.version INTO candidate_version FROM plataforma.nucleo_regla_versiones v
+ WHERE v.regla=prior.regla AND v.estado='CANDIDATA' AND v.ficha=proposal0-'pruebas';
+ IF candidate_version IS NULL THEN
+  result0:=plataforma.nucleo_regla_proponer_v1(proposal0,true);
+  IF result0->>'resultado' IS DISTINCT FROM 'CANDIDATA'
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text; END IF;
+  candidate_version:=(result0->>'version')::integer;
+ END IF;
+ IF candidate_version<>4 THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ digest0:=plataforma.nucleo_hash_paquete_v1(prior.regla,candidate_version);
+ IF coalesce(digest0,'') !~ '^[0-9a-f]{64}$'
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ RAISE NOTICE 'D04_DECLARATIVE_PROPOSAL groups=% effect_moments=% candidate_version=% package=% effect_authority=false',
+  jsonb_array_length(groups0),14,candidate_version,digest0;
+END $d04_proposal$;
+-- END D04 DECLARATIVE PROPOSAL
+
+-- A proposal cannot authorize itself. This publication gate is intentionally
+-- fail-closed until the exact producer declarations and a competent judgment
+-- exist. Never turn the current UNBOUND obligations into NOT_DUE to pass.
+DO $d04_release$
+DECLARE v plataforma.nucleo_regla_versiones%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ current0 record; stage0 record; group0 jsonb; context0 jsonb; selected0 jsonb;
+ proof0 jsonb; digest0 text; result0 jsonb; unresolved0 jsonb:='[]'::jsonb;
+ contract_count0 int;
+BEGIN
+ SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones
+ WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND version=4;
+ IF v.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ SELECT s.stage,s.nucleo_nodo INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1 s
+ WHERE s.code='FORMALIZATION' AND s.effect_stage AND s.normative_basis='CURRENT';
+ SELECT count(*) INTO contract_count0 FROM public.lf_operation_contracts
+ WHERE operation_code='HARNESS_SANDBOX_AUDIT_LF' AND status='ACTIVE_ENFORCEMENT'
+  AND allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+  AND allowed->'sandbox_only'='true'::jsonb AND allowed->'production_allowed'='false'::jsonb
+  AND allowed->'runtime_effect_enabled'='true'::jsonb;
+ -- Check the complete applicable package, not only this one rule. Report all
+ -- unresolved entries so a subsequent governed repair can use exact evidence.
+ FOR current0 IN SELECT DISTINCT r.regla,r.version,p.ficha,p.condicion
+   FROM plataforma.nucleo_reglas_efectivas_v1(stage0.nucleo_nodo,transaction_timestamp()) r
+   JOIN plataforma.nucleo_regla_versiones p ON p.regla=r.regla AND p.version=r.version
+   WHERE p.efecto='BLOQUEAR' AND p.regla<>v.regla LOOP
+  IF current0.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+  THEN unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object('rule',current0.regla,'version',current0.version,'binding',current0.ficha#>>'{aplicabilidad,binding_state}'));
+  ELSE
+   FOR context0 IN SELECT DISTINCT m->'context'
+     FROM jsonb_array_elements(v.ficha#>'{aplicabilidad,groups}') g
+     CROSS JOIN LATERAL jsonb_array_elements(g->'moments') m
+     WHERE m#>>'{context,effect_scope}'='EFFECT' LOOP
+    selected0:=plataforma.nucleo_aplicabilidad_grupos_v1(current0.condicion,current0.ficha->'aplicabilidad',
+     (context0-'selector_kind')||jsonb_build_object('operation_code','HARNESS_SANDBOX_AUDIT_LF',
+      'operation_revision_sha256',public.lf_operation_revision_sha256_v1('HARNESS_SANDBOX_AUDIT_LF')));
+    IF selected0->>'status' IS DISTINCT FROM 'SELECTED' THEN
+     unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object('rule',current0.regla,'version',current0.version,'context',context0,'status',selected0->>'status','reason',selected0->>'reason'));
+    END IF;
+   END LOOP;
+  END IF;
+ END LOOP;
+ IF jsonb_array_length(unresolved0)>0 OR contract_count0<>1 THEN
+  RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=jsonb_build_object(
+   'candidate_version',v.version,'unresolved_rules',unresolved0,'active_sandbox_contracts',contract_count0,
+   'effect_authority',false)::text;
+ END IF;
+ -- Reuse an actual competent judgment on exactly this candidate. No generic
+ -- PASS, copied score, or fabricated ledger claim can substitute.
+ digest0:=plataforma.nucleo_hash_paquete_v1(v.regla,v.version);
+ IF v.estado='CANDIDATA' THEN
+  IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=v.regla AND j.version=v.version
+   AND j.hash_evaluado=digest0 AND j.veredicto='PASS')
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Exact competent candidate judgment required'; END IF;
+  result0:=plataforma.nucleo_regla_promover_v1(v.regla,NULL);
+  IF result0->>'resultado' IS DISTINCT FROM 'PROMOVIDA_AUTO'
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text; END IF;
+ ELSIF v.estado IS DISTINCT FROM 'PUBLICADA' OR v.vigente_hasta IS NOT NULL
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+END $d04_release$;
+
 COMMIT;
