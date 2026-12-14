@@ -271,7 +271,28 @@ class ExitGate(unittest.TestCase):
         scope = "PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
         source = m["modular_policy_source"](carrier, "policy-probe", scope)
         policy = source["policy_payload"]
-        successor = dict(policy, policy_version="successor-test")
+        # Candidate data only, using the existing policy registry and pin.
+        candidate = json.loads((runtime / "rule_enforcement_policy_candidate.json").read_text())
+        self.assertEqual(candidate["policy_code"], policy["policy_code"])
+        self.assertEqual(candidate["base_policy_version"], policy["policy_version"])
+        self.assertEqual(candidate["base_policy_sha"], source["policy_sha"])
+        self.assertEqual(candidate["status"], "CANDIDATE")
+        control = candidate["rule_enforcement"]
+        self.assertEqual(control["scope"], scope)
+        self.assertEqual(control["default_mode"], "ENFORCE")
+        self.assertFalse(control["effect_authority"])
+        self.assertEqual(control["authority"], "CONFIGURATION_CANDIDATE_ONLY")
+        self.assertEqual(len(control["overrides"]), 1)
+        for entry in control["overrides"]:
+            stage = sql("""SELECT to_jsonb(s) FROM private.lf_lifecycle_stages_v1 s
+                WHERE stage=:'stage';""", stage=entry["lifecycle_stage"])
+            self.assertFalse(stage["effect_stage"])
+            self.assertEqual(stage["nucleo_nodo"], entry["nucleo_nodo"])
+            self.assertEqual(entry["restriction"], "INDEPENDENT_NONTERMINAL_WORK")
+            self.assertEqual(entry["mode"], "OBSERVE_ONLY")
+            self.assertEqual(entry["closure_mode"], "ENFORCE")
+        successor = dict(policy, policy_version=candidate["policy_version"],
+                         rule_enforcement=copy.deepcopy(control))
         template = lambda payload: make("CONTINUE_CANONICAL_NEXT_CONTRACT", "instruction", "acceptance",
                                         policy=payload, authorized_events=())
         path = "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql"
@@ -328,14 +349,30 @@ class ExitGate(unittest.TestCase):
                     self.assertEqual(off, render(enabled))
         self.assertEqual(pinned, source["policy_payload"])
         code = policy["policy_code"]
-        sql("""BEGIN;
-          UPDATE public.lf_policy_versions SET status='SUPERSEDED'
-            WHERE policy_code=:'code' AND status='ACTIVE';
+        # Candidate does not change the active source or existing pin.
+        stored = sql("""BEGIN;
           INSERT INTO public.lf_policy_versions
             (policy_code,policy_version,policy_payload,policy_sha,status,source_ref)
           SELECT :'code',p->>'policy_version',p,private.lf_sha256_jsonb_v1(p),
-            'ACTIVE','sandbox://policy-revision-probe'
+            'CANDIDATE','sandbox://rule-enforcement-policy-candidate'
           FROM (VALUES (:'payload'::jsonb)) AS data(p);
+          SELECT jsonb_build_object('payload',policy_payload,'status',status,
+            'sha_verified',policy_sha=private.lf_sha256_jsonb_v1(policy_payload))
+          FROM public.lf_policy_versions WHERE policy_code=:'code'
+            AND policy_version=(:'payload'::jsonb)->>'policy_version';
+          COMMIT;""", code=code, payload=json.dumps(successor))
+        self.assertEqual(stored, {"payload":successor,"status":"CANDIDATE","sha_verified":True})
+        self.assertEqual(m["modular_policy_source"](carrier, "policy-probe", scope), source)
+        self.assertEqual(m["modular_policy_readback"](carrier, "POLICY-PROBE-OLD"), before)
+        # Activate only in the disposable replay; no normative switch here.
+        sql("""BEGIN;
+          UPDATE public.lf_policy_versions SET status='SUPERSEDED'
+            WHERE policy_code=:'code' AND status='ACTIVE';
+          UPDATE public.lf_policy_versions SET status='ACTIVE'
+            WHERE policy_code=:'code' AND status='CANDIDATE'
+              AND policy_version=(:'payload'::jsonb)->>'policy_version'
+              AND policy_payload=:'payload'::jsonb
+              AND policy_sha=private.lf_sha256_jsonb_v1(:'payload'::jsonb);
           SELECT to_jsonb(true);
           COMMIT;""", code=code, payload=json.dumps(successor))
         after = m["admit_operation"](carrier, "POLICY-PROBE-NEW", "OP_POLICY_PROBE_NEW", steps,
@@ -358,6 +395,7 @@ class ExitGate(unittest.TestCase):
             "successor": successor["policy_version"], "successor_sha": after["snapshot"]["policy_sha"],
             "old_pin_verified_after_switch": True, "new_pin_verified_after_restore": True,
             "identical_projection": True, "stable_restored": True,
+            "individual_configuration_pinned": True, "normative_switch_executed": False,
         }), flush=True)
 
     def test_open_offer(self):
