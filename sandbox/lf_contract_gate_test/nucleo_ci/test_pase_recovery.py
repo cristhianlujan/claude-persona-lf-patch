@@ -1,0 +1,139 @@
+"""Integration of ordinary PASE factory and native/PASE archive chain.
+GitHub run metadata in this test is a transport fixture; SQL and pins are real.
+"""
+import hashlib
+import io
+import json
+import runpy
+import subprocess
+import tempfile
+import time
+import unittest
+import uuid
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+import pase_recovery as p
+import run_pg17 as replay
+
+m=p.m
+
+class PaseRecovery(unittest.TestCase):
+    def carrier(self,root,run,head,mandate):
+        name="lf-recovery-probe-"+uuid.uuid4().hex
+        subprocess.run(["docker","run","-d","--network","none","--name",name,
+                        "-e","POSTGRES_HOST_AUTH_METHOD=trust","postgres:17"],check=True,capture_output=True,timeout=60)
+        self.addCleanup(lambda:subprocess.run(["docker","rm","-f",name],capture_output=True,timeout=30))
+        for _ in range(60):
+            if subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],capture_output=True,timeout=10).returncode==0:
+                break
+            time.sleep(1)
+        else:
+            self.fail("PG17 not ready")
+        for part in ("schema","lifecycle","recorder","catalog","operational"):
+            replay.psql(name,(p.RUNTIME/(part+".sql")).read_text())
+        def sql(query,eid="",cursor="",**extra):
+            cmd=["docker","exec","-i",name,"psql","-X","-U","postgres","-Atq","-v","ON_ERROR_STOP=1"]
+            for k,v in {"eid":eid,"cursor":cursor,"head":head,"event_sha":head,**extra}.items():
+                cmd+=["-v",k+"="+v]
+            out=subprocess.run(cmd,input=query,text=True,capture_output=True,timeout=30)
+            self.assertEqual(out.returncode,0,out.stderr)
+            return json.loads(out.stdout)
+        receiver=SimpleNamespace(repo=mandate["repository"],branch=mandate["branch"],
+            pr_number=mandate["pr_number"],issue=mandate["tracking_issue"],run=run,head=head,event_sha=head,
+            sql=sql,head_current=lambda:True)
+        return receiver,name
+
+    def archive(self,receipt,channel,receiver):
+        buf=io.BytesIO()
+        with zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr("native-issue-dispatch-receipt.json",json.dumps(receipt))
+        raw=buf.getvalue()
+        run={"id":int(receiver.run),"head_sha":receiver.head,"status":"completed","run_attempt":1,
+            "event":"pull_request","head_repository":{"full_name":receiver.repo},
+            "head_branch":receiver.branch,"pull_requests":[{"number":receiver.pr_number}],
+            "path":next(k for k,v in m["RECOVERY_WORKFLOWS"].items() if v==channel)}
+        artifact={"id":uuid.uuid4().int,"digest":"sha256:"+hashlib.sha256(raw).hexdigest(),
+            "expired":False,"name":"lf-native-issue-receiver-receipt",
+            "workflow_run":{"id":run["id"],"head_sha":receiver.head}}
+        return run,artifact,raw
+
+    def test_pase_material_repair_and_cross_channel_budget(self):
+        consumer=p.load_consumer()
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        nonce=uuid.uuid4().hex
+        logical="supabase/migrations/"+time.strftime("%Y%m%d%H%M%S",time.gmtime())+"_lf_recovery_probe.sql"
+        identity={"repository":"fixture/recovery","branch":"fixture-recovery",
+                  "pr_number":uuid.uuid4().int%1000000+1,"tracking_issue":uuid.uuid4().int%1000000+1}
+        step={"step_id":"repair_migration","kind":"BUILD_CANDIDATE","purpose":"Qualify source repair",
+              "criteria":["Observe real SQL replay"],"source_paths":[logical],"allowed_paths":[logical],
+              "governed_source_operation":"ACTUALIZACION_DB_LF"}
+        config={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":[step]}
+        carrier0=SimpleNamespace(repo=identity["repository"],branch=identity["branch"],
+                  pr_number=identity["pr_number"],issue=identity["tracking_issue"])
+        mandate=m["direct_mandate_identity"](carrier0,config)
+        base_run=uuid.uuid4().int%1000000000+1
+        def template(policy):
+            return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT","source","readback",
+                       policy=policy,authorized_events=())
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); path=root/logical; path.parent.mkdir(parents=True)
+            output=root/"out";output.mkdir()
+            def qualify(receiver,container,prior,source):
+                eid="fixture-"+uuid.uuid4().hex
+                init=m["admit_operation"](receiver,eid,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                        [step],template,{},config["scope"],mandate)
+                init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
+                m["bind_prior_recovery"](receiver,eid,mandate,prior)
+                factory=p.Factory(receiver,eid,init,step,consumer,replay.psql,output,root)
+                path.write_text(source)
+                result,record=replay.replay_governed_migration(container,path,source,admitted=factory,source_root=root)
+                self.assertNotEqual(result.returncode,0)
+                self.assertEqual(record["state"],"REVALIDATED")
+                self.assertEqual(record["revalidation"]["outcome"],"PASS")
+                self.assertTrue(factory.adapter.continued)
+                self.assertEqual(path.read_text(),source)
+                self.assertNotEqual(factory.adapter.applied.read_text(),source)
+                return factory.receipt(),record
+            first,db1=self.carrier(root,str(base_run),head,mandate)
+            native_receipt,one=qualify(first,db1,None,"SELECT wrong_a FROM (VALUES (7)) AS declared(required_a);\n")
+            self.assertEqual(one["reservation"]["attempts_used"],1)
+            run1,art1,raw1=self.archive(native_receipt,"native",first)
+            helper=runpy.run_path(str(p.RUNTIME/"native_response.py"))
+            # Actual authenticated archive resolver with mocked GitHub transport,
+            # not an assertion of two live Actions runs.
+            second,db2=self.carrier(root,str(base_run+1),head,mandate)
+            current={**run1,"id":base_run+1,"path":".github/workflows/pase.yml"}
+            root_api="repos/"+second.repo+"/actions"
+            def page(key,rows): return [{"total_count":len(rows),key:rows}]
+            def gh(url,*args):
+                if url==root_api+"/runs/"+second.run:return current
+                if url.startswith(root_api+"/runs?"):return page("workflow_runs",[current,run1])
+                if url==root_api+"/runs/"+first.run:return run1
+                if "/attempts/1/jobs?" in url:return page("jobs",[{"id":base_run,"name":"LF Harness isolated active native issue receiver",
+                    "status":"completed","conclusion":"success","head_sha":head,"run_id":base_run}])
+                if "/compare/" in url:return {"status":"identical","behind_by":0,"merge_base_commit":{"sha":head}}
+                if "/artifacts?" in url:return page("artifacts",[art1])
+                raise AssertionError(url)
+            second.gh=gh
+            resolver=m["previous_recovery_receipt"]
+            with patch.object(resolver.__globals__["subprocess"],"run",return_value=SimpleNamespace(returncode=0,stdout=raw1)):
+                prior=resolver(second,mandate)
+            self.assertEqual(prior,helper["read_recovery_archive"](raw1,art1,run1,mandate))
+            self.assertEqual(prior["proof"]["attempts_used"],1)
+            pase_receipt,two=qualify(second,db2,prior,"SELECT wrong_b FROM (VALUES (8)) AS declared(required_b);\n")
+            self.assertEqual(two["reservation"]["attempts_used"],2)
+            self.assertEqual(pase_receipt["recovery_continuity"]["attempts_used"],2)
+            run2,art2,raw2=self.archive(pase_receipt,"pase",second)
+            newer=helper["read_recovery_archive"](raw2,art2,run2,mandate)
+            self.assertEqual(m["consolidate_recovery_archives"]([prior,newer]),newer)
+            with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                m["consolidate_recovery_archives"]([newer])
+            self.assertEqual(len(m["recovery_job"]([{"name":"PASE","steps":[{"name":m["PASE_RECOVERY_STEP"],"conclusion":"failure"}]}],"pase")),1)
+            self.assertEqual(m["recovery_job"]([{"name":"PASE","steps":[{"name":m["PASE_RECOVERY_STEP"],"conclusion":"skipped"}]}],"pase"),[])
+            self.assertEqual(subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip(),head)
+            print("LF_D07_PASE_CROSS_CHANNEL_PG17 native=1/3 pase=2/3 chain=VERIFIED material_repair=PASS original_head_unchanged=true transport_fixture=true",flush=True)
+
+if __name__=="__main__":
+    unittest.main()

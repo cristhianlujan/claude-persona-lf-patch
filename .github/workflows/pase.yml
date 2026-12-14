@@ -259,7 +259,7 @@ jobs:
           python3 sandbox/lf_contract_gate_test/nucleo_ci/guard_legacy_readers.py --base "$LF_A4_BASE_SHA" --head "$LF_A4_HEAD_SHA"
 
       - name: Run LF/SALY nucleus regression on isolated PG17
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
         timeout-minutes: 20
         shell: bash
         env:
@@ -268,6 +268,140 @@ jobs:
         run: |
           set -euo pipefail
           python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"
+
+      - name: Run authenticated governed migration replay
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
+        timeout-minutes: 20
+        shell: bash
+        env:
+          LF_PASE_RECOVERY_ENABLED: "true"
+          SUPABASE_ENV: sandbox
+          LF_COST_MODE: ZERO_COST_ONLY
+          LF_PROFILE_EDGE_URL: http://127.0.0.1:1
+          LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
+          LF_NATIVE_OPERATIONAL_SANDBOX: "true"
+          TRACKING_ISSUE: ${{ vars.TRACKING_ISSUE }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          LF_RECOVERY_RECEIPT: ${{ runner.temp }}/lf-pase-recovery/native-issue-dispatch-receipt.json
+          LF_NUCLEO_BASE_SHA: ${{ steps.pase_plan.outputs.resolved_base_sha }}
+          LF_NUCLEO_HEAD_SHA: ${{ steps.pase_plan.outputs.resolved_head_sha }}
+        run: |
+          set -euo pipefail
+          python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"
+
+      - name: Persist admitted PASE recovery continuity
+        if: always() && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
+        uses: actions/upload-artifact@v4
+        with:
+          name: lf-native-issue-receiver-receipt
+          path: ${{ runner.temp }}/lf-pase-recovery/native-issue-dispatch-receipt.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Qualify D07 cross-carrier recovery on isolated PG17
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 10
+        env:
+          LF_RECOVERY_TEST_BASE: ${{ steps.pase_plan.outputs.resolved_base_sha }}
+          LF_RECOVERY_TEST_HEAD: ${{ steps.pase_plan.outputs.resolved_head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git diff --name-only "$LF_RECOVERY_TEST_BASE" "$LF_RECOVERY_TEST_HEAD" | grep -Eq '^sandbox/lf_contract_gate_test/(nucleo_ci/pase_recovery.py|adaptive_harness/native_operational_pg17/)|^\.github/workflows/pase.yml      - name: Persist canonical PASE plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: lf-ci-applicability-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .lf_ci/lf_ci_execution_plan_v2.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Persist canonical PASE dispatch plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: lf-pase-dispatch-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .lf_ci/lf_pase_dispatch_plan_v1.json
+          if-no-files-found: error
+          retention-days: 30
+
+  migration-source-parity:
+    if: ${{ false }}
+    name: PASE / MIGRATION_SOURCE_PARITY
+    needs: lf-pase
+    uses: ./.github/workflows/lf-migration-source-parity-core.yml
+    with:
+      base_sha: ${{ needs.lf-pase.outputs.resolved_base_sha }}
+      head_sha: ${{ needs.lf-pase.outputs.resolved_head_sha }}
+      base_ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || 'main' }}
+      event_name: ${{ github.event_name }}
+    secrets: inherit
+
+  ig-chat12-atq002-pg17:
+    name: IG Chat12 ATQ002 real PG17 rollback functional
+    if: ${{ github.event_name == 'pull_request' && github.head_ref == 'ig/chat12-atq002-rule-contract-proof-20261118' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: postgres
+    steps:
+      - name: Checkout source for isolated PG17 test
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install PostgreSQL client and check Python
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          pg_isready -h 127.0.0.1 -p 5432 -U postgres -d postgres
+          python3 -m py_compile sandbox/lf_contract_gate_test/input_governance/run_chat12_atq002_rule_contract_pg17.py
+      - name: Real PG17 positive and negative BEGIN ROLLBACK and independent SELECT
+        run: |
+          set -euo pipefail
+          python3 sandbox/lf_contract_gate_test/input_governance/run_chat12_atq002_rule_contract_pg17.py
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('.lf_ci/chat12_atq002_pg17/report.json').read_text())
+          assert r['status']=='PASS' and r['scope']=='RULE_CONTRACT_LEVEL'
+          assert r['pg17_real'] and r['rollback_real'] and r['independent_readback']
+          assert len(r['checks'])==10 and all(r['checks'].values()), r['checks']
+          assert r['backend_e2e']=='NOT_TESTED'
+          assert r['remote_supabase_written'] is False
+          print('IG_CHAT12_ATQ002_REAL_PG17_10_OF_10_PASS')
+          PY
+      - name: Archive source-bound PG17 report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ig-chat12-atq002-pg17-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .lf_ci/chat12_atq002_pg17/report.json
+          if-no-files-found: warn
+          retention-days: 30
+; then
+            exit 0
+          fi
+          docker pull postgres:17
+          python3 sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py -v
 
       - name: Persist canonical PASE plan
         uses: actions/upload-artifact@v4

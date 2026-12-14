@@ -1301,15 +1301,48 @@ def direct_mandate_identity(receiver,config):
             "mandate_sha256":hashlib.sha256(compact(material).encode()).hexdigest()}
 
 
+# The channel is not part of the mandate identity. Both channels use the
+# same archive envelope and the same cumulative ledger, never sum snapshots.
+RECOVERY_WORKFLOWS={
+    ".github/workflows/saly-creative-order-create-pg17.yml":"native",
+    ".github/workflows/pase.yml":"pase",
+}
+PASE_RECOVERY_STEP="Run authenticated governed migration replay"
+
+def recovery_channel(run):
+    return RECOVERY_WORKFLOWS.get((run.get("path") or "").split("@",1)[0])
+
+def recovery_job(jobs,channel):
+    if channel=="native":
+        return [j for j in jobs if j.get("name")=="LF Harness isolated active native issue receiver"
+                and j.get("conclusion")!="skipped"]
+    return [j for j in jobs if j.get("name")=="PASE" and any(
+        s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")!="skipped"
+        for s in j.get("steps",[]))]
+
+def consolidate_recovery_archives(archives):
+    """Validate the cumulative chain across channels, including zero-use runs."""
+    prior=None
+    for item in archives:
+        proof=item["proof"]
+        ledger=proof["ledger_readback"]
+        require(proof["prior_archive_digest"]==(prior["archive_digest"] if prior else None)
+                and ledger["inherited_attempts_used"]==(prior["proof"]["attempts_used"] if prior else 0)
+                and (prior is None or proof["mandate"]==prior["proof"]["mandate"])
+                and proof["attempts_used"]==ledger["inherited_attempts_used"]+ledger["attempts_used"]
+                and 0<=proof["attempts_used"]<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+        prior=item
+    return prior
+
 def previous_recovery_receipt(receiver,mandate):
-    """Read the newest previous native carrier of this PR, never a tracker comment."""
+    """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
     root=f"repos/{receiver.repo}/actions"
     current=receiver.gh(f"{root}/runs/{receiver.run}")
     code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
     require(str(current.get("id"))==receiver.run and current.get("head_sha")==receiver.head
             and current.get("event")=="pull_request" and current.get("head_branch")==receiver.branch
-            and type(current.get("workflow_id")) is int,code)
+            and current.get("run_attempt")==1 and recovery_channel(current) is not None,code)
     def all_rows(endpoint,key):
         pages=receiver.gh(endpoint,"--paginate","--slurp")
         require(isinstance(pages,list) and bool(pages),code)
@@ -1318,31 +1351,39 @@ def previous_recovery_receipt(receiver,mandate):
                 and len({x["id"] for x in rows})==len(rows),code)
         return rows
     q=urllib.parse.urlencode({"branch":receiver.branch,"event":"pull_request","per_page":100})
-    runs=all_rows(f"{root}/workflows/{current['workflow_id']}/runs?{q}","workflow_runs")
-    older=sorted((r for r in runs if type(r.get("id")) is int and r["id"]<int(receiver.run)),
-                 key=lambda r:r["id"],reverse=True)
+    runs=all_rows(f"{root}/runs?{q}","workflow_runs")
+    older=sorted((r for r in runs if type(r.get("id")) is int and r["id"]<int(receiver.run)
+                  and recovery_channel(r) is not None),key=lambda r:r["id"])
+    archives=[]
+    helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
     for run in older:
         if run.get("head_repository",{}).get("full_name")!=receiver.repo:
             continue
         prs=run.get("pull_requests",[])
         if prs and not any(x.get("number")==receiver.pr_number for x in prs):
             continue
-        require(run.get("workflow_id")==current["workflow_id"] and run.get("run_attempt")==1,code)
-        # A previous native job is serialized by the current PR. Other jobs
-        # of its workflow may still be finishing; read status, not logs.
-        while run.get("status") in ("queued","in_progress","waiting","requested","pending"):
+        channel=recovery_channel(run)
+        # Inspect status only until terminal. A skipped opposite channel has
+        # no carrier; it must not wait on unrelated jobs in the same workflow.
+        while True:
+            jobs=all_rows(f"{root}/runs/{run['id']}/attempts/1/jobs?per_page=100","jobs")
+            if channel=="native" and any(j.get("name")=="LF Harness isolated active native issue receiver"
+                    and j.get("conclusion")=="skipped" for j in jobs):
+                break
+            if run.get("status")=="completed":
+                break
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             time.sleep(5)
             run=receiver.gh(f"{root}/runs/{run['id']}")
-        require(run.get("status")=="completed" and run.get("run_attempt")==1,code)
-        jobs=all_rows(f"{root}/runs/{run['id']}/attempts/1/jobs?per_page=100","jobs")
-        native=[j for j in jobs if j.get("name")=="LF Harness isolated active native issue receiver"]
-        if not native or (len(native)==1 and native[0].get("conclusion")=="skipped"):
+        selected=recovery_job(jobs,channel)
+        if not selected:
             continue
-        require(any(x.get("number")==receiver.pr_number for x in prs)
-                and len(native)==1 and native[0].get("status")=="completed"
-                and native[0].get("head_sha")==run.get("head_sha")
-                and native[0].get("run_id")==run["id"],code)
+        require(run.get("status")=="completed" and run.get("run_attempt")==1
+                and recovery_channel(run)==channel
+                and any(x.get("number")==receiver.pr_number for x in prs)
+                and len(selected)==1 and selected[0].get("status")=="completed"
+                and selected[0].get("head_sha")==run.get("head_sha")
+                and selected[0].get("run_id")==run["id"],code)
         old=run["head_sha"]
         compare=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")
         require(compare.get("status") in ("ahead","identical") and compare.get("behind_by")==0
@@ -1350,22 +1391,18 @@ def previous_recovery_receipt(receiver,mandate):
         artifacts=all_rows(f"{root}/runs/{run['id']}/artifacts?per_page=100","artifacts")
         found=[a for a in artifacts if a.get("name")=="lf-native-issue-receiver-receipt"]
         require(len(found)==1 and type(found[0].get("id")) is int,code)
-        # Same authenticated GitHub port and the existing published receipt archive.
-        # No new credentials, workflow grants, production or Router writes.
         downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
             capture_output=True,check=False,timeout=30)
         require(downloaded.returncode==0,"NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:COMMAND_FAILED")
-        helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
         try:
             prior=helper["read_recovery_archive"](downloaded.stdout,found[0],run,mandate)
         except (ValueError,KeyError,TypeError,OSError) as exc:
             raise RuntimeError(code) from exc
-        # Reject an altered or superseded run after download.
         again=receiver.gh(f"{root}/runs/{run['id']}")
         require(again.get("head_sha")==old and again.get("run_attempt")==1
-                and again.get("status")=="completed",code)
-        return prior
-    return None
+                and again.get("status")=="completed" and recovery_channel(again)==channel,code)
+        archives.append(prior)
+    return consolidate_recovery_archives(archives)
 
 
 def bind_prior_recovery(receiver,eid,mandate,prior):
