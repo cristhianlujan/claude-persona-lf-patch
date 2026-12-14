@@ -1,0 +1,427 @@
+BEGIN;
+-- Candidate PEP and typed sandbox consumer. No rule judgment or contract
+-- activation is synthesized. Until competent EFFECT authority exists, the
+-- existing refusal remains operative.
+DO $authority$
+DECLARE tr public.lf_operation_execution%ROWTYPE;
+BEGIN
+ SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+ AND e.target_code ~ '^[0-9]{14}_lf_harness_d04_sandbox_effect_authority_v1$'
+ AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+ AND e.manifest->>'producer'='lf-migration-merge-train'
+ AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id')
+ FOR SHARE;
+ IF public.lf_router_downstream_authority_validate_v1(tr.execution_id)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_TRAIN_AUTHORITY_REQUIRED'; END IF;
+END $authority$;
+
+CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1(p_execution_id text, p_step_id text, p_event text, p_occurrence jsonb DEFAULT '{}'::jsonb, p_facts jsonb DEFAULT '{}'::jsonb, p_evidence_refs jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE e public.lf_operation_execution%ROWTYPE; st private.lf_lifecycle_stages_v1%ROWTYPE;
+ src private.lf_execution_transition_receipts_v1%ROWTYPE; structural jsonb; ctx jsonb; ctx_sha text;
+ occ jsonb; transport jsonb; phase text:='REJECTED'; reason0 text; event0 text; scope0 text;
+ ref0 jsonb; ref_text text; parts text[]; ids jsonb:='[]'::jsonb; consumer jsonb; material jsonb;
+ nstatus text:='NOT_EVALUATED'; nreason text; codes jsonb; decision text; core jsonb; rsha text;
+ producer_proof jsonb; producer_receipts jsonb:='[]'::jsonb;
+ caller0 jsonb; caller_bound boolean:=false;
+ effect_req jsonb; effect_identity jsonb; rule0 record; rule_digest text; groups0 jsonb;
+ effect_authority0 boolean:=false;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND THEN RETURN jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_DECISION_V1',
+  'decision','BLOCK','codes',jsonb_build_array('EXECUTION_NOT_FOUND'),'effect_authority',false); END IF;
+ IF jsonb_typeof(coalesce(p_occurrence,'{}'::jsonb))<>'object'
+ OR jsonb_typeof(coalesce(p_facts,'{}'::jsonb))<>'object'
+ OR jsonb_typeof(coalesce(p_evidence_refs,'{}'::jsonb))<>'object'
+ OR octet_length(coalesce(p_occurrence,'{}'::jsonb)::text)>4096
+ OR octet_length(coalesce(p_facts,'{}'::jsonb)::text)>16000
+ OR octet_length(coalesce(p_evidence_refs,'{}'::jsonb)::text)>16000 THEN
+  RETURN jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_DECISION_V1',
+   'decision','BLOCK','codes',jsonb_build_array('LIFECYCLE_DECISION_INPUT_INVALID'),'effect_authority',false); END IF;
+
+ -- The legacy structural gate retains its own database facts. A caller fact, even if
+ -- accompanied by a URI, is not admitted to the normative path.
+ structural:=public.lf_execution_step_transition_check_v1(p_execution_id,p_step_id,p_event,'{}'::jsonb);
+ SELECT * INTO st FROM private.lf_lifecycle_stages_v1 WHERE stage=private.lf_step_stage_v1(e.operation_code,p_step_id);
+ ctx:=public.lf_execution_stage_context_v1(p_execution_id,p_step_id,p_event);
+ ctx_sha:=private.lf_sha256_jsonb_v1(ctx);
+ codes:=coalesce(structural->'codes','[]'::jsonb);
+ scope0:=CASE WHEN st.effect_stage THEN 'EFFECT' ELSE 'NO_EFFECT' END;
+ transport:=jsonb_build_object('authority_receipt_ref',p_occurrence->>'authority_receipt_ref',
+  'request_sha256',p_occurrence->>'request_sha256');
+ -- Transport metadata is derived by the existing authenticated Edge. Match
+ -- the admitted execution; never promote the metadata itself to authority.
+ IF st.effect_stage THEN
+  caller0:=p_occurrence->'authenticated_caller';
+  caller_bound:=coalesce(jsonb_typeof(caller0)='object'
+   AND caller0->>'method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+   AND e.status='IN_PROGRESS'
+   AND nullif(e.manifest->>'governed_caller_method','') IS NOT NULL
+   AND caller0->>'repository'=e.manifest->>'caller_repository'
+   AND caller0->>'workflow_ref'=e.manifest->>'caller_workflow_ref'
+   AND caller0->>'workflow_sha'=e.manifest->>'caller_workflow_sha'
+   AND caller0->>'workflow_sha' ~ '^[0-9a-f]{40}$'
+   AND caller0->>'run_id' ~ '^[0-9]{1,30}$'
+   AND transport->>'authority_receipt_ref'=
+       'github-oidc://'||(caller0->>'repository')||'/actions/runs/'||(caller0->>'run_id'),false);
+  transport:=transport||jsonb_build_object('execution_context_bound',caller_bound);
+  IF caller_bound THEN
+   transport:=transport||jsonb_build_object('authenticated_caller',jsonb_build_object(
+    'method',caller0->>'method','repository',caller0->>'repository',
+    'workflow_ref',caller0->>'workflow_ref','workflow_sha',caller0->>'workflow_sha',
+    'run_id',caller0->>'run_id'));
+  END IF;
+ END IF;
+ -- Recompute the typed request identity from the database, never from a
+ -- caller-supplied assertion of authority. Prepare and reuse must match.
+ effect_req:=p_occurrence->'sandbox_effect_request';
+ IF st.effect_stage AND p_event='ENTER' AND caller_bound
+ AND jsonb_typeof(effect_req)='object'
+ AND effect_req ?& ARRAY['dispatch_receipt_id','request','payload','lease_owner','lease_fence','actor_execution_id']
+ AND (effect_req-ARRAY['dispatch_receipt_id','request','payload','lease_owner','lease_fence','actor_execution_id'])='{}'::jsonb
+ AND coalesce(effect_req->>'dispatch_receipt_id','') ~ '^[0-9a-fA-F-]{36}$'
+ AND coalesce(effect_req->>'lease_fence','') ~ '^[0-9]+$'
+ AND jsonb_typeof(effect_req->'request')='object' AND jsonb_typeof(effect_req->'payload')='object' THEN
+  BEGIN
+   effect_identity:=private.lf_sandbox_effect_identity_v2(p_execution_id,
+    (effect_req->>'dispatch_receipt_id')::uuid,effect_req->'request',effect_req->'payload',
+    effect_req->>'lease_owner',(effect_req->>'lease_fence')::bigint,effect_req->>'actor_execution_id');
+  EXCEPTION WHEN data_exception OR raise_exception OR no_data_found OR too_many_rows THEN
+   effect_identity:=NULL;
+  END;
+  IF effect_identity->>'schema_version'='LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
+   AND effect_identity->>'execution_id'=p_execution_id AND effect_identity->>'operation_code'=e.operation_code
+   AND effect_identity#>>'{plan,scope}'='SANDBOX_ONLY'
+   AND effect_identity#>>'{plan,target_schema}'='public'
+   AND effect_identity#>>'{plan,target_relation}'='lf_sandbox_runs'
+   AND effect_identity#>'{plan,limit}'='1'::jsonb
+   AND effect_identity->'effect_authority'='false'::jsonb THEN
+   transport:=transport||jsonb_build_object('sandbox_effect_identity_sha256',private.lf_sha256_jsonb_v1(effect_identity));
+  ELSE effect_identity:=NULL; END IF;
+ END IF;
+ event0:=nullif(btrim(p_occurrence->>'event_id'),'');
+ IF coalesce(transport->>'authority_receipt_ref','') !~ '^github-oidc://[^/]+/[^/]+/actions/runs/[0-9]+$'
+ OR coalesce(transport->>'request_sha256','') !~ '^[0-9a-f]{64}$' THEN
+  reason0:='NORMATIVE_OCCURRENCE_AUTHORITY_MISSING';
+ ELSIF st.stage IS NULL OR ctx->>'state' IS DISTINCT FROM 'PRESENT'
+ OR nullif(btrim(ctx->>'domain'),'') IS NULL
+ OR ctx#>>'{event,state}' IS DISTINCT FROM 'PRESENT'
+ OR ctx#>>'{harness,step_contract_pin_match}'='false'
+ OR ctx#>>'{harness,lifecycle_contract_state}' IS DISTINCT FROM 'DECLARED'
+ OR coalesce(ctx#>>'{stage,contract_sha256}','') !~ '^[0-9a-f]{64}$'
+ OR coalesce(ctx#>>'{event,contract_sha256}','') !~ '^[0-9a-f]{64}$' THEN
+  phase:='UNRESOLVED';
+  reason0:=coalesce(ctx->'harness'->'codes'->>0,'STAGE_CONTEXT_UNATTESTED');
+ ELSIF event0 IS NULL THEN
+  IF coalesce(p_evidence_refs,'{}'::jsonb)<>'{}'::jsonb THEN
+   reason0:='NORMATIVE_OCCURRENCE_PREPARE_REQUIRED';
+  ELSE
+   occ:=jsonb_build_object('schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1','execution_id',p_execution_id,
+    'event_id','lf-harness://transition/'||gen_random_uuid()::text,
+    'authority_receipt_ref',transport->>'authority_receipt_ref','request_sha256',transport->>'request_sha256',
+    'effect_scope',scope0,'operation_revision_sha256',ctx->>'operation_revision_sha256',
+    'event_contract_ref',ctx#>>'{event,contract_ref}','event_contract_sha256',ctx#>>'{event,contract_sha256}',
+    'event_contract_version',ctx#>'{event,contract_version}','step_id',p_step_id,
+    'step_contract_sha256',ctx#>>'{stage,contract_sha256}','harness_action',p_event,'domain',ctx->>'domain');
+   phase:='PREPARED'; reason0:='NORMATIVE_EVIDENCE_AWAITED';
+  END IF;
+ ELSE
+  -- Never use a caller-supplied URI as the occurrence authority. Recover only a
+  -- proposal sealed by this same append-only decision path, not historical v1 rows.
+  SELECT * INTO src FROM private.lf_execution_transition_receipts_v1
+   WHERE execution_id=p_execution_id AND step_id=p_step_id AND event=p_event
+    AND occurrence->>'event_id'=event0 AND decision_material#>>'{occurrence_binding,phase}'='PREPARED'
+   ORDER BY seq LIMIT 1;
+  IF NOT FOUND THEN reason0:='NORMATIVE_OCCURRENCE_NOT_PREPARED';
+  ELSIF src.receipt_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(src.decision_material)
+   OR src.decision_material->'occurrence' IS DISTINCT FROM src.occurrence
+   OR src.stage_context_sha256 IS DISTINCT FROM ctx_sha
+   OR src.stage IS DISTINCT FROM st.stage
+   OR src.occurrence->>'effect_scope' IS DISTINCT FROM scope0
+   OR src.occurrence->>'operation_revision_sha256' IS DISTINCT FROM ctx->>'operation_revision_sha256'
+   OR src.occurrence->>'event_contract_ref' IS DISTINCT FROM ctx#>>'{event,contract_ref}'
+   OR src.occurrence->>'harness_action' IS DISTINCT FROM p_event
+   THEN reason0:='NORMATIVE_OCCURRENCE_CONTEXT_CHANGED';
+  ELSE
+   occ:=src.occurrence; phase:='REUSED';
+   IF st.effect_stage THEN
+    -- Compare the admitted workflow and the sealed prepared transport. A
+    -- different run is recorded independently and is not a grant.
+    caller_bound:=caller_bound
+     AND src.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
+     AND coalesce((src.decision_material#>'{transport,authenticated_caller}')-'run_id'
+                  = (transport->'authenticated_caller')-'run_id',false);
+    caller_bound:=coalesce(caller_bound,false);
+    IF effect_identity IS NOT NULL AND
+     src.decision_material#>>'{transport,sandbox_effect_identity_sha256}' IS DISTINCT FROM
+      transport->>'sandbox_effect_identity_sha256' THEN effect_identity:=NULL; END IF;
+    transport:=transport||jsonb_build_object('execution_context_bound',caller_bound);
+   END IF;
+   -- Effect paths may not silently fall back to unbound caller ledger material.
+   -- A declaration with no normative outputs may still be evaluated by the
+   -- existing calculator with no evidence; it does not gain effect authority.
+   IF st.effect_stage AND ctx#>>'{harness,producer_binding,state}' IS DISTINCT FROM 'DECLARATION_VERIFIED' THEN
+    reason0:='FACT_PRODUCER_UNDECLARED';
+   ELSIF st.effect_stage AND coalesce(p_evidence_refs,'{}'::jsonb)<>'{}'::jsonb
+     AND jsonb_typeof(ctx#>'{harness,producer_binding,normative_outputs}') IS DISTINCT FROM 'array' THEN
+    reason0:='FACT_OUTPUT_UNDECLARED';
+   ELSIF (CASE WHEN jsonb_typeof(ctx#>'{harness,producer_binding,normative_outputs}')='array'
+        THEN jsonb_array_length(ctx#>'{harness,producer_binding,normative_outputs}')>0 ELSE false END)
+     AND coalesce(p_evidence_refs,'{}'::jsonb)='{}'::jsonb THEN
+    reason0:='FACT_OUTPUT_EVIDENCE_MISSING';
+   END IF;
+   FOR ref0 IN SELECT value FROM jsonb_each(coalesce(p_evidence_refs,'{}'::jsonb)) LOOP
+    EXIT WHEN reason0 IS NOT NULL;
+    IF jsonb_typeof(ref0) IS DISTINCT FROM 'string' THEN reason0:='NORMATIVE_LEDGER_REF_INVALID'; EXIT; END IF;
+    ref_text:=ref0#>>'{}';
+    parts:=regexp_match(ref_text,'^supabase://private/lf_evidence_ledger_v1/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#([0-9a-f]{64})$');
+    IF parts IS NULL THEN reason0:='NORMATIVE_LEDGER_REF_INVALID'; EXIT; END IF;
+    IF NOT EXISTS(SELECT 1 FROM private.lf_evidence_ledger_v1 l WHERE l.receipt_id=parts[1]::uuid
+     AND l.execution_id=p_execution_id AND l.receipt_sha256=parts[2]) THEN
+     reason0:='NORMATIVE_LEDGER_REF_UNRESOLVED'; EXIT; END IF;
+    IF NOT ids ? parts[1] THEN
+     -- New declared producer outputs require exact material readback, before
+     -- their ledger subjects can participate in the existing normative calculator.
+     -- No declaration/receipt can remove the effect hold below.
+     IF ctx#>'{harness,producer_binding,normative_outputs}' IS NOT NULL
+       AND ctx#>'{harness,producer_binding,normative_outputs}' IS DISTINCT FROM 'null'::jsonb THEN
+      producer_proof:=private.lf_harness_fact_receipt_binding_v1(
+        p_execution_id,p_step_id,p_event,src.receipt_sha256,ref_text);
+      producer_receipts:=producer_receipts||jsonb_build_array(producer_proof);
+      IF producer_proof->>'state' IS DISTINCT FROM 'PRODUCER_MATERIAL_BOUND' THEN
+       reason0:=coalesce(producer_proof->>'reason','FACT_PRODUCER_MATERIAL_UNVERIFIED');EXIT;
+      END IF;
+     END IF;
+     ids:=ids||jsonb_build_array(parts[1]);
+    END IF;
+   END LOOP;
+   IF reason0 IS NOT NULL THEN phase:='REJECTED';
+   ELSIF st.normative_basis IS DISTINCT FROM 'CURRENT' AND
+    (st.normative_basis IS DISTINCT FROM 'PINNED' OR st.effect_stage IS DISTINCT FROM false
+     OR occ->>'effect_scope' IS DISTINCT FROM 'NO_EFFECT'
+     OR to_regprocedure('private.lf_harness_normative_calculate_pinned_v1(text,text,jsonb,jsonb,jsonb)') IS NULL)
+   THEN reason0:='NORMATIVE_PINNED_CONSUMER_UNAVAILABLE';
+   ELSE
+    IF st.normative_basis='PINNED' THEN
+     consumer:=private.lf_harness_normative_calculate_pinned_v1(p_execution_id,st.stage,
+      jsonb_build_object('operation_code',e.operation_code,'operation_revision_sha256',occ->'operation_revision_sha256',
+       'lifecycle_stage',st.stage,'event_contract_ref',occ->'event_contract_ref',
+       'event_contract_sha256',occ->'event_contract_sha256','event_contract_version',occ->'event_contract_version',
+       'effect_scope',occ->'effect_scope','domain',occ->'domain','harness_action',p_event,
+       'occurrence_schema_version',occ->'schema_version'),occ,ids);
+    ELSE
+    consumer:=private.lf_normative_consume_receipts_current_v1(
+      jsonb_strip_nulls(jsonb_build_object('schema_version','LF_OPERATION_STAGE_QUERY_V1','mode','CURRENT',
+       'operation_code',e.operation_code,'execution_id',p_execution_id,'step_id',p_step_id,
+       'operation_contract_code',ctx#>>'{harness,lifecycle_contract_code}','event_code',ctx#>>'{harness,event_code}')),occ,ids);
+    END IF;
+    nstatus:=coalesce(consumer->>'status','UNDETERMINED'); reason0:=consumer->>'reason';
+    IF consumer ? 'evidence_material' THEN
+     IF consumer->>'evidence_material_sha256' IS DISTINCT FROM private.lf_sha256_jsonb_v1(consumer->'evidence_material') THEN
+      nstatus:='UNDETERMINED'; reason0:='NORMATIVE_EVIDENCE_MATERIAL_DIGEST_MISMATCH';
+     ELSE material:=consumer->'evidence_material'; END IF;
+    END IF;
+   END IF;
+  END IF;
+ END IF;
+ nreason:=reason0;
+ IF phase='REJECTED' THEN codes:=codes||to_jsonb(coalesce(reason0,'NORMATIVE_OCCURRENCE_REJECTED')); END IF;
+ IF nstatus='VIOLATION' THEN codes:=codes||'"LIFECYCLE_NORMATIVE_VIOLATION_DIRECT"'; END IF;
+ IF st.effect_stage THEN
+  IF nstatus IS DISTINCT FROM 'CALCULATED_COMPLIANT' THEN
+   codes:=codes||to_jsonb('LIFECYCLE_NORMATIVE_NOT_COMPLIANT_AT_EFFECT:'||coalesce(nreason,nstatus)); END IF;
+  -- A sealed proposal and a calculation are not the event/producer/PEP authority.
+  -- Do not enable the effect before the existing authorized producer and writer are linked.
+  IF NOT caller_bound THEN
+   codes:=codes||'"LIFECYCLE_EFFECT_OCCURRENCE_CONTEXT_UNBOUND"';
+  END IF;
+  IF caller_bound AND effect_identity IS NOT NULL AND phase='REUSED' AND p_event='ENTER'
+   AND structural->>'decision'='ALLOW' AND jsonb_array_length(codes)=0 AND nstatus='CALCULATED_COMPLIANT'
+   AND jsonb_array_length(producer_receipts)>0
+   AND consumer#>>'{observation_readback,status}'='OBSERVATIONS_READBACK'
+   AND effect_identity->>'contract_sha256'=ctx#>>'{harness,producer_binding,operation_contract_sha256}'
+   AND EXISTS(SELECT 1 FROM public.lf_operation_contracts c
+    WHERE c.operation_code=e.operation_code AND c.contract_code=ctx#>>'{harness,lifecycle_contract_code}'
+     AND c.contract_sha=effect_identity->>'contract_sha256' AND c.status='ACTIVE_ENFORCEMENT'
+     AND c.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE' AND c.allowed->'sandbox_only'='true'::jsonb
+     AND c.allowed->'production_allowed'='false'::jsonb AND c.allowed->'runtime_effect_enabled'='true'::jsonb) THEN
+   SELECT v.version,v.ficha INTO rule0 FROM plataforma.nucleo_regla_versiones v
+    WHERE v.regla='VERSIONED_CONTRACT_BOUNDARY' AND v.version=4 AND v.estado='PUBLICADA'
+     AND v.vigente_hasta IS NULL AND v.ficha#>>'{aplicabilidad,binding_state}'='BOUND';
+   IF FOUND AND jsonb_typeof(rule0.ficha#>'{aplicabilidad,groups}')='array'
+    AND jsonb_array_length(rule0.ficha#>'{aplicabilidad,groups}')=7 THEN
+    rule_digest:=plataforma.nucleo_hash_paquete_v1('VERSIONED_CONTRACT_BOUNDARY',rule0.version);
+    groups0:=plataforma.nucleo_aplicabilidad_grupos_v1(rule0.ficha->'condicion',rule0.ficha->'aplicabilidad',
+     jsonb_build_object('operation_code',e.operation_code,'operation_revision_sha256',occ->>'operation_revision_sha256',
+      'lifecycle_stage',st.stage,'event_contract_ref',occ->>'event_contract_ref',
+      'event_contract_sha256',occ->>'event_contract_sha256','effect_scope',scope0,'domain',occ->>'domain',
+      'harness_action',p_event,'occurrence_schema_version',occ->>'schema_version'));
+    effect_authority0:=coalesce(groups0->>'status'='SELECTED'
+     AND EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(consumer#>'{calculation,manifest,rules}','[]'::jsonb)) r
+      WHERE r->>'rule_code'='VERSIONED_CONTRACT_BOUNDARY' AND r->>'revision'=rule0.version::text
+       AND r->>'digest'=rule_digest AND r->>'applicability'='SELECTED')
+     AND EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(consumer#>'{observation_readback,observations}','[]'::jsonb)) o
+      WHERE o->>'rule_code'='VERSIONED_CONTRACT_BOUNDARY' AND o->>'revision'=rule0.version::text
+       AND o->>'digest'=rule_digest AND o->'occurrence'=occ
+       AND o#>'{facts,operation_effect_mode_contract_valid}'='true'::jsonb),false);
+   END IF;
+  END IF;
+  IF NOT effect_authority0 THEN codes:=codes||'"LIFECYCLE_EFFECT_AUTHORITY_UNATTESTED"'; END IF;
+ END IF;
+ decision:=CASE WHEN jsonb_array_length(codes)>0 OR structural->>'decision'='BLOCK' THEN 'BLOCK'
+  ELSE coalesce(structural->>'decision','BLOCK') END;
+ core:=jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_DECISION_V1','execution_id',p_execution_id,
+  'operation_code',e.operation_code,'step_id',p_step_id,'stage',st.stage,'event',p_event,'decision',decision,'codes',codes,
+  'structural',jsonb_build_object('decision',structural->>'decision','receipt_sha256',structural->>'receipt_sha256'),
+  'authorization_guidance',structural->'authorization_guidance',
+  'stage_context',jsonb_build_object('state',ctx->>'state','code',ctx->>'code','domain',ctx->>'domain',
+    'operation_revision_sha256',ctx->>'operation_revision_sha256','event',ctx->'event','harness',ctx->'harness','sha256',ctx_sha),
+  'occurrence',occ,'transport',transport,
+  'occurrence_binding',jsonb_build_object('schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
+    'phase',phase,'source_receipt_sha256',CASE WHEN phase='REUSED' THEN src.receipt_sha256 END,
+    'occurrence_authority_verified',false,'fact_authority_verified',false),
+  'normative_direct',jsonb_build_object('status',nstatus,'reason',nreason,
+    'producer_binding_receipts',producer_receipts,
+    'observations',jsonb_array_length(coalesce(consumer#>'{observation_readback,observations}','[]'::jsonb)),
+    'calculation_digest',consumer#>>'{calculation,calculation_digest}','package_digest',consumer#>>'{calculation,package_digest}',
+    'receipt_ids',ids,'evidence_material_sha256',CASE WHEN material IS NOT NULL THEN consumer->>'evidence_material_sha256' END,
+    'evidence_registered',false,'caller_facts_used',false),
+  'normative_evidence_material',material,'effect_authority',effect_authority0,
+  'sandbox_effect_identity',CASE WHEN effect_authority0 THEN effect_identity END,
+  'sandbox_effect_rule_digest',CASE WHEN effect_authority0 THEN rule_digest END);
+ rsha:=private.lf_sha256_jsonb_v1(core);
+ INSERT INTO private.lf_execution_transition_receipts_v1(execution_id,step_id,stage,event,decision,codes,stage_context_state,
+  stage_context_sha256,structural_receipt_sha256,normative_status,normative_reason,normative_calculation_digest,
+  occurrence,receipt_sha256,decision_material)
+ VALUES(p_execution_id,p_step_id,st.stage,coalesce(p_event,''),decision,codes,ctx->>'state',ctx_sha,
+  structural->>'receipt_sha256',nstatus,nreason,consumer#>>'{calculation,calculation_digest}',occ,rsha,core);
+ RETURN core||jsonb_build_object('receipt_sha256',rsha);
+END $function$;
+
+CREATE OR REPLACE FUNCTION private.lf_sandbox_construction_apply_v2(
+  p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+  p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,public,private AS $apply$
+DECLARE
+  identity jsonb; plan jsonb; writer_hash text;
+  effect_scope text; request_hash text; dispatch_key text; reservation jsonb;
+  rows_read jsonb; observed jsonb; result jsonb; receipt jsonb; completion jsonb;
+  row_key uuid;
+  auth0 private.lf_execution_transition_receipts_v1%ROWTYPE;
+  dispatch0 private.lf_orchestrator_dispatch_receipts_v1%ROWTYPE;
+  ledger_dispatch0 private.lf_orchestrator_dispatch_receipts_v1%ROWTYPE;
+  ledger_guard0 jsonb; ledger0 jsonb; resolver0 text; subject0 text; subject_sha0 text;
+  current_rule_digest0 text;
+BEGIN
+  identity:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+  plan:=identity->'plan';
+  writer_hash:=identity->>'writer_sha256';
+  effect_scope:=identity->>'effect_scope';
+  request_hash:=identity->>'request_sha256';
+  dispatch_key:=identity->>'dispatch_key';
+  row_key:=(identity->>'row_key')::uuid;
+  -- Installation-only hold. The agreed typed effect identity is produced above.
+  -- A later governed revision must connect the real carrier/ledger authority
+  -- here, in this transaction. Neither an OIDC envelope digest nor a computed
+  -- normative status is authority. Do not remove this hold before that link.
+  SELECT plataforma.nucleo_hash_paquete_v1(v.regla,v.version) INTO current_rule_digest0
+   FROM plataforma.nucleo_regla_versiones v WHERE v.regla='VERSIONED_CONTRACT_BOUNDARY'
+    AND v.version=4 AND v.estado='PUBLICADA' AND v.vigente_hasta IS NULL
+    AND v.ficha#>>'{aplicabilidad,binding_state}'='BOUND';
+  BEGIN
+   SELECT r.* INTO STRICT auth0 FROM private.lf_execution_transition_receipts_v1 r
+   WHERE r.execution_id=p_execution_id AND r.event='ENTER' AND r.decision='ALLOW'
+    AND r.normative_status='CALCULATED_COMPLIANT'
+    AND r.receipt_sha256=private.lf_sha256_jsonb_v1(r.decision_material)
+    AND r.decision_material->'occurrence'=r.occurrence
+    AND r.decision_material->'effect_authority'='true'::jsonb
+    AND r.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
+    AND r.decision_material#>>'{occurrence_binding,phase}'='REUSED'
+    AND r.decision_material->'sandbox_effect_identity'=identity
+    AND r.decision_material->>'sandbox_effect_rule_digest'=current_rule_digest0
+    AND r.decision_material#>>'{transport,sandbox_effect_identity_sha256}'=private.lf_sha256_jsonb_v1(identity);
+  EXCEPTION WHEN no_data_found OR too_many_rows THEN
+   RAISE EXCEPTION 'SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED';
+  END;
+  IF NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts c
+    WHERE c.operation_code=identity->>'operation_code' AND c.contract_sha=identity->>'contract_sha256'
+     AND c.status='ACTIVE_ENFORCEMENT' AND c.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+     AND c.allowed->'sandbox_only'='true'::jsonb AND c.allowed->'production_allowed'='false'::jsonb
+     AND c.allowed->'runtime_effect_enabled'='true'::jsonb)
+    OR coalesce(auth0.decision_material#>>'{transport,authenticated_caller,workflow_sha}','') !~ '^[0-9a-f]{40}$'
+    THEN RAISE EXCEPTION 'SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED'; END IF;
+  -- The Ledger actor must be separately admitted in the same orchestration.
+  SELECT * INTO STRICT dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1
+   WHERE receipt_id=p_dispatch_receipt_id AND consumer_execution_id=p_execution_id;
+  SELECT * INTO STRICT ledger_dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1
+   WHERE orchestrator_execution_id=dispatch0.orchestrator_execution_id AND plan_digest=dispatch0.plan_digest
+    AND capability_code='EVIDENCE_LEDGER';
+  ledger_guard0:=public.fn_lf_capability_orchestrator_entry_guard_v1(
+   ledger_dispatch0.consumer_execution_id,'EVIDENCE_LEDGER',ledger_dispatch0.plan_digest,ledger_dispatch0.receipt_id);
+  IF ledger_guard0->'ready' IS DISTINCT FROM 'true'::jsonb
+   OR ledger_guard0->>'decision' IS DISTINCT FROM 'ORCHESTRATOR_ENTRY_ACCEPTED'
+   THEN RAISE EXCEPTION 'SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED'; END IF;
+  SELECT resolver_id INTO STRICT resolver0 FROM private.lf_evidence_resolver_registry_v1
+   WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+    AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+  reservation:=public.fn_lf_operation_reserve_effect_v1(p_execution_id,p_lease_owner,p_lease_fence,effect_scope,request_hash,dispatch_key,p_actor_execution_id);
+  SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) INTO rows_read
+    FROM public.lf_sandbox_runs t WHERE t.run_id=row_key AND to_jsonb(t) @> (plan->'row_equals');
+  IF reservation->>'result'='REPLAY_SUCCEEDED_EFFECT' THEN
+    receipt:=reservation->'receipt';
+    IF jsonb_array_length(rows_read)<>1 OR private.lf_component_digest_v1(rows_read->0) IS DISTINCT FROM receipt->>'row_sha256' THEN
+      RAISE EXCEPTION 'SANDBOX_REPLAY_READBACK_DRIFT';
+    END IF;
+    observed:=rows_read->0;
+  ELSE
+  IF reservation->'dispatch_permitted' IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'SANDBOX_EFFECT_NOT_RESERVED'; END IF;
+  IF jsonb_array_length(rows_read)<>0 THEN RAISE EXCEPTION 'SANDBOX_INSERT_TARGET_ALREADY_EXISTS'; END IF;
+  result:=private.lf_sandbox_run_record_v2(p_execution_id,plan,p_payload);
+  SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) INTO rows_read
+    FROM public.lf_sandbox_runs t WHERE t.run_id=row_key AND to_jsonb(t) @> (plan->'row_equals');
+  observed:=rows_read->0;
+  IF jsonb_array_length(rows_read)<>1 OR (observed @> p_payload) IS NOT TRUE
+     OR result->'affected_rows' IS DISTINCT FROM '1'::jsonb
+     OR result->>'row_sha256' IS DISTINCT FROM private.lf_component_digest_v1(observed) THEN
+    RAISE EXCEPTION 'SANDBOX_EFFECT_READBACK_MISMATCH';
+  END IF;
+  receipt:=jsonb_build_object('schema_version','LF_SANDBOX_EFFECT_RECEIPT_V2','execution_id',p_execution_id,
+    'dispatch_receipt_id',p_dispatch_receipt_id,'operation_code',identity->>'operation_code','domain_code',plan->>'domain_code',
+    'scope','SANDBOX_ONLY','effect_scope',effect_scope,'request_sha256',request_hash,'manifest_sha256',plan->>'manifest_sha256',
+    'contract_sha256',plan->>'contract_sha256','policy_sha256',plan->>'policy_sha256','writer_sha256',writer_hash,
+    'target_schema',plan->>'target_schema','target_relation',plan->>'target_relation','row_equals',plan->'row_equals',
+    'row_sha256',private.lf_component_digest_v1(observed),'affected_rows',1,'production_effect_authorized',false);
+  completion:=public.fn_lf_operation_mark_effect_succeeded_v1(p_execution_id,p_lease_owner,p_lease_fence,effect_scope,receipt,p_actor_execution_id);
+  IF completion->>'result' IS DISTINCT FROM 'EFFECT_SUCCESS_PERSISTED' THEN RAISE EXCEPTION 'SANDBOX_EFFECT_CONFIRMATION_FAILED'; END IF;
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.lf_operation_effect_guard g WHERE g.execution_id=p_execution_id
+   AND g.effect_scope=identity->>'effect_scope' AND g.effect_request_sha256=request_hash
+   AND g.dispatch_key=identity->>'dispatch_key' AND g.state='SUCCEEDED' AND g.receipt=receipt)
+   OR private.lf_component_digest_v1(observed) IS DISTINCT FROM receipt->>'row_sha256'
+   THEN RAISE EXCEPTION 'SANDBOX_EFFECT_READBACK_MISMATCH'; END IF;
+  subject0:='supabase://public/lf_operation_effect_guard/'||p_execution_id||'/'||effect_scope;
+  subject_sha0:=private.lf_sha256_jsonb_v1(receipt);
+  ledger0:=public.fn_lf_evidence_ledger_anchor_v1(p_execution_id,'SANDBOX_CONSTRUCTION',
+   'SANDBOX_SCOPED_WRITE','LF_SANDBOX_EFFECT_RECEIPT_V2','EFFECT_RECEIPT',subject0,subject_sha0,
+   auth0.decision_material#>>'{transport,authenticated_caller,workflow_sha}',
+   auth0.decision_material#>>'{transport,authority_receipt_ref}',resolver0,'SUPABASE',subject0,
+   'SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',
+   jsonb_build_object('provider_readback_verified',true,'digest_recomputed',true,
+    'sandbox_row_sha256',receipt->>'row_sha256','terminal_receipt_sha256',subject_sha0),
+   jsonb_build_object('terminal_receipt',receipt,'authorization_receipt_sha256',auth0.receipt_sha256,
+    'production_effect_authorized',false),ledger_dispatch0.consumer_execution_id);
+  IF ledger0->>'verification_state' IS DISTINCT FROM 'VERIFIED'
+   OR NOT EXISTS(SELECT 1 FROM private.lf_evidence_ledger_v1 l
+    WHERE l.receipt_id::text=ledger0->>'receipt_id' AND l.receipt_sha256=ledger0->>'receipt_sha256'
+     AND l.execution_id=p_execution_id AND l.subject_sha256=subject_sha0
+     AND l.verification_state='VERIFIED' AND l.receipt_payload->'terminal_receipt'=receipt)
+   THEN RAISE EXCEPTION 'SANDBOX_EFFECT_CONFIRMATION_FAILED'; END IF;
+  RETURN jsonb_build_object('state',CASE WHEN reservation->>'result'='REPLAY_SUCCEEDED_EFFECT'
+    THEN 'REPLAY_SUCCEEDED_EFFECT' ELSE 'EFFECT_SUCCEEDED' END,'receipt',receipt,'ledger',ledger0);
+END $apply$;
+COMMIT;

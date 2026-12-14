@@ -104,6 +104,17 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
       run_id: identity.run_id,
     };
   }
+  if (body.sandbox_effect_request !== undefined) {
+    const request = obj(body.sandbox_effect_request);
+    if (!occurrence.authenticated_caller || event !== "ENTER" || !request
+      || Object.keys(request).sort().join(",") !== "actor_execution_id,dispatch_receipt_id,lease_fence,lease_owner,payload,request"
+      || !obj(request.request) || !obj(request.payload)
+      || typeof request.dispatch_receipt_id !== "string" || !/^[0-9a-fA-F-]{36}$/.test(request.dispatch_receipt_id)
+      || typeof request.lease_owner !== "string" || typeof request.actor_execution_id !== "string"
+      || typeof request.lease_fence !== "number" || !Number.isSafeInteger(request.lease_fence) || request.lease_fence < 0)
+      return bad("HARNESS_LIFECYCLE_FACTS_INVALID");
+    occurrence.sandbox_effect_request = request;
+  }
   if (typeof body.event_id === "string" && REF_RE.test(body.event_id)) occurrence.event_id = body.event_id;
   return await call("lf_execution_transition_decide_v1", {
     p_execution_id: exec, p_step_id: step, p_event: event, p_occurrence: occurrence, p_facts: facts, p_evidence_refs: refs,

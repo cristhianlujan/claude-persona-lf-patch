@@ -543,7 +543,9 @@ def main():
             normative_replay = ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_text
                                 and "private.lf_evidence_resolver_registry_v1" in migration_text
                                 and "plataforma.nucleo_regla_versiones" in migration_text)
-            if not normative_replay and not CORE_NAME.fullmatch(path.name) and "lf_router_downstream_authority_validate_v1" in migration_text:
+            sandbox_effect_replay = ("CREATE OR REPLACE FUNCTION private.lf_sandbox_construction_apply_v2(" in migration_text
+                                     and "plataforma.nucleo_regla_versiones" in migration_text)
+            if not (normative_replay or sandbox_effect_replay) and not CORE_NAME.fullmatch(path.name) and "lf_router_downstream_authority_validate_v1" in migration_text:
                 psql(name, (HERE / "harness_consumer_pg17.sql").read_text())
                 code = path.name[:-4]
                 psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest) "
@@ -1275,13 +1277,12 @@ INSERT INTO transversal.decision_log VALUES
             migration_sql = path.read_text(encoding="utf-8")
             sandbox_effect_replay = ("CREATE OR REPLACE FUNCTION private.lf_sandbox_construction_apply_v2(" in migration_sql
                                      and "plataforma.nucleo_regla_versiones" in migration_sql)
-            if sandbox_effect_replay:
-                hydrate_normative_producer_replay_dependencies(name, sandbox_effect=True)
-                psql(name, (HERE / "sandbox_effect_schema_pg17.sql").read_text(encoding="utf-8"))
-            elif ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_sql
+            if (sandbox_effect_replay or ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_sql
                     and "private.lf_evidence_resolver_registry_v1" in migration_sql
-                    and "plataforma.nucleo_regla_versiones" in migration_sql):
-                hydrate_normative_producer_replay_dependencies(name)
+                    and "plataforma.nucleo_regla_versiones" in migration_sql)):
+                hydrate_normative_producer_replay_dependencies(name, sandbox_effect=sandbox_effect_replay)
+                if sandbox_effect_replay:
+                    psql(name, (HERE / "sandbox_effect_schema_pg17.sql").read_text(encoding="utf-8"))
                 if "lf_router_downstream_authority_validate_v1" in migration_sql:
                     # Existing isolated Train transport fixture, after the full schema.
                     transport = (HERE / "harness_consumer_pg17.sql").read_text()

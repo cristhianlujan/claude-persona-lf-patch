@@ -235,6 +235,8 @@ DECLARE e public.lf_operation_execution%ROWTYPE; st private.lf_lifecycle_stages_
  nstatus text:='NOT_EVALUATED'; nreason text; codes jsonb; decision text; core jsonb; rsha text;
  producer_proof jsonb; producer_receipts jsonb:='[]'::jsonb;
  caller0 jsonb; caller_bound boolean:=false;
+ effect_req jsonb; effect_identity jsonb; rule0 record; rule_digest text; groups0 jsonb;
+ effect_authority0 boolean:=false;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
  IF NOT FOUND THEN RETURN jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_DECISION_V1',
@@ -269,8 +271,286 @@ BEGIN
    AND caller0->>'repository'=e.manifest->>'caller_repository'
    AND caller0->>'workflow_ref'=e.manifest->>'caller_workflow_ref'
    AND caller0->>'workflow_sha'=e.manifest->>'caller_workflow_sha'
-   AND caller0->>'workflow_sha' ~ '^[0-9a-f]{40}$'
-   AND caller0->>'run_id' ~ '^[0-9]{1,30}$'
+   AND caller0->>'workflow_sha' ~ '^[0-9a-f]{40}
+
+
+-- Candidate readback at the existing SANDBOX_CONSTRUCTION pre-reservation seam.
+-- The operation policy is resolved from the exact execution and pinned contract.
+-- This is contract applicability, not a new permission or replacement of the
+-- canonical entry guard, writer identity, producer/ledger or normative decision.
+CREATE FUNCTION private.lf_harness_sandbox_contract_binding_v1(
+ p_execution_id text,p_contract_code text,p_contract_sha text,p_policy_sha text,
+ p_target_code text,p_action text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $binding$
+DECLARE e public.lf_operation_execution%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ policy jsonb; target jsonb; action0 jsonb; matches int; reason0 text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.status IS DISTINCT FROM 'IN_PROGRESS' THEN
+  reason0:='BLOCKED_SANDBOX_EXECUTION_NOT_ACTIVE';
+ ELSIF coalesce(p_contract_sha,'') !~ '^[0-9a-f]{64}$' OR coalesce(p_policy_sha,'') !~ '^[0-9a-f]{64}$' THEN
+  reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_INVALID';
+ ELSE
+  SELECT count(*) INTO matches FROM public.lf_operation_contracts x
+   WHERE x.operation_code=e.operation_code AND x.status='ACTIVE_ENFORCEMENT'
+   AND x.allowed ? 'sandbox_construction';
+  IF matches=0 THEN
+   -- Missing seed is a governed predecessor obligation, not permission to write.
+   RETURN jsonb_build_object('state','SEED_REQUIRED','code','CONTRACT_SEED_BEFORE_CONSUMER',
+     'execution_id',p_execution_id,'operation_code',e.operation_code,
+     'contract_code',p_contract_code,'contract_sha256',p_contract_sha,
+     'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
+     'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
+     'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+     'migration_required',true,'migration_idempotent_required',true,
+     'source_only_sufficient',false,'consumer_allowed',false,
+     'verify_readback_before_consumer',true,'effect_authority',false,
+     'production_write_allowed',false);
+  ELSIF matches<>1 THEN
+   reason0:='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE';
+  ELSE
+   SELECT * INTO c FROM public.lf_operation_contracts x WHERE x.operation_code=e.operation_code
+    AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed ? 'sandbox_construction';
+   policy:=c.allowed->'sandbox_construction';
+   IF c.contract_code IS DISTINCT FROM p_contract_code OR c.contract_sha IS DISTINCT FROM p_contract_sha
+    OR private.lf_sha256_jsonb_v1(policy) IS DISTINCT FROM p_policy_sha THEN
+    reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_DRIFT';
+   ELSIF c.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+    OR c.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+    OR c.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'true'::jsonb THEN
+    reason0:='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED';
+   ELSIF jsonb_typeof(policy->'targets') IS DISTINCT FROM 'array'
+    OR nullif(btrim(policy->>'domain_code'),'') IS NULL THEN
+    reason0:='BLOCKED_SANDBOX_TARGET_POLICY_INVALID';
+   ELSE
+    SELECT count(*),jsonb_agg(x)->0 INTO matches,target
+     FROM jsonb_array_elements(policy->'targets') x WHERE x->>'code'=p_target_code;
+    action0:=target->'actions'->p_action;
+    IF matches<>1 OR jsonb_typeof(action0) IS DISTINCT FROM 'object' THEN
+     reason0:='BLOCKED_SANDBOX_TARGET_ACTION_UNBOUND';
+    ELSIF action0->>'effect' IS DISTINCT FROM 'MUTATION'
+     OR action0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+     OR action0->'max_rows' IS DISTINCT FROM '1'::jsonb
+     OR target->>'schema' IS DISTINCT FROM 'public'
+     OR target->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+     OR target->>'invoker_ref' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+     OR coalesce(action0->>'invoker_definition_sha256','') !~ '^[0-9a-f]{64}$'
+     OR action0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+     OR action0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+     OR action0#>>'{row_constraint,fixed_equals,execution_mode}' IS DISTINCT FROM 'DRY_RUN'
+     OR action0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM e.operation_code THEN
+     reason0:='BLOCKED_SANDBOX_TYPED_WRITE_SCOPE_INVALID';
+    END IF;
+   END IF;
+  END IF;
+ END IF;
+ RETURN jsonb_build_object('state',CASE WHEN reason0 IS NULL THEN 'CONTRACT_BOUND' ELSE 'BLOCKED' END,
+  'code',reason0,'execution_id',p_execution_id,'operation_code',e.operation_code,
+  'contract_code',c.contract_code,'contract_sha256',c.contract_sha,
+  'policy_sha256',CASE WHEN reason0 IS NULL THEN p_policy_sha END,
+  'target_code',p_target_code,'action',p_action,
+  'capability_execution_contract','CAPABILITY_EXECUTION_CONTRACT',
+  'effect_class','SANDBOX_SCOPED_WRITE','effect_authority',false);
+END $binding$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+-- Exact bridge material for the existing pre-reservation seam, not an apply
+-- path. The existing private identity verifies lease, dispatch, guard, plan,
+-- actor, typed writer, payload, and their digests from the canonical sources.
+CREATE FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(
+ p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+ p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $bridge$
+DECLARE identity0 jsonb; bound0 jsonb; pin0 jsonb; dispatch0 record;
+BEGIN
+ -- Resolve the exact dispatcher pin before invoking the identity consumer.
+ -- A missing seed cannot authorize, reserve, or execute an effect.
+ SELECT d.dispatch_scope,d.consumer_execution_id,d.capability_code
+ INTO STRICT dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1 d
+ WHERE d.receipt_id=p_dispatch_receipt_id;
+ pin0:=dispatch0.dispatch_scope->'sandbox_construction';
+ IF dispatch0.consumer_execution_id IS DISTINCT FROM p_execution_id
+  OR dispatch0.capability_code IS DISTINCT FROM 'SANDBOX_CONSTRUCTION'
+  OR pin0->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+  OR pin0->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
+  OR pin0->>'actor_execution_id' IS DISTINCT FROM p_actor_execution_id
+  OR nullif(btrim(p_actor_execution_id),'') IS NULL
+  OR p_request->>'target_code' IS DISTINCT FROM pin0->>'target_code'
+  OR p_request->>'action' IS DISTINCT FROM pin0->>'action'
+ THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ bound0:=private.lf_harness_sandbox_contract_binding_v1(p_execution_id,pin0->>'contract_code',
+  pin0->>'contract_sha256',pin0->>'policy_sha256',pin0->>'target_code',pin0->>'action');
+ IF bound0->>'state' IS DISTINCT FROM 'CONTRACT_BOUND' THEN RETURN bound0; END IF;
+ identity0:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,
+  p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+ IF identity0->>'execution_id' IS DISTINCT FROM p_execution_id
+  OR identity0->>'dispatch_receipt_id' IS DISTINCT FROM p_dispatch_receipt_id::text
+  OR identity0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
+  OR identity0->>'contract_sha256' IS DISTINCT FROM pin0->>'contract_sha256'
+  OR identity0->>'policy_sha256' IS DISTINCT FROM pin0->>'policy_sha256'
+  OR identity0->>'writer_sha256' IS DISTINCT FROM pin0->>'invoker_definition_sha256'
+  OR identity0->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ IF identity0#>>'{plan,target_code}' IS DISTINCT FROM pin0->>'target_code'
+  OR identity0#>>'{plan,action}' IS DISTINCT FROM pin0->>'action' THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ RETURN jsonb_build_object('state','BLOCKED','code','SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED',
+  'contract_binding',bound0,'identity',identity0,'effect_authority',false,
+  'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+  'migration_required',true,'migration_idempotent_required',true,
+  'source_only_sufficient',false,'consumer_allowed',false,
+  'verify_readback_before_consumer',true,'production_write_allowed',false,
+  'next_authority','AUTHENTICATED_OCCURRENCE_PRODUCER_AND_NORMATIVE_PEP');
+END $bridge$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(text,uuid,jsonb,jsonb,text,bigint,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+   AND caller0->>'run_id' ~ '^[0-9]{1,30}
+
+
+-- Candidate readback at the existing SANDBOX_CONSTRUCTION pre-reservation seam.
+-- The operation policy is resolved from the exact execution and pinned contract.
+-- This is contract applicability, not a new permission or replacement of the
+-- canonical entry guard, writer identity, producer/ledger or normative decision.
+CREATE FUNCTION private.lf_harness_sandbox_contract_binding_v1(
+ p_execution_id text,p_contract_code text,p_contract_sha text,p_policy_sha text,
+ p_target_code text,p_action text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $binding$
+DECLARE e public.lf_operation_execution%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ policy jsonb; target jsonb; action0 jsonb; matches int; reason0 text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.status IS DISTINCT FROM 'IN_PROGRESS' THEN
+  reason0:='BLOCKED_SANDBOX_EXECUTION_NOT_ACTIVE';
+ ELSIF coalesce(p_contract_sha,'') !~ '^[0-9a-f]{64}$' OR coalesce(p_policy_sha,'') !~ '^[0-9a-f]{64}$' THEN
+  reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_INVALID';
+ ELSE
+  SELECT count(*) INTO matches FROM public.lf_operation_contracts x
+   WHERE x.operation_code=e.operation_code AND x.status='ACTIVE_ENFORCEMENT'
+   AND x.allowed ? 'sandbox_construction';
+  IF matches=0 THEN
+   -- Missing seed is a governed predecessor obligation, not permission to write.
+   RETURN jsonb_build_object('state','SEED_REQUIRED','code','CONTRACT_SEED_BEFORE_CONSUMER',
+     'execution_id',p_execution_id,'operation_code',e.operation_code,
+     'contract_code',p_contract_code,'contract_sha256',p_contract_sha,
+     'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
+     'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
+     'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+     'migration_required',true,'migration_idempotent_required',true,
+     'source_only_sufficient',false,'consumer_allowed',false,
+     'verify_readback_before_consumer',true,'effect_authority',false,
+     'production_write_allowed',false);
+  ELSIF matches<>1 THEN
+   reason0:='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE';
+  ELSE
+   SELECT * INTO c FROM public.lf_operation_contracts x WHERE x.operation_code=e.operation_code
+    AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed ? 'sandbox_construction';
+   policy:=c.allowed->'sandbox_construction';
+   IF c.contract_code IS DISTINCT FROM p_contract_code OR c.contract_sha IS DISTINCT FROM p_contract_sha
+    OR private.lf_sha256_jsonb_v1(policy) IS DISTINCT FROM p_policy_sha THEN
+    reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_DRIFT';
+   ELSIF c.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+    OR c.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+    OR c.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'true'::jsonb THEN
+    reason0:='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED';
+   ELSIF jsonb_typeof(policy->'targets') IS DISTINCT FROM 'array'
+    OR nullif(btrim(policy->>'domain_code'),'') IS NULL THEN
+    reason0:='BLOCKED_SANDBOX_TARGET_POLICY_INVALID';
+   ELSE
+    SELECT count(*),jsonb_agg(x)->0 INTO matches,target
+     FROM jsonb_array_elements(policy->'targets') x WHERE x->>'code'=p_target_code;
+    action0:=target->'actions'->p_action;
+    IF matches<>1 OR jsonb_typeof(action0) IS DISTINCT FROM 'object' THEN
+     reason0:='BLOCKED_SANDBOX_TARGET_ACTION_UNBOUND';
+    ELSIF action0->>'effect' IS DISTINCT FROM 'MUTATION'
+     OR action0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+     OR action0->'max_rows' IS DISTINCT FROM '1'::jsonb
+     OR target->>'schema' IS DISTINCT FROM 'public'
+     OR target->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+     OR target->>'invoker_ref' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+     OR coalesce(action0->>'invoker_definition_sha256','') !~ '^[0-9a-f]{64}$'
+     OR action0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+     OR action0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+     OR action0#>>'{row_constraint,fixed_equals,execution_mode}' IS DISTINCT FROM 'DRY_RUN'
+     OR action0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM e.operation_code THEN
+     reason0:='BLOCKED_SANDBOX_TYPED_WRITE_SCOPE_INVALID';
+    END IF;
+   END IF;
+  END IF;
+ END IF;
+ RETURN jsonb_build_object('state',CASE WHEN reason0 IS NULL THEN 'CONTRACT_BOUND' ELSE 'BLOCKED' END,
+  'code',reason0,'execution_id',p_execution_id,'operation_code',e.operation_code,
+  'contract_code',c.contract_code,'contract_sha256',c.contract_sha,
+  'policy_sha256',CASE WHEN reason0 IS NULL THEN p_policy_sha END,
+  'target_code',p_target_code,'action',p_action,
+  'capability_execution_contract','CAPABILITY_EXECUTION_CONTRACT',
+  'effect_class','SANDBOX_SCOPED_WRITE','effect_authority',false);
+END $binding$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+-- Exact bridge material for the existing pre-reservation seam, not an apply
+-- path. The existing private identity verifies lease, dispatch, guard, plan,
+-- actor, typed writer, payload, and their digests from the canonical sources.
+CREATE FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(
+ p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+ p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $bridge$
+DECLARE identity0 jsonb; bound0 jsonb; pin0 jsonb; dispatch0 record;
+BEGIN
+ -- Resolve the exact dispatcher pin before invoking the identity consumer.
+ -- A missing seed cannot authorize, reserve, or execute an effect.
+ SELECT d.dispatch_scope,d.consumer_execution_id,d.capability_code
+ INTO STRICT dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1 d
+ WHERE d.receipt_id=p_dispatch_receipt_id;
+ pin0:=dispatch0.dispatch_scope->'sandbox_construction';
+ IF dispatch0.consumer_execution_id IS DISTINCT FROM p_execution_id
+  OR dispatch0.capability_code IS DISTINCT FROM 'SANDBOX_CONSTRUCTION'
+  OR pin0->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+  OR pin0->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
+  OR pin0->>'actor_execution_id' IS DISTINCT FROM p_actor_execution_id
+  OR nullif(btrim(p_actor_execution_id),'') IS NULL
+  OR p_request->>'target_code' IS DISTINCT FROM pin0->>'target_code'
+  OR p_request->>'action' IS DISTINCT FROM pin0->>'action'
+ THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ bound0:=private.lf_harness_sandbox_contract_binding_v1(p_execution_id,pin0->>'contract_code',
+  pin0->>'contract_sha256',pin0->>'policy_sha256',pin0->>'target_code',pin0->>'action');
+ IF bound0->>'state' IS DISTINCT FROM 'CONTRACT_BOUND' THEN RETURN bound0; END IF;
+ identity0:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,
+  p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+ IF identity0->>'execution_id' IS DISTINCT FROM p_execution_id
+  OR identity0->>'dispatch_receipt_id' IS DISTINCT FROM p_dispatch_receipt_id::text
+  OR identity0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
+  OR identity0->>'contract_sha256' IS DISTINCT FROM pin0->>'contract_sha256'
+  OR identity0->>'policy_sha256' IS DISTINCT FROM pin0->>'policy_sha256'
+  OR identity0->>'writer_sha256' IS DISTINCT FROM pin0->>'invoker_definition_sha256'
+  OR identity0->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ IF identity0#>>'{plan,target_code}' IS DISTINCT FROM pin0->>'target_code'
+  OR identity0#>>'{plan,action}' IS DISTINCT FROM pin0->>'action' THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ RETURN jsonb_build_object('state','BLOCKED','code','SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED',
+  'contract_binding',bound0,'identity',identity0,'effect_authority',false,
+  'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+  'migration_required',true,'migration_idempotent_required',true,
+  'source_only_sufficient',false,'consumer_allowed',false,
+  'verify_readback_before_consumer',true,'production_write_allowed',false,
+  'next_authority','AUTHENTICATED_OCCURRENCE_PRODUCER_AND_NORMATIVE_PEP');
+END $bridge$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(text,uuid,jsonb,jsonb,text,bigint,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
    AND transport->>'authority_receipt_ref'=
        'github-oidc://'||(caller0->>'repository')||'/actions/runs/'||(caller0->>'run_id'),false);
   transport:=transport||jsonb_build_object('execution_context_bound',caller_bound);
@@ -281,17 +561,878 @@ BEGIN
     'run_id',caller0->>'run_id'));
   END IF;
  END IF;
+ -- Recompute the typed request identity from the database, never from a
+ -- caller-supplied assertion of authority. Prepare and reuse must match.
+ effect_req:=p_occurrence->'sandbox_effect_request';
+ IF st.effect_stage AND p_event='ENTER' AND caller_bound
+ AND jsonb_typeof(effect_req)='object'
+ AND effect_req ?& ARRAY['dispatch_receipt_id','request','payload','lease_owner','lease_fence','actor_execution_id']
+ AND (effect_req-ARRAY['dispatch_receipt_id','request','payload','lease_owner','lease_fence','actor_execution_id'])='{}'::jsonb
+ AND coalesce(effect_req->>'dispatch_receipt_id','') ~ '^[0-9a-fA-F-]{36}
+
+
+-- Candidate readback at the existing SANDBOX_CONSTRUCTION pre-reservation seam.
+-- The operation policy is resolved from the exact execution and pinned contract.
+-- This is contract applicability, not a new permission or replacement of the
+-- canonical entry guard, writer identity, producer/ledger or normative decision.
+CREATE FUNCTION private.lf_harness_sandbox_contract_binding_v1(
+ p_execution_id text,p_contract_code text,p_contract_sha text,p_policy_sha text,
+ p_target_code text,p_action text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $binding$
+DECLARE e public.lf_operation_execution%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ policy jsonb; target jsonb; action0 jsonb; matches int; reason0 text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.status IS DISTINCT FROM 'IN_PROGRESS' THEN
+  reason0:='BLOCKED_SANDBOX_EXECUTION_NOT_ACTIVE';
+ ELSIF coalesce(p_contract_sha,'') !~ '^[0-9a-f]{64}$' OR coalesce(p_policy_sha,'') !~ '^[0-9a-f]{64}$' THEN
+  reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_INVALID';
+ ELSE
+  SELECT count(*) INTO matches FROM public.lf_operation_contracts x
+   WHERE x.operation_code=e.operation_code AND x.status='ACTIVE_ENFORCEMENT'
+   AND x.allowed ? 'sandbox_construction';
+  IF matches=0 THEN
+   -- Missing seed is a governed predecessor obligation, not permission to write.
+   RETURN jsonb_build_object('state','SEED_REQUIRED','code','CONTRACT_SEED_BEFORE_CONSUMER',
+     'execution_id',p_execution_id,'operation_code',e.operation_code,
+     'contract_code',p_contract_code,'contract_sha256',p_contract_sha,
+     'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
+     'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
+     'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+     'migration_required',true,'migration_idempotent_required',true,
+     'source_only_sufficient',false,'consumer_allowed',false,
+     'verify_readback_before_consumer',true,'effect_authority',false,
+     'production_write_allowed',false);
+  ELSIF matches<>1 THEN
+   reason0:='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE';
+  ELSE
+   SELECT * INTO c FROM public.lf_operation_contracts x WHERE x.operation_code=e.operation_code
+    AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed ? 'sandbox_construction';
+   policy:=c.allowed->'sandbox_construction';
+   IF c.contract_code IS DISTINCT FROM p_contract_code OR c.contract_sha IS DISTINCT FROM p_contract_sha
+    OR private.lf_sha256_jsonb_v1(policy) IS DISTINCT FROM p_policy_sha THEN
+    reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_DRIFT';
+   ELSIF c.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+    OR c.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+    OR c.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'true'::jsonb THEN
+    reason0:='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED';
+   ELSIF jsonb_typeof(policy->'targets') IS DISTINCT FROM 'array'
+    OR nullif(btrim(policy->>'domain_code'),'') IS NULL THEN
+    reason0:='BLOCKED_SANDBOX_TARGET_POLICY_INVALID';
+   ELSE
+    SELECT count(*),jsonb_agg(x)->0 INTO matches,target
+     FROM jsonb_array_elements(policy->'targets') x WHERE x->>'code'=p_target_code;
+    action0:=target->'actions'->p_action;
+    IF matches<>1 OR jsonb_typeof(action0) IS DISTINCT FROM 'object' THEN
+     reason0:='BLOCKED_SANDBOX_TARGET_ACTION_UNBOUND';
+    ELSIF action0->>'effect' IS DISTINCT FROM 'MUTATION'
+     OR action0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+     OR action0->'max_rows' IS DISTINCT FROM '1'::jsonb
+     OR target->>'schema' IS DISTINCT FROM 'public'
+     OR target->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+     OR target->>'invoker_ref' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+     OR coalesce(action0->>'invoker_definition_sha256','') !~ '^[0-9a-f]{64}$'
+     OR action0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+     OR action0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+     OR action0#>>'{row_constraint,fixed_equals,execution_mode}' IS DISTINCT FROM 'DRY_RUN'
+     OR action0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM e.operation_code THEN
+     reason0:='BLOCKED_SANDBOX_TYPED_WRITE_SCOPE_INVALID';
+    END IF;
+   END IF;
+  END IF;
+ END IF;
+ RETURN jsonb_build_object('state',CASE WHEN reason0 IS NULL THEN 'CONTRACT_BOUND' ELSE 'BLOCKED' END,
+  'code',reason0,'execution_id',p_execution_id,'operation_code',e.operation_code,
+  'contract_code',c.contract_code,'contract_sha256',c.contract_sha,
+  'policy_sha256',CASE WHEN reason0 IS NULL THEN p_policy_sha END,
+  'target_code',p_target_code,'action',p_action,
+  'capability_execution_contract','CAPABILITY_EXECUTION_CONTRACT',
+  'effect_class','SANDBOX_SCOPED_WRITE','effect_authority',false);
+END $binding$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+-- Exact bridge material for the existing pre-reservation seam, not an apply
+-- path. The existing private identity verifies lease, dispatch, guard, plan,
+-- actor, typed writer, payload, and their digests from the canonical sources.
+CREATE FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(
+ p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+ p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $bridge$
+DECLARE identity0 jsonb; bound0 jsonb; pin0 jsonb; dispatch0 record;
+BEGIN
+ -- Resolve the exact dispatcher pin before invoking the identity consumer.
+ -- A missing seed cannot authorize, reserve, or execute an effect.
+ SELECT d.dispatch_scope,d.consumer_execution_id,d.capability_code
+ INTO STRICT dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1 d
+ WHERE d.receipt_id=p_dispatch_receipt_id;
+ pin0:=dispatch0.dispatch_scope->'sandbox_construction';
+ IF dispatch0.consumer_execution_id IS DISTINCT FROM p_execution_id
+  OR dispatch0.capability_code IS DISTINCT FROM 'SANDBOX_CONSTRUCTION'
+  OR pin0->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+  OR pin0->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
+  OR pin0->>'actor_execution_id' IS DISTINCT FROM p_actor_execution_id
+  OR nullif(btrim(p_actor_execution_id),'') IS NULL
+  OR p_request->>'target_code' IS DISTINCT FROM pin0->>'target_code'
+  OR p_request->>'action' IS DISTINCT FROM pin0->>'action'
+ THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ bound0:=private.lf_harness_sandbox_contract_binding_v1(p_execution_id,pin0->>'contract_code',
+  pin0->>'contract_sha256',pin0->>'policy_sha256',pin0->>'target_code',pin0->>'action');
+ IF bound0->>'state' IS DISTINCT FROM 'CONTRACT_BOUND' THEN RETURN bound0; END IF;
+ identity0:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,
+  p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+ IF identity0->>'execution_id' IS DISTINCT FROM p_execution_id
+  OR identity0->>'dispatch_receipt_id' IS DISTINCT FROM p_dispatch_receipt_id::text
+  OR identity0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
+  OR identity0->>'contract_sha256' IS DISTINCT FROM pin0->>'contract_sha256'
+  OR identity0->>'policy_sha256' IS DISTINCT FROM pin0->>'policy_sha256'
+  OR identity0->>'writer_sha256' IS DISTINCT FROM pin0->>'invoker_definition_sha256'
+  OR identity0->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ IF identity0#>>'{plan,target_code}' IS DISTINCT FROM pin0->>'target_code'
+  OR identity0#>>'{plan,action}' IS DISTINCT FROM pin0->>'action' THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ RETURN jsonb_build_object('state','BLOCKED','code','SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED',
+  'contract_binding',bound0,'identity',identity0,'effect_authority',false,
+  'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+  'migration_required',true,'migration_idempotent_required',true,
+  'source_only_sufficient',false,'consumer_allowed',false,
+  'verify_readback_before_consumer',true,'production_write_allowed',false,
+  'next_authority','AUTHENTICATED_OCCURRENCE_PRODUCER_AND_NORMATIVE_PEP');
+END $bridge$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(text,uuid,jsonb,jsonb,text,bigint,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+ AND coalesce(effect_req->>'lease_fence','') ~ '^[0-9]+
+
+
+-- Candidate readback at the existing SANDBOX_CONSTRUCTION pre-reservation seam.
+-- The operation policy is resolved from the exact execution and pinned contract.
+-- This is contract applicability, not a new permission or replacement of the
+-- canonical entry guard, writer identity, producer/ledger or normative decision.
+CREATE FUNCTION private.lf_harness_sandbox_contract_binding_v1(
+ p_execution_id text,p_contract_code text,p_contract_sha text,p_policy_sha text,
+ p_target_code text,p_action text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $binding$
+DECLARE e public.lf_operation_execution%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ policy jsonb; target jsonb; action0 jsonb; matches int; reason0 text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.status IS DISTINCT FROM 'IN_PROGRESS' THEN
+  reason0:='BLOCKED_SANDBOX_EXECUTION_NOT_ACTIVE';
+ ELSIF coalesce(p_contract_sha,'') !~ '^[0-9a-f]{64}$' OR coalesce(p_policy_sha,'') !~ '^[0-9a-f]{64}$' THEN
+  reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_INVALID';
+ ELSE
+  SELECT count(*) INTO matches FROM public.lf_operation_contracts x
+   WHERE x.operation_code=e.operation_code AND x.status='ACTIVE_ENFORCEMENT'
+   AND x.allowed ? 'sandbox_construction';
+  IF matches=0 THEN
+   -- Missing seed is a governed predecessor obligation, not permission to write.
+   RETURN jsonb_build_object('state','SEED_REQUIRED','code','CONTRACT_SEED_BEFORE_CONSUMER',
+     'execution_id',p_execution_id,'operation_code',e.operation_code,
+     'contract_code',p_contract_code,'contract_sha256',p_contract_sha,
+     'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
+     'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
+     'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+     'migration_required',true,'migration_idempotent_required',true,
+     'source_only_sufficient',false,'consumer_allowed',false,
+     'verify_readback_before_consumer',true,'effect_authority',false,
+     'production_write_allowed',false);
+  ELSIF matches<>1 THEN
+   reason0:='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE';
+  ELSE
+   SELECT * INTO c FROM public.lf_operation_contracts x WHERE x.operation_code=e.operation_code
+    AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed ? 'sandbox_construction';
+   policy:=c.allowed->'sandbox_construction';
+   IF c.contract_code IS DISTINCT FROM p_contract_code OR c.contract_sha IS DISTINCT FROM p_contract_sha
+    OR private.lf_sha256_jsonb_v1(policy) IS DISTINCT FROM p_policy_sha THEN
+    reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_DRIFT';
+   ELSIF c.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+    OR c.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+    OR c.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'true'::jsonb THEN
+    reason0:='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED';
+   ELSIF jsonb_typeof(policy->'targets') IS DISTINCT FROM 'array'
+    OR nullif(btrim(policy->>'domain_code'),'') IS NULL THEN
+    reason0:='BLOCKED_SANDBOX_TARGET_POLICY_INVALID';
+   ELSE
+    SELECT count(*),jsonb_agg(x)->0 INTO matches,target
+     FROM jsonb_array_elements(policy->'targets') x WHERE x->>'code'=p_target_code;
+    action0:=target->'actions'->p_action;
+    IF matches<>1 OR jsonb_typeof(action0) IS DISTINCT FROM 'object' THEN
+     reason0:='BLOCKED_SANDBOX_TARGET_ACTION_UNBOUND';
+    ELSIF action0->>'effect' IS DISTINCT FROM 'MUTATION'
+     OR action0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+     OR action0->'max_rows' IS DISTINCT FROM '1'::jsonb
+     OR target->>'schema' IS DISTINCT FROM 'public'
+     OR target->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+     OR target->>'invoker_ref' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+     OR coalesce(action0->>'invoker_definition_sha256','') !~ '^[0-9a-f]{64}$'
+     OR action0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+     OR action0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+     OR action0#>>'{row_constraint,fixed_equals,execution_mode}' IS DISTINCT FROM 'DRY_RUN'
+     OR action0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM e.operation_code THEN
+     reason0:='BLOCKED_SANDBOX_TYPED_WRITE_SCOPE_INVALID';
+    END IF;
+   END IF;
+  END IF;
+ END IF;
+ RETURN jsonb_build_object('state',CASE WHEN reason0 IS NULL THEN 'CONTRACT_BOUND' ELSE 'BLOCKED' END,
+  'code',reason0,'execution_id',p_execution_id,'operation_code',e.operation_code,
+  'contract_code',c.contract_code,'contract_sha256',c.contract_sha,
+  'policy_sha256',CASE WHEN reason0 IS NULL THEN p_policy_sha END,
+  'target_code',p_target_code,'action',p_action,
+  'capability_execution_contract','CAPABILITY_EXECUTION_CONTRACT',
+  'effect_class','SANDBOX_SCOPED_WRITE','effect_authority',false);
+END $binding$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+-- Exact bridge material for the existing pre-reservation seam, not an apply
+-- path. The existing private identity verifies lease, dispatch, guard, plan,
+-- actor, typed writer, payload, and their digests from the canonical sources.
+CREATE FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(
+ p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+ p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $bridge$
+DECLARE identity0 jsonb; bound0 jsonb; pin0 jsonb; dispatch0 record;
+BEGIN
+ -- Resolve the exact dispatcher pin before invoking the identity consumer.
+ -- A missing seed cannot authorize, reserve, or execute an effect.
+ SELECT d.dispatch_scope,d.consumer_execution_id,d.capability_code
+ INTO STRICT dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1 d
+ WHERE d.receipt_id=p_dispatch_receipt_id;
+ pin0:=dispatch0.dispatch_scope->'sandbox_construction';
+ IF dispatch0.consumer_execution_id IS DISTINCT FROM p_execution_id
+  OR dispatch0.capability_code IS DISTINCT FROM 'SANDBOX_CONSTRUCTION'
+  OR pin0->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+  OR pin0->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
+  OR pin0->>'actor_execution_id' IS DISTINCT FROM p_actor_execution_id
+  OR nullif(btrim(p_actor_execution_id),'') IS NULL
+  OR p_request->>'target_code' IS DISTINCT FROM pin0->>'target_code'
+  OR p_request->>'action' IS DISTINCT FROM pin0->>'action'
+ THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ bound0:=private.lf_harness_sandbox_contract_binding_v1(p_execution_id,pin0->>'contract_code',
+  pin0->>'contract_sha256',pin0->>'policy_sha256',pin0->>'target_code',pin0->>'action');
+ IF bound0->>'state' IS DISTINCT FROM 'CONTRACT_BOUND' THEN RETURN bound0; END IF;
+ identity0:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,
+  p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+ IF identity0->>'execution_id' IS DISTINCT FROM p_execution_id
+  OR identity0->>'dispatch_receipt_id' IS DISTINCT FROM p_dispatch_receipt_id::text
+  OR identity0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
+  OR identity0->>'contract_sha256' IS DISTINCT FROM pin0->>'contract_sha256'
+  OR identity0->>'policy_sha256' IS DISTINCT FROM pin0->>'policy_sha256'
+  OR identity0->>'writer_sha256' IS DISTINCT FROM pin0->>'invoker_definition_sha256'
+  OR identity0->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ IF identity0#>>'{plan,target_code}' IS DISTINCT FROM pin0->>'target_code'
+  OR identity0#>>'{plan,action}' IS DISTINCT FROM pin0->>'action' THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ RETURN jsonb_build_object('state','BLOCKED','code','SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED',
+  'contract_binding',bound0,'identity',identity0,'effect_authority',false,
+  'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+  'migration_required',true,'migration_idempotent_required',true,
+  'source_only_sufficient',false,'consumer_allowed',false,
+  'verify_readback_before_consumer',true,'production_write_allowed',false,
+  'next_authority','AUTHENTICATED_OCCURRENCE_PRODUCER_AND_NORMATIVE_PEP');
+END $bridge$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(text,uuid,jsonb,jsonb,text,bigint,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+ AND jsonb_typeof(effect_req->'request')='object' AND jsonb_typeof(effect_req->'payload')='object' THEN
+  BEGIN
+   effect_identity:=private.lf_sandbox_effect_identity_v2(p_execution_id,
+    (effect_req->>'dispatch_receipt_id')::uuid,effect_req->'request',effect_req->'payload',
+    effect_req->>'lease_owner',(effect_req->>'lease_fence')::bigint,effect_req->>'actor_execution_id');
+  EXCEPTION WHEN data_exception OR raise_exception OR no_data_found OR too_many_rows THEN
+   effect_identity:=NULL;
+  END;
+  IF effect_identity->>'schema_version'='LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
+   AND effect_identity->>'execution_id'=p_execution_id AND effect_identity->>'operation_code'=e.operation_code
+   AND effect_identity#>>'{plan,scope}'='SANDBOX_ONLY'
+   AND effect_identity#>>'{plan,target_schema}'='public'
+   AND effect_identity#>>'{plan,target_relation}'='lf_sandbox_runs'
+   AND effect_identity#>'{plan,limit}'='1'::jsonb
+   AND effect_identity->'effect_authority'='false'::jsonb THEN
+   transport:=transport||jsonb_build_object('sandbox_effect_identity_sha256',private.lf_sha256_jsonb_v1(effect_identity));
+  ELSE effect_identity:=NULL; END IF;
+ END IF;
  event0:=nullif(btrim(p_occurrence->>'event_id'),'');
- IF coalesce(transport->>'authority_receipt_ref','') !~ '^github-oidc://[^/]+/[^/]+/actions/runs/[0-9]+$'
- OR coalesce(transport->>'request_sha256','') !~ '^[0-9a-f]{64}$' THEN
+ IF coalesce(transport->>'authority_receipt_ref','') !~ '^github-oidc://[^/]+/[^/]+/actions/runs/[0-9]+
+
+
+-- Candidate readback at the existing SANDBOX_CONSTRUCTION pre-reservation seam.
+-- The operation policy is resolved from the exact execution and pinned contract.
+-- This is contract applicability, not a new permission or replacement of the
+-- canonical entry guard, writer identity, producer/ledger or normative decision.
+CREATE FUNCTION private.lf_harness_sandbox_contract_binding_v1(
+ p_execution_id text,p_contract_code text,p_contract_sha text,p_policy_sha text,
+ p_target_code text,p_action text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $binding$
+DECLARE e public.lf_operation_execution%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ policy jsonb; target jsonb; action0 jsonb; matches int; reason0 text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.status IS DISTINCT FROM 'IN_PROGRESS' THEN
+  reason0:='BLOCKED_SANDBOX_EXECUTION_NOT_ACTIVE';
+ ELSIF coalesce(p_contract_sha,'') !~ '^[0-9a-f]{64}$' OR coalesce(p_policy_sha,'') !~ '^[0-9a-f]{64}$' THEN
+  reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_INVALID';
+ ELSE
+  SELECT count(*) INTO matches FROM public.lf_operation_contracts x
+   WHERE x.operation_code=e.operation_code AND x.status='ACTIVE_ENFORCEMENT'
+   AND x.allowed ? 'sandbox_construction';
+  IF matches=0 THEN
+   -- Missing seed is a governed predecessor obligation, not permission to write.
+   RETURN jsonb_build_object('state','SEED_REQUIRED','code','CONTRACT_SEED_BEFORE_CONSUMER',
+     'execution_id',p_execution_id,'operation_code',e.operation_code,
+     'contract_code',p_contract_code,'contract_sha256',p_contract_sha,
+     'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
+     'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
+     'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+     'migration_required',true,'migration_idempotent_required',true,
+     'source_only_sufficient',false,'consumer_allowed',false,
+     'verify_readback_before_consumer',true,'effect_authority',false,
+     'production_write_allowed',false);
+  ELSIF matches<>1 THEN
+   reason0:='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE';
+  ELSE
+   SELECT * INTO c FROM public.lf_operation_contracts x WHERE x.operation_code=e.operation_code
+    AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed ? 'sandbox_construction';
+   policy:=c.allowed->'sandbox_construction';
+   IF c.contract_code IS DISTINCT FROM p_contract_code OR c.contract_sha IS DISTINCT FROM p_contract_sha
+    OR private.lf_sha256_jsonb_v1(policy) IS DISTINCT FROM p_policy_sha THEN
+    reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_DRIFT';
+   ELSIF c.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+    OR c.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+    OR c.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'true'::jsonb THEN
+    reason0:='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED';
+   ELSIF jsonb_typeof(policy->'targets') IS DISTINCT FROM 'array'
+    OR nullif(btrim(policy->>'domain_code'),'') IS NULL THEN
+    reason0:='BLOCKED_SANDBOX_TARGET_POLICY_INVALID';
+   ELSE
+    SELECT count(*),jsonb_agg(x)->0 INTO matches,target
+     FROM jsonb_array_elements(policy->'targets') x WHERE x->>'code'=p_target_code;
+    action0:=target->'actions'->p_action;
+    IF matches<>1 OR jsonb_typeof(action0) IS DISTINCT FROM 'object' THEN
+     reason0:='BLOCKED_SANDBOX_TARGET_ACTION_UNBOUND';
+    ELSIF action0->>'effect' IS DISTINCT FROM 'MUTATION'
+     OR action0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+     OR action0->'max_rows' IS DISTINCT FROM '1'::jsonb
+     OR target->>'schema' IS DISTINCT FROM 'public'
+     OR target->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+     OR target->>'invoker_ref' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+     OR coalesce(action0->>'invoker_definition_sha256','') !~ '^[0-9a-f]{64}$'
+     OR action0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+     OR action0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+     OR action0#>>'{row_constraint,fixed_equals,execution_mode}' IS DISTINCT FROM 'DRY_RUN'
+     OR action0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM e.operation_code THEN
+     reason0:='BLOCKED_SANDBOX_TYPED_WRITE_SCOPE_INVALID';
+    END IF;
+   END IF;
+  END IF;
+ END IF;
+ RETURN jsonb_build_object('state',CASE WHEN reason0 IS NULL THEN 'CONTRACT_BOUND' ELSE 'BLOCKED' END,
+  'code',reason0,'execution_id',p_execution_id,'operation_code',e.operation_code,
+  'contract_code',c.contract_code,'contract_sha256',c.contract_sha,
+  'policy_sha256',CASE WHEN reason0 IS NULL THEN p_policy_sha END,
+  'target_code',p_target_code,'action',p_action,
+  'capability_execution_contract','CAPABILITY_EXECUTION_CONTRACT',
+  'effect_class','SANDBOX_SCOPED_WRITE','effect_authority',false);
+END $binding$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+-- Exact bridge material for the existing pre-reservation seam, not an apply
+-- path. The existing private identity verifies lease, dispatch, guard, plan,
+-- actor, typed writer, payload, and their digests from the canonical sources.
+CREATE FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(
+ p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+ p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $bridge$
+DECLARE identity0 jsonb; bound0 jsonb; pin0 jsonb; dispatch0 record;
+BEGIN
+ -- Resolve the exact dispatcher pin before invoking the identity consumer.
+ -- A missing seed cannot authorize, reserve, or execute an effect.
+ SELECT d.dispatch_scope,d.consumer_execution_id,d.capability_code
+ INTO STRICT dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1 d
+ WHERE d.receipt_id=p_dispatch_receipt_id;
+ pin0:=dispatch0.dispatch_scope->'sandbox_construction';
+ IF dispatch0.consumer_execution_id IS DISTINCT FROM p_execution_id
+  OR dispatch0.capability_code IS DISTINCT FROM 'SANDBOX_CONSTRUCTION'
+  OR pin0->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+  OR pin0->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
+  OR pin0->>'actor_execution_id' IS DISTINCT FROM p_actor_execution_id
+  OR nullif(btrim(p_actor_execution_id),'') IS NULL
+  OR p_request->>'target_code' IS DISTINCT FROM pin0->>'target_code'
+  OR p_request->>'action' IS DISTINCT FROM pin0->>'action'
+ THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ bound0:=private.lf_harness_sandbox_contract_binding_v1(p_execution_id,pin0->>'contract_code',
+  pin0->>'contract_sha256',pin0->>'policy_sha256',pin0->>'target_code',pin0->>'action');
+ IF bound0->>'state' IS DISTINCT FROM 'CONTRACT_BOUND' THEN RETURN bound0; END IF;
+ identity0:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,
+  p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+ IF identity0->>'execution_id' IS DISTINCT FROM p_execution_id
+  OR identity0->>'dispatch_receipt_id' IS DISTINCT FROM p_dispatch_receipt_id::text
+  OR identity0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
+  OR identity0->>'contract_sha256' IS DISTINCT FROM pin0->>'contract_sha256'
+  OR identity0->>'policy_sha256' IS DISTINCT FROM pin0->>'policy_sha256'
+  OR identity0->>'writer_sha256' IS DISTINCT FROM pin0->>'invoker_definition_sha256'
+  OR identity0->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ IF identity0#>>'{plan,target_code}' IS DISTINCT FROM pin0->>'target_code'
+  OR identity0#>>'{plan,action}' IS DISTINCT FROM pin0->>'action' THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ RETURN jsonb_build_object('state','BLOCKED','code','SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED',
+  'contract_binding',bound0,'identity',identity0,'effect_authority',false,
+  'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+  'migration_required',true,'migration_idempotent_required',true,
+  'source_only_sufficient',false,'consumer_allowed',false,
+  'verify_readback_before_consumer',true,'production_write_allowed',false,
+  'next_authority','AUTHENTICATED_OCCURRENCE_PRODUCER_AND_NORMATIVE_PEP');
+END $bridge$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(text,uuid,jsonb,jsonb,text,bigint,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+ OR coalesce(transport->>'request_sha256','') !~ '^[0-9a-f]{64}
+
+
+-- Candidate readback at the existing SANDBOX_CONSTRUCTION pre-reservation seam.
+-- The operation policy is resolved from the exact execution and pinned contract.
+-- This is contract applicability, not a new permission or replacement of the
+-- canonical entry guard, writer identity, producer/ledger or normative decision.
+CREATE FUNCTION private.lf_harness_sandbox_contract_binding_v1(
+ p_execution_id text,p_contract_code text,p_contract_sha text,p_policy_sha text,
+ p_target_code text,p_action text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $binding$
+DECLARE e public.lf_operation_execution%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ policy jsonb; target jsonb; action0 jsonb; matches int; reason0 text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.status IS DISTINCT FROM 'IN_PROGRESS' THEN
+  reason0:='BLOCKED_SANDBOX_EXECUTION_NOT_ACTIVE';
+ ELSIF coalesce(p_contract_sha,'') !~ '^[0-9a-f]{64}$' OR coalesce(p_policy_sha,'') !~ '^[0-9a-f]{64}$' THEN
+  reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_INVALID';
+ ELSE
+  SELECT count(*) INTO matches FROM public.lf_operation_contracts x
+   WHERE x.operation_code=e.operation_code AND x.status='ACTIVE_ENFORCEMENT'
+   AND x.allowed ? 'sandbox_construction';
+  IF matches=0 THEN
+   -- Missing seed is a governed predecessor obligation, not permission to write.
+   RETURN jsonb_build_object('state','SEED_REQUIRED','code','CONTRACT_SEED_BEFORE_CONSUMER',
+     'execution_id',p_execution_id,'operation_code',e.operation_code,
+     'contract_code',p_contract_code,'contract_sha256',p_contract_sha,
+     'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
+     'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
+     'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+     'migration_required',true,'migration_idempotent_required',true,
+     'source_only_sufficient',false,'consumer_allowed',false,
+     'verify_readback_before_consumer',true,'effect_authority',false,
+     'production_write_allowed',false);
+  ELSIF matches<>1 THEN
+   reason0:='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE';
+  ELSE
+   SELECT * INTO c FROM public.lf_operation_contracts x WHERE x.operation_code=e.operation_code
+    AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed ? 'sandbox_construction';
+   policy:=c.allowed->'sandbox_construction';
+   IF c.contract_code IS DISTINCT FROM p_contract_code OR c.contract_sha IS DISTINCT FROM p_contract_sha
+    OR private.lf_sha256_jsonb_v1(policy) IS DISTINCT FROM p_policy_sha THEN
+    reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_DRIFT';
+   ELSIF c.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+    OR c.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+    OR c.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'true'::jsonb THEN
+    reason0:='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED';
+   ELSIF jsonb_typeof(policy->'targets') IS DISTINCT FROM 'array'
+    OR nullif(btrim(policy->>'domain_code'),'') IS NULL THEN
+    reason0:='BLOCKED_SANDBOX_TARGET_POLICY_INVALID';
+   ELSE
+    SELECT count(*),jsonb_agg(x)->0 INTO matches,target
+     FROM jsonb_array_elements(policy->'targets') x WHERE x->>'code'=p_target_code;
+    action0:=target->'actions'->p_action;
+    IF matches<>1 OR jsonb_typeof(action0) IS DISTINCT FROM 'object' THEN
+     reason0:='BLOCKED_SANDBOX_TARGET_ACTION_UNBOUND';
+    ELSIF action0->>'effect' IS DISTINCT FROM 'MUTATION'
+     OR action0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+     OR action0->'max_rows' IS DISTINCT FROM '1'::jsonb
+     OR target->>'schema' IS DISTINCT FROM 'public'
+     OR target->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+     OR target->>'invoker_ref' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+     OR coalesce(action0->>'invoker_definition_sha256','') !~ '^[0-9a-f]{64}$'
+     OR action0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+     OR action0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+     OR action0#>>'{row_constraint,fixed_equals,execution_mode}' IS DISTINCT FROM 'DRY_RUN'
+     OR action0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM e.operation_code THEN
+     reason0:='BLOCKED_SANDBOX_TYPED_WRITE_SCOPE_INVALID';
+    END IF;
+   END IF;
+  END IF;
+ END IF;
+ RETURN jsonb_build_object('state',CASE WHEN reason0 IS NULL THEN 'CONTRACT_BOUND' ELSE 'BLOCKED' END,
+  'code',reason0,'execution_id',p_execution_id,'operation_code',e.operation_code,
+  'contract_code',c.contract_code,'contract_sha256',c.contract_sha,
+  'policy_sha256',CASE WHEN reason0 IS NULL THEN p_policy_sha END,
+  'target_code',p_target_code,'action',p_action,
+  'capability_execution_contract','CAPABILITY_EXECUTION_CONTRACT',
+  'effect_class','SANDBOX_SCOPED_WRITE','effect_authority',false);
+END $binding$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+-- Exact bridge material for the existing pre-reservation seam, not an apply
+-- path. The existing private identity verifies lease, dispatch, guard, plan,
+-- actor, typed writer, payload, and their digests from the canonical sources.
+CREATE FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(
+ p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+ p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $bridge$
+DECLARE identity0 jsonb; bound0 jsonb; pin0 jsonb; dispatch0 record;
+BEGIN
+ -- Resolve the exact dispatcher pin before invoking the identity consumer.
+ -- A missing seed cannot authorize, reserve, or execute an effect.
+ SELECT d.dispatch_scope,d.consumer_execution_id,d.capability_code
+ INTO STRICT dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1 d
+ WHERE d.receipt_id=p_dispatch_receipt_id;
+ pin0:=dispatch0.dispatch_scope->'sandbox_construction';
+ IF dispatch0.consumer_execution_id IS DISTINCT FROM p_execution_id
+  OR dispatch0.capability_code IS DISTINCT FROM 'SANDBOX_CONSTRUCTION'
+  OR pin0->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+  OR pin0->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
+  OR pin0->>'actor_execution_id' IS DISTINCT FROM p_actor_execution_id
+  OR nullif(btrim(p_actor_execution_id),'') IS NULL
+  OR p_request->>'target_code' IS DISTINCT FROM pin0->>'target_code'
+  OR p_request->>'action' IS DISTINCT FROM pin0->>'action'
+ THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ bound0:=private.lf_harness_sandbox_contract_binding_v1(p_execution_id,pin0->>'contract_code',
+  pin0->>'contract_sha256',pin0->>'policy_sha256',pin0->>'target_code',pin0->>'action');
+ IF bound0->>'state' IS DISTINCT FROM 'CONTRACT_BOUND' THEN RETURN bound0; END IF;
+ identity0:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,
+  p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+ IF identity0->>'execution_id' IS DISTINCT FROM p_execution_id
+  OR identity0->>'dispatch_receipt_id' IS DISTINCT FROM p_dispatch_receipt_id::text
+  OR identity0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
+  OR identity0->>'contract_sha256' IS DISTINCT FROM pin0->>'contract_sha256'
+  OR identity0->>'policy_sha256' IS DISTINCT FROM pin0->>'policy_sha256'
+  OR identity0->>'writer_sha256' IS DISTINCT FROM pin0->>'invoker_definition_sha256'
+  OR identity0->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ IF identity0#>>'{plan,target_code}' IS DISTINCT FROM pin0->>'target_code'
+  OR identity0#>>'{plan,action}' IS DISTINCT FROM pin0->>'action' THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ RETURN jsonb_build_object('state','BLOCKED','code','SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED',
+  'contract_binding',bound0,'identity',identity0,'effect_authority',false,
+  'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+  'migration_required',true,'migration_idempotent_required',true,
+  'source_only_sufficient',false,'consumer_allowed',false,
+  'verify_readback_before_consumer',true,'production_write_allowed',false,
+  'next_authority','AUTHENTICATED_OCCURRENCE_PRODUCER_AND_NORMATIVE_PEP');
+END $bridge$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(text,uuid,jsonb,jsonb,text,bigint,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+ THEN
   reason0:='NORMATIVE_OCCURRENCE_AUTHORITY_MISSING';
  ELSIF st.stage IS NULL OR ctx->>'state' IS DISTINCT FROM 'PRESENT'
  OR nullif(btrim(ctx->>'domain'),'') IS NULL
  OR ctx#>>'{event,state}' IS DISTINCT FROM 'PRESENT'
  OR ctx#>>'{harness,step_contract_pin_match}'='false'
  OR ctx#>>'{harness,lifecycle_contract_state}' IS DISTINCT FROM 'DECLARED'
- OR coalesce(ctx#>>'{stage,contract_sha256}','') !~ '^[0-9a-f]{64}$'
- OR coalesce(ctx#>>'{event,contract_sha256}','') !~ '^[0-9a-f]{64}$' THEN
+ OR coalesce(ctx#>>'{stage,contract_sha256}','') !~ '^[0-9a-f]{64}
+
+
+-- Candidate readback at the existing SANDBOX_CONSTRUCTION pre-reservation seam.
+-- The operation policy is resolved from the exact execution and pinned contract.
+-- This is contract applicability, not a new permission or replacement of the
+-- canonical entry guard, writer identity, producer/ledger or normative decision.
+CREATE FUNCTION private.lf_harness_sandbox_contract_binding_v1(
+ p_execution_id text,p_contract_code text,p_contract_sha text,p_policy_sha text,
+ p_target_code text,p_action text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $binding$
+DECLARE e public.lf_operation_execution%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ policy jsonb; target jsonb; action0 jsonb; matches int; reason0 text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.status IS DISTINCT FROM 'IN_PROGRESS' THEN
+  reason0:='BLOCKED_SANDBOX_EXECUTION_NOT_ACTIVE';
+ ELSIF coalesce(p_contract_sha,'') !~ '^[0-9a-f]{64}$' OR coalesce(p_policy_sha,'') !~ '^[0-9a-f]{64}$' THEN
+  reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_INVALID';
+ ELSE
+  SELECT count(*) INTO matches FROM public.lf_operation_contracts x
+   WHERE x.operation_code=e.operation_code AND x.status='ACTIVE_ENFORCEMENT'
+   AND x.allowed ? 'sandbox_construction';
+  IF matches=0 THEN
+   -- Missing seed is a governed predecessor obligation, not permission to write.
+   RETURN jsonb_build_object('state','SEED_REQUIRED','code','CONTRACT_SEED_BEFORE_CONSUMER',
+     'execution_id',p_execution_id,'operation_code',e.operation_code,
+     'contract_code',p_contract_code,'contract_sha256',p_contract_sha,
+     'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
+     'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
+     'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+     'migration_required',true,'migration_idempotent_required',true,
+     'source_only_sufficient',false,'consumer_allowed',false,
+     'verify_readback_before_consumer',true,'effect_authority',false,
+     'production_write_allowed',false);
+  ELSIF matches<>1 THEN
+   reason0:='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE';
+  ELSE
+   SELECT * INTO c FROM public.lf_operation_contracts x WHERE x.operation_code=e.operation_code
+    AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed ? 'sandbox_construction';
+   policy:=c.allowed->'sandbox_construction';
+   IF c.contract_code IS DISTINCT FROM p_contract_code OR c.contract_sha IS DISTINCT FROM p_contract_sha
+    OR private.lf_sha256_jsonb_v1(policy) IS DISTINCT FROM p_policy_sha THEN
+    reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_DRIFT';
+   ELSIF c.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+    OR c.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+    OR c.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'true'::jsonb THEN
+    reason0:='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED';
+   ELSIF jsonb_typeof(policy->'targets') IS DISTINCT FROM 'array'
+    OR nullif(btrim(policy->>'domain_code'),'') IS NULL THEN
+    reason0:='BLOCKED_SANDBOX_TARGET_POLICY_INVALID';
+   ELSE
+    SELECT count(*),jsonb_agg(x)->0 INTO matches,target
+     FROM jsonb_array_elements(policy->'targets') x WHERE x->>'code'=p_target_code;
+    action0:=target->'actions'->p_action;
+    IF matches<>1 OR jsonb_typeof(action0) IS DISTINCT FROM 'object' THEN
+     reason0:='BLOCKED_SANDBOX_TARGET_ACTION_UNBOUND';
+    ELSIF action0->>'effect' IS DISTINCT FROM 'MUTATION'
+     OR action0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+     OR action0->'max_rows' IS DISTINCT FROM '1'::jsonb
+     OR target->>'schema' IS DISTINCT FROM 'public'
+     OR target->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+     OR target->>'invoker_ref' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+     OR coalesce(action0->>'invoker_definition_sha256','') !~ '^[0-9a-f]{64}$'
+     OR action0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+     OR action0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+     OR action0#>>'{row_constraint,fixed_equals,execution_mode}' IS DISTINCT FROM 'DRY_RUN'
+     OR action0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM e.operation_code THEN
+     reason0:='BLOCKED_SANDBOX_TYPED_WRITE_SCOPE_INVALID';
+    END IF;
+   END IF;
+  END IF;
+ END IF;
+ RETURN jsonb_build_object('state',CASE WHEN reason0 IS NULL THEN 'CONTRACT_BOUND' ELSE 'BLOCKED' END,
+  'code',reason0,'execution_id',p_execution_id,'operation_code',e.operation_code,
+  'contract_code',c.contract_code,'contract_sha256',c.contract_sha,
+  'policy_sha256',CASE WHEN reason0 IS NULL THEN p_policy_sha END,
+  'target_code',p_target_code,'action',p_action,
+  'capability_execution_contract','CAPABILITY_EXECUTION_CONTRACT',
+  'effect_class','SANDBOX_SCOPED_WRITE','effect_authority',false);
+END $binding$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+-- Exact bridge material for the existing pre-reservation seam, not an apply
+-- path. The existing private identity verifies lease, dispatch, guard, plan,
+-- actor, typed writer, payload, and their digests from the canonical sources.
+CREATE FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(
+ p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+ p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $bridge$
+DECLARE identity0 jsonb; bound0 jsonb; pin0 jsonb; dispatch0 record;
+BEGIN
+ -- Resolve the exact dispatcher pin before invoking the identity consumer.
+ -- A missing seed cannot authorize, reserve, or execute an effect.
+ SELECT d.dispatch_scope,d.consumer_execution_id,d.capability_code
+ INTO STRICT dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1 d
+ WHERE d.receipt_id=p_dispatch_receipt_id;
+ pin0:=dispatch0.dispatch_scope->'sandbox_construction';
+ IF dispatch0.consumer_execution_id IS DISTINCT FROM p_execution_id
+  OR dispatch0.capability_code IS DISTINCT FROM 'SANDBOX_CONSTRUCTION'
+  OR pin0->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+  OR pin0->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
+  OR pin0->>'actor_execution_id' IS DISTINCT FROM p_actor_execution_id
+  OR nullif(btrim(p_actor_execution_id),'') IS NULL
+  OR p_request->>'target_code' IS DISTINCT FROM pin0->>'target_code'
+  OR p_request->>'action' IS DISTINCT FROM pin0->>'action'
+ THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ bound0:=private.lf_harness_sandbox_contract_binding_v1(p_execution_id,pin0->>'contract_code',
+  pin0->>'contract_sha256',pin0->>'policy_sha256',pin0->>'target_code',pin0->>'action');
+ IF bound0->>'state' IS DISTINCT FROM 'CONTRACT_BOUND' THEN RETURN bound0; END IF;
+ identity0:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,
+  p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+ IF identity0->>'execution_id' IS DISTINCT FROM p_execution_id
+  OR identity0->>'dispatch_receipt_id' IS DISTINCT FROM p_dispatch_receipt_id::text
+  OR identity0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
+  OR identity0->>'contract_sha256' IS DISTINCT FROM pin0->>'contract_sha256'
+  OR identity0->>'policy_sha256' IS DISTINCT FROM pin0->>'policy_sha256'
+  OR identity0->>'writer_sha256' IS DISTINCT FROM pin0->>'invoker_definition_sha256'
+  OR identity0->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ IF identity0#>>'{plan,target_code}' IS DISTINCT FROM pin0->>'target_code'
+  OR identity0#>>'{plan,action}' IS DISTINCT FROM pin0->>'action' THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ RETURN jsonb_build_object('state','BLOCKED','code','SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED',
+  'contract_binding',bound0,'identity',identity0,'effect_authority',false,
+  'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+  'migration_required',true,'migration_idempotent_required',true,
+  'source_only_sufficient',false,'consumer_allowed',false,
+  'verify_readback_before_consumer',true,'production_write_allowed',false,
+  'next_authority','AUTHENTICATED_OCCURRENCE_PRODUCER_AND_NORMATIVE_PEP');
+END $bridge$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(text,uuid,jsonb,jsonb,text,bigint,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+ OR coalesce(ctx#>>'{event,contract_sha256}','') !~ '^[0-9a-f]{64}
+
+
+-- Candidate readback at the existing SANDBOX_CONSTRUCTION pre-reservation seam.
+-- The operation policy is resolved from the exact execution and pinned contract.
+-- This is contract applicability, not a new permission or replacement of the
+-- canonical entry guard, writer identity, producer/ledger or normative decision.
+CREATE FUNCTION private.lf_harness_sandbox_contract_binding_v1(
+ p_execution_id text,p_contract_code text,p_contract_sha text,p_policy_sha text,
+ p_target_code text,p_action text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $binding$
+DECLARE e public.lf_operation_execution%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ policy jsonb; target jsonb; action0 jsonb; matches int; reason0 text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.status IS DISTINCT FROM 'IN_PROGRESS' THEN
+  reason0:='BLOCKED_SANDBOX_EXECUTION_NOT_ACTIVE';
+ ELSIF coalesce(p_contract_sha,'') !~ '^[0-9a-f]{64}$' OR coalesce(p_policy_sha,'') !~ '^[0-9a-f]{64}$' THEN
+  reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_INVALID';
+ ELSE
+  SELECT count(*) INTO matches FROM public.lf_operation_contracts x
+   WHERE x.operation_code=e.operation_code AND x.status='ACTIVE_ENFORCEMENT'
+   AND x.allowed ? 'sandbox_construction';
+  IF matches=0 THEN
+   -- Missing seed is a governed predecessor obligation, not permission to write.
+   RETURN jsonb_build_object('state','SEED_REQUIRED','code','CONTRACT_SEED_BEFORE_CONSUMER',
+     'execution_id',p_execution_id,'operation_code',e.operation_code,
+     'contract_code',p_contract_code,'contract_sha256',p_contract_sha,
+     'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
+     'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
+     'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+     'migration_required',true,'migration_idempotent_required',true,
+     'source_only_sufficient',false,'consumer_allowed',false,
+     'verify_readback_before_consumer',true,'effect_authority',false,
+     'production_write_allowed',false);
+  ELSIF matches<>1 THEN
+   reason0:='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE';
+  ELSE
+   SELECT * INTO c FROM public.lf_operation_contracts x WHERE x.operation_code=e.operation_code
+    AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed ? 'sandbox_construction';
+   policy:=c.allowed->'sandbox_construction';
+   IF c.contract_code IS DISTINCT FROM p_contract_code OR c.contract_sha IS DISTINCT FROM p_contract_sha
+    OR private.lf_sha256_jsonb_v1(policy) IS DISTINCT FROM p_policy_sha THEN
+    reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_DRIFT';
+   ELSIF c.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+    OR c.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+    OR c.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'true'::jsonb THEN
+    reason0:='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED';
+   ELSIF jsonb_typeof(policy->'targets') IS DISTINCT FROM 'array'
+    OR nullif(btrim(policy->>'domain_code'),'') IS NULL THEN
+    reason0:='BLOCKED_SANDBOX_TARGET_POLICY_INVALID';
+   ELSE
+    SELECT count(*),jsonb_agg(x)->0 INTO matches,target
+     FROM jsonb_array_elements(policy->'targets') x WHERE x->>'code'=p_target_code;
+    action0:=target->'actions'->p_action;
+    IF matches<>1 OR jsonb_typeof(action0) IS DISTINCT FROM 'object' THEN
+     reason0:='BLOCKED_SANDBOX_TARGET_ACTION_UNBOUND';
+    ELSIF action0->>'effect' IS DISTINCT FROM 'MUTATION'
+     OR action0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+     OR action0->'max_rows' IS DISTINCT FROM '1'::jsonb
+     OR target->>'schema' IS DISTINCT FROM 'public'
+     OR target->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+     OR target->>'invoker_ref' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+     OR coalesce(action0->>'invoker_definition_sha256','') !~ '^[0-9a-f]{64}$'
+     OR action0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+     OR action0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+     OR action0#>>'{row_constraint,fixed_equals,execution_mode}' IS DISTINCT FROM 'DRY_RUN'
+     OR action0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM e.operation_code THEN
+     reason0:='BLOCKED_SANDBOX_TYPED_WRITE_SCOPE_INVALID';
+    END IF;
+   END IF;
+  END IF;
+ END IF;
+ RETURN jsonb_build_object('state',CASE WHEN reason0 IS NULL THEN 'CONTRACT_BOUND' ELSE 'BLOCKED' END,
+  'code',reason0,'execution_id',p_execution_id,'operation_code',e.operation_code,
+  'contract_code',c.contract_code,'contract_sha256',c.contract_sha,
+  'policy_sha256',CASE WHEN reason0 IS NULL THEN p_policy_sha END,
+  'target_code',p_target_code,'action',p_action,
+  'capability_execution_contract','CAPABILITY_EXECUTION_CONTRACT',
+  'effect_class','SANDBOX_SCOPED_WRITE','effect_authority',false);
+END $binding$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+-- Exact bridge material for the existing pre-reservation seam, not an apply
+-- path. The existing private identity verifies lease, dispatch, guard, plan,
+-- actor, typed writer, payload, and their digests from the canonical sources.
+CREATE FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(
+ p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+ p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $bridge$
+DECLARE identity0 jsonb; bound0 jsonb; pin0 jsonb; dispatch0 record;
+BEGIN
+ -- Resolve the exact dispatcher pin before invoking the identity consumer.
+ -- A missing seed cannot authorize, reserve, or execute an effect.
+ SELECT d.dispatch_scope,d.consumer_execution_id,d.capability_code
+ INTO STRICT dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1 d
+ WHERE d.receipt_id=p_dispatch_receipt_id;
+ pin0:=dispatch0.dispatch_scope->'sandbox_construction';
+ IF dispatch0.consumer_execution_id IS DISTINCT FROM p_execution_id
+  OR dispatch0.capability_code IS DISTINCT FROM 'SANDBOX_CONSTRUCTION'
+  OR pin0->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+  OR pin0->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
+  OR pin0->>'actor_execution_id' IS DISTINCT FROM p_actor_execution_id
+  OR nullif(btrim(p_actor_execution_id),'') IS NULL
+  OR p_request->>'target_code' IS DISTINCT FROM pin0->>'target_code'
+  OR p_request->>'action' IS DISTINCT FROM pin0->>'action'
+ THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ bound0:=private.lf_harness_sandbox_contract_binding_v1(p_execution_id,pin0->>'contract_code',
+  pin0->>'contract_sha256',pin0->>'policy_sha256',pin0->>'target_code',pin0->>'action');
+ IF bound0->>'state' IS DISTINCT FROM 'CONTRACT_BOUND' THEN RETURN bound0; END IF;
+ identity0:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,
+  p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+ IF identity0->>'execution_id' IS DISTINCT FROM p_execution_id
+  OR identity0->>'dispatch_receipt_id' IS DISTINCT FROM p_dispatch_receipt_id::text
+  OR identity0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
+  OR identity0->>'contract_sha256' IS DISTINCT FROM pin0->>'contract_sha256'
+  OR identity0->>'policy_sha256' IS DISTINCT FROM pin0->>'policy_sha256'
+  OR identity0->>'writer_sha256' IS DISTINCT FROM pin0->>'invoker_definition_sha256'
+  OR identity0->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ IF identity0#>>'{plan,target_code}' IS DISTINCT FROM pin0->>'target_code'
+  OR identity0#>>'{plan,action}' IS DISTINCT FROM pin0->>'action' THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ RETURN jsonb_build_object('state','BLOCKED','code','SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED',
+  'contract_binding',bound0,'identity',identity0,'effect_authority',false,
+  'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+  'migration_required',true,'migration_idempotent_required',true,
+  'source_only_sufficient',false,'consumer_allowed',false,
+  'verify_readback_before_consumer',true,'production_write_allowed',false,
+  'next_authority','AUTHENTICATED_OCCURRENCE_PRODUCER_AND_NORMATIVE_PEP');
+END $bridge$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(text,uuid,jsonb,jsonb,text,bigint,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+ THEN
   phase:='UNRESOLVED';
   reason0:=coalesce(ctx->'harness'->'codes'->>0,'STAGE_CONTEXT_UNATTESTED');
  ELSIF event0 IS NULL THEN
@@ -334,6 +1475,9 @@ BEGIN
      AND coalesce((src.decision_material#>'{transport,authenticated_caller}')-'run_id'
                   = (transport->'authenticated_caller')-'run_id',false);
     caller_bound:=coalesce(caller_bound,false);
+    IF effect_identity IS NOT NULL AND
+     src.decision_material#>>'{transport,sandbox_effect_identity_sha256}' IS DISTINCT FROM
+      transport->>'sandbox_effect_identity_sha256' THEN effect_identity:=NULL; END IF;
     transport:=transport||jsonb_build_object('execution_context_bound',caller_bound);
    END IF;
    -- Effect paths may not silently fall back to unbound caller ledger material.
@@ -353,7 +1497,146 @@ BEGIN
     EXIT WHEN reason0 IS NOT NULL;
     IF jsonb_typeof(ref0) IS DISTINCT FROM 'string' THEN reason0:='NORMATIVE_LEDGER_REF_INVALID'; EXIT; END IF;
     ref_text:=ref0#>>'{}';
-    parts:=regexp_match(ref_text,'^supabase://private/lf_evidence_ledger_v1/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#([0-9a-f]{64})$');
+    parts:=regexp_match(ref_text,'^supabase://private/lf_evidence_ledger_v1/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#([0-9a-f]{64})
+
+
+-- Candidate readback at the existing SANDBOX_CONSTRUCTION pre-reservation seam.
+-- The operation policy is resolved from the exact execution and pinned contract.
+-- This is contract applicability, not a new permission or replacement of the
+-- canonical entry guard, writer identity, producer/ledger or normative decision.
+CREATE FUNCTION private.lf_harness_sandbox_contract_binding_v1(
+ p_execution_id text,p_contract_code text,p_contract_sha text,p_policy_sha text,
+ p_target_code text,p_action text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $binding$
+DECLARE e public.lf_operation_execution%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ policy jsonb; target jsonb; action0 jsonb; matches int; reason0 text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.status IS DISTINCT FROM 'IN_PROGRESS' THEN
+  reason0:='BLOCKED_SANDBOX_EXECUTION_NOT_ACTIVE';
+ ELSIF coalesce(p_contract_sha,'') !~ '^[0-9a-f]{64}$' OR coalesce(p_policy_sha,'') !~ '^[0-9a-f]{64}$' THEN
+  reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_INVALID';
+ ELSE
+  SELECT count(*) INTO matches FROM public.lf_operation_contracts x
+   WHERE x.operation_code=e.operation_code AND x.status='ACTIVE_ENFORCEMENT'
+   AND x.allowed ? 'sandbox_construction';
+  IF matches=0 THEN
+   -- Missing seed is a governed predecessor obligation, not permission to write.
+   RETURN jsonb_build_object('state','SEED_REQUIRED','code','CONTRACT_SEED_BEFORE_CONSUMER',
+     'execution_id',p_execution_id,'operation_code',e.operation_code,
+     'contract_code',p_contract_code,'contract_sha256',p_contract_sha,
+     'policy_sha256',p_policy_sha,'target_code',p_target_code,'action',p_action,
+     'required_count',1,'actual_count',0,'scope','SANDBOX_ONLY',
+     'required_action','ACTUALIZACION_DB_LF','transport','MIGRATION_VIA_MERGE_TRAIN',
+     'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+     'migration_required',true,'migration_idempotent_required',true,
+     'source_only_sufficient',false,'consumer_allowed',false,
+     'verify_readback_before_consumer',true,'effect_authority',false,
+     'production_write_allowed',false);
+  ELSIF matches<>1 THEN
+   reason0:='BLOCKED_SANDBOX_EFFECT_CONTRACT_NOT_UNIQUE';
+  ELSE
+   SELECT * INTO c FROM public.lf_operation_contracts x WHERE x.operation_code=e.operation_code
+    AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed ? 'sandbox_construction';
+   policy:=c.allowed->'sandbox_construction';
+   IF c.contract_code IS DISTINCT FROM p_contract_code OR c.contract_sha IS DISTINCT FROM p_contract_sha
+    OR private.lf_sha256_jsonb_v1(policy) IS DISTINCT FROM p_policy_sha THEN
+    reason0:='BLOCKED_SANDBOX_CONTRACT_PIN_DRIFT';
+   ELSIF c.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+    OR c.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+    OR c.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'true'::jsonb THEN
+    reason0:='BLOCKED_SANDBOX_SCOPED_WRITE_NOT_DECLARED';
+   ELSIF jsonb_typeof(policy->'targets') IS DISTINCT FROM 'array'
+    OR nullif(btrim(policy->>'domain_code'),'') IS NULL THEN
+    reason0:='BLOCKED_SANDBOX_TARGET_POLICY_INVALID';
+   ELSE
+    SELECT count(*),jsonb_agg(x)->0 INTO matches,target
+     FROM jsonb_array_elements(policy->'targets') x WHERE x->>'code'=p_target_code;
+    action0:=target->'actions'->p_action;
+    IF matches<>1 OR jsonb_typeof(action0) IS DISTINCT FROM 'object' THEN
+     reason0:='BLOCKED_SANDBOX_TARGET_ACTION_UNBOUND';
+    ELSIF action0->>'effect' IS DISTINCT FROM 'MUTATION'
+     OR action0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+     OR action0->'max_rows' IS DISTINCT FROM '1'::jsonb
+     OR target->>'schema' IS DISTINCT FROM 'public'
+     OR target->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+     OR target->>'invoker_ref' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+     OR coalesce(action0->>'invoker_definition_sha256','') !~ '^[0-9a-f]{64}$'
+     OR action0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+     OR action0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+     OR action0#>>'{row_constraint,fixed_equals,execution_mode}' IS DISTINCT FROM 'DRY_RUN'
+     OR action0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM e.operation_code THEN
+     reason0:='BLOCKED_SANDBOX_TYPED_WRITE_SCOPE_INVALID';
+    END IF;
+   END IF;
+  END IF;
+ END IF;
+ RETURN jsonb_build_object('state',CASE WHEN reason0 IS NULL THEN 'CONTRACT_BOUND' ELSE 'BLOCKED' END,
+  'code',reason0,'execution_id',p_execution_id,'operation_code',e.operation_code,
+  'contract_code',c.contract_code,'contract_sha256',c.contract_sha,
+  'policy_sha256',CASE WHEN reason0 IS NULL THEN p_policy_sha END,
+  'target_code',p_target_code,'action',p_action,
+  'capability_execution_contract','CAPABILITY_EXECUTION_CONTRACT',
+  'effect_class','SANDBOX_SCOPED_WRITE','effect_authority',false);
+END $binding$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
+-- Exact bridge material for the existing pre-reservation seam, not an apply
+-- path. The existing private identity verifies lease, dispatch, guard, plan,
+-- actor, typed writer, payload, and their digests from the canonical sources.
+CREATE FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(
+ p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+ p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $bridge$
+DECLARE identity0 jsonb; bound0 jsonb; pin0 jsonb; dispatch0 record;
+BEGIN
+ -- Resolve the exact dispatcher pin before invoking the identity consumer.
+ -- A missing seed cannot authorize, reserve, or execute an effect.
+ SELECT d.dispatch_scope,d.consumer_execution_id,d.capability_code
+ INTO STRICT dispatch0 FROM private.lf_orchestrator_dispatch_receipts_v1 d
+ WHERE d.receipt_id=p_dispatch_receipt_id;
+ pin0:=dispatch0.dispatch_scope->'sandbox_construction';
+ IF dispatch0.consumer_execution_id IS DISTINCT FROM p_execution_id
+  OR dispatch0.capability_code IS DISTINCT FROM 'SANDBOX_CONSTRUCTION'
+  OR pin0->>'scope' IS DISTINCT FROM 'SANDBOX_ONLY'
+  OR pin0->>'cost_policy' IS DISTINCT FROM 'ZERO_COST_ONLY'
+  OR pin0->>'actor_execution_id' IS DISTINCT FROM p_actor_execution_id
+  OR nullif(btrim(p_actor_execution_id),'') IS NULL
+  OR p_request->>'target_code' IS DISTINCT FROM pin0->>'target_code'
+  OR p_request->>'action' IS DISTINCT FROM pin0->>'action'
+ THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ bound0:=private.lf_harness_sandbox_contract_binding_v1(p_execution_id,pin0->>'contract_code',
+  pin0->>'contract_sha256',pin0->>'policy_sha256',pin0->>'target_code',pin0->>'action');
+ IF bound0->>'state' IS DISTINCT FROM 'CONTRACT_BOUND' THEN RETURN bound0; END IF;
+ identity0:=private.lf_sandbox_effect_identity_v2(p_execution_id,p_dispatch_receipt_id,
+  p_request,p_payload,p_lease_owner,p_lease_fence,p_actor_execution_id);
+ IF identity0->>'execution_id' IS DISTINCT FROM p_execution_id
+  OR identity0->>'dispatch_receipt_id' IS DISTINCT FROM p_dispatch_receipt_id::text
+  OR identity0->>'schema_version' IS DISTINCT FROM 'LF_SANDBOX_PRE_EFFECT_IDENTITY_V1'
+  OR identity0->>'contract_sha256' IS DISTINCT FROM pin0->>'contract_sha256'
+  OR identity0->>'policy_sha256' IS DISTINCT FROM pin0->>'policy_sha256'
+  OR identity0->>'writer_sha256' IS DISTINCT FROM pin0->>'invoker_definition_sha256'
+  OR identity0->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ IF identity0#>>'{plan,target_code}' IS DISTINCT FROM pin0->>'target_code'
+  OR identity0#>>'{plan,action}' IS DISTINCT FROM pin0->>'action' THEN
+  RAISE EXCEPTION 'BLOCKED_SANDBOX_EFFECT_IDENTITY_UNBOUND';
+ END IF;
+ RETURN jsonb_build_object('state','BLOCKED','code','SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED',
+  'contract_binding',bound0,'identity',identity0,'effect_authority',false,
+  'prevention_rule','GOVERNED_DB_MATERIALIZATION_REQUIRED',
+  'migration_required',true,'migration_idempotent_required',true,
+  'source_only_sufficient',false,'consumer_allowed',false,
+  'verify_readback_before_consumer',true,'production_write_allowed',false,
+  'next_authority','AUTHENTICATED_OCCURRENCE_PRODUCER_AND_NORMATIVE_PEP');
+END $bridge$;
+REVOKE ALL ON FUNCTION private.lf_harness_sandbox_effect_binding_readback_v1(text,uuid,jsonb,jsonb,text,bigint,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+);
     IF parts IS NULL THEN reason0:='NORMATIVE_LEDGER_REF_INVALID'; EXIT; END IF;
     IF NOT EXISTS(SELECT 1 FROM private.lf_evidence_ledger_v1 l WHERE l.receipt_id=parts[1]::uuid
      AND l.execution_id=p_execution_id AND l.receipt_sha256=parts[2]) THEN
@@ -414,7 +1697,38 @@ BEGIN
   IF NOT caller_bound THEN
    codes:=codes||'"LIFECYCLE_EFFECT_OCCURRENCE_CONTEXT_UNBOUND"';
   END IF;
-  codes:=codes||'"LIFECYCLE_EFFECT_AUTHORITY_UNATTESTED"';
+  IF caller_bound AND effect_identity IS NOT NULL AND phase='REUSED' AND p_event='ENTER'
+   AND structural->>'decision'='ALLOW' AND jsonb_array_length(codes)=0 AND nstatus='CALCULATED_COMPLIANT'
+   AND jsonb_array_length(producer_receipts)>0
+   AND consumer#>>'{observation_readback,status}'='OBSERVATIONS_READBACK'
+   AND effect_identity->>'contract_sha256'=ctx#>>'{harness,producer_binding,operation_contract_sha256}'
+   AND EXISTS(SELECT 1 FROM public.lf_operation_contracts c
+    WHERE c.operation_code=e.operation_code AND c.contract_code=ctx#>>'{harness,lifecycle_contract_code}'
+     AND c.contract_sha=effect_identity->>'contract_sha256' AND c.status='ACTIVE_ENFORCEMENT'
+     AND c.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE' AND c.allowed->'sandbox_only'='true'::jsonb
+     AND c.allowed->'production_allowed'='false'::jsonb AND c.allowed->'runtime_effect_enabled'='true'::jsonb) THEN
+   SELECT v.version,v.ficha INTO rule0 FROM plataforma.nucleo_regla_versiones v
+    WHERE v.regla='VERSIONED_CONTRACT_BOUNDARY' AND v.version=4 AND v.estado='PUBLICADA'
+     AND v.vigente_hasta IS NULL AND v.ficha#>>'{aplicabilidad,binding_state}'='BOUND';
+   IF FOUND AND jsonb_typeof(rule0.ficha#>'{aplicabilidad,groups}')='array'
+    AND jsonb_array_length(rule0.ficha#>'{aplicabilidad,groups}')=7 THEN
+    rule_digest:=plataforma.nucleo_hash_paquete_v1('VERSIONED_CONTRACT_BOUNDARY',rule0.version);
+    groups0:=plataforma.nucleo_aplicabilidad_grupos_v1(rule0.ficha->'condicion',rule0.ficha->'aplicabilidad',
+     jsonb_build_object('operation_code',e.operation_code,'operation_revision_sha256',occ->>'operation_revision_sha256',
+      'lifecycle_stage',st.stage,'event_contract_ref',occ->>'event_contract_ref',
+      'event_contract_sha256',occ->>'event_contract_sha256','effect_scope',scope0,'domain',occ->>'domain',
+      'harness_action',p_event,'occurrence_schema_version',occ->>'schema_version'));
+    effect_authority0:=coalesce(groups0->>'status'='SELECTED'
+     AND EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(consumer#>'{calculation,manifest,rules}','[]'::jsonb)) r
+      WHERE r->>'rule_code'='VERSIONED_CONTRACT_BOUNDARY' AND r->>'revision'=rule0.version::text
+       AND r->>'digest'=rule_digest AND r->>'applicability'='SELECTED')
+     AND EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(consumer#>'{observation_readback,observations}','[]'::jsonb)) o
+      WHERE o->>'rule_code'='VERSIONED_CONTRACT_BOUNDARY' AND o->>'revision'=rule0.version::text
+       AND o->>'digest'=rule_digest AND o->'occurrence'=occ
+       AND o#>'{facts,operation_effect_mode_contract_valid}'='true'::jsonb),false);
+   END IF;
+  END IF;
+  IF NOT effect_authority0 THEN codes:=codes||'"LIFECYCLE_EFFECT_AUTHORITY_UNATTESTED"'; END IF;
  END IF;
  decision:=CASE WHEN jsonb_array_length(codes)>0 OR structural->>'decision'='BLOCK' THEN 'BLOCK'
   ELSE coalesce(structural->>'decision','BLOCK') END;
@@ -434,7 +1748,9 @@ BEGIN
     'calculation_digest',consumer#>>'{calculation,calculation_digest}','package_digest',consumer#>>'{calculation,package_digest}',
     'receipt_ids',ids,'evidence_material_sha256',CASE WHEN material IS NOT NULL THEN consumer->>'evidence_material_sha256' END,
     'evidence_registered',false,'caller_facts_used',false),
-  'normative_evidence_material',material,'effect_authority',false);
+  'normative_evidence_material',material,'effect_authority',effect_authority0,
+  'sandbox_effect_identity',CASE WHEN effect_authority0 THEN effect_identity END,
+  'sandbox_effect_rule_digest',CASE WHEN effect_authority0 THEN rule_digest END);
  rsha:=private.lf_sha256_jsonb_v1(core);
  INSERT INTO private.lf_execution_transition_receipts_v1(execution_id,step_id,stage,event,decision,codes,stage_context_state,
   stage_context_sha256,structural_receipt_sha256,normative_status,normative_reason,normative_calculation_digest,
