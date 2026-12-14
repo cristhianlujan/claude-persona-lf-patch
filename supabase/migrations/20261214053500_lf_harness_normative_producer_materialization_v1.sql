@@ -978,6 +978,7 @@ BEGIN
    AND sc.step_id=ev->>'step_id' AND sc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
  JOIN private.lf_lifecycle_stages_v1 st ON st.stage=private.lf_step_stage_v1(c.operation_code,sc.step_id)
  JOIN private.lf_harness_event_map_v1 em ON em.event_code=ev->>'event_code'
+   AND em.harness_event=ev->>'harness_action'
  JOIN public.v_lf_event_contract_provenance_effective_v4 v0 ON v0.event_type=em.event_code
    AND v0.contract_sha256=ev->>'event_contract_sha256' AND v0.provenance_valid
  WHERE c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO') AND NOT st.effect_stage
