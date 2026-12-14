@@ -149,6 +149,8 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
             print("LF_RECOVERY_INCIDENT="+json.dumps(record,sort_keys=True,ensure_ascii=False),flush=True)
     # The shared resolver accepts the incident but cannot apply without
     # verified mandate budget and a competent material repair port.
+    if admitted is not None and callable(getattr(admitted["adapter"],"bind_observer",None)):
+        admitted["adapter"].bind_observer(inspect)
     return module["receive_external_incident"](inc,observer=Port(),admitted=admitted)
 
 
@@ -2090,4 +2092,6 @@ END $normative_promote$;
         run_cmd(["docker", "rm", "-f", name], check=False)
 
 if __name__ == "__main__":
-    main()
+    from pase_recovery import runtime
+    with runtime() as admitted_recovery:
+        main(admitted_recovery=admitted_recovery)
