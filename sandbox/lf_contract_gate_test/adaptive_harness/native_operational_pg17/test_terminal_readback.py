@@ -619,6 +619,39 @@ class GovernedMaterialization(unittest.TestCase):
         self.assertNotIn("UPDATE public.",migration)
 
 class GlobalGuidance(unittest.TestCase):
+    def test_cross_process_continuity_is_core_even_without_parent_projection(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
+        self.assertIn("Continuation between processes is mandatory",rules)
+        self.assertIn("Do not advance to a process excluded by the mandate",rules)
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            policy={"policy_code":"POL-LF-HARNESS-MODULAR-CONFIGURATION","policy_version":"fixture",
+                    "modules":{k:{"activation":"DISABLED","required":True,"when":k}
+                               for k in ("ddl","declarative_dml","publication")}}
+            with_parent=copy.deepcopy(policy)
+            with_parent["modules"]["parent"]={"activation":"CONDITIONAL","required":True,"when":"parent"}
+            cases=({}, {"policy":policy,"authorized_events":()},
+                   {"policy":with_parent,"authorized_events":("publication",)},
+                   {"policy":with_parent,"authorized_events":("parent",)})
+            for args in cases:
+                for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                    c=make(action,"fixture","fixture",**args)
+                    for marker in ("CONTINUIDAD ENTRE PROCESOS","mandato original autorizado",
+                                   "siguiente proceso u obligación elegible","aun sin módulo parent",
+                                   "ni pidas otra aprobación vigente","avances fuera del alcance",
+                                   "cursor de reanudación","distingue suspensión de cierre"):
+                        self.assertIn(marker,c["instruction"])
+                    self.assertTrue(c["continuity_required"])
+                    self.assertFalse(c["terminal_response_allowed"])
+                    self.assertFalse(c["effect_authority"])
+                    self.assertFalse(c["user_action_required"])
+        finally:
+            del sys.path[:2]
+
     def test_mandate_entry_precedes_router_and_projects_to_contract(self):
         import sys
         root=Path(__file__).resolve().parents[4]
