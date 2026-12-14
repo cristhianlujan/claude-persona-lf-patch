@@ -1,0 +1,31 @@
+{
+  "policy_code": "POL-LF-HARNESS-MODULAR-CONFIGURATION",
+  "base_policy_version": "v1.0",
+  "base_policy_sha": "6f6da482d12f8a4daa9004aa6248fdb7d905b898298852da39d97bdf91d144f0",
+  "policy_version": "v1.1-candidate",
+  "status": "CANDIDATE",
+  "rule_enforcement": {
+    "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+    "default_mode": "ENFORCE",
+    "overrides": [
+      {
+        "rule_code": "EKB_PREVENTION_CLOSURE",
+        "rule_version": 2,
+        "rule_hash": "73d6a5fff01ed17cf83cff6134f3dd8c57df973cbb1f554c8c2218431da42947",
+        "lifecycle_stage": "E4",
+        "nucleo_nodo": "ETAPA.CONSTRUCCION",
+        "condition_path": [
+          "der"
+        ],
+        "required_facts": [
+          "ekb_error_learning_receipt_valid"
+        ],
+        "mode": "OBSERVE_ONLY",
+        "restriction": "INDEPENDENT_NONTERMINAL_WORK",
+        "closure_mode": "ENFORCE"
+      }
+    ],
+    "authority": "CONFIGURATION_CANDIDATE_ONLY",
+    "effect_authority": false
+  }
+}
