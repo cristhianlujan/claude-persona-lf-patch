@@ -282,6 +282,9 @@ CREATE OR REPLACE FUNCTION private.lf_harness_prepare_fact_material_candidate_v1
 DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTYPE;
  o jsonb; d jsonb; rb jsonb; m jsonb; vals jsonb:='{}'::jsonb; kv record; n int;
  reason0 text; p_oid regprocedure; required0 jsonb; shape0 boolean; shape_oid regprocedure; contract0 jsonb; mode0 boolean; mode_oid regprocedure; stage_effect0 boolean;
+ source0 private.lf_execution_transition_receipts_v1%ROWTYPE; source_count0 int; source_action0 text;source_sha0 text;
+ boundary0 jsonb; proof0 jsonb; ledger_parts0 text[]; ledger0 jsonb; out_decl0 jsonb;
+ resolver_oid0 regprocedure; value0 boolean; source_refs0 jsonb:='{}'::jsonb;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -410,6 +413,61 @@ BEGIN
         IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
         THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
         vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
+       ELSIF kv.key IN ('contract_required_output_valid','contract_canonical_vocabulary_and_binding_valid',
+                            'contract_structured_output_quality_separated') THEN
+        -- Resolve post-production facts from a distinct, earlier calculation.
+        -- The declaration names the predecessor action, never an occurrence ID.
+        source_action0:=d->>'source_action';
+        IF source_action0 IS NULL OR source_action0=p_event OR NOT EXISTS(
+          SELECT 1 FROM private.lf_harness_event_map_v1 x WHERE x.harness_event=source_action0)
+        THEN reason0:='FACT_MATERIAL_PREDECESSOR_ACTION_UNDECLARED';EXIT;END IF;
+        SELECT count(*),min(x.receipt_sha256) INTO source_count0,source_sha0
+         FROM private.lf_execution_transition_receipts_v1 x
+         WHERE x.execution_id=p_execution_id AND x.step_id=p_step_id AND x.event=source_action0
+          AND x.seq<pr.seq AND x.decision_material#>>'{occurrence_binding,phase}'='REUSED'
+          AND x.normative_status IN ('CALCULATED_COMPLIANT','VIOLATION')
+          AND x.occurrence->>'operation_revision_sha256'=b->>'operation_revision_sha256'
+          AND x.occurrence->>'step_contract_sha256'=b->>'step_contract_sha256';
+        IF source_count0<>1 THEN reason0:='FACT_MATERIAL_PREDECESSOR_UNRESOLVED';EXIT;END IF;
+        SELECT x.* INTO STRICT source0 FROM private.lf_execution_transition_receipts_v1 x
+         WHERE x.execution_id=p_execution_id AND x.step_id=p_step_id AND x.event=source_action0 AND x.receipt_sha256=source_sha0;
+        boundary0:=private.lf_harness_contract_boundary_readback_v1(p_execution_id,p_step_id,source_action0,source_sha0);
+        IF boundary0 IS NULL THEN reason0:='FACT_MATERIAL_PREDECESSOR_READBACK_UNVERIFIED';EXIT;END IF;
+        proof0:=source0.decision_material#>'{normative_direct,producer_binding_receipts,0}';
+        IF kv.key='contract_required_output_valid' THEN
+         resolver_oid0:=to_regprocedure('private.lf_harness_required_output_v1(jsonb,jsonb)');
+         IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_required_output_v1#resolved/'||kv.key
+           OR resolver_oid0 IS NULL OR d#>>ARRAY['fact_resolver_definition_sha256',kv.key] IS DISTINCT FROM
+             encode(sha256(convert_to(pg_get_functiondef(resolver_oid0),'UTF8')),'hex')
+         THEN reason0:='FACT_MATERIAL_POST_OUTPUT_RESOLVER_UNVERIFIED';EXIT;END IF;
+         ledger_parts0:=regexp_match(proof0->>'ledger_ref','^supabase://private/lf_evidence_ledger_v1/([0-9a-f-]{36})#([0-9a-f]{64})$');
+         IF ledger_parts0 IS NULL THEN reason0:='FACT_MATERIAL_PREDECESSOR_LEDGER_UNRESOLVED';EXIT;END IF;
+         SELECT x.receipt_payload->'normative_fact_material' INTO ledger0 FROM private.lf_evidence_ledger_v1 x
+          WHERE x.receipt_id=ledger_parts0[1]::uuid AND x.receipt_sha256=ledger_parts0[2]
+           AND x.execution_id=p_execution_id AND x.subject_sha256=proof0->>'subject_sha256';
+         IF NOT FOUND THEN reason0:='FACT_MATERIAL_PREDECESSOR_LEDGER_UNRESOLVED';EXIT;END IF;
+         SELECT count(*),jsonb_agg(sc.output_payload)->0 INTO n,out_decl0 FROM public.lf_operation_step_contracts sc
+          WHERE sc.operation_code=ctx->>'operation_code' AND sc.step_id=p_step_id
+           AND sc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO');
+         IF n<>1 THEN reason0:='FACT_MATERIAL_POST_OUTPUT_CONTRACT_UNRESOLVED';EXIT;END IF;
+         value0:=private.lf_harness_required_output_v1(out_decl0,
+          jsonb_build_object('normative_fact_material',ledger0,'effect_authority',source0.decision_material->'effect_authority'));
+        ELSE
+         resolver_oid0:=to_regprocedure('private.lf_harness_contract_boundary_readback_v1(text,text,text,text)');
+         IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_contract_boundary_readback_v1#resolved/'||kv.key
+           OR resolver_oid0 IS NULL OR d#>>ARRAY['fact_resolver_definition_sha256',kv.key] IS DISTINCT FROM
+             encode(sha256(convert_to(pg_get_functiondef(resolver_oid0),'UTF8')),'hex')
+         THEN reason0:='FACT_MATERIAL_POST_BOUNDARY_RESOLVER_UNVERIFIED';EXIT;END IF;
+         value0:=CASE kv.key WHEN 'contract_canonical_vocabulary_and_binding_valid'
+           THEN (boundary0->>'event_and_consumer_bound')::boolean
+           ELSE (boundary0->>'separate_calculation_observed')::boolean END;
+        END IF;
+        IF value0 IS NULL THEN reason0:='FACT_MATERIAL_POST_VALUE_UNDETERMINED';EXIT;END IF;
+        IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
+        THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT;END IF;
+        vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',value0));
+        source_refs0:=source_refs0||jsonb_build_object(kv.key,jsonb_build_object(
+           'transition_receipt_sha256',source_sha0,'ledger_ref',proof0->>'ledger_ref','source_action',source_action0));
        ELSIF rb->'resolved'->kv.key IS NULL OR rb->'resolved'->kv.key='null'::jsonb THEN
         reason0:='FACT_MATERIAL_VALUE_UNDETERMINED';EXIT;
        ELSIF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key
@@ -431,6 +489,7 @@ BEGIN
  END IF;
  m:=jsonb_build_object('occurrence',o,'resolver_id',d->>'resolver_id','output_code',p_output_code,
    'producer_revision',b->>'operation_revision_sha256','producer_digest',b->>'producer_definition_sha256','facts',vals);
+ IF source_refs0<>'{}'::jsonb THEN m:=m||jsonb_build_object('source_receipts',source_refs0);END IF;
  RETURN jsonb_build_object('state','MATERIAL_PREPARED','material',m,'subject_sha256',private.lf_sha256_jsonb_v1(m),
    'producer_readback_sha256',private.lf_sha256_jsonb_v1(rb),'prepared_receipt_sha256',p_prepared_sha,
    'persisted',false,'provider_readback_verified',false,'fact_authority_verified',false,'effect_authority',false);
@@ -947,6 +1006,98 @@ BEGIN
   structural->>'receipt_sha256',nstatus,nreason,consumer#>>'{calculation,calculation_digest}',occ,rsha,core);
  RETURN core||jsonb_build_object('receipt_sha256',rsha);
 END $function$;
+-- Materialize a successor declaration using the existing Train authority.
+-- Preserve the previous contract and the effect/activation ceiling.
+DO $declaration$
+DECLARE old public.lf_operation_contracts%ROWTYPE; tr public.lf_operation_execution%ROWTYPE;
+ step0 public.lf_operation_step_contracts%ROWTYPE; ev jsonb; complete0 jsonb;
+ pre0 jsonb; post0 jsonb; pre_refs jsonb; post_refs jsonb; pre_digests jsonb; post_digests jsonb;
+ not_due_pre jsonb; not_due_post jsonb; next_allowed jsonb; next_code text; decl jsonb;
+ provider0 text; event0 record; producer0 regprocedure; n int; v int;
+BEGIN
+ SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+ AND e.target_code ~ '^[0-9]{14}_lf_harness_normative_producer_materialization_v1$'
+ AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+ AND e.manifest->>'producer'='lf-migration-merge-train'
+ AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id')
+ FOR SHARE;
+ IF public.lf_router_downstream_authority_validate_v1(tr.execution_id)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_TRAIN_AUTHORITY_REQUIRED';END IF;
+ SELECT resolver_id INTO STRICT provider0 FROM private.lf_evidence_resolver_registry_v1
+ WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+ AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+ SELECT c.* INTO STRICT old FROM public.lf_operation_contracts c
+ WHERE c.status='ACTIVE' AND c.allowed->>'authority_ceiling'='CONTEXT_DECLARATION_ONLY'
+ AND c.allowed->'sandbox_only'='true'::jsonb AND c.allowed->'production_allowed'='false'::jsonb
+ AND c.allowed->'runtime_effect_enabled'='false'::jsonb AND c.allowed#>>'{lifecycle,domain}'='plataforma'
+ AND jsonb_array_length(c.allowed#>'{lifecycle,events}')=1
+ AND EXISTS(SELECT 1 FROM jsonb_array_elements(c.allowed#>'{lifecycle,events}') e
+   WHERE e->>'producer_ref'='public.lf_execution_facts_v1(text,text)' AND e->>'harness_action'='PRODUCE'
+    AND jsonb_typeof(e->'normative_outputs')='array') FOR UPDATE;
+ IF EXISTS(SELECT 1 FROM public.lf_operation_execution x WHERE x.operation_code=old.operation_code)
+ THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_EXECUTION_REQUIRES_REVISION_ROUTE';END IF;
+ ev:=old.allowed#>'{lifecycle,events,0}';
+ SELECT * INTO STRICT step0 FROM public.lf_operation_step_contracts s WHERE s.operation_code=old.operation_code
+   AND s.step_id=ev->>'step_id' AND s.status='ACTIVE';
+ IF step0.input_required IS DISTINCT FROM '["sealed_occurrence","operation_revision_pin","step_contract_pin"]'::jsonb
+ OR step0.output_payload IS DISTINCT FROM '{"normative_fact_material":"object","effect_authority":false}'::jsonb
+ OR private.lf_harness_no_effect_mode_contract_v1(old.allowed,old.blocked,false,'NO_EFFECT') IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_SOURCE_CONTRACT_UNSUPPORTED';END IF;
+ producer0:=to_regprocedure(ev->>'producer_ref');
+ IF producer0 IS NULL OR ev->>'producer_definition_sha256' IS DISTINCT FROM
+ encode(sha256(convert_to(pg_get_functiondef(producer0),'UTF8')),'hex')
+ THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_PRODUCER_DRIFT';END IF;
+ SELECT count(*),jsonb_agg(x.value)->0 INTO n,pre0 FROM jsonb_array_elements(ev->'normative_outputs') x
+ WHERE x.value->>'resolver_id'=provider0 AND jsonb_typeof(x.value->'fact_resolver_refs')='object';
+ IF n<>1 OR jsonb_array_length(ev->'normative_outputs')<>1 THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_PREIMAGE_AMBIGUOUS';END IF;
+ -- Semantic fact declarations are data, not group-index dispatch.
+ SELECT jsonb_object_agg(fact,'supabase://'||replace(split_part(sig,'(',1),'.','/')||'#resolved/'||fact),
+        jsonb_object_agg(fact,encode(sha256(convert_to(pg_get_functiondef(to_regprocedure(sig)),'UTF8')),'hex'))
+ INTO pre_refs,pre_digests FROM (VALUES
+ ('contract_input_shape_valid','private.lf_harness_contract_input_shape_v1(jsonb,jsonb,jsonb)'),
+ ('operation_effect_mode_contract_valid','private.lf_harness_no_effect_mode_contract_v1(jsonb,jsonb,boolean,text)')) q(fact,sig);
+ pre0:=pre0||jsonb_build_object('fact_resolver_refs',(pre0->'fact_resolver_refs')||pre_refs,
+   'fact_resolver_definition_sha256',coalesce(pre0->'fact_resolver_definition_sha256','{}'::jsonb)||pre_digests);
+ SELECT jsonb_object_agg(fact,'supabase://'||replace(split_part(sig,'(',1),'.','/')||'#resolved/'||fact),
+        jsonb_object_agg(fact,encode(sha256(convert_to(pg_get_functiondef(to_regprocedure(sig)),'UTF8')),'hex'))
+ INTO post_refs,post_digests FROM (VALUES
+ ('contract_required_output_valid','private.lf_harness_required_output_v1(jsonb,jsonb)'),
+ ('contract_canonical_vocabulary_and_binding_valid','private.lf_harness_contract_boundary_readback_v1(text,text,text,text)'),
+ ('contract_structured_output_quality_separated','private.lf_harness_contract_boundary_readback_v1(text,text,text,text)')) q(fact,sig);
+ SELECT jsonb_object_agg(k,jsonb_build_object('disposition','NOT_DUE','reason','Requires completed predecessor output and calculation'))
+ INTO not_due_pre FROM jsonb_object_keys(post_refs) k;
+ SELECT jsonb_object_agg(k,jsonb_build_object('disposition','NOT_DUE','reason','Typed inputs are assessed before producing output'))
+ INTO not_due_post FROM jsonb_object_keys(pre_refs) k WHERE k='contract_input_shape_valid';
+ ev:=ev||jsonb_build_object('normative_outputs',jsonb_build_array(pre0),'normative_applicability',not_due_pre);
+ SELECT v0.event_type,v0.contract_sha256 INTO STRICT event0 FROM public.v_lf_event_contract_provenance_effective_v4 v0
+ JOIN private.lf_harness_event_map_v1 em ON em.event_code=v0.event_type WHERE em.harness_event='COMPLETE' AND v0.provenance_valid;
+ post0:=jsonb_build_object('output_code','CONTRACT_COMPLETION_READBACK','resolver_id',provider0,'source_action',ev->>'harness_action',
+    'fact_resolver_refs',post_refs||(pre0->'fact_resolver_refs'-'contract_input_shape_valid'),
+    'fact_resolver_definition_sha256',post_digests||(pre_digests-'contract_input_shape_valid'));
+ complete0:=(ev-'normative_outputs'-'normative_applicability')||jsonb_build_object(
+   'harness_action','COMPLETE','event_code',event0.event_type,'event_contract_sha256',event0.contract_sha256,
+   'normative_outputs',jsonb_build_array(post0),'normative_applicability',not_due_post);
+ v:=(old.allowed#>>'{lifecycle,version}')::int+1;
+ next_code:=old.contract_code||'-r'||v::text;
+ next_allowed:=jsonb_set(jsonb_set(old.allowed,'{lifecycle,events}',jsonb_build_array(ev,complete0)),'{lifecycle,version}',to_jsonb(v));
+ decl:=jsonb_build_object('operation_code',old.operation_code,'contract_code',next_code,'contract_path',tr.target_path,
+  'allowed',next_allowed,'required_before_write',old.required_before_write,'required_after_write',old.required_after_write,'blocked',old.blocked);
+ UPDATE public.lf_operation_contracts c SET status='SUPERSEDED',updated_by_execution_id=tr.execution_id
+ WHERE c.operation_code=old.operation_code AND c.contract_code=old.contract_code AND c.contract_sha=old.contract_sha AND c.status=old.status;
+ GET DIAGNOSTICS n=ROW_COUNT;IF n<>1 THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_PREIMAGE_CHANGED';END IF;
+ INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_path,contract_sha,allowed,
+  required_before_write,required_after_write,blocked,status,created_by_execution_id)
+ VALUES(old.operation_code,next_code,tr.target_path,private.lf_sha256_jsonb_v1(decl),next_allowed,
+  old.required_before_write,old.required_after_write,old.blocked,'ACTIVE',tr.execution_id);
+ IF NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=old.operation_code
+   AND c.contract_code=old.contract_code AND c.status='SUPERSEDED' AND c.allowed=old.allowed AND c.contract_sha=old.contract_sha)
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=old.operation_code
+   AND c.contract_code=next_code AND c.status='ACTIVE' AND c.allowed=next_allowed AND c.contract_sha=private.lf_sha256_jsonb_v1(decl))
+ THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_READBACK_FAILED';END IF;
+ RAISE NOTICE 'NORMATIVE_DECLARATION_SUCCESSOR_CANDIDATE events=% effect_authority=false',jsonb_array_length(next_allowed#>'{lifecycle,events}');
+END $declaration$;
+
 -- The rule package owns applicability. Provider registry rows are shared,
 -- not per-operation credentials. A shared action selector matches any operation
 -- with the same attested event contract, stage, domain and effect scope.
@@ -956,6 +1107,7 @@ DECLARE
  ref0 text; resolver0 text; moments0 jsonb; g jsonb; fact0 text; groups0 jsonb:='[]'::jsonb;
  moment0 jsonb; refs0 jsonb; group_moments0 jsonb; gaps0 jsonb:='[]'::jsonb;
  ref_digest0 text; ref_parts0 text[]; candidates0 int; resolved0 int; group_gap0 boolean;
+ due0 int; not_due0 int; explicit0 jsonb; disposition0 text;
  m jsonb; trial jsonb; proposal jsonb; v int; verdict jsonb; digest0 text; tests jsonb;
 BEGIN
  SELECT * INTO STRICT prior FROM plataforma.nucleo_regla_versiones
@@ -973,7 +1125,7 @@ BEGIN
    'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
    'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||v0.event_type,
    'event_contract_sha256',v0.contract_sha256,'effect_scope','NO_EFFECT'),
-   'outputs',ev->'normative_outputs','producer_ref',ev->>'producer_ref',
+   'outputs',ev->'normative_outputs','applicability',ev->'normative_applicability','producer_ref',ev->>'producer_ref',
    'producer_digest',ev->>'producer_definition_sha256')) INTO moments0
  FROM public.lf_operation_contracts c
  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.allowed#>'{lifecycle,events}')='array'
@@ -997,11 +1149,21 @@ BEGIN
  FOR g IN SELECT value FROM jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') LOOP
   refs0:='{}'::jsonb; group_moments0:='[]'::jsonb; group_gap0:=false;
   FOR moment0 IN SELECT value FROM jsonb_array_elements(moments0) LOOP
+   due0:=0;not_due0:=0;
    FOR fact0 IN SELECT value FROM jsonb_array_elements_text(g->'required_facts') LOOP
     SELECT count(*),min(d->'fact_resolver_refs'->>fact0),min(d->'fact_resolver_definition_sha256'->>fact0)
       INTO candidates0,ref0,ref_digest0
     FROM jsonb_array_elements(moment0->'outputs') d
     WHERE d->>'resolver_id'=resolver0 AND jsonb_typeof(d->'fact_resolver_refs'->fact0)='string';
+    explicit0:=moment0->'applicability'->fact0;
+    IF candidates0=0 AND explicit0->>'disposition'='NOT_DUE'
+      AND jsonb_typeof(explicit0->'reason')='string' AND nullif(btrim(explicit0->>'reason'),'') IS NOT NULL THEN
+      not_due0:=not_due0+1;CONTINUE;
+    END IF;
+    IF explicit0 IS NOT NULL AND explicit0->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE' THEN
+      group_gap0:=true;gaps0:=gaps0||jsonb_build_array(jsonb_build_object('condition_path',g->'condition_path',
+        'fact',fact0,'context',moment0->'context','reason','CONFLICTING_APPLICABILITY_DECLARATION'));CONTINUE;
+    END IF;
     ref_parts0:=regexp_match(coalesce(ref0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
     resolved0:=0;
     IF candidates0=1 AND ref_parts0 IS NOT NULL AND ref_parts0[3]=fact0 THEN
@@ -1018,11 +1180,20 @@ BEGIN
        'reason',CASE WHEN candidates0=0 THEN 'DECLARATION_OR_APPLICABILITY_MISSING'
         WHEN candidates0<>1 THEN 'DECLARATION_AMBIGUOUS' WHEN resolved0<>1 THEN 'RESOLVER_DEFINITION_UNVERIFIED'
         ELSE 'CROSS_CONTEXT_MAPPING_CONFLICT' END));
-    ELSE refs0:=refs0||jsonb_build_object(fact0,ref0);
+    ELSE refs0:=refs0||jsonb_build_object(fact0,ref0);due0:=due0+1;
     END IF;
    END LOOP;
-   group_moments0:=group_moments0||jsonb_build_array(jsonb_build_object('context',moment0->'context','disposition','APPLICABLE_DUE'));
+   disposition0:=CASE WHEN due0=jsonb_array_length(g->'required_facts') THEN 'APPLICABLE_DUE'
+    WHEN not_due0=jsonb_array_length(g->'required_facts') THEN 'NOT_DUE' END;
+   IF disposition0 IS NULL THEN group_gap0:=true;
+    gaps0:=gaps0||jsonb_build_array(jsonb_build_object('condition_path',g->'condition_path',
+     'context',moment0->'context','reason','GROUP_APPLICABILITY_UNRESOLVED','due_facts',due0,'not_due_facts',not_due0));
+   ELSE group_moments0:=group_moments0||jsonb_build_array(jsonb_build_object('context',moment0->'context','disposition',disposition0));END IF;
   END LOOP;
+  IF NOT group_gap0 AND (SELECT count(*) FROM jsonb_object_keys(refs0))<>jsonb_array_length(g->'required_facts') THEN
+   group_gap0:=true;gaps0:=gaps0||jsonb_build_array(jsonb_build_object('condition_path',g->'condition_path',
+    'reason','NO_POSITIVE_PRODUCER_FOR_REQUIRED_FACT'));
+  END IF;
   IF NOT group_gap0 THEN
    groups0:=groups0||jsonb_build_array(g||jsonb_build_object('moments',
      (SELECT jsonb_agg(DISTINCT x.value) FROM jsonb_array_elements(group_moments0) x),'fact_resolver_refs',refs0));

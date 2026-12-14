@@ -412,7 +412,11 @@ def main():
                 continue
             # A consumer migration outside the Núcleo replays on the minimal LF execution surface, with a
             # synthetic Train execution for its exact file name so its own authority block runs unchanged.
-            if not CORE_NAME.fullmatch(path.name) and "lf_router_downstream_authority_validate_v1" in path.read_text():
+            migration_text = path.read_text(encoding="utf-8")
+            normative_replay = ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_text
+                                and "private.lf_evidence_resolver_registry_v1" in migration_text
+                                and "plataforma.nucleo_regla_versiones" in migration_text)
+            if not normative_replay and not CORE_NAME.fullmatch(path.name) and "lf_router_downstream_authority_validate_v1" in migration_text:
                 psql(name, (HERE / "harness_consumer_pg17.sql").read_text())
                 code = path.name[:-4]
                 psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest) "
@@ -1146,6 +1150,21 @@ INSERT INTO transversal.decision_log VALUES
                     and "private.lf_evidence_resolver_registry_v1" in migration_sql
                     and "plataforma.nucleo_regla_versiones" in migration_sql):
                 hydrate_normative_producer_replay_dependencies(name)
+                if "lf_router_downstream_authority_validate_v1" in migration_sql:
+                    # Existing isolated Train transport fixture, after the full schema.
+                    psql(name, (HERE / "harness_consumer_pg17.sql").read_text())
+                    code = path.stem
+                    fixture_pr = str(uuid.uuid4().int % (10**12) + 1)
+                    fixture_run = str(uuid.uuid4().int % (10**12) + 1)
+                    fixture_id = "EXEC-DB-TRAIN-PR" + fixture_pr + "-" + code[:14] + "-R" + fixture_run
+                    manifest = {"producer": "lf-migration-merge-train", "pr": fixture_pr,
+                                "train_run_id": fixture_run, "fixture_only": True, "effect_authority": False}
+                    values = [fixture_id, "ACTUALIZACION_DB_LF", "MIGRATION", code,
+                              git("config", "--get", "remote.origin.url").strip(), str(path.relative_to(ROOT)),
+                              "IN_PROGRESS", json.dumps(manifest), fixture_id]
+                    psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
+                         "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
+                         + ",".join(sql_literal(x) for x in values) + ");")
             replay = psql(name, path.read_text())
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)

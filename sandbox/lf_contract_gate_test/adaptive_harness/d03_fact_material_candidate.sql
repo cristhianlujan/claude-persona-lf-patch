@@ -64,6 +64,9 @@ CREATE FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(
 DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTYPE;
  o jsonb; d jsonb; rb jsonb; m jsonb; vals jsonb:='{}'::jsonb; kv record; n int;
  reason0 text; p_oid regprocedure; required0 jsonb; shape0 boolean; shape_oid regprocedure; contract0 jsonb; mode0 boolean; mode_oid regprocedure; stage_effect0 boolean;
+ source0 private.lf_execution_transition_receipts_v1%ROWTYPE; source_count0 int; source_action0 text;source_sha0 text;
+ boundary0 jsonb; proof0 jsonb; ledger_parts0 text[]; ledger0 jsonb; out_decl0 jsonb;
+ resolver_oid0 regprocedure; value0 boolean; source_refs0 jsonb:='{}'::jsonb;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -192,6 +195,61 @@ BEGIN
         IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
         THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
         vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
+       ELSIF kv.key IN ('contract_required_output_valid','contract_canonical_vocabulary_and_binding_valid',
+                            'contract_structured_output_quality_separated') THEN
+        -- Resolve post-production facts from a distinct, earlier calculation.
+        -- The declaration names the predecessor action, never an occurrence ID.
+        source_action0:=d->>'source_action';
+        IF source_action0 IS NULL OR source_action0=p_event OR NOT EXISTS(
+          SELECT 1 FROM private.lf_harness_event_map_v1 x WHERE x.harness_event=source_action0)
+        THEN reason0:='FACT_MATERIAL_PREDECESSOR_ACTION_UNDECLARED';EXIT;END IF;
+        SELECT count(*),min(x.receipt_sha256) INTO source_count0,source_sha0
+         FROM private.lf_execution_transition_receipts_v1 x
+         WHERE x.execution_id=p_execution_id AND x.step_id=p_step_id AND x.event=source_action0
+          AND x.seq<pr.seq AND x.decision_material#>>'{occurrence_binding,phase}'='REUSED'
+          AND x.normative_status IN ('CALCULATED_COMPLIANT','VIOLATION')
+          AND x.occurrence->>'operation_revision_sha256'=b->>'operation_revision_sha256'
+          AND x.occurrence->>'step_contract_sha256'=b->>'step_contract_sha256';
+        IF source_count0<>1 THEN reason0:='FACT_MATERIAL_PREDECESSOR_UNRESOLVED';EXIT;END IF;
+        SELECT x.* INTO STRICT source0 FROM private.lf_execution_transition_receipts_v1 x
+         WHERE x.execution_id=p_execution_id AND x.step_id=p_step_id AND x.event=source_action0 AND x.receipt_sha256=source_sha0;
+        boundary0:=private.lf_harness_contract_boundary_readback_v1(p_execution_id,p_step_id,source_action0,source_sha0);
+        IF boundary0 IS NULL THEN reason0:='FACT_MATERIAL_PREDECESSOR_READBACK_UNVERIFIED';EXIT;END IF;
+        proof0:=source0.decision_material#>'{normative_direct,producer_binding_receipts,0}';
+        IF kv.key='contract_required_output_valid' THEN
+         resolver_oid0:=to_regprocedure('private.lf_harness_required_output_v1(jsonb,jsonb)');
+         IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_required_output_v1#resolved/'||kv.key
+           OR resolver_oid0 IS NULL OR d#>>ARRAY['fact_resolver_definition_sha256',kv.key] IS DISTINCT FROM
+             encode(sha256(convert_to(pg_get_functiondef(resolver_oid0),'UTF8')),'hex')
+         THEN reason0:='FACT_MATERIAL_POST_OUTPUT_RESOLVER_UNVERIFIED';EXIT;END IF;
+         ledger_parts0:=regexp_match(proof0->>'ledger_ref','^supabase://private/lf_evidence_ledger_v1/([0-9a-f-]{36})#([0-9a-f]{64})$');
+         IF ledger_parts0 IS NULL THEN reason0:='FACT_MATERIAL_PREDECESSOR_LEDGER_UNRESOLVED';EXIT;END IF;
+         SELECT x.receipt_payload->'normative_fact_material' INTO ledger0 FROM private.lf_evidence_ledger_v1 x
+          WHERE x.receipt_id=ledger_parts0[1]::uuid AND x.receipt_sha256=ledger_parts0[2]
+           AND x.execution_id=p_execution_id AND x.subject_sha256=proof0->>'subject_sha256';
+         IF NOT FOUND THEN reason0:='FACT_MATERIAL_PREDECESSOR_LEDGER_UNRESOLVED';EXIT;END IF;
+         SELECT count(*),jsonb_agg(sc.output_payload)->0 INTO n,out_decl0 FROM public.lf_operation_step_contracts sc
+          WHERE sc.operation_code=ctx->>'operation_code' AND sc.step_id=p_step_id
+           AND sc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO');
+         IF n<>1 THEN reason0:='FACT_MATERIAL_POST_OUTPUT_CONTRACT_UNRESOLVED';EXIT;END IF;
+         value0:=private.lf_harness_required_output_v1(out_decl0,
+          jsonb_build_object('normative_fact_material',ledger0,'effect_authority',source0.decision_material->'effect_authority'));
+        ELSE
+         resolver_oid0:=to_regprocedure('private.lf_harness_contract_boundary_readback_v1(text,text,text,text)');
+         IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_contract_boundary_readback_v1#resolved/'||kv.key
+           OR resolver_oid0 IS NULL OR d#>>ARRAY['fact_resolver_definition_sha256',kv.key] IS DISTINCT FROM
+             encode(sha256(convert_to(pg_get_functiondef(resolver_oid0),'UTF8')),'hex')
+         THEN reason0:='FACT_MATERIAL_POST_BOUNDARY_RESOLVER_UNVERIFIED';EXIT;END IF;
+         value0:=CASE kv.key WHEN 'contract_canonical_vocabulary_and_binding_valid'
+           THEN (boundary0->>'event_and_consumer_bound')::boolean
+           ELSE (boundary0->>'separate_calculation_observed')::boolean END;
+        END IF;
+        IF value0 IS NULL THEN reason0:='FACT_MATERIAL_POST_VALUE_UNDETERMINED';EXIT;END IF;
+        IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
+        THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT;END IF;
+        vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',value0));
+        source_refs0:=source_refs0||jsonb_build_object(kv.key,jsonb_build_object(
+           'transition_receipt_sha256',source_sha0,'ledger_ref',proof0->>'ledger_ref','source_action',source_action0));
        ELSIF rb->'resolved'->kv.key IS NULL OR rb->'resolved'->kv.key='null'::jsonb THEN
         reason0:='FACT_MATERIAL_VALUE_UNDETERMINED';EXIT;
        ELSIF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key
@@ -213,6 +271,7 @@ BEGIN
  END IF;
  m:=jsonb_build_object('occurrence',o,'resolver_id',d->>'resolver_id','output_code',p_output_code,
    'producer_revision',b->>'operation_revision_sha256','producer_digest',b->>'producer_definition_sha256','facts',vals);
+ IF source_refs0<>'{}'::jsonb THEN m:=m||jsonb_build_object('source_receipts',source_refs0);END IF;
  RETURN jsonb_build_object('state','MATERIAL_PREPARED','material',m,'subject_sha256',private.lf_sha256_jsonb_v1(m),
    'producer_readback_sha256',private.lf_sha256_jsonb_v1(rb),'prepared_receipt_sha256',p_prepared_sha,
    'persisted',false,'provider_readback_verified',false,'fact_authority_verified',false,'effect_authority',false);

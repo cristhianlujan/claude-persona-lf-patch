@@ -46,6 +46,7 @@ BEGIN
  RAISE NOTICE 'LF_D03_INPUT_SHAPE_CANDIDATE_PASS cases=7';
 END $input_shape$;
 ALTER TABLE public.lf_operation_step_contracts ADD COLUMN IF NOT EXISTS input_required jsonb;
+ALTER TABLE public.lf_operation_step_contracts ADD COLUMN IF NOT EXISTS output_payload jsonb;
 INSERT INTO plataforma.nucleo_hechos(codigo,tipo_dato) VALUES ('contract_input_shape_valid','boolean') ON CONFLICT DO NOTHING;
 -- Test the classification independently of admission or effect authority.
 DO $effect_mode$
@@ -84,7 +85,8 @@ DECLARE e text:='EXEC-D03-'||gen_random_uuid()::text; le text:='EXEC-LEDGER-'||g
  orch text:='EXEC-ORCH-'||gen_random_uuid()::text; cap text:='FIXTURE_D03_PRODUCER';
  plan text:=private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid()));
  revision text:=substr(private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())),1,40);
- d jsonb; prep jsonb; material jsonb; reread jsonb; anchor jsonb; again jsonb; r jsonb; ref0 text;
+ d jsonb; completion_d jsonb; completion_prep jsonb; completion_out jsonb; post_refs jsonb; post_digests jsonb;
+ prep jsonb; material jsonb; reread jsonb; anchor jsonb; again jsonb; r jsonb; ref0 text;
  auth jsonb:=jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/1','request_sha256',private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())));
  check_auth jsonb; source_ref text; n int:=0;
  input_material jsonb; input_anchor jsonb; input_proof jsonb; input_ref text;
@@ -98,7 +100,8 @@ BEGIN
  (le,'OP_GENERICA','CAPABILITY',le,'fixture','fixture/ledger','IN_PROGRESS',
    jsonb_build_object('capability_code','EVIDENCE_LEDGER','orchestrator_execution_id',orch,'plan_digest',plan));
  INSERT INTO public.lf_operation_execution_steps VALUES(e,0,'init_execution','STEP_CLEAN_PASS','fixture://init','{}');
- UPDATE public.lf_operation_step_contracts SET input_required='["sealed_occurrence","operation_revision_pin","step_contract_pin"]'::jsonb
+ UPDATE public.lf_operation_step_contracts SET input_required='["sealed_occurrence","operation_revision_pin","step_contract_pin"]'::jsonb,
+ output_payload='{"normative_fact_material":"object","effect_authority":false}'::jsonb
  WHERE operation_code='OP_GENERICA' AND step_id='init_execution';
  UPDATE public.lf_operation_contracts SET allowed=allowed||'{"sandbox_only":true,"runtime_effect_enabled":false,"production_allowed":false,"authority_ceiling":"CONTEXT_DECLARATION_ONLY"}'::jsonb,
  blocked='["ALL_MUTATION","RUNTIME_ADMISSION","EFFECT_AUTHORIZATION","PRODUCTION"]'::jsonb
@@ -121,7 +124,18 @@ BEGIN
    'fact_resolver_refs',jsonb_build_object('operation_effect_mode_contract_valid','supabase://private/lf_harness_no_effect_mode_contract_v1#resolved/operation_effect_mode_contract_valid'),
    'fact_resolver_definition_sha256',jsonb_build_object('operation_effect_mode_contract_valid',
      encode(sha256(convert_to(pg_get_functiondef('private.lf_harness_no_effect_mode_contract_v1(jsonb,jsonb,boolean,text)'::regprocedure),'UTF8')),'hex')))));
- UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d)) WHERE contract_code='CONTRACT-OP';
+ SELECT jsonb_object_agg(fact,'supabase://'||replace(split_part(sig,'(',1),'.','/')||'#resolved/'||fact),
+        jsonb_object_agg(fact,encode(sha256(convert_to(pg_get_functiondef(to_regprocedure(sig)),'UTF8')),'hex'))
+ INTO post_refs,post_digests FROM (VALUES
+ ('contract_required_output_valid','private.lf_harness_required_output_v1(jsonb,jsonb)'),
+ ('contract_canonical_vocabulary_and_binding_valid','private.lf_harness_contract_boundary_readback_v1(text,text,text,text)'),
+ ('contract_structured_output_quality_separated','private.lf_harness_contract_boundary_readback_v1(text,text,text,text)')) q(fact,sig);
+ INSERT INTO plataforma.nucleo_hechos(codigo,tipo_dato) SELECT k,'boolean' FROM jsonb_object_keys(post_refs) k ON CONFLICT DO NOTHING;
+ completion_d:=(d-'normative_outputs')||jsonb_build_object('harness_action','COMPLETE','event_code','STEP_EVIDENCE',
+  'event_contract_sha256',(SELECT contract_sha256 FROM private.lf_event_type_contracts_v2 WHERE event_type='STEP_EVIDENCE'),
+  'normative_outputs',jsonb_build_array(jsonb_build_object('output_code','POST_BOUNDARY','resolver_id','LF_SUPABASE_READBACK_V1',
+   'source_action','ADMIT','fact_resolver_refs',post_refs,'fact_resolver_definition_sha256',post_digests)));
+ UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d,completion_d)) WHERE contract_code='CONTRACT-OP';
  prep:=public.lf_execution_transition_decide_v1(e,'init_execution','ADMIT',auth);
  PERFORM pg_temp.ok(prep#>>'{occurrence_binding,phase}'='PREPARED' AND prep#>>'{occurrence,effect_scope}'='NO_EFFECT','D03 prepared '||prep::text);
  -- Test provider signature preflight, before lookup or PIP invocation.
@@ -243,6 +257,16 @@ BEGIN
   PERFORM pg_temp.ok(private.lf_harness_contract_boundary_readback_v1(e||'-other','init_execution','ADMIT',r->>'receipt_sha256') IS NULL,'D03 wrong execution');
   RAISE NOTICE 'LF_D03_CONTRACT_BOUNDARY_READBACK_PASS cases=7 package_authority=fixture normative_promotion=false';
  END;
+ completion_prep:=public.lf_execution_transition_decide_v1(e,'init_execution','COMPLETE',auth);
+ PERFORM pg_temp.ok(completion_prep#>>'{occurrence_binding,phase}'='PREPARED','completion occurrence sealed '||completion_prep::text);
+ completion_out:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','COMPLETE',completion_prep->>'receipt_sha256','POST_BOUNDARY');
+ PERFORM pg_temp.ok(completion_out->>'state'='MATERIAL_PREPARED' AND completion_out->>'effect_authority'='false',
+   'post boundary material from earlier calculation '||completion_out::text);
+ PERFORM pg_temp.ok((SELECT count(*) FROM jsonb_each(completion_out#>'{material,facts}') x WHERE x.value->'value'='true'::jsonb)=3,
+   'post facts positive only from exact predecessor');
+ PERFORM pg_temp.ok((SELECT count(*) FROM jsonb_each(completion_out#>'{material,source_receipts}') x
+   WHERE x.value->>'transition_receipt_sha256'=r->>'receipt_sha256')=3,'post facts source bound');
+ RAISE NOTICE 'LF_D03_POST_PRODUCTION_ADAPTER_PASS cases=4 fixture_only=true effect_authority=false';
  BEGIN
   UPDATE private.lf_evidence_ledger_v1 SET subject_sha256=repeat('0',64) WHERE receipt_id=(anchor->>'receipt_id')::uuid;
   RAISE EXCEPTION 'D03_LEDGER_MUTATION_NOT_DENIED';
