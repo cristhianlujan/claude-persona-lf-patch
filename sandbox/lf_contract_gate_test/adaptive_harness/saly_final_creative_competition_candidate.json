@@ -1,0 +1,74 @@
+{
+  "status": "CANDIDATE_NO_EFFECT",
+  "scope": "Final comparative SALY identity construction and non-independent assessment",
+  "prior_work": {
+    "pr": 5921,
+    "execution": "EXEC-NATIVE-49192512761",
+    "state": "timeout before claim; ephemeral carrier ended; not reused"
+  },
+  "variants": [
+    "A",
+    "B3",
+    "C",
+    "A+C"
+  ],
+  "applications": [
+    "outdoor",
+    "public_home",
+    "conceptual_app",
+    "physical_bag_and_card"
+  ],
+  "same_message": true,
+  "same_photo": true,
+  "logo": "original principal asset with transparent padding cropped, unchanged visible pixels",
+  "action_anchor": "#008200",
+  "qa": {
+    "pieces": 16,
+    "contrast_pairs": 144,
+    "contrast_pass": 144,
+    "viewport_no_document_overflow": [
+      320,
+      390,
+      768,
+      1024,
+      1440
+    ],
+    "dialog_open_close": 12,
+    "filter_choices": 5,
+    "js_errors": 0,
+    "limits": "Nearest solid background contrast, not image or graphic overlap, not complete WCAG. Conceptual photo, no real user testing, no independent judge."
+  },
+  "observations": {
+    "A": "Diagonal geometry and italic bold deliver impact but risk sport-like aesthetic and Wise similarity; preserve disciplined energy rather than copying.",
+    "B3": "Modular mineral geometry distinctive from rejected neon; calm product interface, physical graphic less expressive.",
+    "C": "Open arches, legible and approachable; resemblance to wellness and generic mint identity; preserve clarity rather than discard useful attributes.",
+    "AC": "Lime field and curved framing transfer to physical and app; high saturation in home, require controlled commercial accent and dark/light variants."
+  },
+  "recommendation": {
+    "finalists": [
+      "B3",
+      "A+C"
+    ],
+    "reason": "B3 offers distinct sober technological grammar; A+C tests an expressive and versatile counterpoint. Keep A/C as reserves, not officially discarded; owner decision required before promotion."
+  },
+  "artifacts": [
+    {
+      "name": "SALY_Competencia_Creativa_v0.1.html",
+      "sha256": "c7535c565dccc6f4e82d83507adedb582ab64e5626bbcedb8f69d0db2f02bc2b"
+    },
+    {
+      "name": "SALY_Competencia_Creativa_v0.1_preview.png",
+      "sha256": "040e25bad231385490abe27ba276bd09498e3556a7d70705c14481142b4c2032"
+    },
+    {
+      "name": "SALY_Competencia_Creativa_QA_v0.1.json",
+      "sha256": "0982c26f25b7716cbfc43db7026738228bc9a7cc564b6b7bf6f5582f66dd0c4e"
+    },
+    {
+      "name": "SALY_Competencia_Creativa_paletas_v0.1.json",
+      "sha256": "c7fa493d9a9c8e086028afc4bd0903c3dcccdc46027a66898fd930900f432df8"
+    }
+  ],
+  "drive_hashes_verified": 4,
+  "effect_authority": false
+}
