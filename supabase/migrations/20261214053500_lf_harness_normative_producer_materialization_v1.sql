@@ -22,6 +22,22 @@ BEGIN
    WHERE e.status='IN_PROGRESS' AND r.decision_material#>>'{occurrence_binding,phase}'='PREPARED')
  THEN RAISE EXCEPTION 'PRODUCER_READBACK_ACTIVE_OCCURRENCE_RECONCILIATION_REQUIRED'; END IF;
 END $preflight$;
+-- A catalog event identity may serve several Harness actions. Deduplicate
+-- only the identical versioned event row; the outer producer binding still
+-- rejects duplicate declarations for the SAME action. Preserve reader ACL.
+DO $shared_event$
+DECLARE definition0 text; old0 text:='  SELECT e.event_type,e.contract_version,e.contract_sha256';
+ new0 text:='  SELECT DISTINCT e.event_type,e.contract_version,e.contract_sha256';
+BEGIN
+ definition0:=pg_get_functiondef(to_regprocedure('private.lf_operation_stage_contract_readback_v1(jsonb)'));
+ IF definition0 IS NULL THEN RAISE EXCEPTION 'SHARED_EVENT_READER_SOURCE_MISSING'; END IF;
+ IF length(definition0)-length(replace(definition0,old0,''))<>length(old0)
+ THEN RAISE EXCEPTION 'SHARED_EVENT_READER_SOURCE_DRIFT'; END IF;
+ EXECUTE replace(definition0,old0,new0);
+ IF position(new0 IN pg_get_functiondef(to_regprocedure('private.lf_operation_stage_contract_readback_v1(jsonb)')))=0
+ THEN RAISE EXCEPTION 'SHARED_EVENT_READER_READBACK_FAILED';END IF;
+END $shared_event$;
+
 CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(p_execution_id text,p_step_id text,p_event text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE e public.lf_operation_execution%ROWTYPE; contracts text[]; ev text; ctx jsonb; codes jsonb:='[]'::jsonb;
@@ -276,6 +292,60 @@ END $mode$;
 REVOKE ALL ON FUNCTION private.lf_harness_no_effect_mode_contract_v1(jsonb,jsonb,boolean,text)
  FROM PUBLIC,anon,authenticated,service_role;
 
+-- The OPERATION component type is archival, not executable by the
+-- evaluator compatibility dispatcher. Reuse the canonical continuation
+-- decision and the two actual versioned contract rows. A later version may
+-- not silently replace an earlier contract or its pinned obligations.
+CREATE OR REPLACE FUNCTION private.lf_harness_contract_version_transition_v1(
+ p_prior jsonb,p_current jsonb,p_continuation jsonb
+) RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path=pg_catalog AS $version$
+DECLARE prior_version int; current_version int; prior_digest text; current_digest text; ev jsonb;
+ prior_allowed jsonb:=p_prior->'allowed'; current_allowed jsonb:=p_current->'allowed'; pred jsonb;
+BEGIN
+ IF jsonb_typeof(p_prior) IS DISTINCT FROM 'object' OR jsonb_typeof(p_current) IS DISTINCT FROM 'object'
+ OR jsonb_typeof(p_continuation) IS DISTINCT FROM 'object'
+ OR jsonb_typeof(prior_allowed#>'{lifecycle,events}') IS DISTINCT FROM 'array'
+ OR jsonb_typeof(current_allowed#>'{lifecycle,events}') IS DISTINCT FROM 'array'
+ OR coalesce(prior_allowed#>>'{lifecycle,version}','') !~ '^[1-9][0-9]{0,8}$'
+ OR coalesce(current_allowed#>>'{lifecycle,version}','') !~ '^[1-9][0-9]{0,8}$'
+ THEN RETURN NULL;END IF;
+ prior_version:=(prior_allowed#>>'{lifecycle,version}')::int;
+ current_version:=(current_allowed#>>'{lifecycle,version}')::int;
+ pred:=current_allowed#>'{lifecycle,predecessor}';
+ prior_digest:=private.lf_sha256_jsonb_v1(jsonb_build_object(
+  'operation_code',p_prior->'operation_code','contract_code',p_prior->'contract_code','contract_path',p_prior->'contract_path',
+  'allowed',prior_allowed,'required_before_write',p_prior->'required_before_write','required_after_write',p_prior->'required_after_write','blocked',p_prior->'blocked'));
+ current_digest:=private.lf_sha256_jsonb_v1(jsonb_build_object(
+  'operation_code',p_current->'operation_code','contract_code',p_current->'contract_code','contract_path',p_current->'contract_path',
+  'allowed',current_allowed,'required_before_write',p_current->'required_before_write','required_after_write',p_current->'required_after_write','blocked',p_current->'blocked'));
+ IF p_prior->>'status' IS DISTINCT FROM 'SUPERSEDED' OR p_current->>'status' IS DISTINCT FROM 'ACTIVE'
+ OR p_prior->>'operation_code' IS DISTINCT FROM p_current->>'operation_code'
+ OR p_prior->>'contract_code' IS NOT DISTINCT FROM p_current->>'contract_code'
+ OR p_prior->>'contract_sha' IS DISTINCT FROM prior_digest OR p_current->>'contract_sha' IS DISTINCT FROM current_digest
+ OR current_version<>prior_version+1
+ OR pred IS DISTINCT FROM jsonb_build_object('contract_code',p_prior->'contract_code','contract_sha256',prior_digest,'version',prior_version)
+ OR prior_allowed-'lifecycle' IS DISTINCT FROM current_allowed-'lifecycle'
+ OR prior_allowed#>>'{lifecycle,domain}' IS DISTINCT FROM current_allowed#>>'{lifecycle,domain}'
+ OR p_prior->'blocked' IS DISTINCT FROM p_current->'blocked'
+ OR p_prior->'required_before_write' IS DISTINCT FROM p_current->'required_before_write'
+ OR p_prior->'required_after_write' IS DISTINCT FROM p_current->'required_after_write'
+ THEN RETURN false;END IF;
+ FOR ev IN SELECT value FROM jsonb_array_elements(prior_allowed#>'{lifecycle,events}') LOOP
+  IF (SELECT count(*) FROM jsonb_array_elements(current_allowed#>'{lifecycle,events}') x
+      WHERE x.value->>'step_id'=ev->>'step_id' AND x.value->>'harness_action'=ev->>'harness_action'
+        AND x.value->>'event_code'=ev->>'event_code' AND x.value->>'event_contract_sha256'=ev->>'event_contract_sha256'
+        AND x.value->>'step_contract_sha256'=ev->>'step_contract_sha256'
+        AND x.value->>'producer_ref'=ev->>'producer_ref' AND x.value->>'producer_definition_sha256'=ev->>'producer_definition_sha256')<>1
+  THEN RETURN false;END IF;
+ END LOOP;
+ IF p_continuation->>'operation_code' IS DISTINCT FROM p_current->>'operation_code'
+ OR nullif(btrim(p_continuation->>'execution_id'),'') IS NULL THEN RETURN false;END IF;
+ IF p_continuation->>'decision'='SUCCESSOR_REQUIRED' THEN RETURN false;END IF;
+ IF p_continuation->>'decision' IS DISTINCT FROM 'SAME_EXECUTION' THEN RETURN NULL;END IF;
+ RETURN true;
+END $version$;
+REVOKE ALL ON FUNCTION private.lf_harness_contract_version_transition_v1(jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE OR REPLACE FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(
  p_execution_id text,p_step_id text,p_event text,p_prepared_sha text,p_output_code text
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $prep$
@@ -285,6 +355,7 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  source0 private.lf_execution_transition_receipts_v1%ROWTYPE; source_count0 int; source_action0 text;source_sha0 text;
  boundary0 jsonb; proof0 jsonb; ledger_parts0 text[]; ledger0 jsonb; out_decl0 jsonb;
  resolver_oid0 regprocedure; value0 boolean; source_refs0 jsonb:='{}'::jsonb;
+ prior_contract0 jsonb;continuity0 jsonb;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -413,6 +484,30 @@ BEGIN
         IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
         THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
         vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
+       ELSIF kv.key='contract_version_compatibility_valid' THEN
+        resolver_oid0:=to_regprocedure('private.lf_harness_contract_version_transition_v1(jsonb,jsonb,jsonb)');
+        IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_contract_version_transition_v1#resolved/'||kv.key
+         OR resolver_oid0 IS NULL OR d#>>ARRAY['fact_resolver_definition_sha256',kv.key] IS DISTINCT FROM
+           encode(sha256(convert_to(pg_get_functiondef(resolver_oid0),'UTF8')),'hex')
+        THEN reason0:='FACT_MATERIAL_VERSION_RESOLVER_UNVERIFIED';EXIT;END IF;
+        SELECT count(*),jsonb_agg(to_jsonb(x))->0 INTO n,contract0 FROM public.lf_operation_contracts x
+         WHERE x.operation_code=ctx->>'operation_code' AND x.contract_code=ctx#>>'{harness,lifecycle_contract_code}'
+          AND x.contract_sha=b->>'operation_contract_sha256' AND x.status='ACTIVE';
+        IF n<>1 THEN reason0:='FACT_MATERIAL_VERSION_CURRENT_UNRESOLVED';EXIT;END IF;
+        SELECT count(*),jsonb_agg(to_jsonb(x))->0 INTO n,prior_contract0 FROM public.lf_operation_contracts x
+         WHERE x.operation_code=ctx->>'operation_code' AND x.contract_code=contract0#>>'{allowed,lifecycle,predecessor,contract_code}'
+          AND x.status='SUPERSEDED';
+        IF n<>1 THEN reason0:='FACT_MATERIAL_VERSION_PREDECESSOR_UNRESOLVED';EXIT;END IF;
+        continuity0:=public.lf_execution_continuation_decide_v1(p_execution_id);
+        IF continuity0->>'execution_id' IS DISTINCT FROM p_execution_id THEN reason0:='FACT_MATERIAL_VERSION_CONTINUATION_UNVERIFIED';EXIT;END IF;
+        value0:=private.lf_harness_contract_version_transition_v1(prior_contract0,contract0,continuity0);
+        IF value0 IS NULL THEN reason0:='FACT_MATERIAL_VERSION_VALUE_UNDETERMINED';EXIT;END IF;
+        IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
+        THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT;END IF;
+        vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',value0));
+        source_refs0:=source_refs0||jsonb_build_object(kv.key,jsonb_build_object(
+          'predecessor_contract_sha256',prior_contract0->>'contract_sha','current_contract_sha256',contract0->>'contract_sha',
+          'continuation_sha256',private.lf_sha256_jsonb_v1(continuity0)));
        ELSIF kv.key IN ('contract_required_output_valid','contract_canonical_vocabulary_and_binding_valid',
                             'contract_structured_output_quality_separated') THEN
         -- Resolve post-production facts from a distinct, earlier calculation.
@@ -1056,7 +1151,8 @@ BEGIN
         jsonb_object_agg(fact,encode(sha256(convert_to(pg_get_functiondef(to_regprocedure(sig)),'UTF8')),'hex'))
  INTO pre_refs,pre_digests FROM (VALUES
  ('contract_input_shape_valid','private.lf_harness_contract_input_shape_v1(jsonb,jsonb,jsonb)'),
- ('operation_effect_mode_contract_valid','private.lf_harness_no_effect_mode_contract_v1(jsonb,jsonb,boolean,text)')) q(fact,sig);
+ ('operation_effect_mode_contract_valid','private.lf_harness_no_effect_mode_contract_v1(jsonb,jsonb,boolean,text)'),
+ ('contract_version_compatibility_valid','private.lf_harness_contract_version_transition_v1(jsonb,jsonb,jsonb)')) q(fact,sig);
  pre0:=pre0||jsonb_build_object('fact_resolver_refs',(pre0->'fact_resolver_refs')||pre_refs,
    'fact_resolver_definition_sha256',coalesce(pre0->'fact_resolver_definition_sha256','{}'::jsonb)||pre_digests);
  SELECT jsonb_object_agg(fact,'supabase://'||replace(split_part(sig,'(',1),'.','/')||'#resolved/'||fact),
@@ -1068,19 +1164,21 @@ BEGIN
  SELECT jsonb_object_agg(k,jsonb_build_object('disposition','NOT_DUE','reason','Requires completed predecessor output and calculation'))
  INTO not_due_pre FROM jsonb_object_keys(post_refs) k;
  SELECT jsonb_object_agg(k,jsonb_build_object('disposition','NOT_DUE','reason','Typed inputs are assessed before producing output'))
- INTO not_due_post FROM jsonb_object_keys(pre_refs) k WHERE k='contract_input_shape_valid';
+ INTO not_due_post FROM jsonb_object_keys(pre_refs) k WHERE k IN ('contract_input_shape_valid','contract_version_compatibility_valid');
  ev:=ev||jsonb_build_object('normative_outputs',jsonb_build_array(pre0),'normative_applicability',not_due_pre);
  SELECT v0.event_type,v0.contract_sha256 INTO STRICT event0 FROM public.v_lf_event_contract_provenance_effective_v4 v0
  JOIN private.lf_harness_event_map_v1 em ON em.event_code=v0.event_type WHERE em.harness_event='COMPLETE' AND v0.provenance_valid;
  post0:=jsonb_build_object('output_code','CONTRACT_COMPLETION_READBACK','resolver_id',provider0,'source_action',ev->>'harness_action',
-    'fact_resolver_refs',post_refs||(pre0->'fact_resolver_refs'-'contract_input_shape_valid'),
-    'fact_resolver_definition_sha256',post_digests||(pre_digests-'contract_input_shape_valid'));
+    'fact_resolver_refs',post_refs||((pre0->'fact_resolver_refs')-ARRAY['contract_input_shape_valid','contract_version_compatibility_valid']),
+    'fact_resolver_definition_sha256',post_digests||(pre_digests-ARRAY['contract_input_shape_valid','contract_version_compatibility_valid']));
  complete0:=(ev-'normative_outputs'-'normative_applicability')||jsonb_build_object(
    'harness_action','COMPLETE','event_code',event0.event_type,'event_contract_sha256',event0.contract_sha256,
    'normative_outputs',jsonb_build_array(post0),'normative_applicability',not_due_post);
  v:=(old.allowed#>>'{lifecycle,version}')::int+1;
  next_code:=old.contract_code||'-r'||v::text;
  next_allowed:=jsonb_set(jsonb_set(old.allowed,'{lifecycle,events}',jsonb_build_array(ev,complete0)),'{lifecycle,version}',to_jsonb(v));
+ next_allowed:=jsonb_set(next_allowed,'{lifecycle,predecessor}',jsonb_build_object('contract_code',old.contract_code,
+  'contract_sha256',old.contract_sha,'version',v-1));
  decl:=jsonb_build_object('operation_code',old.operation_code,'contract_code',next_code,'contract_path',tr.target_path,
   'allowed',next_allowed,'required_before_write',old.required_before_write,'required_after_write',old.required_after_write,'blocked',old.blocked);
  UPDATE public.lf_operation_contracts c SET status='SUPERSEDED',updated_by_execution_id=tr.execution_id
@@ -1095,6 +1193,12 @@ BEGIN
  OR NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=old.operation_code
    AND c.contract_code=next_code AND c.status='ACTIVE' AND c.allowed=next_allowed AND c.contract_sha=private.lf_sha256_jsonb_v1(decl))
  THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_READBACK_FAILED';END IF;
+ -- Structural proof only. The real continuation decision remains an
+ -- execution-scoped producer input, never an invented migration verdict.
+ IF old.contract_sha IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object(
+    'operation_code',old.operation_code,'contract_code',old.contract_code,'contract_path',old.contract_path,'allowed',old.allowed,
+    'required_before_write',old.required_before_write,'required_after_write',old.required_after_write,'blocked',old.blocked))
+ THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_PREDECESSOR_DIGEST_DRIFT';END IF;
  RAISE NOTICE 'NORMATIVE_DECLARATION_SUCCESSOR_CANDIDATE events=% effect_authority=false',jsonb_array_length(next_allowed#>'{lifecycle,events}');
 END $declaration$;
 

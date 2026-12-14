@@ -286,6 +286,35 @@ def hydrate_normative_producer_replay_dependencies(container):
         stage_source = (HERE.parent / "adaptive_harness/native_operational_pg17/d03_stage_context_readback_fixture.sql").read_text(encoding="utf-8")
         psql(container, segment(stage_source, "CREATE OR REPLACE FUNCTION private.lf_step_stage_v1(",
                                 "CREATE OR REPLACE FUNCTION private.lf_operation_revision_material_v1("))
+    # Install the exact existing stage reader projection and its definitions;
+    # only structural catalog relations, not runtime claims or evidence.
+    if function_missing("private.lf_operation_stage_contract_readback_v1(jsonb)"):
+        schema = (HERE.parent / "adaptive_harness/native_operational_pg17/schema.sql").read_text(encoding="utf-8")
+        stage_source = (HERE.parent / "adaptive_harness/native_operational_pg17/d03_stage_context_readback_fixture.sql").read_text(encoding="utf-8")
+        for relation in ("lf_operation_registry", "lf_operation_step_judge_bindings"):
+            if relation_missing("public." + relation):
+                pattern = r'CREATE TABLE "public"\."' + re.escape(relation) + r'" \([\s\S]*?\n\);'
+                definitions = re.findall(pattern, schema)
+                if len(definitions) != 1:
+                    raise RuntimeError("NORMATIVE_REPLAY_STAGE_SCHEMA_UNRESOLVED:" + relation)
+                psql(container, definitions[0])
+        if relation_missing("private.lf_component_revisions_v1"):
+            definitions = [line for line in stage_source.splitlines() if line.startswith("CREATE TABLE private.lf_component_revisions_v1(")]
+            if len(definitions) != 1:
+                raise RuntimeError("NORMATIVE_REPLAY_COMPONENT_SCHEMA_UNRESOLVED")
+            psql(container, definitions[0])
+        psql(container, "CREATE SCHEMA IF NOT EXISTS extensions; CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;")
+        for signature, first, last in (
+            ("private.lf_component_digest_v1(jsonb)", "private.lf_component_digest_v1(", "private.lf_execution_pin_current_v1("),
+            ("private.lf_execution_pin_current_v1(text,text,text)", "private.lf_execution_pin_current_v1(", "private.lf_step_contract_set_v1("),
+            ("private.lf_step_contract_set_v1(text)", "private.lf_step_contract_set_v1(", "private.lf_step_stage_v1("),
+            ("private.lf_operation_revision_material_v1(text)", "private.lf_operation_revision_material_v1(", "public.lf_operation_revision_sha256_v1("),
+            ("public.lf_operation_revision_sha256_v1(text)", "public.lf_operation_revision_sha256_v1(", "private.lf_operation_revision_material_ref_v1("),
+            ("private.lf_operation_revision_material_ref_v1(text,text,text,text)", "private.lf_operation_revision_material_ref_v1(", "private.lf_operation_stage_contract_readback_v1("),
+            ("private.lf_operation_stage_contract_readback_v1(jsonb)", "private.lf_operation_stage_contract_readback_v1(", "plataforma.nucleo_contexto_consumo_v1("),
+        ):
+            if function_missing(signature):
+                psql(container, segment(stage_source, "CREATE OR REPLACE FUNCTION " + first, "CREATE OR REPLACE FUNCTION " + last))
     view_name = "public.v_lf_event_contract_provenance_effective_v4"
     view_source = projection["provenance_view"]["definition"]
     if relation_missing(view_name):
@@ -1152,7 +1181,11 @@ INSERT INTO transversal.decision_log VALUES
                 hydrate_normative_producer_replay_dependencies(name)
                 if "lf_router_downstream_authority_validate_v1" in migration_sql:
                     # Existing isolated Train transport fixture, after the full schema.
-                    psql(name, (HERE / "harness_consumer_pg17.sql").read_text())
+                    transport = (HERE / "harness_consumer_pg17.sql").read_text()
+                    authority_start = "CREATE OR REPLACE FUNCTION public.lf_router_downstream_authority_validate_v1("
+                    if transport.count(authority_start) != 1:
+                        raise RuntimeError("NORMATIVE_REPLAY_TRAIN_FIXTURE_SOURCE_UNRESOLVED")
+                    psql(name, transport[transport.index(authority_start):])
                     code = path.stem
                     fixture_pr = str(uuid.uuid4().int % (10**12) + 1)
                     fixture_run = str(uuid.uuid4().int % (10**12) + 1)

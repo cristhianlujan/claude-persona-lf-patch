@@ -74,6 +74,16 @@ BEGIN
  PERFORM pg_temp.ok(has_function_privilege('service_role','public.lf_execution_stage_context_v1(text,text,text)','EXECUTE')
  AND NOT has_function_privilege('anon','public.lf_execution_stage_context_v1(text,text,text)','EXECUTE'),'ACL unchanged');n:=n+1;
  RAISE NOTICE 'LF_HARNESS_D03_D04_PRODUCER_BINDING_PG17_PASS cases=% fixture_only=true effect_authority=false',n;
+ UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d,d||jsonb_build_object('harness_action','COMPLETE'))) WHERE contract_code='CONTRACT-OP';
+ r:=public.lf_execution_stage_context_v1(e,'design','ENTER');
+ PERFORM pg_temp.ok(r#>>'{event,state}'='PRESENT' AND r#>>'{harness,producer_binding,state}'='DECLARATION_VERIFIED','shared event first action');
+ r:=public.lf_execution_stage_context_v1(e,'design','COMPLETE');
+ PERFORM pg_temp.ok(r#>>'{event,state}'='PRESENT' AND r#>>'{harness,producer_binding,state}'='DECLARATION_VERIFIED','shared event second action');
+ UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d,d)) WHERE contract_code='CONTRACT-OP';
+ r:=public.lf_execution_stage_context_v1(e,'design','ENTER');
+ PERFORM pg_temp.ok(r#>>'{harness,producer_binding,reason}'='EXACT_EVENT_ACTION_DECLARATION_NOT_UNIQUE','duplicate action still denied');
+ UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d)) WHERE contract_code='CONTRACT-OP';
+ RAISE NOTICE 'LF_D03_SHARED_EVENT_ACTION_PASS cases=3 fixture_only=true';
  -- Bind a real prepared transition row to an exact ledger subject in this fixture.
  -- Fixture provider status is not a live actor/semantic authority attestation.
 

@@ -45,6 +45,34 @@ BEGIN
  PERFORM pg_temp.ok(NOT has_function_privilege('service_role','private.lf_harness_contract_input_shape_v1(jsonb,jsonb,jsonb)','EXECUTE'),'input resolver no caller grant');
  RAISE NOTICE 'LF_D03_INPUT_SHAPE_CANDIDATE_PASS cases=7';
 END $input_shape$;
+-- Version transition: independently exercise real contract digest preimages
+-- and the existing continuation result shape. No production verdict.
+DO $version_boundary$
+DECLARE prior0 jsonb; current0 jsonb; allowed0 jsonb; next0 jsonb; cont0 jsonb; event0 jsonb;
+ oldcode text:='fixture-'||gen_random_uuid()::text; op0 text:='fixture-'||gen_random_uuid()::text;
+BEGIN
+ event0:=jsonb_build_object('step_id','fixture_step','harness_action','PRODUCE','event_code','STEP_EVIDENCE',
+  'event_contract_sha256',private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())),
+  'step_contract_sha256',private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())),
+  'producer_ref','fixture','producer_definition_sha256',private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())));
+ allowed0:=jsonb_build_object('sandbox_only',true,'production_allowed',false,'runtime_effect_enabled',false,
+   'lifecycle',jsonb_build_object('domain','plataforma','version',1,'events',jsonb_build_array(event0)));
+ prior0:=jsonb_build_object('operation_code',op0,'contract_code',oldcode,'contract_path','fixture/prior',
+    'allowed',allowed0,'required_before_write','[]'::jsonb,'required_after_write','[]'::jsonb,'blocked','[]'::jsonb);
+ prior0:=prior0||jsonb_build_object('contract_sha',private.lf_sha256_jsonb_v1(prior0),'status','SUPERSEDED');
+ next0:=jsonb_set(jsonb_set(allowed0,'{lifecycle,version}','2'::jsonb),'{lifecycle,predecessor}',
+  jsonb_build_object('contract_code',oldcode,'contract_sha256',prior0->>'contract_sha','version',1));
+ current0:=(prior0-ARRAY['contract_sha','status'])||jsonb_build_object('contract_code',oldcode||'-next','contract_path','fixture/next','allowed',next0);
+ current0:=current0||jsonb_build_object('contract_sha',private.lf_sha256_jsonb_v1(current0),'status','ACTIVE');
+ cont0:=jsonb_build_object('operation_code',op0,'execution_id',gen_random_uuid()::text,'decision','SAME_EXECUTION');
+ PERFORM pg_temp.ok(private.lf_harness_contract_version_transition_v1(prior0,current0,cont0) IS TRUE,'versioned preimage and current compatibility');
+ PERFORM pg_temp.ok(private.lf_harness_contract_version_transition_v1(prior0,current0,cont0||'{"decision":"SUCCESSOR_REQUIRED"}') IS FALSE,'incompatible continuation denied');
+ PERFORM pg_temp.ok(private.lf_harness_contract_version_transition_v1(prior0,current0,cont0||'{"decision":"ADMIT_REQUIRED"}') IS NULL,'missing admission unknown');
+ PERFORM pg_temp.ok(private.lf_harness_contract_version_transition_v1(prior0,current0||jsonb_build_object('contract_sha',repeat('0',64)),cont0) IS FALSE,'changed material rejected');
+ PERFORM pg_temp.ok(private.lf_harness_contract_version_transition_v1(prior0||'{"status":"ACTIVE"}',current0,cont0) IS FALSE,'prior version must be retained and superseded');
+ PERFORM pg_temp.ok(NOT has_function_privilege('service_role','private.lf_harness_contract_version_transition_v1(jsonb,jsonb,jsonb)','EXECUTE'),'no caller grant');
+ RAISE NOTICE 'LF_D03_VERSION_TRANSITION_PASS cases=6 fixture_only=true';
+END $version_boundary$;
 ALTER TABLE public.lf_operation_step_contracts ADD COLUMN IF NOT EXISTS input_required jsonb;
 ALTER TABLE public.lf_operation_step_contracts ADD COLUMN IF NOT EXISTS output_payload jsonb;
 INSERT INTO plataforma.nucleo_hechos(codigo,tipo_dato) VALUES ('contract_input_shape_valid','boolean') ON CONFLICT DO NOTHING;
@@ -174,6 +202,10 @@ BEGIN
  reread:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','HARNESS_FACTS');
  PERFORM pg_temp.ok(reread=material AND encode(extensions.digest(convert_to((material->'material')::text,'UTF8'),'sha256'),'hex')=material->>'subject_sha256',
   'D03 provider material readback');n:=n+1;
+ completion_prep:=public.lf_execution_transition_decide_v1(e,'init_execution','COMPLETE',auth);
+ completion_out:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','COMPLETE',completion_prep->>'receipt_sha256','POST_BOUNDARY');
+ PERFORM pg_temp.ok(completion_out->>'reason'='FACT_MATERIAL_PREDECESSOR_UNRESOLVED','no future or missing predecessor accepted');
+ RAISE NOTICE 'LF_D03_POST_PRODUCTION_NEGATIVE_PASS cases=1';
  source_ref:=prep#>>'{occurrence,event_id}';
  check_auth:=jsonb_build_object('provider_readback_verified',true,'digest_recomputed',true,'fixture_authority_only',true);
  BEGIN
