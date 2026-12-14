@@ -1334,6 +1334,60 @@ def consolidate_recovery_archives(archives):
         prior=item
     return prior
 
+def pase_setup_failure_before_admission(source,log,run_id):
+    """Positive terminal traceback + exact old source, not absence of a receipt.
+
+    This only excludes failure of the disposable catalog load in __enter__.
+    No other missing archive is treated as a zero-attempt carrier.
+    """
+    import ast
+    try:
+        tree=ast.parse(source)
+        runtime=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="runtime")
+        admission=[n.lineno for n in ast.walk(runtime) if isinstance(n,ast.Call)
+                   and isinstance(n.func,ast.Name) and n.func.id=="open_carrier"]
+        match=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery\.py", line (\d+), in runtime\s*\n[^\n]*psql\(name,\(RUNTIME/\(part\+"\.sql"\)\)\.read_text\(encoding="utf-8"\)\)',log)
+        if len(match)!=1 or len(admission)!=1:
+            return False
+        line=int(match[0])
+        calls=[n for n in ast.walk(runtime) if isinstance(n,ast.Call)
+               and n.lineno==line and isinstance(n.func,ast.Name) and n.func.id=="psql"]
+        if len(calls)!=1 or not line<admission[0]:
+            return False
+        expected=ast.parse('psql(name,(RUNTIME/(part+".sql")).read_text(encoding="utf-8"))').body[0].value
+        if ast.dump(calls[0],include_attributes=False)!=ast.dump(expected,include_attributes=False):
+            return False
+        return ("in __enter__" in log
+                and "with runtime() as admitted_recovery:" in log
+                and re.search(r"subprocess\.CalledProcessError: Command \[.*'lf-native-"+re.escape(str(run_id))+r"'.*'psql'.*\] returned non-zero exit status 3\.",log) is not None
+                and "NATIVE_PG17_ADMISSION_OPEN=" not in log
+                and "LF_RECOVERY_INCIDENT=" not in log)
+    except (SyntaxError,StopIteration,ValueError,TypeError):
+        return False
+
+def verified_pase_bootstrap_failure(receiver,run,job):
+    if not (run.get("status")=="completed" and job.get("status")=="completed"
+            and job.get("conclusion")=="failure"
+            and any(s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")=="failure"
+                    for s in job.get("steps",[]))):
+        return False
+    root=Path(__file__).resolve().parents[4]
+    path="sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py"
+    source=subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
+                          capture_output=True,text=True,timeout=30,check=False)
+    if source.returncode!=0:
+        return False
+    logs=subprocess.run(["gh","api",f"repos/{receiver.repo}/actions/jobs/{job['id']}/logs"],
+                        capture_output=True,timeout=30,check=False)
+    if logs.returncode!=0 or len(logs.stdout)>8_000_000:
+        return False
+    if not pase_setup_failure_before_admission(source.stdout,logs.stdout.decode("utf-8","replace"),run["id"]):
+        return False
+    print("LF_PASE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
+          "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs.stdout).hexdigest(),
+          "admission_started":False,"attempts_charged":False}),flush=True)
+    return True
+
 def previous_recovery_receipt(receiver,mandate):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
@@ -1390,6 +1444,8 @@ def previous_recovery_receipt(receiver,mandate):
                 and compare.get("merge_base_commit",{}).get("sha")==old,code)
         artifacts=all_rows(f"{root}/runs/{run['id']}/artifacts?per_page=100","artifacts")
         found=[a for a in artifacts if a.get("name")=="lf-native-issue-receiver-receipt"]
+        if not found and channel=="pase" and verified_pase_bootstrap_failure(receiver,run,selected[0]):
+            continue
         require(len(found)==1 and type(found[0].get("id")) is int,code)
         downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
             capture_output=True,check=False,timeout=30)

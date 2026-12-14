@@ -23,7 +23,8 @@ class PaseRecovery(unittest.TestCase):
     def carrier(self,root,run,head,mandate):
         name="lf-recovery-probe-"+uuid.uuid4().hex
         subprocess.run(["docker","run","-d","--network","none","--name",name,
-                        "-e","POSTGRES_HOST_AUTH_METHOD=trust","postgres:17"],check=True,capture_output=True,timeout=60)
+                        "-e","POSTGRES_HOST_AUTH_METHOD=trust","-v",str(p.ROOT)+":/work:ro","-w","/work",
+                        "postgres:17"],check=True,capture_output=True,timeout=60)
         self.addCleanup(lambda:subprocess.run(["docker","rm","-f",name],capture_output=True,timeout=30))
         for _ in range(60):
             if subprocess.run(["docker","exec",name,"pg_isready","-h","127.0.0.1","-U","postgres"],capture_output=True,timeout=10).returncode==0:
@@ -58,6 +59,26 @@ class PaseRecovery(unittest.TestCase):
             "expired":False,"name":"lf-native-issue-receiver-receipt",
             "workflow_run":{"id":run["id"],"head_sha":receiver.head}}
         return run,artifact,raw
+
+    def test_positive_pre_admission_failure_proof(self):
+        import ast
+        source=(Path(p.__file__)).read_text()
+        f=next(n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef) and n.name=="runtime")
+        line=next(n.lineno for n in ast.walk(f) if isinstance(n,ast.Call)
+                  and isinstance(n.func,ast.Name) and n.func.id=="psql")
+        run=uuid.uuid4().int%1000000+1
+        log=('File "/fixture/run_pg17.py", line 1, in <module>\n'
+             '    with runtime() as admitted_recovery:\n'
+             'File "/fixture/contextlib.py", line 1, in __enter__\n'
+             f'File "/fixture/sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py", line {line}, in runtime\n'
+             '    psql(name,(RUNTIME/(part+".sql")).read_text(encoding="utf-8"))\n'
+             f"subprocess.CalledProcessError: Command ['docker', 'exec', '-i', 'lf-native-{run}', 'psql'] returned non-zero exit status 3.")
+        check=m["pase_setup_failure_before_admission"]
+        self.assertTrue(check(source,log,run))
+        self.assertFalse(check(source,log+"\nNATIVE_PG17_ADMISSION_OPEN={}",run))
+        self.assertFalse(check(source,log,run+1))
+        self.assertFalse(check(source,log.replace("in runtime","in open_carrier"),run))
+        self.assertFalse(check(source,"missing receipt",run))
 
     def test_pase_material_repair_and_cross_channel_budget(self):
         consumer=p.load_consumer()

@@ -236,7 +236,8 @@ def runtime():
     receipt=Path(os.environ["LF_RECOVERY_RECEIPT"])
     receipt.parent.mkdir(parents=True,exist_ok=True)
     subprocess.run(["docker","run","-d","--network","none","--name",name,
-                    "-e","POSTGRES_HOST_AUTH_METHOD=trust","postgres:17"],check=True,capture_output=True,timeout=60)
+                    "-e","POSTGRES_HOST_AUTH_METHOD=trust","-v",str(ROOT)+":/work:ro","-w","/work",
+                    "postgres:17"],check=True,capture_output=True,timeout=60)
     try:
         for _ in range(60):
             ready=subprocess.run(["docker","exec",name,"pg_isready","-h","127.0.0.1","-U","postgres"],capture_output=True,timeout=10)
@@ -246,7 +247,11 @@ def runtime():
         else:
             raise RuntimeError("NUCLEO_CI_PG17_NOT_READY")
         for part in ("schema","lifecycle","recorder","catalog","operational"):
-            psql(name,(RUNTIME/(part+".sql")).read_text(encoding="utf-8"))
+            try:
+                psql(name,(RUNTIME/(part+".sql")).read_text(encoding="utf-8"))
+            except subprocess.CalledProcessError as exc:
+                print("PG17 carrier setup failed in "+part+": "+(exc.stderr or "")[-4000:],flush=True)
+                raise
         consumer=load_consumer()
         eid,init,step=open_carrier(receiver,config,consumer)
         factory=Factory(receiver,eid,init,step,consumer,psql,receipt.parent)
