@@ -616,6 +616,135 @@ class ExitGate(unittest.TestCase):
             self.assertEqual(proof["attempts_used"],2)
             self.assertIn("external:child",proof["last_failures"])
             print("LF_EXTERNAL_RECOVERY_PG17 admitted=true material_repair=true revalidation=PASS budget=1,2 no_progress=true learning_candidate=true",flush=True)
+        self.verify_governed_migration_recovery_pg17(carrier,psql,template,root,consumer)
+
+    def verify_governed_migration_recovery_pg17(self,carrier,psql,template,root,consumer):
+        import hashlib
+        import json
+        import re
+        import subprocess
+        import sys
+        import tempfile
+        import time
+        import uuid
+
+        replay_dir=root/"sandbox/lf_contract_gate_test/nucleo_ci"
+        sys.path.insert(0,str(replay_dir))
+        try:
+            replay=runpy.run_path(str(replay_dir/"run_pg17.py"))["replay_governed_migration"]
+        finally:
+            del sys.path[0]
+        digest=lambda text:hashlib.sha256(text.encode()).hexdigest()
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        name=time.strftime("%Y%m%d%H%M%S",time.gmtime())+"_lf_recovery_probe.sql"
+        logical="supabase/migrations/"+name
+        step={"step_id":"repair_migration","purpose":"Qualify governed migration source only",
+              "criteria":["Actual isolated SQL replay and terminal revalidation"],
+              "source_paths":[logical],"kind":"BUILD_CANDIDATE","allowed_paths":[logical],
+              "governed_source_operation":"ACTUALIZACION_DB_LF"}
+        check=m["recovery_source_path_allowed"]
+        self.assertTrue(check(logical,step,carrier.branch))
+        self.assertFalse(check(logical,{k:v for k,v in step.items() if k!="governed_source_operation"},carrier.branch))
+        self.assertFalse(check(logical,step,"main"))
+        self.assertFalse(check(logical,dict(step,source_paths=[]),carrier.branch))
+        self.assertFalse(check("supabase/migrations/../"+name,step,carrier.branch))
+        self.assertFalse(check("supabase/functions/"+name,step,carrier.branch))
+        self.assertTrue(check("sandbox/lf_contract_gate_test/probe.sql",{},carrier.branch))
+        # Validate the real native step preparation against a tracked LF source.
+        tracked=next(p for p in sorted((root/"supabase/migrations").glob("*_lf_*.sql"))
+                     if m["governed_migration_source"](p.relative_to(root).as_posix()))
+        tracked_ref=tracked.relative_to(root).as_posix()
+        prepared=dict(step,source_paths=[tracked_ref],allowed_paths=[tracked_ref])
+        m["prepare_steps"](carrier,root,[prepared])
+        self.assertEqual(len(prepared["source_sha256"]),1)
+        mandate=m["direct_mandate_identity"](carrier,{"scope":scope,"steps":[step]})
+        eid="fixture-"+uuid.uuid4().hex
+        init=m["admit_operation"](carrier,eid,"OP_EXTERNAL_"+uuid.uuid4().hex.upper(),
+                                  [step],template,{},scope,mandate)
+        init.update(direct_mandate=mandate,local_parent_execution_id=eid)
+        self.assertEqual(m["recovery_attempts_readback"](carrier,eid,[]),0)
+
+        def sql_runner(_container,sql,*,check=True):
+            return subprocess.run(psql,input=sql,text=True,capture_output=True,
+                                  check=check,timeout=30)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace=Path(tmp)
+            path=workspace/logical
+            path.parent.mkdir(parents=True)
+            original="SELECT missing_value FROM (VALUES (7)) AS declared(required_value);\n"
+            path.write_text(original,encoding="utf-8")
+            class MigrationAdapter:
+                def __init__(self):
+                    self.failure=None;self.records=[];self.continued=[];self.applied=0
+                def verify_incident(self,inc,authority):
+                    observation=m["observed_process_failure"](self.failure.stderr)
+                    actual=path.read_text(encoding="utf-8")
+                    verified=(self.failure.returncode!=0
+                              and inc["artifact_sha256"]==digest(actual)
+                              and inc["literal"]==observation["literal"]
+                              and inc["evidence_ref"]=="pg17://terminal-process/"+digest(self.failure.stderr)
+                              and inc["observations"]["source_path"]==logical
+                              and authority["governed_source_operation"]=="ACTUALIZACION_DB_LF")
+                    return {"verified":verified,"terminal":True,"incident":inc,
+                            "head_sha":carrier.head,"production_write":False}
+                def inspect(self,inc,key):
+                    actual=path.read_text(encoding="utf-8")
+                    match=re.fullmatch(r"SELECT (\w+) FROM \(VALUES \(7\)\) AS declared\((\w+)\);\n",actual)
+                    mismatch=bool(match and match[1]!=match[2] and match[1] in inc["literal"])
+                    probe=sql_runner(None,"SELECT required_value FROM (VALUES (7)) AS declared(required_value);",check=False)
+                    verified=mismatch and probe.returncode==0 and probe.stdout.strip()=="7"
+                    deps=["source"] if key=="incident" else []
+                    return {"key":key,"state":"FAILED" if mismatch else "UNKNOWN","dependencies":deps,
+                            "dependencies_complete":verified,"root_cause_verified":verified and not deps,
+                            "source_ref":logical,"evidence_ref":inc["evidence_ref"],
+                            "falsifier_ref":"pg17://probe/"+digest(probe.stdout+probe.stderr)}
+                def plan(self,inc,graph,authority):
+                    actual=path.read_text(encoding="utf-8")
+                    match=re.fullmatch(r"SELECT (\w+) FROM \(VALUES \(7\)\) AS declared\((\w+)\);\n",actual)
+                    self.candidate=actual[:match.start(1)]+match[2]+actual[match.end(1):]
+                    return {"authority_verified":True,"mandate":inc["mandate"],
+                            "artifact_sha256":inc["artifact_sha256"],"production_write":False,
+                            "paid_model_api_calls":0,"frontier":graph["minimum_frontier"],
+                            "changed_paths":[logical],"delta_ref":"sha256:"+digest(self.candidate),
+                            "authority_ref":authority["revision"]}
+                def apply(self,inc,plan,reservation):
+                    path.write_text(self.candidate,encoding="utf-8")
+                    self.applied+=1
+                    return {"verified":path.read_text(encoding="utf-8")==self.candidate,
+                            "artifact_sha256":digest(path.read_text(encoding="utf-8")),
+                            "delta_ref":plan["delta_ref"],"changed_paths":plan["changed_paths"],
+                            "production_write":False,"paid_model_api_calls":0}
+                def revalidate(self,inc,applied):
+                    result=sql_runner(None,path.read_text(encoding="utf-8"),check=False)
+                    if result.returncode!=0 or result.stdout.strip()!="7":
+                        raise RuntimeError("governed migration probe revalidation failed")
+                    return {"terminal":True,"verified":True,"outcome":"PASS",
+                            "artifact_sha256":applied["artifact_sha256"],
+                            "evidence_ref":"pg17://terminal/"+digest(result.stdout+result.stderr)}
+                def record(self,record): self.records.append(record)
+                def continue_current(self,inc,validation): self.continued.append(validation)
+            adapter=MigrationAdapter()
+            def admitted(container,source,result):
+                self.assertEqual(source,path)
+                self.assertNotEqual(result.returncode,0)
+                adapter.failure=result
+                return {"receiver":carrier,"execution_id":eid,"init":init,
+                        "consumer":consumer,"adapter":adapter}
+            failed,result=replay(None,path,original,admitted=admitted,
+                                 source_root=workspace,sql_runner=sql_runner)
+            self.assertNotEqual(failed.returncode,0)
+            self.assertEqual(result["state"],"REVALIDATED")
+            self.assertEqual(result["reservation"]["attempts_used"],1)
+            self.assertEqual(m["recovery_attempts_readback"](carrier,eid,[]),1)
+            self.assertEqual(adapter.applied,1)
+            self.assertEqual(len(adapter.continued),1)
+            self.assertTrue(result["revalidation"]["terminal"])
+            self.assertEqual(result["revalidation"]["outcome"],"PASS")
+            self.assertNotEqual(digest(original),digest(path.read_text(encoding="utf-8")))
+            self.assertEqual(subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip(),carrier.head)
+            self.assertFalse((root/logical).exists())
+            print("LF_GOVERNED_MIGRATION_RECOVERY_PG17 failed_source=true admitted=true budget=1/3 material_repair=true revalidation=PASS continuation=true original_head_unchanged=true",flush=True)
 
     def test_open_offer(self):
         self.offer={"state":"OPEN"}; self.reject("OFFER_NOT_CLOSED")
