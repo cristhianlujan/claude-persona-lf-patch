@@ -178,8 +178,14 @@ BEGIN
   'status',d.status,'claimed_by',d.claimed_by,'claimed_at',d.claimed_at,'lease_fence',(l->>'lease_fence')::bigint,
   'offer_sha256',p_offer_sha256,'claim_ref',p_claim_ref,'head_sha',e.manifest->>'candidate_head_sha',
   'run_id',e.manifest->>'run_id');
+ -- The registered purpose already travels in task.purpose. Preserve the
+ -- complete canonical instruction and task once within the bounded pin.
+ IF jsonb_typeof(c#>'{input_required,purpose}') IS DISTINCT FROM 'string'
+  OR nullif(btrim(c->>'purpose'),'') IS NULL
+  OR (c#>>'{input_required,purpose}') IS DISTINCT FROM (c->>'purpose')
+ THEN RAISE EXCEPTION 'NATIVE_REGISTERED_TASK_PURPOSE_MISMATCH'; END IF;
  ct:=cfg||jsonb_build_object('execution_id',e.execution_id,'step_id',d.cursor_step,
-  'instruction',(cfg->>'instruction')||' TAREA REGISTRADA: '||(c->>'purpose'),
+  'instruction',cfg->>'instruction',
   'acceptance','Resultado cognitivo vinculado a los criterios y persistido por el recorder; recibo exacto y cursor leído.',
   'task',(c->'input_required')||jsonb_build_object('evidence_refs',(c#>'{input_required,evidence_refs}')||coalesce((SELECT jsonb_agg('pg17://'||e.execution_id||'/receipt/'||p.pin_sha256 ORDER BY p.seq) FROM private.lf_execution_pins_v1 p WHERE p.execution_id=e.execution_id AND p.pin_key LIKE 'native-consumed:%'),'[]'::jsonb)||coalesce((SELECT jsonb_agg(x.value) FROM private.lf_execution_pins_v1 p CROSS JOIN LATERAL jsonb_array_elements(coalesce(p.pin_payload#>'{candidate_artifact,source_refs}','[]'::jsonb)) x WHERE p.execution_id=e.execution_id AND p.pin_key LIKE 'native-consumed:%'),'[]'::jsonb)),'criteria',j->'pass_if','step_contract_sha256',private.lf_step_contract_set_v1(e.operation_code)->>d.cursor_step);
  -- A parent evaluation must receive the bound child's exact receipts,

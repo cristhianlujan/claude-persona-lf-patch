@@ -353,6 +353,59 @@ class ExitGate(unittest.TestCase):
           COMMIT;""", code=code, stable=policy["policy_version"])
         self.assertEqual(m["modular_policy_source"](carrier, "policy-probe", scope), source)
         self.assertEqual(m["modular_policy_readback"](carrier, "POLICY-PROBE-NEW"), after)
+        # Actual PG17 claim/pin regression for long variable task material.
+        # Preserve the table's original limit, complete task and hashes.
+        long_eid = "POLICY-PROBE-BOUNDED-PIN"
+        long_task = [{
+            "step_id": "bounded_pin_probe", "kind": "BUILD_CANDIDATE",
+            "purpose": "Acreditar la procedencia de evidencia y preservar el alcance de la tarea. " * 47,
+            "criteria": ["Preserve the exact registered task"],
+            "source_paths": [path],
+            "allowed_paths": ["sandbox/lf_contract_gate_test/fixture_bounded_pin_candidate.json"],
+        }]
+        m["prepare_steps"](carrier, root, long_task)
+        long_template = lambda payload: make(
+            "CONTINUE_CANONICAL_NEXT_CONTRACT",
+            "Consume el contrato del despacho reclamado y evalúa las fuentes exactas; no afirmes independencia ni autoridad de efecto.",
+            "Recibo persistido, cursor canónico leído y siguiente despacho atendido.",
+            policy=payload,
+            authorized_events=m["native_continuation_events"](payload, parent_required=False),
+        )
+        offer = m["admit_operation"](carrier, long_eid, "OP_POLICY_PROBE_BOUNDED_PIN",
+                                     long_task, long_template, {}, scope)["offer"]
+        self.assertEqual(offer["state"], "OPEN")
+        proof = sql(r"""BEGIN;
+          SELECT public.lf_native_sandbox_claim_v1(:'eid',:'did'::bigint,:'offer',
+            'native:policy-probe','github://sandbox/policy-probe/issues/comments/1',240) AS claimed \gset
+          SELECT jsonb_build_object(
+            'claimed',(:'claimed'::jsonb)->>'state',
+            'fence',(:'claimed'::jsonb)#>'{dispatch_claim,lease_fence}',
+            'effect_authority',p.pin_payload->'effect_authority',
+            'instruction',p.pin_payload#>>'{contract,instruction}',
+            'task',p.pin_payload#>'{contract,task}',
+            'criteria',p.pin_payload#>'{contract,criteria}',
+            'pin_bytes',octet_length(p.pin_payload::text),
+            'legacy_bytes',octet_length(jsonb_set(p.pin_payload,'{contract,instruction}',
+               to_jsonb((p.pin_payload#>>'{contract,instruction}')||' TAREA REGISTRADA: '||
+                        (p.pin_payload#>>'{contract,task,purpose}')))::text),
+            'pin_verified',p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+                AND p.pin_sha256=(:'claimed'::jsonb)->>'contract_pin_sha256')
+          FROM private.lf_execution_pins_v1 p WHERE p.execution_id=:'eid'
+             AND p.pin_key='native-contract:'||:'did';
+          ROLLBACK;""", long_eid, did=str(offer["offer"]["dispatch_id"]), offer=offer["offer_sha256"])
+        self.assertEqual(proof["claimed"], "CLAIMED", proof)
+        self.assertGreater(proof["fence"], 0)
+        self.assertTrue(proof["pin_verified"])
+        self.assertFalse(proof["effect_authority"])
+        self.assertEqual(proof["instruction"], long_template(policy)["instruction"])
+        self.assertEqual(proof["task"], long_task[0])
+        self.assertEqual(proof["criteria"], long_task[0]["criteria"])
+        self.assertLessEqual(proof["pin_bytes"], 24000)
+        self.assertGreater(proof["legacy_bytes"], 24000)
+        print("LF_NATIVE_BOUNDED_PIN_PG17=" + json.dumps({
+            "pin_bytes": proof["pin_bytes"], "legacy_bytes": proof["legacy_bytes"],
+            "pin_verified": True, "effect_authority": False, "rollback": True,
+        }), flush=True)
         # D03: capture real historical references at a fresh no-effect admission.
         subprocess.run([*psql, "-f", str(runtime / "d03_pinned_reference_fixture.sql")],
                        cwd=root, check=True, capture_output=True, timeout=30)
