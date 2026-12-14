@@ -477,6 +477,94 @@ class RefusalRecovery(unittest.TestCase):
         self.answer={"disposition":"REVALIDATE_EVIDENCE","cause":"Exact pinned source proves reading error",
           "evidence_ref":self.ref,"corrected_judgment":{"verdict":"PASS","findings":[{"criterion":"proof",
           "verdict":"PASS","reason":"Corrected evidence on immutable source","evidence_ref":self.ref2}]}}
+    def test_durable_repeated_artifact_stops_before_dispatch(self):
+        # Exercise the actual refusal boundary with a deterministic readback double.
+        # This is not a cross-workflow or live native attestation.
+        import hashlib
+        from unittest.mock import Mock, patch
+        sha=lambda value:hashlib.sha256(value.encode()).hexdigest()
+        binding={"execution_id":"fixture-execution","cursor_step":"fixture-step",
+                 "dispatch_id":1,"contract_pin_sha256":sha("contract")}
+        settled={"state":"BLOCKED","code":"fixture-failure","dispatch_id":1,
+                 "contract_pin_sha256":binding["contract_pin_sha256"]}
+        rb={"code":settled["code"],"attempt_id":2,"refusal_id":2,
+            "output_sha256":sha("new output"),"block_sha256":sha("new block"),
+            "artifact_sha256":sha("unchanged artifact"),"build_sha256":sha("revision two"),
+            "evaluation_sha256":sha("evaluation two"),"attempt_outcome":"FAIL",
+            "prior_attempt":{"attempt_id":1,"outcome":"FAIL","identity_verifiable":True,
+                             "artifact_sha256":sha("unchanged artifact"),
+                             "build_sha256":sha("revision one"),
+                             "evaluation_sha256":sha("evaluation one")}}
+        handoff={"binding":binding,"task":{"contract":self.contract}}
+        dispatch=Mock()
+        consumer={"_continuation":Mock(side_effect=AssertionError("Repair must not be dispatched"))}
+        resolver=m["resolve_refusal"]
+        with patch.dict(resolver.__globals__,{"repair_readback":lambda *_:rb}):
+            with self.assertRaisesRegex(RuntimeError,"BLOCKED_NO_PROGRESS"):
+                resolver(Mock(),dispatch,consumer,handoff,settled,self.original,{})
+        dispatch.assert_not_called()
+        consumer["_continuation"].assert_not_called()
+
+    def test_same_canonical_error_new_artifact_stops(self):
+        import hashlib
+        from unittest.mock import Mock, patch
+        sha=lambda value:hashlib.sha256(value.encode()).hexdigest()
+        binding={"execution_id":"fixture-execution","cursor_step":"fixture-step",
+                 "dispatch_id":1,"contract_pin_sha256":sha("contract")}
+        settled={"state":"BLOCKED","code":"fixture-failure","dispatch_id":1,
+                 "contract_pin_sha256":binding["contract_pin_sha256"]}
+        rb={"code":settled["code"],"attempt_id":2,"refusal_id":2,
+            "output_sha256":sha("new output"),"block_sha256":sha("same normalized error"),
+            "error_sha256":sha("same normalized error"),"artifact_sha256":sha("new artifact"),
+            "build_sha256":sha("new build"),"evaluation_sha256":sha("new evaluation"),
+            "attempt_outcome":"FAIL","prior_attempt":{"attempt_id":1,"outcome":"FAIL",
+                "identity_verifiable":True,"artifact_sha256":sha("old artifact"),
+                "error_sha256":sha("same normalized error")}}
+        resolver=m["resolve_refusal"]
+        consumer={"_continuation":Mock(side_effect=AssertionError("Do not dispatch"))}
+        entry={}
+        with patch.dict(resolver.__globals__,{"repair_readback":lambda *_:rb}):
+            with self.assertRaisesRegex(RuntimeError,"BLOCKED_NO_PROGRESS"):
+                resolver(Mock(),Mock(),consumer,{"binding":binding,"task":{"contract":self.contract}},
+                         settled,self.original,entry)
+        self.assertTrue(entry["recovery_block"]["repeated_error"])
+        self.assertFalse(entry["recovery_block"]["repeated_artifact"])
+        self.assertEqual(entry["recovery_block"]["recovery_evidence"]["error_sha256"],rb["error_sha256"])
+        consumer["_continuation"].assert_not_called()
+
+    def test_prior_revision_failure_stops_without_new_dispatch(self):
+        import hashlib
+        from unittest.mock import Mock, patch
+        sha=lambda value:hashlib.sha256(value.encode()).hexdigest()
+        binding={"execution_id":"fixture-successor","cursor_step":"fixture-step",
+                 "dispatch_id":1,"contract_pin_sha256":sha("contract")}
+        settled={"state":"BLOCKED","code":"fixture-failure","dispatch_id":1,
+                 "contract_pin_sha256":binding["contract_pin_sha256"]}
+        rb={"code":settled["code"],"attempt_id":2,"refusal_id":2,
+            "output_sha256":sha("new output"),"block_sha256":sha("new block"),
+            "error_sha256":sha("same error"),"artifact_sha256":sha("new artifact"),
+            "attempt_outcome":"FAIL","prior_attempt":None}
+        entry={"prior_revision_attempt":{"attempt_id":1,"outcome":"FAIL",
+            "identity_verifiable":True,"error_sha256":rb["error_sha256"],
+            "artifact_sha256":sha("old artifact")}}
+        resolver=m["resolve_refusal"]
+        consumer={"_continuation":Mock(side_effect=AssertionError("Do not dispatch"))}
+        with patch.dict(resolver.__globals__,{"repair_readback":lambda *_:rb}):
+            with self.assertRaisesRegex(RuntimeError,"BLOCKED_NO_PROGRESS"):
+                resolver(Mock(),Mock(),consumer,{"binding":binding,"task":{"contract":self.contract}},
+                         settled,self.original,entry)
+        self.assertTrue(entry["recovery_block"]["repeated_error"])
+        consumer["_continuation"].assert_not_called()
+
+    def test_diagnostic_scope_does_not_expand_registered_source(self):
+        answer=dict(self.answer,diagnostic={"boundary":"fixture boundary","file":"source.py",
+                    "function":"fixture_function","rule":None,"patch":"evidence correction"})
+        self.assertEqual(m["repair_disposition"](answer,self.original,self.contract)[0],
+                         "REVALIDATE_EVIDENCE")
+        answer["diagnostic"]["file"]="outside.py"
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract)
+
     def test_changed_evidence_revalidation(self):
         action,judgment=m["repair_disposition"](self.answer,self.original,self.contract)
         self.assertEqual(action,"REVALIDATE_EVIDENCE")
@@ -835,6 +923,44 @@ class GlobalGuidance(unittest.TestCase):
         finally:
             del sys.path[:2]
 
+    def test_bounded_recovery_policy_and_projection(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            m=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))
+            settings=m["bounded_recovery_settings"]
+            make=m["_continuation"]
+            modules={k:{"activation":"DISABLED","required":True,"when":k}
+                     for k in ("ddl","declarative_dml","publication")}
+            policy={"policy_code":"POL-LF-HARNESS-MODULAR-CONFIGURATION",
+                    "policy_version":"fixture","modules":modules}
+            for used in range(4):
+                self.assertEqual(settings(policy,attempts_used=used)["remaining"],3-used)
+            for enabled,limit in ((True,2),(False,3)):
+                scoped={**policy,"modules":{**modules,"recorder":{
+                    "recovery":{"enabled":enabled,"max_attempts":limit}}}}
+                for used in range(4):
+                    self.assertEqual(settings(scoped,attempts_used=used)["remaining"],
+                                     max(0,limit-used) if enabled else 0)
+                c=make("CONTINUE_CANONICAL_NEXT_CONTRACT","fixture","fixture",
+                       policy=scoped,authorized_events=())
+                self.assertIn("RECUPERACIÓN ACOTADA",c["instruction"])
+                self.assertEqual("ejecuta hasta 2 intentos" in c["instruction"],enabled)
+                self.assertEqual("automatización desactivada" in c["instruction"],not enabled)
+                self.assertIn("MANDATE_ENTRY_REQUIRED",c["instruction"])
+                self.assertIn("NO_LITERAL_RETRY_ON_ROUTE_BLOCK",c["instruction"])
+                self.assertFalse(c["effect_authority"])
+                self.assertFalse(c["terminal_response_allowed"])
+            for bad in (0,4,True,"3"):
+                scoped={**policy,"modules":{**modules,"recorder":{
+                    "recovery":{"enabled":True,"max_attempts":bad}}}}
+                with self.assertRaisesRegex(ValueError,"CONTINUATION_PROJECTION_POLICY_INVALID"):
+                    settings(scoped)
+        finally:
+            del sys.path[:2]
+
     def test_recursive_causal_diagnosis_delivered_without_authority_expansion(self):
         import sys
         root=Path(__file__).resolve().parents[4]
@@ -1028,5 +1154,335 @@ class GlobalGuidance(unittest.TestCase):
         self.assertIn("never seed or count them as installed configuration", claude)
         self.assertEqual(claude.count("Poll the exact Train and PR to terminal"), 1)
 
+
+
+
+class BoundedRecoveryLoop(unittest.TestCase):
+    """Exercise the existing runner loop with deterministic boundary doubles.
+    This is not live native, semantic diagnosis, or production attestation.
+    """
+    def run_scenario(self, settlements, *, enabled=True, limit=3, child_repairs=0,
+                     expected_error=None):
+        import json
+        import sys
+        from unittest.mock import Mock, patch
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            consumer=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))
+        finally:
+            del sys.path[:2]
+        policy={"modules":{"recorder":{"recovery":{"enabled":enabled,"max_attempts":limit}}}}
+        snapshot={"snapshot":{"policy_payload":policy}}
+        steps=[{"step_id":s} for s in ("first","second")]
+        def opened(index):
+            return {"state":"OPEN","offer":{"dispatch_id":index+1,
+                    "cursor_step":steps[index]["step_id"]},"offer_sha256":"fixture-offer"}
+        init={"offer":opened(0),"modular_configuration":snapshot,"admission":{}}
+        pending=iter(settlements)
+        claims=[]; repairs=[]; successors=[]; observed=[]
+        receiver=Mock()
+        receiver.head=receiver.event_sha=receiver.run="fixture"
+        receiver.pr_number=receiver.issue=None
+        def sql(query,eid,cursor,**kwargs):
+            if "'attempts_used'" in query:
+                total=child_repairs+len(repairs)
+                return {"scope_count":2 if child_repairs else 1,"total":total,
+                        "verified":total,"attempts_used":total,"rejudges":0}
+            if "lf_native_sandbox_claim_v1" in query:
+                return {"state":"CLAIMED","dispatch_claim":{"lease_fence":1},
+                        "contract_pin_sha256":"fixture-pin","dispatch_claim_sha256":"fixture-claim",
+                        "contract":{"task":{"kind":"EVALUATE"}}}
+            if "lf_canonical_sha256_v1" in query and "lf_native_sandbox_settle_v1" not in query:
+                return "fixture-digest"
+            if "lf_native_sandbox_settle_v1" in query:
+                state=next(pending)
+                observed.append((cursor,state))
+                return {"state":state}
+            if "'repair_pins'" in query:
+                return {}
+            self.fail("Unexpected receiver query: "+query)
+        receiver.sql.side_effect=sql
+        def dispatch(request):
+            b=request["binding"]
+            if b["phase"]=="CLAIM":
+                claims.append(b["cursor_step"])
+                return {"material":request["reply_format"],"response_ref":"fixture-claim"}
+            if b["lease_fence"]!=1:
+                raise RuntimeError("NATIVE_CONTRACT_CLAIM_READBACK_REQUIRED")
+            return {"material":{"verdict":"FAIL"},"response_ref":"fixture-judgment"}
+        def repair(receiver, dispatch, consumer, handoff, settled, original, entry):
+            cursor=handoff["binding"]["cursor_step"]
+            repairs.append(cursor)
+            entry.setdefault("repairs",[]).append({"state":"CONSUMED"})
+            return {"material":{"verdict":"PASS"},"response_ref":"fixture-repair"}
+        def successor(receiver,eid,settled,steps):
+            successors.append(claims[-1])
+            return opened(1) if len(successors)==1 else {"state":"NO_OPEN_DISPATCH"}
+        def checkpoint(receiver,eid,history,offer,reason):
+            return {"exit_gate":{"reason":reason,"terminal_response_allowed":False},"history":history}
+        output=Mock()
+        prior={"execution_id":"fixture-child","history":[{"repairs":[{} for _ in range(child_repairs)]}]} if child_repairs else None
+        runner=m["consume_operation"]
+        with patch.dict(runner.__globals__,{"require_current":lambda *a:None,
+                 "resolve_refusal":repair,"resolve_consumed_successor":successor,
+                 "terminal_readback":lambda *a:{"fixture_only":True},
+                 "modular_policy_readback":lambda *a:snapshot,"failure_checkpoint":checkpoint}):
+            if expected_error:
+                with self.assertRaisesRegex(RuntimeError,expected_error):
+                    runner(receiver,dispatch,consumer,"fixture-owner","fixture-execution",
+                           steps,init,output,prior_child=prior)
+            else:
+                runner(receiver,dispatch,consumer,"fixture-owner","fixture-execution",
+                       steps,init,output,prior_child=prior)
+        self.assertIsNone(next(pending,None),"Unused settlement: runner did not follow expected path")
+        record=json.loads(output.write_text.call_args.args[0])
+        self.assertFalse(record.get("effect_authority",False))
+        return claims,repairs,successors,observed,record
+
+    def test_budget_uses_verified_pin_readback_not_python_history(self):
+        from unittest.mock import Mock
+        receiver=Mock(run="fixture-run")
+        receiver.sql.return_value={"scope_count":2,"total":3,"verified":3,
+                                   "attempts_used":2,"rejudges":1}
+        self.assertEqual(m["recovery_attempts_readback"](receiver,"fixture-parent",[],
+                         {"execution_id":"fixture-child","history":[]}),2)
+        receiver.sql.return_value["verified"]=2
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED"):
+            m["recovery_attempts_readback"](receiver,"fixture-parent",[],
+                         {"execution_id":"fixture-child","history":[]})
+
+    def test_repair_then_continue_next_step(self):
+        claims,repairs,successors,observed,record=self.run_scenario(
+            ["BLOCKED","CONSUMED","CONSUMED"])
+        self.assertEqual(claims,["first","second"])
+        self.assertEqual(repairs,["first"])
+        self.assertEqual(successors,claims)
+        self.assertEqual(observed,[("first","BLOCKED"),("first","CONSUMED"),("second","CONSUMED")])
+        self.assertEqual(record["exit_gate"],{"fixture_only":True})
+
+    def test_budget_shared_across_steps(self):
+        claims,repairs,successors,_,record=self.run_scenario(
+            ["BLOCKED","CONSUMED","BLOCKED"],limit=1,expected_error="REPAIR_BUDGET_EXHAUSTED")
+        self.assertEqual(claims,["first","second"])
+        self.assertEqual(repairs,["first"])
+        self.assertEqual(successors,["first"])
+        self.assertFalse(record["exit_gate"]["terminal_response_allowed"])
+
+    def test_budget_shared_with_child(self):
+        _,repairs,successors,_,record=self.run_scenario(
+            ["BLOCKED"],child_repairs=3,expected_error="REPAIR_BUDGET_EXHAUSTED")
+        self.assertEqual(repairs,[])
+        self.assertEqual(successors,[])
+        self.assertEqual(len(record["child_receipt"]["history"][0]["repairs"]),3)
+
+    def test_off_preserves_block_and_no_retry(self):
+        _,repairs,successors,_,record=self.run_scenario(
+            ["BLOCKED"],enabled=False,expected_error="AUTOMATIC_RECOVERY_DISABLED")
+        self.assertEqual(repairs,[])
+        self.assertEqual(successors,[])
+        self.assertEqual(record["history"][0]["receipt"]["state"],"BLOCKED")
+        self.assertFalse(record["exit_gate"]["terminal_response_allowed"])
+
+
+
+class RecoveryLedgerPG17(unittest.TestCase):
+    """Real PostgreSQL query regression over sandbox fixture rows, not a native judgment."""
+    def test_material_budget_and_fresh_container_boundary(self):
+        import hashlib
+        import json
+        import os
+        import subprocess
+        import time
+        import uuid
+
+        if not (os.environ.get("GITHUB_ACTIONS")=="true"
+                and os.environ.get("PGDATABASE")=="lf_harness_lifecycle_sandbox"
+                and os.environ.get("PGHOST")=="127.0.0.1"):
+            self.skipTest("isolated PG17 workflow only")
+        root=Path(__file__).resolve().parents[4]
+        runtime=Path(__file__).resolve().parent.relative_to(root)
+        sha=lambda value:hashlib.sha256(value.encode()).hexdigest()
+        nonce=uuid.uuid4().hex
+        eid="fixture-"+nonce
+        op="OP_FIXTURE_"+nonce.upper()
+        step="fixture_step"
+
+        def open_container():
+            name="lf-recovery-fixture-"+uuid.uuid4().hex
+            subprocess.run(["docker","run","-d","--rm","--network","none","--pull","never",
+                "--name",name,"-e","POSTGRES_PASSWORD=fixture-only",
+                "-v",str(root)+":/work:ro","-w","/work","postgres:17"],
+                check=True,capture_output=True,text=True,timeout=30)
+            self.addCleanup(lambda:subprocess.run(["docker","rm","-f",name],
+                capture_output=True,timeout=30))
+            command=["docker","exec","-i","-e","PGPASSWORD=fixture-only",name,
+                "psql","-h","127.0.0.1","-U","postgres","-d","postgres",
+                "-X","-Atq","-v","ON_ERROR_STOP=1"]
+            for _ in range(60):
+                ready=subprocess.run(command+["-c","SELECT 1"],capture_output=True,
+                                     text=True,timeout=10)
+                if ready.returncode==0 and ready.stdout.strip()=="1":
+                    break
+                time.sleep(1)
+            else:
+                self.fail("isolated PG17 not ready")
+            for part in ("schema","lifecycle","recorder","catalog","operational"):
+                result=subprocess.run(command+["-f",str(runtime/(part+".sql"))],
+                    capture_output=True,text=True,timeout=45)
+                self.assertEqual(result.returncode,0,result.stderr[-5000:])
+            return name,command
+
+        class Receiver:
+            def __init__(self,command,revision):
+                self.command=command
+                self.head=sha(nonce+revision)[:40]
+                self.run=str(uuid.uuid4().int)
+            def sql(self,query,eid,cursor,**extra):
+                values={"eid":eid,"cursor":cursor,"head":self.head,**extra}
+                args=self.command.copy()
+                for key,value in values.items():
+                    args.extend(("-v",key+"="+str(value)))
+                result=subprocess.run(args,input=query,capture_output=True,text=True,timeout=30)
+                if result.returncode:
+                    raise AssertionError(result.stderr[-5000:])
+                return json.loads(result.stdout)
+
+        first_name,command=open_container()
+        first=Receiver(command,"first")
+        first.repo="fixture/recovery"; first.branch="fixture-branch"
+        first.pr_number=int(uuid.uuid4().int % 1_000_000)+1
+        first.issue=int(uuid.uuid4().int % 1_000_000)+1
+        config={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":[{"step_id":step}]}
+        mandate=m["direct_mandate_identity"](first,config)
+        first.sql("""INSERT INTO public.lf_operation_registry
+          (operation_code,version,status,source_repo,source_paths,applies_to_asset_type,lifecycle_state_code)
+          VALUES(:'op','v1','ACTIVE','fixture/recovery','[]'::jsonb,'OTHER','OP_ACTIVE');
+          INSERT INTO public.lf_operation_execution
+          (execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,
+           idempotency_key,request_sha256)
+          VALUES(:'eid',:'op','OTHER',:'head','fixture/recovery','sandbox/native','IN_PROGRESS',
+            jsonb_build_object('native_sandbox',true,'cost_mode','ZERO_COST_ONLY',
+              'candidate_head_sha',:'head','run_id',:'run_id','fixture_only',true,
+              'direct_mandate',:'mandate'::jsonb),:'eid',:'request_sha');
+          INSERT INTO private.lf_execution_pins_v1
+            (execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+          SELECT :'eid','OPERATION_REVISION','',public.lf_operation_revision_sha256_v1(:'op'),'{}'::jsonb,
+            (SELECT stage FROM private.lf_lifecycle_stages_v1 WHERE code='ADMISSION');
+          SELECT jsonb_build_object('execution_id',:'eid');""",eid,step,op=op,run_id=first.run,
+            mandate=json.dumps(mandate),request_sha=sha(nonce+"request"))
+
+        def add_attempt(number,build,artifact,evaluation,rejudge_source=None,receiver=None,execution=None):
+            receiver=receiver or first; execution=execution or eid
+            return receiver.sql("""WITH a AS (
+              INSERT INTO private.lf_operation_step_attempts_v1
+                (execution_id,step_id,step_order,attempt_no,tg_op,step_status,operation_code,
+                 target_code,contract_source,identity_verifiable,effect_class,outcome,
+                 build_sha256,artifact_sha256,evaluation_sha256,build_inputs,build_inputs_complete,
+                 reuse_decision,would_reuse_from_attempt_id,artifact_equal_to_reuse_source,harness_overhead_ms)
+              VALUES(:'eid',:'cursor',1,:'attempt_no'::int,'INSERT','BLOCKED',:'op',
+                :'head','PINNED_REVISION',true,'COGNITIVE_RESULT','FAIL',
+                :'build',:'artifact',:'evaluation','{}'::jsonb,true,
+                CASE WHEN :'source'='' THEN 'FULL_BUILD_AND_JUDGE' ELSE 'REUSE_ARTIFACT_REJUDGE' END,
+                nullif(:'source','')::bigint,:'source'<>'',0)
+              RETURNING attempt_id
+            ), material AS (
+              SELECT attempt_id,jsonb_build_object('step_id',:'cursor',
+                'refusal',jsonb_build_object('attempt_id',attempt_id)) AS payload FROM a
+            ), pin AS (
+              INSERT INTO private.lf_execution_pins_v1
+                (execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+              SELECT :'eid','ARTIFACT','native-repair:'||attempt_id,
+                private.lf_canonical_sha256_v1(payload),payload,
+                (SELECT stage FROM private.lf_lifecycle_stages_v1 WHERE code='RECOVERY')
+              FROM material RETURNING seq
+            ) SELECT jsonb_build_object('attempt_id',a.attempt_id,'pin',pin.seq)
+              FROM a CROSS JOIN pin;""",execution,step,op=op,attempt_no=number,
+                build=build,artifact=artifact,evaluation=evaluation,
+                source="" if rejudge_source is None else rejudge_source)["attempt_id"]
+
+        add_attempt(1,sha(nonce+"build-a"),sha(nonce+"artifact-a"),sha(nonce+"eval-a"))
+        self.assertEqual(m["recovery_attempts_readback"](first,eid,[]),1)
+        # Export one real ledger count from container A. The archive metadata is
+        # a transport fixture; no claim of a live GitHub run or native judgment.
+        proof=m["recovery_continuity_checkpoint"](first,eid,[],None,
+            {"direct_mandate":mandate,"local_parent_execution_id":eid})
+        self.assertEqual(proof["attempts_used"],1)
+        import io
+        import zipfile
+        raw=io.BytesIO()
+        receipt={"head_sha":first.head,"run_id":first.run,"effect_authority":False,
+                 "recovery_continuity":proof}
+        with zipfile.ZipFile(raw,"w",compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr("native-issue-dispatch-receipt.json",json.dumps(receipt))
+        archive=raw.getvalue()
+        run={"id":int(first.run),"head_sha":first.head,"status":"completed",
+             "run_attempt":1,"event":"pull_request","head_repository":{"full_name":first.repo},
+             "head_branch":first.branch,"pull_requests":[{"number":first.pr_number}]}
+        artifact_meta={"id":uuid.uuid4().int,"digest":"sha256:"+hashlib.sha256(archive).hexdigest(),
+            "expired":False,"name":"lf-native-issue-receiver-receipt",
+            "workflow_run":{"id":run["id"],"head_sha":first.head}}
+        helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+        prior=helper["read_recovery_archive"](archive,artifact_meta,run,mandate)
+        self.assertEqual(prior["proof"]["attempts_used"],1)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            helper["read_recovery_archive"](archive+b"corrupt",artifact_meta,run,mandate)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            helper["read_recovery_archive"](archive,artifact_meta,run,dict(mandate,branch="foreign"))
+        build,artifact=sha(nonce+"build-b"),sha(nonce+"artifact-b")
+        previous=add_attempt(2,build,artifact,sha(nonce+"eval-b"))
+        self.assertEqual(m["recovery_attempts_readback"](first,eid,[]),2)
+        add_attempt(3,build,artifact,sha(nonce+"eval-c"),previous)
+        self.assertEqual(m["recovery_attempts_readback"](first,eid,[]),2)
+        # Compile and execute the exact refusal readback against the real schema.
+        # No dispatch is admitted by this fixture, so the result must be empty.
+        self.assertEqual(m["repair_readback"](first,{"execution_id":eid,"cursor_step":step,
+            "dispatch_id":previous,"lease_fence":previous,
+            "contract_pin_sha256":sha(nonce+"contract"),
+            "dispatch_claim_sha256":sha(nonce+"claim")}),{})
+        print("LF_D07_PG17_LOCAL_REPAIR_BUDGET=1,2,2; REJUDGE_NOT_CHARGED",flush=True)
+        # Destroy the first carrier, then actually open a fresh database and
+        # different run/head. An old ID is not an admitted execution here.
+        subprocess.run(["docker","rm","-f",first_name],check=True,capture_output=True,timeout=30)
+        _,command=open_container()
+        second=Receiver(command,"second")
+        self.assertNotEqual(first.head,second.head)
+        self.assertNotEqual(first.run,second.run)
+        with self.assertRaisesRegex(RuntimeError,"^NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED$") as gate:
+            m["recovery_attempts_readback"](second,eid,[])
+        print("LF_D07_PG17_FRESH_CONTAINER_REFUSAL="+str(gate.exception),flush=True)
+        second.repo=first.repo; second.branch=first.branch; second.pr_number=first.pr_number
+        second.issue=first.issue
+        self.assertEqual(m["direct_mandate_identity"](second,config),mandate)
+        successor="fixture-"+uuid.uuid4().hex
+        second.sql("""INSERT INTO public.lf_operation_registry
+          (operation_code,version,status,source_repo,source_paths,applies_to_asset_type,lifecycle_state_code)
+          VALUES(:'op','v1','ACTIVE','fixture/recovery','[]'::jsonb,'OTHER','OP_ACTIVE');
+          INSERT INTO public.lf_operation_execution
+          (execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,
+           idempotency_key,request_sha256)
+          VALUES(:'eid',:'op','OTHER',:'head','fixture/recovery','sandbox/native','IN_PROGRESS',
+            jsonb_build_object('native_sandbox',true,'cost_mode','ZERO_COST_ONLY',
+              'candidate_head_sha',:'head','run_id',:'run_id','fixture_only',true,
+              'direct_mandate',:'mandate'::jsonb),:'eid',:'request_sha');
+          INSERT INTO private.lf_execution_pins_v1
+            (execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+          SELECT :'eid','OPERATION_REVISION','',public.lf_operation_revision_sha256_v1(:'op'),'{}'::jsonb,
+            (SELECT stage FROM private.lf_lifecycle_stages_v1 WHERE code='ADMISSION');
+          SELECT jsonb_build_object('execution_id',:'eid');""",successor,step,op=op,run_id=second.run,
+            mandate=json.dumps(mandate),request_sha=sha(nonce+"request"))
+        m["bind_prior_recovery"](second,successor,mandate,prior)
+        self.assertEqual(m["recovery_attempts_readback"](second,successor,[]),1)
+        new_attempt=add_attempt(1,build,artifact,sha(nonce+"new-eval"),receiver=second,execution=successor)
+        self.assertEqual(m["recovery_attempts_readback"](second,successor,[]),2)
+        add_attempt(2,build,artifact,sha(nonce+"new-rejudge"),new_attempt,receiver=second,execution=successor)
+        self.assertEqual(m["recovery_attempts_readback"](second,successor,[]),2)
+        final_proof=m["recovery_continuity_checkpoint"](second,successor,[],None,
+            {"direct_mandate":mandate,"prior_recovery":prior,"local_parent_execution_id":successor})
+        self.assertEqual(final_proof["attempts_used"],2)
+        self.assertEqual(final_proof["prior_archive_digest"],artifact_meta["digest"])
+        self.assertFalse(final_proof["historical_approvals_transfer"])
+        print("LF_D07_PG17_DIRECT_MANDATE_CONTINUITY=1,2,2; ARCHIVE_DIGEST_VERIFIED",flush=True)
 
 if __name__=="__main__": unittest.main()
