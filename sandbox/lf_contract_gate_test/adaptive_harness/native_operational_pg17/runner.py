@@ -1383,6 +1383,53 @@ def pase_setup_failure_before_admission(source,log,run_id):
     except (SyntaxError,StopIteration,ValueError,TypeError):
         return False
 
+def terminal_actions_job_log(receiver,job):
+    """Official read-only Actions logs endpoint. Follow its short-lived
+    redirect without forwarding the existing GitHub token to the blob host.
+    Callers must establish terminal job/run status first.
+    """
+    import gzip
+    import io
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    if job.get("status")!="completed":
+        return None
+    token=os.environ.get("GH_TOKEN")
+    if not token:
+        return None
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs):
+            return None
+    url="https://api.github.com/repos/"+receiver.repo+"/actions/jobs/"+str(job["id"])+"/logs"
+    request=urllib.request.Request(url,headers={"Authorization":"Bearer "+token,
+        "Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"})
+    limit=8_000_000
+    try:
+        try:
+            response=urllib.request.build_opener(NoRedirect()).open(request,timeout=30)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (301,302,303,307,308):
+                print("LF_PASE_TERMINAL_LOG_HTTP_STATUS="+str(exc.code),flush=True)
+                return None
+            signed=exc.headers.get("Location","")
+            parsed=urllib.parse.urlsplit(signed)
+            if parsed.scheme!="https" or not parsed.netloc or parsed.username or parsed.password:
+                return None
+            # The GitHub-authorized signed URL requires no additional credential.
+            response=urllib.request.urlopen(urllib.request.Request(signed),timeout=30)
+        with response:
+            raw=response.read(limit+1)
+        if len(raw)>limit:
+            return None
+        if raw.startswith(b"\x1f\x8b"):
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+                raw=stream.read(limit+1)
+        return raw if 0<len(raw)<=limit else None
+    except (OSError,ValueError,urllib.error.URLError) as exc:
+        print("LF_PASE_TERMINAL_LOG_TRANSPORT="+type(exc).__name__,flush=True)
+        return None
+
 def verified_pase_bootstrap_failure(receiver,run,job):
     if not (run.get("status")=="completed" and job.get("status")=="completed"
             and job.get("conclusion")=="failure"
@@ -1396,16 +1443,18 @@ def verified_pase_bootstrap_failure(receiver,run,job):
     if source.returncode!=0:
         print("LF_PASE_PRE_ADMISSION_PROOF source_read_failed=true run_id="+str(run["id"]),flush=True)
         return False
-    logs=subprocess.run(["gh","api",f"repos/{receiver.repo}/actions/jobs/{job['id']}/logs"],
-                        capture_output=True,timeout=30,check=False)
-    if logs.returncode!=0 or len(logs.stdout)>8_000_000:
+    # The native carrier uses the existing Actions read credential. Use the
+    # official endpoint's redirect explicitly instead of relying on gh's
+    # handling of signed download locations.
+    logs=terminal_actions_job_log(receiver,job)
+    if logs is None:
         print("LF_PASE_PRE_ADMISSION_PROOF terminal_log_read_failed=true run_id="+str(run["id"]),flush=True)
         return False
-    if not pase_setup_failure_before_admission(source.stdout,logs.stdout.decode("utf-8","replace"),run["id"]):
+    if not pase_setup_failure_before_admission(source.stdout,logs.decode("utf-8","replace"),run["id"]):
         print("LF_PASE_PRE_ADMISSION_PROOF terminal_trace_unverified=true run_id="+str(run["id"]),flush=True)
         return False
     print("LF_PASE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
-          "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs.stdout).hexdigest(),
+          "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
           "admission_started":False,"attempts_charged":False}),flush=True)
     return True
 

@@ -60,6 +60,30 @@ class PaseRecovery(unittest.TestCase):
             "workflow_run":{"id":run["id"],"head_sha":receiver.head}}
         return run,artifact,raw
 
+    def test_terminal_log_redirect_preserves_read_only_token_boundary(self):
+        import urllib.error
+        import urllib.request
+        from unittest.mock import MagicMock
+        receiver=SimpleNamespace(repo="fixture/recovery")
+        job={"id":uuid.uuid4().int%1000000+1,"status":"completed"}
+        signed="https://fixture.invalid/short-lived-log"
+        redirect=urllib.error.HTTPError("https://api.github.com/",302,"Found",{"Location":signed},None)
+        response=MagicMock()
+        response.__enter__.return_value=response
+        response.read.return_value=b"terminal trace"
+        opener=MagicMock()
+        opener.open.side_effect=redirect
+        token=uuid.uuid4().hex
+        with patch.dict("os.environ",{"GH_TOKEN":token}), patch.object(urllib.request,"build_opener",return_value=opener), patch.object(urllib.request,"urlopen",return_value=response) as download:
+            self.assertIsNone(m["terminal_actions_job_log"](receiver,dict(job,status="in_progress")))
+            opener.open.assert_not_called()
+            self.assertEqual(m["terminal_actions_job_log"](receiver,job),b"terminal trace")
+            request=opener.open.call_args.args[0]
+            self.assertEqual(request.get_header("Authorization"),"Bearer "+token)
+            redirected=download.call_args.args[0]
+            self.assertEqual(redirected.full_url,signed)
+            self.assertIsNone(redirected.get_header("Authorization"))
+
     def test_positive_pre_admission_failure_proof(self):
         import ast
         source=(Path(p.__file__)).read_text()
