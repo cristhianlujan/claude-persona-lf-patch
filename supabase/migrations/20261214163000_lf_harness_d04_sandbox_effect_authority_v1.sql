@@ -1043,7 +1043,18 @@ BEGIN
    JOIN plataforma.nucleo_regla_versiones p ON p.regla=r.regla AND p.version=r.version
    WHERE p.efecto='BLOQUEAR' AND p.regla<>v.regla LOOP
   IF current0.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
-  THEN unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object('rule',current0.regla,'version',current0.version,'binding',current0.ficha#>>'{aplicabilidad,binding_state}'));
+  THEN
+   -- Carry the precise outstanding obligation into the admitted D07 incident.
+   -- A registry row or group name is not a competent fact producer.
+   SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'condition_path',g->'condition_path','required_facts',g->'required_facts',
+    'requirements',g->'requirements') ORDER BY g->'condition_path'),'[]'::jsonb)
+   INTO group0
+   FROM jsonb_array_elements(CASE WHEN jsonb_typeof(current0.ficha#>'{aplicabilidad,groups}')='array'
+    THEN current0.ficha#>'{aplicabilidad,groups}' ELSE '[]'::jsonb END) g;
+   unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object(
+    'rule',current0.regla,'version',current0.version,
+    'binding',current0.ficha#>>'{aplicabilidad,binding_state}','groups',group0));
   ELSE
    FOR context0 IN SELECT DISTINCT m->'context'
      FROM jsonb_array_elements(v.ficha#>'{aplicabilidad,groups}') g

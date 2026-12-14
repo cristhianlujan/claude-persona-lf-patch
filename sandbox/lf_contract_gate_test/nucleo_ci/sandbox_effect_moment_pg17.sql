@@ -62,6 +62,12 @@ BEGIN
  IF r->>'state' IS DISTINCT FROM 'UNDETERMINED' OR r->>'reason' IS DISTINCT FROM 'FACT_MATERIAL_INPUT_SHAPE_INVALID'
   OR r->'effect_authority' IS DISTINCT FROM 'false'::jsonb OR r->'material' IS DISTINCT FROM 'null'::jsonb
  THEN RAISE EXCEPTION 'D04_EFFECT_PRODUCER_UNPREPARED_ACCEPTED';END IF;
- RAISE NOTICE 'D04_EFFECT_PRODUCER_NEGATIVE_PASS no_effect_preserved=true effect_authority=false';
+ -- COMPLETE may not obtain a fact from malformed or absent prepared input.
+ -- This is a negative against the actual producer, not a seeded effect receipt.
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(NULL,'missing','COMPLETE','invalid','EFFECT_MODE');
+ IF r->>'state' IS DISTINCT FROM 'UNDETERMINED' OR r->>'reason' IS DISTINCT FROM 'FACT_MATERIAL_INPUT_SHAPE_INVALID'
+  OR r->'effect_authority' IS DISTINCT FROM 'false'::jsonb OR r->'material' IS DISTINCT FROM 'null'::jsonb
+ THEN RAISE EXCEPTION 'D04_EFFECT_PRODUCER_UNPREPARED_ACCEPTED';END IF;
+ RAISE NOTICE 'D04_EFFECT_PRODUCER_NEGATIVE_PASS no_effect_preserved=true effect_authority=false actions=ENTER,COMPLETE';
 END $effect_producer$;
 ROLLBACK;
