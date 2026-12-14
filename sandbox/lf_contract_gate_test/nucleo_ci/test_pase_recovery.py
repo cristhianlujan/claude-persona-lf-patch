@@ -26,7 +26,7 @@ class PaseRecovery(unittest.TestCase):
                         "-e","POSTGRES_HOST_AUTH_METHOD=trust","postgres:17"],check=True,capture_output=True,timeout=60)
         self.addCleanup(lambda:subprocess.run(["docker","rm","-f",name],capture_output=True,timeout=30))
         for _ in range(60):
-            if subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],capture_output=True,timeout=10).returncode==0:
+            if subprocess.run(["docker","exec",name,"pg_isready","-h","127.0.0.1","-U","postgres"],capture_output=True,timeout=10).returncode==0:
                 break
             time.sleep(1)
         else:
@@ -128,6 +128,25 @@ class PaseRecovery(unittest.TestCase):
             run2,art2,raw2=self.archive(pase_receipt,"pase",second)
             newer=helper["read_recovery_archive"](raw2,art2,run2,mandate)
             self.assertEqual(m["consolidate_recovery_archives"]([prior,newer]),newer)
+            third=SimpleNamespace(repo=second.repo,branch=second.branch,pr_number=second.pr_number,
+                issue=second.issue,run=str(base_run+2),head=head,head_current=lambda:True)
+            current3={**run1,"id":base_run+2}
+            def gh3(url,*args):
+                if url==root_api+"/runs/"+third.run:return current3
+                if url.startswith(root_api+"/runs?"):return page("workflow_runs",[current3,run2,run1])
+                if url==root_api+"/runs/"+second.run:return run2
+                if url==root_api+"/runs/"+first.run:return run1
+                if "/attempts/1/jobs?" in url and "/runs/"+second.run+"/" in url:
+                    return page("jobs",[{"id":base_run+1,"name":"PASE","status":"completed",
+                        "conclusion":"failure","head_sha":head,"run_id":base_run+1,
+                        "steps":[{"name":m["PASE_RECOVERY_STEP"],"conclusion":"failure"}]}])
+                if "/artifacts?" in url and "/runs/"+second.run+"/" in url:return page("artifacts",[art2])
+                return gh(url,*args)
+            third.gh=gh3
+            def download(args,**kwargs):
+                return SimpleNamespace(returncode=0,stdout=raw2 if str(art2["id"]) in args[-1] else raw1)
+            with patch.object(resolver.__globals__["subprocess"],"run",side_effect=download):
+                self.assertEqual(resolver(third,mandate),newer)
             with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
                 m["consolidate_recovery_archives"]([newer])
             self.assertEqual(len(m["recovery_job"]([{"name":"PASE","steps":[{"name":m["PASE_RECOVERY_STEP"],"conclusion":"failure"}]}],"pase")),1)

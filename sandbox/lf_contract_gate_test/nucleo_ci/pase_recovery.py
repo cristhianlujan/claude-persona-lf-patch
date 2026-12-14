@@ -39,13 +39,16 @@ class MigrationAdapter:
         self.applied=None
         self.recorded=None
         self.continued=False
+        self.source_path=path
 
     def bind_observer(self,observer):
         self.observer=observer
 
     def verify_incident(self,inc,authority):
-        observed=m["observed_process_failure"](self.failed.stderr)
-        verified=(self.failed.returncode!=0 and inc["artifact_sha256"]==digest(self.original)
+        observed=self.failure_observation(self.failed)
+        verified=(self.failed.returncode!=0 or
+                  (hasattr(self,"expected") and self.failed.stdout.strip()!=self.expected))
+        verified=(verified and inc["artifact_sha256"]==digest(self.original)
                   and self.path.read_text(encoding="utf-8")==self.original
                   and inc["literal"]==observed["literal"]
                   and inc["evidence_ref"]=="pg17://terminal-process/"+digest(self.failed.stderr)
@@ -53,6 +56,12 @@ class MigrationAdapter:
                   and authority["governed_source_operation"]=="ACTUALIZACION_DB_LF")
         return {"verified":verified,"terminal":True,"incident":inc,
                 "head_sha":self.receiver.head,"production_write":False}
+
+    def failure_observation(self,result):
+        if result.returncode==0:
+            return {"literal":"SQL result differs from validated expectation",
+                    "details":[{"expected":self.expected,"actual":result.stdout.strip()}],"context":[]}
+        return m["observed_process_failure"](result.stderr)
 
     def inspect(self,inc,key):
         # Strictly one SELECT over a single literal VALUES column. Derive the
@@ -105,7 +114,9 @@ class MigrationAdapter:
             return {**validation,"outcome":"PASS"}
         # A failed candidate cannot be reported as successful or reused as
         # exact-HEAD evidence. Preserve the literal terminal observation.
-        observation=m["observed_process_failure"](result.stderr)
+        observation=self.failure_observation(result)
+        self.path,self.original,self.failed=self.applied,actual,result
+        self.candidate=None
         return {**validation,"outcome":"FAIL","incident":m["recovery_incident"](
             mandate=inc["mandate"],origin=inc["origin"],literal=observation["literal"],
             artifact_sha256=digest(actual),evidence_ref="pg17://terminal-process/"+digest(result.stderr),
@@ -175,7 +186,15 @@ class Factory:
 
     def receipt(self):
         proof=m["recovery_continuity_checkpoint"](self.receiver,self.eid,[],None,self.init)
-        return {"state":"PASE_RECOVERY_CANDIDATE_ONLY","execution_id":self.eid,
+        candidate=None
+        if self.adapter is not None and self.adapter.applied is not None:
+            actual=self.adapter.applied.read_text(encoding="utf-8")
+            candidate={"source_path":self.adapter.logical,
+                       "candidate_path":self.adapter.applied.relative_to(self.output).as_posix(),
+                       "artifact_sha256":digest(actual),
+                       "revalidation":(self.adapter.recorded or {}).get("revalidation"),
+                       "effect_authority":False}
+        return {"state":"PASE_RECOVERY_CANDIDATE_ONLY","execution_id":self.eid,"candidate":candidate,
                 "head_sha":self.receiver.head,"run_id":self.receiver.run,
                 "recovery_continuity":proof,"effect_authority":False,
                 "production_write":False,"paid_model_api_calls":0}
@@ -220,7 +239,7 @@ def runtime():
                     "-e","POSTGRES_HOST_AUTH_METHOD=trust","postgres:17"],check=True,capture_output=True,timeout=60)
     try:
         for _ in range(60):
-            ready=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],capture_output=True,timeout=10)
+            ready=subprocess.run(["docker","exec",name,"pg_isready","-h","127.0.0.1","-U","postgres"],capture_output=True,timeout=10)
             if ready.returncode==0:
                 break
             time.sleep(1)
