@@ -56,5 +56,79 @@
     "Minimum six sampled visual references, not full market census",
     "No activation, merge, production, paid API, Router or profile"
   ],
-  "next": "P1_IN_PROGRESS, develop T2/T3 and compare same copy/channel formats, no winner until paired review and real editorial photography"
+  "next": "P1_IN_PROGRESS, develop T2/T3 and compare same copy/channel formats, no winner until paired review and real editorial photography",
+  "lote4": {
+    "declaration_path": "supabase/sandbox/saly_v04_manifest.json",
+    "local_p2_evidence": {
+      "rendered": 12,
+      "strict_identity_pass": 12,
+      "regression_reported": "14/14",
+      "current_territory_sha256": {
+        "T1": "e5a4aaa9b75afcf7fa9284eeb8e1f88d1faf47bd40bba8b38e63e2bb11a539ed",
+        "T2": "f3416547b428b9b760a5fe6b5c60a863f827aec9b0b48ce0ab9e6d0a23d79f58",
+        "T3": "1fabfe11df3f599699c71a7242eff5300e3c0d71ed8cb08b4293ddb0602ca603"
+      },
+      "historical_territory_sha256": [
+        {
+          "bytes": 13205,
+          "file": "T1_PILOT.json",
+          "schema_version": "territory_master.v1",
+          "sha256": "69151dfe59366516e78ce5bdec1ed8853c854d42560c9035e7557266e2affb50",
+          "status": "CANDIDATE_PILOT_NOT_SELECTED",
+          "territory_id": "T1"
+        },
+        {
+          "bytes": 13598,
+          "file": "T2.json",
+          "schema_version": "territory_master.v1",
+          "sha256": "dd5b8c86dcad81f7f88857a3f230f60716dec0dc45878b9e2c3400ec0283625e",
+          "status": "CANDIDATE_PILOT_NOT_SELECTED",
+          "territory_id": "T2"
+        },
+        {
+          "bytes": 13531,
+          "file": "T3.json",
+          "schema_version": "territory_master.v1",
+          "sha256": "b029de03e3768b0fea6610ed7feac0988dfb80e3eabef369e17266965862c89d",
+          "status": "CANDIDATE_PILOT_NOT_SELECTED",
+          "territory_id": "T3"
+        }
+      ]
+    },
+    "artifact_refs": [
+      {
+        "path": "sandbox_runs/saly_v04/SALY_P0_consolidated_candidate.json",
+        "sha256": "031b86b5f1586e394ca37d393897adb383123ea88d4b587a52d14f5af7180e31",
+        "git_blob_sha1": "131fabaa399d4abb0bb8ce6cbe3971473059f223"
+      },
+      {
+        "path": "sandbox_runs/saly_v04/identity_lock.v1.json",
+        "sha256": "430d232b8a3e960be017442d32100e8f2fc7888950930646f98149ba8569c4cc",
+        "git_blob_sha1": "b14efd84bb0e9ca53ca9c3167e261b785dfbbe24"
+      },
+      {
+        "path": "sandbox_runs/saly_v04/qa_comparative_p2.json",
+        "sha256": "9594c91a9fa5f5a2052e7a343e0c07cac2a030c1e824920b501ed3d26e3a63f6",
+        "git_blob_sha1": "4d40e04e3e675985f4dfb99ecb4c5894bbcc94a5"
+      },
+      {
+        "path": "sandbox_runs/saly_v04/sdk/visual_engine/renderer.py",
+        "sha256": "781ffdc370e9b94dc70c65f4150965c21608fb04fd849bed9fafcfb5f00cd487",
+        "git_blob_sha1": "d28dc6d0654865bd966bff2595db4ff56732ff83"
+      },
+      {
+        "path": "sandbox_runs/saly_v04/sdk/visual_engine/qa_checks.py",
+        "sha256": "b953a7c329d7103ab5fd38d653c53c26c78055dd03be253c4dc7242b5056817f",
+        "git_blob_sha1": "ea96d4fa9ab8c94255cd16f1ff22eff3f53de904"
+      }
+    ],
+    "requested_plan_milestones": [
+      "P0_CLOSED",
+      "P1_DONE",
+      "P2_DONE"
+    ],
+    "old_mandate_preserved": true,
+    "scope_of_this_dispatch": "P0 qualification only",
+    "official_persistence": "NOT_PERFORMED"
+  }
 }
