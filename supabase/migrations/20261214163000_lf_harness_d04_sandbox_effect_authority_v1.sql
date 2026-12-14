@@ -1073,6 +1073,162 @@ BEGIN
 END $d04_proposal$;
 -- END D04 DECLARATIVE PROPOSAL
 
+-- Reuse the D03 declaration-to-successor algorithm for the entire effective
+-- package, scoped to the same governed sandbox operation. An absent declaration
+-- cannot become NOT_DUE. No judgment is synthesized and no historical row edited.
+DO $d04_package$
+DECLARE
+ prior plataforma.nucleo_regla_versiones%ROWTYPE; stage0 record;
+ moments0 jsonb; moment0 jsonb; group0 jsonb; fact0 text;
+ refs0 jsonb; local_refs0 jsonb; groups0 jsonb; group_moments0 jsonb;
+ gaps0 jsonb; all_gaps0 jsonb:='[]'::jsonb;
+ ref0 text; digest0 text; parts0 text[]; resolver0 text; explicit0 jsonb;
+ n int; verified0 int; due0 int; not_due0 int; group_bad0 boolean;
+ disposition0 text; metadata0 jsonb; tests0 jsonb; proposal0 jsonb; issue0 text;
+ result0 jsonb; candidate0 int; package0 text; proposed0 int:=0; promoted0 int:=0;
+ inspected0 int:=0; pending_judgment0 jsonb:='[]'::jsonb;
+BEGIN
+ SELECT s.stage,s.nucleo_nodo INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1 s
+ WHERE s.code='FORMALIZATION' AND s.effect_stage AND s.normative_basis='CURRENT';
+ SELECT resolver_id INTO STRICT resolver0 FROM private.lf_evidence_resolver_registry_v1
+ WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+ AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+ SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_object(
+   'context',jsonb_build_object('selector_kind','SHARED_EVENT_ACTION_CONTRACT',
+    'domain',c.allowed#>>'{lifecycle,domain}','harness_action',em.harness_event,
+    'lifecycle_stage',st.stage,'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
+    'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||v.event_type,
+    'event_contract_sha256',v.contract_sha256,'effect_scope',CASE WHEN st.effect_stage THEN 'EFFECT' ELSE 'NO_EFFECT' END),
+   'outputs',ev->'normative_outputs','applicability',ev->'normative_applicability',
+   'producer_ref',ev->>'producer_ref','producer_digest',ev->>'producer_definition_sha256')),'[]'::jsonb)
+ INTO moments0
+ FROM public.lf_operation_contracts c
+ CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.allowed#>'{lifecycle,events}')='array'
+  THEN c.allowed#>'{lifecycle,events}' ELSE '[]'::jsonb END) q(ev)
+ JOIN public.lf_operation_step_contracts sc ON sc.operation_code=c.operation_code
+  AND sc.step_id=ev->>'step_id' AND sc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
+ JOIN private.lf_lifecycle_stages_v1 st ON st.stage=private.lf_step_stage_v1(c.operation_code,sc.step_id)
+ JOIN private.lf_harness_event_map_v1 em ON em.event_code=ev->>'event_code' AND em.harness_event=ev->>'harness_action'
+ JOIN public.v_lf_event_contract_provenance_effective_v4 v ON v.event_type=em.event_code
+  AND v.contract_sha256=ev->>'event_contract_sha256' AND v.provenance_valid
+ JOIN pg_proc p ON p.oid=to_regprocedure(ev->>'producer_ref') AND p.prokind='f'
+ WHERE c.operation_code='HARNESS_SANDBOX_AUDIT_LF'
+ AND c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
+ AND c.allowed#>>'{lifecycle,domain}'='plataforma'
+ AND c.allowed->'sandbox_only'='true'::jsonb AND c.allowed->'production_allowed'='false'::jsonb
+ AND st.normative_basis IN ('PINNED','CURRENT')
+ AND ev->>'step_contract_sha256'=private.lf_step_contract_set_v1(c.operation_code)->>sc.step_id
+ AND ev->>'producer_definition_sha256'=encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')
+ AND jsonb_typeof(ev->'normative_outputs')='array'
+ AND (NOT st.effect_stage OR (st.stage=stage0.stage AND st.normative_basis='CURRENT'
+  AND em.harness_event IN ('ENTER','COMPLETE') AND c.status='ACTIVE_ENFORCEMENT'
+  AND c.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+  AND c.allowed->'runtime_effect_enabled'='true'::jsonb));
+ FOR prior IN SELECT p.* FROM plataforma.nucleo_regla_versiones p
+ WHERE p.estado='PUBLICADA' AND p.vigente_hasta IS NULL AND p.efecto='BLOQUEAR'
+ AND p.regla<>'VERSIONED_CONTRACT_BOUNDARY' AND p.ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+ AND EXISTS(SELECT 1 FROM plataforma.nucleo_reglas_efectivas_v1(stage0.nucleo_nodo,transaction_timestamp()) e
+  WHERE e.regla=p.regla AND e.version=p.version) ORDER BY p.regla
+ LOOP
+  inspected0:=inspected0+1;groups0:='[]'::jsonb;gaps0:='[]'::jsonb;
+  IF (SELECT count(DISTINCT x#>>'{context,harness_action}') FROM jsonb_array_elements(moments0) x
+    WHERE x#>>'{context,effect_scope}'='EFFECT')<>2 THEN
+   gaps0:=gaps0||jsonb_build_array(jsonb_build_object('reason','EFFECT_EVENT_DECLARATIONS_MISSING'));
+  END IF;
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(moments0) x GROUP BY x->'context' HAVING count(*)<>1) THEN
+   gaps0:=gaps0||jsonb_build_array(jsonb_build_object('reason','AMBIGUOUS_EVENT_DECLARATION'));
+  END IF;
+  FOR group0 IN SELECT value FROM jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') LOOP
+   refs0:='{}'::jsonb;group_moments0:='[]'::jsonb;group_bad0:=false;
+   FOR moment0 IN SELECT value FROM jsonb_array_elements(moments0) ORDER BY value->'context' LOOP
+    due0:=0;not_due0:=0;local_refs0:='{}'::jsonb;
+    FOR fact0 IN SELECT value FROM jsonb_array_elements_text(group0->'required_facts') LOOP
+     SELECT count(*),min(d->'fact_resolver_refs'->>fact0),min(d->'fact_resolver_definition_sha256'->>fact0)
+      INTO n,ref0,digest0 FROM jsonb_array_elements(moment0->'outputs') d
+      WHERE d->>'resolver_id'=resolver0 AND jsonb_typeof(d->'fact_resolver_refs'->fact0)='string';
+     explicit0:=moment0->'applicability'->fact0;
+     IF n=0 AND explicit0->>'disposition'='NOT_DUE'
+       AND jsonb_typeof(explicit0->'reason')='string' AND nullif(btrim(explicit0->>'reason'),'') IS NOT NULL THEN
+      not_due0:=not_due0+1;CONTINUE;
+     END IF;
+     parts0:=regexp_match(coalesce(ref0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
+     verified0:=0;
+     IF n=1 AND parts0 IS NOT NULL AND parts0[3]=fact0 THEN
+      SELECT count(*) INTO verified0 FROM pg_proc f JOIN pg_namespace ns ON ns.oid=f.pronamespace
+       WHERE f.prokind='f' AND ns.nspname=parts0[1] AND f.proname=parts0[2]
+        AND encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex')=
+         coalesce(digest0,CASE WHEN f.oid=to_regprocedure(moment0->>'producer_ref') THEN moment0->>'producer_digest' END);
+     END IF;
+     IF n<>1 OR verified0<>1 OR (explicit0 IS NOT NULL AND explicit0->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE') THEN
+      group_bad0:=true;
+      gaps0:=gaps0||jsonb_build_array(jsonb_build_object('condition_path',group0->'condition_path',
+       'fact',fact0,'context',moment0->'context','declared_candidates',n,'verified_resolvers',verified0,
+       'reason',CASE WHEN n=0 THEN 'DECLARATION_OR_APPLICABILITY_MISSING' WHEN n<>1 THEN 'DECLARATION_AMBIGUOUS'
+        WHEN verified0<>1 THEN 'RESOLVER_DEFINITION_UNVERIFIED' ELSE 'CONFLICTING_APPLICABILITY_DECLARATION' END));
+     ELSE
+      local_refs0:=local_refs0||jsonb_build_object(fact0,ref0);
+      IF NOT refs0 ? fact0 THEN refs0:=refs0||jsonb_build_object(fact0,ref0); END IF;
+      due0:=due0+1;
+     END IF;
+    END LOOP;
+    disposition0:=CASE WHEN due0=jsonb_array_length(group0->'required_facts') THEN 'APPLICABLE_DUE'
+     WHEN not_due0=jsonb_array_length(group0->'required_facts') THEN 'NOT_DUE' END;
+    IF disposition0 IS NULL THEN group_bad0:=true;
+    ELSE
+     group_moments0:=group_moments0||jsonb_build_array(jsonb_build_object('context',moment0->'context','disposition',disposition0)
+      ||CASE WHEN disposition0='APPLICABLE_DUE' THEN jsonb_build_object('fact_resolver_refs',local_refs0) ELSE '{}'::jsonb END);
+    END IF;
+   END LOOP;
+   IF NOT group_bad0 AND jsonb_array_length(group_moments0)>0
+    AND (SELECT count(*) FROM jsonb_object_keys(refs0))=jsonb_array_length(group0->'required_facts') THEN
+    groups0:=groups0||jsonb_build_array(group0||jsonb_build_object('moments',group_moments0,'fact_resolver_refs',refs0));
+   ELSE gaps0:=gaps0||jsonb_build_array(jsonb_build_object('condition_path',group0->'condition_path',
+    'reason','GROUP_POSITIVE_BINDING_INCOMPLETE','required_facts',group0->'required_facts'));END IF;
+  END LOOP;
+  IF jsonb_array_length(gaps0)>0 OR jsonb_array_length(groups0)<>jsonb_array_length(prior.ficha#>'{aplicabilidad,groups}') THEN
+   all_gaps0:=all_gaps0||jsonb_build_array(jsonb_build_object('rule',prior.regla,'version',prior.version,'gaps',gaps0));CONTINUE;
+  END IF;
+  metadata0:=(prior.ficha->'aplicabilidad')||jsonb_build_object('binding_state','BOUND','groups',groups0);
+  issue0:=plataforma.nucleo_aplicabilidad_metadata_problema_v1(prior.condicion,metadata0);
+  IF issue0 IS NOT NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=prior.regla||':'||issue0; END IF;
+  SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n)
+   INTO tests0 FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=prior.regla AND t.version=prior.version;
+  IF jsonb_typeof(tests0) IS DISTINCT FROM 'array' OR jsonb_array_length(tests0)=0 THEN
+   RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=prior.regla;END IF;
+  proposal0:=prior.ficha||jsonb_build_object('tipo','CAMBIO','origen',jsonb_build_object('tipo','MIGRACION',
+   'ref','lf_harness_d04_sandbox_effect_authority_v1','solicitante',prior.ficha->>'dueno'),'aplicabilidad',metadata0,'pruebas',tests0);
+  candidate0:=NULL;
+  SELECT version INTO candidate0 FROM plataforma.nucleo_regla_versiones
+   WHERE regla=prior.regla AND estado='CANDIDATA' AND ficha=proposal0-'pruebas';
+  IF candidate0 IS NULL THEN
+   result0:=plataforma.nucleo_regla_proponer_v1(proposal0,true);
+   IF result0->>'resultado' IS DISTINCT FROM 'CANDIDATA' THEN
+    RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text;END IF;
+   candidate0:=(result0->>'version')::int;
+  END IF;
+  proposed0:=proposed0+1;
+  package0:=plataforma.nucleo_hash_paquete_v1(prior.regla,candidate0);
+  IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=prior.regla AND j.version=candidate0
+   AND j.hash_evaluado=package0 AND j.veredicto='PASS') THEN
+   pending_judgment0:=pending_judgment0||jsonb_build_array(jsonb_build_object('rule',prior.regla,'version',candidate0,'package',package0));
+   CONTINUE;
+  END IF;
+  result0:=plataforma.nucleo_regla_promover_v1(prior.regla,NULL);
+  IF result0->>'resultado' IS DISTINCT FROM 'PROMOVIDA_AUTO' THEN
+   RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text;END IF;
+  promoted0:=promoted0+1;
+ END LOOP;
+ RAISE NOTICE 'D04_EFFECTIVE_PACKAGE_BINDING %',jsonb_build_object('inspected',inspected0,
+  'qualified_moments',jsonb_array_length(moments0),'proposed',proposed0,'promoted',promoted0,
+  'pending_judgments',pending_judgment0,'unresolved_rules',jsonb_array_length(all_gaps0),'effect_authority',false);
+ -- Report the first exact missing producer obligation without logging a huge
+ -- repeated cross product. The release gate reports every remaining rule.
+ IF jsonb_array_length(all_gaps0)>0 THEN
+  RAISE NOTICE 'D04_EFFECTIVE_PACKAGE_FIRST_GAP %',jsonb_build_object('rule',all_gaps0#>'{0,rule}',
+   'version',all_gaps0#>'{0,version}','gap',all_gaps0#>'{0,gaps,0}');
+ END IF;
+END $d04_package$;
+
 -- A proposal cannot authorize itself. This publication gate is intentionally
 -- fail-closed until the exact producer declarations and a competent judgment
 -- exist. Never turn the current UNBOUND obligations into NOT_DUE to pass.
