@@ -1,0 +1,93 @@
+{
+  "status": "CANDIDATE_NO_EFFECT",
+  "scope": "SALY two clear master compositions, audit of applied art direction dimensions; no strategic selection or publication",
+  "reference": {
+    "version": "v0.3",
+    "drive_id": "1nWbzXNAEb4UPsZ56AL2ksmajbzT0nvAV",
+    "sha256": "89a932c3c020964a8ce7f0f23a2b12221fbabcf7e4943ba651ac83e767593216"
+  },
+  "operations": [
+    {
+      "id": "O1",
+      "dimensions": "V01,V18,V20",
+      "result": "same vertical format, audience hypothesis and copy"
+    },
+    {
+      "id": "O2",
+      "dimensions": "V01-V07,V13,V15,V18,V20",
+      "result": "same anchors, lime omitted, two layouts"
+    },
+    {
+      "id": "O3",
+      "dimensions": "V07-V14",
+      "result": "same generated studio photo with directional light, shadow, architectural volume and textile material"
+    },
+    {
+      "id": "O4",
+      "dimensions": "V02-V07,V10,V12-V15,V18,V19",
+      "result": "deterministic text and official logo composition"
+    },
+    {
+      "id": "O5",
+      "dimensions": "V03-V06,V10,V12,V14,V15,V19,V20",
+      "result": "three B3 revisions, remove decorative bar, replace artificial fade, avoid clipping hair"
+    },
+    {
+      "id": "O6",
+      "dimensions": "V01-V15,V18-V20",
+      "result": "six contrast measurements PASS, visual readback, differentiation remains REVISE"
+    }
+  ],
+  "not_applicable": {
+    "V16": "No iconography needed for single-message static ad",
+    "V17": "Static advertisement, no UI or interaction"
+  },
+  "artifacts": [
+    {
+      "name": "SALY_Maestra_AC_v0.4.png",
+      "sha256": "e790a7dba3e9be1f23e6ea522ca5530c57ef523ae96006a5e7da841ef6616150",
+      "drive_id": "14ocmAVaKJFLCR62v5CecDLUq6u-3PwdU"
+    },
+    {
+      "name": "SALY_Maestra_B3_v0.4.png",
+      "sha256": "b5e38e1880df68c475b950a9d93fee31a19d58931c0761db895c1d30fb61f281",
+      "drive_id": "1NOivQTEx_k4ZlaN6uP8VndgcocLQf0Z-"
+    },
+    {
+      "name": "SALY_Maestras_Comparacion_v0.4.png",
+      "sha256": "d97172a7dd9d5d55584db0629da122d47e831985440b1dab6948fe789761489f",
+      "drive_id": "1_n1yCUWqSYUvGePkjRLZsu6ozI-4d9Kh"
+    },
+    {
+      "name": "SALY_Maestras_QA_v0.4.json",
+      "sha256": "d18b158229649bd6404916f52f1c05625bbbbded55d349c50782d85037958c6a",
+      "drive_id": "1-gn_VGJJRKIpWrq2rdu6oAlOiq4tWlt8"
+    },
+    {
+      "name": "SALY_Maestras_Registro_Operaciones_v0.4.md",
+      "sha256": "ef6bd4aaccc92ae2e39e7dd32eb3db1c613742fc101321c121c9b9f74f32f066",
+      "drive_id": "1EhcgyZiPYBWplucLPuVXj3Sj2-8C6MtG"
+    },
+    {
+      "name": "a_crisp_high_quality_modern_studio_architectural.png",
+      "sha256": "572b979a38e2a962b582d70a982f52b663cab919a32fcbe46d57ab021cdaf3b0",
+      "drive_id": "1GWeSx6LWOMeRikVj3MPnlSRi4_eMZ2F5"
+    }
+  ],
+  "qa": {
+    "dimensions_px": [
+      1080,
+      1350
+    ],
+    "contrast_checks": 6,
+    "contrast_pass": 6,
+    "AC_min_large": 3.995,
+    "B3_min_large": 4.719,
+    "background_box_measurement": true,
+    "logo_source_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+    "drive_hashes_verified": 6,
+    "limits": "Generated conceptual photo, rendered images inspected, no independent judgment, print or WCAG certification. Photo green not exact color token."
+  },
+  "recommendation": "REVISE creative differentiation, A+C more spatially integrated in this round. B3 less distinctive; retain both, no owner selection. Next compare a proprietary graphic resource independent of photo; only then test another support.",
+  "effect_authority": false
+}
