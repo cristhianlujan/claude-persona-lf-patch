@@ -835,6 +835,44 @@ class GlobalGuidance(unittest.TestCase):
         finally:
             del sys.path[:2]
 
+    def test_bounded_recovery_policy_and_projection(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            m=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))
+            settings=m["bounded_recovery_settings"]
+            make=m["_continuation"]
+            modules={k:{"activation":"DISABLED","required":True,"when":k}
+                     for k in ("ddl","declarative_dml","publication")}
+            policy={"policy_code":"POL-LF-HARNESS-MODULAR-CONFIGURATION",
+                    "policy_version":"fixture","modules":modules}
+            for used in range(4):
+                self.assertEqual(settings(policy,attempts_used=used)["remaining"],3-used)
+            for enabled,limit in ((True,2),(False,3)):
+                scoped={**policy,"modules":{**modules,"recorder":{
+                    "recovery":{"enabled":enabled,"max_attempts":limit}}}}
+                for used in range(4):
+                    self.assertEqual(settings(scoped,attempts_used=used)["remaining"],
+                                     max(0,limit-used) if enabled else 0)
+                c=make("CONTINUE_CANONICAL_NEXT_CONTRACT","fixture","fixture",
+                       policy=scoped,authorized_events=())
+                self.assertIn("RECUPERACIÓN ACOTADA",c["instruction"])
+                self.assertEqual("ejecuta hasta 2 intentos" in c["instruction"],enabled)
+                self.assertEqual("automatización desactivada" in c["instruction"],not enabled)
+                self.assertIn("MANDATE_ENTRY_REQUIRED",c["instruction"])
+                self.assertIn("NO_LITERAL_RETRY_ON_ROUTE_BLOCK",c["instruction"])
+                self.assertFalse(c["effect_authority"])
+                self.assertFalse(c["terminal_response_allowed"])
+            for bad in (0,4,True,"3"):
+                scoped={**policy,"modules":{**modules,"recorder":{
+                    "recovery":{"enabled":True,"max_attempts":bad}}}}
+                with self.assertRaisesRegex(ValueError,"CONTINUATION_PROJECTION_POLICY_INVALID"):
+                    settings(scoped)
+        finally:
+            del sys.path[:2]
+
     def test_recursive_causal_diagnosis_delivered_without_authority_expansion(self):
         import sys
         root=Path(__file__).resolve().parents[4]
