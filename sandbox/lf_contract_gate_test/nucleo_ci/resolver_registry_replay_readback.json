@@ -103,67 +103,80 @@
           {
             "name": "operation_code",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "contract_code",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "contract_path",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "contract_sha",
             "type": "text",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           },
           {
             "name": "required_before_write",
             "type": "jsonb",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'[]'::jsonb"
           },
           {
             "name": "allowed",
             "type": "jsonb",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'{}'::jsonb"
           },
           {
             "name": "blocked",
             "type": "jsonb",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'[]'::jsonb"
           },
           {
             "name": "required_after_write",
             "type": "jsonb",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'[]'::jsonb"
           },
           {
             "name": "status",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'CANDIDATO_READ_ONLY'::text"
           },
           {
             "name": "created_at",
             "type": "timestamp with time zone",
-            "not_null": true
+            "not_null": true,
+            "column_default": "now()"
           },
           {
             "name": "updated_at",
             "type": "timestamp with time zone",
-            "not_null": true
+            "not_null": true,
+            "column_default": "now()"
           },
           {
             "name": "created_by_execution_id",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'UNKNOWN'::text"
           },
           {
             "name": "updated_by_execution_id",
             "type": "text",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           }
         ],
         "relation": "public.lf_operation_contracts",
@@ -216,122 +229,146 @@
           {
             "name": "operation_code",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "step_id",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "step_order",
             "type": "integer",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "execution_order",
             "type": "integer",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "contract_code",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "purpose",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "input_required",
             "type": "jsonb",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'[]'::jsonb"
           },
           {
             "name": "resolver_ref",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'GPT_RUNTIME_WITH_SUPABASE_CONTEXT'::text"
           },
           {
             "name": "output_payload",
             "type": "jsonb",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'[]'::jsonb"
           },
           {
             "name": "pass_condition",
             "type": "jsonb",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'{}'::jsonb"
           },
           {
             "name": "block_condition",
             "type": "jsonb",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'{}'::jsonb"
           },
           {
             "name": "blocking_code",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "mini_judge_code",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "required_evidence_keys",
             "type": "jsonb",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'[]'::jsonb"
           },
           {
             "name": "next_if_pass",
             "type": "text",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           },
           {
             "name": "next_if_blocked",
             "type": "text",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           },
           {
             "name": "status",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'ACTIVE'::text"
           },
           {
             "name": "notes",
             "type": "text",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           },
           {
             "name": "created_at",
             "type": "timestamp with time zone",
-            "not_null": true
+            "not_null": true,
+            "column_default": "now()"
           },
           {
             "name": "updated_at",
             "type": "timestamp with time zone",
-            "not_null": true
+            "not_null": true,
+            "column_default": "now()"
           },
           {
             "name": "execution_sql",
             "type": "text",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           },
           {
             "name": "fail_condition",
             "type": "jsonb",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           },
           {
             "name": "created_by_execution_id",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'UNKNOWN'::text"
           },
           {
             "name": "updated_by_execution_id",
             "type": "text",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           }
         ],
         "relation": "public.lf_operation_step_contracts",
@@ -346,17 +383,20 @@
           {
             "name": "operation_code",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "step_id",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "stage",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           }
         ],
         "relation": "private.lf_operation_step_stages_v1",
@@ -389,67 +429,80 @@
           {
             "name": "event_type",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "contract_mode",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "allowed_evidence_schemas",
             "type": "text[]",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'{}'::text[]"
           },
           {
             "name": "rationale",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "active",
             "type": "boolean",
-            "not_null": true
+            "not_null": true,
+            "column_default": "true"
           },
           {
             "name": "created_at",
             "type": "timestamp with time zone",
-            "not_null": true
+            "not_null": true,
+            "column_default": "clock_timestamp()"
           },
           {
             "name": "updated_at",
             "type": "timestamp with time zone",
-            "not_null": true
+            "not_null": true,
+            "column_default": "clock_timestamp()"
           },
           {
             "name": "contract_version",
             "type": "integer",
-            "not_null": true
+            "not_null": true,
+            "column_default": "1"
           },
           {
             "name": "governance_state",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": "'LEGACY_IMPORTED'::text"
           },
           {
             "name": "contract_sha256",
             "type": "text",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           },
           {
             "name": "last_change_request_id",
             "type": "bigint",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           },
           {
             "name": "last_change_event_id",
             "type": "bigint",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           },
           {
             "name": "last_changed_by_execution_id",
             "type": "text",
-            "not_null": false
+            "not_null": false,
+            "column_default": null
           }
         ],
         "relation": "private.lf_event_type_contracts_v2",
@@ -485,47 +538,56 @@
           {
             "name": "event_type",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "contract_version",
             "type": "integer",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "contract_sha256",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "contract_snapshot",
             "type": "jsonb",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "baseline_registry_sha256",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "baseline_event_id",
             "type": "bigint",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "provenance_status",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "baselined_by_execution_id",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "baselined_at",
             "type": "timestamp with time zone",
-            "not_null": true
+            "not_null": true,
+            "column_default": "clock_timestamp()"
           }
         ],
         "relation": "private.lf_event_type_contract_provenance_v3",
@@ -539,42 +601,50 @@
           {
             "name": "event_type",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "contract_version",
             "type": "integer",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "contract_sha256",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "contract_snapshot",
             "type": "jsonb",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "approval_event_id",
             "type": "bigint",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "correction_reason",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "recorded_by_execution_id",
             "type": "text",
-            "not_null": true
+            "not_null": true,
+            "column_default": null
           },
           {
             "name": "recorded_at",
             "type": "timestamp with time zone",
-            "not_null": true
+            "not_null": true,
+            "column_default": "clock_timestamp()"
           }
         ],
         "relation": "private.lf_event_contract_provenance_overlay_v4",
@@ -632,6 +702,7 @@
         }
       ],
       "definition": " SELECT c.event_type,\n    c.contract_version,\n    c.contract_sha256,\n        CASE\n            WHEN p.event_type IS NOT NULL AND p.contract_version = c.contract_version AND p.contract_sha256 = c.contract_sha256 THEN 'V3_BASELINE'::text\n            WHEN o.event_type IS NOT NULL AND o.contract_version = c.contract_version AND o.contract_sha256 = c.contract_sha256 THEN 'V4_GOVERNED_OVERLAY'::text\n            ELSE 'MISSING_OR_STALE'::text\n        END AS provenance_source,\n    COALESCE(p.baseline_event_id, o.approval_event_id) AS evidence_event_id,\n    COALESCE(p.contract_snapshot, o.contract_snapshot) AS contract_snapshot,\n    p.event_type IS NOT NULL AND p.contract_version = c.contract_version AND p.contract_sha256 = c.contract_sha256 OR o.event_type IS NOT NULL AND o.contract_version = c.contract_version AND o.contract_sha256 = c.contract_sha256 AS provenance_valid\n   FROM private.lf_event_type_contracts_v2 c\n     LEFT JOIN private.lf_event_type_contract_provenance_v3 p ON p.event_type = c.event_type\n     LEFT JOIN private.lf_event_contract_provenance_overlay_v4 o ON o.event_type = c.event_type\n  WHERE c.active;"
-    }
+    },
+    "column_default_source": "pg_catalog.pg_attrdef / pg_get_expr (official read-only catalog projection; null means no default)"
   }
 }

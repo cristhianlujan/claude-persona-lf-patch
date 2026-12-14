@@ -268,11 +268,38 @@ def hydrate_normative_producer_replay_dependencies(container):
                 or any(c["type"] not in allowed_types for c in columns)
                 or any(set(row) != set(names) for row in table["rows"])):
             raise RuntimeError("NORMATIVE_REPLAY_CATALOG_SHAPE_INVALID:" + relation)
+        # Replay every official column default, including explicit absence.
+        # The isolated runner consumes the catalog readback, not a live DSN.
+        if any("column_default" not in c or
+               (c["column_default"] is not None and
+                (not isinstance(c["column_default"], str) or not c["column_default"].strip()))
+               for c in columns):
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DEFAULT_MISSING:" + relation)
         if relation_missing(relation):
-            definitions = [c["name"] + " " + c["type"] + (" NOT NULL" if c["not_null"] else "") for c in columns]
+            definitions = [
+                c["name"] + " " + c["type"]
+                + (" DEFAULT (" + c["column_default"] + ")" if c["column_default"] is not None else "")
+                + (" NOT NULL" if c["not_null"] else "")
+                for c in columns
+            ]
             if keys:
                 definitions.append("PRIMARY KEY (" + ",".join(keys) + ")")
             psql(container, "CREATE TABLE " + relation + "(" + ",".join(definitions) + ");")
+        # Read back the actual catalog before any declaration or successor DML.
+        actual_defaults = json.loads(psql(container,
+            "SELECT coalesce(jsonb_object_agg(a.attname,pg_get_expr(d.adbin,d.adrelid)),'{}'::jsonb) "
+            "FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum "
+            "WHERE a.attrelid=to_regclass(" + sql_literal(relation) + ") "
+            "AND a.attnum>0 AND NOT a.attisdropped;").stdout)
+        expected_defaults = {c["name"]: c["column_default"] for c in columns}
+        if actual_defaults != expected_defaults:
+            drift = sorted(k for k in set(actual_defaults) | set(expected_defaults)
+                           if k not in actual_defaults or k not in expected_defaults
+                           or actual_defaults[k] != expected_defaults[k])
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DEFAULT_DRIFT:" + relation + ":" + ",".join(drift))
+        print("NORMATIVE_REPLAY_CATALOG_DEFAULT_PARITY relation=" + relation
+              + " columns=" + str(len(columns))
+              + " defaults=" + str(sum(v is not None for v in expected_defaults.values())), flush=True)
         if psql(container, "SELECT count(*) FROM " + relation + ";").stdout.strip() == "0" and table["rows"]:
             cols = ",".join(names)
             psql(container, "INSERT INTO " + relation + "(" + cols + ") SELECT " + cols
