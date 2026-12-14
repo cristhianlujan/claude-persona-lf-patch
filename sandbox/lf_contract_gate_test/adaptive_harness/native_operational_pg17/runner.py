@@ -191,8 +191,23 @@ def verify_repair_request(receiver, binding, task):
 
 def repair_disposition(material, original, contract):
     """A repair judgment cannot expand the original immutable evidence scope."""
-    require(isinstance(material,dict) and set(material)=={
-      "disposition","cause","evidence_ref","corrected_judgment"},"NATIVE_REPAIR_RESPONSE_INVALID")
+    fields={"disposition","cause","evidence_ref","corrected_judgment"}
+    require(isinstance(material,dict) and fields<=set(material)<=fields|{"diagnostic"},
+            "NATIVE_REPAIR_RESPONSE_INVALID")
+    diagnostic=material.get("diagnostic")
+    if diagnostic is not None:
+        require(isinstance(diagnostic,dict) and set(diagnostic)==
+                {"boundary","file","function","rule","patch"}
+                and isinstance(diagnostic["boundary"],str) and bool(diagnostic["boundary"].strip())
+                and all(v is None or isinstance(v,str) and bool(v.strip())
+                        for k,v in diagnostic.items() if k!="boundary"),
+                "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        # A path is a claimed location, not proof of a fix; it must be one
+        # of the original registered source references.
+        if diagnostic["file"] is not None:
+            require(any(x.startswith("github://") and x.split("@",1)[-1].partition("/")[2]==diagnostic["file"]
+                        for x in contract["task"]["evidence_refs"]),
+                    "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
     require(isinstance(material["cause"],str) and bool(material["cause"].strip())
             and material["evidence_ref"] in contract["task"]["evidence_refs"],
             "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
@@ -298,6 +313,8 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
               "causal_boundary":{"state":"RECORDER_REFUSAL_OBSERVED","step_id":b["cursor_step"],
                                  "code":rb["code"],"root_cause_verified":False},
               "file":None,"function":None,"rule":"NATIVE_REPAIR_REPEATED_NO_PROGRESS",
+              "minimum_boundary":"same recorded failed artifact or error at this cursor",
+              "proposed_patch":None,"patch_applied":False,
               "action":"NO_AUTOMATIC_RETRY","revalidation":"NOT_PERFORMED",
               "learning_promoted":False,"effect_authority":False}}
         raise RuntimeError("BLOCKED_NO_PROGRESS:NATIVE_REPAIR_REPEATED_NO_PROGRESS")
@@ -311,7 +328,10 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
        "exacta ya registrada del mismo contenido inmutable; cambiar solo el texto no basta. "
        "Un defecto real de código exige NEW_REVISION_REQUIRED, "
        "sin mutar el head activo ni cambiar el juicio para aprobar. Si falta autoridad, "
-       "SEPARATE_AUTHORITY_REQUIRED. No declares independencia ni cierre del mandato padre.",
+       "SEPARATE_AUTHORITY_REQUIRED. Entrega frontera causal mínima, archivo, función, regla y parche "
+       "propuesto con fuente registrada; usa null si no es verificable. Aplica NO_LITERAL_RETRY_ON_ROUTE_BLOCK "
+       "y SCHEMA_SIGNATURE_PRECHECK; si cambia material normativo exige el Bootstrap Parity aplicable "
+       "del PG17 vigente, sin sustituir su recibo. No declares independencia ni cierre del mandato padre.",
        "Causa y evidencia verificables, disposición explícita y corrección material cuando corresponda.",
        **native_repair_projection_context(receiver,b["execution_id"]))
     contract.update(execution_id=b["execution_id"],step_id=b["cursor_step"],
@@ -330,12 +350,15 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
     request={**handoff,"binding":rbinding,"task":task,"reply_format":{
       "disposition":"REVALIDATE_EVIDENCE | NEW_REVISION_REQUIRED | SEPARATE_AUTHORITY_REQUIRED",
       "cause":"actual cause and evidence","evidence_ref":"exact registered ref",
+      "diagnostic":{"boundary":"minimum evidenced causal boundary","file":"registered path or null",
+          "function":"observed function or null","rule":"observed rule or null","patch":"proposed repair or null"},
       "corrected_judgment":"full original judgment shape or null"}}
     answer=native_dispatch(request)
     verify_repair_request(receiver,rbinding,task)
     action,corrected=repair_disposition(answer["material"],original,handoff["task"]["contract"])
     corrected_sha=receiver.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:\'answer\'::jsonb));",
       b["execution_id"],b["cursor_step"],answer=compact(corrected)) if corrected is not None else None
+    diagnostic=answer["material"].get("diagnostic") or {}
     receipt={"repair_pin_sha256":pinned["sha256"],"refusal_id":rb["refusal_id"],
              "error_sha256":rb.get("error_sha256"),"artifact_sha256":rb.get("artifact_sha256"),
              "recovery_evidence":{"error_sha256":rb.get("error_sha256"),
@@ -343,8 +366,11 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
                 "causal_boundary":{"state":"CAUSE_REPORTED","code":rb["code"],
                    "step_id":b["cursor_step"],"reported_cause":answer["material"]["cause"],
                    "root_cause_verified":False},
-                "evidence_ref":answer["material"]["evidence_ref"],"file":None,"function":None,
-                "rule":rb["code"],"action":action,"revalidation":"NOT_YET_RECORDED",
+                "evidence_ref":answer["material"]["evidence_ref"],
+                "file":diagnostic.get("file"),"function":diagnostic.get("function"),
+                "rule":diagnostic.get("rule") or rb["code"],
+                "minimum_boundary":diagnostic.get("boundary"),"proposed_patch":diagnostic.get("patch"),
+                "patch_applied":False,"action":action,"revalidation":"NOT_YET_RECORDED",
                 "learning_promoted":False,"effect_authority":False},
       "corrected_judgment_sha256":corrected_sha,
       "attempt_id":rb["attempt_id"],"disposition":action,"response_ref":answer["response_ref"],
@@ -417,6 +443,23 @@ def exchange(receiver,cp):
     binding=cp["binding"]
     require(binding["head_sha"]==receiver.head and binding["run_id"]==receiver.run
             and binding["event_sha"]==receiver.event_sha,"NATIVE_EVENT_CHANGED")
+    if "mandate_sha256" in binding or "parent_execution_id" in binding:
+        scope=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
+          'mandate_sha256',e.manifest#>>'{direct_mandate,mandate_sha256}',
+          'parent_execution_id',CASE WHEN e.manifest->'native_parent_binding'='{}'::jsonb
+            THEN e.execution_id ELSE private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'parent_execution_id' END)
+          FROM public.lf_operation_execution e
+          JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_kind='OPERATION_REVISION'
+          WHERE e.execution_id=:'eid' AND e.status='IN_PROGRESS'
+            AND e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+            AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+            AND e.manifest#>>'{direct_mandate,scope}'='PUBLIC_SOURCE_SANDBOX_NON_EFFECT'
+            AND p.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)),'{}'::jsonb);""",
+          binding["execution_id"],binding["cursor_step"],run_id=receiver.run)
+        require(scope=={k:binding.get(k) for k in ("mandate_sha256","parent_execution_id")}
+                and re.fullmatch(r"[0-9a-f]{64}",scope.get("mandate_sha256") or "")
+                and bool(scope.get("parent_execution_id")),
+                "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
     if binding["phase"]=="EVALUATE":
         verified=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('valid',true,'contract',p.pin_payload->'contract')
           FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
@@ -821,8 +864,14 @@ def previous_recovery_receipt(receiver,mandate):
         prs=run.get("pull_requests",[])
         if prs and not any(x.get("number")==receiver.pr_number for x in prs):
             continue
-        require(run.get("workflow_id")==current["workflow_id"]
-                and run.get("status")=="completed" and run.get("run_attempt")==1,code)
+        require(run.get("workflow_id")==current["workflow_id"] and run.get("run_attempt")==1,code)
+        # A previous native job is serialized by the current PR. Other jobs
+        # of its workflow may still be finishing; read status, not logs.
+        while run.get("status") in ("queued","in_progress","waiting","requested","pending"):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            time.sleep(5)
+            run=receiver.gh(f"{root}/runs/{run['id']}")
+        require(run.get("status")=="completed" and run.get("run_attempt")==1,code)
         jobs=all_rows(f"{root}/runs/{run['id']}/attempts/1/jobs?per_page=100","jobs")
         native=[j for j in jobs if j.get("name")=="LF Harness isolated active native issue receiver"]
         if not native or (len(native)==1 and native[0].get("conclusion")=="skipped"):
@@ -864,6 +913,7 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
     if prior is None:
         return
     proof=prior["proof"]
+    require(len(compact(prior).encode())<=22000,"ARTIFACT_CARRIER_REQUEST_INVALID")
     require(proof["mandate"]==mandate and proof["effect_authority"] is False
             and proof["historical_approvals_transfer"] is False
             and prior["effect_authority"] is False
@@ -959,7 +1009,8 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     """
     prior_history=prior_child["history"] if prior_child is not None else []
     if not callable(getattr(receiver,"sql",None)):
-        return sum(len(h.get("repairs",[])) for h in prior_history+history)
+        used=sum(len(h.get("repairs",[])) for h in prior_history+history)
+        return {"attempts_used":used,"inherited_attempts_used":0,"prior_recovery":None} if details else used
     child=prior_child.get("execution_id") if prior_child is not None else ""
     require(isinstance(child,str) and (prior_child is None or bool(child)),
             "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
@@ -1041,6 +1092,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
             binding={"execution_id":eid,"dispatch_id":did,"cursor_step":cursor,"head_sha":receiver.head,
                      "event_sha":receiver.event_sha,"run_id":receiver.run,"pr_number":receiver.pr_number,
                      "tracking_issue":receiver.issue,"phase":"CLAIM","offer_sha256":offer["offer_sha256"]}
+            if isinstance(init.get("direct_mandate"),dict):
+                binding.update(mandate_sha256=init["direct_mandate"]["mandate_sha256"],
+                               parent_execution_id=init["local_parent_execution_id"])
             request={"schema_version":"LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1","binding":binding,
                      "task":{"offer":o,"instruction":"Reclama este despacho exacto en la sesión nativa activa; aún no emitas juicio."},
                      "reply_format":{"intent":"CLAIM","dispatch_id":did,"offer_sha256":offer["offer_sha256"]},"effect_authority":False}
@@ -1099,8 +1153,14 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                     if "repair_receipt" in answer:
                         proof=answer["repair_receipt"].get("recovery_evidence")
                         if isinstance(proof,dict):
-                            history[-1]["recovery_evidence"]={**proof,"revalidation":"CONSUMED",
-                                "settlement_receipt_sha256":settled.get("receipt_sha256")}
+                            recovered={**proof,"revalidation":"CONSUMED",
+                                "settlement_receipt_sha256":settled.get("receipt_sha256"),
+                                "corrected_judgment_sha256":digest}
+                            if callable(consumer.get("prepare_learning")) and recovered.get("error_sha256"):
+                                recovered["learning_preparation"]=consumer["prepare_learning"](
+                                    {"state":"JUDGMENT_CONSISTENT","verdict":"FAIL",
+                                     "recovery_evidence":dict(recovered)},ref)
+                            history[-1]["recovery_evidence"]=recovered
                     break
                 require(claimed["contract"]["task"]["kind"]=="EVALUATE",
                         "NATIVE_BUILD_REPAIR_REQUIRES_GOVERNED_HANDOFF")
@@ -1150,6 +1210,12 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         if str(exc)=="SUPERSEDED_BY_MERGE":
             raise
         checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
+        for h in history:
+            evidence=(h.get("recovery_block") or {}).get("recovery_evidence")
+            if evidence and callable(consumer.get("prepare_learning")) and h.get("native_response_ref"):
+                evidence["learning_preparation"]=consumer["prepare_learning"](
+                    {"state":"JUDGMENT_CONSISTENT","verdict":"FAIL",
+                     "recovery_evidence":dict(evidence)},h["native_response_ref"])
         if prior_child is not None:
             checkpoint["child_receipt"]=prior_child
         continuity=recovery_continuity_checkpoint(receiver,eid,history,prior_child,init)
@@ -1214,7 +1280,6 @@ def _run(receiver,native_dispatch):
     require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
     require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
     mandate=direct_mandate_identity(receiver,config)
-    prior=previous_recovery_receipt(receiver,mandate)
     prepare_steps(receiver,root,steps)
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
@@ -1237,6 +1302,14 @@ def _run(receiver,native_dispatch):
                policy,parent_required=parent_steps is not None))
     eid="EXEC-NATIVE-"+receiver.run
     op="OP_NATIVE_"+receiver.run
+    policy=modular_policy_source(receiver,eid,config["scope"])["policy_payload"]
+    if consumer["bounded_recovery_settings"](policy)["enabled"]:
+        prior=previous_recovery_receipt(receiver,mandate)
+    else:
+        # The existing single switch preserves the old carrier without any
+        # new archive read or inherited retry authority.
+        mandate=None
+        prior=None
     owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
     receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
     if parent_steps is None:

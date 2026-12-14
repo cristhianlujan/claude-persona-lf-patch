@@ -532,6 +532,39 @@ class RefusalRecovery(unittest.TestCase):
         self.assertEqual(entry["recovery_block"]["recovery_evidence"]["error_sha256"],rb["error_sha256"])
         consumer["_continuation"].assert_not_called()
 
+    def test_prior_revision_failure_stops_without_new_dispatch(self):
+        import hashlib
+        from unittest.mock import Mock, patch
+        sha=lambda value:hashlib.sha256(value.encode()).hexdigest()
+        binding={"execution_id":"fixture-successor","cursor_step":"fixture-step",
+                 "dispatch_id":1,"contract_pin_sha256":sha("contract")}
+        settled={"state":"BLOCKED","code":"fixture-failure","dispatch_id":1,
+                 "contract_pin_sha256":binding["contract_pin_sha256"]}
+        rb={"code":settled["code"],"attempt_id":2,"refusal_id":2,
+            "output_sha256":sha("new output"),"block_sha256":sha("new block"),
+            "error_sha256":sha("same error"),"artifact_sha256":sha("new artifact"),
+            "attempt_outcome":"FAIL","prior_attempt":None}
+        entry={"prior_revision_attempt":{"attempt_id":1,"outcome":"FAIL",
+            "identity_verifiable":True,"error_sha256":rb["error_sha256"],
+            "artifact_sha256":sha("old artifact")}}
+        resolver=m["resolve_refusal"]
+        consumer={"_continuation":Mock(side_effect=AssertionError("Do not dispatch"))}
+        with patch.dict(resolver.__globals__,{"repair_readback":lambda *_:rb}):
+            with self.assertRaisesRegex(RuntimeError,"BLOCKED_NO_PROGRESS"):
+                resolver(Mock(),Mock(),consumer,{"binding":binding,"task":{"contract":self.contract}},
+                         settled,self.original,entry)
+        self.assertTrue(entry["recovery_block"]["repeated_error"])
+        consumer["_continuation"].assert_not_called()
+
+    def test_diagnostic_scope_does_not_expand_registered_source(self):
+        answer=dict(self.answer,diagnostic={"boundary":"fixture boundary","file":"source.py",
+                    "function":"fixture_function","rule":None,"patch":"evidence correction"})
+        self.assertEqual(m["repair_disposition"](answer,self.original,self.contract)[0],
+                         "REVALIDATE_EVIDENCE")
+        answer["diagnostic"]["file"]="outside.py"
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract)
+
     def test_changed_evidence_revalidation(self):
         action,judgment=m["repair_disposition"](self.answer,self.original,self.contract)
         self.assertEqual(action,"REVALIDATE_EVIDENCE")

@@ -1155,9 +1155,20 @@ def accept_independent_audit_readback(*, receipt_candidate, trusted_receipt_read
                 "Discrepancia resuelta, juicio corregido y evidencia releída o impedimento acreditado.")
         elif original == "FAIL":
             follow = _continuation("RESOLVE_REPAIR_AUTHORITY",
-                "Conserva el juicio FAIL auditado; recupera estrategia la orientación de recuperación vigente, intento, límite y autoridad "
-                "vigentes. Repara lo afectado y revalida; la auditoría PASS no convierte el sujeto en PASS.",
+                "Conserva el juicio FAIL auditado; consume D07 por la recuperación vigente del mismo cursor: "
+                "RESOLVE_CAUSE_REUSE_AND_RESUBMIT, con negativa e intento actuales y autoridad verificada. "
+                "Aplica NO_LITERAL_RETRY_ON_ROUTE_BLOCK, conserva el presupuesto del mandato y revalida "
+                "el material afectado; exige el recibo Bootstrap Parity de PG17 cuando sea aplicable. "
+                "La auditoría PASS no convierte el sujeto en PASS.",
                 "Reparación y nueva evaluación del mismo cursor acreditadas.")
+            follow["recovery_context"]={
+                "action":"RESOLVE_CAUSE_REUSE_AND_RESUBMIT",
+                "original_receipt_ref":s["subject_receipt_id"],
+                "original_receipt_sha256":trusted_receipt_readback["receipt_sha256"],
+                "audit_receipt_ref":final["receipt_id"],
+                "audit_receipt_sha256":final["receipt_sha256"],
+                "requires_current_refusal":True,"same_cursor_required":True,
+                "effect_authority":False}
         elif original == "BLOCKED":
             follow = _continuation("RESOLVE_MISSING_EVIDENCE",
                 "Conserva el bloqueo original auditado y recupera solo la evidencia o autoridad faltante. "

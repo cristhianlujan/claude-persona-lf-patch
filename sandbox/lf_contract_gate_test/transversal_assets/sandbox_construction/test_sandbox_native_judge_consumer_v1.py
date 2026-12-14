@@ -604,6 +604,15 @@ class NativeAuditDurableBinding(unittest.TestCase):
                 self.assertFalse(out["effect_authority"])
                 self.assertIsNone(out["false_pass"])
                 self.assertIsNone(out["false_fail"])
+                if original=="FAIL" and review=="PASS":
+                    recovery=out["next_contract"]["recovery_context"]
+                    self.assertEqual(recovery["action"],"RESOLVE_CAUSE_REUSE_AND_RESUBMIT")
+                    self.assertEqual(recovery["audit_receipt_ref"],out["review_receipt_ref"])
+                    self.assertEqual(recovery["original_receipt_ref"],out["original_receipt_ref"])
+                    self.assertTrue(recovery["requires_current_refusal"])
+                    self.assertFalse(recovery["effect_authority"])
+                else:
+                    self.assertNotIn("recovery_context",out["next_contract"])
         for field, value, code in (("independence_state","UNPROVEN","AUDIT_REVIEW_PROVENANCE_UNATTESTED"),
                 ("audit_decision_sha256","9"*64,"AUDIT_REVIEW_PROVENANCE_UNATTESTED"),
                 ("receipt_digests_recomputed",False,"AUDIT_REVIEW_COMPLETION_UNATTESTED")):
