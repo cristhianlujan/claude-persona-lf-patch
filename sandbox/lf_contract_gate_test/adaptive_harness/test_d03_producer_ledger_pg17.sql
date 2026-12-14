@@ -1,0 +1,139 @@
+-- D03 integration, run in the existing disposable PG17 transaction.
+-- Actual published PIP, exact ledger anchor and guard, exact normative receipt
+-- adapter and producer-binding candidate. Only orchestration authority and
+-- the rule package/calculator boundary are explicitly local fixtures.
+-- No synthetic receipt insertion in this case; no production grant.
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+DO $ext$ BEGIN
+ IF (SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='pgcrypto') IS DISTINCT FROM 'extensions'
+ THEN ALTER EXTENSION pgcrypto SET SCHEMA extensions; END IF;
+END $ext$;
+ALTER TABLE private.lf_evidence_ledger_v1
+ ALTER COLUMN receipt_id SET DEFAULT gen_random_uuid(),
+ ADD COLUMN capability_code text, ADD COLUMN gate_code text, ADD COLUMN receipt_kind text,
+ ADD COLUMN subject_type text, ADD COLUMN subject_ref text, ADD COLUMN source_head_sha text,
+ ADD COLUMN authority_ref text, ADD COLUMN provider_ref text, ADD COLUMN created_by_execution_id text,
+ ADD COLUMN verified_at timestamptz;
+CREATE TABLE public.lf_capability_registry(capability_code text PRIMARY KEY,status text);
+CREATE TABLE public.lf_capability_current(capability_code text PRIMARY KEY,version text,manifest_sha256 text);
+CREATE TABLE public.lf_capability_binding(execution_id text,capability_code text,bound_version text,bound_manifest_sha256 text,binding_state text);
+CREATE TABLE private.lf_orchestrator_dispatch_receipts_v1(orchestrator_execution_id text,consumer_execution_id text,capability_code text,plan_digest text);
+-- Reuse the existing writer source, not a local substitute. This source-only
+-- reconciliation file has no transaction/authority seed, just the exact
+-- append-only guard and anchor functions (plus their index and existing ACL).
+\ir ../../../supabase/migrations/20260930133539_evidence_ledger_crossbind_hardening_v1.sql
+CREATE TRIGGER trg_d03_existing_ledger_guard
+ BEFORE INSERT OR UPDATE OR DELETE ON private.lf_evidence_ledger_v1
+ FOR EACH ROW EXECUTE FUNCTION private.fn_lf_evidence_ledger_guard_v1();
+INSERT INTO private.lf_evidence_resolver_registry_v1 VALUES
+ ('LF_SUPABASE_READBACK_V1',true,'TRUSTED_PROVIDER_BOUND','SUPABASE','SUPABASE_SQL_READBACK_PLUS_DB_DIGEST');
+INSERT INTO plataforma.nucleo_hechos(codigo,tipo_dato) VALUES ('execution_pinned_required_contract_preserved','boolean') ON CONFLICT DO NOTHING;
+-- Reuse the existing isolated calculator boundary; the condition itself is
+-- evaluated by the published Núcleo AST evaluator. No live package attestation.
+CREATE OR REPLACE FUNCTION plataforma.nucleo_consumo_decision_calcular_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb,p_ocurrencia jsonb,p_observaciones jsonb)
+RETURNS jsonb LANGUAGE sql STABLE AS $calc$
+ SELECT jsonb_build_object('status',CASE
+  WHEN p_observaciones#>'{0,facts,execution_pinned_required_contract_preserved}' IS NULL THEN 'UNDETERMINED'
+  WHEN plataforma.nucleo_eval_v1('{"op":"=","izq":{"hecho":"execution_pinned_required_contract_preserved"},"der":{"lit":true}}'::jsonb,
+    p_observaciones#>'{0,facts}')='true'::jsonb THEN 'CALCULATED_COMPLIANT' ELSE 'VIOLATION' END,
+  'manifest',jsonb_build_object('schema_version','NUCLEO_PACKAGE_MANIFEST_V1','domain','plataforma','rules',jsonb_build_array(
+   jsonb_build_object('rule_code','FIXTURE_PIN_PRESERVED','revision',1,'digest',repeat('a',64),'applicability','SELECTED',
+    'disposition',jsonb_build_object('groups',jsonb_build_array(jsonb_build_object('disposition','APPLICABLE_DUE',
+      'condition_path','[]'::jsonb,'required_facts','["execution_pinned_required_contract_preserved"]'::jsonb,
+      'fact_resolver_refs','{"execution_pinned_required_contract_preserved":"fixture/pip/pin-preserved"}'::jsonb)))))),
+  'package_digest',repeat('b',64),'calculation_digest',repeat('c',64),'effect_authority',false)
+$calc$;
+DO $flow$
+DECLARE e text:='EXEC-D03-'||gen_random_uuid()::text; le text:='EXEC-LEDGER-'||gen_random_uuid()::text;
+ orch text:='EXEC-ORCH-'||gen_random_uuid()::text; cap text:='FIXTURE_D03_PRODUCER';
+ plan text:=private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid()));
+ revision text:=substr(private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())),1,40);
+ d jsonb; prep jsonb; material jsonb; reread jsonb; anchor jsonb; again jsonb; r jsonb; ref0 text;
+ auth jsonb:=jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/1','request_sha256',private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())));
+ check_auth jsonb; source_ref text; n int:=0;
+BEGIN
+ INSERT INTO public.lf_capability_registry VALUES(cap,'ACTIVE'),('EVIDENCE_LEDGER','ACTIVE');
+ INSERT INTO public.lf_capability_current VALUES('EVIDENCE_LEDGER','fixture',plan);
+ INSERT INTO public.lf_capability_binding VALUES(le,'EVIDENCE_LEDGER','fixture',plan,'BOUND');
+ INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+ VALUES(e,'OP_GENERICA','PERFIL',e,'fixture','profiles/fixture','IN_PROGRESS',
+   jsonb_build_object('executor_mode','GPT_NATIVE','capability_code',cap,'orchestrator_execution_id',orch,'plan_digest',plan)),
+ (le,'OP_GENERICA','CAPABILITY',le,'fixture','fixture/ledger','IN_PROGRESS',
+   jsonb_build_object('capability_code','EVIDENCE_LEDGER','orchestrator_execution_id',orch,'plan_digest',plan));
+ INSERT INTO public.lf_operation_execution_steps VALUES(e,0,'init_execution','STEP_CLEAN_PASS','fixture://init','{}');
+ PERFORM public.lf_execution_admit_v1(e);
+ d:=jsonb_build_object('step_id','init_execution','harness_action','ADMIT','event_code','EXECUTION_REGISTERED',
+  'event_contract_sha256',(SELECT contract_sha256 FROM private.lf_event_type_contracts_v2 WHERE event_type='EXECUTION_REGISTERED'),
+  'step_contract_sha256',(private.lf_execution_pin_current_v1(e,'STEP_CONTRACT_SET')).pin_payload->'steps'->>'init_execution',
+  'producer_ref','public.lf_execution_facts_v1(text,text)',
+  'producer_definition_sha256',encode(sha256(convert_to(pg_get_functiondef('public.lf_execution_facts_v1(text,text)'::regprocedure),'UTF8')),'hex'),
+  'normative_outputs',jsonb_build_array(jsonb_build_object('output_code','HARNESS_FACTS','resolver_id','LF_SUPABASE_READBACK_V1',
+    'fact_resolver_refs','{"execution_pinned_required_contract_preserved":"fixture/pip/pin-preserved"}'::jsonb)));
+ UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d)) WHERE contract_code='CONTRACT-OP';
+ prep:=public.lf_execution_transition_decide_v1(e,'init_execution','ADMIT',auth);
+ PERFORM pg_temp.ok(prep#>>'{occurrence_binding,phase}'='PREPARED' AND prep#>>'{occurrence,effect_scope}'='NO_EFFECT','D03 prepared '||prep::text);
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',repeat('0',64),'HARNESS_FACTS');
+ PERFORM pg_temp.ok(r->>'reason'='FACT_MATERIAL_OCCURRENCE_UNRESOLVED','D03 wrong occurrence '||r::text);n:=n+1;
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','UNDECLARED');
+ PERFORM pg_temp.ok(r->>'reason'='FACT_MATERIAL_OUTPUT_NOT_UNIQUE','D03 wrong output '||r::text);n:=n+1;
+ material:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','HARNESS_FACTS');
+ PERFORM pg_temp.ok(material->>'state'='MATERIAL_PREPARED'
+  AND material#>'{material,facts,execution_pinned_required_contract_preserved,value}'='true'::jsonb
+  AND material->>'provider_readback_verified'='false' AND material->>'effect_authority'='false'
+  AND material->>'persisted'='false','D03 read-only producer '||material::text);n:=n+1;
+ -- Re-read the exact material and recompute digest from actual returned bytes,
+ -- rather than provide a caller-supplied positive fact. Authority remains local.
+ reread:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','HARNESS_FACTS');
+ PERFORM pg_temp.ok(reread=material AND encode(extensions.digest(convert_to((material->'material')::text,'UTF8'),'sha256'),'hex')=material->>'subject_sha256',
+  'D03 provider material readback');n:=n+1;
+ source_ref:=prep#>>'{occurrence,event_id}';
+ check_auth:=jsonb_build_object('provider_readback_verified',true,'digest_recomputed',true,'fixture_authority_only',true);
+ BEGIN
+  PERFORM public.fn_lf_evidence_ledger_anchor_v1(e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL','HARNESS_OCCURRENCE',source_ref,
+    material->>'subject_sha256',revision,prep#>>'{occurrence,authority_receipt_ref}','LF_SUPABASE_READBACK_V1',
+    'SUPABASE','supabase://public/lf_operation_execution/'||e,'SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',check_auth,
+    jsonb_build_object('normative_fact_material',material->'material'),le);
+  RAISE EXCEPTION 'D03_MISSING_DISPATCH_NOT_DENIED';
+ EXCEPTION WHEN OTHERS THEN PERFORM pg_temp.ok(SQLERRM='BLOCK_LF_EVIDENCE_LEDGER_DISPATCH_RECEIPT_MISSING','D03 actual ledger guard '||SQLERRM);END;n:=n+1;
+ INSERT INTO private.lf_orchestrator_dispatch_receipts_v1 VALUES(orch,le,'EVIDENCE_LEDGER',plan);
+ anchor:=public.fn_lf_evidence_ledger_anchor_v1(e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL','HARNESS_OCCURRENCE',source_ref,
+    material->>'subject_sha256',revision,prep#>>'{occurrence,authority_receipt_ref}','LF_SUPABASE_READBACK_V1',
+    'SUPABASE','supabase://public/lf_operation_execution/'||e,'SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',check_auth,
+    jsonb_build_object('normative_fact_material',material->'material'),le);
+ PERFORM pg_temp.ok(anchor->>'decision'='ANCHORED' AND anchor->>'verification_state'='VERIFIED'
+  AND EXISTS(SELECT 1 FROM private.lf_evidence_ledger_v1 x WHERE x.receipt_id=(anchor->>'receipt_id')::uuid
+   AND x.receipt_sha256=anchor->>'receipt_sha256' AND x.created_by_execution_id=le
+   AND x.subject_sha256=material->>'subject_sha256' AND x.receipt_payload->'normative_fact_material'=material->'material'),
+  'D03 actual ledger anchor and readback '||anchor::text);n:=n+1;
+ again:=public.fn_lf_evidence_ledger_anchor_v1(e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL','HARNESS_OCCURRENCE',source_ref,
+    material->>'subject_sha256',revision,prep#>>'{occurrence,authority_receipt_ref}','LF_SUPABASE_READBACK_V1',
+    'SUPABASE','supabase://public/lf_operation_execution/'||e,'SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',check_auth,
+    jsonb_build_object('normative_fact_material',material->'material'),le);
+ PERFORM pg_temp.ok(again->>'decision'='IDEMPOTENT_REPLAY' AND again->>'receipt_id'=anchor->>'receipt_id','D03 actual ledger replay');n:=n+1;
+ ref0:='supabase://private/lf_evidence_ledger_v1/'||(anchor->>'receipt_id')||'#'||(anchor->>'receipt_sha256');
+ r:=public.lf_execution_transition_decide_v1(e,'init_execution','ADMIT',
+   auth||jsonb_build_object('event_id',source_ref), '{"execution_pinned_required_contract_preserved":false}',jsonb_build_object('actual',ref0));
+ PERFORM pg_temp.ok(r#>>'{normative_direct,producer_binding_receipts,0,state}'='PRODUCER_MATERIAL_BOUND'
+  AND r#>>'{normative_direct,status}'='CALCULATED_COMPLIANT'
+  AND r#>>'{normative_direct,caller_facts_used}'='false'
+  AND r->>'effect_authority'='false'
+  AND r#>>'{occurrence_binding,occurrence_authority_verified}'='false',
+  'D03 actual material consumed by normative receipt adapter '||r::text);n:=n+1;
+ BEGIN
+  UPDATE private.lf_evidence_ledger_v1 SET subject_sha256=repeat('0',64) WHERE receipt_id=(anchor->>'receipt_id')::uuid;
+  RAISE EXCEPTION 'D03_LEDGER_MUTATION_NOT_DENIED';
+ EXCEPTION WHEN OTHERS THEN PERFORM pg_temp.ok(SQLERRM='BLOCK_LF_EVIDENCE_LEDGER_APPEND_ONLY','D03 append-only '||SQLERRM);END;n:=n+1;
+ PERFORM pg_temp.ok(NOT has_function_privilege('service_role','private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)','EXECUTE'),
+  'D03 no new caller grant');n:=n+1;
+ -- Same exact producer, a declared but unknown value must not become false or
+ -- positive. Reprepare after the changed declaration, never reuse an old seal.
+ d:=jsonb_set(d,'{normative_outputs,0,fact_resolver_refs}','{"d03_unknown_fact":"fixture/unknown"}'::jsonb);
+ UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d)) WHERE contract_code='CONTRACT-OP';
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','HARNESS_FACTS');
+ PERFORM pg_temp.ok(r->>'reason'='FACT_MATERIAL_OCCURRENCE_DRIFT','D03 drift denies replay '||r::text);n:=n+1;
+ prep:=public.lf_execution_transition_decide_v1(e,'init_execution','ADMIT',auth);
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','HARNESS_FACTS');
+ PERFORM pg_temp.ok(r->>'reason'='FACT_MATERIAL_VALUE_UNDETERMINED' AND r->'material'='null'::jsonb,'D03 unknown stays unknown '||r::text);n:=n+1;
+ RAISE NOTICE 'LF_D03_PRODUCER_LEDGER_INTEGRATION_PASS cases=% producer=published_readback ledger=published_anchor_and_guard package_authority=fixture effect_authority=false',n;
+END $flow$;

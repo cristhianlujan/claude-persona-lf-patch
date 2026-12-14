@@ -210,4 +210,5 @@ BEGIN
   'private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)','EXECUTE'),'private binding no new grant');
  RAISE NOTICE 'LF_HARNESS_SANDBOX_CONTRACT_BINDING_CANDIDATE_PASS cases=8 effect_authority=false';
 END $sandbox_contract$;
+\ir test_d03_producer_ledger_pg17.sql
 ROLLBACK;
