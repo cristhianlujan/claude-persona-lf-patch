@@ -651,6 +651,35 @@ class GlobalGuidance(unittest.TestCase):
         finally:
             del sys.path[:2]
 
+    def test_active_lifecycle_reconciliation_is_core_without_ci_or_parent(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
+        for marker in ("Active lifecycle reconciliation", "bootstrap/provenance reservations",
+                       "never fabricate steps, force a status", "independently proven nonconflicting history"):
+            self.assertIn(marker,rules)
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            policy={"policy_code":"POL-LF-HARNESS-MODULAR-CONFIGURATION","policy_version":"fixture",
+                    "modules":{k:{"activation":"DISABLED","required":True,"when":k}
+                               for k in ("ci","parent","publication","ddl","declarative_dml")}}
+            for events in ((),("publication",),("ddl",)):
+                for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                    c=make(action,"fixture","fixture",policy=policy,authorized_events=events)
+                    for marker in ("RECONCILIACIÓN DE CICLO ACTIVO", "bootstrap/procedencia",
+                                   "Train, padre o job exitoso no cierra", "registro huérfano",
+                                   "No fuerces estados", "primer hop", "No repitas PASS",
+                                   "candidato de aprendizaje no sustituye corrección preventiva",
+                                   "Aplica aun sin módulo CI o parent"):
+                        self.assertIn(marker,c["instruction"])
+                    self.assertFalse(c["effect_authority"])
+                    self.assertFalse(c["terminal_response_allowed"])
+                    self.assertFalse(c["user_action_required"])
+        finally:
+            del sys.path[:2]
+
     def test_cross_process_continuity_is_core_even_without_parent_projection(self):
         import sys
         root=Path(__file__).resolve().parents[4]
