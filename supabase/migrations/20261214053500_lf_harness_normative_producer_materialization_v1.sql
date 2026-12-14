@@ -5,8 +5,9 @@ BEGIN;
 DO $preflight$
 DECLARE f record;
 BEGIN
- SELECT p.* INTO STRICT f FROM pg_proc p
+ SELECT p.* INTO f FROM pg_proc p
  WHERE p.oid=to_regprocedure('public.lf_execution_stage_context_v1(text,text,text)');
+ IF NOT FOUND THEN RAISE EXCEPTION 'SCHEMA_SIGNATURE_PRECHECK_DEPENDENCY_MISSING: public.lf_execution_stage_context_v1(text,text,text)'; END IF;
  IF pg_get_function_identity_arguments(f.oid) IS DISTINCT FROM 'p_execution_id text, p_step_id text, p_event text'
  OR f.provolatile IS DISTINCT FROM 's'::"char" OR NOT f.prosecdef
  OR f.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog']
