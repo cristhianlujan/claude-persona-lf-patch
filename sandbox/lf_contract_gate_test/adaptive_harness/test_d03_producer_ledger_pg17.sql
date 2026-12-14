@@ -87,6 +87,7 @@ DECLARE e text:='EXEC-D03-'||gen_random_uuid()::text; le text:='EXEC-LEDGER-'||g
  d jsonb; prep jsonb; material jsonb; reread jsonb; anchor jsonb; again jsonb; r jsonb; ref0 text;
  auth jsonb:=jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/1','request_sha256',private.lf_sha256_jsonb_v1(to_jsonb(gen_random_uuid())));
  check_auth jsonb; source_ref text; n int:=0;
+ input_material jsonb; input_anchor jsonb; input_proof jsonb; input_ref text;
 BEGIN
  INSERT INTO public.lf_capability_registry VALUES(cap,'ACTIVE'),('EVIDENCE_LEDGER','ACTIVE');
  INSERT INTO public.lf_capability_current VALUES('EVIDENCE_LEDGER','fixture',plan);
@@ -148,6 +149,7 @@ BEGIN
   AND r#>'{material,facts,contract_input_shape_valid,value}'='true'::jsonb
   AND r->>'fact_authority_verified'='false' AND r->>'effect_authority'='false',
   'D03 input schema producer reads exact sealed occurrence and contract '||r::text);
+ input_material:=r;
  r:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','EFFECT_MODE');
  PERFORM pg_temp.ok(r->>'state'='MATERIAL_PREPARED'
   AND r#>'{material,facts,operation_effect_mode_contract_valid,value}'='true'::jsonb
@@ -168,6 +170,22 @@ BEGIN
   RAISE EXCEPTION 'D03_MISSING_DISPATCH_NOT_DENIED';
  EXCEPTION WHEN OTHERS THEN PERFORM pg_temp.ok(SQLERRM='BLOCK_LF_EVIDENCE_LEDGER_DISPATCH_RECEIPT_MISSING','D03 actual ledger guard '||SQLERRM);END;n:=n+1;
  INSERT INTO private.lf_orchestrator_dispatch_receipts_v1 VALUES(orch,le,'EVIDENCE_LEDGER',plan);
+ -- Group 1: bind its own evidence, not the PIN_PRESERVED receipt.
+ -- The dispatch and authority remain local fixtures; do not promote the rule.
+ PERFORM pg_temp.ok(input_material=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','INPUT_SHAPE'), 'D03 group1 deterministic readback');
+ input_anchor:=public.fn_lf_evidence_ledger_anchor_v1(e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL','HARNESS_OCCURRENCE',source_ref,
+    input_material->>'subject_sha256',revision,prep#>>'{occurrence,authority_receipt_ref}','LF_SUPABASE_READBACK_V1',
+    'SUPABASE','supabase://public/lf_operation_execution/'||e,'SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',check_auth,
+    jsonb_build_object('normative_fact_material',input_material->'material'),le);
+ PERFORM pg_temp.ok(input_anchor->>'decision'='ANCHORED' AND input_anchor->>'verification_state'='VERIFIED'
+  AND EXISTS(SELECT 1 FROM private.lf_evidence_ledger_v1 x WHERE x.receipt_id=(input_anchor->>'receipt_id')::uuid
+    AND x.subject_sha256=input_material->>'subject_sha256' AND x.receipt_payload->'normative_fact_material'=input_material->'material'), 'D03 group1 ledger readback '||input_anchor::text);
+ input_ref:='supabase://private/lf_evidence_ledger_v1/'||(input_anchor->>'receipt_id')||'#'||(input_anchor->>'receipt_sha256');
+ input_proof:=private.lf_harness_fact_receipt_binding_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',input_ref);
+ PERFORM pg_temp.ok(input_proof->>'state'='PRODUCER_MATERIAL_BOUND'
+  AND input_proof->>'subject_sha256'=input_material->>'subject_sha256'
+  AND input_proof->>'fact_authority_verified'='false' AND input_proof->>'effect_authority'='false', 'D03 group1 exact receipt binding '||input_proof::text);
+ RAISE NOTICE 'LF_D03_INPUT_SHAPE_RECEIPT_BINDING_PASS cases=3 fixture_only=true normative_promotion=false effect_authority=false';
  anchor:=public.fn_lf_evidence_ledger_anchor_v1(e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL','HARNESS_OCCURRENCE',source_ref,
     material->>'subject_sha256',revision,prep#>>'{occurrence,authority_receipt_ref}','LF_SUPABASE_READBACK_V1',
     'SUPABASE','supabase://public/lf_operation_execution/'||e,'SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',check_auth,
