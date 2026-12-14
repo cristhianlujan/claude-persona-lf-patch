@@ -6,6 +6,7 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-harness-bounded-recovery-cycle.json": "CHANGESET_MANIFEST",
-    "supabase/tests/lf_harness_artifact_carrier_pg17.sql": "RUNTIME_TESTING"
+    "supabase/tests/lf_harness_artifact_carrier_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py": "RUNTIME_TESTING"
   }
 }

@@ -270,7 +270,7 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
             "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
     # Read the previous recorded attempt for this exact cursor, not the mutable
     # current step row or a new build SHA. This ledger is run-local in PG17.
-    prior=rb.get("prior_attempt") or {}
+    prior=rb.get("prior_attempt") or entry.get("prior_revision_attempt") or {}
     repeated_artifact=(prior.get("identity_verifiable") is True
         and prior.get("outcome") in ("BLOCKED","RETURN","FAIL")
         and rb.get("attempt_outcome") in ("BLOCKED","RETURN","FAIL")
@@ -663,13 +663,15 @@ def modular_policy_readback(receiver,eid):
     return result
 
 
-def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope):
+def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,mandate=None):
     policy_source=modular_policy_source(receiver,eid,scope)
     template=continuation_template(policy_source["policy_payload"])
     observed={"runtime_real_autorizado":True,"costo_cero_acreditado":True,"evidencia_sustituta":False,"bypass_generador":False}
     manifest={"native_sandbox":True,"cost_mode":"ZERO_COST_ONLY","executor_mode":"GPT_NATIVE",
       "execution_mode":"GPT_NATIVE","model_id":"native","candidate_head_sha":receiver.head,"event_sha":receiver.event_sha,
       "run_id":receiver.run,"observed_facts":observed,"native_parent_binding":binding}
+    if mandate is not None:
+        manifest["direct_mandate"]=mandate
     # Registration and admission are actual PG17 transactions. All task names
     # are data supplied by the active event and then resolved from the registry.
     init=receiver.sql(r"""BEGIN;
@@ -781,7 +783,149 @@ def resolve_consumed_successor(receiver, eid, settled, steps):
         "consumed_receipt_sha256":settled.get("receipt_sha256"),"next_offer":o}),flush=True)
     return o
 
-def recovery_attempts_readback(receiver,eid,history,prior_child=None):
+def direct_mandate_identity(receiver,config):
+    # The literal owner event is already authenticated by the existing receiver.
+    # Source refs resolved by prepare_steps are revision-local, not mandate identity.
+    material={"repository":receiver.repo,"branch":receiver.branch,
+              "pr_number":receiver.pr_number,"tracking_issue":receiver.issue,
+              "scope":config["scope"],"steps":config["steps"],
+              "parent_steps":config.get("parent_steps")}
+    require(config["scope"]=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
+    return {**{k:material[k] for k in ("repository","branch","pr_number","tracking_issue","scope")},
+            "mandate_sha256":hashlib.sha256(compact(material).encode()).hexdigest()}
+
+
+def previous_recovery_receipt(receiver,mandate):
+    """Read the newest previous native carrier of this PR, never a tracker comment."""
+    import urllib.parse
+    root=f"repos/{receiver.repo}/actions"
+    current=receiver.gh(f"{root}/runs/{receiver.run}")
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    require(str(current.get("id"))==receiver.run and current.get("head_sha")==receiver.head
+            and current.get("event")=="pull_request" and current.get("head_branch")==receiver.branch
+            and type(current.get("workflow_id")) is int,code)
+    def all_rows(endpoint,key):
+        pages=receiver.gh(endpoint,"--paginate","--slurp")
+        require(isinstance(pages,list) and bool(pages),code)
+        rows=[x for page in pages for x in page[key]]
+        require(all(page.get("total_count")==len(rows) for page in pages)
+                and len({x["id"] for x in rows})==len(rows),code)
+        return rows
+    q=urllib.parse.urlencode({"branch":receiver.branch,"event":"pull_request","per_page":100})
+    runs=all_rows(f"{root}/workflows/{current['workflow_id']}/runs?{q}","workflow_runs")
+    older=sorted((r for r in runs if type(r.get("id")) is int and r["id"]<int(receiver.run)),
+                 key=lambda r:r["id"],reverse=True)
+    for run in older:
+        if run.get("head_repository",{}).get("full_name")!=receiver.repo:
+            continue
+        prs=run.get("pull_requests",[])
+        if not any(x.get("number")==receiver.pr_number for x in prs):
+            continue
+        require(run.get("status")=="completed" and run.get("run_attempt")==1,code)
+        jobs=all_rows(f"{root}/runs/{run['id']}/attempts/1/jobs?per_page=100","jobs")
+        native=[j for j in jobs if j.get("name")=="LF Harness isolated active native issue receiver"]
+        if not native or (len(native)==1 and native[0].get("conclusion")=="skipped"):
+            continue
+        require(len(native)==1 and native[0].get("status")=="completed"
+                and native[0].get("head_sha")==run.get("head_sha")
+                and native[0].get("run_id")==run["id"],code)
+        old=run["head_sha"]
+        compare=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")
+        require(compare.get("status") in ("ahead","identical") and compare.get("behind_by")==0
+                and compare.get("merge_base_commit",{}).get("sha")==old,code)
+        artifacts=all_rows(f"{root}/runs/{run['id']}/artifacts?per_page=100","artifacts")
+        found=[a for a in artifacts if a.get("name")=="lf-native-issue-receiver-receipt"]
+        require(len(found)==1 and type(found[0].get("id")) is int,code)
+        # Same authenticated GitHub port and the existing published receipt archive.
+        # No new credentials, workflow grants, production or Router writes.
+        downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
+            capture_output=True,check=False,timeout=30)
+        require(downloaded.returncode==0,"NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:COMMAND_FAILED")
+        helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+        try:
+            prior=helper["read_recovery_archive"](downloaded.stdout,found[0],run,mandate)
+        except (ValueError,KeyError,TypeError,OSError) as exc:
+            raise RuntimeError(code) from exc
+        # Reject an altered or superseded run after download.
+        again=receiver.gh(f"{root}/runs/{run['id']}")
+        require(again.get("head_sha")==old and again.get("run_attempt")==1
+                and again.get("status")=="completed",code)
+        return prior
+    return None
+
+
+def bind_prior_recovery(receiver,eid,mandate,prior):
+    """Bind evidence only to a new, already admitted isolated execution.
+    This is the direct-construction alternative to the product carrier PIN;
+    never import the old cursor, lease, judgment or effect permission.
+    """
+    if prior is None:
+        return
+    proof=prior["proof"]
+    require(proof["mandate"]==mandate and proof["effect_authority"] is False
+            and proof["historical_approvals_transfer"] is False
+            and prior["effect_authority"] is False
+            and proof["source_head_sha"]==prior["source_head_sha"]
+            and proof["source_run_id"]==prior["source_run_id"],
+            "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+    rb=receiver.sql("""WITH inserted AS (
+      INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+      SELECT e.execution_id,'ARTIFACT','native-recovery-prior',
+        private.lf_canonical_sha256_v1(:'prior'::jsonb),:'prior'::jsonb,p.stage
+      FROM public.lf_operation_execution e
+      JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_kind='OPERATION_REVISION'
+      WHERE e.execution_id=:'eid' AND e.status='IN_PROGRESS'
+        AND e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+        AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+        AND e.manifest->'direct_mandate'=:'mandate'::jsonb
+        AND p.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)
+        AND NOT EXISTS (SELECT 1 FROM private.lf_execution_pins_v1 q
+          WHERE q.execution_id=e.execution_id AND q.pin_key='native-recovery-prior')
+      RETURNING pin_payload,pin_sha256
+    ) SELECT coalesce((SELECT jsonb_build_object('payload',pin_payload,'sha256',pin_sha256)
+      FROM inserted),'{}'::jsonb);""",eid,"",prior=compact(prior),mandate=compact(mandate),run_id=receiver.run)
+    require(rb.get("payload")==prior and re.fullmatch(r"[0-9a-f]{64}",rb.get("sha256","")),
+            "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+
+
+def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
+    """Read current ledger before teardown; evidence for the next revision only."""
+    mandate=init.get("direct_mandate")
+    if not isinstance(mandate,dict):
+        return None
+    previous=init.get("prior_recovery")
+    prior=previous["proof"] if previous else {}
+    inherited=prior.get("attempts_used",0)
+    details=recovery_attempts_readback(receiver,eid,history,prior_child,details=True)
+    last=dict(prior.get("last_failures",{}))
+    role=init.get("mandate_role","child")
+    for h in history:
+        key=role+":"+h["binding"]["cursor_step"]
+        if h.get("receipt",{}).get("state")=="CONSUMED":
+            last.pop(key,None)
+        else:
+            rb=(h.get("recovery_block") or {}).get("refusal")
+            if rb is None and h.get("repairs"):
+                rb=h["repairs"][-1].get("refusal")
+            if rb and all(re.fullmatch(r"[0-9a-f]{64}",rb.get(k) or "")
+                          for k in ("artifact_sha256","error_sha256")):
+                last[key]={**rb,"outcome":rb["attempt_outcome"],"identity_verifiable":True}
+    if prior_child is not None:
+        child_proof=prior_child.get("recovery_continuity",{})
+        for k in list(last):
+            if k.startswith("child:"):
+                last.pop(k)
+        last.update({k:v for k,v in child_proof.get("last_failures",{}).items()
+                     if k.startswith("child:")})
+    return {"mandate":mandate,"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+            "source_head_sha":receiver.head,"source_run_id":receiver.run,
+            "local_parent_execution_id":init.get("local_parent_execution_id",eid),
+            "attempts_used":inherited+details["attempts_used"],"last_failures":last,
+            "ledger_readback":details,"historical_approvals_transfer":False,
+            "effect_authority":False}
+
+
+def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=False):
     """Count issued repair pins in the admitted local parent/child mandate.
     A new workflow must supply its own verified durable carrier; this query
     never adopts a foreign execution or historical approval.
@@ -832,12 +976,15 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None):
             and rb["attempts_used"]>=0 and rb["rejudges"]>=0
             and rb["attempts_used"]+rb["rejudges"]==rb["total"],
             "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
-    return rb["attempts_used"]
+    return rb if details else rb["attempts_used"]
 
 
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None):
     history=[]
     offer=init["offer"]
+    inherited=init.get("prior_recovery")
+    if inherited:
+        bind_prior_recovery(receiver,eid,init["direct_mandate"],inherited)
     try:
         while offer["state"]=="OPEN":
             o=offer["offer"]; did=o["dispatch_id"]; cursor=o["cursor_step"]
@@ -910,6 +1057,12 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 # The same admitted mandate shares one budget across its steps
                 # and its verified child, not a new budget per refusal/dispatch.
                 used=recovery_attempts_readback(receiver,eid,history,prior_child)
+                if inherited:
+                    used+=inherited["proof"]["attempts_used"]
+                    prior_failure=inherited["proof"]["last_failures"].get(
+                        init.get("mandate_role","child")+":"+cursor)
+                    if prior_failure and not history[-1].get("repairs"):
+                        history[-1]["prior_revision_attempt"]=prior_failure
                 recovery=consumer["bounded_recovery_settings"](
                     init["modular_configuration"]["snapshot"]["policy_payload"],
                     attempts_used=used)
@@ -935,6 +1088,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
          "admission":init["admission"],"modular_configuration":snapshot,"head_sha":receiver.head,"run_id":receiver.run,
          "independent_judge_attested":False,"official_edge_oidc_attested":False,"effect_authority":False,
          "production_write":False,"paid_model_api_calls":0,"schema_projection":True}
+        continuity=recovery_continuity_checkpoint(receiver,eid,history,prior_child,init)
+        if continuity is not None:
+            receipt["recovery_continuity"]=continuity
         receipt_path.write_text(compact(receipt)+"\n")
         print("LF_HARNESS_NATIVE_OPERATIONAL_RECEIPT="+compact(receipt),flush=True)
         return receipt
@@ -944,6 +1100,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
         if prior_child is not None:
             checkpoint["child_receipt"]=prior_child
+        continuity=recovery_continuity_checkpoint(receiver,eid,history,prior_child,init)
+        if continuity is not None:
+            checkpoint["recovery_continuity"]=continuity
         receipt_path.write_text(compact(checkpoint)+"\n")
         print("LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE="+compact(checkpoint["exit_gate"]),flush=True)
         raise
@@ -1002,6 +1161,8 @@ def _run(receiver,native_dispatch):
     config=json.loads(matches[0]); steps=config["steps"]
     require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
     require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
+    mandate=direct_mandate_identity(receiver,config)
+    prior=previous_recovery_receipt(receiver,mandate)
     prepare_steps(receiver,root,steps)
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
@@ -1027,7 +1188,8 @@ def _run(receiver,native_dispatch):
     owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
     receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
     if parent_steps is None:
-        init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"])
+        init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate)
+        init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
         consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
         return 0
@@ -1043,9 +1205,11 @@ def _run(receiver,native_dispatch):
       'child_request_sha256',private.lf_canonical_sha256_v1(:'child_steps'::jsonb),
       'head_sha',:'head','event_sha',:'event_sha','run_id',:'run_id');""",
       eid,"",parent=parent,parent_steps=compact(parent_steps),child_steps=compact(steps),run_id=receiver.run)
-    parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"])
+    parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"],mandate)
+    parent_init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="parent",local_parent_execution_id=parent)
     ensure_active_parent(receiver,parent,binding,parent_steps[0]["step_id"],parent_init["admission"])
-    init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"])
+    init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"],mandate)
+    init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=parent)
     require(init["offer"]["state"]=="OPEN","NATIVE_CHILD_OPEN_FAILED")
     pre=receiver.sql("""SELECT jsonb_build_object('offer',private.lf_native_sandbox_offer_v1(:'eid'),
       'binding',public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child'));""",parent,"",child=eid)
