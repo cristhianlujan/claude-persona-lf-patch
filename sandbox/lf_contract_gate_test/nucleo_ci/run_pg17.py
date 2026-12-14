@@ -551,6 +551,13 @@ END $d04_predecessor$;
         binding_end = "-- Exact bridge material for the existing pre-reservation seam"
         if function_missing("private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)"):
             psql(container, segment(governed_source, binding_start, binding_end))
+        # Reuse the published existing material producer before replacing it;
+        # the migration creates no new routine or grants.
+        if function_missing("private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)"):
+            psql(container, segment(predecessor_source,
+                "CREATE OR REPLACE FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(",
+                "REVOKE ALL ON FUNCTION private.lf_harness_prepare_fact_material_candidate_v1("))
+            psql(container, "REVOKE ALL ON FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text) FROM PUBLIC,anon,authenticated,service_role;")
         print("D04_PREDECESSOR_DECLARATION_PARITY version=3 fixture_only=true effect_authority=false", flush=True)
         # Reconstruct the typed effect frontier from schema-only catalog readback.
         # The snapshot must never seed a dispatch, reserve an effect, or assert authority.
@@ -1500,6 +1507,17 @@ INSERT INTO transversal.decision_log VALUES
                     psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
                          "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
                          + ",".join(sql_literal(x) for x in values) + ");")
+            if sandbox_effect_replay and "-- BEGIN D04 DECLARATIVE PROPOSAL" in migration_sql:
+                # Qualify the source-only producer and selector prefix in a
+                # separate transaction. Never bypass the full terminal gate.
+                prefix = migration_sql.split("-- BEGIN D04 DECLARATIVE PROPOSAL", 1)[0]
+                moment_tests = (HERE / "sandbox_effect_moment_pg17.sql").read_text(encoding="utf-8")
+                if prefix.count("BEGIN;") != 1 or moment_tests.count("BEGIN;") != 1 or not moment_tests.rstrip().endswith("ROLLBACK;"):
+                    raise RuntimeError("D04_SOURCE_ONLY_TRIAL_BOUNDARY")
+                probe = psql(name, prefix + moment_tests.replace("BEGIN;", "", 1), check=False)
+                print(probe.stdout + probe.stderr, flush=True)
+                if probe.returncode or "D04_EFFECT_PRODUCER_NEGATIVE_PASS" not in probe.stderr or "D04_MOMENT_RESOLVER_PARITY cases=6" not in probe.stderr:
+                    raise RuntimeError("D04_SOURCE_ONLY_PRODUCER_TRIAL_FAILED")
             replay,recovery = replay_governed_migration(
                 name,path,migration_sql,admitted=admitted_recovery)
             if replay.returncode:

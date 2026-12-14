@@ -45,4 +45,23 @@ BEGIN
  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE: duplicate selector accepted';END IF;
  RAISE NOTICE 'D04_MOMENT_RESOLVER_PARITY cases=6 fixture_only=true effect_authority=false';
 END $moment$;
+-- No runtime claims or fake effect receipts are inserted. The real producer
+-- must refuse malformed or missing prepared material and retain its ACL.
+DO $effect_producer$
+DECLARE r jsonb; fn regprocedure; definition0 text; nonce text;
+BEGIN
+ fn:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
+ IF fn IS NULL THEN RAISE EXCEPTION 'D04_EFFECT_PRODUCER_NOT_INSTALLED';END IF;
+ definition0:=pg_get_functiondef(fn);
+ IF position('FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED' in definition0)=0
+  OR position('lf_harness_sandbox_contract_binding_v1' in definition0)=0
+  OR position('lf_harness_no_effect_mode_contract_v1' in definition0)=0
+  OR has_function_privilege('service_role',fn,'EXECUTE')
+ THEN RAISE EXCEPTION 'D04_EFFECT_PRODUCER_BOUNDARY_INVALID';END IF;
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(NULL,'missing','ENTER','invalid','EFFECT_MODE');
+ IF r->>'state' IS DISTINCT FROM 'UNDETERMINED' OR r->>'reason' IS DISTINCT FROM 'FACT_MATERIAL_INPUT_SHAPE_INVALID'
+  OR r->'effect_authority' IS DISTINCT FROM 'false'::jsonb OR r->'material' IS DISTINCT FROM 'null'::jsonb
+ THEN RAISE EXCEPTION 'D04_EFFECT_PRODUCER_UNPREPARED_ACCEPTED';END IF;
+ RAISE NOTICE 'D04_EFFECT_PRODUCER_NEGATIVE_PASS no_effect_preserved=true effect_authority=false';
+END $effect_producer$;
 ROLLBACK;

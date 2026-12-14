@@ -498,6 +498,9 @@ BEGIN
     'receipt_ids',ids,'evidence_material_sha256',CASE WHEN material IS NOT NULL THEN consumer->>'evidence_material_sha256' END,
     'evidence_registered',false,'caller_facts_used',false),
   'normative_evidence_material',material,'effect_authority',effect_authority0,
+  'sandbox_effect_candidate_identity',CASE WHEN phase='PREPARED' AND st.effect_stage AND p_event='ENTER'
+    AND caller_bound AND effect_identity->'effect_authority'='false'::jsonb
+    AND transport->>'sandbox_effect_identity_sha256'=private.lf_sha256_jsonb_v1(effect_identity) THEN effect_identity END,
   'sandbox_effect_identity',CASE WHEN effect_authority0 THEN effect_identity END,
   'sandbox_effect_rule_digest',CASE WHEN effect_authority0 THEN rule_digest END);
  rsha:=private.lf_sha256_jsonb_v1(core);
