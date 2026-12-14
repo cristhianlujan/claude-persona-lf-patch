@@ -1,4 +1,87 @@
 -- Sandbox candidate based on the exact existing admission body; no new pin table, no activation.
+-- D03 isolated candidate: preserve references in the existing admission pin.
+-- Empty context captures references only, not applicability or a verdict.
+CREATE FUNCTION private.lf_harness_normative_reference_snapshot_v1(p_operation_code text,p_revision text,p_pkg jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $snapshot$
+DECLARE st record; scopes jsonb:='{}'; p jsonb; m jsonb; r jsonb; rr jsonb;
+BEGIN
+ IF jsonb_typeof(p_pkg->'rules') IS DISTINCT FROM 'object'
+ OR p_pkg->>'hash' IS DISTINCT FROM private.lf_sha256_jsonb_v1(p_pkg->'rules')
+ OR p_pkg->>'at' IS NULL OR coalesce(p_revision,'') !~ '^[0-9a-f]{64}$'
+ THEN RETURN jsonb_build_object('state','UNDETERMINED','reason','RULE_PACKAGE_INPUT_INVALID','effect_authority',false); END IF;
+ FOR st IN SELECT DISTINCT s.stage,s.nucleo_nodo
+  FROM public.lf_operation_contracts c
+  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.allowed#>'{lifecycle,events}')='array'
+    THEN c.allowed#>'{lifecycle,events}' ELSE '[]'::jsonb END) AS ev(value)
+  JOIN private.lf_lifecycle_stages_v1 s ON s.stage=private.lf_step_stage_v1(c.operation_code,ev.value->>'step_id')
+  WHERE c.operation_code=p_operation_code AND c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
+    AND c.allowed#>>'{lifecycle,domain}'='plataforma' AND NOT s.effect_stage AND s.normative_basis='PINNED'
+    AND EXISTS(SELECT 1 FROM public.lf_operation_step_contracts sc WHERE sc.operation_code=c.operation_code
+         AND sc.step_id=ev.value->>'step_id' AND sc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO'))
+  ORDER BY s.stage,s.nucleo_nodo
+ LOOP
+  p:=plataforma.nucleo_consumo_paquete_v1(st.nucleo_nodo,(p_pkg->>'at')::timestamptz,'{}'::jsonb);
+  m:=p->'manifest';
+  IF p->>'status' IS DISTINCT FROM 'COMPOSED' OR jsonb_typeof(m->'rules') IS DISTINCT FROM 'array'
+   OR m->>'node_ref' IS DISTINCT FROM st.nucleo_nodo OR m->'context' IS DISTINCT FROM '{}'::jsonb
+   OR p->>'digest' IS DISTINCT FROM private.lf_sha256_jsonb_v1(m)
+  THEN RETURN jsonb_build_object('state','UNDETERMINED','reason','NORMATIVE_REFERENCE_MANIFEST_UNAVAILABLE','stage',st.stage,'effect_authority',false); END IF;
+  rr:=plataforma.nucleo_consumo_paquete_releer_v1(m,p->>'digest');
+  IF rr->>'status' IS DISTINCT FROM 'REPLAYABLE_REFERENCES' THEN
+   RETURN jsonb_build_object('state','UNDETERMINED','reason','NORMATIVE_REFERENCE_MANIFEST_UNREPLAYABLE','stage',st.stage,'effect_authority',false); END IF;
+  FOR r IN SELECT value FROM jsonb_array_elements(m->'rules') LOOP
+   IF (p_pkg#>ARRAY['rules',r->>'rule_code','version']) IS DISTINCT FROM r->'revision'
+    OR (p_pkg#>>ARRAY['rules',r->>'rule_code','hash']) IS DISTINCT FROM r->>'digest'
+   THEN RETURN jsonb_build_object('state','UNDETERMINED','reason','NORMATIVE_REFERENCE_PACKAGE_MISMATCH','stage',st.stage,'rule_code',r->>'rule_code','effect_authority',false); END IF;
+  END LOOP;
+  scopes:=scopes||jsonb_build_object(st.stage,jsonb_build_object('manifest',m,'digest',p->>'digest'));
+ END LOOP;
+ IF scopes='{}'::jsonb THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('state','CAPTURED_REFERENCES','operation_code',p_operation_code,
+  'operation_revision_sha256',p_revision,'at',p_pkg->'at','package_hash',p_pkg->>'hash',
+  'rules',p_pkg->'rules','scopes',scopes,'effect_authority',false);
+END $snapshot$;
+REVOKE ALL ON FUNCTION private.lf_harness_normative_reference_snapshot_v1(text,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION private.lf_harness_normative_reference_readback_v1(p_execution_id text,p_stage text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $readback$
+DECLARE pkg private.lf_execution_pins_v1; op private.lf_execution_pins_v1; s jsonb; scope0 jsonb; rr jsonb; r jsonb; st record;
+BEGIN
+ pkg:=private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL');
+ op:=private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION');
+ s:=pkg.pin_payload->'normative_reference_snapshot';
+ IF jsonb_typeof(s) IS DISTINCT FROM 'object' THEN RETURN jsonb_build_object('state','UNDETERMINED','reason','PINNED_NORMATIVE_REFERENCE_SNAPSHOT_MISSING','effect_authority',false); END IF;
+ SELECT * INTO st FROM private.lf_lifecycle_stages_v1 WHERE stage=p_stage;
+ IF pkg.pin_payload->>'normative_reference_snapshot_sha256' IS DISTINCT FROM private.lf_sha256_jsonb_v1(s)
+ OR s->>'state' IS DISTINCT FROM 'CAPTURED_REFERENCES'
+ OR s->>'package_hash' IS DISTINCT FROM pkg.pin_sha256
+ OR s->>'package_hash' IS DISTINCT FROM private.lf_sha256_jsonb_v1(s->'rules')
+ OR s->'at' IS DISTINCT FROM pkg.pin_payload->'at'
+ OR s->>'operation_revision_sha256' IS DISTINCT FROM op.pin_sha256
+ OR s->>'operation_code' IS DISTINCT FROM op.pin_key
+ OR st.effect_stage IS DISTINCT FROM false OR st.normative_basis IS DISTINCT FROM 'PINNED'
+ THEN RETURN jsonb_build_object('state','UNDETERMINED','reason','PINNED_NORMATIVE_REFERENCE_IDENTITY_MISMATCH','effect_authority',false); END IF;
+ scope0:=s->'scopes'->p_stage;
+ IF jsonb_typeof(scope0->'manifest') IS DISTINCT FROM 'object'
+ OR scope0#>>'{manifest,node_ref}' IS DISTINCT FROM st.nucleo_nodo
+ OR scope0#>'{manifest,context}' IS DISTINCT FROM '{}'::jsonb
+ OR scope0->>'digest' IS DISTINCT FROM private.lf_sha256_jsonb_v1(scope0->'manifest')
+ THEN RETURN jsonb_build_object('state','UNDETERMINED','reason','PINNED_NORMATIVE_REFERENCE_SCOPE_MISSING','effect_authority',false); END IF;
+ rr:=plataforma.nucleo_consumo_paquete_releer_v1(scope0->'manifest',scope0->>'digest');
+ IF rr->>'status' IS DISTINCT FROM 'REPLAYABLE_REFERENCES' THEN
+  RETURN jsonb_build_object('state','UNDETERMINED','reason','PINNED_NORMATIVE_REFERENCE_UNREPLAYABLE','effect_authority',false); END IF;
+ FOR r IN SELECT value FROM jsonb_array_elements(scope0#>'{manifest,rules}') LOOP
+  IF (s#>ARRAY['rules',r->>'rule_code','version']) IS DISTINCT FROM r->'revision'
+   OR (s#>>ARRAY['rules',r->>'rule_code','hash']) IS DISTINCT FROM r->>'digest'
+  THEN RETURN jsonb_build_object('state','UNDETERMINED','reason','PINNED_NORMATIVE_REFERENCE_RULE_MISMATCH','effect_authority',false); END IF;
+ END LOOP;
+ RETURN jsonb_build_object('state','PINNED_REFERENCES_RESOLVED','stage',p_stage,
+  'snapshot_sha256',pkg.pin_payload->>'normative_reference_snapshot_sha256',
+  'manifest',scope0->'manifest','digest',scope0->>'digest','historical_readback',rr,
+  'effect_authority',false,'normative_calculated',false);
+END $readback$;
+REVOKE ALL ON FUNCTION private.lf_harness_normative_reference_readback_v1(text,text) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE OR REPLACE FUNCTION public.lf_execution_admit_v1(p_execution_id text, p_facts jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -6,7 +89,7 @@ CREATE OR REPLACE FUNCTION public.lf_execution_admit_v1(p_execution_id text, p_f
  SET search_path TO 'pg_catalog'
 AS $function$
 DECLARE e public.lf_operation_execution%ROWTYPE; chk jsonb; rev text; src text := 'OPERATION_REVISION_AT_ADMISSION';
- cs jsonb; es jsonb; pkg jsonb; adopted boolean; durable_cfg jsonb; modular_cfg jsonb;
+ cs jsonb; es jsonb; pkg jsonb; adopted boolean; durable_cfg jsonb; modular_cfg jsonb; normative_snapshot jsonb;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
  IF NOT FOUND THEN RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_FOUND'); END IF;
@@ -61,13 +144,19 @@ BEGIN
  cs := private.lf_step_contract_set_v1(e.operation_code);
  es := private.lf_effect_scope_v1(e);
  pkg := private.lf_rule_package_v1(clock_timestamp());
+ normative_snapshot:=private.lf_harness_normative_reference_snapshot_v1(e.operation_code,rev,pkg);
+ IF normative_snapshot IS NOT NULL AND normative_snapshot->>'state' IS DISTINCT FROM 'CAPTURED_REFERENCES' THEN
+  RETURN jsonb_build_object('outcome','BLOCKED','code','NORMATIVE_PIN_REFERENCE_SNAPSHOT_UNRESOLVED','snapshot',normative_snapshot,'check',chk);
+ END IF;
  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage) VALUES
   (p_execution_id,'OPERATION_REVISION',e.operation_code,rev,jsonb_build_object('source',src,'adopted',adopted)||
    CASE WHEN durable_cfg->>'ok'='true' THEN jsonb_build_object('harness_durable_recorder',durable_cfg->'binding') ELSE '{}'::jsonb END ||
    CASE WHEN modular_cfg IS NOT NULL THEN jsonb_build_object('harness_modular_configuration',modular_cfg) ELSE '{}'::jsonb END,'E1'),
   (p_execution_id,'STEP_CONTRACT_SET',e.operation_code,private.lf_sha256_jsonb_v1(cs),jsonb_build_object('steps',cs,'adopted',adopted),'E1'),
   (p_execution_id,'EFFECT_SCOPE','',private.lf_sha256_jsonb_v1(es),es,'E1'),
-  (p_execution_id,'RULE_PACKAGE','GLOBAL',pkg->>'hash',jsonb_build_object('at',pkg->>'at','rule_count',(SELECT count(*) FROM jsonb_object_keys(pkg->'rules'))),'E1');
+  (p_execution_id,'RULE_PACKAGE','GLOBAL',pkg->>'hash',jsonb_build_object('at',pkg->>'at','rule_count',(SELECT count(*) FROM jsonb_object_keys(pkg->'rules')))||
+   CASE WHEN normative_snapshot IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('normative_reference_snapshot',normative_snapshot,
+    'normative_reference_snapshot_sha256',private.lf_sha256_jsonb_v1(normative_snapshot)) END,'E1');
  RETURN jsonb_build_object('outcome','ADMITTED','idempotent',false,'adopted',adopted,'execution_id',p_execution_id,'check',chk,
   'pins',jsonb_build_array(jsonb_build_object('kind','OPERATION_REVISION','sha256',rev,'source',src),
    jsonb_build_object('kind','STEP_CONTRACT_SET','sha256',private.lf_sha256_jsonb_v1(cs)),
