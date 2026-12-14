@@ -442,17 +442,44 @@ REVOKE ALL ON FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(tex
 -- binding and occurrence qualification. Do not treat this DDL as BOUND.
 -- The candidate must not be admitted to the Train in this incomplete state.
 DO $integral_gate$
-DECLARE v jsonb; c int;
+DECLARE v jsonb; c int; checks jsonb; group_checks jsonb:='[]'::jsonb;
+ first_open jsonb; rule_version int; diagnostic jsonb;
 BEGIN
- SELECT count(*),(jsonb_agg(ficha->'aplicabilidad')->0) INTO c,v
+ SELECT count(*),(jsonb_agg(ficha->'aplicabilidad')->0),min(version) INTO c,v,rule_version
  FROM plataforma.nucleo_regla_versiones
  WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+ checks:=jsonb_build_array(
+   jsonb_build_object('check','unique_current_rule','expected',1,'observed',c,'pass',c=1),
+   jsonb_build_object('check','binding_state','expected','BOUND','observed',v->>'binding_state','pass',v->>'binding_state' IS NOT DISTINCT FROM 'BOUND'),
+   jsonb_build_object('check','groups_type','expected','array','observed',jsonb_typeof(v->'groups'),'pass',jsonb_typeof(v->'groups') IS NOT DISTINCT FROM 'array'));
+ -- Diagnostic only: inspect all available children before raising the unchanged
+ -- fail-closed exception. Structural completeness is not producer execution.
+ IF c=1 AND jsonb_typeof(v->'groups')='array' THEN
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'group',g.ordinality,'condition_path',g.value->'condition_path',
+    'required_facts',g.value->'required_facts',
+    'dependencies',jsonb_build_array(
+      jsonb_build_object('field','moments','expected','array','observed',jsonb_typeof(g.value->'moments'),
+        'pass',jsonb_typeof(g.value->'moments') IS NOT DISTINCT FROM 'array'),
+      jsonb_build_object('field','fact_resolver_refs','expected','object','observed',jsonb_typeof(g.value->'fact_resolver_refs'),
+        'pass',jsonb_typeof(g.value->'fact_resolver_refs') IS NOT DISTINCT FROM 'object')),
+    'structural_pass',jsonb_typeof(g.value->'moments') IS NOT DISTINCT FROM 'array'
+      AND jsonb_typeof(g.value->'fact_resolver_refs') IS NOT DISTINCT FROM 'object',
+    'producer_execution','NOT_EVALUATED') ORDER BY g.ordinality),'[]'::jsonb)
+  INTO group_checks FROM jsonb_array_elements(v->'groups') WITH ORDINALITY g(value,ordinality);
+ END IF;
+ SELECT x.value INTO first_open FROM jsonb_array_elements(group_checks) x(value)
+ WHERE x.value->>'structural_pass'='false' ORDER BY (x.value->>'group')::int LIMIT 1;
+ diagnostic:=jsonb_build_object('rule','VERSIONED_CONTRACT_BOUNDARY','version',CASE WHEN c=1 THEN rule_version END,
+  'source','plataforma.nucleo_regla_versiones.ficha.aplicabilidad','control','integral_gate',
+  'checks',checks,'groups',group_checks,'first_structural_gap',first_open,
+  'root_cause_status','NOT_ESTABLISHED','effect_authority',false);
  IF c<>1 OR v->>'binding_state' IS DISTINCT FROM 'BOUND'
  OR jsonb_typeof(v->'groups') IS DISTINCT FROM 'array'
- THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
- IF EXISTS(SELECT 1 FROM jsonb_array_elements(v->'groups') g
-   WHERE jsonb_typeof(g->'moments') IS DISTINCT FROM 'array'
-   OR jsonb_typeof(g->'fact_resolver_refs') IS DISTINCT FROM 'object')
- THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'
+  USING DETAIL=diagnostic::text,HINT='SRCR: trace the first failed dependency to its exact producer, authority, source revision and observed input/output; establish origin with a falsifying probe before recommending repair. Do not bypass the guard.'; END IF;
+ IF first_open IS NOT NULL
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'
+  USING DETAIL=diagnostic::text,HINT='SRCR: trace the missing binding to its competent source; distinguish structural absence from producer execution and prove the earliest defective boundary.'; END IF;
 END $integral_gate$;
 COMMIT;
