@@ -37,5 +37,601 @@
       "description": "Supabase SQL readback with database-side digest recomputation for durable LF evidence.",
       "created_by_execution_id": "EXEC-S31-EVIDENCE-LEDGER-V1-20260914-001"
     }
-  ]
+  ],
+  "catalog_projection": {
+    "scope": "Disposable replay of official no-effect lifecycle declarations and their underlying event provenance. Not an execution, producer receipt, judgment or publication authority.",
+    "sources": [
+      {
+        "path": "supabase/migrations/20261214045500_lf_harness_d03_readonly_stage_binding_v1.sql",
+        "blob_sha": "2bd543148dc70557490c54d3f71e95aefa7f7c60"
+      }
+    ],
+    "tables": [
+      {
+        "rows": [
+          {
+            "status": "ACTIVE",
+            "allowed": {
+              "lifecycle": {
+                "domain": "plataforma",
+                "events": [
+                  {
+                    "step_id": "normative_readback",
+                    "event_code": "STEP_EVIDENCE",
+                    "producer_ref": "public.lf_execution_facts_v1(text,text)",
+                    "harness_action": "PRODUCE",
+                    "normative_outputs": [
+                      {
+                        "output_code": "PIN_PRESERVED",
+                        "resolver_id": "LF_SUPABASE_READBACK_V1",
+                        "fact_resolver_refs": {
+                          "execution_pinned_required_contract_preserved": "supabase://public/lf_execution_facts_v1#resolved/execution_pinned_required_contract_preserved"
+                        }
+                      }
+                    ],
+                    "step_contract_sha256": "3674526878d04750f3a52e33208af3eedd2019fde6be9a9ff3e7c4b1015b51b5",
+                    "event_contract_sha256": "8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde",
+                    "producer_definition_sha256": "84bb02cb2ece8da259bd7018474b74010bde1006b3b42e24c11dd2bf7503d52b"
+                  }
+                ],
+                "version": 1
+              },
+              "sandbox_only": true,
+              "authority_ceiling": "CONTEXT_DECLARATION_ONLY",
+              "production_allowed": false,
+              "runtime_effect_enabled": false
+            },
+            "blocked": [
+              "ALL_MUTATION",
+              "RUNTIME_ADMISSION",
+              "EFFECT_AUTHORIZATION",
+              "PRODUCTION"
+            ],
+            "created_at": "2026-12-14T05:04:45.533801+00:00",
+            "updated_at": "2026-12-14T05:04:45.533801+00:00",
+            "contract_sha": "8f28318e1c727d6d020bea09f6fbb04948bd0e9685feb4a0871f72709b95e16c",
+            "contract_code": "CONTRACT-HARNESS-SANDBOX-AUDIT-D03-READBACK-v0.1",
+            "contract_path": "supabase/migrations/20261214045500_lf_harness_d03_readonly_stage_binding_v1.sql",
+            "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+            "required_after_write": [],
+            "required_before_write": [],
+            "created_by_execution_id": "EXEC-BOOTSTRAP-D03-STAGE-R49216631204",
+            "updated_by_execution_id": null
+          }
+        ],
+        "columns": [
+          {
+            "name": "operation_code",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "contract_code",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "contract_path",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "contract_sha",
+            "type": "text",
+            "not_null": false
+          },
+          {
+            "name": "required_before_write",
+            "type": "jsonb",
+            "not_null": true
+          },
+          {
+            "name": "allowed",
+            "type": "jsonb",
+            "not_null": true
+          },
+          {
+            "name": "blocked",
+            "type": "jsonb",
+            "not_null": true
+          },
+          {
+            "name": "required_after_write",
+            "type": "jsonb",
+            "not_null": true
+          },
+          {
+            "name": "status",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp with time zone",
+            "not_null": true
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp with time zone",
+            "not_null": true
+          },
+          {
+            "name": "created_by_execution_id",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "updated_by_execution_id",
+            "type": "text",
+            "not_null": false
+          }
+        ],
+        "relation": "public.lf_operation_contracts",
+        "primary_key": [
+          "operation_code",
+          "contract_code"
+        ]
+      },
+      {
+        "rows": [
+          {
+            "notes": "Context declaration only. No operation admission or effect qualification.",
+            "status": "ACTIVE",
+            "purpose": "Read the pinned execution revision and its normative evidence; no mutation.",
+            "step_id": "normative_readback",
+            "created_at": "2026-12-14T05:04:45.533801+00:00",
+            "step_order": 1,
+            "updated_at": "2026-12-14T05:04:45.533801+00:00",
+            "next_if_pass": null,
+            "resolver_ref": "public.lf_execution_facts_v1(text,text)",
+            "blocking_code": "D03_NORMATIVE_AUTHORITY_UNATTESTED",
+            "contract_code": "CONTRACT_D03_NORMATIVE_READBACK",
+            "execution_sql": null,
+            "fail_condition": null,
+            "input_required": [
+              "sealed_occurrence",
+              "operation_revision_pin",
+              "step_contract_pin"
+            ],
+            "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+            "output_payload": {
+              "effect_authority": false,
+              "normative_fact_material": "object"
+            },
+            "pass_condition": {},
+            "block_condition": {},
+            "execution_order": 1,
+            "mini_judge_code": "J_D03_NORMATIVE_READBACK",
+            "next_if_blocked": null,
+            "required_evidence_keys": [
+              "prepared_receipt_sha256",
+              "ledger_receipt_ref",
+              "normative_decision_receipt"
+            ],
+            "created_by_execution_id": "EXEC-BOOTSTRAP-D03-STAGE-R49216631204",
+            "updated_by_execution_id": null
+          }
+        ],
+        "columns": [
+          {
+            "name": "operation_code",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "step_id",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "step_order",
+            "type": "integer",
+            "not_null": true
+          },
+          {
+            "name": "execution_order",
+            "type": "integer",
+            "not_null": true
+          },
+          {
+            "name": "contract_code",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "purpose",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "input_required",
+            "type": "jsonb",
+            "not_null": true
+          },
+          {
+            "name": "resolver_ref",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "output_payload",
+            "type": "jsonb",
+            "not_null": true
+          },
+          {
+            "name": "pass_condition",
+            "type": "jsonb",
+            "not_null": true
+          },
+          {
+            "name": "block_condition",
+            "type": "jsonb",
+            "not_null": true
+          },
+          {
+            "name": "blocking_code",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "mini_judge_code",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "required_evidence_keys",
+            "type": "jsonb",
+            "not_null": true
+          },
+          {
+            "name": "next_if_pass",
+            "type": "text",
+            "not_null": false
+          },
+          {
+            "name": "next_if_blocked",
+            "type": "text",
+            "not_null": false
+          },
+          {
+            "name": "status",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "notes",
+            "type": "text",
+            "not_null": false
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp with time zone",
+            "not_null": true
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp with time zone",
+            "not_null": true
+          },
+          {
+            "name": "execution_sql",
+            "type": "text",
+            "not_null": false
+          },
+          {
+            "name": "fail_condition",
+            "type": "jsonb",
+            "not_null": false
+          },
+          {
+            "name": "created_by_execution_id",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "updated_by_execution_id",
+            "type": "text",
+            "not_null": false
+          }
+        ],
+        "relation": "public.lf_operation_step_contracts",
+        "primary_key": [
+          "operation_code",
+          "step_id"
+        ]
+      },
+      {
+        "rows": [],
+        "columns": [
+          {
+            "name": "operation_code",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "step_id",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "stage",
+            "type": "text",
+            "not_null": true
+          }
+        ],
+        "relation": "private.lf_operation_step_stages_v1",
+        "primary_key": [
+          "operation_code",
+          "step_id"
+        ]
+      },
+      {
+        "rows": [
+          {
+            "active": true,
+            "rationale": "Observed before architecture v2 event-contract cutover",
+            "created_at": "2026-08-01T06:01:23.423412+00:00",
+            "event_type": "STEP_EVIDENCE",
+            "updated_at": "2026-08-01T06:01:23.423412+00:00",
+            "contract_mode": "OPERATIONAL",
+            "contract_sha256": "8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde",
+            "contract_version": 1,
+            "governance_state": "BASELINE_V2_FROZEN",
+            "last_change_event_id": null,
+            "last_change_request_id": null,
+            "allowed_evidence_schemas": [
+              "operational-event/v2"
+            ],
+            "last_changed_by_execution_id": "EXEC-ARCH-V2-CONSOLIDATED-01"
+          }
+        ],
+        "columns": [
+          {
+            "name": "event_type",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "contract_mode",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "allowed_evidence_schemas",
+            "type": "text[]",
+            "not_null": true
+          },
+          {
+            "name": "rationale",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "active",
+            "type": "boolean",
+            "not_null": true
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp with time zone",
+            "not_null": true
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp with time zone",
+            "not_null": true
+          },
+          {
+            "name": "contract_version",
+            "type": "integer",
+            "not_null": true
+          },
+          {
+            "name": "governance_state",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "contract_sha256",
+            "type": "text",
+            "not_null": false
+          },
+          {
+            "name": "last_change_request_id",
+            "type": "bigint",
+            "not_null": false
+          },
+          {
+            "name": "last_change_event_id",
+            "type": "bigint",
+            "not_null": false
+          },
+          {
+            "name": "last_changed_by_execution_id",
+            "type": "text",
+            "not_null": false
+          }
+        ],
+        "relation": "private.lf_event_type_contracts_v2",
+        "primary_key": [
+          "event_type"
+        ]
+      },
+      {
+        "rows": [
+          {
+            "event_type": "STEP_EVIDENCE",
+            "baselined_at": "2026-08-01T08:30:05.251433+00:00",
+            "contract_sha256": "8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde",
+            "contract_version": 1,
+            "baseline_event_id": 2298,
+            "contract_snapshot": {
+              "active": true,
+              "rationale": "Observed before architecture v2 event-contract cutover",
+              "event_type": "STEP_EVIDENCE",
+              "contract_mode": "OPERATIONAL",
+              "contract_version": 1,
+              "governance_state": "BASELINE_V2_FROZEN",
+              "allowed_evidence_schemas": [
+                "operational-event/v2"
+              ]
+            },
+            "provenance_status": "GOVERNED_BATCH_BASELINE",
+            "baseline_registry_sha256": "5e8b92c23ffa794cd7f20cfffef3f84667051b54fc698206b3d3d4cb6604e9d6",
+            "baselined_by_execution_id": "EXEC-ARCH-V3-R3-CONTRACT-PROVENANCE"
+          }
+        ],
+        "columns": [
+          {
+            "name": "event_type",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "contract_version",
+            "type": "integer",
+            "not_null": true
+          },
+          {
+            "name": "contract_sha256",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "contract_snapshot",
+            "type": "jsonb",
+            "not_null": true
+          },
+          {
+            "name": "baseline_registry_sha256",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "baseline_event_id",
+            "type": "bigint",
+            "not_null": true
+          },
+          {
+            "name": "provenance_status",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "baselined_by_execution_id",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "baselined_at",
+            "type": "timestamp with time zone",
+            "not_null": true
+          }
+        ],
+        "relation": "private.lf_event_type_contract_provenance_v3",
+        "primary_key": [
+          "event_type"
+        ]
+      },
+      {
+        "rows": [],
+        "columns": [
+          {
+            "name": "event_type",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "contract_version",
+            "type": "integer",
+            "not_null": true
+          },
+          {
+            "name": "contract_sha256",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "contract_snapshot",
+            "type": "jsonb",
+            "not_null": true
+          },
+          {
+            "name": "approval_event_id",
+            "type": "bigint",
+            "not_null": true
+          },
+          {
+            "name": "correction_reason",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "recorded_by_execution_id",
+            "type": "text",
+            "not_null": true
+          },
+          {
+            "name": "recorded_at",
+            "type": "timestamp with time zone",
+            "not_null": true
+          }
+        ],
+        "relation": "private.lf_event_contract_provenance_overlay_v4",
+        "primary_key": [
+          "event_type"
+        ]
+      }
+    ],
+    "event_map_rows": [
+      {
+        "event_code": "EXECUTION_REGISTERED",
+        "harness_event": "ADMIT"
+      },
+      {
+        "event_code": "STEP_EVIDENCE",
+        "harness_event": "COMPLETE"
+      },
+      {
+        "event_code": "STEP_EVIDENCE",
+        "harness_event": "ENTER"
+      },
+      {
+        "event_code": "STEP_EVIDENCE",
+        "harness_event": "PRODUCE"
+      },
+      {
+        "event_code": "STEP_EVIDENCE",
+        "harness_event": "RESUME"
+      },
+      {
+        "event_code": "STEP_EVIDENCE",
+        "harness_event": "RETRY"
+      }
+    ],
+    "provenance_view": {
+      "rows": [
+        {
+          "event_type": "STEP_EVIDENCE",
+          "contract_sha256": "8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde",
+          "contract_version": 1,
+          "provenance_valid": true,
+          "contract_snapshot": {
+            "active": true,
+            "rationale": "Observed before architecture v2 event-contract cutover",
+            "event_type": "STEP_EVIDENCE",
+            "contract_mode": "OPERATIONAL",
+            "contract_version": 1,
+            "governance_state": "BASELINE_V2_FROZEN",
+            "allowed_evidence_schemas": [
+              "operational-event/v2"
+            ]
+          },
+          "evidence_event_id": 2298,
+          "provenance_source": "V3_BASELINE"
+        }
+      ],
+      "definition": " SELECT c.event_type,\n    c.contract_version,\n    c.contract_sha256,\n        CASE\n            WHEN p.event_type IS NOT NULL AND p.contract_version = c.contract_version AND p.contract_sha256 = c.contract_sha256 THEN 'V3_BASELINE'::text\n            WHEN o.event_type IS NOT NULL AND o.contract_version = c.contract_version AND o.contract_sha256 = c.contract_sha256 THEN 'V4_GOVERNED_OVERLAY'::text\n            ELSE 'MISSING_OR_STALE'::text\n        END AS provenance_source,\n    COALESCE(p.baseline_event_id, o.approval_event_id) AS evidence_event_id,\n    COALESCE(p.contract_snapshot, o.contract_snapshot) AS contract_snapshot,\n    p.event_type IS NOT NULL AND p.contract_version = c.contract_version AND p.contract_sha256 = c.contract_sha256 OR o.event_type IS NOT NULL AND o.contract_version = c.contract_version AND o.contract_sha256 = c.contract_sha256 AS provenance_valid\n   FROM private.lf_event_type_contracts_v2 c\n     LEFT JOIN private.lf_event_type_contract_provenance_v3 p ON p.event_type = c.event_type\n     LEFT JOIN private.lf_event_contract_provenance_overlay_v4 o ON o.event_type = c.event_type\n  WHERE c.active;"
+    }
+  }
 }

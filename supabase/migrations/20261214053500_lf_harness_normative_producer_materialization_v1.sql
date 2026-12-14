@@ -954,6 +954,8 @@ DO $successor$
 DECLARE
  prior plataforma.nucleo_regla_versiones%ROWTYPE;
  ref0 text; resolver0 text; moments0 jsonb; g jsonb; fact0 text; groups0 jsonb:='[]'::jsonb;
+ moment0 jsonb; refs0 jsonb; group_moments0 jsonb; gaps0 jsonb:='[]'::jsonb;
+ ref_digest0 text; ref_parts0 text[]; candidates0 int; resolved0 int; group_gap0 boolean;
  m jsonb; trial jsonb; proposal jsonb; v int; verdict jsonb; digest0 text; tests jsonb;
 BEGIN
  SELECT * INTO STRICT prior FROM plataforma.nucleo_regla_versiones
@@ -962,15 +964,17 @@ BEGIN
  SELECT resolver_id INTO STRICT resolver0 FROM private.lf_evidence_resolver_registry_v1
  WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
  AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
- -- Source only from versioned, active declarations. Never replace an operation
- -- pin with a wildcard, and never assume that an undeclared action is exempt.
+ -- Positive declarations are the sole source of bindings and moments.
+ -- Missing applicability is unresolved, never silently NOT_DUE. Derive the
+ -- required fact denominator from the rule itself, not a list of groups.
  SELECT jsonb_agg(DISTINCT jsonb_build_object('context',jsonb_build_object(
    'selector_kind','SHARED_EVENT_ACTION_CONTRACT','domain',c.allowed#>>'{lifecycle,domain}',
    'harness_action',em.harness_event,'lifecycle_stage',st.stage,
    'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
    'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||v0.event_type,
    'event_contract_sha256',v0.contract_sha256,'effect_scope','NO_EFFECT'),
-   'disposition','APPLICABLE_DUE')) INTO moments0
+   'outputs',ev->'normative_outputs','producer_ref',ev->>'producer_ref',
+   'producer_digest',ev->>'producer_definition_sha256')) INTO moments0
  FROM public.lf_operation_contracts c
  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.allowed#>'{lifecycle,events}')='array'
    THEN c.allowed#>'{lifecycle,events}' ELSE '[]'::jsonb END) q(ev)
@@ -981,41 +985,54 @@ BEGIN
    AND em.harness_event=ev->>'harness_action'
  JOIN public.v_lf_event_contract_provenance_effective_v4 v0 ON v0.event_type=em.event_code
    AND v0.contract_sha256=ev->>'event_contract_sha256' AND v0.provenance_valid
+ JOIN pg_proc producer ON producer.oid=to_regprocedure(ev->>'producer_ref') AND producer.prokind='f'
  WHERE c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO') AND NOT st.effect_stage
  AND st.normative_basis IN ('PINNED','CURRENT') AND c.allowed#>>'{lifecycle,domain}'='plataforma'
  AND c.allowed->'sandbox_only'='true'::jsonb AND c.allowed->'production_allowed'='false'::jsonb
  AND c.allowed->'runtime_effect_enabled'='false'::jsonb
- AND ev->>'producer_definition_sha256'=encode(sha256(convert_to(pg_get_functiondef(
-   'public.lf_execution_facts_v1(text,text)'::regprocedure),'UTF8')),'hex')
- AND EXISTS(SELECT 1 FROM jsonb_array_elements(ev->'normative_outputs') d
-   WHERE d->>'resolver_id'=resolver0 AND d->'fact_resolver_refs' ? 'execution_pinned_required_contract_preserved');
+ AND ev->>'producer_definition_sha256'=encode(sha256(convert_to(pg_get_functiondef(producer.oid),'UTF8')),'hex')
+ AND jsonb_typeof(ev->'normative_outputs')='array'
+ AND EXISTS(SELECT 1 FROM jsonb_array_elements(ev->'normative_outputs') d WHERE d->>'resolver_id'=resolver0);
  IF moments0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='No qualified declaration'; END IF;
  FOR g IN SELECT value FROM jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') LOOP
-  fact0:=g#>>'{requirements,0,fact_code}';
-  ref0:=CASE fact0
-   WHEN 'contract_input_shape_valid' THEN 'private/lf_harness_contract_input_shape_v1'
-   WHEN 'contract_required_output_valid' THEN 'private/lf_harness_required_output_v1'
-   WHEN 'contract_version_compatibility_valid' THEN 'private/lf_component_compatibility_v1'
-   WHEN 'contract_canonical_vocabulary_and_binding_valid' THEN 'private/lf_harness_contract_boundary_readback_v1'
-   WHEN 'contract_structured_output_quality_separated' THEN 'private/lf_harness_contract_boundary_readback_v1'
-   WHEN 'execution_pinned_required_contract_preserved' THEN 'public/lf_execution_facts_v1'
-   WHEN 'operation_effect_mode_contract_valid' THEN 'private/lf_harness_no_effect_mode_contract_v1'
-  END;
-  IF ref0 IS NULL OR NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace ns ON ns.oid=p.pronamespace
-   WHERE ns.nspname||'/'||p.proname=ref0 AND p.prokind='f')
-  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=g::text; END IF;
-  -- Moment selectors describe obligations, not permission to run an action.
-  -- Only completion interprets a finished result. Version changes are
-  -- checked on entry/re-entry and continuation, not on a transport ACK.
-  groups0:=groups0||jsonb_build_array(g||jsonb_build_object('moments',(
-   SELECT jsonb_agg(x||jsonb_build_object('disposition',CASE
-    WHEN fact0 IN ('contract_required_output_valid','contract_structured_output_quality_separated')
-      AND x#>>'{context,harness_action}'<>'COMPLETE' THEN 'NOT_DUE'
-    WHEN fact0='contract_input_shape_valid' AND x#>>'{context,harness_action}'='COMPLETE' THEN 'NOT_DUE'
-    WHEN fact0='contract_version_compatibility_valid' AND x#>>'{context,harness_action}' NOT IN ('ENTER','RESUME','RETRY') THEN 'NOT_DUE'
-    ELSE 'APPLICABLE_DUE' END) ORDER BY x::text) FROM jsonb_array_elements(moments0) x),
-   'fact_resolver_refs',jsonb_build_object(fact0,'supabase://'||ref0||'#resolved/'||fact0)));
+  refs0:='{}'::jsonb; group_moments0:='[]'::jsonb; group_gap0:=false;
+  FOR moment0 IN SELECT value FROM jsonb_array_elements(moments0) LOOP
+   FOR fact0 IN SELECT value FROM jsonb_array_elements_text(g->'required_facts') LOOP
+    SELECT count(*),min(d->'fact_resolver_refs'->>fact0),min(d->'fact_resolver_definition_sha256'->>fact0)
+      INTO candidates0,ref0,ref_digest0
+    FROM jsonb_array_elements(moment0->'outputs') d
+    WHERE d->>'resolver_id'=resolver0 AND jsonb_typeof(d->'fact_resolver_refs'->fact0)='string';
+    ref_parts0:=regexp_match(coalesce(ref0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
+    resolved0:=0;
+    IF candidates0=1 AND ref_parts0 IS NOT NULL AND ref_parts0[3]=fact0 THEN
+     SELECT count(*) INTO resolved0 FROM pg_proc f JOIN pg_namespace ns ON ns.oid=f.pronamespace
+     WHERE f.prokind='f' AND ns.nspname=ref_parts0[1] AND f.proname=ref_parts0[2]
+       AND encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex')=
+          coalesce(ref_digest0,CASE WHEN f.oid=to_regprocedure(moment0->>'producer_ref')
+                                   THEN moment0->>'producer_digest' END);
+    END IF;
+    IF candidates0<>1 OR resolved0<>1 OR (refs0 ? fact0 AND refs0->>fact0 IS DISTINCT FROM ref0) THEN
+     group_gap0:=true;
+     gaps0:=gaps0||jsonb_build_array(jsonb_build_object('condition_path',g->'condition_path','fact',fact0,
+       'context',moment0->'context','declared_candidates',candidates0,'verified_resolvers',resolved0,
+       'reason',CASE WHEN candidates0=0 THEN 'DECLARATION_OR_APPLICABILITY_MISSING'
+        WHEN candidates0<>1 THEN 'DECLARATION_AMBIGUOUS' WHEN resolved0<>1 THEN 'RESOLVER_DEFINITION_UNVERIFIED'
+        ELSE 'CROSS_CONTEXT_MAPPING_CONFLICT' END));
+    ELSE refs0:=refs0||jsonb_build_object(fact0,ref0);
+    END IF;
+   END LOOP;
+   group_moments0:=group_moments0||jsonb_build_array(jsonb_build_object('context',moment0->'context','disposition','APPLICABLE_DUE'));
+  END LOOP;
+  IF NOT group_gap0 THEN
+   groups0:=groups0||jsonb_build_array(g||jsonb_build_object('moments',
+     (SELECT jsonb_agg(DISTINCT x.value) FROM jsonb_array_elements(group_moments0) x),'fact_resolver_refs',refs0));
+  END IF;
  END LOOP;
+ IF jsonb_array_length(gaps0)>0 THEN
+  RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=jsonb_build_object(
+    'required_groups',jsonb_array_length(prior.ficha#>'{aplicabilidad,groups}'),
+    'positively_declared_groups',jsonb_array_length(groups0),'gaps',gaps0,'effect_authority',false)::text;
+ END IF;
  m:=(prior.ficha->'aplicabilidad')||jsonb_build_object('binding_state','BOUND','groups',groups0);
  SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n)
  INTO tests FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=prior.regla AND t.version=prior.version;

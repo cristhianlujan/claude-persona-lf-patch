@@ -238,7 +238,67 @@ def hydrate_normative_producer_replay_dependencies(container):
     print("NORMATIVE_REPLAY_RESOLVER_DECLARATIONS_VERIFIED count=" + str(len(actual)) + " fixture_only=true effect_authority=false", flush=True)
     if relation_missing("private.lf_evidence_ledger_v1"):
         psql(container, segment(ledger, "create table private.lf_evidence_ledger_v1 (", "alter table private.lf_evidence_ledger_v1 enable row level security;"))
-    print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true effect_authority=false", flush=True)
+    # Hydrate the entire positive declaration frontier together. Reuse the
+    # official catalog readback and published event-map source, never seed
+    # transitions, producer receipts, judgments or active executions.
+    projection = snapshot["catalog_projection"]
+    for artifact in projection["sources"]:
+        path = ROOT / artifact["path"]
+        if path.parent != MIG or git("hash-object", str(path)).strip() != artifact["blob_sha"]:
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:" + artifact["path"])
+    identifier = re.compile(r"[a-z_][a-z0-9_]*")
+    allowed_types = {"text", "integer", "bigint", "boolean", "jsonb", "text[]", "timestamp with time zone"}
+    def exact_rows(relation, rows, columns):
+        cols = ",".join(columns)
+        value = sql_literal(json.dumps(rows))
+        projected = "SELECT " + cols + " FROM jsonb_populate_recordset(NULL::" + relation + "," + value + "::jsonb)"
+        live = "SELECT " + cols + " FROM " + relation
+        if psql(container, "SELECT NOT EXISTS((" + live + " EXCEPT ALL " + projected + ") UNION ALL ("
+                + projected + " EXCEPT ALL " + live + "));").stdout.strip() != "t":
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DRIFT:" + relation)
+    for table in projection["tables"]:
+        relation = table["relation"]
+        parts = relation.split(".")
+        columns = table["columns"]
+        names = [c["name"] for c in columns]
+        keys = table["primary_key"]
+        if (len(parts) != 2 or parts[0] not in {"public", "private"}
+                or not all(identifier.fullmatch(x) for x in parts + names + keys)
+                or len(set(names)) != len(names) or not set(keys).issubset(names)
+                or any(c["type"] not in allowed_types for c in columns)
+                or any(set(row) != set(names) for row in table["rows"])):
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_SHAPE_INVALID:" + relation)
+        if relation_missing(relation):
+            definitions = [c["name"] + " " + c["type"] + (" NOT NULL" if c["not_null"] else "") for c in columns]
+            if keys:
+                definitions.append("PRIMARY KEY (" + ",".join(keys) + ")")
+            psql(container, "CREATE TABLE " + relation + "(" + ",".join(definitions) + ");")
+        if psql(container, "SELECT count(*) FROM " + relation + ";").stdout.strip() == "0" and table["rows"]:
+            cols = ",".join(names)
+            psql(container, "INSERT INTO " + relation + "(" + cols + ") SELECT " + cols
+                 + " FROM jsonb_populate_recordset(NULL::" + relation + ","
+                 + sql_literal(json.dumps(table["rows"])) + "::jsonb);")
+        exact_rows(relation, table["rows"], names)
+    if relation_missing("private.lf_harness_event_map_v1"):
+        psql(container, segment(transitions, "CREATE TABLE private.lf_harness_event_map_v1(", "-- 2. Append-only transition receipts."))
+    exact_rows("private.lf_harness_event_map_v1", projection["event_map_rows"], ["harness_event", "event_code"])
+    if function_missing("private.lf_step_stage_v1(text,text)"):
+        stage_source = (HERE.parent / "adaptive_harness/native_operational_pg17/d03_stage_context_readback_fixture.sql").read_text(encoding="utf-8")
+        psql(container, segment(stage_source, "CREATE OR REPLACE FUNCTION private.lf_step_stage_v1(",
+                                "CREATE OR REPLACE FUNCTION private.lf_operation_revision_material_v1("))
+    view_name = "public.v_lf_event_contract_provenance_effective_v4"
+    view_source = projection["provenance_view"]["definition"]
+    if relation_missing(view_name):
+        psql(container, "CREATE VIEW " + view_name + " AS " + view_source)
+    view_actual = psql(container, "SELECT pg_get_viewdef(" + sql_literal(view_name) + "::regclass,true);").stdout
+    if re.sub(r"\s+", " ", view_actual.strip()) != re.sub(r"\s+", " ", view_source.strip()):
+        raise RuntimeError("NORMATIVE_REPLAY_EVENT_PROVENANCE_VIEW_DRIFT")
+    view_rows = projection["provenance_view"]["rows"]
+    if not view_rows:
+        raise RuntimeError("NORMATIVE_REPLAY_EVENT_PROVENANCE_EMPTY")
+    exact_rows(view_name, view_rows, list(view_rows[0]))
+    print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true catalog_tables="
+          + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
 
 
 def main():
