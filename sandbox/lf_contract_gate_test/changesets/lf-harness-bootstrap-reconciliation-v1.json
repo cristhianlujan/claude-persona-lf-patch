@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-harness-bootstrap-reconciliation-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/bootstrap_reconciliation_candidate.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_operation_declaration_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-bootstrap-reconciliation-v1.json": "CHANGESET_MANIFEST"
+  }
+}
