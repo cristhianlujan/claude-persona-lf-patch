@@ -65,7 +65,7 @@ def psql(container, data, *, check=True):
                     "-v", "ON_ERROR_STOP=1", "-At"], data=data, check=check)
 
 
-def trace_terminal_replay_failure(container, path, result):
+def trace_terminal_replay_failure(container, path, result, *, admitted=None):
     """Use D07's existing incident entry on a real completed PG17 process.
 
     This port reads the exact source and isolated catalog. It is not the
@@ -148,7 +148,7 @@ def trace_terminal_replay_failure(container, path, result):
             print("LF_RECOVERY_INCIDENT="+json.dumps(record,sort_keys=True,ensure_ascii=False),flush=True)
     # The shared resolver accepts the incident but cannot apply without
     # verified mandate budget and a competent material repair port.
-    return module["resolve_incident"](inc,{},Port())
+    return module["receive_external_incident"](inc,observer=Port(),admitted=admitted)
 
 
 def sql_literal(value):
