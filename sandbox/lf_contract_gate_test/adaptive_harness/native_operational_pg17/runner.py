@@ -497,6 +497,23 @@ def resolve_incident(incident,consumer,port,policy=None):
 
 
 
+def governed_migration_source(path):
+    """Managed LF migration source, never a database apply permission."""
+    return isinstance(path,str) and re.fullmatch(
+        r"supabase/migrations/\d{14}_lf_[a-z0-9_]+\.sql",path) is not None
+
+
+def recovery_source_path_allowed(path, step, branch):
+    if not isinstance(path,str) or ".." in Path(path).parts:
+        return False
+    if path.startswith("sandbox/lf_contract_gate_test/"):
+        return True
+    return (governed_migration_source(path)
+            and isinstance(branch,str) and bool(branch.strip()) and branch!="main"
+            and step.get("governed_source_operation")=="ACTUALIZACION_DB_LF"
+            and path in (step.get("source_paths") or []))
+
+
 def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior_child=None):
     """Bind an external observation to the *existing* admitted no-effect carrier.
 
@@ -521,7 +538,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
     scope=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
        'execution_id',e.execution_id,'mandate',e.manifest->'direct_mandate',
        'revision',p.pin_sha256,'verified',p.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code),
-       'source_paths',r.source_paths,'allowed_paths',c.input_required->'allowed_paths',
+       'source_paths',r.source_paths,'step_source_paths',c.input_required->'source_paths',
+       'allowed_paths',c.input_required->'allowed_paths',
+       'governed_source_operation',c.input_required->>'governed_source_operation',
        'cursor',c.step_id)
        FROM public.lf_operation_execution e
        JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_kind='OPERATION_REVISION'
@@ -537,9 +556,16 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
     require(scope.get("verified") is True and scope.get("mandate")==mandate
             and scope.get("revision")==snapshot["operation_revision_sha256"]
             and isinstance(scope.get("allowed_paths"),list) and scope["allowed_paths"]
-            and all(isinstance(p,str) and p.startswith("sandbox/lf_contract_gate_test/")
-                    and ".." not in Path(p).parts for p in scope["allowed_paths"]),
+            and all(recovery_source_path_allowed(
+                        p,{**scope,"source_paths":scope.get("step_source_paths")},mandate.get("branch"))
+                    for p in scope["allowed_paths"]),
             "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    migration_paths={p for p in scope["allowed_paths"] if governed_migration_source(p)}
+    if migration_paths:
+        require(mandate.get("branch")==getattr(receiver,"branch",None)
+                and mandate.get("repository")==receiver.repo
+                and migration_paths.issubset(scope.get("source_paths") or []),
+                "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
     # Verify the external terminal observation through the competent adapter
     # before reserving anything. No authority is inherited from a previous run.
     def bind_observation(raw):
@@ -548,6 +574,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                     literal=raw["literal"],artifact_sha256=raw["artifact_sha256"],
                     evidence_ref=raw["evidence_ref"],observations=raw["observations"]),
                 "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        observed_path=raw.get("observations",{}).get("source_path")
+        if governed_migration_source(observed_path):
+            require(observed_path in migration_paths,"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
         proof=adapter.verify_incident(raw,scope)
         require(isinstance(proof,dict) and proof.get("verified") is True
                 and proof.get("terminal") is True and proof.get("incident")==raw
@@ -622,6 +651,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                     and plan.get("authority_ref")==scope["revision"]
                     and isinstance(plan.get("changed_paths"),list) and plan["changed_paths"]
                     and all(isinstance(p,str) and p in scope["allowed_paths"] for p in plan["changed_paths"])
+                    and all(p==inc.get("observations",{}).get("source_path")
+                            for p in plan["changed_paths"] if p in migration_paths)
                     and plan.get("production_write") is False,
                     "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
             return plan
@@ -1077,9 +1108,11 @@ def prepare_steps(receiver,root,steps):
         if kind=="BUILD_CANDIDATE":
             allowed=step.get("allowed_paths",[])
             require(isinstance(allowed,list) and 1<=len(allowed)<=8 and len(set(allowed))==len(allowed)
-                    and all(isinstance(x,str) and x.startswith("sandbox/lf_contract_gate_test/")
-                            and (root/x).resolve().is_relative_to((root/"sandbox/lf_contract_gate_test").resolve())
-                            and ".." not in Path(x).parts for x in allowed),"NATIVE_CANDIDATE_SCOPE_INVALID")
+                    and all(recovery_source_path_allowed(x,step,getattr(receiver,"branch",None))
+                            and (root/x).resolve().is_relative_to(
+                                (root/("supabase/migrations" if governed_migration_source(x)
+                                       else "sandbox/lf_contract_gate_test")).resolve())
+                            for x in allowed),"NATIVE_CANDIDATE_SCOPE_INVALID")
         else:
             require(not step.get("allowed_paths"),"NATIVE_EVALUATION_WRITE_SCOPE_FORBIDDEN")
         refs=[]
