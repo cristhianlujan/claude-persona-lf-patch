@@ -505,6 +505,33 @@ class RefusalRecovery(unittest.TestCase):
         dispatch.assert_not_called()
         consumer["_continuation"].assert_not_called()
 
+    def test_same_canonical_error_new_artifact_stops(self):
+        import hashlib
+        from unittest.mock import Mock, patch
+        sha=lambda value:hashlib.sha256(value.encode()).hexdigest()
+        binding={"execution_id":"fixture-execution","cursor_step":"fixture-step",
+                 "dispatch_id":1,"contract_pin_sha256":sha("contract")}
+        settled={"state":"BLOCKED","code":"fixture-failure","dispatch_id":1,
+                 "contract_pin_sha256":binding["contract_pin_sha256"]}
+        rb={"code":settled["code"],"attempt_id":2,"refusal_id":2,
+            "output_sha256":sha("new output"),"block_sha256":sha("same normalized error"),
+            "error_sha256":sha("same normalized error"),"artifact_sha256":sha("new artifact"),
+            "build_sha256":sha("new build"),"evaluation_sha256":sha("new evaluation"),
+            "attempt_outcome":"FAIL","prior_attempt":{"attempt_id":1,"outcome":"FAIL",
+                "identity_verifiable":True,"artifact_sha256":sha("old artifact"),
+                "error_sha256":sha("same normalized error")}}
+        resolver=m["resolve_refusal"]
+        consumer={"_continuation":Mock(side_effect=AssertionError("Do not dispatch"))}
+        entry={}
+        with patch.dict(resolver.__globals__,{"repair_readback":lambda *_:rb}):
+            with self.assertRaisesRegex(RuntimeError,"BLOCKED_NO_PROGRESS"):
+                resolver(Mock(),Mock(),consumer,{"binding":binding,"task":{"contract":self.contract}},
+                         settled,self.original,entry)
+        self.assertTrue(entry["recovery_block"]["repeated_error"])
+        self.assertFalse(entry["recovery_block"]["repeated_artifact"])
+        self.assertEqual(entry["recovery_block"]["recovery_evidence"]["error_sha256"],rb["error_sha256"])
+        consumer["_continuation"].assert_not_called()
+
     def test_changed_evidence_revalidation(self):
         action,judgment=m["repair_disposition"](self.answer,self.original,self.contract)
         self.assertEqual(action,"REVALIDATE_EVIDENCE")
@@ -1126,6 +1153,10 @@ class BoundedRecoveryLoop(unittest.TestCase):
         receiver.head=receiver.event_sha=receiver.run="fixture"
         receiver.pr_number=receiver.issue=None
         def sql(query,eid,cursor,**kwargs):
+            if "'attempts_used'" in query:
+                total=child_repairs+len(repairs)
+                return {"scope_count":2 if child_repairs else 1,"total":total,
+                        "verified":total,"attempts_used":total,"rejudges":0}
             if "lf_native_sandbox_claim_v1" in query:
                 return {"state":"CLAIMED","dispatch_claim":{"lease_fence":1},
                         "contract_pin_sha256":"fixture-pin","dispatch_claim_sha256":"fixture-claim",
@@ -1159,7 +1190,7 @@ class BoundedRecoveryLoop(unittest.TestCase):
         def checkpoint(receiver,eid,history,offer,reason):
             return {"exit_gate":{"reason":reason,"terminal_response_allowed":False},"history":history}
         output=Mock()
-        prior={"history":[{"repairs":[{} for _ in range(child_repairs)]}]} if child_repairs else None
+        prior={"execution_id":"fixture-child","history":[{"repairs":[{} for _ in range(child_repairs)]}]} if child_repairs else None
         runner=m["consume_operation"]
         with patch.dict(runner.__globals__,{"require_current":lambda *a:None,
                  "resolve_refusal":repair,"resolve_consumed_successor":successor,
@@ -1176,6 +1207,18 @@ class BoundedRecoveryLoop(unittest.TestCase):
         record=json.loads(output.write_text.call_args.args[0])
         self.assertFalse(record.get("effect_authority",False))
         return claims,repairs,successors,observed,record
+
+    def test_budget_uses_verified_pin_readback_not_python_history(self):
+        from unittest.mock import Mock
+        receiver=Mock(run="fixture-run")
+        receiver.sql.return_value={"scope_count":2,"total":3,"verified":3,
+                                   "attempts_used":2,"rejudges":1}
+        self.assertEqual(m["recovery_attempts_readback"](receiver,"fixture-parent",[],
+                         {"execution_id":"fixture-child","history":[]}),2)
+        receiver.sql.return_value["verified"]=2
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED"):
+            m["recovery_attempts_readback"](receiver,"fixture-parent",[],
+                         {"execution_id":"fixture-child","history":[]})
 
     def test_repair_then_continue_next_step(self):
         claims,repairs,successors,observed,record=self.run_scenario(

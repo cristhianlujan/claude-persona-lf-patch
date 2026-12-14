@@ -83,14 +83,16 @@ def repair_readback(receiver, binding):
     """Read the current refusal and unsuccessful attempt for the exact live claim."""
     return receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
       'refusal_id',r.refusal_id,'code',r.code,'output_sha256',r.output_sha256,
-      'block_sha256',r.block_sha256,'step_contract_sha256',r.step_contract_sha256,
+      'block_sha256',r.block_sha256,'error_sha256',r.block_sha256,
+      'step_contract_sha256',r.step_contract_sha256,
       'attempt_id',a.attempt_id,'attempt_outcome',a.outcome,
       'artifact_sha256',a.artifact_sha256,'build_sha256',a.build_sha256,
       'evaluation_sha256',a.evaluation_sha256,'reuse_decision',a.reuse_decision,
       'prior_attempt',CASE WHEN prev.attempt_id IS NOT NULL THEN jsonb_build_object(
         'attempt_id',prev.attempt_id,'outcome',prev.outcome,
         'identity_verifiable',prev.identity_verifiable,'artifact_sha256',prev.artifact_sha256,
-        'build_sha256',prev.build_sha256,'evaluation_sha256',prev.evaluation_sha256) END)
+        'build_sha256',prev.build_sha256,'evaluation_sha256',prev.evaluation_sha256,
+        'error_sha256',prev_error.block_sha256) END)
       FROM public.lf_operation_execution e
       JOIN private.lf_harness_dispatch_v1 d USING(execution_id)
       JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id
@@ -106,6 +108,17 @@ def repair_readback(receiver, binding):
         FROM private.lf_operation_step_attempts_v1 prev
         WHERE prev.execution_id=e.execution_id AND prev.step_id=d.cursor_step
           AND prev.attempt_id<a.attempt_id ORDER BY prev.attempt_id DESC LIMIT 1) prev ON true
+      LEFT JOIN LATERAL (
+        SELECT old.block_sha256
+        FROM private.lf_execution_pins_v1 old_pin
+        JOIN private.lf_harness_step_refusals_v1 old ON old.execution_id=old_pin.execution_id
+          AND old.refusal_id::text=old_pin.pin_payload#>>'{refusal,refusal_id}'
+        WHERE old_pin.execution_id=e.execution_id AND old_pin.pin_key LIKE 'native-repair:%'
+          AND old_pin.pin_sha256=private.lf_canonical_sha256_v1(old_pin.pin_payload)
+          AND old_pin.pin_payload#>>'{refusal,attempt_id}'=prev.attempt_id::text
+          AND old.step_id=prev.step_id AND old.refused_by='RECORDER'
+          AND old.block_sha256=old_pin.pin_payload#>>'{refusal,block_sha256}'
+        ORDER BY old.refusal_id DESC LIMIT 1) prev_error ON true
       WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'
         AND e.status='IN_PROGRESS' AND e.manifest->>'native_sandbox'='true'
         AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
@@ -264,13 +277,29 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
         and isinstance(rb.get("artifact_sha256"),str)
         and re.fullmatch(r"[0-9a-f]{64}",rb["artifact_sha256"])
         and prior.get("artifact_sha256")==rb["artifact_sha256"])
-    if repeated_artifact:
+    # The recorder's block digest is already the canonical SHA256 of the
+    # normalized error payload; do not hash the changing build/evaluation.
+    repeated_error=(prior.get("identity_verifiable") is True
+        and prior.get("outcome") in ("BLOCKED","RETURN","FAIL")
+        and rb.get("attempt_outcome") in ("BLOCKED","RETURN","FAIL")
+        and isinstance(rb.get("error_sha256"),str)
+        and re.fullmatch(r"[0-9a-f]{64}",rb["error_sha256"])
+        and prior.get("error_sha256")==rb["error_sha256"])
+    if repeated_artifact or repeated_error:
         entry["recovery_block"]={"code":"BLOCKED_NO_PROGRESS",
             "enforcement":"NATIVE_REPAIR_REPEATED_NO_PROGRESS",
             "execution_id":b["execution_id"],"step_id":b["cursor_step"],
             "attempt_id":rb["attempt_id"],"prior_attempt_id":prior["attempt_id"],
-            "artifact_sha256":rb["artifact_sha256"],"refusal":rb,
-            "action":"NO_AUTOMATIC_RETRY","effect_authority":False}
+            "artifact_sha256":rb.get("artifact_sha256"),"error_sha256":rb.get("error_sha256"),
+            "refusal":rb,"repeated_artifact":bool(repeated_artifact),"repeated_error":bool(repeated_error),
+            "action":"NO_AUTOMATIC_RETRY","effect_authority":False,
+            "recovery_evidence":{"error_sha256":rb.get("error_sha256"),
+              "artifact_sha256":rb.get("artifact_sha256"),
+              "causal_boundary":{"state":"RECORDER_REFUSAL_OBSERVED","step_id":b["cursor_step"],
+                                 "code":rb["code"],"root_cause_verified":False},
+              "file":None,"function":None,"rule":"NATIVE_REPAIR_REPEATED_NO_PROGRESS",
+              "action":"NO_AUTOMATIC_RETRY","revalidation":"NOT_PERFORMED",
+              "learning_promoted":False,"effect_authority":False}}
         raise RuntimeError("BLOCKED_NO_PROGRESS:NATIVE_REPAIR_REPEATED_NO_PROGRESS")
     history=entry.setdefault("repairs",[])
     require(not any(r["refusal"]["output_sha256"]==rb["output_sha256"]
@@ -308,6 +337,15 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
     corrected_sha=receiver.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:\'answer\'::jsonb));",
       b["execution_id"],b["cursor_step"],answer=compact(corrected)) if corrected is not None else None
     receipt={"repair_pin_sha256":pinned["sha256"],"refusal_id":rb["refusal_id"],
+             "error_sha256":rb.get("error_sha256"),"artifact_sha256":rb.get("artifact_sha256"),
+             "recovery_evidence":{"error_sha256":rb.get("error_sha256"),
+                "artifact_sha256":rb.get("artifact_sha256"),
+                "causal_boundary":{"state":"CAUSE_REPORTED","code":rb["code"],
+                   "step_id":b["cursor_step"],"reported_cause":answer["material"]["cause"],
+                   "root_cause_verified":False},
+                "evidence_ref":answer["material"]["evidence_ref"],"file":None,"function":None,
+                "rule":rb["code"],"action":action,"revalidation":"NOT_YET_RECORDED",
+                "learning_promoted":False,"effect_authority":False},
       "corrected_judgment_sha256":corrected_sha,
       "attempt_id":rb["attempt_id"],"disposition":action,"response_ref":answer["response_ref"],
       "response_sha256":answer["material_sha256"],"effect_authority":False}
@@ -743,6 +781,59 @@ def resolve_consumed_successor(receiver, eid, settled, steps):
         "consumed_receipt_sha256":settled.get("receipt_sha256"),"next_offer":o}),flush=True)
     return o
 
+def recovery_attempts_readback(receiver,eid,history,prior_child=None):
+    """Count issued repair pins in the admitted local parent/child mandate.
+    A new workflow must supply its own verified durable carrier; this query
+    never adopts a foreign execution or historical approval.
+    """
+    prior_history=prior_child["history"] if prior_child is not None else []
+    if not callable(getattr(receiver,"sql",None)):
+        return sum(len(h.get("repairs",[])) for h in prior_history+history)
+    child=prior_child.get("execution_id") if prior_child is not None else ""
+    require(isinstance(child,str) and (prior_child is None or bool(child)),
+            "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
+    rb=receiver.sql("""WITH scope AS (
+      SELECT e.execution_id FROM public.lf_operation_execution e
+      WHERE e.execution_id=:'eid' AND e.manifest->>'native_sandbox'='true'
+        AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+        AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+        AND (:'child'='' OR
+          (private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'parent_execution_id'=e.execution_id
+           AND private.lf_native_sandbox_parent_link_v1(e.execution_id)->>'child_execution_id'=:'child'))
+      UNION ALL
+      SELECT c.execution_id FROM public.lf_operation_execution c
+      WHERE c.execution_id=:'child' AND c.status='COMPLETED'
+        AND c.manifest->>'native_sandbox'='true' AND c.manifest->>'cost_mode'='ZERO_COST_ONLY'
+        AND c.manifest->>'candidate_head_sha'=:'head' AND c.manifest->>'run_id'=:'run_id'
+        AND private.lf_native_sandbox_parent_link_v1(c.execution_id)->>'parent_execution_id'=:'eid'
+    ), repair AS (
+      SELECT p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+          AND a.attempt_id IS NOT NULL AND a.identity_verifiable AS verified,
+        coalesce(a.reuse_decision='REUSE_ARTIFACT_REJUDGE'
+          AND src.identity_verifiable AND a.artifact_equal_to_reuse_source IS TRUE
+          AND a.build_sha256=src.build_sha256 AND a.artifact_sha256=src.artifact_sha256
+          AND a.evaluation_sha256<>src.evaluation_sha256,false) AS rejudge
+      FROM scope s JOIN private.lf_execution_pins_v1 p USING(execution_id)
+      LEFT JOIN private.lf_operation_step_attempts_v1 a ON a.execution_id=p.execution_id
+        AND a.attempt_id::text=p.pin_payload#>>'{refusal,attempt_id}'
+        AND a.step_id=p.pin_payload->>'step_id'
+        AND a.outcome IN ('BLOCKED','RETURN','FAIL')
+      LEFT JOIN private.lf_operation_step_attempts_v1 src ON src.attempt_id=a.would_reuse_from_attempt_id
+      WHERE p.pin_key LIKE 'native-repair:%'
+    ) SELECT jsonb_build_object('scope_count',(SELECT count(*) FROM scope),
+      'total',count(*),'verified',count(*) FILTER (WHERE verified IS TRUE),
+      'attempts_used',count(*) FILTER (WHERE verified IS TRUE AND NOT rejudge),
+      'rejudges',count(*) FILTER (WHERE verified IS TRUE AND rejudge)) FROM repair;""",
+      eid,"",child=child,run_id=receiver.run)
+    require(isinstance(rb,dict) and rb.get("scope_count")== (2 if prior_child is not None else 1)
+            and type(rb.get("total")) is int and rb.get("verified")==rb["total"]
+            and type(rb.get("attempts_used")) is int and type(rb.get("rejudges")) is int
+            and rb["attempts_used"]>=0 and rb["rejudges"]>=0
+            and rb["attempts_used"]+rb["rejudges"]==rb["total"],
+            "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
+    return rb["attempts_used"]
+
+
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None):
     history=[]
     offer=init["offer"]
@@ -807,13 +898,17 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 print("NATIVE_PG17_CONSUMED="+compact(settled),flush=True)
                 history[-1].update({"native_response_ref":ref,"receipt":settled})
                 if settled["state"]=="CONSUMED":
+                    if "repair_receipt" in answer:
+                        proof=answer["repair_receipt"].get("recovery_evidence")
+                        if isinstance(proof,dict):
+                            history[-1]["recovery_evidence"]={**proof,"revalidation":"CONSUMED",
+                                "settlement_receipt_sha256":settled.get("receipt_sha256")}
                     break
                 require(claimed["contract"]["task"]["kind"]=="EVALUATE",
                         "NATIVE_BUILD_REPAIR_REQUIRES_GOVERNED_HANDOFF")
                 # The same admitted mandate shares one budget across its steps
                 # and its verified child, not a new budget per refusal/dispatch.
-                prior_history=prior_child["history"] if prior_child is not None else []
-                used=sum(len(h.get("repairs",[])) for h in prior_history+history)
+                used=recovery_attempts_readback(receiver,eid,history,prior_child)
                 recovery=consumer["bounded_recovery_settings"](
                     init["modular_configuration"]["snapshot"]["policy_payload"],
                     attempts_used=used)
