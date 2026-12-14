@@ -197,6 +197,45 @@ def repair_disposition(material, original, contract):
     return action,corrected
 
 
+def native_continuation_events(policy, *, parent_required):
+    """Project actual isolated-carrier context, not effect authority.
+
+    The native carrier runs inside its exact CI run. Parent guidance is
+    relevant only for the owner-declared parent/child contract. Derive event
+    identities from the admitted policy, not run-specific configuration.
+    """
+    require(type(parent_required) is bool, "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
+    modules=policy["modules"]
+    selected=("ci","parent") if parent_required else ("ci",)
+    # Legacy policy without a declared guidance module retains its guarded
+    # fallback in the existing consumer. Never invent a missing event name.
+    return tuple(modules[name]["when"] for name in selected if name in modules)
+
+
+def native_repair_projection_context(receiver, eid):
+    """Recover the existing verified pin and parent relationship after refusal."""
+    policy=modular_policy_readback(receiver,eid)["snapshot"]["policy_payload"]
+    context=receiver.sql("""SELECT jsonb_build_object(
+      'declared',c.allowed->'native_parent_binding',
+      'manifest',e.manifest->'native_parent_binding',
+      'verified',CASE WHEN c.allowed->'native_parent_binding'='{}'::jsonb
+                      THEN '{}'::jsonb
+                      ELSE private.lf_native_sandbox_parent_link_v1(e.execution_id) END)
+      FROM public.lf_operation_execution e
+      JOIN public.lf_operation_contracts c ON c.operation_code=e.operation_code
+        AND c.status='ACTIVE_ENFORCEMENT' AND c.allowed ? 'native_continuation_template'
+      WHERE e.execution_id=:'eid';""",eid,"") or {}
+    declared=context.get("declared")
+    require(isinstance(declared,dict) and context.get("manifest")==declared
+            and context.get("verified")==declared,
+            "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
+    return {"policy":policy,
+            "authorized_events":native_continuation_events(policy,parent_required=bool(declared)),
+            # A refusal does not by itself attest a reusable defect; retain
+            # the existing conditional learning advice until that is resolved.
+            "unresolved_guidance":("learning",)}
+
+
 def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,entry):
     """Consume a new, refusal-bound recovery contract before a legal retry."""
     b=handoff["binding"]
@@ -217,8 +256,7 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
        "sin mutar el head activo ni cambiar el juicio para aprobar. Si falta autoridad, "
        "SEPARATE_AUTHORITY_REQUIRED. No declares independencia ni cierre del mandato padre.",
        "Causa y evidencia verificables, disposición explícita y corrección material cuando corresponda.",
-       policy=modular_policy_readback(receiver,b["execution_id"])["snapshot"]["policy_payload"],
-       authorized_events=())
+       **native_repair_projection_context(receiver,b["execution_id"]))
     contract.update(execution_id=b["execution_id"],step_id=b["cursor_step"],
                     original_contract_pin_sha256=b["contract_pin_sha256"],refusal=rb,
                     original_judgment=original,original_response_ref=entry.get("native_response_ref"),
@@ -841,12 +879,14 @@ def _run(receiver,native_dispatch):
     sys.path[:0]=[str(consumer_dir),str(selector_dir)]
     try: consumer=runpy.run_path(str(consumer_dir/"native_evaluation_consumer.py"))
     finally: del sys.path[:2]
-    # This authorized event is exclusively cognitive. It declares no materialization or publication event.
+    # The owner event has been checked and the carrier is running in CI.
+    # The template is pinned at admission, with no effect/publication event.
     def continuation_template(policy):
         return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT",
            "Consume el contrato del despacho reclamado y evalúa las fuentes exactas; no afirmes independencia ni autoridad de efecto.",
            "Recibo persistido, cursor canónico leído y siguiente despacho atendido.",
-           policy=policy,authorized_events=())
+           policy=policy,authorized_events=native_continuation_events(
+               policy,parent_required=parent_steps is not None))
     eid="EXEC-NATIVE-"+receiver.run
     op="OP_NATIVE_"+receiver.run
     owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
