@@ -651,6 +651,32 @@ class GlobalGuidance(unittest.TestCase):
         finally:
             del sys.path[:2]
 
+    def test_governed_route_block_requires_supported_semantic_preflight(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        rules=(assets/"continuity-and-claim.md").read_text(encoding="utf-8")
+        for marker in ("NO_LITERAL_RETRY_ON_ROUTE_BLOCK", "42501", "explicit_target_intent",
+                       "BLOCK_EXPLICIT_TARGET_INTENT_ATTESTATION_REQUIRED", "BLOCK_ASSET_TYPE_UNRESOLVED",
+                       "not an invented argument", "a denial alone never authorizes a migration",
+                       "No new authority is created"):
+            self.assertIn(marker,rules)
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            make=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))["_continuation"]
+            for action in ("CONTINUE_CANONICAL_NEXT_CONTRACT","ACCEPT_JUDGMENT"):
+                c=make(action,"fixture","fixture")
+                for marker in ("NO_LITERAL_RETRY_ON_ROUTE_BLOCK","asset_type","explicit_target_intent",
+                               "42501 permission denied","ACTUALIZACION_DB_LF","PASE exacto y Merge Train",
+                               "La denegación no autoriza migración","BLOCK_EXPLICIT_TARGET_INTENT_ATTESTATION_REQUIRED",
+                               "BLOCK_ASSET_TYPE_UNRESOLVED","no reintento literal","handoff semántico existente"):
+                    self.assertIn(marker,c["instruction"])
+                self.assertFalse(c["effect_authority"])
+                self.assertFalse(c["terminal_response_allowed"])
+                self.assertFalse(c["user_action_required"])
+        finally:
+            del sys.path[:2]
+
     def test_internal_message_attribution_preserves_platform_and_recipient_boundaries(self):
         import sys
         root=Path(__file__).resolve().parents[4]
