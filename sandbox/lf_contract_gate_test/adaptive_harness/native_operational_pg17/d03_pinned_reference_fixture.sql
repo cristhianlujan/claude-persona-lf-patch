@@ -347,3 +347,172 @@ BEGIN
 EXCEPTION WHEN invalid_text_representation OR invalid_datetime_format OR datetime_field_overflow OR numeric_value_out_of_range THEN
  RETURN jsonb_build_object('status','UNDETERMINED','reason','REFERENCE_FORMAT_INVALID','effect_authority',false);
 END $function$;
+
+-- Exact published decision calculation dependencies, no substitute evaluator.
+CREATE OR REPLACE FUNCTION plataforma.nucleo_eval_v1(c jsonb, e jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog', 'plataforma'
+AS $function$
+DECLARE a jsonb; b jsonb; v jsonb; x numeric; y numeric; d numeric; it jsonb;
+BEGIN
+  IF c IS NULL OR jsonb_typeof(c) <> 'object' THEN RAISE EXCEPTION 'NUCLEO_EVAL_NODO_INVALIDO: %', c; END IF;
+  IF c ? 'lit' THEN RETURN c->'lit'; END IF;
+  IF c ? 'param' THEN
+    v := to_jsonb(plataforma.nucleo_param_valor_v1(c->>'param'));
+    IF v IS NULL OR v = 'null'::jsonb THEN RAISE EXCEPTION 'NUCLEO_EVAL_PARAM_INEXISTENTE: %', c->>'param'; END IF;
+    RETURN CASE WHEN (v #>> '{}') ~ '^-?[0-9]+(\.[0-9]+)?$' THEN to_jsonb((v #>> '{}')::numeric) ELSE v END;
+  END IF;
+  IF c ? 'hecho' THEN
+    v := e->(c->>'hecho');
+    IF v IS NULL THEN RAISE EXCEPTION 'NUCLEO_EVAL_HECHO_SIN_VALOR: %', c->>'hecho'; END IF;
+    IF jsonb_typeof(v) = 'object' AND v ? 'param' THEN
+      RETURN to_jsonb(plataforma.nucleo_param_valor_v1(v->>'param')::numeric + COALESCE((v->>'mas')::numeric, 0));
+    END IF;
+    RETURN v;
+  END IF;
+  IF c->>'op' IS NULL OR c->>'op' NOT IN ('y','o','no','=','!=','>','>=','<','<=','+','-','*','/','max','min','suma','redondeo') THEN
+    RAISE EXCEPTION 'NUCLEO_EVAL_OPERADOR_INVALIDO: %', c->>'op';
+  END IF;
+  IF c->>'op' = 'no' THEN RETURN to_jsonb(NOT (plataforma.nucleo_eval_v1(c->'izq', e))::text::boolean); END IF;
+  -- Cálculo: suma de una lista (opcionalmente de un campo de cada elemento)
+  IF c->>'op' = 'suma' THEN
+    a := plataforma.nucleo_eval_v1(c->'lista', e);
+    IF jsonb_typeof(a) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'NUCLEO_EVAL_LISTA_INVALIDA: %', a; END IF;
+    x := 0;
+    FOR it IN SELECT value FROM jsonb_array_elements(a) LOOP
+      v := CASE WHEN c ? 'campo' THEN it->(c->>'campo') ELSE it END;
+      IF jsonb_typeof(v) IS DISTINCT FROM 'number' THEN RAISE EXCEPTION 'NUCLEO_EVAL_NO_NUMERICO: % en la lista', coalesce(v::text, 'ausente'); END IF;
+      x := x + (v #>> '{}')::numeric;
+    END LOOP;
+    RETURN to_jsonb(x);
+  END IF;
+  a := plataforma.nucleo_eval_v1(c->'izq', e);
+  -- Cálculo: redondeo a los decimales indicados por un parámetro
+  IF c->>'op' = 'redondeo' THEN
+    b := plataforma.nucleo_eval_v1(c->'decimales', e);
+    IF jsonb_typeof(a) IS DISTINCT FROM 'number' THEN RAISE EXCEPTION 'NUCLEO_EVAL_NO_NUMERICO: %', a; END IF;
+    IF jsonb_typeof(b) IS DISTINCT FROM 'number' OR (b #>> '{}')::numeric NOT BETWEEN 0 AND 10
+       OR (b #>> '{}')::numeric <> trunc((b #>> '{}')::numeric) THEN
+      RAISE EXCEPTION 'NUCLEO_EVAL_DECIMALES_INVALIDOS: %', b;
+    END IF;
+    x := (a #>> '{}')::numeric; d := power(10::numeric, (b #>> '{}')::int);
+    RETURN to_jsonb(round(CASE c->>'modo' WHEN 'piso' THEN floor(x * d) / d WHEN 'techo' THEN ceil(x * d) / d ELSE round(x, (b #>> '{}')::int) END, (b #>> '{}')::int));
+  END IF;
+  b := plataforma.nucleo_eval_v1(c->'der', e);
+  IF c->>'op' IN ('+','-','*','/','max','min') THEN
+    IF jsonb_typeof(a) IS DISTINCT FROM 'number' OR jsonb_typeof(b) IS DISTINCT FROM 'number' THEN
+      RAISE EXCEPTION 'NUCLEO_EVAL_NO_NUMERICO: % % %', a, c->>'op', b;
+    END IF;
+    x := (a #>> '{}')::numeric; y := (b #>> '{}')::numeric;
+    IF c->>'op' = '/' AND y = 0 THEN RAISE EXCEPTION 'NUCLEO_EVAL_DIVISION_CERO: % / 0', x; END IF;
+    RETURN to_jsonb(CASE c->>'op' WHEN '+' THEN x + y WHEN '-' THEN x - y WHEN '*' THEN x * y WHEN '/' THEN x / y
+                                  WHEN 'max' THEN greatest(x, y) ELSE least(x, y) END);
+  END IF;
+  RETURN to_jsonb(CASE c->>'op'
+    WHEN 'y'  THEN a::text::boolean AND b::text::boolean
+    WHEN 'o'  THEN a::text::boolean OR b::text::boolean
+    WHEN '='  THEN a = b
+    WHEN '!=' THEN a <> b
+    WHEN '>'  THEN (a #>> '{}')::numeric >  (b #>> '{}')::numeric
+    WHEN '>=' THEN (a #>> '{}')::numeric >= (b #>> '{}')::numeric
+    WHEN '<'  THEN (a #>> '{}')::numeric <  (b #>> '{}')::numeric
+    WHEN '<=' THEN (a #>> '{}')::numeric <= (b #>> '{}')::numeric
+    END);
+END $function$;
+
+CREATE OR REPLACE FUNCTION plataforma.nucleo_condicion_parametros_fijados_v1(c jsonb, p_refs jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog', 'plataforma'
+AS $function$
+DECLARE k text;ref text;scope0 text;key0 text;pr jsonb;value0 text;v jsonb;out0 jsonb:=c;ts timestamptz;
+BEGIN
+ IF jsonb_typeof(c) IS DISTINCT FROM 'object' OR jsonb_typeof(p_refs) IS DISTINCT FROM 'object'
+ THEN RAISE EXCEPTION 'NUCLEO_HISTORICAL_BINDING_INVALID';END IF;
+ IF c ? 'lit' OR c ? 'hecho' THEN RETURN c;END IF;
+ IF c ? 'param' THEN
+  ref:=c->>'param';scope0:=split_part(ref,'.',1);key0:=substr(ref,length(scope0)+2);pr:=p_refs->ref;
+  IF jsonb_typeof(pr) IS DISTINCT FROM 'object' OR pr->>'domain' IS DISTINCT FROM 'plataforma'
+    OR pr->>'scope' IS DISTINCT FROM scope0 OR pr->>'config_key' IS DISTINCT FROM key0
+    OR NOT coalesce(pr->>'digest' ~ '^[a-f0-9]{64}$',false) OR nullif(pr->>'valid_from','') IS NULL
+  THEN RAISE EXCEPTION 'NUCLEO_HISTORICAL_PARAM_REF_REQUIRED: %',ref;END IF;
+  ts:=(pr->>'valid_from')::timestamptz;
+  IF plataforma.nucleo_parametro_historico_ref_v1(scope0,key0,ts,pr->>'digest') IS NULL
+  THEN RAISE EXCEPTION 'NUCLEO_HISTORICAL_PARAM_DIGEST_MISMATCH: %',ref;END IF;
+  SELECT config_value INTO STRICT value0 FROM plataforma.config_global
+    WHERE scope=scope0 AND config_key=key0 AND valid_from=ts;
+  v:=to_jsonb(value0);
+  v:=CASE WHEN (v #>> '{}') ~ '^-?[0-9]+(\.[0-9]+)?$' THEN to_jsonb((v #>> '{}')::numeric) ELSE v END;
+  RETURN jsonb_build_object('lit',v);
+ END IF;
+ FOREACH k IN ARRAY ARRAY['izq','der','lista','decimales'] LOOP
+  IF c ? k THEN out0:=jsonb_set(out0,ARRAY[k],plataforma.nucleo_condicion_parametros_fijados_v1(c->k,p_refs));END IF;
+ END LOOP;
+ RETURN out0;
+END $function$;
+
+CREATE OR REPLACE FUNCTION plataforma.nucleo_consumo_decision_calcular_v1(p_nodo text, p_fecha timestamp with time zone, p_contexto jsonb, p_ocurrencia jsonb, p_observaciones jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog', 'plataforma'
+AS $function$
+DECLARE pkg jsonb;m jsonb;h text;item0 jsonb;g jsonb;d jsonb;sub0 jsonb;facts jsonb;obs jsonb;v jsonb;fact text;typ text;
+ groups0 jsonb:='[]';due0 int:=0;unknown0 int:=0;viol0 int:=0;notdue0 int:=0;st text;res jsonb;cnt int;
+BEGIN
+ IF jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' OR jsonb_typeof(p_ocurrencia) IS DISTINCT FROM 'object'
+ OR jsonb_typeof(p_observaciones) IS DISTINCT FROM 'array' OR p_fecha IS NULL
+ OR coalesce(p_ocurrencia->>'request_sha256','') !~ '^[0-9a-f]{64}$'
+ OR nullif(btrim(p_ocurrencia->>'execution_id'),'') IS NULL OR nullif(btrim(p_ocurrencia->>'event_id'),'') IS NULL
+ OR nullif(btrim(p_ocurrencia->>'authority_receipt_ref'),'') IS NULL
+ OR p_ocurrencia->>'effect_scope' IS DISTINCT FROM p_contexto->>'effect_scope'
+ OR p_ocurrencia->>'operation_revision_sha256' IS DISTINCT FROM p_contexto->>'operation_revision_sha256'
+ OR p_ocurrencia->>'event_contract_ref' IS DISTINCT FROM p_contexto->>'event_contract_ref'
+ THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','OCCURRENCE_BINDING_INVALID','effect_authority',false);END IF;
+ pkg:=plataforma.nucleo_consumo_paquete_v1(p_nodo,p_fecha,p_contexto);
+ IF pkg->>'status' IS DISTINCT FROM 'COMPOSED' THEN RETURN pkg;END IF;
+ m:=pkg->'manifest';h:=pkg->>'digest';
+ FOR item0 IN SELECT value FROM jsonb_array_elements(m->'rules') LOOP
+  IF item0->>'applicability'='NOT_DUE' THEN notdue0:=notdue0+1;CONTINUE;END IF;
+  IF item0->>'applicability' IS DISTINCT FROM 'SELECTED' THEN unknown0:=unknown0+1;END IF;
+  d:=plataforma.nucleo_detalle_historico_v1(item0->>'rule_code',(item0->>'revision')::int,item0->>'digest');
+  FOR g IN SELECT value FROM jsonb_array_elements(coalesce(item0#>'{disposition,groups}','[]'::jsonb)) LOOP
+   IF g->>'disposition'='NOT_DUE' THEN notdue0:=notdue0+1;CONTINUE;END IF;
+   IF g->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE' THEN unknown0:=unknown0+1;CONTINUE;END IF;
+   due0:=due0+1;st:='UNDETERMINED';facts:='{}';
+   SELECT count(*),(jsonb_agg(x.value)->0) INTO cnt,obs FROM jsonb_array_elements(p_observaciones) x
+    WHERE x.value->>'rule_code'=item0->>'rule_code' AND x.value->'revision'=item0->'revision'
+    AND x.value->>'digest'=item0->>'digest' AND x.value->'condition_path'=g->'condition_path'
+    AND x.value->'occurrence'=p_ocurrencia;
+   IF cnt=1 AND jsonb_typeof(obs->'facts')='object' AND jsonb_typeof(obs->'evidence_refs')='object' THEN
+    facts:=obs->'facts';
+    IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(g->'required_facts') required(f)
+     LEFT JOIN plataforma.nucleo_hechos nh ON nh.codigo=required.f
+     WHERE nh.codigo IS NULL OR facts->required.f IS NULL OR facts->required.f='null'::jsonb
+       OR jsonb_typeof(facts->required.f) IS DISTINCT FROM (CASE nh.tipo_dato WHEN 'text' THEN 'string' ELSE nh.tipo_dato END)
+       OR nullif(btrim(obs->'evidence_refs'->>required.f),'') IS NULL)
+    AND NOT EXISTS(SELECT 1 FROM jsonb_object_keys(facts) f WHERE NOT g->'required_facts' ? f) THEN
+     BEGIN
+      sub0:=d->'condition'#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+      sub0:=plataforma.nucleo_condicion_parametros_fijados_v1(sub0,item0->'parameter_refs');
+      v:=plataforma.nucleo_eval_v1(sub0,facts);
+      IF jsonb_typeof(v)='boolean' THEN st:=CASE WHEN v='true'::jsonb THEN 'VIOLATION' ELSE 'GROUP_COMPLIANT' END;END IF;
+     EXCEPTION WHEN OTHERS THEN st:='UNDETERMINED';
+     END;
+    END IF;
+   END IF;
+   IF st='VIOLATION' THEN viol0:=viol0+1;ELSIF st='UNDETERMINED' THEN unknown0:=unknown0+1;END IF;
+   groups0:=groups0||jsonb_build_array(jsonb_build_object('rule_code',item0->>'rule_code','revision',item0->'revision',
+     'digest',item0->>'digest','condition_path',g->'condition_path','calculation',st));
+  END LOOP;
+ END LOOP;
+ res:=jsonb_build_object('schema_version','NUCLEO_DECISION_CALCULATION_V1','status',
+  CASE WHEN viol0>0 THEN 'VIOLATION' WHEN unknown0>0 OR due0=0 THEN 'UNDETERMINED' ELSE 'CALCULATED_COMPLIANT' END,
+  'occurrence',p_ocurrencia,'package_digest',h,'manifest',m,'groups',groups0,'due',due0,
+  'unresolved',unknown0,'violations',viol0,'not_due',notdue0,'observations_digest',encode(sha256(convert_to(p_observaciones::text,'UTF8')),'hex'),
+  'context_authority_verified',false,'fact_authority_verified',false,'effect_authority',false);
+ RETURN res||jsonb_build_object('calculation_digest',encode(sha256(convert_to(res::text,'UTF8')),'hex'));
+END $function$;

@@ -363,7 +363,8 @@ class ExitGate(unittest.TestCase):
         declared=sql("""BEGIN;
           UPDATE public.lf_operation_contracts SET allowed=allowed||jsonb_build_object(
             'lifecycle',jsonb_build_object('domain','plataforma','events',jsonb_build_array(
-             jsonb_build_object('step_id','policy_readback','event_code','STEP_EVIDENCE','harness_action','PRODUCE'))))
+             jsonb_build_object('step_id','policy_readback','event_code','STEP_EVIDENCE','harness_action','PRODUCE',
+              'event_contract_sha256',repeat('e',64),'step_contract_sha256',private.lf_step_contract_set_v1(operation_code)->>'policy_readback'))))
           WHERE operation_code='OP_POLICY_PROBE_OLD' AND allowed ? 'native_continuation_template';
           INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,idempotency_key,request_sha256,created_by_execution_id)
           SELECT :'eid',operation_code,target_type,:'eid',target_repo,target_path,'IN_PROGRESS',manifest,:'eid',request_sha256,:'eid'
@@ -382,6 +383,39 @@ class ExitGate(unittest.TestCase):
                             r["applicability"]=="UNDETERMINED" for r in refs["manifest"]["rules"]))
         self.assertEqual(sql(query,new_eid,stage="E9")["state"],"UNDETERMINED")
         self.assertEqual(sql(query,new_eid,stage="E4"),refs)
+        # Real published calculator, evaluated at the frozen timestamp.
+        # Event declaration is a local fixture, not live producer/PEP authority.
+        ctx=sql("""SELECT jsonb_build_object('operation_code',operation_code,
+          'operation_revision_sha256',(private.lf_execution_pin_current_v1(:'eid','OPERATION_REVISION')).pin_sha256,
+          'lifecycle_stage','E4','event_contract_ref','supabase://private/lf_event_type_contracts_v2/STEP_EVIDENCE',
+          'event_contract_sha256',repeat('e',64),'event_contract_version',1,'effect_scope','NO_EFFECT',
+          'domain','plataforma','harness_action','PRODUCE','occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
+          'step_contract_sha256',(private.lf_execution_pin_current_v1(:'eid','STEP_CONTRACT_SET')).pin_payload->'steps'->>'policy_readback')
+          FROM public.lf_operation_execution WHERE execution_id=:'eid';""",new_eid)
+        occ={k:v for k,v in ctx.items() if k in ("operation_revision_sha256","event_contract_ref",
+             "event_contract_sha256","event_contract_version","effect_scope","domain","harness_action","step_contract_sha256")}
+        occ.update(schema_version="LF_HARNESS_OCCURRENCE_BINDING_V1",execution_id=new_eid,
+                   step_id="policy_readback",event_id="sandbox://pinned-calculation-probe",
+                   authority_receipt_ref="sandbox://fixture-authority",request_sha256="a"*64)
+        context={k:v for k,v in ctx.items() if k!="step_contract_sha256"}
+        evaluate="""SELECT private.lf_harness_normative_calculate_pinned_v1(:'eid','E4',:'context'::jsonb,:'occ'::jsonb,'[]'::jsonb);"""
+        pinned=sql(evaluate,new_eid,context=json.dumps(context),occ=json.dumps(occ))
+        self.assertEqual(pinned["basis"],"PINNED")
+        self.assertEqual(pinned["status"],"UNDETERMINED",pinned)
+        self.assertEqual(pinned["calculation"]["manifest"]["at_utc"],refs["manifest"]["at_utc"])
+        self.assertEqual(pinned["calculation"]["manifest"]["rules"][0]["digest"],refs["manifest"]["rules"][0]["digest"])
+        self.assertEqual(pinned["historical_readback"]["status"],"REPLAYABLE_REFERENCES")
+        self.assertFalse(pinned["fact_authority_verified"])
+        self.assertFalse(pinned["effect_authority"])
+        wrong=dict(occ,step_contract_sha256="f"*64)
+        self.assertEqual(sql(evaluate,new_eid,context=json.dumps(context),occ=json.dumps(wrong))["reason"],"PINNED_NORMATIVE_CONTEXT_MISMATCH")
+        drift=sql("""BEGIN;
+          DELETE FROM plataforma.nucleo_aplicaciones WHERE regla='ZERO_COST_ONLY';
+          SELECT private.lf_harness_normative_calculate_pinned_v1(:'eid','E4',:'context'::jsonb,:'occ'::jsonb,'[]'::jsonb);
+          ROLLBACK;""",new_eid,context=json.dumps(context),occ=json.dumps(occ))
+        self.assertEqual(drift["reason"],"PINNED_NORMATIVE_REFERENCE_DRIFT",drift)
+        self.assertEqual(sql(evaluate,new_eid,context=json.dumps(context),occ=json.dumps(occ)),pinned)
+        print("D03_PINNED_CALCULATION_READBACK="+json.dumps(pinned),flush=True)
         print("D03_PINNED_REFERENCE_READBACK="+json.dumps(refs),flush=True)
         print("NATIVE_PG17_POLICY_REPLAY=" + json.dumps({
             "stable": policy["policy_version"], "stable_sha": before["snapshot"]["policy_sha"],
