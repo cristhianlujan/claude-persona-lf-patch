@@ -530,6 +530,17 @@ def modular_policy_source(receiver, eid, scope):
         AND v.policy_payload->>'policy_version'=v.policy_version
         AND v.policy_sha=private.lf_sha256_jsonb_v1(v.policy_payload);""", eid, "", scope=scope)
     require(len(rows)==1, "NATIVE_MODULAR_POLICY_SOURCE_NOT_UNIQUE")
+    # The existing no-effect carrier must not admit a policy that enables effects.
+    # Resolve the actual version from the registry; never choose a policy by run identity.
+    policy=rows[0].get("policy_payload")
+    require(isinstance(policy,dict) and policy.get("scope")==scope
+            and scope=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+            "NATIVE_ENTRY_SCOPE_MISMATCH")
+    modules=policy.get("modules")
+    require(isinstance(modules,dict) and all(
+        isinstance(modules.get(name),dict) and modules[name].get("activation")=="DISABLED"
+        for name in ("publication","ddl","declarative_dml","effect_authority")),
+        "NATIVE_ENTRY_EFFECT_MODULE_NOT_DISABLED")
     return rows[0]
 
 

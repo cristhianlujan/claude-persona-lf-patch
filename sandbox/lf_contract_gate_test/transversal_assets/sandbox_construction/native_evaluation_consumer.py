@@ -161,6 +161,13 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "autorizada y trabajo independiente. No adoptes RUN ajeno/histórico, inventes contrato ni autoridad, "
                  "ni crees dispatcher paralelo. Sin autoridad indispensable o ante límite acreditado, conserva "
                  "suspensión no terminal salvo disposición terminal de autoridad competente; no prometas interceptar el host. "
+                 + "SELECCIÓN DE ENTRADA (MANDATE_ENTRY_REQUIRED): antes de Router/perfil, resuelve el carril según el mandato literal autorizado y ejecución vigente. "
+                 "Para construcción aislada autorizada sin efectos, recupera la política modular vigente PUBLIC_SOURCE_SANDBOX_NON_EFFECT "
+                 "y usa el carrier PG17 existente con snapshot, pins y recibo de admisión; no exijas Router ni perfil operativo para ese carril. "
+                 "Si hay padre requerido, acredita su admisión antes del hijo. Para perfil funcional conserva Router/Gate 2; "
+                 "DDL/DML persistente, publicación y efectos conservan sus propias autoridades. Separa obligaciones de alcance mixto. "
+                 "No inventes autoridad ni pidas otra aprobación para el siguiente contrato elegible ya autorizado. "
+                 "Registra carril, recibo y cursor en Enforcement. "
                  + ("PARENT_EXECUTION_ENSURE_ACTIVE (subcontrol de MANDATE_ENTRY_REQUIRED): si el mandato requiere padre, "
                  "recupera el padre autorizado exacto y verifica digest de solicitud, revisión, contrato fijado, cursor y estado activo "
                  "antes de despachar dependencias. Si falta, usa la misma admisión canónica y su idempotencia para esa solicitud; "
@@ -185,8 +192,16 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
                  "independiente elegible sigue consultando el carrier hasta completed. " if "ci" in applicable else "")
                  + "NO_PENDING_CLOSURE_AND_AUTO_MERGE: nunca uses Abierto o Pendiente como resultado terminal. "
                  "Exige cierre canónico o BLOCKED_* acreditado con causa, evidencia, alternativas y siguiente contrato. "
-                 + ("Con cero despachos abiertos y mandato padre incompleto, recupera, emite, reclama y consume "
-                 "la siguiente obligación elegible por admisión/dispatch canónicos; no inventes autoridad. " if "parent" in applicable else "")
+                 + "Con cero despachos abiertos y mandato padre incompleto, recupera, emite, reclama y consume "
+                 "la siguiente obligación elegible por admisión/dispatch canónicos; no inventes autoridad. "
+                 "CONTINUIDAD ENTRE PROCESOS: al cerrar un contrato, reparación, hijo, publicación u otro proceso acotado, "
+                 "reconcilia su recibo con el mandato original autorizado y recupera el cursor del plan/dependencias canónicos. "
+                 "Un recibo local solo cierra su alcance. Identifica y ejecuta ahora el siguiente proceso u obligación elegible en orden, "
+                 "recuperando su ejecución exacta o admitiéndola una vez por la ruta competente idempotente, con autoridad, pins y recibo propios. "
+                 "Aplica aun sin módulo parent o vínculo padre explícito en el carrier cerrado. "
+                 "No reabras un proceso cerrado, transfieras autoridad, inventes sucesor, avances fuera del alcance ni pidas otra aprobación vigente. "
+                 "Solo termina con cierre canónico del mandato original o impedimento indispensable acreditado tras alternativas y trabajo independiente; "
+                 "conserva el cursor de reanudación y distingue suspensión de cierre. "
                  + publication
                  + "No confundas el cierre local con el mandato padre. "
                  + seed
