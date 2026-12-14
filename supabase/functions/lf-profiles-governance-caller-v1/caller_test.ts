@@ -120,6 +120,8 @@ type HarnessOptions = {
   executionOverrides?: Record<string, unknown>;
   nativePrepareStatus?: string;
   selectionAccepted?: boolean;
+  phraseCatalog?: string[];
+  phraseGate2BusinessOverride?: string;
 };
 
 function harness(options: HarnessOptions = {}) {
@@ -132,6 +134,7 @@ function harness(options: HarnessOptions = {}) {
   let nativePrepareStatus = options.nativePrepareStatus ?? "SCREEN_SELECTION_REQUIRED";
   let selectionAccepted = options.selectionAccepted ?? true;
   const executionOverrides = options.executionOverrides ?? {};
+  let phraseBusiness: string | undefined;
   const calls: Array<{ url: string; init?: RequestInit; body?: Record<string, unknown> }> = [];
 
   const handler = createHandler({
@@ -211,6 +214,23 @@ function harness(options: HarnessOptions = {}) {
         if (selectionAccepted) nativePrepareStatus = "NATIVE_MODEL_INPUT_READY";
         return new Response(JSON.stringify({ status: selectionAccepted ? "BOUND" : "BLOCKED" }), { status: 200 });
       }
+      if (options.phraseCatalog && url.endsWith("/rest/v1/rpc/lf_router_pipeline_context_begin_v2")) {
+        return new Response(JSON.stringify({status:"STAGE1_REQUIRED",context_token:"fixture-stage1"}));
+      }
+      if (options.phraseCatalog && url.endsWith("/rest/v1/rpc/lf_router_pipeline_context_stage1_submit_v2")) {
+        phraseBusiness = (body?.p_stage1 as Record<string,unknown>)?.negocio_codigo as string;
+        const valid = options.phraseCatalog.includes(phraseBusiness);
+        return new Response(JSON.stringify({status:valid?"NEXT_TRANSITION_READY":"BLOCKED",
+          context_token:"fixture-stage2",stage1_validation:{valid}}));
+      }
+      if (options.phraseCatalog && url.endsWith("/rest/v1/rpc/lf_router_pipeline_context_profile_semantic_submit_v2")) {
+        const decision=JSON.parse(String(body?.p_raw));
+        const business=options.phraseGate2BusinessOverride ?? phraseBusiness;
+        return new Response(JSON.stringify({schema_version:"LF_ROUTER_EXECUTION_PIPELINE_V1",
+          status:"GATE2_DERIVED_PENDING_GOVERNED_ADMISSION",transport_mode:"CONTEXT_TRANSPORT",
+          stage1_payload:{negocio_codigo:business},route_result:{negocio_codigo:business},
+          semantic_validation:{status:"VALID",selected_profile_code:decision.selected_profile_code}}));
+      }
       if (url.endsWith("/rest/v1/rpc/lf_router_pipeline_context_profile_admit_v2")) {
         return new Response(JSON.stringify({
           status: "PROFILE_HANDOFF_READY", write_performed: false, execution_id: null,
@@ -220,7 +240,7 @@ function harness(options: HarnessOptions = {}) {
             operation_code: "EJECUCION_PERFIL_LF",
             effect_authority: false, profile_code: "PERFIL-UX-DESIGN-LF",
             request_sha256: "a".repeat(64), fingerprint_sha256: "b".repeat(64),
-            channel: "PRODUCTO", business: "LF",
+            channel: "PRODUCTO", business: phraseBusiness ?? "LF",
           },
           next_action: "EJECUCION_PERFIL_LF_BEGIN_REQUIRED",
         }), { status: 200 });
@@ -978,4 +998,33 @@ Deno.test("CP2: LF-AUD-UI-05: a malformed HTTP 409 is still a transport fault",a
   });
   assert(response.status!==200,"Non-blocked 409 must not be READY");
   assert(payload.outcome!=="TERMINAL");
+});
+
+Deno.test("Phrase BEGIN defers business eligibility to canonical Router and preserves business", async () => {
+  for (const business of ["LF","SALY","FUTURE_BUSINESS"]) {
+    const h=harness({claims:NATIVE_CONTINUATION_CLAIMS,phraseCatalog:[business]});
+    const text="Revisar contexto autorizado";
+    const {response}=await invoke(h,{action:"profile_native_begin_from_phrase_v1",
+      request_text:text,executor_mode:"GPT_NATIVE",
+      stage1_decision:{schema_version:"LF_ROUTER_STAGE1_V2",texto_original:text,
+        negocio_codigo:business,es_operacion:true,downstream_execution_allowed:false},
+      profile_semantic_decision:{decision:"SELECTED",selected_profile_code:"PERFIL-UX-DESIGN-LF"}});
+    assertEquals(response.status,200);
+    const writes=h.calls.filter(c=>c.url.endsWith("/rest/v1/rpc/lf_profile_execution_begin_from_handoff_v1"));
+    assertEquals(writes.length,1);
+    assertEquals((writes[0].body?.p_handoff as Record<string,unknown>).business,business);
+  }
+});
+Deno.test("Phrase BEGIN rejects unknown business and substituted Gate2 business before writer", async () => {
+  for (const options of [{phraseCatalog:["LF"]},{phraseCatalog:["SALY"],phraseGate2BusinessOverride:"LF"}]) {
+    const h=harness({claims:NATIVE_CONTINUATION_CLAIMS,...options});
+    const text="Revisar contexto autorizado";
+    const {response}=await invoke(h,{action:"profile_native_begin_from_phrase_v1",
+      request_text:text,executor_mode:"GPT_NATIVE",
+      stage1_decision:{schema_version:"LF_ROUTER_STAGE1_V2",texto_original:text,
+        negocio_codigo:"SALY",es_operacion:true,downstream_execution_allowed:false},
+      profile_semantic_decision:{decision:"SELECTED",selected_profile_code:"PERFIL-UX-DESIGN-LF"}});
+    assertEquals(response.status,409);
+    assertEquals(h.calls.filter(c=>c.url.endsWith("/rest/v1/rpc/lf_profile_execution_begin_from_handoff_v1")).length,0);
+  }
 });
