@@ -221,8 +221,16 @@ def qualify(testcase):
         run(path=nxt)
         proof2=json.loads(run("SELECT manifest->'stage_declaration_readback' FROM public.lf_operation_execution WHERE created_by_execution_id="+literal(tr2)+" AND target_code="+literal(op)+" AND status='COMPLETED';"))
         testcase.assertEqual(proof2["stage_output"]["state"],"PRESENT")
-        testcase.assertEqual(proof2["normative_context"]["status"],"CONTEXT_MAPPED")
-        testcase.assertEqual(proof2["normative_output"]["reason"],"INTEGRATION_BINDING_PENDING")
+        testcase.assertEqual(proof2["normative_evaluation"],"PENDING_COMPETENT_CONSUMER")
+        # The Harness declares the stage; the actual normative consumer evaluates it
+        # in the provisioned integration fixture, not in the standalone declaration.
+        mapped=json.loads(run("SELECT plataforma.nucleo_contexto_consumo_v1("+literal(json.dumps(proof2["stage_output"]))+"::jsonb,'NO_EFFECT');"))
+        testcase.assertEqual(mapped["status"],"CONTEXT_MAPPED")
+        testcase.assertFalse(mapped["effect_authority"])
+        testcase.assertFalse(mapped["context_authority_verified"])
+        norm=json.loads(run("SELECT plataforma.nucleo_aplicabilidad_grupos_v1(condicion,ficha->'aplicabilidad',"+literal(json.dumps(mapped["context"]))+"::jsonb) FROM plataforma.nucleo_regla_versiones WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND estado='PUBLICADA' AND vigente_hasta IS NULL;"))
+        testcase.assertEqual(norm["reason"],"INTEGRATION_BINDING_PENDING")
+        testcase.assertFalse(norm["effect_authority"])
         testcase.assertFalse(proof2["effect_authority"])
         testcase.assertFalse(proof2["runtime_activation"])
         testcase.assertEqual(run("SELECT count(*) FROM public.lf_operation_execution WHERE operation_code="+literal(op)+";"),"0")

@@ -5,7 +5,7 @@ DO $bind$
 DECLARE tr public.lf_operation_execution%ROWTYPE; r public.lf_operation_registry%ROWTYPE;
  old public.lf_operation_contracts%ROWTYPE; source_event record; actor text; reserve0 jsonb;
  p jsonb; event0 jsonb; allowed0 jsonb; decl jsonb; step_sha text; producer_sha text; revision text;
- ctx jsonb; mapped jsonb; proof jsonb; rule0 record; norm0 jsonb; n int; new_c text:='CONTRACT-HARNESS-SANDBOX-AUDIT-D03-READBACK-v0.1';
+ ctx jsonb; proof jsonb; n int; new_c text:='CONTRACT-HARNESS-SANDBOX-AUDIT-D03-READBACK-v0.1';
  op text:='HARNESS_SANDBOX_AUDIT_LF'; st text:='normative_readback'; fact0 text:='execution_pinned_required_contract_preserved';
 BEGIN
  SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
@@ -81,22 +81,13 @@ BEGIN
  ctx:=private.lf_operation_stage_contract_readback_v1(jsonb_build_object('schema_version','LF_OPERATION_STAGE_QUERY_V1',
  'mode','CURRENT','operation_code',op,'step_id',st,'operation_contract_code',new_c,'event_code',source_event.event_type,
  'request_ref','supabase://public/lf_operation_execution/'||actor));
- mapped:=plataforma.nucleo_contexto_consumo_v1(ctx,'NO_EFFECT');
  IF ctx->>'state' IS DISTINCT FROM 'PRESENT' OR ctx->>'operation_revision_sha256' IS DISTINCT FROM revision
  OR ctx#>>'{stage,contract_sha256}' IS DISTINCT FROM step_sha OR ctx#>>'{event,contract_sha256}' IS DISTINCT FROM source_event.contract_sha256
- OR mapped->>'status' IS DISTINCT FROM 'CONTEXT_MAPPED' OR mapped->'effect_authority' IS DISTINCT FROM 'false'::jsonb
- OR mapped->'context_authority_verified' IS DISTINCT FROM 'false'::jsonb
- THEN RAISE EXCEPTION 'D03_STAGE_READBACK_FAILED input=% output=%',decl,ctx||jsonb_build_object('mapped',mapped); END IF;
- SELECT v.regla,v.version,v.condicion,v.ficha INTO STRICT rule0 FROM plataforma.nucleo_regla_versiones v
- WHERE v.regla='VERSIONED_CONTRACT_BOUNDARY' AND v.estado='PUBLICADA' AND v.vigente_hasta IS NULL;
- norm0:=plataforma.nucleo_aplicabilidad_grupos_v1(rule0.condicion,rule0.ficha->'aplicabilidad',mapped->'context');
- -- A mapped request is not an occurrence. Do not set BOUND or create a false
- -- normative decision. Preserve the real output for the next binding obligation.
- IF norm0->'effect_authority' IS DISTINCT FROM 'false'::jsonb THEN RAISE EXCEPTION 'D03_UNEXPECTED_NORMATIVE_EFFECT_AUTHORITY';END IF;
+ THEN RAISE EXCEPTION 'D03_STAGE_READBACK_FAILED input=% output=%',decl,ctx; END IF;
  proof:=jsonb_build_object('schema_version','LF_D03_STAGE_DECLARATION_READBACK_V1','scope','CONTEXT_DECLARATION_ONLY',
  'source_train_execution_id',tr.execution_id,'operation_revision_sha256',revision,'step_contract_sha256',step_sha,
  'declaration_sha256',private.lf_sha256_jsonb_v1(decl),'stage_input',jsonb_build_object('operation_code',op,'step_id',st,'contract_code',new_c,'event_code',source_event.event_type),
- 'stage_output',ctx,'normative_context',mapped,'rule',rule0.regla,'rule_version',rule0.version,'normative_output',norm0,
+ 'stage_output',ctx,'normative_evaluation','PENDING_COMPETENT_CONSUMER',
  'effect_authority',false,'runtime_activation',false);
  IF NOT EXISTS(SELECT 1 FROM public.lf_operation_registry x WHERE x.operation_code=op AND x.status='CANDIDATO_READ_ONLY' AND x.lifecycle_state_code='OP_CANDIDATE')
  OR NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts x WHERE x.operation_code=op AND x.contract_code=old.contract_code AND to_jsonb(x)=to_jsonb(old))
