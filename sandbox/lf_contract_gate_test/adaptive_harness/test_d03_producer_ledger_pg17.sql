@@ -47,6 +47,23 @@ BEGIN
 END $input_shape$;
 ALTER TABLE public.lf_operation_step_contracts ADD COLUMN IF NOT EXISTS input_required jsonb;
 INSERT INTO plataforma.nucleo_hechos(codigo,tipo_dato) VALUES ('contract_input_shape_valid','boolean') ON CONFLICT DO NOTHING;
+-- Test the classification independently of admission or effect authority.
+DO $effect_mode$
+DECLARE a jsonb:='{"sandbox_only":true,"runtime_effect_enabled":false,"production_allowed":false,"authority_ceiling":"CONTEXT_DECLARATION_ONLY"}';
+ b jsonb:='["ALL_MUTATION","RUNTIME_ADMISSION","EFFECT_AUTHORIZATION","PRODUCTION"]';
+BEGIN
+ PERFORM pg_temp.ok(private.lf_harness_no_effect_mode_contract_v1(a,b,false,'NO_EFFECT') IS TRUE,'exact read-only mode');
+ PERFORM pg_temp.ok(private.lf_harness_no_effect_mode_contract_v1(a,b,true,'NO_EFFECT') IS FALSE,'effect stage contradiction');
+ PERFORM pg_temp.ok(private.lf_harness_no_effect_mode_contract_v1(a,b,false,'EFFECT') IS FALSE,'occurrence effect contradiction');
+ PERFORM pg_temp.ok(private.lf_harness_no_effect_mode_contract_v1(a,b-'ALL_MUTATION',false,'NO_EFFECT') IS FALSE,'missing prohibition');
+ PERFORM pg_temp.ok(private.lf_harness_no_effect_mode_contract_v1(a||'{"production_allowed":true}',b,false,'NO_EFFECT') IS FALSE,'production contradiction');
+ PERFORM pg_temp.ok(private.lf_harness_no_effect_mode_contract_v1(a-'authority_ceiling',b,false,'NO_EFFECT') IS NULL,'unsupported declaration unknown');
+ PERFORM pg_temp.ok(private.lf_harness_no_effect_mode_contract_v1(a||'{"runtime_effect_enabled":"false"}',b,false,'NO_EFFECT') IS NULL,'wrong declaration type');
+ PERFORM pg_temp.ok(NOT has_function_privilege('service_role','private.lf_harness_no_effect_mode_contract_v1(jsonb,jsonb,boolean,text)','EXECUTE'),'no effect resolver grant');
+ RAISE NOTICE 'LF_D03_EFFECT_MODE_CANDIDATE_PASS cases=8';
+END $effect_mode$;
+ALTER TABLE public.lf_operation_contracts ADD COLUMN IF NOT EXISTS blocked jsonb;
+INSERT INTO plataforma.nucleo_hechos(codigo,tipo_dato) VALUES ('operation_effect_mode_contract_valid','boolean') ON CONFLICT DO NOTHING;
 -- Reuse the existing isolated calculator boundary; the condition itself is
 -- evaluated by the published Núcleo AST evaluator. No live package attestation.
 CREATE OR REPLACE FUNCTION plataforma.nucleo_consumo_decision_calcular_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb,p_ocurrencia jsonb,p_observaciones jsonb)
@@ -82,6 +99,9 @@ BEGIN
  INSERT INTO public.lf_operation_execution_steps VALUES(e,0,'init_execution','STEP_CLEAN_PASS','fixture://init','{}');
  UPDATE public.lf_operation_step_contracts SET input_required='["sealed_occurrence","operation_revision_pin","step_contract_pin"]'::jsonb
  WHERE operation_code='OP_GENERICA' AND step_id='init_execution';
+ UPDATE public.lf_operation_contracts SET allowed=allowed||'{"sandbox_only":true,"runtime_effect_enabled":false,"production_allowed":false,"authority_ceiling":"CONTEXT_DECLARATION_ONLY"}'::jsonb,
+ blocked='["ALL_MUTATION","RUNTIME_ADMISSION","EFFECT_AUTHORIZATION","PRODUCTION"]'::jsonb
+ WHERE operation_code='OP_GENERICA' AND contract_code='CONTRACT-OP';
  PERFORM public.lf_execution_admit_v1(e);
  d:=jsonb_build_object('step_id','init_execution','harness_action','ADMIT','event_code','EXECUTION_REGISTERED',
   'event_contract_sha256',(SELECT contract_sha256 FROM private.lf_event_type_contracts_v2 WHERE event_type='EXECUTION_REGISTERED'),
@@ -95,6 +115,11 @@ BEGIN
    'fact_resolver_refs',jsonb_build_object('contract_input_shape_valid','supabase://private/lf_harness_contract_input_shape_v1#resolved/contract_input_shape_valid'),
    'fact_resolver_definition_sha256',jsonb_build_object('contract_input_shape_valid',
      encode(sha256(convert_to(pg_get_functiondef('private.lf_harness_contract_input_shape_v1(jsonb,jsonb,jsonb)'::regprocedure),'UTF8')),'hex')))));
+ d:=jsonb_set(d,'{normative_outputs}',(d->'normative_outputs')||jsonb_build_array(jsonb_build_object(
+   'output_code','EFFECT_MODE','resolver_id','LF_SUPABASE_READBACK_V1',
+   'fact_resolver_refs',jsonb_build_object('operation_effect_mode_contract_valid','supabase://private/lf_harness_no_effect_mode_contract_v1#resolved/operation_effect_mode_contract_valid'),
+   'fact_resolver_definition_sha256',jsonb_build_object('operation_effect_mode_contract_valid',
+     encode(sha256(convert_to(pg_get_functiondef('private.lf_harness_no_effect_mode_contract_v1(jsonb,jsonb,boolean,text)'::regprocedure),'UTF8')),'hex')))));
  UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d)) WHERE contract_code='CONTRACT-OP';
  prep:=public.lf_execution_transition_decide_v1(e,'init_execution','ADMIT',auth);
  PERFORM pg_temp.ok(prep#>>'{occurrence_binding,phase}'='PREPARED' AND prep#>>'{occurrence,effect_scope}'='NO_EFFECT','D03 prepared '||prep::text);
@@ -123,6 +148,11 @@ BEGIN
   AND r#>'{material,facts,contract_input_shape_valid,value}'='true'::jsonb
   AND r->>'fact_authority_verified'='false' AND r->>'effect_authority'='false',
   'D03 input schema producer reads exact sealed occurrence and contract '||r::text);
+ r:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','EFFECT_MODE');
+ PERFORM pg_temp.ok(r->>'state'='MATERIAL_PREPARED'
+  AND r#>'{material,facts,operation_effect_mode_contract_valid,value}'='true'::jsonb
+  AND r->>'fact_authority_verified'='false' AND r->>'effect_authority'='false',
+  'D03 effect mode reads exact declared contract and sealed occurrence '||r::text);
  -- Re-read the exact material and recompute digest from actual returned bytes,
  -- rather than provide a caller-supplied positive fact. Authority remains local.
  reread:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256','HARNESS_FACTS');

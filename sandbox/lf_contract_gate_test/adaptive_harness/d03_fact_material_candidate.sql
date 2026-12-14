@@ -35,12 +35,35 @@ END $shape$;
 REVOKE ALL ON FUNCTION private.lf_harness_contract_input_shape_v1(jsonb,jsonb,jsonb)
  FROM PUBLIC,anon,authenticated,service_role;
 
+-- Resolve the explicitly declared read-only context classification.
+-- Other authority ceilings are unsupported, not automatically authorized.
+CREATE FUNCTION private.lf_harness_no_effect_mode_contract_v1(
+ p_allowed jsonb,p_blocked jsonb,p_stage_effect boolean,p_occurrence_effect text
+) RETURNS boolean LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path=pg_catalog AS $mode$
+BEGIN
+ IF jsonb_typeof(p_allowed) IS DISTINCT FROM 'object'
+ OR p_allowed->>'authority_ceiling' IS DISTINCT FROM 'CONTEXT_DECLARATION_ONLY'
+ OR jsonb_typeof(p_allowed->'sandbox_only') IS DISTINCT FROM 'boolean'
+ OR jsonb_typeof(p_allowed->'runtime_effect_enabled') IS DISTINCT FROM 'boolean'
+ OR jsonb_typeof(p_allowed->'production_allowed') IS DISTINCT FROM 'boolean'
+ OR jsonb_typeof(p_blocked) IS DISTINCT FROM 'array'
+ OR p_stage_effect IS NULL OR nullif(btrim(p_occurrence_effect),'') IS NULL
+ THEN RETURN NULL; END IF;
+ RETURN p_allowed->'sandbox_only'='true'::jsonb
+ AND p_allowed->'runtime_effect_enabled'='false'::jsonb
+ AND p_allowed->'production_allowed'='false'::jsonb
+ AND p_blocked ?& ARRAY['ALL_MUTATION','RUNTIME_ADMISSION','EFFECT_AUTHORIZATION','PRODUCTION']
+ AND p_stage_effect IS FALSE AND p_occurrence_effect='NO_EFFECT';
+END $mode$;
+REVOKE ALL ON FUNCTION private.lf_harness_no_effect_mode_contract_v1(jsonb,jsonb,boolean,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(
  p_execution_id text,p_step_id text,p_event text,p_prepared_sha text,p_output_code text
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $prep$
 DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTYPE;
  o jsonb; d jsonb; rb jsonb; m jsonb; vals jsonb:='{}'::jsonb; kv record; n int;
- reason0 text; p_oid regprocedure; required0 jsonb; shape0 boolean; shape_oid regprocedure;
+ reason0 text; p_oid regprocedure; required0 jsonb; shape0 boolean; shape_oid regprocedure; contract0 jsonb; mode0 boolean; mode_oid regprocedure; stage_effect0 boolean;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -146,6 +169,29 @@ BEGIN
         IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
         THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
         vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',shape0));
+       ELSIF kv.key='operation_effect_mode_contract_valid' THEN
+        mode_oid:=to_regprocedure('private.lf_harness_no_effect_mode_contract_v1(jsonb,jsonb,boolean,text)');
+        IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_no_effect_mode_contract_v1#resolved/operation_effect_mode_contract_valid'
+        OR mode_oid IS NULL
+        OR d#>>'{fact_resolver_definition_sha256,operation_effect_mode_contract_valid}' IS DISTINCT FROM
+           encode(sha256(convert_to(pg_get_functiondef(mode_oid),'UTF8')),'hex')
+        THEN reason0:='FACT_MATERIAL_EFFECT_RESOLVER_UNVERIFIED';EXIT; END IF;
+        SELECT count(*),(jsonb_agg(to_jsonb(c))->0) INTO n,contract0
+         FROM public.lf_operation_contracts c
+         WHERE c.operation_code=ctx->>'operation_code'
+           AND c.contract_code=ctx#>>'{harness,lifecycle_contract_code}'
+           AND c.contract_sha=b->>'operation_contract_sha256'
+           AND c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO');
+        IF n<>1 THEN reason0:='FACT_MATERIAL_EFFECT_CONTRACT_UNRESOLVED';EXIT; END IF;
+        SELECT count(*),bool_or(s.effect_stage) INTO n,stage_effect0
+         FROM private.lf_lifecycle_stages_v1 s WHERE s.stage=ctx#>>'{stage,lifecycle_stage}';
+        IF n<>1 THEN reason0:='FACT_MATERIAL_EFFECT_STAGE_UNRESOLVED';EXIT; END IF;
+        mode0:=private.lf_harness_no_effect_mode_contract_v1(
+         contract0->'allowed',contract0->'blocked',stage_effect0,o->>'effect_scope');
+        IF mode0 IS NULL THEN reason0:='FACT_MATERIAL_EFFECT_CONTRACT_UNSUPPORTED';EXIT; END IF;
+        IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
+        THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
+        vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
        ELSIF rb->'resolved'->kv.key IS NULL OR rb->'resolved'->kv.key='null'::jsonb THEN
         reason0:='FACT_MATERIAL_VALUE_UNDETERMINED';EXIT;
        ELSIF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key
