@@ -116,7 +116,7 @@ def repair_readback(receiver, binding):
         WHERE old_pin.execution_id=e.execution_id AND old_pin.pin_key LIKE 'native-repair:%'
           AND old_pin.pin_sha256=private.lf_canonical_sha256_v1(old_pin.pin_payload)
           AND old_pin.pin_payload#>>'{refusal,attempt_id}'=prev.attempt_id::text
-          AND old.step_id=prev.step_id AND old.refused_by='RECORDER'
+          AND old.step_id=d.cursor_step AND old.refused_by='RECORDER'
           AND old.block_sha256=old_pin.pin_payload#>>'{refusal,block_sha256}'
         ORDER BY old.refusal_id DESC LIMIT 1) prev_error ON true
       WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'
@@ -811,6 +811,7 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None):
           AND a.attempt_id IS NOT NULL AND a.identity_verifiable AS verified,
         coalesce(a.reuse_decision='REUSE_ARTIFACT_REJUDGE'
           AND src.identity_verifiable AND a.artifact_equal_to_reuse_source IS TRUE
+          AND src.step_id=a.step_id AND src.operation_code=a.operation_code
           AND a.build_sha256=src.build_sha256 AND a.artifact_sha256=src.artifact_sha256
           AND a.evaluation_sha256<>src.evaluation_sha256,false) AS rejudge
       FROM scope s JOIN private.lf_execution_pins_v1 p USING(execution_id)
@@ -819,7 +820,7 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None):
         AND a.step_id=p.pin_payload->>'step_id'
         AND a.outcome IN ('BLOCKED','RETURN','FAIL')
       LEFT JOIN private.lf_operation_step_attempts_v1 src ON src.attempt_id=a.would_reuse_from_attempt_id
-      WHERE p.pin_key LIKE 'native-repair:%'
+      WHERE p.pin_kind='ARTIFACT' AND p.pin_key LIKE 'native-repair:%'
     ) SELECT jsonb_build_object('scope_count',(SELECT count(*) FROM scope),
       'total',count(*),'verified',count(*) FILTER (WHERE verified IS TRUE),
       'attempts_used',count(*) FILTER (WHERE verified IS TRUE AND NOT rejudge),

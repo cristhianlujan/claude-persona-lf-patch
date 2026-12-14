@@ -1253,4 +1253,132 @@ class BoundedRecoveryLoop(unittest.TestCase):
         self.assertFalse(record["exit_gate"]["terminal_response_allowed"])
 
 
+
+class RecoveryLedgerPG17(unittest.TestCase):
+    """Real PostgreSQL query regression over sandbox fixture rows, not a native judgment."""
+    def test_material_budget_and_fresh_container_boundary(self):
+        import hashlib
+        import json
+        import os
+        import subprocess
+        import time
+        import uuid
+
+        if not (os.environ.get("GITHUB_ACTIONS")=="true"
+                and os.environ.get("PGDATABASE")=="lf_harness_lifecycle_sandbox"
+                and os.environ.get("PGHOST")=="127.0.0.1"):
+            self.skipTest("isolated PG17 workflow only")
+        root=Path(__file__).resolve().parents[4]
+        runtime=Path(__file__).resolve().parent.relative_to(root)
+        sha=lambda value:hashlib.sha256(value.encode()).hexdigest()
+        nonce=uuid.uuid4().hex
+        eid="fixture-"+nonce
+        op="OP_FIXTURE_"+nonce.upper()
+        step="fixture_step"
+
+        def open_container():
+            name="lf-recovery-fixture-"+uuid.uuid4().hex
+            subprocess.run(["docker","run","-d","--rm","--network","none","--pull","never",
+                "--name",name,"-e","POSTGRES_PASSWORD=fixture-only",
+                "-v",str(root)+":/work:ro","-w","/work","postgres:17"],
+                check=True,capture_output=True,text=True,timeout=30)
+            self.addCleanup(lambda:subprocess.run(["docker","rm","-f",name],
+                capture_output=True,timeout=30))
+            command=["docker","exec","-i","-e","PGPASSWORD=fixture-only",name,
+                "psql","-h","127.0.0.1","-U","postgres","-d","postgres",
+                "-X","-Atq","-v","ON_ERROR_STOP=1"]
+            for _ in range(60):
+                ready=subprocess.run(command+["-c","SELECT 1"],capture_output=True,
+                                     text=True,timeout=10)
+                if ready.returncode==0 and ready.stdout.strip()=="1":
+                    break
+                time.sleep(1)
+            else:
+                self.fail("isolated PG17 not ready")
+            for part in ("schema","lifecycle","recorder","catalog","operational"):
+                result=subprocess.run(command+["-f",str(runtime/(part+".sql"))],
+                    capture_output=True,text=True,timeout=45)
+                self.assertEqual(result.returncode,0,result.stderr[-5000:])
+            return name,command
+
+        class Receiver:
+            def __init__(self,command,revision):
+                self.command=command
+                self.head=sha(nonce+revision)[:40]
+                self.run=str(uuid.uuid4().int)
+            def sql(self,query,eid,cursor,**extra):
+                values={"eid":eid,"cursor":cursor,"head":self.head,**extra}
+                args=self.command.copy()
+                for key,value in values.items():
+                    args.extend(("-v",key+"="+str(value)))
+                result=subprocess.run(args,input=query,capture_output=True,text=True,timeout=30)
+                if result.returncode:
+                    raise AssertionError(result.stderr[-5000:])
+                return json.loads(result.stdout)
+
+        first_name,command=open_container()
+        first=Receiver(command,"first")
+        first.sql("""INSERT INTO public.lf_operation_registry
+          (operation_code,version,status,source_repo,source_paths,applies_to_asset_type,lifecycle_state_code)
+          VALUES(:'op','v1','ACTIVE','fixture/recovery','[]'::jsonb,'OTHER','OP_ACTIVE');
+          INSERT INTO public.lf_operation_execution
+          (execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+          VALUES(:'eid',:'op','OTHER',:'head','fixture/recovery','sandbox/native','IN_PROGRESS',
+            jsonb_build_object('native_sandbox',true,'cost_mode','ZERO_COST_ONLY',
+              'candidate_head_sha',:'head','run_id',:'run_id','fixture_only',true));
+          SELECT jsonb_build_object('execution_id',:'eid');""",eid,step,op=op,run_id=first.run)
+
+        def add_attempt(number,build,artifact,evaluation,rejudge_source=None):
+            return first.sql("""WITH a AS (
+              INSERT INTO private.lf_operation_step_attempts_v1
+                (execution_id,step_id,step_order,attempt_no,tg_op,step_status,operation_code,
+                 target_code,contract_source,identity_verifiable,effect_class,outcome,
+                 build_sha256,artifact_sha256,evaluation_sha256,build_inputs,build_inputs_complete,
+                 reuse_decision,would_reuse_from_attempt_id,artifact_equal_to_reuse_source,harness_overhead_ms)
+              VALUES(:'eid',:'cursor',1,:'attempt_no'::int,'INSERT','BLOCKED',:'op',
+                :'head','PINNED_REVISION',true,'COGNITIVE_RESULT','FAIL',
+                :'build',:'artifact',:'evaluation','{}'::jsonb,true,
+                CASE WHEN :'source'='' THEN 'FULL_BUILD_AND_JUDGE' ELSE 'REUSE_ARTIFACT_REJUDGE' END,
+                nullif(:'source','')::bigint,:'source'<>'',0)
+              RETURNING attempt_id
+            ), material AS (
+              SELECT attempt_id,jsonb_build_object('step_id',:'cursor',
+                'refusal',jsonb_build_object('attempt_id',attempt_id)) AS payload FROM a
+            ), pin AS (
+              INSERT INTO private.lf_execution_pins_v1
+                (execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+              SELECT :'eid','ARTIFACT','native-repair:'||attempt_id,
+                private.lf_canonical_sha256_v1(payload),payload,
+                (SELECT stage FROM private.lf_lifecycle_stages_v1 WHERE code='RECOVERY')
+              FROM material RETURNING seq
+            ) SELECT jsonb_build_object('attempt_id',a.attempt_id,'pin',pin.seq)
+              FROM a CROSS JOIN pin;""",eid,step,op=op,attempt_no=number,
+                build=build,artifact=artifact,evaluation=evaluation,
+                source="" if rejudge_source is None else rejudge_source)["attempt_id"]
+
+        add_attempt(1,sha(nonce+"build-a"),sha(nonce+"artifact-a"),sha(nonce+"eval-a"))
+        self.assertEqual(m["recovery_attempts_readback"](first,eid,[]),1)
+        build,artifact=sha(nonce+"build-b"),sha(nonce+"artifact-b")
+        previous=add_attempt(2,build,artifact,sha(nonce+"eval-b"))
+        self.assertEqual(m["recovery_attempts_readback"](first,eid,[]),2)
+        add_attempt(3,build,artifact,sha(nonce+"eval-c"),previous)
+        self.assertEqual(m["recovery_attempts_readback"](first,eid,[]),2)
+        # Compile and execute the exact refusal readback against the real schema.
+        # No dispatch is admitted by this fixture, so the result must be empty.
+        self.assertEqual(m["repair_readback"](first,{"execution_id":eid,"cursor_step":step,
+            "dispatch_id":previous,"lease_fence":previous,
+            "contract_pin_sha256":sha(nonce+"contract"),
+            "dispatch_claim_sha256":sha(nonce+"claim")}),{})
+        print("LF_D07_PG17_LOCAL_REPAIR_BUDGET=1,2,2; REJUDGE_NOT_CHARGED",flush=True)
+        # Destroy the first carrier, then actually open a fresh database and
+        # different run/head. An old ID is not an admitted execution here.
+        subprocess.run(["docker","rm","-f",first_name],check=True,capture_output=True,timeout=30)
+        _,command=open_container()
+        second=Receiver(command,"second")
+        self.assertNotEqual(first.head,second.head)
+        self.assertNotEqual(first.run,second.run)
+        with self.assertRaisesRegex(RuntimeError,"^NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED$") as gate:
+            m["recovery_attempts_readback"](second,eid,[])
+        print("LF_D07_PG17_FRESH_CONTAINER_REFUSAL="+str(gate.exception),flush=True)
+
 if __name__=="__main__": unittest.main()
