@@ -1,0 +1,871 @@
+{
+  "status": "LOCAL_STRUCTURAL_FIXTURES_EXECUTED_NOT_HARNESS_ACCEPTED",
+  "cases": [
+    {
+      "id": "typed_success",
+      "instance": {
+        "input": {
+          "signal_family": "SUCCESS",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "outcome_ref": "synthetic outcome_ref",
+            "expected_outcome": "synthetic expected_outcome"
+          }
+        },
+        "result": {
+          "disposition": "DEFER",
+          "assertions": [],
+          "known_knowledge_refs": [],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "evidence unknown",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false
+        }
+      },
+      "expected_schema_valid": true,
+      "limits": "Synthetic typed signal, no cognitive outcome asserted.",
+      "observed_schema_valid": true,
+      "match": true
+    },
+    {
+      "id": "typed_failure",
+      "instance": {
+        "input": {
+          "signal_family": "FAILURE",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "failure_ref": "synthetic failure_ref",
+            "expected_outcome": "synthetic expected_outcome"
+          }
+        },
+        "result": {
+          "disposition": "DEFER",
+          "assertions": [],
+          "known_knowledge_refs": [],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "evidence unknown",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false
+        }
+      },
+      "expected_schema_valid": true,
+      "limits": "Synthetic typed signal, no cognitive outcome asserted.",
+      "observed_schema_valid": true,
+      "match": true
+    },
+    {
+      "id": "typed_research",
+      "instance": {
+        "input": {
+          "signal_family": "RESEARCH",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "source_ref": "synthetic source_ref",
+            "research_question": "synthetic research_question"
+          }
+        },
+        "result": {
+          "disposition": "DEFER",
+          "assertions": [],
+          "known_knowledge_refs": [],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "evidence unknown",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false
+        }
+      },
+      "expected_schema_valid": true,
+      "limits": "Synthetic typed signal, no cognitive outcome asserted.",
+      "observed_schema_valid": true,
+      "match": true
+    },
+    {
+      "id": "typed_feedback",
+      "instance": {
+        "input": {
+          "signal_family": "FEEDBACK",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "application_ref": "synthetic application_ref",
+            "observed_outcome": "synthetic observed_outcome"
+          }
+        },
+        "result": {
+          "disposition": "DEFER",
+          "assertions": [],
+          "known_knowledge_refs": [],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "evidence unknown",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false
+        }
+      },
+      "expected_schema_valid": true,
+      "limits": "Synthetic typed signal, no cognitive outcome asserted.",
+      "observed_schema_valid": true,
+      "match": true
+    },
+    {
+      "id": "typed_knowledge_request",
+      "instance": {
+        "input": {
+          "signal_family": "KNOWLEDGE_REQUEST",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "question": "synthetic question",
+            "intended_use": "synthetic intended_use"
+          }
+        },
+        "result": {
+          "disposition": "DEFER",
+          "assertions": [],
+          "known_knowledge_refs": [],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "evidence unknown",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false
+        }
+      },
+      "expected_schema_valid": true,
+      "limits": "Synthetic typed signal, no cognitive outcome asserted.",
+      "observed_schema_valid": true,
+      "match": true
+    },
+    {
+      "id": "known_query_no_card",
+      "instance": {
+        "input": {
+          "signal_family": "KNOWLEDGE_REQUEST",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "question": "synthetic question",
+            "intended_use": "synthetic intended_use"
+          }
+        },
+        "result": {
+          "disposition": "REUSE",
+          "assertions": [],
+          "known_knowledge_refs": [
+            {
+              "source": "synthetic_fixture",
+              "revision": "fixture-v1",
+              "locator": "example"
+            }
+          ],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "fixture known-ref shape only",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false
+        }
+      },
+      "expected_schema_valid": true,
+      "limits": "Reference shape only; semantic verification not executed.",
+      "observed_schema_valid": true,
+      "match": true
+    },
+    {
+      "id": "reuse_duplicate_card",
+      "instance": {
+        "input": {
+          "signal_family": "KNOWLEDGE_REQUEST",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "question": "synthetic question",
+            "intended_use": "synthetic intended_use"
+          }
+        },
+        "result": {
+          "disposition": "REUSE",
+          "assertions": [],
+          "known_knowledge_refs": [
+            {
+              "source": "synthetic_fixture",
+              "revision": "fixture-v1",
+              "locator": "example"
+            }
+          ],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "fixture known-ref shape only",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false,
+          "candidate": {
+            "artifact_id": "fixture",
+            "artifact_type": "card",
+            "content": {
+              "claim": "synthetic"
+            }
+          }
+        }
+      },
+      "expected_schema_valid": false,
+      "limits": "REUSE cannot generate candidate.",
+      "observed_schema_valid": false,
+      "match": true
+    },
+    {
+      "id": "wrong_signal_fields",
+      "instance": {
+        "input": {
+          "signal_family": "SUCCESS",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "outcome_ref": "synthetic outcome_ref"
+          }
+        },
+        "result": {
+          "disposition": "DEFER",
+          "assertions": [],
+          "known_knowledge_refs": [],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "evidence unknown",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false
+        }
+      },
+      "expected_schema_valid": false,
+      "limits": "Reject missing family-specific input.",
+      "observed_schema_valid": false,
+      "match": true
+    },
+    {
+      "id": "negative_permission_transfer",
+      "instance": {
+        "input": {
+          "signal_family": "FAILURE",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": true,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "failure_ref": "synthetic failure_ref",
+            "expected_outcome": "synthetic expected_outcome"
+          }
+        },
+        "result": {
+          "disposition": "DEFER",
+          "assertions": [],
+          "known_knowledge_refs": [],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "evidence unknown",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false
+        }
+      },
+      "expected_schema_valid": false,
+      "limits": "No effect authority.",
+      "observed_schema_valid": false,
+      "match": true
+    },
+    {
+      "id": "currentness_without_receipt",
+      "instance": {
+        "input": {
+          "signal_family": "RESEARCH",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "VERIFIED",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "source_ref": "synthetic source_ref",
+            "research_question": "synthetic research_question"
+          }
+        },
+        "result": {
+          "disposition": "DEFER",
+          "assertions": [],
+          "known_knowledge_refs": [],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "evidence unknown",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false
+        }
+      },
+      "expected_schema_valid": false,
+      "limits": "Shape requires verification reference.",
+      "observed_schema_valid": false,
+      "match": true
+    },
+    {
+      "id": "unsupported_behavioral_ceiling",
+      "instance": {
+        "input": {
+          "signal_family": "FEEDBACK",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "application_ref": "synthetic application_ref",
+            "observed_outcome": "synthetic observed_outcome"
+          }
+        },
+        "result": {
+          "disposition": "DEFER",
+          "assertions": [],
+          "known_knowledge_refs": [],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "evidence unknown",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "BEHAVIORAL_PROVEN",
+          "effect_authority": false
+        }
+      },
+      "expected_schema_valid": false,
+      "limits": "Qualification reference required; authenticity still external.",
+      "observed_schema_valid": false,
+      "match": true
+    },
+    {
+      "id": "missing_candidate_material",
+      "instance": {
+        "input": {
+          "signal_family": "SUCCESS",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "outcome_ref": "synthetic outcome_ref",
+            "expected_outcome": "synthetic expected_outcome"
+          }
+        },
+        "result": {
+          "disposition": "NEW_CANDIDATE",
+          "assertions": [],
+          "known_knowledge_refs": [],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "evidence unknown",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false
+        }
+      },
+      "expected_schema_valid": false,
+      "limits": "Cannot claim candidate without material.",
+      "observed_schema_valid": false,
+      "match": true
+    },
+    {
+      "id": "enrich_without_existing_identity",
+      "instance": {
+        "input": {
+          "signal_family": "RESEARCH",
+          "context": "synthetic context",
+          "consumer_intent": "support only",
+          "allowed_scope": "isolated construction",
+          "forbidden_impacts": [
+            "production write",
+            "permission transfer"
+          ],
+          "effect_authority": false,
+          "evidence": [
+            {
+              "id": "e1",
+              "reference": {
+                "source": "synthetic_fixture",
+                "revision": "fixture-v1",
+                "locator": "example"
+              },
+              "currentness": "UNKNOWN",
+              "scope": "fixture only"
+            }
+          ],
+          "observations": [
+            {
+              "id": "o1",
+              "description": "synthetic observation",
+              "evidence_ids": [
+                "e1"
+              ]
+            }
+          ],
+          "payload": {
+            "source_ref": "synthetic source_ref",
+            "research_question": "synthetic research_question"
+          }
+        },
+        "result": {
+          "disposition": "ENRICH",
+          "assertions": [],
+          "known_knowledge_refs": [],
+          "related_knowledge_refs": [],
+          "scope": "fixture only",
+          "exclusions": [
+            "no authority transfer"
+          ],
+          "uncertainties": [
+            "unverified source"
+          ],
+          "reason": "evidence unknown",
+          "next_action": "acquire decision-changing evidence",
+          "receiver_intent": "return to caller",
+          "expected_observable_outcome": "evidence evaluated",
+          "evidence_ceiling": "STRUCTURAL_ONLY",
+          "effect_authority": false,
+          "candidate": {
+            "artifact_id": "fixture",
+            "artifact_type": "card",
+            "content": {
+              "claim": "synthetic"
+            }
+          }
+        }
+      },
+      "expected_schema_valid": false,
+      "limits": "Existing knowledge reference required.",
+      "observed_schema_valid": false,
+      "match": true
+    }
+  ],
+  "semantic_cases_not_executed": [
+    "claim evidence IDs resolve to exact ledger entries",
+    "stale/conflicting evidence prevents unsupported reuse",
+    "negative transfer despite matching pattern",
+    "novelty vs duplicate knowledge across current sources",
+    "receiver authentic execution and downstream state",
+    "independent review and real utility comparison"
+  ],
+  "test_count": 13
+}
