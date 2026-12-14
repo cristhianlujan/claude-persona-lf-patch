@@ -301,6 +301,65 @@ def recovery_incident(*, mandate, origin, literal, artifact_sha256, evidence_ref
             "identity_verifiable":True,"effect_authority":False}
 
 
+
+def observed_process_failure(stderr):
+    """Extract terminal process observations, without a dictionary of errors."""
+    errors=re.findall(r"(?m)^.*?\b(?:ERROR|FATAL):\s*(.+)$",stderr)
+    details=re.findall(r"(?m)^.*?\bDETAIL:\s*(.+)$",stderr)
+    context=re.findall(r"(?m)^.*?\bCONTEXT:\s*(.+)$",stderr)
+    parsed=[]
+    for detail in details:
+        try:
+            parsed.append(json.loads(detail))
+        except (TypeError,ValueError):
+            parsed.append(detail)
+    return {"literal":errors[-1] if errors else stderr.strip().splitlines()[-1] if stderr.strip() else "nonzero process exit",
+            "details":parsed,"context":context}
+
+
+def sql_emitter_candidates(source, observation):
+    """Locate literal emitters in SQL dollar blocks; ambiguity stays explicit.
+
+    Use the observed structured detail keys as discriminators, not error
+    names or preselected dependencies. This is localization, not root proof.
+    """
+    literal=observation["literal"]
+    tokens=set(re.findall(r"[A-Za-z_][A-Za-z_0-9]+",literal))
+    details=set()
+    for d in observation.get("details",[]):
+        if isinstance(d,dict):
+            details.update(d)
+    candidates=[]
+    # Locate the actual bounded body containing each literal occurrence.
+    # Dollar delimiters are dynamically derived from source.
+    blocks=list(re.finditer(r"(?s)(\$[A-Za-z_0-9]*\$)(.*?)\1",source))
+    for hit in re.finditer(re.escape(literal),source):
+        block=next((b for b in blocks if b.start(2)<=hit.start()<b.end(2)),None)
+        if block is None:
+            left=source.rfind("\n",0,hit.start())+1
+            right=source.find("\n",hit.end())
+            if right<0: right=len(source)
+        else:
+            left,right=block.start(2),block.end(2)
+        body=source[left:right]
+        line=source.count("\n",0,hit.start())+1
+        # Prefer a literal emitter over references in commentary/test text.
+        line_text=source[source.rfind("\n",0,hit.start())+1:source.find("\n",hit.end()) if "\n" in source[hit.end():] else len(source)]
+        score=sum(1 for k in details if re.search(r"['\"]"+re.escape(k)+r"['\"]",body))
+        refs=sorted(set(re.findall(r"\b([a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*)\b",body,re.I)))
+        candidates.append({"line":line,"body_sha256":hashlib.sha256(body.encode()).hexdigest(),
+                           "detail_matches":score,"literal_emitter":bool(re.search(r"\bRAISE\b",line_text,re.I)),
+                           "references":refs})
+    if not candidates and tokens:
+        # Natural database errors may not occur literally in source. Leave
+        # localization unverified; never choose a name-based guess.
+        return []
+    if candidates:
+        best=max((int(c["literal_emitter"]),c["detail_matches"]) for c in candidates)
+        candidates=[c for c in candidates if (int(c["literal_emitter"]),c["detail_matches"])==best]
+    return candidates
+
+
 def causal_frontier(incident, inspect):
     """Traverse actual dependency edges supplied by a competent evidence port.
 
@@ -362,10 +421,15 @@ def resolve_incident(incident,consumer,port,policy=None):
         # The port is the existing admitted carrier. It must read back the
         # whole mandate, not a per-job counter or a caller's local estimate.
         history=port.attempts_readback(current["mandate"])
-        require(isinstance(history,dict) and history.get("verified") is True
+        if not (isinstance(history,dict) and history.get("verified") is True
                 and history.get("mandate")==current["mandate"]
-                and type(history.get("attempts_used")) is int and history["attempts_used"]>=0,
-                "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+                and type(history.get("attempts_used")) is int and history["attempts_used"]>=0):
+            # A terminal CI process can supply causal evidence before the
+            # admitted mandate carrier is reachable. Never invent its budget.
+            record.update(state="NEEDS_MORE_EVIDENCE",attempts_readback=history,
+                          authority_verified=False)
+            port.record(record)
+            return record
         budget=consumer["bounded_recovery_settings"](policy,attempts_used=history["attempts_used"])
         record["budget"]=budget
         prior=history.get("last_failure")

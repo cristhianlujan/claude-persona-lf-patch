@@ -1250,6 +1250,34 @@ class OpenCausalRecovery(unittest.TestCase):
             self.assertEqual(port.continued,[])
             self.assertFalse(result["effect_authority"])
 
+    def test_terminal_literal_emitter_disambiguation(self):
+        source="""DO $one$ BEGIN
+ IF false THEN RAISE EXCEPTION 'OBSERVED_FAILURE'; END IF;
+ END $one$;
+ DO $two$ BEGIN
+ IF true THEN RAISE EXCEPTION 'OBSERVED_FAILURE'
+ USING DETAIL=jsonb_build_object('missing_rows',0)::text; END IF;
+ END $two$;"""
+        observed=m["observed_process_failure"]('ERROR: OBSERVED_FAILURE\nDETAIL: {"missing_rows":0}\nCONTEXT: inline_code_block')
+        candidates=m["sql_emitter_candidates"](source,observed)
+        self.assertEqual(len(candidates),1)
+        self.assertEqual(candidates[0]["detail_matches"],1)
+        self.assertIn("missing_rows",observed["details"][0])
+        self.assertEqual(m["sql_emitter_candidates"](source,{"literal":"unrelated engine error"}),[])
+
+    def test_unadmitted_ci_observation_is_not_a_repair_budget(self):
+        class Port:
+            def inspect(self,inc,key):
+                return {"key":key,"state":"UNKNOWN","dependencies":[],"dependencies_complete":False,
+                        "evidence_ref":"fixture://terminal"}
+            def attempts_readback(self,mandate): return {"verified":False,"mandate":mandate}
+            def record(self,r): self.recorded=r
+        p=Port()
+        result=m["resolve_incident"]({"mandate":"fixture-mandate"},self.consumer,p)
+        self.assertEqual(result["state"],"NEEDS_MORE_EVIDENCE")
+        self.assertFalse(result["authority_verified"])
+        self.assertNotIn("budget",result)
+
     def test_branching_and_cycles(self):
         graph={"incident":["left","right"],"left":["origin"],"right":["origin"],"origin":[]}
         def inspect(incident,key):
