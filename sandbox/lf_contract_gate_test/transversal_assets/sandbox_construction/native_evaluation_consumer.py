@@ -68,13 +68,18 @@ LEARN_INSTRUCTION = (
 
 
 def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANCE",
-                  policy=None, authorized_events=None):
+                  policy=None, authorized_events=None, unresolved_guidance=()):
     # Render advice from the pinned contract; projection never grants permission.
     scoped_modules = ("ddl", "declarative_dml", "publication")
     guidance = ("ci", "parent", "learning")
+    # Unknown optional guidance is not an authorized event. Preserve its
+    # conditional text without activating effects or claiming a fact occurred.
+    require(isinstance(unresolved_guidance, (tuple, list))
+            and all(name in guidance for name in unresolved_guidance),
+            "CONTINUATION_PROJECTION_GUIDANCE_UNKNOWN")
     if policy is None:
         # Existing callers without a scoped admission retain the full guarded text.
-        require(authorized_events is None, "CONTINUATION_PROJECTION_SCOPE_UNVERIFIED")
+        require(authorized_events is None and not unresolved_guidance, "CONTINUATION_PROJECTION_SCOPE_UNVERIFIED")
         applicable = set(scoped_modules + guidance)
     else:
         require(isinstance(policy, dict)
@@ -99,12 +104,14 @@ def _continuation(action, instruction, acceptance, *, condition="AFTER_ACCEPTANC
         applicable = {name for name, module in modules.items()
                       if module["when"] in authorized_events
                       and (module["required"] or module["activation"] != "DISABLED")}
-        # Both native paths pass () even for enabled guidance. Keep the original
-        # conditional advice when the carrier supplies no event information.
-        # This fallback never selects DDL, DML, publication or effect authority.
+        # Preserve the legacy conservative fallback for callers with no event
+        # information. A scoped carrier may also keep specific conditional
+        # advice unresolved without falsely attesting its triggering event.
+        # Neither fallback selects materialization, publication or effects.
         applicable.update(name for name in guidance
                           if name not in modules or modules[name]["activation"] == "ENABLED"
-                          or (not authorized_events and modules[name]["activation"] == "CONDITIONAL"))
+                          or ((not authorized_events or name in unresolved_guidance)
+                              and modules[name]["activation"] == "CONDITIONAL"))
     publication = (
         "Con PASE y todos los checks aplicables PASS en el head exacto, juicios, readbacks, autorización "
         "y preflight de cola acreditados, encola de inmediato el Merge Train vigente, sin merge directo "
