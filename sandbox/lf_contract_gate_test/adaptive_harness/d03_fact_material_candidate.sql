@@ -1,0 +1,95 @@
+-- D03: prepare material using the already installed, read-only Harness fact
+-- producer. No arbitrary producer invocation, caller facts, ledger write or
+-- verification/authority claim. The existing ledger and normative consumer
+-- remain responsible for their own contracts.
+CREATE FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(
+ p_execution_id text,p_step_id text,p_event text,p_prepared_sha text,p_output_code text
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $prep$
+DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTYPE;
+ o jsonb; d jsonb; rb jsonb; m jsonb; vals jsonb:='{}'::jsonb; kv record; n int;
+ reason0 text; p_oid regprocedure;
+BEGIN
+ ctx:=public.lf_execution_stage_context_v1(p_execution_id,p_step_id,p_event);
+ b:=ctx#>'{harness,producer_binding}';
+ p_oid:=to_regprocedure('public.lf_execution_facts_v1(text,text)');
+ IF b->>'state' IS DISTINCT FROM 'DECLARATION_VERIFIED'
+  OR p_oid IS NULL
+  OR to_regprocedure(CASE WHEN b->>'producer_ref' IN ('lf_execution_facts_v1(text,text)','public.lf_execution_facts_v1(text,text)')
+         THEN 'public.lf_execution_facts_v1(text,text)' END) IS DISTINCT FROM p_oid
+  OR b->>'producer_definition_sha256' IS DISTINCT FROM encode(sha256(convert_to(pg_get_functiondef(p_oid),'UTF8')),'hex')
+ THEN reason0:='FACT_MATERIAL_PRODUCER_NOT_BOUND';
+ ELSE
+  SELECT count(*) INTO n FROM private.lf_execution_transition_receipts_v1 x
+   WHERE x.execution_id=p_execution_id AND x.step_id=p_step_id AND x.event=p_event
+    AND x.receipt_sha256=p_prepared_sha AND x.decision_material#>>'{occurrence_binding,phase}'='PREPARED';
+  IF n<>1 THEN reason0:='FACT_MATERIAL_OCCURRENCE_UNRESOLVED';
+  ELSE
+   SELECT * INTO STRICT pr FROM private.lf_execution_transition_receipts_v1 x
+    WHERE x.execution_id=p_execution_id AND x.step_id=p_step_id AND x.event=p_event
+     AND x.receipt_sha256=p_prepared_sha AND x.decision_material#>>'{occurrence_binding,phase}'='PREPARED';
+   o:=pr.occurrence;
+   IF pr.receipt_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(pr.decision_material)
+    OR pr.decision_material->'occurrence' IS DISTINCT FROM o
+    OR pr.stage_context_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(ctx)
+    OR o->>'operation_revision_sha256' IS DISTINCT FROM b->>'operation_revision_sha256'
+    OR o->>'step_contract_sha256' IS DISTINCT FROM b->>'step_contract_sha256'
+    OR o->>'event_contract_sha256' IS DISTINCT FROM b->>'event_contract_sha256'
+    OR o->>'execution_id' IS DISTINCT FROM p_execution_id
+    OR o->>'step_id' IS DISTINCT FROM p_step_id OR o->>'harness_action' IS DISTINCT FROM p_event
+   THEN reason0:='FACT_MATERIAL_OCCURRENCE_DRIFT';
+   ELSIF jsonb_typeof(b->'normative_outputs') IS DISTINCT FROM 'array' THEN reason0:='FACT_MATERIAL_OUTPUT_UNDECLARED';
+   ELSE
+    SELECT count(*),jsonb_agg(x.value)->0 INTO n,d FROM jsonb_array_elements(b->'normative_outputs') x
+     WHERE x.value->>'output_code'=p_output_code;
+    IF n<>1 THEN reason0:='FACT_MATERIAL_OUTPUT_NOT_UNIQUE';
+    ELSIF jsonb_typeof(d->'fact_resolver_refs') IS DISTINCT FROM 'object' THEN reason0:='FACT_MATERIAL_MAPPING_INVALID';
+    ELSIF (SELECT count(*) FROM jsonb_object_keys(d->'fact_resolver_refs')) NOT BETWEEN 1 AND 64 THEN reason0:='FACT_MATERIAL_MAPPING_INVALID';
+    ELSIF d->>'resolver_id' IS DISTINCT FROM 'LF_SUPABASE_READBACK_V1'
+     OR (SELECT count(*) FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active
+       AND x.trust_level='TRUSTED_PROVIDER_BOUND' AND x.provider='SUPABASE'
+       AND x.verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST')<>1
+     OR NOT EXISTS(SELECT 1 FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active
+       AND x.resolver_id=d->>'resolver_id' AND x.trust_level='TRUSTED_PROVIDER_BOUND'
+       AND x.provider='SUPABASE' AND x.verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST')
+    THEN reason0:='FACT_MATERIAL_RESOLVER_UNAVAILABLE';
+    ELSE
+     -- The input is the sealed occurrence; resolve values only via the
+     -- installed PIP. Null remains unknown, not false or positive.
+     rb:=public.lf_execution_facts_v1(p_execution_id,ctx#>>'{stage,lifecycle_stage}');
+     IF rb->>'schema_version' IS DISTINCT FROM 'LF_EXECUTION_FACTS_V1'
+      OR rb->>'outcome' IS DISTINCT FROM 'RESOLVED'
+      OR rb->>'execution_id' IS DISTINCT FROM p_execution_id
+      OR rb->>'stage' IS DISTINCT FROM ctx#>>'{stage,lifecycle_stage}'
+      OR jsonb_typeof(rb->'resolved') IS DISTINCT FROM 'object'
+     THEN reason0:='FACT_MATERIAL_READBACK_UNAVAILABLE';
+     ELSE
+      FOR kv IN SELECT key,value FROM jsonb_each(d->'fact_resolver_refs') LOOP
+       IF jsonb_typeof(kv.value) IS DISTINCT FROM 'string' OR nullif(btrim(kv.value#>>'{}'),'') IS NULL THEN
+        reason0:='FACT_MATERIAL_MAPPING_INVALID';EXIT;
+       ELSIF rb->'resolved'->kv.key IS NULL OR rb->'resolved'->kv.key='null'::jsonb THEN
+        reason0:='FACT_MATERIAL_VALUE_UNDETERMINED';EXIT;
+       ELSIF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key
+        AND h.tipo_dato='boolean' AND jsonb_typeof(rb->'resolved'->kv.key)='boolean') THEN
+        -- This adapter supports boolean facts only. Other types need their
+        -- competent producer contract; never guess coercion or semantics.
+        reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT;
+       ELSE vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',rb->'resolved'->kv.key));
+       END IF;
+      END LOOP;
+     END IF;
+    END IF;
+   END IF;
+  END IF;
+ END IF;
+ IF reason0 IS NOT NULL THEN
+  RETURN jsonb_build_object('state','UNDETERMINED','reason',reason0,'material',NULL,
+   'persisted',false,'provider_readback_verified',false,'fact_authority_verified',false,'effect_authority',false);
+ END IF;
+ m:=jsonb_build_object('occurrence',o,'resolver_id',d->>'resolver_id','output_code',p_output_code,
+   'producer_revision',b->>'operation_revision_sha256','producer_digest',b->>'producer_definition_sha256','facts',vals);
+ RETURN jsonb_build_object('state','MATERIAL_PREPARED','material',m,'subject_sha256',private.lf_sha256_jsonb_v1(m),
+   'producer_readback_sha256',private.lf_sha256_jsonb_v1(rb),'prepared_receipt_sha256',p_prepared_sha,
+   'persisted',false,'provider_readback_verified',false,'fact_authority_verified',false,'effect_authority',false);
+END $prep$;
+REVOKE ALL ON FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;
