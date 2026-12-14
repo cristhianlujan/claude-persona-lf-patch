@@ -144,10 +144,71 @@ BEGIN
   'offer',private.lf_native_sandbox_offer_v1(p_parent),'effect_authority',false);
 END $fn$;
 
+-- Candidate projection for the existing sealed no-effect dispatch. It is not
+-- a second normative evaluator and cannot waive a structural or closure gate.
+CREATE FUNCTION private.lf_native_sandbox_rule_configuration_v1(p_execution_id text,p_stage text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $fn$
+DECLARE e public.lf_operation_execution%ROWTYPE; st private.lf_lifecycle_stages_v1%ROWTYPE;
+ op private.lf_execution_pins_v1; pkg private.lf_execution_pins_v1; snap jsonb; cfg jsonb;
+ reconstructed jsonb; entry0 jsonb; rule0 record; items jsonb:='[]'; reason0 text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ SELECT * INTO st FROM private.lf_lifecycle_stages_v1 WHERE stage=p_stage;
+ op:=private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION');
+ snap:=op.pin_payload->'harness_modular_configuration';
+ cfg:=snap#>'{policy_payload,rule_enforcement}';
+ IF cfg IS NULL THEN RETURN NULL; END IF;
+ IF e.manifest->>'native_sandbox' IS DISTINCT FROM 'true'
+ OR e.manifest->>'cost_mode' IS DISTINCT FROM 'ZERO_COST_ONLY'
+ OR op.pin_sha256 IS DISTINCT FROM public.lf_operation_revision_sha256_v1(e.operation_code)
+ OR snap->>'policy_sha' IS DISTINCT FROM private.lf_sha256_jsonb_v1(snap->'policy_payload')
+ OR cfg->>'scope' IS DISTINCT FROM 'PUBLIC_SOURCE_SANDBOX_NON_EFFECT'
+ OR cfg->>'authority' IS DISTINCT FROM 'CONFIGURATION_CANDIDATE_ONLY'
+ OR cfg->>'default_mode' IS DISTINCT FROM 'ENFORCE'
+ OR cfg->'effect_authority' IS DISTINCT FROM 'false'::jsonb
+ OR jsonb_typeof(cfg->'overrides') IS DISTINCT FROM 'array'
+ OR st.effect_stage IS DISTINCT FROM false
+ THEN RETURN jsonb_build_object('status','CONFIGURATION_UNVERIFIED','effective_mode','ENFORCE','effect_authority',false); END IF;
+ pkg:=private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL');
+ IF pkg.seq IS NOT NULL AND pkg.pin_payload->>'at' IS NOT NULL THEN
+   reconstructed:=private.lf_rule_package_v1((pkg.pin_payload->>'at')::timestamptz);
+ END IF;
+ FOR entry0 IN SELECT value FROM jsonb_array_elements(cfg->'overrides') LOOP
+  CONTINUE WHEN entry0->>'lifecycle_stage' IS DISTINCT FROM p_stage
+    OR entry0->>'nucleo_nodo' IS DISTINCT FROM st.nucleo_nodo;
+  reason0:='NORMATIVE_ENFORCEMENT_CONSUMER_NOT_CONNECTED';
+  IF pkg.seq IS NULL OR reconstructed->>'hash' IS DISTINCT FROM pkg.pin_sha256 THEN
+   reason0:='RULE_PACKAGE_UNVERIFIED';
+  ELSIF NOT coalesce(reconstructed->'rules','{}'::jsonb) ? (entry0->>'rule_code') THEN
+   reason0:='RULE_NOT_PINNED';
+  ELSE
+   SELECT v.version,v.hash,v.ficha,r.familia INTO rule0
+   FROM plataforma.nucleo_regla_versiones v JOIN plataforma.nucleo_reglas r ON r.codigo=v.regla
+   WHERE v.regla=entry0->>'rule_code' AND v.version::text=entry0->>'rule_version'
+     AND v.estado='PUBLICADA';
+   IF NOT FOUND OR rule0.hash IS DISTINCT FROM entry0->>'rule_hash'
+    OR (reconstructed#>ARRAY['rules',entry0->>'rule_code','version']) IS DISTINCT FROM entry0->'rule_version'
+    OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(rule0.ficha#>'{aplicabilidad,groups}','[]')) g
+        WHERE g->'condition_path'=entry0->'condition_path' AND g->'required_facts'=entry0->'required_facts')
+   THEN reason0:='RULE_GROUP_UNVERIFIED';
+   ELSIF rule0.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND' THEN
+    reason0:='INTEGRATION_BINDING_PENDING';
+   END IF;
+  END IF;
+  -- Candidate data is visible, never a grant to downgrade any rule.
+  items:=items||jsonb_build_array(jsonb_build_object('rule_code',entry0->>'rule_code',
+   'rule_version',entry0->'rule_version','condition_path',entry0->'condition_path',
+   'configured_mode',entry0->>'mode','effective_mode','ENFORCE','closure_mode','ENFORCE','reason',reason0));
+ END LOOP;
+ RETURN jsonb_build_object('status','CANDIDATE_READBACK','policy_sha',snap->>'policy_sha',
+  'stage',p_stage,'default_mode','ENFORCE','items',items,'effect_authority',false,
+  'normative_switch_executed',false);
+END $fn$;
+
 CREATE FUNCTION public.lf_native_sandbox_claim_v1(p_execution_id text,p_dispatch_id bigint,p_offer_sha256 text,p_owner text,p_claim_ref text,p_ttl integer)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1; o jsonb;b jsonb;l jsonb;c jsonb;j jsonb;v jsonb;
- cfg jsonb; ct jsonb; claim jsonb; body jsonb; h text; chk jsonb; st text; child_proof private.lf_execution_pins_v1;
+ cfg jsonb; ct jsonb; claim jsonb; body jsonb; h text; chk jsonb; st text; control0 jsonb; child_proof private.lf_execution_pins_v1;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
  SELECT * INTO d FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND dispatch_id=p_dispatch_id FOR UPDATE;
@@ -192,6 +253,10 @@ BEGIN
    'evidence_refs',(ct#>'{task,evidence_refs}')||jsonb_build_array('pg17://'||e.execution_id||'/receipt/'||child_proof.pin_sha256)
     ||(SELECT coalesce(jsonb_agg('pg17://'||(child_proof.pin_payload->>'child_execution_id')||'/receipt/'||x),'[]'::jsonb)
        FROM jsonb_array_elements_text(child_proof.pin_payload->'child_receipt_sha256s') x)));
+ END IF;
+ control0:=private.lf_native_sandbox_rule_configuration_v1(p_execution_id,st);
+ IF control0 IS NOT NULL THEN
+  ct:=ct||jsonb_build_object('rule_enforcement',control0);
  END IF;
  body:=jsonb_build_object('contract',ct,'dispatch_claim',claim,'dispatch_claim_sha256',private.lf_canonical_sha256_v1(claim),
   'transition_receipt',chk,'effect_authority',false);
