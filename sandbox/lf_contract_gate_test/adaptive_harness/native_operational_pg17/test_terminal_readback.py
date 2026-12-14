@@ -431,6 +431,137 @@ class ExitGate(unittest.TestCase):
             "identical_projection": True, "stable_restored": True,
         }), flush=True)
 
+
+        # Real external recovery on this same isolated PG17 service, through
+        # actual admission, operation revision and the existing pin ledger.
+        # The adapter materializes only a disposable source candidate, never
+        # changes a committed file, actual registry, or productive database.
+        self.verify_external_recovery_pg17(carrier, psql, template, root)
+
+    def verify_external_recovery_pg17(self, carrier, psql, template, root):
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        import uuid
+
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            consumer=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))
+        finally:
+            del sys.path[:2]
+        carrier.head_current=lambda: subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()==carrier.head
+        carrier.branch="isolated-recovery-test"
+        carrier.pr_number=uuid.uuid4().int
+        carrier.issue=uuid.uuid4().int
+        logical=str(Path(__file__).resolve().relative_to(root))
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        step={"step_id":"repair_external","purpose":"Repair the isolated material candidate",
+              "criteria":["Actual gate revalidation"],"source_paths":[logical],
+              "kind":"BUILD_CANDIDATE","allowed_paths":[logical]}
+        config={"scope":scope,"steps":[step]}
+        mandate=m["direct_mandate_identity"](carrier,config)
+        eid="fixture-"+uuid.uuid4().hex
+        init=m["admit_operation"](carrier,eid,"OP_EXTERNAL_"+uuid.uuid4().hex.upper(),[step],template,{},scope,mandate)
+        init.update(direct_mandate=mandate,local_parent_execution_id=eid)
+        def count():
+            return m["recovery_attempts_readback"](carrier,eid,[])
+        self.assertEqual(count(),0)
+        digest=lambda value:hashlib.sha256(value.encode()).hexdigest()
+        case={"field":"required_component","expected":"ready","literal":"FIXTURE_DECLARATION_INCOMPLETE"}
+        class SQLAdapter:
+            def __init__(self,path,descriptor,repair_enabled):
+                self.path=path;self.desc=descriptor;self.repair_enabled=repair_enabled
+                self.observed={};self.records=[];self.continued=[];self.applied=0
+                self.path.write_text("{}",encoding="utf-8")
+            def document(self): return json.loads(self.path.read_text(encoding="utf-8"))
+            def execute_gate(self):
+                data=self.path.read_text(encoding="utf-8")
+                # Parameterize the gate from the declared expected value. The
+                # database itself emits the refusal; no injected FAIL/PASS.
+                field=self.desc["field"]; expected=self.desc["expected"]
+                gate="""SELECT CASE WHEN (:'doc'::jsonb->>:'field') IS NOT DISTINCT FROM :'expected'
+                  THEN 'PASS' ELSE 'FAIL' END;"""
+                run=subprocess.run([*psql,"-v","doc="+data,"-v","field="+field,"-v","expected="+expected],
+                    input=gate,text=True,capture_output=True,timeout=30)
+                if run.returncode: raise RuntimeError(run.stderr)
+                observed=run.stdout.strip()
+                if observed=="PASS": return None,run
+                if observed!="FAIL": raise RuntimeError("unexpected gate output")
+                # Exact literal is emitted by PostgreSQL, not the adapter.
+                failed=subprocess.run([*psql,"-v","doc="+data,"-v","field="+field,"-v","expected="+expected],
+                    input="SELECT 1/(CASE WHEN (:'doc'::jsonb->>:'field') IS NOT DISTINCT FROM :'expected' THEN 1 ELSE 0 END);",
+                    text=True,capture_output=True,timeout=30)
+                if failed.returncode==0: raise RuntimeError("gate failure not reproduced")
+                observation=m["observed_process_failure"](failed.stderr)
+                inc=m["recovery_incident"](mandate=mandate["mandate_sha256"],origin=self.desc["origin"],
+                    literal=observation["literal"],artifact_sha256=digest(data),
+                    evidence_ref="pg17://terminal/"+digest(failed.stderr),
+                    observations={"field":field,"expected":expected,"actual":self.document().get(field)})
+                self.observed[inc["artifact_sha256"]]=(inc,failed.returncode)
+                return inc,failed
+            def verify_incident(self,inc,authority):
+                row=self.observed.get(inc["artifact_sha256"])
+                return {"verified":bool(row and row==(inc,row[1]) and row[1]!=0),
+                        "terminal":True,"incident":inc,"head_sha":carrier.head,"production_write":False}
+            def inspect(self,inc,key):
+                deps={"incident":["gate"],"gate":["declaration"],"declaration":[]}
+                actual=self.document().get(self.desc["field"])
+                return {"key":key,"state":"FAILED" if actual!=self.desc["expected"] else "SATISFIED",
+                        "dependencies":deps[key],"dependencies_complete":True,
+                        "evidence_ref":inc["evidence_ref"],"source_ref":logical,
+                        "falsifier_ref":inc["evidence_ref"],"root_cause_verified":not deps[key]}
+            def plan(self,inc,graph,authority):
+                document=self.document()
+                if self.repair_enabled: document[self.desc["field"]]=self.desc["expected"]
+                else: document["independent_material_change"]=True
+                self.candidate=json.dumps(document,sort_keys=True)
+                return {"authority_verified":True,"mandate":inc["mandate"],"artifact_sha256":inc["artifact_sha256"],
+                        "production_write":False,"paid_model_api_calls":0,"frontier":graph["minimum_frontier"],
+                        "changed_paths":[logical],"delta_ref":"sha256:"+digest(self.candidate),
+                        "authority_ref":authority["revision"]}
+            def apply(self,inc,plan,reservation):
+                self.path.write_text(self.candidate,encoding="utf-8")
+                self.applied+=1
+                return {"verified":self.path.read_text(encoding="utf-8")==self.candidate,
+                        "delta_ref":plan["delta_ref"],"changed_paths":plan["changed_paths"],
+                        "production_write":False,"paid_model_api_calls":0,
+                        "artifact_sha256":digest(self.path.read_text(encoding="utf-8"))}
+            def revalidate(self,inc,applied):
+                failure,process=self.execute_gate()
+                return {"terminal":True,"verified":True,"artifact_sha256":applied["artifact_sha256"],
+                        "outcome":"FAIL" if failure else "PASS","incident":failure,
+                        "evidence_ref":"pg17://terminal/"+digest(process.stdout+process.stderr)}
+            def record(self,record): self.records.append(record)
+            def continue_current(self,inc,validation): self.continued.append(validation)
+        with tempfile.TemporaryDirectory() as tmp:
+            first=SQLAdapter(Path(tmp)/"declaration.json",dict(case,origin="PASE"),True)
+            incident,_=first.execute_gate()
+            self.assertIsNotNone(incident)
+            result=m["admitted_external_recovery"](carrier,eid,init,consumer,incident,first)
+            self.assertEqual(result["state"],"REVALIDATED")
+            self.assertEqual(count(),1)
+            self.assertEqual(first.applied,1)
+            self.assertEqual(len(first.continued),1)
+            self.assertEqual(result["learning_preparation"]["kind"],"PROPOSE_GOVERNED_LEARNING")
+            # Different actual dependency and origin, same resolver/budget.
+            second=SQLAdapter(Path(tmp)/"contract.json",
+                              {"field":"provider_binding","expected":"bound","origin":"PG17"},False)
+            incident,_=second.execute_gate()
+            result=m["admitted_external_recovery"](carrier,eid,init,consumer,incident,second)
+            self.assertEqual(result["state"],"NO_PROGRESS")
+            self.assertEqual(result["enforcement"],"NATIVE_REPAIR_REPEATED_NO_PROGRESS")
+            self.assertEqual(count(),2)
+            self.assertEqual(second.applied,1)
+            self.assertEqual(second.continued,[])
+            self.assertEqual(second.records[0]["state"],"REVALIDATION_FAILED")
+            proof=m["recovery_continuity_checkpoint"](carrier,eid,[],None,init)
+            self.assertEqual(proof["attempts_used"],2)
+            self.assertIn("external:child",proof["last_failures"])
+            print("LF_EXTERNAL_RECOVERY_PG17 admitted=true material_repair=true revalidation=PASS budget=1,2 no_progress=true learning_candidate=true",flush=True)
+
     def test_open_offer(self):
         self.offer={"state":"OPEN"}; self.reject("OFFER_NOT_CLOSED")
     def test_unconsumed(self):

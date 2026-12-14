@@ -520,17 +520,24 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
     scope=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
        'execution_id',e.execution_id,'mandate',e.manifest->'direct_mandate',
        'revision',p.pin_sha256,'verified',p.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code),
-       'source_paths',r.source_paths)
+       'source_paths',r.source_paths,'allowed_paths',c.input_required->'allowed_paths',
+       'cursor',c.step_id)
        FROM public.lf_operation_execution e
        JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_kind='OPERATION_REVISION'
        JOIN public.lf_operation_registry r ON r.operation_code=e.operation_code
+       JOIN public.lf_operation_step_contracts c ON c.operation_code=e.operation_code
+         AND c.step_id=private.lf_execution_cursor_v1(e.execution_id)->>'next_step'
+         AND c.status='ACTIVE' AND c.input_required->>'kind'='BUILD_CANDIDATE'
        WHERE e.execution_id=:'eid' AND e.status='IN_PROGRESS'
        AND e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
        AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
        AND e.manifest->'direct_mandate'=:'mandate'::jsonb),'{}'::jsonb);""",
        eid,"",run_id=receiver.run,mandate=compact(mandate))
     require(scope.get("verified") is True and scope.get("mandate")==mandate
-            and scope.get("revision")==snapshot["operation_revision_sha256"],
+            and scope.get("revision")==snapshot["operation_revision_sha256"]
+            and isinstance(scope.get("allowed_paths"),list) and scope["allowed_paths"]
+            and all(isinstance(p,str) and p.startswith("sandbox/lf_contract_gate_test/")
+                    and ".." not in Path(p).parts for p in scope["allowed_paths"]),
             "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
     # Verify the external terminal observation through the competent adapter
     # before reserving anything. No authority is inherited from a previous run.
@@ -581,12 +588,17 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             rb=recovery_attempts_readback(receiver,eid,[],prior_child,details=True)
             previous=rb.get("prior_recovery")
             require(previous==init.get("prior_recovery"),"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
-            last=receiver.sql("""SELECT coalesce((SELECT p.pin_payload->'incident'
+            local=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('incident',p.pin_payload->'incident',
+             'resolved',EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 x
+               WHERE x.execution_id=p.execution_id AND x.pin_key='native-external-result:'||split_part(p.pin_key,':',2)
+               AND x.pin_sha256=private.lf_canonical_sha256_v1(x.pin_payload)
+               AND x.pin_payload#>>'{record,state}'='REVALIDATED'))
              FROM private.lf_execution_pins_v1 p WHERE p.execution_id=:'eid'
                AND p.pin_key LIKE 'native-external-repair:%'
                AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
-             ORDER BY p.seq DESC LIMIT 1),'null'::jsonb);""",eid,"")
-            if last is None and previous:
+             ORDER BY p.seq DESC LIMIT 1),'{}'::jsonb);""",eid,"")
+            last=local.get("incident") if not local.get("resolved") else None
+            if not local and previous:
                 last=previous["proof"]["last_failures"].get("external:"+init.get("mandate_role","child"))
             return {"verified":True,"mandate":mandate_sha,
                     "attempts_used":rb["attempts_used"]+rb["inherited_attempts_used"],"last_failure":last}
@@ -594,6 +606,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             plan=adapter.plan(inc,graph,scope)
             require(isinstance(plan,dict) and plan.get("authority_verified") is True
                     and plan.get("authority_ref")==scope["revision"]
+                    and isinstance(plan.get("changed_paths"),list) and plan["changed_paths"]
+                    and all(isinstance(p,str) and p in scope["allowed_paths"] for p in plan["changed_paths"])
                     and plan.get("production_write") is False,
                     "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
             return plan
@@ -619,7 +633,10 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             require(self.active is not None and reservation["receipt_ref"].endswith(self.active[1]),
                     "NATIVE_REPAIR_CONTRACT_NOT_PINNED")
-            return adapter.apply(inc,plan,reservation)
+            applied=adapter.apply(inc,plan,reservation)
+            require(isinstance(applied,dict) and applied.get("changed_paths")==plan["changed_paths"],
+                    "NATIVE_CANDIDATE_PATH_SCOPE_INVALID")
+            return applied
         def revalidate(self,inc,applied):
             result=adapter.revalidate(inc,applied)
             if result.get("outcome")!="PASS" and isinstance(result.get("incident"),dict):
