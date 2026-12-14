@@ -10,6 +10,7 @@
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/sandbox_effect_schema_readback.json": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/sandbox_effect_schema_pg17.sql": "RUNTIME_TESTING",
-    "supabase/migrations/20261214163000_lf_harness_d04_sandbox_effect_authority_v1.sql": "MIGRATION"
+    "supabase/migrations/20261214163000_lf_harness_d04_sandbox_effect_authority_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING"
   }
 }

@@ -826,6 +826,23 @@ class GovernedMaterialization(unittest.TestCase):
     def test_exact_sandbox_operation_declaration_pg17(self):
         runpy.run_path(str(Path(__file__).with_name('test_operation_declaration_pg17.py')))["qualify"](self)
 
+    def test_effect_authority_migration_preserves_exact_candidate_and_private_writer(self):
+        root=Path(__file__).resolve().parents[4]
+        migrations=list((root/"supabase/migrations").glob("*_lf_harness_d04_sandbox_effect_authority_v1.sql"))
+        self.assertEqual(len(migrations),1)
+        migration=migrations[0].read_text(encoding="utf-8")
+        candidate=(Path(__file__).resolve().parents[1]/"harness_producer_binding_candidate.sql").read_text(encoding="utf-8")
+        start="CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1("
+        end="END $function$;"
+        # Preserve byte identity of the new PEP separately from the historical
+        # materialization tail. Never change the published comparison.
+        self.assertEqual(migration[migration.index(start):migration.index(end,migration.index(start))+len(end)],
+                         candidate[candidate.index(start):candidate.index(end,candidate.index(start))+len(end)])
+        self.assertNotIn("GRANT EXECUTE",migration)
+        self.assertNotIn("INSERT INTO public.lf_sandbox_runs",migration)
+        self.assertIn("SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED",migration)
+        self.assertIn("fn_lf_evidence_ledger_anchor_v1",migration)
+
     def test_migration_exact_candidate_and_no_effect_grants(self):
         root=Path(__file__).resolve().parents[4]
         candidates=list((root/"supabase/migrations").glob("*_lf_harness_governed_db_materialization_v1.sql"))
