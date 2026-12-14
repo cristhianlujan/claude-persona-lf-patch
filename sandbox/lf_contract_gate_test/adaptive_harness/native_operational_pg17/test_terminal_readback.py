@@ -484,6 +484,139 @@ class ExitGate(unittest.TestCase):
             "identical_projection": True, "stable_restored": True,
         }), flush=True)
 
+
+        # Real external recovery on this same isolated PG17 service, through
+        # actual admission, operation revision and the existing pin ledger.
+        # The adapter materializes only a disposable source candidate, never
+        # changes a committed file, actual registry, or productive database.
+        self.verify_external_recovery_pg17(carrier, psql, template, root)
+
+    def verify_external_recovery_pg17(self, carrier, psql, template, root):
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        import uuid
+
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            consumer=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))
+        finally:
+            del sys.path[:2]
+        carrier.head_current=lambda: subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()==carrier.head
+        carrier.branch="isolated-recovery-test"
+        carrier.pr_number=uuid.uuid4().int
+        carrier.issue=uuid.uuid4().int
+        logical=str(Path(__file__).resolve().relative_to(root))
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        step={"step_id":"repair_external","purpose":"Repair the isolated material candidate",
+              "criteria":["Actual gate revalidation"],"source_paths":[logical],
+              "kind":"BUILD_CANDIDATE","allowed_paths":[logical]}
+        config={"scope":scope,"steps":[step]}
+        mandate=m["direct_mandate_identity"](carrier,config)
+        eid="fixture-"+uuid.uuid4().hex
+        init=m["admit_operation"](carrier,eid,"OP_EXTERNAL_"+uuid.uuid4().hex.upper(),[step],template,{},scope,mandate)
+        init.update(direct_mandate=mandate,local_parent_execution_id=eid)
+        def count():
+            return m["recovery_attempts_readback"](carrier,eid,[])
+        self.assertEqual(count(),0)
+        digest=lambda value:hashlib.sha256(value.encode()).hexdigest()
+        case={"field":"required_component","expected":"ready","literal":"FIXTURE_DECLARATION_INCOMPLETE"}
+        class SQLAdapter:
+            def __init__(self,path,descriptor,repair_enabled):
+                self.path=path;self.desc=descriptor;self.repair_enabled=repair_enabled
+                self.observed={};self.records=[];self.continued=[];self.applied=0
+                self.path.write_text("{}",encoding="utf-8")
+            def document(self): return json.loads(self.path.read_text(encoding="utf-8"))
+            def execute_gate(self):
+                data=self.path.read_text(encoding="utf-8")
+                # Parameterize the gate from the declared expected value. The
+                # database itself emits the refusal; no injected FAIL/PASS.
+                field=self.desc["field"]; expected=self.desc["expected"]
+                gate="""SELECT CASE WHEN (:'doc'::jsonb->>:'field') IS NOT DISTINCT FROM :'expected'
+                  THEN 'PASS' ELSE 'FAIL' END;"""
+                run=subprocess.run([*psql,"-v","doc="+data,"-v","field="+field,"-v","expected="+expected],
+                    input=gate,text=True,capture_output=True,timeout=30)
+                if run.returncode: raise RuntimeError(run.stderr)
+                observed=run.stdout.strip()
+                if observed=="PASS": return None,run
+                if observed!="FAIL": raise RuntimeError("unexpected gate output")
+                # Exact literal is emitted by PostgreSQL, not the adapter.
+                failed=subprocess.run([*psql,"-v","doc="+data,"-v","field="+field,"-v","expected="+expected],
+                    input="SELECT 1/(CASE WHEN (:'doc'::jsonb->>:'field') IS NOT DISTINCT FROM :'expected' THEN 1 ELSE 0 END);",
+                    text=True,capture_output=True,timeout=30)
+                if failed.returncode==0: raise RuntimeError("gate failure not reproduced")
+                observation=m["observed_process_failure"](failed.stderr)
+                inc=m["recovery_incident"](mandate="unadmitted:"+carrier.head,origin=self.desc["origin"],
+                    literal=observation["literal"],artifact_sha256=digest(data),
+                    evidence_ref="pg17://terminal/"+digest(failed.stderr),
+                    observations={"field":field,"expected":expected,"actual":self.document().get(field)})
+                self.observed[inc["artifact_sha256"]]=(inc,failed.returncode)
+                return inc,failed
+            def verify_incident(self,inc,authority):
+                row=self.observed.get(inc["artifact_sha256"])
+                return {"verified":bool(row and row==(inc,row[1]) and row[1]!=0),
+                        "terminal":True,"incident":inc,"head_sha":carrier.head,"production_write":False}
+            def inspect(self,inc,key):
+                deps={"incident":["gate"],"gate":["declaration"],"declaration":[]}
+                actual=self.document().get(self.desc["field"])
+                return {"key":key,"state":"FAILED" if actual!=self.desc["expected"] else "SATISFIED",
+                        "dependencies":deps[key],"dependencies_complete":True,
+                        "evidence_ref":inc["evidence_ref"],"source_ref":logical,
+                        "falsifier_ref":inc["evidence_ref"],"root_cause_verified":not deps[key]}
+            def plan(self,inc,graph,authority):
+                document=self.document()
+                if self.repair_enabled: document[self.desc["field"]]=self.desc["expected"]
+                else: document["independent_material_change"]=True
+                self.candidate=json.dumps(document,sort_keys=True)
+                return {"authority_verified":True,"mandate":inc["mandate"],"artifact_sha256":inc["artifact_sha256"],
+                        "production_write":False,"paid_model_api_calls":0,"frontier":graph["minimum_frontier"],
+                        "changed_paths":[logical],"delta_ref":"sha256:"+digest(self.candidate),
+                        "authority_ref":authority["revision"]}
+            def apply(self,inc,plan,reservation):
+                self.path.write_text(self.candidate,encoding="utf-8")
+                self.applied+=1
+                return {"verified":self.path.read_text(encoding="utf-8")==self.candidate,
+                        "delta_ref":plan["delta_ref"],"changed_paths":plan["changed_paths"],
+                        "production_write":False,"paid_model_api_calls":0,
+                        "artifact_sha256":digest(self.path.read_text(encoding="utf-8"))}
+            def revalidate(self,inc,applied):
+                failure,process=self.execute_gate()
+                return {"terminal":True,"verified":True,"artifact_sha256":applied["artifact_sha256"],
+                        "outcome":"FAIL" if failure else "PASS","incident":failure,
+                        "evidence_ref":"pg17://terminal/"+digest(process.stdout+process.stderr)}
+            def record(self,record): self.records.append(record)
+            def continue_current(self,inc,validation): self.continued.append(validation)
+        with tempfile.TemporaryDirectory() as tmp:
+            first=SQLAdapter(Path(tmp)/"declaration.json",dict(case,origin="PASE"),True)
+            incident,_=first.execute_gate()
+            self.assertIsNotNone(incident)
+            result=m["receive_external_incident"](incident,admitted={"receiver":carrier,"execution_id":eid,
+                "init":init,"consumer":consumer,"adapter":first})
+            self.assertEqual(result["state"],"REVALIDATED")
+            self.assertEqual(count(),1)
+            self.assertEqual(first.applied,1)
+            self.assertEqual(len(first.continued),1)
+            self.assertEqual(result["learning_preparation"]["phase"],"PROPOSE_GOVERNED_LEARNING")
+            # Different actual dependency and origin, same resolver/budget.
+            second=SQLAdapter(Path(tmp)/"contract.json",
+                              {"field":"provider_binding","expected":"bound","origin":"PG17"},False)
+            incident,_=second.execute_gate()
+            result=m["receive_external_incident"](incident,admitted={"receiver":carrier,"execution_id":eid,
+                "init":init,"consumer":consumer,"adapter":second})
+            self.assertEqual(result["state"],"NO_PROGRESS")
+            self.assertEqual(result["enforcement"],"NATIVE_REPAIR_REPEATED_NO_PROGRESS")
+            self.assertEqual(count(),2)
+            self.assertEqual(second.applied,1)
+            self.assertEqual(second.continued,[])
+            self.assertEqual(second.records[0]["state"],"REVALIDATION_FAILED")
+            proof=m["recovery_continuity_checkpoint"](carrier,eid,[],None,init)
+            self.assertEqual(proof["attempts_used"],2)
+            self.assertIn("external:child",proof["last_failures"])
+            print("LF_EXTERNAL_RECOVERY_PG17 admitted=true material_repair=true revalidation=PASS budget=1,2 no_progress=true learning_candidate=true",flush=True)
+
     def test_open_offer(self):
         self.offer={"state":"OPEN"}; self.reject("OFFER_NOT_CLOSED")
     def test_unconsumed(self):
@@ -1208,6 +1341,122 @@ class GlobalGuidance(unittest.TestCase):
         self.assertEqual(claude.count("Poll the exact Train and PR to terminal"), 1)
 
 
+
+
+class OpenCausalRecovery(unittest.TestCase):
+    """Same open incident entry for distinct causal graphs, not live effect authority."""
+    def setUp(self):
+        import sys
+        root=Path(__file__).resolve().parents[4]
+        assets=root/"sandbox/lf_contract_gate_test/transversal_assets"
+        sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+        try:
+            self.consumer=runpy.run_path(str(assets/"sandbox_construction/native_evaluation_consumer.py"))
+        finally:
+            del sys.path[:2]
+
+    def scenario(self, origin, chain, *, unknown=False, repeat=False, used=0):
+        import hashlib
+        key=lambda s:hashlib.sha256(s.encode()).hexdigest()
+        make=m["recovery_incident"]
+        incident=make(mandate="fixture-mandate",origin=origin,literal="observed rejection",
+                      artifact_sha256=key("before"),evidence_ref="fixture://terminal",
+                      observations={"material":chain[0]})
+        graph={}
+        for i,node in enumerate(["incident"]+chain):
+            next_node=(["incident"]+chain)[i+1:i+2]
+            graph[node]={"key":node,"state":"FAILED" if next_node or not unknown else "UNKNOWN",
+                         "dependencies":next_node,"dependencies_complete":True,
+                         "evidence_ref":"fixture://readback/"+node,"source_ref":"fixture://source/"+node,
+                         "falsifier_ref":"fixture://probe/"+node,"root_cause_verified":not next_node and not unknown}
+        class Port:
+            def __init__(self): self.used=used;self.records=[];self.applied=[];self.continued=[]
+            def inspect(self,inc,node): return graph[node]
+            def attempts_readback(self,mandate):
+                return {"verified":True,"mandate":mandate,"attempts_used":self.used,
+                        "last_failure":incident if repeat else None}
+            def plan(self,inc,trace):
+                return {"authority_verified":True,"mandate":inc["mandate"],"artifact_sha256":inc["artifact_sha256"],
+                        "production_write":False,"paid_model_api_calls":0,"frontier":trace["minimum_frontier"],
+                        "delta_ref":"fixture://delta","authority_ref":"fixture://authority"}
+            def reserve(self,inc,plan,history):
+                self.used+=1
+                return {"verified":True,"mandate":inc["mandate"],"attempts_used":self.used,
+                        "delta_ref":plan["delta_ref"],"receipt_ref":"fixture://reservation"}
+            def apply(self,inc,plan,res):
+                self.applied.append(plan["frontier"])
+                return {"verified":True,"delta_ref":plan["delta_ref"],"production_write":False,
+                        "paid_model_api_calls":0,"artifact_sha256":key("after")}
+            def revalidate(self,inc,applied):
+                return {"terminal":True,"verified":True,"artifact_sha256":applied["artifact_sha256"],
+                        "outcome":"PASS","evidence_ref":"fixture://terminal-pass"}
+            def record(self,r): self.records.append(r)
+            def continue_current(self,inc,validation): self.continued.append(validation)
+        port=Port()
+        result=m["resolve_incident"](incident,self.consumer,port)
+        return result,port
+
+    def test_sql_gate_recovers_at_data_origin(self):
+        result,port=self.scenario("PASE",["emitter","predicate","relation","missing seed"])
+        self.assertEqual(result["state"],"REVALIDATED")
+        self.assertEqual(port.applied,[["missing seed"]])
+        self.assertEqual(port.used,1)
+        self.assertEqual(len(port.continued),1)
+
+    def test_future_origin_recovers_at_contract_dependency(self):
+        result,port=self.scenario("future consumer",["receiver","contract","binding","provider","signature"])
+        self.assertEqual(result["state"],"REVALIDATED")
+        self.assertEqual(port.applied,[["signature"]])
+        self.assertEqual(len(port.continued),1)
+
+    def test_unknown_repeated_and_exhausted_never_apply(self):
+        for options,expected in (({"unknown":True},"NEEDS_MORE_EVIDENCE"),
+                                 ({"repeat":True},"NO_PROGRESS"),({"used":3},"BUDGET_EXHAUSTED")):
+            result,port=self.scenario("PG17",["dependency"],**options)
+            self.assertEqual(result["state"],expected)
+            self.assertEqual(port.applied,[])
+            self.assertEqual(port.continued,[])
+            self.assertFalse(result["effect_authority"])
+
+    def test_terminal_literal_emitter_disambiguation(self):
+        source="""DO $one$ BEGIN
+ IF false THEN RAISE EXCEPTION 'OBSERVED_FAILURE'; END IF;
+ END $one$;
+ DO $two$ BEGIN
+ IF true THEN RAISE EXCEPTION 'OBSERVED_FAILURE'
+ USING DETAIL=jsonb_build_object('missing_rows',0)::text; END IF;
+ END $two$;"""
+        observed=m["observed_process_failure"]('ERROR: OBSERVED_FAILURE\nDETAIL: {"missing_rows":0}\nCONTEXT: inline_code_block')
+        candidates=m["sql_emitter_candidates"](source,observed)
+        self.assertEqual(len(candidates),1)
+        self.assertEqual(candidates[0]["detail_matches"],1)
+        self.assertIn("missing_rows",observed["details"][0])
+        self.assertEqual(m["sql_emitter_candidates"](source,{"literal":"unrelated engine error"}),[])
+
+    def test_unadmitted_ci_observation_is_not_a_repair_budget(self):
+        class Port:
+            def inspect(self,inc,key):
+                return {"key":key,"state":"UNKNOWN","dependencies":[],"dependencies_complete":False,
+                        "evidence_ref":"fixture://terminal"}
+            def attempts_readback(self,mandate): return {"verified":False,"mandate":mandate}
+            def record(self,r): self.recorded=r
+        p=Port()
+        result=m["resolve_incident"]({"mandate":"fixture-mandate"},self.consumer,p)
+        self.assertEqual(result["state"],"NEEDS_MORE_EVIDENCE")
+        self.assertFalse(result["authority_verified"])
+        self.assertNotIn("budget",result)
+
+    def test_branching_and_cycles(self):
+        graph={"incident":["left","right"],"left":["origin"],"right":["origin"],"origin":[]}
+        def inspect(incident,key):
+            return {"key":key,"state":"FAILED","dependencies":graph[key],"dependencies_complete":True,
+                    "evidence_ref":"fixture://readback/"+key,"source_ref":"fixture://source/"+key,
+                    "falsifier_ref":"fixture://probe/"+key,"root_cause_verified":not graph[key]}
+        result=m["causal_frontier"]({},inspect)
+        self.assertEqual(result["minimum_frontier"],["origin"])
+        self.assertTrue(result["root_cause_verified"])
+        graph["origin"]=["incident"]
+        self.assertFalse(m["causal_frontier"]({},inspect)["root_cause_verified"])
 
 
 class BoundedRecoveryLoop(unittest.TestCase):
