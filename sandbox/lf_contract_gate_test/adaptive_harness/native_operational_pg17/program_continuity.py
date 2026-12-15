@@ -193,7 +193,9 @@ def claim_predecessors(receiver, identity, spec, verified):
                 "predecessor_exit_comment_ids": ids,
                 "predecessor_receipt_sha256s": [v["receipt_sha256"] for v in verified],
                 "consumer": {"repository": receiver.repo, "pr_number": receiver.pr_number,
-                             "branch": receiver.branch},
+                             "branch": receiver.branch,
+                             # Same PR with a changed owner mandate is a different consumer.
+                             "mandate_sha256": spec.get("consumer_mandate_sha256")},
                 "state": "SUCCESSOR_ADMITTED_NOT_COMPLETE",
                 "global_completion_attested": False, "effect_authority": False}
     body = ADMISSION_PREFIX + compact(material)
@@ -227,7 +229,24 @@ def claim_predecessors(receiver, identity, spec, verified):
             "body_sha256": hashlib.sha256(body.encode()).hexdigest(), "material": material}
 
 
-def verify_program_stage(receiver, config):
+def acceptance_coverage(stage, config):
+    """A declared stage closure must evaluate every acceptance item of the
+    plan stage verbatim among the carrier's step criteria."""
+    acceptance = stage.get("acceptance")
+    require(isinstance(acceptance, list) and acceptance and all(isinstance(a, str) for a in acceptance),
+            "PROGRAM_STAGE_ACCEPTANCE_UNDECLARED")
+    criteria = set()
+    for key in ("steps", "parent_steps"):
+        for step in config.get(key) or []:
+            for c in (step.get("criteria") or []) if isinstance(step, dict) else []:
+                if isinstance(c, str):
+                    criteria.add(c)
+    missing = [a for a in acceptance if a not in criteria]
+    require(not missing, "PROGRAM_STAGE_ACCEPTANCE_NOT_COVERED")
+    return len(acceptance)
+
+
+def verify_program_stage(receiver, config, mandate=None):
     """Read-only check before local setup. No consumption is recorded here.
 
     Returns None when the owner event declares no program (legacy carriers).
@@ -236,9 +255,14 @@ def verify_program_stage(receiver, config):
     if spec is None:
         return None
     stages = load_plan(receiver, spec)
+    covered = acceptance_coverage(stages[spec["stage_id"]], config) if spec["closes_stage"] else 0
     identity = program_identity(receiver, spec)
     verified = verify_predecessors(receiver, spec, stages, identity)
-    return {"program_sha256": identity["program_sha256"], "plan_path": spec["plan_path"],
+    mandate_sha = (mandate or {}).get("mandate_sha256")
+    require(mandate_sha is None or (isinstance(mandate_sha, str) and HEX64.fullmatch(mandate_sha)),
+            "PROGRAM_SPEC_INVALID")
+    spec = {**spec, "consumer_mandate_sha256": mandate_sha}
+    return {"acceptance_items_covered": covered, "program_sha256": identity["program_sha256"], "plan_path": spec["plan_path"],
             "plan_ref": spec["plan_ref"], "plan_sha256": spec["plan_sha256"],
             "stage_id": spec["stage_id"], "closes_stage": spec["closes_stage"],
             "predecessors": verified, "admission_comment_id": None, "entry_stage": not verified,
@@ -263,6 +287,6 @@ def public_view(program):
     return {k: v for k, v in program.items() if not k.startswith("_")}
 
 
-def admit_program_stage(receiver, config):
+def admit_program_stage(receiver, config, mandate=None):
     """Verify and claim in one call (used by tests and non-runner callers)."""
-    return claim_program_stage(receiver, verify_program_stage(receiver, config))
+    return claim_program_stage(receiver, verify_program_stage(receiver, config, mandate))

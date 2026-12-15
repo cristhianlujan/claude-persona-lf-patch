@@ -1242,6 +1242,19 @@ def terminal_readback(final, history, steps, eid, offer):
             "parent_completion_attested":False,"terminal_response_allowed":False,
             "next_action":"RECOVER_CANONICAL_PARENT_CONTRACT"}
 
+def verify_program_stage(program_api, receiver, config, mandate):
+    """Pre-admission, read-only. Any rejection (deterministic PROGRAM_* or a
+    transport failure) surfaces as one runner-local terminal code so D07 can
+    prove it happened before admission, without inventing a receipt."""
+    reason=None
+    try:
+        return program_api["verify_program_stage"](receiver,config,mandate)
+    except RuntimeError as exc:
+        reason=str(exc)
+    print("NATIVE_PROGRAM_STAGE_REJECTED="+compact({"reason":reason,"effect_authority":False}),flush=True)
+    require(False,"NATIVE_PROGRAM_STAGE_REJECTED")
+
+
 def claim_program_stage(program_api, receiver, program):
     if program is None:
         return None
@@ -1828,7 +1841,9 @@ def native_setup_failure_before_admission(source,log):
         checks=(("require_current(receiver,\"NATIVE_OPERATION_CONFIG_INVALID\")",
                  "require_current","NATIVE_OPERATION_CONFIG_INVALID"),
                 ("prior=previous_recovery_receipt(receiver,mandate)",
-                 "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"))
+                 "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"),
+                ("program=verify_program_stage(program_api,receiver,config,mandate)",
+                 "verify_program_stage","NATIVE_PROGRAM_STAGE_REJECTED"))
         for statement,callee,code in checks:
             line=frame("_run",statement)
             if line is None or line>=min(admissions):
@@ -1839,6 +1854,10 @@ def native_setup_failure_before_admission(source,log):
                 continue
             if callee=="require_current":
                 return bool(frame(callee,"raise RuntimeError(code)"))
+            if callee=="verify_program_stage":
+                # Read-only pre-admission rejection: no consumption was recorded.
+                return bool(frame(callee,'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
+                            and frame("require","raise RuntimeError(code)"))
             matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in previous_recovery_receipt\s*\n',log)
             if len(matches)!=1:
                 return False
@@ -2369,7 +2388,7 @@ def _run(receiver,native_dispatch):
     # Read-only verification now; consumption is recorded only once the local
     # operation is admitted and open (claim_program_stage).
     program_api=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))
-    program=program_api["verify_program_stage"](receiver,config)
+    program=verify_program_stage(program_api,receiver,config,mandate)
     if program is not None:
         print("LF_NATIVE_PROGRAM_STAGE_VERIFIED="+compact(program_api["public_view"](program)),flush=True)
     prepare_steps(receiver,root,steps)

@@ -13,7 +13,8 @@ HERE = Path(__file__).parent
 pc = runpy.run_path(str(HERE / "program_continuity.py"))
 runner = runpy.run_path(str(HERE / "runner.py"))
 
-PLAN = {"stages": [{"id": "S0", "depends_on": []}, {"id": "S1", "depends_on": ["S0"]},
+PLAN = {"stages": [{"id": "S0", "depends_on": [], "acceptance": ["A0 ok", "A0 evidence"]},
+                   {"id": "S1", "depends_on": ["S0"]},
                    {"id": "S2", "depends_on": ["S1"]}, {"id": "S3", "depends_on": ["S1", "S2"]}]}
 PLAN_BYTES = json.dumps(PLAN).encode()
 PLAN_SHA = hashlib.sha256(PLAN_BYTES).hexdigest()
@@ -224,6 +225,29 @@ class ProgramAdmission(unittest.TestCase):
         owners = pc["_owners"](pc["_admissions"](self.gh.receiver))
         self.assertIn(x, owners)
         self.assertNotIn(y, owners)
+
+    def test_stage_closure_requires_acceptance_coverage(self):
+        cfg = config("S0")
+        cfg["program"]["closes_stage"] = True
+        cfg["steps"] = [{"step_id": "a", "criteria": ["A0 ok"]}]
+        with self.assertRaisesRegex(RuntimeError, "PROGRAM_STAGE_ACCEPTANCE_NOT_COVERED"):
+            self.admit(cfg)
+        cfg["parent_steps"] = [{"step_id": "b", "criteria": ["A0 evidence"]}]
+        self.assertEqual(self.admit(cfg)["acceptance_items_covered"], 2)
+        no_acceptance = config("S1")
+        no_acceptance["program"]["closes_stage"] = True
+        with self.assertRaisesRegex(RuntimeError, "PROGRAM_STAGE_ACCEPTANCE_UNDECLARED"):
+            self.admit(no_acceptance)
+
+    def test_same_pr_with_changed_mandate_is_another_consumer(self):
+        e = self.gh.add(exit_body("S0"))
+        cfg = config("S1", [{"exit_comment_id": e, "receipt_sha256": "d" * 64}])
+        pc["admit_program_stage"](self.gh.receiver, cfg, {"mandate_sha256": "1" * 64})
+        self.assertEqual(pc["admit_program_stage"](self.gh.receiver, cfg, {"mandate_sha256": "1" * 64})
+                         ["admission_comment_id"] is not None, True)
+        with self.assertRaisesRegex(RuntimeError, "PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
+            pc["admit_program_stage"](self.gh.receiver, cfg, {"mandate_sha256": "2" * 64})
+        self.assertEqual(self.gh.posts, 1)
 
     def test_plan_digest_mismatch_blocks(self):
         with self.assertRaisesRegex(RuntimeError, "PROGRAM_PLAN_DIGEST_MISMATCH"):
