@@ -16,7 +16,8 @@ class NativeDispatchCandidate(unittest.TestCase):
           text=True,capture_output=True,timeout=120)
         self.assertEqual(p.returncode,0,"NODE_NATIVE_DISPATCH_TEST_FAIL\n"+p.stdout[-3500:]+"\n"+p.stderr[-2000:])
         self.assertIn("# fail 0",p.stdout)
-        self.assertIn("# tests 23",p.stdout)
-        print("PASS_NATIVE_DISPATCH_23_NODE_TESTS_ED25519_AND_NEGATIVES_NO_HMAC",flush=True)
+        self.assertIn("# tests 24",p.stdout)
+        self.assertIn("independent signed provider proof emits exact facts only for current dispatch",p.stdout)
+        print("PASS_NATIVE_DISPATCH_24_NODE_TESTS_ED25519_AND_NEGATIVES_NO_HMAC_FIXTURE_ONLY",flush=True)
 
 if __name__=="__main__": unittest.main()
