@@ -11,6 +11,6 @@
     "tests/pg17/p5_catalog_guards.sql": "RUNTIME_TESTING",
     "tests/pg17/test_saly_p5_candidate_rollback.sql": "RUNTIME_TESTING",
     "tests/pg17/run_saly_p5_candidate_rollback.py": "RUNTIME_TESTING",
-    ".github/workflows/saly-p5-pg17.yml": "RUNTIME_TESTING"
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW"
   }
 }
