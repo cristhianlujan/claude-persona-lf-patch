@@ -246,7 +246,9 @@ def replay_paths(relevant):
     # The occurrence adapter is a successor to the existing private consumer.
     # Replay both exact sources together for its focused and legacy fixture checks.
     direct_suffixes = ("_lf_normative_direct_consumption_v1.sql", "_lf_normative_harness_occurrence_adapter_v1.sql")
-    if any(name.endswith(direct_suffixes) for name in paths):
+    # A changed regression also requires its actual published producer sources.
+    direct_test = str((HERE / "normative_direct_consumption_pg17.sql").relative_to(ROOT))
+    if direct_test in relevant or any(name.endswith(direct_suffixes) for name in paths):
         for suffix in direct_suffixes:
             sources = [p for p in MIG.glob("*" + suffix)]
             if len(sources) != 1:
