@@ -188,6 +188,54 @@ class PaseRecovery(unittest.TestCase):
         self.assertEqual(len(trace),2)
         self.assertFalse(graph["root_cause_verified"])
 
+    def test_constructor_selects_first_verified_alternative(self):
+        incident={"artifact_sha256":p.digest("original")}
+        graph={"minimum_frontier":["leaf"]}
+        class Port:
+            def __init__(self): self.tested=[]
+            def repair_candidates(self,inc,graph):
+                def option(ref,kind,cost,read_only=True):
+                    return {"candidate_ref":ref,"basis_ref":"fixture://basis/"+ref,
+                            "evidence_class":kind,"cost_rank":cost,"available":True,
+                            "read_only":read_only,"artifact_sha256":inc["artifact_sha256"],
+                            "frontier":graph["minimum_frontier"]}
+                return [option("history","HISTORY",0),option("declared","DECLARED",0),
+                        option("direct","DIRECT",9),option("unsafe","DIRECT",0,False)]
+            def qualify_repair_candidate(self,inc,graph,option):
+                ref=option["candidate_ref"]
+                self.tested.append(ref)
+                passed=ref=="declared"
+                return {"verified":True,"candidate_ref":ref,"artifact_sha256":inc["artifact_sha256"],
+                        "read_only":True,"production_write":False,"paid_model_api_calls":0,
+                        "evidence_ref":"fixture://oracle/"+ref,"outcome":"PASS" if passed else "REJECTED",
+                        "proposal":{"delta_ref":ref} if passed else None}
+        port=Port()
+        proposal,trace=m["select_repair_candidate"](incident,graph,port)
+        self.assertEqual(port.tested,["direct","declared"])
+        self.assertEqual(proposal,{"delta_ref":"declared"})
+        self.assertEqual([x["outcome"] for x in trace],["REJECTED","PASS"])
+
+    def test_constructor_refuses_cross_artifact_or_unverified_oracle(self):
+        incident={"artifact_sha256":p.digest("current")}
+        graph={"minimum_frontier":["leaf"]}
+        class Port:
+            def __init__(self): self.foreign=True; self.tested=0
+            def repair_candidates(self,inc,graph):
+                return [{"candidate_ref":"delta","basis_ref":"fixture://basis","evidence_class":"DIRECT",
+                         "cost_rank":0,"available":True,"read_only":True,"frontier":graph["minimum_frontier"],
+                         "artifact_sha256":p.digest("old") if self.foreign else inc["artifact_sha256"]}]
+            def qualify_repair_candidate(self,inc,graph,option):
+                self.tested+=1
+                return {"verified":False}
+        port=Port()
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED"):
+            m["select_repair_candidate"](incident,graph,port)
+        self.assertEqual(port.tested,0)
+        port.foreign=False
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED"):
+            m["select_repair_candidate"](incident,graph,port)
+        self.assertEqual(port.tested,1)
+
     def test_pase_material_repair_and_cross_channel_budget(self):
         consumer=p.load_consumer()
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
@@ -223,6 +271,13 @@ class PaseRecovery(unittest.TestCase):
                 self.assertEqual(len(record["investigation"]),1)
                 self.assertEqual(record["investigation"][0]["evidence_class"],"DIRECT")
                 self.assertTrue(record["investigation"][0]["new_causal_evidence"])
+                self.assertEqual(len(factory.adapter.candidate_options(record["incident"])),2)
+                self.assertEqual(len(factory.adapter.alias_probes[record["incident"]["artifact_sha256"]]),1)
+                self.assertEqual(len(record["construction"]),1)
+                self.assertEqual(record["construction"][0]["evidence_class"],"DIRECT")
+                self.assertEqual(record["construction"][0]["outcome"],"PASS")
+                self.assertEqual(record["construction"][0]["evidence_ref"],
+                                 record["investigation"][0]["evidence_ref"])
                 self.assertEqual(record["revalidation"]["outcome"],"PASS")
                 self.assertTrue(factory.adapter.continued)
                 self.assertEqual(path.read_text(),source)
