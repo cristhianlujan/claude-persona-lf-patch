@@ -3,6 +3,9 @@
   "paths": {
     "sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/adaptive_harness/test_creator_development_plan.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-creator-m00-program-chain.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-creator-m00-program-chain.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/PARENT_CONTINUITY.md": "RUNTIME_TESTING"
   }
 }
