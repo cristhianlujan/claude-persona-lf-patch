@@ -226,6 +226,7 @@ DECLARE e public.lf_operation_execution%ROWTYPE; st private.lf_lifecycle_stages_
  producer_proof jsonb; producer_receipts jsonb:='[]'::jsonb;
  caller0 jsonb; caller_bound boolean:=false;
  effect_req jsonb; effect_identity jsonb; rule0 record; rule_digest text; groups0 jsonb;
+ lock_row0 public.lf_operation_execution%ROWTYPE; lock_clock0 timestamptz; identity_oid0 regprocedure;
  effect_authority0 boolean:=false;
  completion_verified0 boolean:=false; completion_proof0 jsonb; completion_material0 jsonb;
  completion_rederived0 jsonb; completion_ref0 text[]; completion_count0 int:=0;
@@ -299,7 +300,22 @@ BEGIN
    AND effect_identity#>>'{plan,target_relation}'='lf_sandbox_runs'
    AND effect_identity#>'{plan,limit}'='1'::jsonb
    AND effect_identity->'effect_authority'='false'::jsonb THEN
-   transport:=transport||jsonb_build_object('sandbox_effect_identity_sha256',private.lf_sha256_jsonb_v1(effect_identity));
+   -- The typed identity has already acquired the execution lock. Re-read that
+   -- same row under lock and seal the actual fence and real-time observation.
+   SELECT * INTO lock_row0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
+   lock_clock0:=clock_timestamp();
+   identity_oid0:=to_regprocedure('private.lf_sandbox_effect_identity_v2(text,uuid,jsonb,jsonb,text,bigint,text)');
+   IF lock_row0.status IS DISTINCT FROM 'IN_PROGRESS'
+    OR lock_row0.lease_owner IS DISTINCT FROM effect_req->>'lease_owner'
+    OR lock_row0.lease_fence IS DISTINCT FROM (effect_req->>'lease_fence')::bigint
+    OR lock_row0.lease_expires_at IS NULL OR lock_row0.lease_expires_at<=lock_clock0
+    OR identity_oid0 IS NULL THEN effect_identity:=NULL;
+   ELSE
+    transport:=transport||jsonb_build_object('sandbox_effect_identity_sha256',private.lf_sha256_jsonb_v1(effect_identity),
+     'sandbox_lock_readback',jsonb_build_object('execution_id',lock_row0.execution_id,'lease_owner',lock_row0.lease_owner,
+      'lease_fence',lock_row0.lease_fence,'lease_expires_at',lock_row0.lease_expires_at,'checked_at',lock_clock0,
+      'producer_definition_sha256',encode(sha256(convert_to(pg_get_functiondef(identity_oid0),'UTF8')),'hex')));
+   END IF;
   ELSE effect_identity:=NULL; END IF;
  END IF;
  event0:=nullif(btrim(p_occurrence->>'event_id'),'');
@@ -569,6 +585,8 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  effect_identity0 jsonb; sandbox_binding0 jsonb; dispatch_pin0 jsonb;
  effect_auth0 private.lf_execution_transition_receipts_v1%ROWTYPE;
  terminal0 jsonb; terminal_ledger0 jsonb; row0 jsonb; rule_digest0 text;
+ lock_proof0 jsonb; effect_plan0 jsonb; identity_oid0 regprocedure; writer_oid0 regprocedure; relation_oid0 oid;
+ current_lock0 public.lf_operation_execution%ROWTYPE;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -851,6 +869,122 @@ BEGIN
          THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
          vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
         END IF;
+       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified') THEN
+        -- Reuse the earlier authenticated effect proof; each new fact retains
+        -- its own observable predicate. No runtime permission is granted here.
+        resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
+        IF o->>'effect_scope' IS DISTINCT FROM 'EFFECT'
+         OR vals#>'{operation_effect_mode_contract_valid,value}' IS DISTINCT FROM 'true'::jsonb
+         OR jsonb_typeof(effect_identity0) IS DISTINCT FROM 'object'
+         OR kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||kv.key
+         OR resolver_oid0 IS NULL OR d#>>ARRAY['fact_resolver_definition_sha256',kv.key] IS DISTINCT FROM
+          encode(sha256(convert_to(pg_get_functiondef(resolver_oid0),'UTF8')),'hex')
+         OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
+        THEN reason0:='FACT_MATERIAL_EFFECT_RESOLVER_UNVERIFIED';EXIT;END IF;
+        effect_plan0:=effect_identity0->'plan';
+        lock_proof0:=effect_auth0.decision_material#>'{transport,sandbox_lock_readback}';
+        identity_oid0:=to_regprocedure('private.lf_sandbox_effect_identity_v2(text,uuid,jsonb,jsonb,text,bigint,text)');
+        writer_oid0:=to_regprocedure(effect_plan0->>'invoker_ref');
+        relation_oid0:=to_regclass(format('%I.%I',effect_plan0->>'target_schema',effect_plan0->>'target_relation'));
+        value0:=NULL;
+        CASE kv.key
+         WHEN 'shared_write_version_or_lock_valid' THEN
+          SELECT * INTO current_lock0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+          value0:=p_event='ENTER' AND jsonb_typeof(lock_proof0)='object'
+           AND lock_proof0->>'execution_id'=p_execution_id AND current_lock0.status='IN_PROGRESS'
+           AND lock_proof0->>'lease_owner'=current_lock0.lease_owner
+           AND lock_proof0->'lease_fence'=to_jsonb(current_lock0.lease_fence)
+           AND (lock_proof0->>'lease_expires_at')::timestamptz=current_lock0.lease_expires_at
+           AND (lock_proof0->>'checked_at')::timestamptz<current_lock0.lease_expires_at
+           AND current_lock0.lease_expires_at>clock_timestamp()
+           AND identity_oid0 IS NOT NULL AND lock_proof0->>'producer_definition_sha256'=
+             encode(sha256(convert_to(pg_get_functiondef(identity_oid0),'UTF8')),'hex');
+         WHEN 'real_deadline_under_lock_verified' THEN
+          SELECT * INTO current_lock0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+          value0:=p_event='ENTER' AND lock_proof0->>'execution_id'=p_execution_id
+           AND current_lock0.status='IN_PROGRESS' AND lock_proof0->>'lease_owner'=current_lock0.lease_owner
+           AND lock_proof0->'lease_fence'=to_jsonb(current_lock0.lease_fence)
+           AND (lock_proof0->>'lease_expires_at')::timestamptz=current_lock0.lease_expires_at
+           AND (lock_proof0->>'checked_at')::timestamptz<current_lock0.lease_expires_at
+           AND current_lock0.lease_expires_at>clock_timestamp()
+           AND identity_oid0 IS NOT NULL AND lock_proof0->>'producer_definition_sha256'=
+             encode(sha256(convert_to(pg_get_functiondef(identity_oid0),'UTF8')),'hex');
+         WHEN 'capability_target_and_action_resolved' THEN
+          value0:=p_event='ENTER' AND effect_plan0->>'state'='READY_FOR_NATIVE_INVOKER'
+           AND effect_plan0->>'target_code'=dispatch_pin0->>'target_code'
+           AND effect_plan0->>'action'=dispatch_pin0->>'action' AND relation_oid0 IS NOT NULL
+           AND writer_oid0 IS NOT NULL;
+         WHEN 'capability_preflight_observed' THEN
+          value0:=p_event='ENTER' AND effect_plan0->>'state'='READY_FOR_NATIVE_INVOKER'
+           AND relation_oid0 IS NOT NULL AND EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=relation_oid0 AND c.relrowsecurity)
+           AND writer_oid0 IS NOT NULL AND effect_identity0->>'writer_sha256'=
+             encode(sha256(convert_to(pg_get_functiondef(writer_oid0),'UTF8')),'hex');
+         WHEN 'canonical_write_route_valid' THEN
+          value0:=p_event='ENTER' AND writer_oid0=to_regprocedure('private.lf_sandbox_run_record_v2(text,jsonb,jsonb)')
+           AND effect_plan0->>'invoker_ref'=dispatch_pin0->>'invoker_ref'
+           AND effect_identity0->>'writer_sha256'=dispatch_pin0->>'invoker_definition_sha256'
+           AND effect_identity0->>'writer_sha256'=encode(sha256(convert_to(pg_get_functiondef(writer_oid0),'UTF8')),'hex');
+         WHEN 'canonical_write_effect_scope_attested' THEN
+          value0:=p_event='ENTER' AND pr.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
+           AND effect_plan0->>'scope'='SANDBOX_ONLY' AND effect_plan0->>'effect'='MUTATION'
+           AND effect_plan0#>'{row_equals,production_blocked}'='true'::jsonb
+           AND effect_plan0#>>'{row_equals,operation_code}'=ctx->>'operation_code'
+           AND sandbox_binding0->>'state'='CONTRACT_BOUND' AND sandbox_binding0->>'effect_class'='SANDBOX_SCOPED_WRITE';
+         WHEN 'schema_inspection_current' THEN
+          value0:=p_event='ENTER' AND relation_oid0 IS NOT NULL
+           AND EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=relation_oid0 AND c.relkind IN ('r','p') AND c.relrowsecurity)
+           AND jsonb_typeof(effect_plan0->'columns')='array' AND jsonb_array_length(effect_plan0->'columns')>0
+           AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(effect_plan0->'columns') col
+            WHERE NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=relation_oid0
+             AND a.attname=col AND a.attnum>0 AND NOT a.attisdropped));
+         WHEN 'generic_contract_authority_valid' THEN
+          value0:=p_event='ENTER' AND effect_plan0->>'state'='READY_FOR_NATIVE_INVOKER'
+           AND sandbox_binding0->>'state'='CONTRACT_BOUND'
+           AND sandbox_binding0->>'effect_class'='SANDBOX_SCOPED_WRITE'
+           AND sandbox_binding0->>'contract_sha256'=dispatch_pin0->>'contract_sha256'
+           AND effect_plan0->>'invoker_ref'=dispatch_pin0->>'invoker_ref'
+           AND effect_plan0->>'action'=dispatch_pin0->>'action'
+           AND effect_plan0->>'target_code'=dispatch_pin0->>'target_code'
+           AND effect_plan0->'limit'='1'::jsonb AND effect_plan0->>'scope'='SANDBOX_ONLY';
+         WHEN 'environment_destinations_canonical' THEN
+          value0:=relation_oid0 IS NOT NULL AND effect_plan0->>'target_schema'='public'
+           AND effect_plan0->>'target_relation'='lf_sandbox_runs'
+           AND effect_plan0->>'scope'='SANDBOX_ONLY'
+           AND effect_plan0->>'target_code'=dispatch_pin0->>'target_code'
+           AND sandbox_binding0->>'contract_sha256'=effect_plan0->>'contract_sha256';
+         WHEN 'thresholds_from_canonical_config' THEN
+          value0:=EXISTS(SELECT 1 FROM public.lf_operation_contracts c
+           CROSS JOIN LATERAL jsonb_array_elements(c.allowed#>'{sandbox_construction,targets}') t
+           WHERE c.operation_code=ctx->>'operation_code' AND c.contract_sha=effect_identity0->>'contract_sha256'
+            AND c.status='ACTIVE_ENFORCEMENT' AND t->>'code'=effect_plan0->>'target_code'
+            AND t#>ARRAY['actions',effect_plan0->>'action','max_rows']=effect_plan0->'limit'
+            AND private.lf_component_digest_v1(c.allowed->'sandbox_construction')=effect_identity0->>'policy_sha256');
+         WHEN 'evidence_canonical_digest_verified' THEN
+          value0:=pr.receipt_sha256=private.lf_sha256_jsonb_v1(pr.decision_material)
+           AND effect_auth0.receipt_sha256=private.lf_sha256_jsonb_v1(effect_auth0.decision_material)
+           AND effect_auth0.decision_material#>>'{transport,sandbox_effect_identity_sha256}'=private.lf_sha256_jsonb_v1(effect_identity0)
+           AND (p_event='ENTER' OR (p_event='COMPLETE' AND jsonb_typeof(terminal_ledger0)='object'
+            AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0)));
+         WHEN 'evidence_identity_and_status_coherent' THEN
+          value0:=pr.execution_id=p_execution_id AND pr.step_id=p_step_id AND pr.event=p_event
+           AND pr.decision_material#>>'{occurrence_binding,phase}'='PREPARED'
+           AND effect_auth0.execution_id=p_execution_id AND effect_auth0.step_id=p_step_id
+           AND (p_event='ENTER' OR (p_event='COMPLETE' AND effect_auth0.decision='ALLOW'
+            AND effect_auth0.normative_status='CALCULATED_COMPLIANT' AND jsonb_typeof(terminal_ledger0)='object'));
+         WHEN 'duplicate_identity_semantic_conflict_resolved' THEN
+          value0:=NOT EXISTS(SELECT 1 FROM public.lf_operation_effect_guard g
+           WHERE g.execution_id=p_execution_id AND g.effect_scope=effect_identity0->>'effect_scope'
+            AND (g.effect_request_sha256 IS DISTINCT FROM effect_identity0->>'request_sha256'
+             OR g.dispatch_key IS DISTINCT FROM effect_identity0->>'dispatch_key'));
+         WHEN 'durable_readback_verified' THEN
+          value0:=p_event='COMPLETE' AND jsonb_typeof(terminal_ledger0)='object'
+           AND jsonb_typeof(row0)='object' AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0);
+        END CASE;
+        IF value0 IS DISTINCT FROM true THEN reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;END IF;
+        vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',value0));
+        source_refs0:=source_refs0||jsonb_build_object(kv.key,source_refs0->'operation_effect_mode_contract_valid'
+         ||CASE WHEN kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified')
+          THEN jsonb_build_object('lock_readback_sha256',private.lf_sha256_jsonb_v1(lock_proof0)) ELSE '{}'::jsonb END);
        ELSIF kv.key IN ('sql_effect_cardinality_verified','row_effect_readback_valid') THEN
         -- These facts are due only after the writer. The effect-mode branch
         -- has already authenticated ENTER and re-read the SUCCEEDED guard,
@@ -1470,7 +1604,1289 @@ BEGIN
   -- Catalog-wide reviewed batch. Pin the exact normative timing and scope
   -- before declaring exclusions. Unresolved due facts never gain authority.
   review_count0:=0;review_due0:=0;review_out0:=0;review_gap0:=0;review_bound0:=0;
-  FOR review0 IN SELECT value FROM jsonb_array_elements('[{"rule":"ATOMIC_VERSION_LOCK_ORDER","scope":"Escritura compartida, contador, límite o lock concurrente.","groups":3,"facts":{"shared_write_version_or_lock_valid":{"timing":"antes de escritura compartida","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"shared_limit_transaction_atomic":{"timing":"al modificar contador o límite compartido","type":"boolean","phase":"OUT","reason":"The writer inserts one new audit row; max_rows is a fixed contract limit, not a mutable shared counter. Effect guard and fence obligations remain due.","producer":null},"lock_order_and_backoff_valid":{"timing":"al adquirir múltiples locks o reintentar conflicto","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"AUTHORIZED_RESTRICTION_PROVENANCE","scope":"Incorporación, interpretación, exclusión y cambio de restricciones, incluida autoridad de operación técnica originada en chat.","groups":5,"facts":{"restriction_approval_and_origin_valid":{"timing":"Al incorporar restricción, acreditar fuente y aprobación sin convertir etiqueta o rol en autoridad.","type":"boolean","phase":"OUT","reason":"E9 consumes the admitted restriction set, not incorporation of a restriction.","producer":null},"restriction_scope_and_existing_controls_valid":{"timing":"Al resolver alcance técnico, administrativo o delegado: transporte autenticado, rol efectivo, operación, capacidad, dominio, entorno, efecto, recibo y mínimo privilegio antes de aplicar; no exigir login individual si el contrato no exige identidad humana ni inferir credenciales de LF_GOVERNANCE o SUPER_ADMIN_GOVERNANCE.","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"applicability_exclusion_positive_authority":{"timing":"Al excluir control o decisión humana, acreditar no aplicación positiva por contrato, nunca por ausencia de datos.","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"restriction_decision_semantic_parity":{"timing":"Al homologar o sustituir obligación, preservar autoridad fuente y distinguir origen conversacional, procedencia nativa y ejecutor técnico.","type":"boolean","phase":"OUT","reason":"E9 does not homologate or replace restrictions; separate declaration/promotion retains this obligation.","producer":null},"human_decision_authority_receipt_valid":{"timing":"Cuando contrato exige decisión humana, verificar recibo auténtico vinculado a sujeto, alcance y efecto, sin inferirlo de propietario, chat o rol; si no exige, acreditar no aplicación por contrato.","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"BOUNDED_TIMEOUT_GUARANTEED_EXIT","scope":"Operación o espera sujeta a plazo, error o recuperación.","groups":4,"facts":{"operation_timeout_configured":{"timing":"antes de espera u operación","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"timeout_change_causally_supported":{"timing":"al alterar timeout","type":"boolean","phase":"OUT","reason":"The fixed audit-row action does not alter timeout configuration.","producer":null},"guaranteed_exit_and_abandonment_valid":{"timing":"al diseñar salida o resolver estado abandonado","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"retryability_and_literal_failure_valid":{"timing":"al clasificar fallo o reintentar","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"CANONICAL_OPERATION_CLOCK","scope":"Operación con vigencia, vencimiento o umbral temporal.","groups":4,"facts":{"operation_clock_consistent":{"timing":"al resolver vigencia de la operación","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"same_transaction_visibility_valid":{"timing":"al publicar y resolver vigencia en transacción","type":"boolean","phase":"OUT","reason":"E9 does not publish normative versions; the migration retains publication visibility checks.","producer":null},"temporal_threshold_boundary_tested":{"timing":"al probar umbral de tiempo","type":"boolean","phase":"OUT","reason":"Temporal boundary testing belongs to separate validation, not this writer.","producer":null},"real_deadline_under_lock_verified":{"timing":"al autorizar efecto con deadline bajo lock","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null}}},{"rule":"CAPABILITY_PREFLIGHT_OBSERVED","scope":"Trabajo dependiente de herramienta, recurso o canal.","groups":3,"facts":{"capability_target_and_action_resolved":{"timing":"al descubrir acción y recurso","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"capability_preflight_observed":{"timing":"antes de trabajo dependiente","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"capability_failure_causality_scoped":{"timing":"ante fallo de capacidad","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"CAUSAL_EXPERIMENT_BEFORE_REPAIR","scope":"Reparación cuando causa o solución requiere acreditación.","groups":3,"facts":{"repair_hypothesis_and_first_cause_evidenced":{"timing":"antes de reparar causa no demostrada","type":"boolean","phase":"OUT","reason":"REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.","producer":null},"repair_proposed_change_causally_supported":{"timing":"antes de modificar","type":"boolean","phase":"OUT","reason":"REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.","producer":null},"repair_causal_regression_readback":{"timing":"después de corrección","type":"boolean","phase":"OUT","reason":"REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.","producer":null}}},{"rule":"CONTENT_FINDING_NONBLOCKING_FLOW","scope":"Diagnóstico con defectos, bloqueos o trabajo independiente.","groups":4,"facts":{"flow_error_vs_content_distinguished":{"timing":"al clasificar hallazgo","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"eligible_independent_steps_continue":{"timing":"cuando quedan unidades independientes elegibles","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"material_acceptance_gate_preserved":{"timing":"al decidir promoción, efecto o aceptación","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"local_blocker_effective_scope_valid":{"timing":"al declarar o reconciliar bloqueo","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"CONTEXT_BUDGET_JIT","scope":"Resolución, distribución y reanudación de contexto de operación.","groups":3,"facts":{"context_policy_pin_valid":{"timing":"al resolver y fijar políticas","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"context_budget_compliant":{"timing":"antes de distribuir o reanudar contexto","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"context_minimum_jit_valid":{"timing":"al seleccionar material o resolver detalle","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"CONTINUOUS_EXECUTION_ENFORCEMENT","scope":"Ejecución autorizada y su continuidad, incluyendo retorno y tarea programada.","groups":3,"facts":{"next_eligible_step_dispatched":{"timing":"cuando existe siguiente paso elegible","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":"lf_execution_facts_v1"},"authorized_executor_and_resume_bound":{"timing":"al resolver ejecutor, espera externa o reanudación","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"terminal_or_blocker_claim_valid":{"timing":"al afirmar cierre o bloqueo terminal","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"DATABASE_ACCESS_ISOLATION","scope":"Diseño, cambio o verificación de acceso a BD.","groups":3,"facts":{"database_effective_grants_minimal":{"timing":"al definir o usar permisos efectivos","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"database_tenant_boundary_verified":{"timing":"si existe frontera multi-tenant","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"database_immutable_ledger_protected":{"timing":"si el objeto es ledger declarado inmutable","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"DERIVED_RELATION_SINGLE_SOURCE","scope":"Diseño de relación, persistencia derivable o identidad repetida.","groups":3,"facts":{"relation_canonical_source_unique":{"timing":"al elegir fuente","type":"boolean","phase":"OUT","reason":"The writer uses the fixed registered audit relation, not a source-selection or relation-design operation.","producer":null},"relation_derived_not_duplicated":{"timing":"al diseñar relación o persistencia auxiliar","type":"boolean","phase":"OUT","reason":"The fixed existing audit relation is not designed or supplemented by a new derived relation.","producer":null},"duplicate_identity_semantic_conflict_resolved":{"timing":"ante identidad estable repetida","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"DURABLE_GIT_SUPABASE_PERSISTENCE","scope":"Persistencia o traspaso de artefacto y estado operativo.","groups":3,"facts":{"durable_artifact_and_state_bound":{"timing":"al persistir artefacto y estado","type":"boolean","phase":"POST","reason":"Published terminal/readback timing; ENTER precedes the effect.","producer":null},"durable_readback_verified":{"timing":"al afirmar cierre durable","type":"boolean","phase":"POST","reason":"Published terminal/readback timing; ENTER precedes the effect.","producer":null},"durable_handoff_independent_local_storage":{"timing":"al traspasar o recuperar","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"DURABLE_RECOVERY_SINGLE_WRITER","scope":"Tarea con efecto, claim, recuperación o cierre por fallo.","groups":3,"facts":{"recovery_single_writer_idempotent":{"timing":"antes de ejecutar efecto o reclamar","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"recovery_cursor_and_revision_valid":{"timing":"al recuperar o elegir sucesora","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":"lf_execution_facts_v1"},"recovery_timeout_terminal_valid":{"timing":"ante timeout o abandono y al declarar salida","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"EFFECTIVE_VERDICT_TRANSITIVE_INVALIDATION","scope":"Lectura de veredicto efectivo, cambio material o invalidación.","groups":3,"facts":{"effective_verdict_current_evidence":{"timing":"al usar veredicto","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":"lf_execution_facts_v1"},"invalidation_material_graph_propagated":{"timing":"ante cambio material de dependencia","type":"boolean","phase":"OUT","reason":"The audit-row action does not change the dependency graph of verdicts.","producer":null},"invalidated_history_preserved":{"timing":"al invalidar o revalidar","type":"boolean","phase":"OUT","reason":"The audit-row action does not invalidate or rewrite verdict history.","producer":null}}},{"rule":"EKB_PREVENTION_CLOSURE","scope":"Inicio de ejecución y cierre de bloque con errores.","groups":2,"facts":{"ekb_preflight_relevant_valid":{"timing":"antes de ejecutar","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"ekb_error_learning_receipt_valid":{"timing":"al cerrar bloque con error nuevo o recurrente","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"EVIDENCE_ENVELOPE_INTEGRITY","scope":"Acreditación, transporte o uso de evidencia.","groups":5,"facts":{"evidence_canonical_digest_verified":{"timing":"al verificar envelope","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"evidence_identity_and_status_coherent":{"timing":"al usar evidencia para decisión","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"evidence_material_transport_verified":{"timing":"al transferir o recibir artefacto","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"test_receipt_mode_and_failure_preserved":{"timing":"al interpretar recibo de prueba","type":"boolean","phase":"OUT","reason":"The effect receipt is not a test receipt; test-receipt controls remain due in validation.","producer":null},"causal_lineage_and_execution_layers_proven":{"timing":"al acreditar procedencia y ejecución","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"FROZEN_OBLIGATION_COVERAGE","scope":"Definición y evaluación del universo de controles.","groups":3,"facts":{"coverage_universe_canonical_frozen":{"timing":"antes de evaluar","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"coverage_mapping_and_residual_valid":{"timing":"al reconciliar cobertura","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"coverage_exclusions_authorized":{"timing":"al excluir requisito","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"GOVERNED_ACTIVATION_CUTOVER","scope":"Activación, binding o retiro de control reemplazado.","groups":4,"facts":{"activation_scope_and_authority_valid":{"timing":"antes de habilitar efecto","type":"boolean","phase":"OUT","reason":"REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.","producer":null},"activation_live_consumer_evidence_valid":{"timing":"antes de activar consumidor","type":"boolean","phase":"OUT","reason":"REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.","producer":null},"cutover_predecessor_retirement_safe":{"timing":"al retirar predecesor","type":"boolean","phase":"OUT","reason":"REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.","producer":null},"replacement_capability_preservation_real_e2e":{"timing":"al acreditar reemplazo efectivo","type":"boolean","phase":"OUT","reason":"REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.","producer":null}}},{"rule":"GOVERNED_SINGLE_WRITE_ROUTE","scope":"Escritura gobernada, tarea/PR o migración y merge.","groups":8,"facts":{"canonical_write_route_valid":{"timing":"al resolver writer","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"migration_train_exclusive_valid":{"timing":"antes de encolar Train","type":"boolean","phase":"OUT","reason":"The writer neither enqueues nor invokes Merge Train.","producer":null},"merge_tracking_exact_identity":{"timing":"al seguir merge","type":"boolean","phase":"OUT","reason":"The writer has no merge-tracking action.","producer":null},"canonical_task_identity_owner_unique":{"timing":"antes de crear tarea, issue o PR","type":"boolean","phase":"OUT","reason":"The action records a sandbox run; it does not create a task, issue or PR.","producer":null},"canonical_write_effect_scope_attested":{"timing":"antes de efecto de escritura","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"migration_naming_and_applied_recovery_valid":{"timing":"al nombrar migración o recuperar aplicada","type":"boolean","phase":"OUT","reason":"The sandbox audit writer does not name or recover a migration.","producer":null},"mutation_target_explicit_and_read_only_preserved":{"timing":"antes de mutar superficie","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":"lf_execution_facts_v1"},"admitted_train_head_immutable":{"timing":"desde admisión hasta merge","type":"boolean","phase":"OUT","reason":"The sandbox audit writer does not admit or merge a GitHub Train head.","producer":null}}},{"rule":"GROUNDED_JUDGMENT_EVIDENCE","scope":"Juicio o afirmación de comportamiento de prueba.","groups":3,"facts":{"judgment_exact_subject_and_evidence_valid":{"timing":"antes de emitir juicio","type":"boolean","phase":"OUT","reason":"The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.","producer":null},"judgment_provenance_quality_separate":{"timing":"al interpretar procedencia y calidad","type":"boolean","phase":"OUT","reason":"The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.","producer":null},"test_claim_control_specific_valid":{"timing":"al afirmar resultado de prueba","type":"boolean","phase":"OUT","reason":"The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.","producer":null}}},{"rule":"INCREMENTAL_REUSE_FOCUSED_REPAIR","scope":"Reutilización, cambio incremental o reparación.","groups":3,"facts":{"reuse_compatibility_valid":{"timing":"al seleccionar material existente","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"repair_scope_impact_valid":{"timing":"antes de reparar y reevaluar delta","type":"boolean","phase":"OUT","reason":"The action does not repair an artifact or modify approval scope.","producer":null},"reused_approval_currentness_valid":{"timing":"al reutilizar aprobación","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"INSTANCE_CONFIG_NO_HARDCODE","scope":"Diseño de componente común, parámetro o destino ambiental.","groups":5,"facts":{"thresholds_from_canonical_config":{"timing":"al resolver umbral o valor de instancia","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"engine_instance_neutral":{"timing":"al construir motor compartido","type":"boolean","phase":"OUT","reason":"The action does not build a shared engine.","producer":null},"instance_parity_test_valid":{"timing":"al modificar motor compartido","type":"boolean","phase":"OUT","reason":"The action does not modify or test a shared engine.","producer":null},"environment_destinations_canonical":{"timing":"al resolver destino","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"shared_component_ownership_scope_valid":{"timing":"al definir o cambiar componente común","type":"boolean","phase":"OUT","reason":"The action consumes the registered writer and does not define or change a shared component.","producer":null}}},{"rule":"ISOLATED_THREAD_TRANSPORT","scope":"Transporte entre hilos o pasos con riesgo de referencia mutable.","groups":3,"facts":{"thread_queue_and_stop_valid":{"timing":"al coordinar hilos o cerrar cola","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"step_value_isolation_valid":{"timing":"al transferir dato entre pasos","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"transport_no_loss_verified":{"timing":"al acreditar conservación y aislamiento","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"LEAST_PRIVILEGE_EXECUTION_BOUNDARY","scope":"Selección de herramienta, comando o efecto autorizado.","groups":3,"facts":{"execution_effect_authority_scoped":{"timing":"antes de producir efecto","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"execution_environment_minimal_isolated":{"timing":"antes de ejecutar comando o código","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"secret_and_safety_boundary_preserved":{"timing":"al usar o transportar credenciales y resultados","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"LIVE_RULE_REFERENCE_REPLACEMENT","scope":"Promoción, modificación, reemplazo o retiro de regla.","groups":3,"facts":{"live_rule_dependencies_valid":{"timing":"antes de promover o cambiar referencias","type":"boolean","phase":"OUT","reason":"The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.","producer":null},"replacement_coverage_and_trace_valid":{"timing":"al sustituir identidad","type":"boolean","phase":"OUT","reason":"The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.","producer":null},"retirement_consumer_verified":{"timing":"antes de retirar regla o control anterior","type":"boolean","phase":"OUT","reason":"The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.","producer":null}}},{"rule":"LOTIZATION_DURABLE_HANDOFF","scope":"Trabajo extenso, cierre de lote o recuperación de checkpoint.","groups":3,"facts":{"lot_scope_and_evidence_valid":{"timing":"al definir lote y comprobar evidencia","type":"boolean","phase":"OUT","reason":"One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.","producer":null},"lot_durable_cursor_current":{"timing":"al guardar o recuperar checkpoint","type":"boolean","phase":"OUT","reason":"One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.","producer":null},"lot_dependency_and_rediscovery_valid":{"timing":"antes de continuar lote dependiente o redescubrir","type":"boolean","phase":"OUT","reason":"One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.","producer":null}}},{"rule":"NATIVE_EXECUTOR_PROVENANCE","scope":"Ejecución seleccionada como nativa; antes de ejecutar y al registrar recibo.","groups":5,"facts":{"native_executor_mode":{"timing":"al comprobar par nativo modo/proveedor","type":"text","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":"lf_execution_facts_v1"},"native_executor_provider":{"timing":"al comprobar par nativo modo/proveedor","type":"text","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"native_session_current":{"timing":"al ejecutar o reanudar conversación propietaria","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"native_provenance_valid":{"timing":"al acreditar procedencia real","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"native_remote_fallback_used":{"timing":"al seleccionar o sustituir ejecutor nativo","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"native_execution_bound":{"timing":"al vincular ejecución y recibo a request/etapa","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"OPERATION_TERMINAL_READBACK","scope":"Transición de estado, promoción o afirmación de cierre.","groups":3,"facts":{"operation_lifecycle_layers_valid":{"timing":"al interpretar transición y estados","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":"lf_execution_facts_v1"},"operation_terminal_readback_valid":{"timing":"al declarar cierre","type":"boolean","phase":"POST","reason":"Published terminal/readback timing; ENTER precedes the effect.","producer":null},"operation_applicable_promotion_valid":{"timing":"al promover cuando corresponda","type":"boolean","phase":"OUT","reason":"E9 runtime is not normative promotion; the migration retains promotion gates.","producer":null}}},{"rule":"OPTIMIZATION_GATES_PARITY","scope":"Cambio de runtime o activación de fast/batch/cache.","groups":3,"facts":{"optimized_route_gate_parity":{"timing":"antes de activar ruta optimizada","type":"boolean","phase":"OUT","reason":"The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.","producer":null},"optimization_measurement_real_comparable":{"timing":"al afirmar mejora real","type":"boolean","phase":"OUT","reason":"The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.","producer":null},"optimization_reuse_currentness_valid":{"timing":"al reutilizar cache o resultado","type":"boolean","phase":"OUT","reason":"The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.","producer":null}}},{"rule":"ORDERED_IDEMPOTENT_CALLBACK","scope":"Callback, dispatch asíncrono o evento secuenciado.","groups":5,"facts":{"callback_identity_and_timeout_valid":{"timing":"al registrar callback o espera","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"event_sequence_enforced":{"timing":"al recibir evento secuenciado","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"pending_events_drain_valid":{"timing":"al completar precedente con eventos pendientes","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"async_dispatch_ack_correlated":{"timing":"al acreditar dispatch","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"async_upstream_output_materialized":{"timing":"antes de consumir salida upstream","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"PARENT_CHILD_RETURN_JOIN","scope":"Invocación hija, retorno de control o cierre coordinado.","groups":3,"facts":{"parent_child_binding_valid":{"timing":"al invocar hijo y vincular contexto","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"child_return_and_receipt_valid":{"timing":"al retornar hijo completado","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"parent_join_closure_valid":{"timing":"cuando se pretende cerrar padre con join","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"SCHEDULED_AUTOMATION_LIVENESS","scope":"Inicio, ejecución, suspensión o cierre de automatización autorizada.","groups":5,"facts":{"schedule_preservation_authorized":{"timing":"al mantener o suspender programación","type":"boolean","phase":"OUT","reason":"The audit-row writer does not maintain or suspend schedules.","producer":null},"safe_work_exhaustion_evidenced":{"timing":"al pretender cierre o suspensión por agotamiento","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"run_material_work_attribution_valid":{"timing":"al reportar trabajo de corrida","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"scheduled_start_checkpoint_bound":{"timing":"antes de cambio material si contrato exige inicio durable","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"scheduler_mutation_scope_authorized":{"timing":"antes de cambiar scheduler","type":"boolean","phase":"OUT","reason":"The audit-row writer has no scheduler mutation action.","producer":null}}},{"rule":"SCHEMA_FIRST_DURABLE_READBACK","scope":"Inspección de objeto y verificación de efecto de BD.","groups":3,"facts":{"schema_inspection_current":{"timing":"antes de consultar objeto no revisado","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"query_result_not_hidden":{"timing":"al interpretar consulta o error","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"row_effect_readback_valid":{"timing":"después del último writer","type":"boolean","phase":"POST","reason":"Published terminal/readback timing; ENTER precedes the effect.","producer":null}}},{"rule":"SOURCE_AUTHORITY_RESOLUTION","scope":"Resolución y uso de fuente operativa, soporte visual o artefacto existente. Los controles condicionales también requieren acreditar positivamente su no aplicación según la regla fuente; ausencia o falla de evidencia no equivale a exclusión.","groups":7,"facts":{"source_authority_supabase":{"timing":"antes de usar fuente como autoridad","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"source_canonical_resolution_valid":{"timing":"al resolver fuente canónica","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"source_family_classified":{"timing":"antes de hidratar fuente","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"source_fallback_controlled":{"timing":"si se necesita fallback; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"source_repository_binding_valid":{"timing":"si se usa GitHub como implementación; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"source_visual_support_valid":{"timing":"si se usa soporte visual; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"source_existing_artifact_valid":{"timing":"en EVALUATE_EXISTING o REMEDIATE_EXISTING; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"SQL_EFFECT_SINGLE_INVOCATION","scope":"Invocación de función SQL con efecto o mutación secuencial.","groups":3,"facts":{"sql_effect_invocation_isolated":{"timing":"antes de invocar función con efecto","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"sql_effect_cardinality_verified":{"timing":"después de invocar efecto","type":"boolean","phase":"POST","reason":"Published terminal/readback timing; ENTER precedes the effect.","producer":null},"sql_same_row_mutation_statement_valid":{"timing":"al modificar misma fila secuencialmente","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null}}},{"rule":"STAGE_APPROPRIATE_GENERIC_CONTRACT","scope":"Construcción y consumo de contratos compartidos, admisión, prueba y efecto según etapa, clase, dominio y entorno.","groups":3,"facts":{"generic_contract_authority_valid":{"timing":"Al resolver operación, destino, invocador, acciones, límites y autoridad vigente antes del efecto; no inferir permiso por estado, RLS o lectura histórica; separar solo lectura de escritura.","type":"boolean","phase":"PRE","reason":"Published pre-effect timing; COMPLETE does not authorize a new writer invocation.","producer":null},"stage_evidence_applicable":{"timing":"Al exigir evidencia de etapa y clase; admitir sandbox expresamente autorizado sin exigir producción ni candidato futuro; bloquear únicamente el efecto dependiente.","type":"boolean","phase":"BOTH","reason":"Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.","producer":null},"cross_class_control_valid":{"timing":"Al probar clases y dominios aplicables: admisión positiva por etapa y dominio, rechazo de ausencia o cruce de autoridad, frontera de producción preservada y reutilización de infraestructura, configuración y escritores existentes.","type":"boolean","phase":"OUT","reason":"Cross-class and domain testing belongs to separate validation; E9 must still pass scope and authority gates.","producer":null}}},{"rule":"UNBIASED_E2E_MUTATION_ORACLE","scope":"Diseño y ejecución de pruebas E2E, negativos o mutaciones exigibles.","groups":6,"facts":{"e2e_input_unbiased_valid":{"timing":"al preparar E2E","type":"boolean","phase":"OUT","reason":"This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.","producer":null},"negative_asserts_exact_control":{"timing":"al ejecutar negativo","type":"boolean","phase":"OUT","reason":"This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.","producer":null},"mutation_oracle_valid":{"timing":"al afirmar resistencia al contraejemplo por mutación","type":"boolean","phase":"OUT","reason":"This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.","producer":null},"negative_fixture_baseline_precondition_valid":{"timing":"antes de negativo","type":"boolean","phase":"OUT","reason":"This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.","producer":null},"oracle_independence_and_protection_as_required":{"timing":"cuando contrato exige oráculo independiente u oculto","type":"boolean","phase":"OUT","reason":"This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.","producer":null},"test_assertions_null_and_cardinality_fail_closed":{"timing":"al definir y ejecutar aserción","type":"boolean","phase":"OUT","reason":"This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.","producer":null}}},{"rule":"ZERO_COST_ONLY","scope":"Antes de cada invocación de runtime operativo de perfiles: los seis hechos se evalúan en una sola obligación indivisible. No se admite invocación por cumplimiento parcial, evidencia ausente ni fallback pagado.","groups":1,"facts":{"atestacion_requerida_disponible":{"timing":"Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.","type":"boolean","phase":"OUT","reason":"The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.","producer":null},"bypass_generador":{"timing":"Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.","type":"boolean","phase":"OUT","reason":"The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.","producer":null},"costo_cero_acreditado":{"timing":"Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.","type":"boolean","phase":"OUT","reason":"The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.","producer":null},"evidencia_sustituta":{"timing":"Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.","type":"boolean","phase":"OUT","reason":"The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.","producer":null},"openai_api_live":{"timing":"Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.","type":"boolean","phase":"OUT","reason":"The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.","producer":null},"runtime_real_autorizado":{"timing":"Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.","type":"boolean","phase":"OUT","reason":"The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.","producer":null}}}]'::jsonb) LOOP
+  FOR review0 IN SELECT value FROM jsonb_array_elements('[
+ {
+  "rule": "ATOMIC_VERSION_LOCK_ORDER",
+  "scope": "Escritura compartida, contador, límite o lock concurrente.",
+  "groups": 3,
+  "facts": {
+   "shared_write_version_or_lock_valid": {
+    "timing": "antes de escritura compartida",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "shared_limit_transaction_atomic": {
+    "timing": "al modificar contador o límite compartido",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer inserts one new audit row; max_rows is a fixed contract limit, not a mutable shared counter. Effect guard and fence obligations remain due.",
+    "producer": null
+   },
+   "lock_order_and_backoff_valid": {
+    "timing": "al adquirir múltiples locks o reintentar conflicto",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "AUTHORIZED_RESTRICTION_PROVENANCE",
+  "scope": "Incorporación, interpretación, exclusión y cambio de restricciones, incluida autoridad de operación técnica originada en chat.",
+  "groups": 5,
+  "facts": {
+   "restriction_approval_and_origin_valid": {
+    "timing": "Al incorporar restricción, acreditar fuente y aprobación sin convertir etiqueta o rol en autoridad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 consumes the admitted restriction set, not incorporation of a restriction.",
+    "producer": null
+   },
+   "restriction_scope_and_existing_controls_valid": {
+    "timing": "Al resolver alcance técnico, administrativo o delegado: transporte autenticado, rol efectivo, operación, capacidad, dominio, entorno, efecto, recibo y mínimo privilegio antes de aplicar; no exigir login individual si el contrato no exige identidad humana ni inferir credenciales de LF_GOVERNANCE o SUPER_ADMIN_GOVERNANCE.",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
+    "producer": null
+   },
+   "applicability_exclusion_positive_authority": {
+    "timing": "Al excluir control o decisión humana, acreditar no aplicación positiva por contrato, nunca por ausencia de datos.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "restriction_decision_semantic_parity": {
+    "timing": "Al homologar o sustituir obligación, preservar autoridad fuente y distinguir origen conversacional, procedencia nativa y ejecutor técnico.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 does not homologate or replace restrictions; separate declaration/promotion retains this obligation.",
+    "producer": null
+   },
+   "human_decision_authority_receipt_valid": {
+    "timing": "Cuando contrato exige decisión humana, verificar recibo auténtico vinculado a sujeto, alcance y efecto, sin inferirlo de propietario, chat o rol; si no exige, acreditar no aplicación por contrato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "BOUNDED_TIMEOUT_GUARANTEED_EXIT",
+  "scope": "Operación o espera sujeta a plazo, error o recuperación.",
+  "groups": 4,
+  "facts": {
+   "operation_timeout_configured": {
+    "timing": "antes de espera u operación",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
+    "producer": null
+   },
+   "timeout_change_causally_supported": {
+    "timing": "al alterar timeout",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed audit-row action does not alter timeout configuration.",
+    "producer": null
+   },
+   "guaranteed_exit_and_abandonment_valid": {
+    "timing": "al diseñar salida o resolver estado abandonado",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "retryability_and_literal_failure_valid": {
+    "timing": "al clasificar fallo o reintentar",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CANONICAL_OPERATION_CLOCK",
+  "scope": "Operación con vigencia, vencimiento o umbral temporal.",
+  "groups": 4,
+  "facts": {
+   "operation_clock_consistent": {
+    "timing": "al resolver vigencia de la operación",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "same_transaction_visibility_valid": {
+    "timing": "al publicar y resolver vigencia en transacción",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 does not publish normative versions; the migration retains publication visibility checks.",
+    "producer": null
+   },
+   "temporal_threshold_boundary_tested": {
+    "timing": "al probar umbral de tiempo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Temporal boundary testing belongs to separate validation, not this writer.",
+    "producer": null
+   },
+   "real_deadline_under_lock_verified": {
+    "timing": "al autorizar efecto con deadline bajo lock",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "CAPABILITY_PREFLIGHT_OBSERVED",
+  "scope": "Trabajo dependiente de herramienta, recurso o canal.",
+  "groups": 3,
+  "facts": {
+   "capability_target_and_action_resolved": {
+    "timing": "al descubrir acción y recurso",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "capability_preflight_observed": {
+    "timing": "antes de trabajo dependiente",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "capability_failure_causality_scoped": {
+    "timing": "ante fallo de capacidad",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CAUSAL_EXPERIMENT_BEFORE_REPAIR",
+  "scope": "Reparación cuando causa o solución requiere acreditación.",
+  "groups": 3,
+  "facts": {
+   "repair_hypothesis_and_first_cause_evidenced": {
+    "timing": "antes de reparar causa no demostrada",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.",
+    "producer": null
+   },
+   "repair_proposed_change_causally_supported": {
+    "timing": "antes de modificar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.",
+    "producer": null
+   },
+   "repair_causal_regression_readback": {
+    "timing": "después de corrección",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CONTENT_FINDING_NONBLOCKING_FLOW",
+  "scope": "Diagnóstico con defectos, bloqueos o trabajo independiente.",
+  "groups": 4,
+  "facts": {
+   "flow_error_vs_content_distinguished": {
+    "timing": "al clasificar hallazgo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed typed write does not classify findings in evaluated content; repair and evaluation retain that obligation.",
+    "producer": null
+   },
+   "eligible_independent_steps_continue": {
+    "timing": "cuando quedan unidades independientes elegibles",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The exact contract contains one REGISTER_RUN action, not a dispatcher selecting independent work units; continuation remains governed by the parent operation.",
+    "producer": null
+   },
+   "material_acceptance_gate_preserved": {
+    "timing": "al decidir promoción, efecto o aceptación",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "local_blocker_effective_scope_valid": {
+    "timing": "al declarar o reconciliar bloqueo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The typed writer does not declare, reconcile or remove a blocker; D07 and the owning operation retain that authority.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CONTEXT_BUDGET_JIT",
+  "scope": "Resolución, distribución y reanudación de contexto de operación.",
+  "groups": 3,
+  "facts": {
+   "context_policy_pin_valid": {
+    "timing": "al resolver y fijar políticas",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The single typed REGISTER_RUN mutation consumes the sealed occurrence and fixed row descriptor; it does not compile, distribute, resume or hydrate a model context capsule. The governed context compiler retains its own budget and policy obligations.",
+    "producer": null
+   },
+   "context_budget_compliant": {
+    "timing": "antes de distribuir o reanudar contexto",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The single typed REGISTER_RUN mutation consumes the sealed occurrence and fixed row descriptor; it does not compile, distribute, resume or hydrate a model context capsule. The governed context compiler retains its own budget and policy obligations.",
+    "producer": null
+   },
+   "context_minimum_jit_valid": {
+    "timing": "al seleccionar material o resolver detalle",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The single typed REGISTER_RUN mutation consumes the sealed occurrence and fixed row descriptor; it does not compile, distribute, resume or hydrate a model context capsule. The governed context compiler retains its own budget and policy obligations.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CONTINUOUS_EXECUTION_ENFORCEMENT",
+  "scope": "Ejecución autorizada y su continuidad, incluyendo retorno y tarea programada.",
+  "groups": 3,
+  "facts": {
+   "next_eligible_step_dispatched": {
+    "timing": "cuando existe siguiente paso elegible",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "authorized_executor_and_resume_bound": {
+    "timing": "al resolver ejecutor, espera externa o reanudación",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "terminal_or_blocker_claim_valid": {
+    "timing": "al afirmar cierre o bloqueo terminal",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "DATABASE_ACCESS_ISOLATION",
+  "scope": "Diseño, cambio o verificación de acceso a BD.",
+  "groups": 3,
+  "facts": {
+   "database_effective_grants_minimal": {
+    "timing": "al definir o usar permisos efectivos",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "database_tenant_boundary_verified": {
+    "timing": "si existe frontera multi-tenant",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "database_immutable_ledger_protected": {
+    "timing": "si el objeto es ledger declarado inmutable",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "DERIVED_RELATION_SINGLE_SOURCE",
+  "scope": "Diseño de relación, persistencia derivable o identidad repetida.",
+  "groups": 3,
+  "facts": {
+   "relation_canonical_source_unique": {
+    "timing": "al elegir fuente",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer uses the fixed registered audit relation, not a source-selection or relation-design operation.",
+    "producer": null
+   },
+   "relation_derived_not_duplicated": {
+    "timing": "al diseñar relación o persistencia auxiliar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed existing audit relation is not designed or supplemented by a new derived relation.",
+    "producer": null
+   },
+   "duplicate_identity_semantic_conflict_resolved": {
+    "timing": "ante identidad estable repetida",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "DURABLE_GIT_SUPABASE_PERSISTENCE",
+  "scope": "Persistencia o traspaso de artefacto y estado operativo.",
+  "groups": 3,
+  "facts": {
+   "durable_artifact_and_state_bound": {
+    "timing": "al persistir artefacto y estado",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Published terminal/readback timing; ENTER precedes the effect.",
+    "producer": null
+   },
+   "durable_readback_verified": {
+    "timing": "al afirmar cierre durable",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "durable_handoff_independent_local_storage": {
+    "timing": "al traspasar o recuperar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 persists its exact receipt; this one writer does not transfer or recover an artifact handoff.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "DURABLE_RECOVERY_SINGLE_WRITER",
+  "scope": "Tarea con efecto, claim, recuperación o cierre por fallo.",
+  "groups": 3,
+  "facts": {
+   "recovery_single_writer_idempotent": {
+    "timing": "antes de ejecutar efecto o reclamar",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
+    "producer": null
+   },
+   "recovery_cursor_and_revision_valid": {
+    "timing": "al recuperar o elegir sucesora",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "recovery_timeout_terminal_valid": {
+    "timing": "ante timeout o abandono y al declarar salida",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "EFFECTIVE_VERDICT_TRANSITIVE_INVALIDATION",
+  "scope": "Lectura de veredicto efectivo, cambio material o invalidación.",
+  "groups": 3,
+  "facts": {
+   "effective_verdict_current_evidence": {
+    "timing": "al usar veredicto",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "invalidation_material_graph_propagated": {
+    "timing": "ante cambio material de dependencia",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The audit-row action does not change the dependency graph of verdicts.",
+    "producer": null
+   },
+   "invalidated_history_preserved": {
+    "timing": "al invalidar o revalidar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The audit-row action does not invalidate or rewrite verdict history.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "EKB_PREVENTION_CLOSURE",
+  "scope": "Inicio de ejecución y cierre de bloque con errores.",
+  "groups": 2,
+  "facts": {
+   "ekb_preflight_relevant_valid": {
+    "timing": "antes de ejecutar",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
+    "producer": null
+   },
+   "ekb_error_learning_receipt_valid": {
+    "timing": "al cerrar bloque con error nuevo o recurrente",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "EVIDENCE_ENVELOPE_INTEGRITY",
+  "scope": "Acreditación, transporte o uso de evidencia.",
+  "groups": 5,
+  "facts": {
+   "evidence_canonical_digest_verified": {
+    "timing": "al verificar envelope",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "evidence_identity_and_status_coherent": {
+    "timing": "al usar evidencia para decisión",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "evidence_material_transport_verified": {
+    "timing": "al transferir o recibir artefacto",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "test_receipt_mode_and_failure_preserved": {
+    "timing": "al interpretar recibo de prueba",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The effect receipt is not a test receipt; test-receipt controls remain due in validation.",
+    "producer": null
+   },
+   "causal_lineage_and_execution_layers_proven": {
+    "timing": "al acreditar procedencia y ejecución",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "FROZEN_OBLIGATION_COVERAGE",
+  "scope": "Definición y evaluación del universo de controles.",
+  "groups": 3,
+  "facts": {
+   "coverage_universe_canonical_frozen": {
+    "timing": "antes de evaluar",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
+    "producer": null
+   },
+   "coverage_mapping_and_residual_valid": {
+    "timing": "al reconciliar cobertura",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "coverage_exclusions_authorized": {
+    "timing": "al excluir requisito",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "GOVERNED_ACTIVATION_CUTOVER",
+  "scope": "Activación, binding o retiro de control reemplazado.",
+  "groups": 4,
+  "facts": {
+   "activation_scope_and_authority_valid": {
+    "timing": "antes de habilitar efecto",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   },
+   "activation_live_consumer_evidence_valid": {
+    "timing": "antes de activar consumidor",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   },
+   "cutover_predecessor_retirement_safe": {
+    "timing": "al retirar predecesor",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   },
+   "replacement_capability_preservation_real_e2e": {
+    "timing": "al acreditar reemplazo efectivo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "GOVERNED_SINGLE_WRITE_ROUTE",
+  "scope": "Escritura gobernada, tarea/PR o migración y merge.",
+  "groups": 8,
+  "facts": {
+   "canonical_write_route_valid": {
+    "timing": "al resolver writer",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "migration_train_exclusive_valid": {
+    "timing": "antes de encolar Train",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer neither enqueues nor invokes Merge Train.",
+    "producer": null
+   },
+   "merge_tracking_exact_identity": {
+    "timing": "al seguir merge",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer has no merge-tracking action.",
+    "producer": null
+   },
+   "canonical_task_identity_owner_unique": {
+    "timing": "antes de crear tarea, issue o PR",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action records a sandbox run; it does not create a task, issue or PR.",
+    "producer": null
+   },
+   "canonical_write_effect_scope_attested": {
+    "timing": "antes de efecto de escritura",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "migration_naming_and_applied_recovery_valid": {
+    "timing": "al nombrar migración o recuperar aplicada",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The sandbox audit writer does not name or recover a migration.",
+    "producer": null
+   },
+   "mutation_target_explicit_and_read_only_preserved": {
+    "timing": "antes de mutar superficie",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "admitted_train_head_immutable": {
+    "timing": "desde admisión hasta merge",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The sandbox audit writer does not admit or merge a GitHub Train head.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "GROUNDED_JUDGMENT_EVIDENCE",
+  "scope": "Juicio o afirmación de comportamiento de prueba.",
+  "groups": 3,
+  "facts": {
+   "judgment_exact_subject_and_evidence_valid": {
+    "timing": "antes de emitir juicio",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.",
+    "producer": null
+   },
+   "judgment_provenance_quality_separate": {
+    "timing": "al interpretar procedencia y calidad",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.",
+    "producer": null
+   },
+   "test_claim_control_specific_valid": {
+    "timing": "al afirmar resultado de prueba",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "INCREMENTAL_REUSE_FOCUSED_REPAIR",
+  "scope": "Reutilización, cambio incremental o reparación.",
+  "groups": 3,
+  "facts": {
+   "reuse_compatibility_valid": {
+    "timing": "al seleccionar material existente",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "repair_scope_impact_valid": {
+    "timing": "antes de reparar y reevaluar delta",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action does not repair an artifact or modify approval scope.",
+    "producer": null
+   },
+   "reused_approval_currentness_valid": {
+    "timing": "al reutilizar aprobación",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "INSTANCE_CONFIG_NO_HARDCODE",
+  "scope": "Diseño de componente común, parámetro o destino ambiental.",
+  "groups": 5,
+  "facts": {
+   "thresholds_from_canonical_config": {
+    "timing": "al resolver umbral o valor de instancia",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "engine_instance_neutral": {
+    "timing": "al construir motor compartido",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action does not build a shared engine.",
+    "producer": null
+   },
+   "instance_parity_test_valid": {
+    "timing": "al modificar motor compartido",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action does not modify or test a shared engine.",
+    "producer": null
+   },
+   "environment_destinations_canonical": {
+    "timing": "al resolver destino",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "shared_component_ownership_scope_valid": {
+    "timing": "al definir o cambiar componente común",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action consumes the registered writer and does not define or change a shared component.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "ISOLATED_THREAD_TRANSPORT",
+  "scope": "Transporte entre hilos o pasos con riesgo de referencia mutable.",
+  "groups": 3,
+  "facts": {
+   "thread_queue_and_stop_valid": {
+    "timing": "al coordinar hilos o cerrar cola",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "step_value_isolation_valid": {
+    "timing": "al transferir dato entre pasos",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "transport_no_loss_verified": {
+    "timing": "al acreditar conservación y aislamiento",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "LEAST_PRIVILEGE_EXECUTION_BOUNDARY",
+  "scope": "Selección de herramienta, comando o efecto autorizado.",
+  "groups": 3,
+  "facts": {
+   "execution_effect_authority_scoped": {
+    "timing": "antes de producir efecto",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
+    "producer": null
+   },
+   "execution_environment_minimal_isolated": {
+    "timing": "antes de ejecutar comando o código",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
+    "producer": null
+   },
+   "secret_and_safety_boundary_preserved": {
+    "timing": "al usar o transportar credenciales y resultados",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "LIVE_RULE_REFERENCE_REPLACEMENT",
+  "scope": "Promoción, modificación, reemplazo o retiro de regla.",
+  "groups": 3,
+  "facts": {
+   "live_rule_dependencies_valid": {
+    "timing": "antes de promover o cambiar referencias",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.",
+    "producer": null
+   },
+   "replacement_coverage_and_trace_valid": {
+    "timing": "al sustituir identidad",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.",
+    "producer": null
+   },
+   "retirement_consumer_verified": {
+    "timing": "antes de retirar regla o control anterior",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "LOTIZATION_DURABLE_HANDOFF",
+  "scope": "Trabajo extenso, cierre de lote o recuperación de checkpoint.",
+  "groups": 3,
+  "facts": {
+   "lot_scope_and_evidence_valid": {
+    "timing": "al definir lote y comprobar evidencia",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.",
+    "producer": null
+   },
+   "lot_durable_cursor_current": {
+    "timing": "al guardar o recuperar checkpoint",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.",
+    "producer": null
+   },
+   "lot_dependency_and_rediscovery_valid": {
+    "timing": "antes de continuar lote dependiente o redescubrir",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "NATIVE_EXECUTOR_PROVENANCE",
+  "scope": "Ejecución seleccionada como nativa; antes de ejecutar y al registrar recibo.",
+  "groups": 5,
+  "facts": {
+   "native_executor_mode": {
+    "timing": "al comprobar par nativo modo/proveedor",
+    "type": "text",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "native_executor_provider": {
+    "timing": "al comprobar par nativo modo/proveedor",
+    "type": "text",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "native_session_current": {
+    "timing": "al ejecutar o reanudar conversación propietaria",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "native_provenance_valid": {
+    "timing": "al acreditar procedencia real",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "native_remote_fallback_used": {
+    "timing": "al seleccionar o sustituir ejecutor nativo",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "native_execution_bound": {
+    "timing": "al vincular ejecución y recibo a request/etapa",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "OPERATION_TERMINAL_READBACK",
+  "scope": "Transición de estado, promoción o afirmación de cierre.",
+  "groups": 3,
+  "facts": {
+   "operation_lifecycle_layers_valid": {
+    "timing": "al interpretar transición y estados",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "operation_terminal_readback_valid": {
+    "timing": "al declarar cierre",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Published terminal/readback timing; ENTER precedes the effect.",
+    "producer": null
+   },
+   "operation_applicable_promotion_valid": {
+    "timing": "al promover cuando corresponda",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 runtime is not normative promotion; the migration retains promotion gates.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "OPTIMIZATION_GATES_PARITY",
+  "scope": "Cambio de runtime o activación de fast/batch/cache.",
+  "groups": 3,
+  "facts": {
+   "optimized_route_gate_parity": {
+    "timing": "antes de activar ruta optimizada",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.",
+    "producer": null
+   },
+   "optimization_measurement_real_comparable": {
+    "timing": "al afirmar mejora real",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.",
+    "producer": null
+   },
+   "optimization_reuse_currentness_valid": {
+    "timing": "al reutilizar cache o resultado",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "ORDERED_IDEMPOTENT_CALLBACK",
+  "scope": "Callback, dispatch asíncrono o evento secuenciado.",
+  "groups": 5,
+  "facts": {
+   "callback_identity_and_timeout_valid": {
+    "timing": "al registrar callback o espera",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "event_sequence_enforced": {
+    "timing": "al recibir evento secuenciado",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "pending_events_drain_valid": {
+    "timing": "al completar precedente con eventos pendientes",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "async_dispatch_ack_correlated": {
+    "timing": "al acreditar dispatch",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "async_upstream_output_materialized": {
+    "timing": "antes de consumir salida upstream",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "PARENT_CHILD_RETURN_JOIN",
+  "scope": "Invocación hija, retorno de control o cierre coordinado.",
+  "groups": 3,
+  "facts": {
+   "parent_child_binding_valid": {
+    "timing": "al invocar hijo y vincular contexto",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "child_return_and_receipt_valid": {
+    "timing": "al retornar hijo completado",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "parent_join_closure_valid": {
+    "timing": "cuando se pretende cerrar padre con join",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "SCHEDULED_AUTOMATION_LIVENESS",
+  "scope": "Inicio, ejecución, suspensión o cierre de automatización autorizada.",
+  "groups": 5,
+  "facts": {
+   "schedule_preservation_authorized": {
+    "timing": "al mantener o suspender programación",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "safe_work_exhaustion_evidenced": {
+    "timing": "al pretender cierre o suspensión por agotamiento",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "run_material_work_attribution_valid": {
+    "timing": "al reportar trabajo de corrida",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "scheduled_start_checkpoint_bound": {
+    "timing": "antes de cambio material si contrato exige inicio durable",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "scheduler_mutation_scope_authorized": {
+    "timing": "antes de cambiar scheduler",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "SCHEMA_FIRST_DURABLE_READBACK",
+  "scope": "Inspección de objeto y verificación de efecto de BD.",
+  "groups": 3,
+  "facts": {
+   "schema_inspection_current": {
+    "timing": "antes de consultar objeto no revisado",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "query_result_not_hidden": {
+    "timing": "al interpretar consulta o error",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "row_effect_readback_valid": {
+    "timing": "después del último writer",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Published terminal/readback timing; ENTER precedes the effect.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "SOURCE_AUTHORITY_RESOLUTION",
+  "scope": "Resolución y uso de fuente operativa, soporte visual o artefacto existente. Los controles condicionales también requieren acreditar positivamente su no aplicación según la regla fuente; ausencia o falla de evidencia no equivale a exclusión.",
+  "groups": 7,
+  "facts": {
+   "source_authority_supabase": {
+    "timing": "antes de usar fuente como autoridad",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "source_canonical_resolution_valid": {
+    "timing": "al resolver fuente canónica",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "source_family_classified": {
+    "timing": "antes de hidratar fuente",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "source_fallback_controlled": {
+    "timing": "si se necesita fallback; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "source_repository_binding_valid": {
+    "timing": "si se usa GitHub como implementación; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "source_visual_support_valid": {
+    "timing": "si se usa soporte visual; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "source_existing_artifact_valid": {
+    "timing": "en EVALUATE_EXISTING o REMEDIATE_EXISTING; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "SQL_EFFECT_SINGLE_INVOCATION",
+  "scope": "Invocación de función SQL con efecto o mutación secuencial.",
+  "groups": 3,
+  "facts": {
+   "sql_effect_invocation_isolated": {
+    "timing": "antes de invocar función con efecto",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
+    "producer": null
+   },
+   "sql_effect_cardinality_verified": {
+    "timing": "después de invocar efecto",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Published terminal/readback timing; ENTER precedes the effect.",
+    "producer": null
+   },
+   "sql_same_row_mutation_statement_valid": {
+    "timing": "al modificar misma fila secuencialmente",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "STAGE_APPROPRIATE_GENERIC_CONTRACT",
+  "scope": "Construcción y consumo de contratos compartidos, admisión, prueba y efecto según etapa, clase, dominio y entorno.",
+  "groups": 3,
+  "facts": {
+   "generic_contract_authority_valid": {
+    "timing": "Al resolver operación, destino, invocador, acciones, límites y autoridad vigente antes del efecto; no inferir permiso por estado, RLS o lectura histórica; separar solo lectura de escritura.",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "stage_evidence_applicable": {
+    "timing": "Al exigir evidencia de etapa y clase; admitir sandbox expresamente autorizado sin exigir producción ni candidato futuro; bloquear únicamente el efecto dependiente.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": null
+   },
+   "cross_class_control_valid": {
+    "timing": "Al probar clases y dominios aplicables: admisión positiva por etapa y dominio, rechazo de ausencia o cruce de autoridad, frontera de producción preservada y reutilización de infraestructura, configuración y escritores existentes.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Cross-class and domain testing belongs to separate validation; E9 must still pass scope and authority gates.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "UNBIASED_E2E_MUTATION_ORACLE",
+  "scope": "Diseño y ejecución de pruebas E2E, negativos o mutaciones exigibles.",
+  "groups": 6,
+  "facts": {
+   "e2e_input_unbiased_valid": {
+    "timing": "al preparar E2E",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "negative_asserts_exact_control": {
+    "timing": "al ejecutar negativo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "mutation_oracle_valid": {
+    "timing": "al afirmar resistencia al contraejemplo por mutación",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "negative_fixture_baseline_precondition_valid": {
+    "timing": "antes de negativo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "oracle_independence_and_protection_as_required": {
+    "timing": "cuando contrato exige oráculo independiente u oculto",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "test_assertions_null_and_cardinality_fail_closed": {
+    "timing": "al definir y ejecutar aserción",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "ZERO_COST_ONLY",
+  "scope": "Antes de cada invocación de runtime operativo de perfiles: los seis hechos se evalúan en una sola obligación indivisible. No se admite invocación por cumplimiento parcial, evidencia ausente ni fallback pagado.",
+  "groups": 1,
+  "facts": {
+   "atestacion_requerida_disponible": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "bypass_generador": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "costo_cero_acreditado": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "evidencia_sustituta": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "openai_api_live": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "runtime_real_autorizado": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   }
+  }
+ }
+]'::jsonb) LOOP
    SELECT * INTO STRICT exclusion_rule0 FROM plataforma.nucleo_regla_versiones
     WHERE regla=review0->>'rule' AND estado='PUBLICADA' AND vigente_hasta IS NULL
      AND efecto='BLOQUEAR' AND ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
@@ -1519,6 +2935,12 @@ BEGIN
        THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': existing producer declaration drift';END IF;
        refs0:=refs0||jsonb_build_object(exclusion_fact0,'supabase://public/lf_execution_facts_v1#resolved/'||exclusion_fact0);
        resolved0:=resolved0||jsonb_build_object(exclusion_fact0,producer_sha0);
+      END IF;
+      IF review_fact0->>'producer'='lf_harness_prepare_fact_material_candidate_v1' AND NOT refs0 ? exclusion_fact0 THEN
+       IF position(quote_literal(exclusion_fact0) in pg_get_functiondef(terminal_producer0))=0
+       THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': material producer declaration drift';END IF;
+       refs0:=refs0||jsonb_build_object(exclusion_fact0,'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||exclusion_fact0);
+       resolved0:=resolved0||jsonb_build_object(exclusion_fact0,terminal_digest0);
       END IF;
       IF refs0 ? exclusion_fact0 THEN review_bound0:=review_bound0+1;
       ELSE review_gap0:=review_gap0+1;END IF;
