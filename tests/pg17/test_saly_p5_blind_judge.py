@@ -1,6 +1,7 @@
 """Adversarial checks of the raster judge, not visual certification."""
 from pathlib import Path
-import copy, hashlib, io, json, sys, tempfile, unittest, zipfile
+import copy, hashlib, io, json, os, sys, tempfile, unittest, zipfile
+from unittest.mock import patch
 from PIL import Image, ImageDraw
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts'))
@@ -47,6 +48,20 @@ class BlindTests(unittest.TestCase):
         raw=b.getvalue();a={'digest':'sha256:'+hashlib.sha256(raw).hexdigest()}
         self.assertEqual(verified_archive_payload(a,raw),{'fixture':True})
         with self.assertRaisesRegex(ValueError,'BLIND_ARTIFACT_ARCHIVE_HASH'):verified_archive_payload(a,raw+b'x')
+    def test_producer_export_is_blind_and_parseable(self):
+        from run_saly_p5_candidate_rollback import export_blind_evidence, CHANNELS
+        files={};rows=[]
+        for name,(channel,_,_,_) in CHANNELS.items():
+            spec=self.rubric['channels'][channel];p=self.dir/spec['file']
+            Image.new('RGB',tuple(spec['dimensions']),'white').save(p)
+            files[name]=p;rows.append({'channel':channel,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
+        pack=self.dir/'blind';receipt=self.dir/'separate'/'receipt.json'
+        payload={'asset_scope':'SYNTHETIC_CI','rollback':'PASS','residual_rows':0,'receipts':rows}
+        with patch.dict(os.environ,{'P5_BLIND_PACK_DIR':str(pack),'P5_BLIND_PRODUCER_RECEIPT':str(receipt)}):
+            export_blind_evidence(files,payload)
+        self.assertEqual({p.name for p in pack.iterdir()},{p.name for p in files.values()}|{'rubric.json'})
+        self.assertEqual(json.loads(receipt.read_text()),payload)
+        self.assertEqual(receipt.read_bytes()[-1:],bytes([10]))
     def test_crossed_candidate_rejected(self):
         names=['MOBILE','WEB_B2B','SLIDE','SOCIAL'];p={'status':'PASS','rollback':'PASS','residual_rows':0,'asset_scope':'SYNTHETIC_CI','receipts':[{'channel':n,'sha256':'a'*64,'status':'PASS','asset_scope':'SYNTHETIC_CI'} for n in names]}
         j={'schema_version':'LF_HARNESS_BLIND_ASSURANCE_V1','status':'PASS','scope':'SYNTHETIC_RASTER_TECHNICAL_ONLY','independence_attested':False,'semantic_verdict':'UNVERIFIED','ledger_anchored':False,'rubric_sha256':'b'*64,'channels':{n:{'sha256':'a'*64,'checks':{'test':'PASS'}} for n in names}}

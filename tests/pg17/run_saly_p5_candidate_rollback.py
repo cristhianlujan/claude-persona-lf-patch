@@ -58,7 +58,7 @@ def export_blind_evidence(outputs, payload):
         src=outputs[name]; raw=src.read_bytes()
         require(src.name==specs[channel]["file"] and hashlib.sha256(raw).hexdigest()==rows[channel]["sha256"],
                 "BLIND_EXPORT_PNG_BINDING")
-        require(raw[:8]==b"\\x89PNG\\r\\n\\x1a\\n","BLIND_EXPORT_PNG_FORMAT")
+        require(raw[:8]==bytes.fromhex("89504e470d0a1a0a"),"BLIND_EXPORT_PNG_FORMAT")
         pos=8; chunks=[]
         while pos<len(raw):
             require(pos+12<=len(raw),"BLIND_EXPORT_CHUNK")
@@ -71,7 +71,7 @@ def export_blind_evidence(outputs, payload):
         (pack/src.name).write_bytes(raw)
     (pack/"rubric.json").write_bytes(rubric.read_bytes())
     receipt.parent.mkdir(parents=True,exist_ok=True)
-    receipt.write_text(json.dumps(payload,sort_keys=True,ensure_ascii=False,separators=(",",":"))+"\\n")
+    receipt.write_text(json.dumps(payload,sort_keys=True,ensure_ascii=False,separators=(",",":"))+chr(10))
 
 def main():
     require(os.environ.get("P5_DISPOSABLE_DB")=="1","P5_DISPOSABLE_DB_REQUIRED")
