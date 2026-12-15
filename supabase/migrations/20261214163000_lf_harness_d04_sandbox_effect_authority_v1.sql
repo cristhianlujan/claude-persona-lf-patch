@@ -1363,8 +1363,7 @@ BEGIN
     'domain',c.allowed#>>'{lifecycle,domain}','harness_action',em.harness_event,
     'lifecycle_stage',st.stage,'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
     'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||v.event_type,
-    'event_contract_sha256',v.contract_sha256,'effect_scope',CASE WHEN st.effect_stage THEN 'EFFECT' ELSE 'NO_EFFECT' END)
-    ||CASE WHEN st.effect_stage THEN jsonb_build_object('operation_code',c.operation_code) ELSE '{}'::jsonb END,
+    'event_contract_sha256',v.contract_sha256,'effect_scope','EFFECT','operation_code',c.operation_code),
    'outputs',ev->'normative_outputs','applicability',ev->'normative_applicability',
    'producer_ref',ev->>'producer_ref','producer_digest',ev->>'producer_definition_sha256')),'[]'::jsonb)
  INTO moments0
@@ -1379,20 +1378,28 @@ BEGIN
   AND v.contract_sha256=ev->>'event_contract_sha256' AND v.provenance_valid
  JOIN pg_proc p ON p.oid=to_regprocedure(ev->>'producer_ref') AND p.prokind='f'
  WHERE c.operation_code='HARNESS_SANDBOX_AUDIT_LF'
- AND (c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO') OR (c.status='CANDIDATO_READ_ONLY'
-  AND c.allowed->'runtime_effect_enabled'='false'::jsonb AND c.allowed->>'authority_ceiling'='CONTEXT_DECLARATION_ONLY'
-  AND st.effect_stage AND c.contract_code LIKE '%-D04-E9'))
  AND c.allowed#>>'{lifecycle,domain}'='plataforma'
  AND c.allowed->'sandbox_only'='true'::jsonb AND c.allowed->'production_allowed'='false'::jsonb
- AND st.normative_basis IN ('PINNED','CURRENT')
+ AND st.effect_stage AND st.stage=stage0.stage AND st.normative_basis='CURRENT'
  AND ev->>'step_contract_sha256'=private.lf_step_contract_set_v1(c.operation_code)->>sc.step_id
  AND ev->>'producer_definition_sha256'=encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')
  AND jsonb_typeof(ev->'normative_outputs')='array'
- AND (NOT st.effect_stage OR (st.stage=stage0.stage AND st.normative_basis='CURRENT'
-  AND em.harness_event IN ('ENTER','COMPLETE') AND c.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
-  AND ((c.status='ACTIVE_ENFORCEMENT' AND c.allowed->'runtime_effect_enabled'='true'::jsonb)
-   OR (c.status='CANDIDATO_READ_ONLY' AND c.allowed->'runtime_effect_enabled'='false'::jsonb
-    AND c.allowed->>'authority_ceiling'='CONTEXT_DECLARATION_ONLY' AND c.contract_code LIKE '%-D04-E9'))));
+ AND em.harness_event IN ('ENTER','COMPLETE') AND c.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+ AND ((c.status='ACTIVE_ENFORCEMENT' AND c.allowed->'runtime_effect_enabled'='true'::jsonb)
+  OR (c.status='CANDIDATO_READ_ONLY' AND c.allowed->'runtime_effect_enabled'='false'::jsonb
+   AND c.allowed->>'authority_ceiling'='CONTEXT_DECLARATION_ONLY' AND c.contract_code LIKE '%-D04-E9'));
+ IF jsonb_array_length(moments0)<>2 OR (SELECT count(DISTINCT m#>>'{context,harness_action}')
+   FROM jsonb_array_elements(moments0) m)<>2
+  OR EXISTS(SELECT 1 FROM jsonb_array_elements(moments0) m
+   WHERE m#>>'{context,effect_scope}' IS DISTINCT FROM 'EFFECT'
+    OR m#>>'{context,lifecycle_stage}' IS DISTINCT FROM stage0.stage
+    OR m#>>'{context,operation_code}' IS DISTINCT FROM 'HARNESS_SANDBOX_AUDIT_LF')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='D04 exact EFFECT declaration set unresolved';END IF;
+ -- The existing historical v3 package remains intact. This discovery set
+ -- must not require D03 to materialize obligations for D04 or infer an
+ -- exclusion from missing declarations. Release still checks every effective
+ -- blocking rule and requires a competent judgment for each successor.
+ RAISE NOTICE 'D04_EFFECT_PACKAGE_SCOPE actions=2 effect_scope=EFFECT historical_rebind=false effect_authority=false';
  FOR prior IN SELECT p.* FROM plataforma.nucleo_regla_versiones p
  WHERE p.estado='PUBLICADA' AND p.vigente_hasta IS NULL AND p.efecto='BLOQUEAR'
  AND p.regla<>'VERSIONED_CONTRACT_BOUNDARY' AND p.ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
