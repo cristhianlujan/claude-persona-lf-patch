@@ -2002,6 +2002,12 @@ def previous_recovery_receipt(receiver,mandate,initial=None):
         if prs and not any(x.get("number")==receiver.pr_number for x in prs):
             continue
         channel=recovery_channel(run)
+        # Historical reruns mutate the aggregate run metadata (run_attempt,
+        # conclusion) even though recovery provenance is explicitly pinned to
+        # attempt 1 below. Rebind to the exact attempt-1 run before validating
+        # status/conclusion so a later rerun cannot invalidate earlier evidence.
+        run=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
+        require(run.get("run_attempt")==1 and recovery_channel(run)==channel,code)
         # Inspect status only until terminal. A skipped opposite channel has
         # no carrier; it must not wait on unrelated jobs in the same workflow.
         while True:
