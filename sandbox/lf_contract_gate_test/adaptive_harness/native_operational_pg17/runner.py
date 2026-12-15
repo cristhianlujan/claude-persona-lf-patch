@@ -406,6 +406,11 @@ def causal_frontier(incident, inspect):
             "effect_authority":False}
 
 
+def evidence_rank(kind):
+    # Existing evidence precedence; ordinal, not a fabricated probability.
+    return ("DIRECT","DECLARED","ANALOGY","RELATED","HISTORY").index(kind)
+
+
 def investigate_frontier(incident, port):
     """Continue read-only investigation before classifying missing evidence.
 
@@ -422,7 +427,7 @@ def investigate_frontier(incident, port):
     if not callable(discover) or not callable(experiment) or not limit:
         return graph,trace
     require(type(limit) is int and limit>0,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
-    precedence={name:i for i,name in enumerate(("DIRECT","DECLARED","ANALOGY","RELATED","HISTORY"))}
+    precedence=("DIRECT","DECLARED","ANALOGY","RELATED","HISTORY")
     while not graph["root_cause_verified"] and len(trace)<limit:
         unresolved={x["node"] for x in graph["unresolved"]}
         eligible=[]
@@ -440,7 +445,7 @@ def investigate_frontier(incident, port):
             break
         # Strongest supported evidence class first; cost then stable ref
         # breaks ties. Recompute after each observation, including rejection.
-        selected=min(eligible,key=lambda p:(precedence[p["evidence_class"]],p["cost_rank"],p["probe_ref"]))
+        selected=min(eligible,key=lambda p:(evidence_rank(p["evidence_class"]),p["cost_rank"],p["probe_ref"]))
         seen.add(selected["probe_ref"])
         result=experiment(incident,selected)
         require(isinstance(result,dict) and result.get("verified") is True
@@ -455,6 +460,59 @@ def investigate_frontier(incident, port):
                       "new_causal_evidence":refreshed!=graph})
         graph=refreshed
     return graph,trace
+
+
+def select_repair_candidate(incident,graph,port):
+    """Select a qualified source delta before consuming a material attempt.
+
+    Providers own candidate generation and their actual oracle. Carry only
+    exact artifact, delta, frontier and evidence references. No generated
+    percentage, caller-granted effect or speculative mutation.
+    """
+    discover=getattr(port,"repair_candidates",None)
+    qualify=getattr(port,"qualify_repair_candidate",None)
+    options=discover(incident,graph) if callable(discover) and callable(qualify) else None
+    if options is None:
+        return port.plan(incident,graph),[]
+    require(isinstance(options,list),"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    seen=set(); eligible=[]; trace=[]
+    for option in options:
+        require(isinstance(option,dict)
+                and isinstance(option.get("candidate_ref"),str)
+                and option["candidate_ref"].strip()
+                and option["candidate_ref"] not in seen
+                and isinstance(option.get("basis_ref"),str) and option["basis_ref"].strip()
+                and option.get("evidence_class") in ("DIRECT","DECLARED","ANALOGY","RELATED","HISTORY")
+                and type(option.get("cost_rank")) is int and option["cost_rank"]>=0
+                and type(option.get("available")) is bool
+                and type(option.get("read_only")) is bool
+                and option.get("artifact_sha256")==incident["artifact_sha256"]
+                and isinstance(option.get("frontier"),list)
+                and set(option["frontier"])==set(graph["minimum_frontier"]),
+                "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        seen.add(option["candidate_ref"])
+        if option["available"] and option["read_only"]:
+            eligible.append(option)
+    for option in sorted(eligible,key=lambda o:(evidence_rank(o["evidence_class"]),o["cost_rank"],o["candidate_ref"])):
+        result=qualify(incident,graph,option)
+        require(isinstance(result,dict) and result.get("verified") is True
+                and result.get("candidate_ref")==option["candidate_ref"]
+                and result.get("artifact_sha256")==incident["artifact_sha256"]
+                and result.get("read_only") is True and result.get("production_write") is False
+                and result.get("paid_model_api_calls")==0
+                and result.get("outcome") in ("PASS","REJECTED")
+                and isinstance(result.get("evidence_ref"),str) and result["evidence_ref"].strip(),
+                "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        trace.append({"candidate_ref":option["candidate_ref"],"basis_ref":option["basis_ref"],
+                      "evidence_class":option["evidence_class"],"evidence_ref":result["evidence_ref"],
+                      "outcome":result["outcome"]})
+        if result["outcome"]=="PASS":
+            proposal=result.get("proposal")
+            require(isinstance(proposal,dict) and proposal.get("delta_ref")==option["candidate_ref"],
+                    "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+            return proposal,trace
+        require(result.get("proposal") is None,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    return None,trace
 
 
 def resolve_incident(incident,consumer,port,policy=None):
@@ -496,7 +554,9 @@ def resolve_incident(incident,consumer,port,policy=None):
             record.update(state="NEEDS_MORE_EVIDENCE" if budget["remaining"] else "BUDGET_EXHAUSTED")
             port.record(record)
             return record
-        proposal=port.plan(current,graph)
+        proposal,construction=select_repair_candidate(current,graph,port)
+        if construction:
+            record["construction"]=construction
         # Planning is not a grant. Only the competent, read-back authority
         # may admit a material delta on this exact current artifact.
         if not (isinstance(proposal,dict) and proposal.get("authority_verified") is True
@@ -708,8 +768,20 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 last=previous["proof"]["last_failures"].get("external:"+init.get("mandate_role","child"))
             return {"verified":True,"mandate":mandate_sha,
                     "attempts_used":rb["attempts_used"]+rb["inherited_attempts_used"],"last_failure":last}
+        def repair_candidates(self,inc,graph):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            discover=getattr(adapter,"repair_candidates",None)
+            qualify=getattr(adapter,"qualify_repair_candidate",None)
+            return discover(inc,graph) if callable(discover) and callable(qualify) else None
+        def qualify_repair_candidate(self,inc,graph,option):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            result=adapter.qualify_repair_candidate(inc,graph,option,scope)
+            if isinstance(result,dict) and result.get("outcome")=="PASS":
+                self.verify_plan_scope(inc,result.get("proposal"))
+            return result
         def plan(self,inc,graph):
-            plan=adapter.plan(inc,graph,scope)
+            return self.verify_plan_scope(inc,adapter.plan(inc,graph,scope))
+        def verify_plan_scope(self,inc,plan):
             require(isinstance(plan,dict) and plan.get("authority_verified") is True
                     and plan.get("authority_ref")==scope["revision"]
                     and isinstance(plan.get("changed_paths"),list) and plan["changed_paths"]
