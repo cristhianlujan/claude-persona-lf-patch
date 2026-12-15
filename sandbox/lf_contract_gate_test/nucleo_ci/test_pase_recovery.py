@@ -61,6 +61,16 @@ class PaseRecovery(unittest.TestCase):
             "workflow_run":{"id":run["id"],"head_sha":receiver.head}}
         return run,artifact,raw
 
+    def test_recovery_workflow_preserves_archive_before_successor(self):
+        workflow=(p.ROOT/".github/workflows/pase.yml").read_text(encoding="utf-8")
+        concurrency=workflow.split("\nconcurrency:\n",1)[1].split("\njobs:\n",1)[0]
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->') }}",concurrency)
+        archive=workflow.split("- name: Persist admitted PASE recovery continuity",1)[1].split("- name:",1)[0]
+        self.assertIn("if: always() && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')",archive)
+        self.assertIn("if-no-files-found: error",archive)
+        self.assertLess(workflow.index("- name: Run authenticated governed migration replay"),
+                        workflow.index("- name: Persist admitted PASE recovery continuity"))
+
     def test_terminal_log_redirect_preserves_read_only_token_boundary(self):
         import urllib.error
         import urllib.request

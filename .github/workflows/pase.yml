@@ -18,9 +18,11 @@ permissions:
   actions: read
 
 concurrency:
-  # Cancel only an obsolete run of the same PR. Never cancel Train or non-PR runs.
+  # A recovery carrier has a cumulative attempt budget and must archive its
+  # own terminal receipt. Never cancel it merely because a successor HEAD
+  # was pushed. Ordinary PR checks retain obsolete-run cancellation.
   group: lf-pase-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->') }}
 
 jobs:
   lf-pase:

@@ -1965,6 +1965,16 @@ def previous_recovery_receipt(receiver,mandate):
             verifier=verified_pase_bootstrap_failure if channel=="pase" else verified_native_bootstrap_failure
             if verifier(receiver,run,selected[0]):
                 continue
+            # Preserve the actual archive gap. Cancellation without a proved
+            # pre-admission exit does not establish either zero consumption
+            # or exhaustion. Do not reconstruct a receipt, transfer authority
+            # or reset the inherited attempt budget.
+            print("LF_RECOVERY_ARCHIVE_UNAVAILABLE="+compact({
+                "run_id":run["id"],"job_id":selected[0]["id"],
+                "head_sha":old,"conclusion":run.get("conclusion"),
+                "archive_count":0,"admission_started":None,
+                "attempts_charged":None,"historical_approvals_transfer":False,
+                "effect_authority":False}),flush=True)
         require(len(found)==1 and type(found[0].get("id")) is int,code)
         downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
             capture_output=True,check=False,timeout=30)
