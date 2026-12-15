@@ -505,6 +505,37 @@ def hydrate_normative_producer_replay_dependencies(container, sandbox_effect=Fal
         raise RuntimeError("NORMATIVE_REPLAY_EVENT_PROVENANCE_EMPTY")
     exact_rows(view_name, view_rows, list(view_rows[0]))
     if sandbox_effect:
+        # Qualify the existing EKB judges in this disposable carrier. Their
+        # fixture PASS is source qualification, never a receipt for an E9
+        # occurrence or a substitute for a fresh, authenticated preflight.
+        strict_judge = ROOT / "gobernanza/judges/validate_s26_governance_ekb_gate_strict.py"
+        strict_trial = run_cmd(["python3", str(strict_judge), "--self-test"])
+        strict_result = json.loads(strict_trial.stdout)["self_test"]
+        if strict_result.get("status") != "PASS" or strict_result.get("cases_passed", 0) <= 0:
+            raise RuntimeError("D04_EXISTING_EKB_JUDGE_QUALIFICATION_FAILED")
+        preflight_matrix = ROOT / "skills/profile_creator/evals/s26_learning_preflight_matrix.py"
+        matrix_trial = run_cmd(["python3", str(preflight_matrix)])
+        matrix_result = json.loads(matrix_trial.stdout)
+        if matrix_result.get("result") != "PASS" or not all(
+                matrix_result.get("checks", {}).get(k) is True for k in (
+                    "declarative_pass_without_execution_blocks",
+                    "duplicate_prevention_receipt_blocks",
+                    "cross_profile_replay_blocks",
+                    "untrusted_binding_blocks")):
+            raise RuntimeError("D04_EXISTING_EKB_RECEIPT_NEGATIVE_FAILED")
+        # Existing host probe explicitly separates CI channel provenance
+        # from native runtime attestation. Never promote it to model identity.
+        native_probe = runpy.run_path(str(ROOT / "sandbox/creative_factory/f3_host/auth_exec01_probe_v1.py"))
+        native_probe["self_test"]()
+        native_readback = native_probe["probe"](dict(__import__("os").environ))
+        if (native_readback.get("native_runtime_attested") is not False
+                or native_readback.get("independence_proven") is not False):
+            raise RuntimeError("D04_CI_NATIVE_AUTHORITY_CONFLATED")
+        print("D04_EXISTING_EKB_NATIVE_QUALIFICATION"
+              + " ekb_judge_cases=" + str(strict_result["cases_passed"])
+              + " ekb_receipt_cases=" + str(matrix_result["count"])
+              + " ci_channel_attested=" + str(native_readback["current_ci_channel_attested"]).lower()
+              + " native_runtime_attested=false fixture_only=true effect_authority=false", flush=True)
         # Reconstruct the *published* v3 declaration from its original reviewed
         # source and historical judgment. Only in disposable PG17. The new v4
         # candidate has no judgment or effect authority seeded by this replay.
