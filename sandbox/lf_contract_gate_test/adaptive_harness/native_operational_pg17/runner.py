@@ -406,6 +406,115 @@ def causal_frontier(incident, inspect):
             "effect_authority":False}
 
 
+def evidence_rank(kind):
+    # Existing evidence precedence; ordinal, not a fabricated probability.
+    return ("DIRECT","DECLARED","ANALOGY","RELATED","HISTORY").index(kind)
+
+
+def investigate_frontier(incident, port):
+    """Continue read-only investigation before classifying missing evidence.
+
+    Ports discover executable, scoped probes by reference; no new store,
+    paid model call, repair reservation, or copied source packet. The
+    ordinal evidence precedence follows the existing SRCR search cascade,
+    not uncalibrated probabilities. Each probe is consumed once per artifact.
+    """
+    graph=causal_frontier(incident,port.inspect)
+    discover=getattr(port,"evidence_candidates",None)
+    experiment=getattr(port,"experiment",None)
+    limit=getattr(port,"investigation_limit",0)
+    trace=[]; seen=set()
+    if not callable(discover) or not callable(experiment) or not limit:
+        return graph,trace
+    require(type(limit) is int and limit>0,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    precedence=("DIRECT","DECLARED","ANALOGY","RELATED","HISTORY")
+    while not graph["root_cause_verified"] and len(trace)<limit:
+        unresolved={x["node"] for x in graph["unresolved"]}
+        eligible=[]
+        for p in discover(incident,graph):
+            require(isinstance(p,dict) and isinstance(p.get("probe_ref"),str)
+                    and p["probe_ref"] and isinstance(p.get("basis_ref"),str)
+                    and p["basis_ref"] and p.get("evidence_class") in precedence
+                    and type(p.get("cost_rank")) is int and p["cost_rank"]>=0
+                    and type(p.get("available")) is bool and type(p.get("material")) is bool
+                    and type(p.get("read_only")) is bool,
+                    "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+            if p["probe_ref"] not in seen and p.get("node") in unresolved and p["available"] and p["material"] and p["read_only"]:
+                eligible.append(p)
+        if not eligible:
+            break
+        # Strongest supported evidence class first; cost then stable ref
+        # breaks ties. Recompute after each observation, including rejection.
+        selected=min(eligible,key=lambda p:(evidence_rank(p["evidence_class"]),p["cost_rank"],p["probe_ref"]))
+        seen.add(selected["probe_ref"])
+        result=experiment(incident,selected)
+        require(isinstance(result,dict) and result.get("verified") is True
+                and result.get("probe_ref")==selected["probe_ref"]
+                and result.get("read_only") is True and result.get("production_write") is False
+                and result.get("paid_model_api_calls")==0
+                and isinstance(result.get("evidence_ref"),str) and result["evidence_ref"],
+                "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        refreshed=causal_frontier(incident,port.inspect)
+        trace.append({"probe_ref":selected["probe_ref"],"basis_ref":selected["basis_ref"],
+                      "evidence_class":selected["evidence_class"],"evidence_ref":result["evidence_ref"],
+                      "new_causal_evidence":refreshed!=graph})
+        graph=refreshed
+    return graph,trace
+
+
+def select_repair_candidate(incident,graph,port):
+    """Select a qualified source delta before consuming a material attempt.
+
+    Providers own candidate generation and their actual oracle. Carry only
+    exact artifact, delta, frontier and evidence references. No generated
+    percentage, caller-granted effect or speculative mutation.
+    """
+    discover=getattr(port,"repair_candidates",None)
+    qualify=getattr(port,"qualify_repair_candidate",None)
+    options=discover(incident,graph) if callable(discover) and callable(qualify) else None
+    if options is None:
+        return port.plan(incident,graph),[]
+    require(isinstance(options,list),"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    seen=set(); eligible=[]; trace=[]
+    for option in options:
+        require(isinstance(option,dict)
+                and isinstance(option.get("candidate_ref"),str)
+                and option["candidate_ref"].strip()
+                and option["candidate_ref"] not in seen
+                and isinstance(option.get("basis_ref"),str) and option["basis_ref"].strip()
+                and option.get("evidence_class") in ("DIRECT","DECLARED","ANALOGY","RELATED","HISTORY")
+                and type(option.get("cost_rank")) is int and option["cost_rank"]>=0
+                and type(option.get("available")) is bool
+                and type(option.get("read_only")) is bool
+                and option.get("artifact_sha256")==incident["artifact_sha256"]
+                and isinstance(option.get("frontier"),list)
+                and set(option["frontier"])==set(graph["minimum_frontier"]),
+                "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        seen.add(option["candidate_ref"])
+        if option["available"] and option["read_only"]:
+            eligible.append(option)
+    for option in sorted(eligible,key=lambda o:(evidence_rank(o["evidence_class"]),o["cost_rank"],o["candidate_ref"])):
+        result=qualify(incident,graph,option)
+        require(isinstance(result,dict) and result.get("verified") is True
+                and result.get("candidate_ref")==option["candidate_ref"]
+                and result.get("artifact_sha256")==incident["artifact_sha256"]
+                and result.get("read_only") is True and result.get("production_write") is False
+                and result.get("paid_model_api_calls")==0
+                and result.get("outcome") in ("PASS","REJECTED")
+                and isinstance(result.get("evidence_ref"),str) and result["evidence_ref"].strip(),
+                "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        trace.append({"candidate_ref":option["candidate_ref"],"basis_ref":option["basis_ref"],
+                      "evidence_class":option["evidence_class"],"evidence_ref":result["evidence_ref"],
+                      "outcome":result["outcome"]})
+        if result["outcome"]=="PASS":
+            proposal=result.get("proposal")
+            require(isinstance(proposal,dict) and proposal.get("delta_ref")==option["candidate_ref"],
+                    "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+            return proposal,trace
+        require(result.get("proposal") is None,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    return None,trace
+
+
 def resolve_incident(incident,consumer,port,policy=None):
     """Open entry to the existing D07 budget and no-progress enforcement.
 
@@ -416,8 +525,10 @@ def resolve_incident(incident,consumer,port,policy=None):
     """
     current=incident
     while True:
-        graph=causal_frontier(current,port.inspect)
+        graph,investigation=investigate_frontier(current,port)
         record={"incident":current,"causal_graph":graph,"effect_authority":False}
+        if investigation:
+            record["investigation"]=investigation
         # The port is the existing admitted carrier. It must read back the
         # whole mandate, not a per-job counter or a caller's local estimate.
         history=port.attempts_readback(current["mandate"])
@@ -443,7 +554,9 @@ def resolve_incident(incident,consumer,port,policy=None):
             record.update(state="NEEDS_MORE_EVIDENCE" if budget["remaining"] else "BUDGET_EXHAUSTED")
             port.record(record)
             return record
-        proposal=port.plan(current,graph)
+        proposal,construction=select_repair_candidate(current,graph,port)
+        if construction:
+            record["construction"]=construction
         # Planning is not a grant. Only the competent, read-back authority
         # may admit a material delta on this exact current artifact.
         if not (isinstance(proposal,dict) and proposal.get("authority_verified") is True
@@ -625,6 +738,16 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             self.proofs={incident["artifact_sha256"]:proof}
         def inspect(self,inc,key):
             return adapter.inspect(inc,key)
+        @property
+        def investigation_limit(self):
+            return getattr(adapter,"investigation_limit",0)
+        def evidence_candidates(self,inc,graph):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            discover=getattr(adapter,"evidence_candidates",None)
+            return discover(inc,graph) if callable(discover) else []
+        def experiment(self,inc,probe):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            return adapter.experiment(inc,probe)
         def attempts_readback(self,mandate_sha):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             require(mandate_sha==mandate["mandate_sha256"],"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
@@ -645,8 +768,20 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 last=previous["proof"]["last_failures"].get("external:"+init.get("mandate_role","child"))
             return {"verified":True,"mandate":mandate_sha,
                     "attempts_used":rb["attempts_used"]+rb["inherited_attempts_used"],"last_failure":last}
+        def repair_candidates(self,inc,graph):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            discover=getattr(adapter,"repair_candidates",None)
+            qualify=getattr(adapter,"qualify_repair_candidate",None)
+            return discover(inc,graph) if callable(discover) and callable(qualify) else None
+        def qualify_repair_candidate(self,inc,graph,option):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            result=adapter.qualify_repair_candidate(inc,graph,option,scope)
+            if isinstance(result,dict) and result.get("outcome")=="PASS":
+                self.verify_plan_scope(inc,result.get("proposal"))
+            return result
         def plan(self,inc,graph):
-            plan=adapter.plan(inc,graph,scope)
+            return self.verify_plan_scope(inc,adapter.plan(inc,graph,scope))
+        def verify_plan_scope(self,inc,plan):
             require(isinstance(plan,dict) and plan.get("authority_verified") is True
                     and plan.get("authority_ref")==scope["revision"]
                     and isinstance(plan.get("changed_paths"),list) and plan["changed_paths"]
@@ -1301,15 +1436,247 @@ def direct_mandate_identity(receiver,config):
             "mandate_sha256":hashlib.sha256(compact(material).encode()).hexdigest()}
 
 
+# The channel is not part of the mandate identity. Both channels use the
+# same archive envelope and the same cumulative ledger, never sum snapshots.
+RECOVERY_WORKFLOWS={
+    ".github/workflows/saly-creative-order-create-pg17.yml":"native",
+    ".github/workflows/pase.yml":"pase",
+}
+PASE_RECOVERY_STEP="Run authenticated governed migration replay"
+
+def recovery_channel(run):
+    return RECOVERY_WORKFLOWS.get((run.get("path") or "").split("@",1)[0])
+
+def recovery_job(jobs,channel):
+    if channel=="native":
+        return [j for j in jobs if j.get("name")=="LF Harness isolated active native issue receiver"
+                and j.get("conclusion")!="skipped"]
+    return [j for j in jobs if j.get("name")=="PASE" and any(
+        s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")!="skipped"
+        for s in j.get("steps",[]))]
+
+def consolidate_recovery_archives(archives):
+    """Validate the cumulative chain across channels, including zero-use runs."""
+    prior=None
+    for item in archives:
+        proof=item["proof"]
+        ledger=proof["ledger_readback"]
+        require(proof["prior_archive_digest"]==(prior["archive_digest"] if prior else None)
+                and ledger["inherited_attempts_used"]==(prior["proof"]["attempts_used"] if prior else 0)
+                and (prior is None or proof["mandate"]==prior["proof"]["mandate"])
+                and proof["attempts_used"]==ledger["inherited_attempts_used"]+ledger["attempts_used"]
+                and 0<=proof["attempts_used"]<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+        prior=item
+    return prior
+
+def pase_setup_failure_before_admission(source,log,run_id):
+    """Positive terminal traceback + exact old source, not receipt absence.
+
+    Only failures in catalog bootstrap or read-only historical archive lookup
+    before admission may be excluded. A missing admitted archive is fatal.
+    """
+    import ast
+    try:
+        if ("in __enter__" not in log or "with runtime() as admitted_recovery:" not in log
+                or "NATIVE_PG17_ADMISSION_OPEN=" in log or "LF_RECOVERY_INCIDENT=" in log):
+            return False
+        tree=ast.parse(source)
+        runtime=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="runtime")
+        open_call=[n.lineno for n in ast.walk(runtime) if isinstance(n,ast.Call)
+                   and isinstance(n.func,ast.Name) and n.func.id=="open_carrier"]
+        def frame(function,statement):
+            return re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery\.py", line (\d+), in '
+                              +function+r'\s*\n[^\n]*'+re.escape(statement),log)
+        setup='psql(name,(RUNTIME/(part+".sql")).read_text(encoding="utf-8"))'
+        match=frame("runtime",setup)
+        if len(match)==1 and len(open_call)==1:
+            line=int(match[0])
+            calls=[n for n in ast.walk(runtime) if isinstance(n,ast.Call)
+                   and n.lineno==line and isinstance(n.func,ast.Name) and n.func.id=="psql"]
+            expected=ast.parse(setup).body[0].value
+            if (len(calls)==1 and line<open_call[0]
+                    and ast.dump(calls[0],include_attributes=False)==ast.dump(expected,include_attributes=False)):
+                return re.search(r"subprocess\.CalledProcessError: Command '\[.*'lf-native-"
+                                 +re.escape(str(run_id))+r"'.*'psql'.*\]' returned non-zero exit status 3\.",log) is not None
+        # A failed read of earlier recovery evidence cannot have reserved a
+        # new attempt. Each underlying earlier run is still verified in order.
+        open_frame=frame("runtime","eid,init,step=open_carrier(receiver,config,consumer)")
+        prior_frame=frame("open_carrier",'prior=m["previous_recovery_receipt"](receiver,mandate)')
+        if len(open_frame)!=1 or len(prior_frame)!=1 or open_call!=[int(open_frame[0])]:
+            return False
+        opener=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="open_carrier")
+        def call_lines(name):
+            return [n.lineno for n in ast.walk(opener) if isinstance(n,ast.Call)
+                    and isinstance(n.func,ast.Subscript) and isinstance(n.func.value,ast.Name)
+                    and n.func.value.id=="m" and isinstance(n.func.slice,ast.Constant)
+                    and n.func.slice.value==name]
+        prior_line=call_lines("previous_recovery_receipt")
+        admit_line=call_lines("admit_operation")
+        return (prior_line==[int(prior_frame[0])] and len(admit_line)==1
+                and prior_line[0]<admit_line[0]
+                and "RuntimeError: ARTIFACT_CARRIER_SCOPE_UNATTESTED" in log)
+    except (SyntaxError,StopIteration,ValueError,TypeError):
+        return False
+
+def terminal_actions_job_log(receiver,job):
+    """Official read-only Actions logs endpoint. Follow its short-lived
+    redirect without forwarding the existing GitHub token to the blob host.
+    Callers must establish terminal job/run status first.
+    """
+    import gzip
+    import io
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    if job.get("status")!="completed":
+        return None
+    token=os.environ.get("GH_TOKEN")
+    if not token:
+        return None
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs):
+            return None
+    url="https://api.github.com/repos/"+receiver.repo+"/actions/jobs/"+str(job["id"])+"/logs"
+    request=urllib.request.Request(url,headers={"Authorization":"Bearer "+token,
+        "Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"})
+    limit=8_000_000
+    try:
+        try:
+            response=urllib.request.build_opener(NoRedirect()).open(request,timeout=30)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (301,302,303,307,308):
+                print("LF_PASE_TERMINAL_LOG_HTTP_STATUS="+str(exc.code),flush=True)
+                return None
+            signed=exc.headers.get("Location","")
+            parsed=urllib.parse.urlsplit(signed)
+            if parsed.scheme!="https" or not parsed.netloc or parsed.username or parsed.password:
+                return None
+            # The GitHub-authorized signed URL requires no additional credential.
+            response=urllib.request.urlopen(urllib.request.Request(signed),timeout=30)
+        with response:
+            raw=response.read(limit+1)
+        if len(raw)>limit:
+            return None
+        if raw.startswith(b"\x1f\x8b"):
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+                raw=stream.read(limit+1)
+        return raw if 0<len(raw)<=limit else None
+    except (OSError,ValueError,urllib.error.URLError) as exc:
+        print("LF_PASE_TERMINAL_LOG_TRANSPORT="+type(exc).__name__,flush=True)
+        return None
+
+def verified_pase_bootstrap_failure(receiver,run,job):
+    if not (run.get("status")=="completed" and job.get("status")=="completed"
+            and job.get("conclusion")=="failure"
+            and any(s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")=="failure"
+                    for s in job.get("steps",[]))):
+        return False
+    root=Path(__file__).resolve().parents[4]
+    path="sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py"
+    source=subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
+                          capture_output=True,text=True,timeout=30,check=False)
+    if source.returncode!=0:
+        print("LF_PASE_PRE_ADMISSION_PROOF source_read_failed=true run_id="+str(run["id"]),flush=True)
+        return False
+    # The native carrier uses the existing Actions read credential. Use the
+    # official endpoint's redirect explicitly instead of relying on gh's
+    # handling of signed download locations.
+    logs=terminal_actions_job_log(receiver,job)
+    if logs is None:
+        print("LF_PASE_PRE_ADMISSION_PROOF terminal_log_read_failed=true run_id="+str(run["id"]),flush=True)
+        return False
+    if not pase_setup_failure_before_admission(source.stdout,logs.decode("utf-8","replace"),run["id"]):
+        print("LF_PASE_PRE_ADMISSION_PROOF terminal_trace_unverified=true run_id="+str(run["id"]),flush=True)
+        return False
+    print("LF_PASE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
+          "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
+          "admission_started":False,"attempts_charged":False}),flush=True)
+    return True
+
+def native_setup_failure_before_admission(source,log):
+    """Prove the old native runner failed before either parent or child admission."""
+    import ast
+    try:
+        if any(marker in log for marker in (
+                "NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
+                "NATIVE_PG17_CONSUMED=", "NATIVE_CLAIM_TRANSPORT=",
+                "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT=",
+                "NATIVE_PG17_PARENT_TERMINAL=")):
+            return False
+        funcs={n.name:n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef)}
+        lines=source.splitlines()
+        def frame(function,statement):
+            matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in '
+                               +function+r'\s*\n[^\n]*'+re.escape(statement),log)
+            if len(matches)!=1:
+                return None
+            line=int(matches[0])
+            if not (0<line<=len(lines) and lines[line-1].strip()==statement
+                    and funcs[function].lineno<line<=funcs[function].end_lineno):
+                return None
+            return line
+        runner=funcs["_run"]
+        admissions=[n.lineno for n in ast.walk(runner) if isinstance(n,ast.Call)
+                    and isinstance(n.func,ast.Name) and n.func.id=="admit_operation"]
+        if not admissions or not frame("run","return _run(receiver,native_dispatch)"):
+            return False
+        checks=(("require_current(receiver,\"NATIVE_OPERATION_CONFIG_INVALID\")",
+                 "require_current","NATIVE_OPERATION_CONFIG_INVALID"),
+                ("prior=previous_recovery_receipt(receiver,mandate)",
+                 "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"))
+        for statement,callee,code in checks:
+            line=frame("_run",statement)
+            if line is None or line>=min(admissions):
+                continue
+            # Require the actual terminal exception and an exact callee frame;
+            # no generic skip for timeout, cancelled, missing, or corrupt archive.
+            if not re.search(r'(?m)^(?:\S+Z\s+)?RuntimeError: '+re.escape(code)+r'\s*$',log):
+                continue
+            if callee=="require_current":
+                return bool(frame(callee,"raise RuntimeError(code)"))
+            matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in previous_recovery_receipt\s*\n',log)
+            if len(matches)!=1:
+                return False
+            inner=int(matches[0])
+            return (funcs[callee].lineno<inner<=funcs[callee].end_lineno
+                    and bool(frame("require","raise RuntimeError(code)")))
+        return False
+    except (SyntaxError,KeyError,ValueError,TypeError):
+        return False
+
+
+def verified_native_bootstrap_failure(receiver,run,job):
+    """Use the shared read-only terminal log transport; never infer from absence."""
+    if not (run.get("status")=="completed" and run.get("conclusion")=="failure"
+            and job.get("status")=="completed" and job.get("conclusion")=="failure"
+            and any(s.get("name")=="Actual main and active issue polling with real local dispatch claim"
+                    and s.get("conclusion")=="failure" for s in job.get("steps",[]))):
+        return False
+    root=Path(__file__).resolve().parents[4]
+    path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+    source=subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
+                          capture_output=True,text=True,timeout=30,check=False)
+    if source.returncode!=0:
+        return False
+    logs=terminal_actions_job_log(receiver,job)
+    if logs is None or not native_setup_failure_before_admission(
+            source.stdout,logs.decode("utf-8","replace")):
+        return False
+    print("LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
+          "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
+          "admission_started":False,"attempts_charged":False}),flush=True)
+    return True
+
+
 def previous_recovery_receipt(receiver,mandate):
-    """Read the newest previous native carrier of this PR, never a tracker comment."""
+    """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
     root=f"repos/{receiver.repo}/actions"
     current=receiver.gh(f"{root}/runs/{receiver.run}")
     code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
     require(str(current.get("id"))==receiver.run and current.get("head_sha")==receiver.head
             and current.get("event")=="pull_request" and current.get("head_branch")==receiver.branch
-            and type(current.get("workflow_id")) is int,code)
+            and current.get("run_attempt")==1 and recovery_channel(current) is not None,code)
     def all_rows(endpoint,key):
         pages=receiver.gh(endpoint,"--paginate","--slurp")
         require(isinstance(pages,list) and bool(pages),code)
@@ -1318,54 +1685,65 @@ def previous_recovery_receipt(receiver,mandate):
                 and len({x["id"] for x in rows})==len(rows),code)
         return rows
     q=urllib.parse.urlencode({"branch":receiver.branch,"event":"pull_request","per_page":100})
-    runs=all_rows(f"{root}/workflows/{current['workflow_id']}/runs?{q}","workflow_runs")
-    older=sorted((r for r in runs if type(r.get("id")) is int and r["id"]<int(receiver.run)),
-                 key=lambda r:r["id"],reverse=True)
+    runs=all_rows(f"{root}/runs?{q}","workflow_runs")
+    older=sorted((r for r in runs if type(r.get("id")) is int and r["id"]<int(receiver.run)
+                  and recovery_channel(r) is not None),key=lambda r:r["id"])
+    archives=[]
+    helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
     for run in older:
         if run.get("head_repository",{}).get("full_name")!=receiver.repo:
             continue
         prs=run.get("pull_requests",[])
         if prs and not any(x.get("number")==receiver.pr_number for x in prs):
             continue
-        require(run.get("workflow_id")==current["workflow_id"] and run.get("run_attempt")==1,code)
-        # A previous native job is serialized by the current PR. Other jobs
-        # of its workflow may still be finishing; read status, not logs.
-        while run.get("status") in ("queued","in_progress","waiting","requested","pending"):
+        channel=recovery_channel(run)
+        # Inspect status only until terminal. A skipped opposite channel has
+        # no carrier; it must not wait on unrelated jobs in the same workflow.
+        while True:
+            jobs=all_rows(f"{root}/runs/{run['id']}/attempts/1/jobs?per_page=100","jobs")
+            if channel=="native" and any(j.get("name")=="LF Harness isolated active native issue receiver"
+                    and j.get("conclusion")=="skipped" for j in jobs):
+                break
+            if run.get("status")=="completed":
+                break
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             time.sleep(5)
             run=receiver.gh(f"{root}/runs/{run['id']}")
-        require(run.get("status")=="completed" and run.get("run_attempt")==1,code)
-        jobs=all_rows(f"{root}/runs/{run['id']}/attempts/1/jobs?per_page=100","jobs")
-        native=[j for j in jobs if j.get("name")=="LF Harness isolated active native issue receiver"]
-        if not native or (len(native)==1 and native[0].get("conclusion")=="skipped"):
+        selected=recovery_job(jobs,channel)
+        if not selected:
             continue
-        require(any(x.get("number")==receiver.pr_number for x in prs)
-                and len(native)==1 and native[0].get("status")=="completed"
-                and native[0].get("head_sha")==run.get("head_sha")
-                and native[0].get("run_id")==run["id"],code)
+        require(run.get("status")=="completed" and run.get("run_attempt")==1
+                and recovery_channel(run)==channel
+                and any(x.get("number")==receiver.pr_number for x in prs)
+                and len(selected)==1 and selected[0].get("status")=="completed"
+                and selected[0].get("head_sha")==run.get("head_sha")
+                and selected[0].get("run_id")==run["id"],code)
         old=run["head_sha"]
         compare=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")
         require(compare.get("status") in ("ahead","identical") and compare.get("behind_by")==0
                 and compare.get("merge_base_commit",{}).get("sha")==old,code)
         artifacts=all_rows(f"{root}/runs/{run['id']}/artifacts?per_page=100","artifacts")
         found=[a for a in artifacts if a.get("name")=="lf-native-issue-receiver-receipt"]
+        if not found:
+            # Only a positive, exact pre-admission failure proof can explain
+            # an absent archive. Both carrier channels preserve earlier
+            # admitted archives and the cumulative repair budget.
+            verifier=verified_pase_bootstrap_failure if channel=="pase" else verified_native_bootstrap_failure
+            if verifier(receiver,run,selected[0]):
+                continue
         require(len(found)==1 and type(found[0].get("id")) is int,code)
-        # Same authenticated GitHub port and the existing published receipt archive.
-        # No new credentials, workflow grants, production or Router writes.
         downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
             capture_output=True,check=False,timeout=30)
         require(downloaded.returncode==0,"NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:COMMAND_FAILED")
-        helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
         try:
             prior=helper["read_recovery_archive"](downloaded.stdout,found[0],run,mandate)
         except (ValueError,KeyError,TypeError,OSError) as exc:
             raise RuntimeError(code) from exc
-        # Reject an altered or superseded run after download.
         again=receiver.gh(f"{root}/runs/{run['id']}")
         require(again.get("head_sha")==old and again.get("run_attempt")==1
-                and again.get("status")=="completed",code)
-        return prior
-    return None
+                and again.get("status")=="completed" and recovery_channel(again)==channel,code)
+        archives.append(prior)
+    return consolidate_recovery_archives(archives)
 
 
 def bind_prior_recovery(receiver,eid,mandate,prior):

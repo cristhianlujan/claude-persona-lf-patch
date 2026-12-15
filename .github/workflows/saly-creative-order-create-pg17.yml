@@ -2706,7 +2706,7 @@ jobs:
 
   lf-harness-native-issue-receiver:
     name: LF Harness isolated active native issue receiver
-    if: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.author_association == 'OWNER' && (contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') || contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG')) && github.run_attempt == 1 }}
+    if: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.author_association == 'OWNER' && !contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->') && (contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') || contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG')) && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 14
     permissions:

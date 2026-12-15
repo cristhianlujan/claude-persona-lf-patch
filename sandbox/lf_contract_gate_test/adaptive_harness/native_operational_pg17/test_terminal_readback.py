@@ -8,6 +8,65 @@ m=runpy.run_path(str(Path(__file__).with_name("runner.py")))
 check=m["terminal_readback"]
 checkpoint=m["failure_checkpoint"]
 
+class NativePreAdmissionProof(unittest.TestCase):
+    def setUp(self):
+        import ast
+        self.source=Path(__file__).with_name("runner.py").read_text(encoding="utf-8")
+        self.funcs={n.name:n for n in ast.parse(self.source).body if isinstance(n,ast.FunctionDef)}
+        self.check=m["native_setup_failure_before_admission"]
+        self.path="/fixture/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+
+    def frame(self,fn,statement):
+        f=self.funcs[fn]
+        lines=self.source.splitlines()
+        line=next(i for i in range(f.lineno,f.end_lineno+1) if lines[i-1].strip()==statement)
+        return f'File "{self.path}", line {line}, in {fn}\n    {statement}\n'
+
+    def trace(self,prior=False):
+        prefix="Traceback (most recent call last):\n"+self.frame("run","return _run(receiver,native_dispatch)")
+        if prior:
+            return (prefix+self.frame("_run","prior=previous_recovery_receipt(receiver,mandate)")
+                    +self.frame("previous_recovery_receipt",'require(len(found)==1 and type(found[0].get("id")) is int,code)')
+                    +self.frame("require","raise RuntimeError(code)")
+                    +"RuntimeError: ARTIFACT_CARRIER_SCOPE_UNATTESTED\n")
+        return (prefix+self.frame("_run",'require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")')
+                +self.frame("require_current","raise RuntimeError(code)")
+                +"RuntimeError: NATIVE_OPERATION_CONFIG_INVALID\n")
+
+    def test_exact_native_pre_admission_head_failure(self):
+        self.assertTrue(self.check(self.source,self.trace()))
+
+    def test_exact_native_pre_admission_historical_lookup_failure(self):
+        self.assertTrue(self.check(self.source,self.trace(prior=True)))
+
+    def test_timestamped_terminal_log(self):
+        # Actions prefixes every traceback line with a timestamp.
+        log="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in self.trace().splitlines())
+        self.assertTrue(self.check(self.source,log))
+
+    def test_missing_archive_is_not_proof(self):
+        self.assertFalse(self.check(self.source,"missing receipt"))
+
+    def test_native_response_timeout_still_requires_archive(self):
+        self.assertFalse(self.check(self.source,self.trace().replace(
+            "RuntimeError: NATIVE_OPERATION_CONFIG_INVALID","RuntimeError: NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")))
+
+    def test_observed_admission_or_claim_never_excluded(self):
+        for marker in ("NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
+                       "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT="):
+            with self.subTest(marker=marker):
+                self.assertFalse(self.check(self.source,self.trace(prior=True)+marker+"{}"))
+
+    def test_wrong_trace_line_refused(self):
+        log=self.trace().replace('in _run\n','in run\n')
+        self.assertFalse(self.check(self.source,log))
+
+    def test_source_order_drift_refused(self):
+        source=self.source.replace('    require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")',
+            '    init=admit_operation(receiver)\n    require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")',1)
+        self.assertFalse(self.check(source,self.trace()))
+
+
 class ClaimTransport(unittest.TestCase):
     def setUp(self):
         import hashlib
