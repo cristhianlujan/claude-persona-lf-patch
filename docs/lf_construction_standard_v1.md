@@ -2,6 +2,20 @@
 
 Propuesta para el diseño modular y la reconstrucción progresiva de perfiles. Los controles que aplica hoy cada operación provienen de sus contratos y políticas vigentes.
 
+## Principio rector obligatorio: escalabilidad y evolución
+
+Por mandato del dueño, la premisa de toda construcción LF, incluido el propio Harness y cada SET de su evolución, es la escalabilidad. Ninguna construcción puede quedar acoplada de modo que crecer o pasar de un modelo estático a uno dinámico exija rehacer la cadena de consumidores compatibles. Este principio antecede a las decisiones particulares de construcción; no es una dimensión opcional de selección arquitectónica.
+
+Antes de admitir el diseño de cada SET y de cada construcción nueva, la ruta gobernada competente debe exigir evidencia proporcional y verificable de:
+
+- **Variantes:** cómo incorporar una variante compatible mediante extensión, declaración o sustitución de implementación, sin cambiar consumidores ni duplicar el núcleo.
+- **Volumen:** qué límites, presupuestos y mecanismos de crecimiento permiten aumentar carga y datos sin reconstruir la cadena; justificar la persistencia durable, reutilizar almacenamiento temporal o derivable cuando corresponda y definir retención.
+- **Estático a dinámico:** cómo sustituir configuración o implementación estática por selección dinámica gobernada, preservando interfaces, compatibilidad, identidad, pines y fronteras de autoridad. La selección dinámica no concede permisos ni permite código arbitrario.
+
+El diseño debe identificar las interfaces estables, puntos de extensión, consumidores afectados, límites y evidencia de compatibilidad. No obliga a implementar anticipadamente todas las variantes ni a generalizar permisos. Una prueba proporcional debe demostrar que el consumidor compatible permanece sin cambios ante la variante o sustitución; para volumen, declarar una hipótesis comprobable y acreditar límites con evidencia de carga apropiada. Los supuestos sin evidencia quedan explícitos y no constituyen acreditación.
+
+El criterio se incorpora a la aceptación de cada SET y a la admisión de nuevas construcciones mediante los mecanismos existentes de mandato, Núcleo, transición, recibos y PASE, por la ruta autorizada. En el plan de cimientos v0.3 precede a DF01–DF10. La evidencia insuficiente o una cadena rígida impide acreditar la admisión de diseño bajo este requisito; no se inventa una autoridad, un bypass ni un gate activo por editar este documento. La promoción normativa y el enforcement operativo requieren su homologación, publicación y readback por las autoridades vigentes. Las ejecuciones ya admitidas conservan sus pines y los controles críticos existentes; la deuda histórica no impide cerrar un SET cuya propia cobertura esté acreditada.
+
 ## Fuentes de diseño
 
 - [S26](../skills/profile_creator/contracts/s26_profile_baseline_v1.json) mide la estructura del perfil. Sus 15 dimensiones cubren identidad y gobernanza, binding, esquema y validador, utilidad semántica, transportes, límites y pruebas. La calificación estructural se conserva como evidencia separada de la utilidad en casos reales, la validación semántica y la activación.
