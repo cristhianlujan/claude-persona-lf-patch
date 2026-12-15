@@ -1,0 +1,91 @@
+{
+  "input": {
+    "signal_family": "KNOWLEDGE_REQUEST",
+    "context": "Sandbox caller requests the existing knowledge freshness methodology for advisory use.",
+    "consumer_intent": "Return existing guidance; caller retains decision.",
+    "allowed_scope": "Advisory freshness method only.",
+    "forbidden_impacts": [
+      "official write",
+      "Card creation",
+      "permission transfer",
+      "production application"
+    ],
+    "evidence": [
+      {
+        "id": "observed_l04",
+        "reference": {
+          "source": "supabase://public/lf_error_knowledge",
+          "revision": "2026-12-14 18:57:21.720871+00",
+          "locator": "supabase://public/lf_error_knowledge/KNOWLEDGE-LIFECYCLE-CONTEXT-001"
+        },
+        "currentness": "UNKNOWN",
+        "scope": "Advisory freshness method only."
+      }
+    ],
+    "observations": [
+      {
+        "id": "source_observation",
+        "description": "Readback: ACTIVE row, updated_at 2026-12-14 18:57:21.720871+00; distinguishes stable foundations, evolving knowledge and context; no universal expiry.",
+        "evidence_ids": [
+          "observed_l04"
+        ]
+      },
+      {
+        "id": "validation_boundary",
+        "description": "Validation text requires measuring real quality and savings before homologation; EKB persistence is not enforcement or efficacy.",
+        "evidence_ids": [
+          "observed_l04"
+        ]
+      }
+    ],
+    "payload": {
+      "question": "How should freshness differ by knowledge type?",
+      "intended_use": "Advisory methodology only."
+    },
+    "effect_authority": false
+  },
+  "result": {
+    "disposition": "REUSE",
+    "assertions": [
+      {
+        "id": "advisory_method",
+        "claim": "Use differentiated currentness: stable foundations are checked for material change, evolving claims for authoritative revision, contextual claims for compatibility. Never infer effectiveness from persistence.",
+        "kind": "DESCRIPTIVE",
+        "evidence_ids": [
+          "observed_l04"
+        ],
+        "alternatives": [
+          "A supposedly stable foundation is superseded by an authoritative correction."
+        ],
+        "falsifier": "Authoritative replacement or controlled utility evidence contradicts the method.",
+        "limitations": [
+          "The observed active record explicitly supports this methodology; its validation requires measured quality and savings, so efficacy is not established.",
+          "Observed active row at recorded update; revalidate on material change or conflicting authority."
+        ]
+      }
+    ],
+    "known_knowledge_refs": [
+      {
+        "source": "supabase://public/lf_error_knowledge",
+        "revision": "2026-12-14 18:57:21.720871+00",
+        "locator": "supabase://public/lf_error_knowledge/KNOWLEDGE-LIFECYCLE-CONTEXT-001"
+      }
+    ],
+    "related_knowledge_refs": [],
+    "scope": "Advisory freshness method only.",
+    "exclusions": [
+      "No operational application or official write",
+      "No Card or new identity",
+      "No permission transfer"
+    ],
+    "uncertainties": [
+      "Formal currentness and caller applicability not qualified; efficacy not measured."
+    ],
+    "reason": "Return the existing observed reference as advisory material; operational application remains deferred.",
+    "next_action": "Caller evaluates applicability and resolves currentness through existing authority before any application.",
+    "receiver_intent": "Return to the requesting caller; retain domain decision.",
+    "expected_observable_outcome": "Exact existing reference and explanation delivered without new Card, writer or effect.",
+    "evidence_ceiling": "STRUCTURAL_ONLY",
+    "effect_authority": false
+  }
+}

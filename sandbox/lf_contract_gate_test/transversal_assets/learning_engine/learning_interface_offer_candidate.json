@@ -1,0 +1,23 @@
+{
+  "status": "CANDIDATE_NON_EFFECT_NOT_REGISTERED",
+  "interface_code": "LEARNING_ENGINE_ACQUISITION_V1",
+  "contract_source": "sandbox/lf_contract_gate_test/transversal_assets/learning_engine/acquisition_interface.schema.json",
+  "contract_digest_basis": "EXACT_GIT_SOURCE_UTF8_BYTES_SHA256",
+  "purpose_codes": [
+    "SUCCESS",
+    "FAILURE",
+    "RESEARCH",
+    "FEEDBACK",
+    "KNOWLEDGE_REQUEST"
+  ],
+  "material_type": "LEARNING_INTERFACE_CONTRACT",
+  "schema_code": "LF_LEARNING_ENGINE_ACQUISITION_V1",
+  "payload_member": "payload",
+  "material_key": "acquisition_interface_contract",
+  "discovery_authority": "CAPABILITY_SELECTOR",
+  "consumer_scope_authority": "Existing governed execution admission and qualified capability manifest; derive exact OPERATION scope from execution, never from caller text",
+  "scope_publication": "Use existing immutable capability version and compatibility scopes; newly authorized scopes require governed metadata only, not consumer-specific code. No wildcard grants.",
+  "invocation": "Existing admitted Harness operation/dispatch and exact receiver receipt; discovery does not invoke learning or grant effect.",
+  "result_contract": "Existing L02 acquisition interface; reference-only REUSE does not create a Card; caller owns decision; unresolved currentness defers application.",
+  "effect_authority": false
+}

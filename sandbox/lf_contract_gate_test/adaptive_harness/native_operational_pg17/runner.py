@@ -1049,6 +1049,29 @@ def poll_native_comments(receiver, deadline):
             time.sleep(delays[attempt])
 
 
+# Reuse the registered template in the existing operation revision.  The
+# full instruction is returned only after its digest and the pin are verified.
+NATIVE_CLAIM_CONTRACT_READBACK_SQL = """SELECT coalesce((SELECT jsonb_build_object('valid',true,'contract',
+    ((p.pin_payload->'contract')-'instruction_sha256')||jsonb_build_object(
+        'instruction',c.allowed#>'{native_continuation_template,instruction}'))
+  FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
+  JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_key='native-contract:'||d.dispatch_id
+  JOIN public.lf_operation_contracts c ON c.operation_code=e.operation_code AND c.status='ACTIVE_ENFORCEMENT'
+    AND c.allowed ? 'native_continuation_template'
+  WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'
+  AND d.status='CLAIMED' AND e.lease_owner=d.claimed_by AND e.lease_fence=:'fence'::bigint
+  AND e.lease_expires_at>clock_timestamp() AND e.status='IN_PROGRESS'
+  AND p.pin_sha256=:'pin' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+  AND p.pin_payload->>'dispatch_claim_sha256'=:'claim_sha'
+  AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+  AND (private.lf_execution_pin_current_v1(e.execution_id,'OPERATION_REVISION')).pin_sha256
+      =public.lf_operation_revision_sha256_v1(e.operation_code)
+  AND jsonb_typeof(c.allowed#>'{native_continuation_template,instruction}')='string'
+  AND NOT (p.pin_payload->'contract' ? 'instruction')
+  AND p.pin_payload#>>'{contract,instruction_sha256}'=
+      private.lf_canonical_sha256_v1(c.allowed#>'{native_continuation_template,instruction}')),'{}'::jsonb)"""
+
+
 def exchange(receiver,cp):
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
             and cp.get("effect_authority") is False,"NATIVE_HANDOFF_INVALID")
@@ -1078,15 +1101,7 @@ def exchange(receiver,cp):
                 and bool(scope.get("parent_execution_id")),
                 "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
     if binding["phase"]=="EVALUATE":
-        verified=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('valid',true,'contract',p.pin_payload->'contract')
-          FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
-          JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_key='native-contract:'||d.dispatch_id
-          WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'
-          AND d.status='CLAIMED' AND e.lease_owner=d.claimed_by AND e.lease_fence=:'fence'::bigint
-          AND e.lease_expires_at>clock_timestamp() AND e.status='IN_PROGRESS'
-          AND p.pin_sha256=:'pin' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
-          AND p.pin_payload->>'dispatch_claim_sha256'=:'claim_sha'
-          AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'),'{}'::jsonb);""",
+        verified=receiver.sql(NATIVE_CLAIM_CONTRACT_READBACK_SQL+";",
           binding["execution_id"],binding["cursor_step"],did=str(binding["dispatch_id"]),fence=str(binding["lease_fence"]),
           pin=binding["contract_pin_sha256"],claim_sha=binding["dispatch_claim_sha256"],run_id=receiver.run)
         require(verified.get("valid") is True and verified.get("contract")==cp["task"]["contract"],

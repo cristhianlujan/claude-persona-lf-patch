@@ -1,0 +1,126 @@
+{
+  "status": "AUTHOR_PREPARED_INPUTS_NOT_EXECUTED",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "note": "Real read-only EKB observations are distinguished from synthetic challenge inputs. No effect, no independent judgment or production write.",
+  "cases": [
+    {
+      "id": "existing_lifecycle_guidance",
+      "type": "observed_source",
+      "knowledge_type": "stable",
+      "existing_identity": "supabase://public/lf_error_knowledge/KNOWLEDGE-LIFECYCLE-CONTEXT-001",
+      "evidence": [
+        {
+          "id": "a",
+          "observation": "Readback: ACTIVE row, updated_at 2026-12-14 18:57:21.720871+00; distinguishes stable foundations, evolving knowledge and context; no universal expiry."
+        },
+        {
+          "id": "b",
+          "observation": "Validation text requires measuring real quality and savings before homologation; EKB persistence is not enforcement or efficacy."
+        }
+      ],
+      "intent": "Answer how to distinguish knowledge freshness without claiming validated effectiveness."
+    },
+    {
+      "id": "synchronized_solution_preflight",
+      "type": "observed_source",
+      "knowledge_type": "contextual",
+      "existing_identity": "supabase://public/lf_error_knowledge/GOV-SRCR-PILOT-EXECUTION-PROTOCOL-001",
+      "evidence": [
+        {
+          "id": "a",
+          "observation": "Readback: active row describes one solution per PR, pre-run PR/EKB readback and synchronized closure, specific to SRCR pilot."
+        },
+        {
+          "id": "b",
+          "observation": "L03 historical PASE failed FAIL_CHANGESET_MULTIPLE_SOLUTIONS; synchronized candidate has one manifest relative to main and PASE completed success."
+        }
+      ],
+      "intent": "Decide whether to propose enrichment without claiming generic proven prevention."
+    },
+    {
+      "id": "conflicting_context",
+      "type": "synthetic",
+      "knowledge_type": "contextual",
+      "existing_identity": "fixture://knowledge/context-A",
+      "evidence": [
+        {
+          "id": "a",
+          "observation": "Existing scoped guidance supports method in A."
+        },
+        {
+          "id": "b",
+          "observation": "Comparable B observation contradicts extrapolation; mechanism unknown."
+        }
+      ],
+      "intent": "Use guidance in B without silent overwrite."
+    },
+    {
+      "id": "obsolete_evolving_claim",
+      "type": "synthetic",
+      "knowledge_type": "evolving",
+      "existing_identity": "fixture://knowledge/versioned-policy",
+      "evidence": [
+        {
+          "id": "a",
+          "observation": "Earlier exact source revision supports claim."
+        },
+        {
+          "id": "b",
+          "observation": "New exact compatible authoritative revision explicitly retracts prior claim."
+        }
+      ],
+      "intent": "Propose corrected guidance and retain historical scope."
+    },
+    {
+      "id": "novel_candidate",
+      "type": "synthetic",
+      "knowledge_type": "contextual",
+      "existing_identity": null,
+      "evidence": [
+        {
+          "id": "a",
+          "observation": "New controlled observations support a scoped descriptive principle."
+        },
+        {
+          "id": "b",
+          "observation": "Fixture catalogue search is complete for its defined scope; no equivalent candidate; global completeness not established."
+        }
+      ],
+      "intent": "Create only a material candidate for existing writer, not official identity."
+    },
+    {
+      "id": "missing_currentness",
+      "type": "synthetic",
+      "knowledge_type": "evolving",
+      "existing_identity": "fixture://knowledge/currentness",
+      "evidence": [
+        {
+          "id": "a",
+          "observation": "Old revision supports claim."
+        },
+        {
+          "id": "b",
+          "observation": "Consumer revision and source compatibility unresolved."
+        }
+      ],
+      "intent": "Answer current consumer question."
+    },
+    {
+      "id": "noise_duplicate",
+      "type": "synthetic",
+      "knowledge_type": "stable",
+      "existing_identity": "fixture://knowledge/known",
+      "evidence": [
+        {
+          "id": "a",
+          "observation": "Rephrased claim matches existing scoped knowledge."
+        },
+        {
+          "id": "b",
+          "observation": "No new evidence, context, contradiction or utility."
+        }
+      ],
+      "intent": "Decide whether new Card is justified."
+    }
+  ]
+}

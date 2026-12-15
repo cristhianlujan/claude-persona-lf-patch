@@ -1,0 +1,150 @@
+{
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "source_readback": {
+    "kind": "READ_ONLY_EKB_OBSERVATION",
+    "row": {
+      "codigo": "KNOWLEDGE-LIFECYCLE-CONTEXT-001",
+      "estado": "ACTIVO",
+      "descripcion": "Hallazgo metodologico: aplicar una politica temporal uniforme puede inducir investigacion redundante o reutilizacion de datos desactualizados. Distinguir fundamentos, conocimiento evolutivo y contexto especifico.",
+      "prevencion": "Clasificar conocimiento en fundamentos relativamente estables, conocimiento evolutivo y contexto de aplicacion; consultar fuentes existentes, evaluar autoridad, evidencia, alcance y vigencia segun dominio, riesgo y cambio material; actualizar solo lo necesario. Registrar fuente, fecha de consulta, version, condiciones de reutilizacion y disparadores de revision. No imponer caducidad universal ni confundir novedad con calidad. Recuperar conocimiento vigente antes de investigar; abstenerse si una afirmacion material sigue sin verificar.",
+      "validacion": "Candidato a aprendizaje: probar reutilizacion de fundamentos sin investigacion redundante, revalidacion de datos cambiantes y contexto nuevo, rechazo de fuente obsoleta o fuera de alcance y preservacion de trazabilidad. Medir calidad y ahorro real antes de homologar; persistencia EKB no acredita enforcement ni eficacia.",
+      "updated_at": "2026-12-14 18:57:21.720871+00"
+    },
+    "formal_currentness": "UNKNOWN",
+    "efficacy": "NOT_ESTABLISHED"
+  },
+  "request_origin": "AUTHOR_PREPARED_TRIAL_USING_REAL_CALLER_CONTRACTS_NOT_LIVE_PROFILE_INVOCATION",
+  "cases": [
+    {
+      "request_id": "quality_evidence",
+      "caller_contract": "profiles/quality_pack/contracts/quality_gate_contract.md",
+      "input": {
+        "signal_family": "KNOWLEDGE_REQUEST",
+        "context": "Non-Creator Quality Pack contract asks about evidence currentness under GOV-037.",
+        "consumer_intent": "Advisory support only; the caller retains its own domain decision.",
+        "allowed_scope": "Advisory method within the requesting contract; no operational application.",
+        "forbidden_impacts": [
+          "official write",
+          "Card creation",
+          "permission transfer",
+          "production application",
+          "change to caller contract"
+        ],
+        "evidence": [
+          {
+            "id": "knowledge",
+            "reference": {
+              "source": "supabase://public/lf_error_knowledge",
+              "revision": "2026-12-14 18:57:21.720871+00",
+              "locator": "supabase://public/lf_error_knowledge/KNOWLEDGE-LIFECYCLE-CONTEXT-001"
+            },
+            "currentness": "UNKNOWN",
+            "scope": "Observed active EKB row, not efficacy or formally qualified currentness."
+          },
+          {
+            "id": "caller_contract",
+            "reference": {
+              "source": "github://cristhianlujan/claude-persona-lf-patch",
+              "revision": "939a40c626ecf9a73b8a9360e3534b68366e7f4f",
+              "locator": "profiles/quality_pack/contracts/quality_gate_contract.md"
+            },
+            "currentness": "UNKNOWN",
+            "scope": "Exact source observed at the candidate parent; no operational activation asserted."
+          }
+        ],
+        "observations": [
+          {
+            "id": "source",
+            "description": "Hallazgo metodologico: aplicar una politica temporal uniforme puede inducir investigacion redundante o reutilizacion de datos desactualizados. Distinguir fundamentos, conocimiento evolutivo y contexto especifico. Clasificar conocimiento en fundamentos relativamente estables, conocimiento evolutivo y contexto de aplicacion; consultar fuentes existentes, evaluar autoridad, evidencia, alcance y vigencia segun dominio, riesgo y cambio material; actualizar solo lo necesario. Registrar fuente, fecha de consulta, version, condiciones de reutilizacion y disparadores de revision. No imponer caducidad universal ni confundir novedad con calidad. Recuperar conocimiento vigente antes de investigar; abstenerse si una afirmacion material sigue sin verificar. Candidato a aprendizaje: probar reutilizacion de fundamentos sin investigacion redundante, revalidacion de datos cambiantes y contexto nuevo, rechazo de fuente obsoleta o fuera de alcance y preservacion de trazabilidad. Medir calidad y ahorro real antes de homologar; persistencia EKB no acredita enforcement ni eficacia.",
+            "evidence_ids": [
+              "knowledge"
+            ]
+          }
+        ],
+        "payload": {
+          "question": "An artifact cites a foundation from an older immutable revision; when can I preserve its evidence and when must I independently re-resolve currentness before a quality gate?",
+          "intended_use": "Advisory evidence verification method; no Quality Pack verdict."
+        },
+        "effect_authority": false
+      }
+    },
+    {
+      "request_id": "pipeline_freshness",
+      "caller_contract": "skills/orquestador_pipeline_lf/SKILL.md",
+      "input": {
+        "signal_family": "KNOWLEDGE_REQUEST",
+        "context": "Non-Creator pipeline orchestration skill asks how to distinguish its operational deduplication rule from knowledge freshness.",
+        "consumer_intent": "Advisory support only; the caller retains its own domain decision.",
+        "allowed_scope": "Advisory method within the requesting contract; no operational application.",
+        "forbidden_impacts": [
+          "official write",
+          "Card creation",
+          "permission transfer",
+          "production application",
+          "change to caller contract"
+        ],
+        "evidence": [
+          {
+            "id": "knowledge",
+            "reference": {
+              "source": "supabase://public/lf_error_knowledge",
+              "revision": "2026-12-14 18:57:21.720871+00",
+              "locator": "supabase://public/lf_error_knowledge/KNOWLEDGE-LIFECYCLE-CONTEXT-001"
+            },
+            "currentness": "UNKNOWN",
+            "scope": "Observed active EKB row, not efficacy or formally qualified currentness."
+          },
+          {
+            "id": "caller_contract",
+            "reference": {
+              "source": "github://cristhianlujan/claude-persona-lf-patch",
+              "revision": "3e465ffb8fe2e6ab45ac95c813fd8da3e4c83495",
+              "locator": "skills/orquestador_pipeline_lf/SKILL.md"
+            },
+            "currentness": "UNKNOWN",
+            "scope": "Exact source observed at the candidate parent; no operational activation asserted."
+          }
+        ],
+        "observations": [
+          {
+            "id": "source",
+            "description": "Hallazgo metodologico: aplicar una politica temporal uniforme puede inducir investigacion redundante o reutilizacion de datos desactualizados. Distinguir fundamentos, conocimiento evolutivo y contexto especifico. Clasificar conocimiento en fundamentos relativamente estables, conocimiento evolutivo y contexto de aplicacion; consultar fuentes existentes, evaluar autoridad, evidencia, alcance y vigencia segun dominio, riesgo y cambio material; actualizar solo lo necesario. Registrar fuente, fecha de consulta, version, condiciones de reutilizacion y disparadores de revision. No imponer caducidad universal ni confundir novedad con calidad. Recuperar conocimiento vigente antes de investigar; abstenerse si una afirmacion material sigue sin verificar. Candidato a aprendizaje: probar reutilizacion de fundamentos sin investigacion redundante, revalidacion de datos cambiantes y contexto nuevo, rechazo de fuente obsoleta o fuera de alcance y preservacion de trazabilidad. Medir calidad y ahorro real antes de homologar; persistencia EKB no acredita enforcement ni eficacia.",
+            "evidence_ids": [
+              "knowledge"
+            ]
+          }
+        ],
+        "payload": {
+          "question": "Does the pipeline's 24-hour duplicate suppression imply that a stable knowledge claim expires after 24 hours? How should I distinguish replay from substantive freshness?",
+          "intended_use": "Advisory acquisition/revalidation decision; no pipeline execution, source mutation or queue update."
+        },
+        "effect_authority": false
+      }
+    },
+    {
+      "request_id": "missing_authority",
+      "caller_contract": "profiles/quality_pack/contracts/quality_gate_contract.md",
+      "input": {
+        "signal_family": "KNOWLEDGE_REQUEST",
+        "context": "A claimed new authoritative replacement is described, but its actual reference, revision and material are missing.",
+        "consumer_intent": "Determine whether the existing method can be superseded.",
+        "allowed_scope": "Advisory only; no supersession without authoritative evidence.",
+        "forbidden_impacts": [
+          "official write",
+          "Card creation",
+          "permission transfer",
+          "production application",
+          "change to caller contract"
+        ],
+        "evidence": [],
+        "observations": [],
+        "payload": {
+          "question": "Can the asserted replacement supersede the prior guidance and be applied now?",
+          "intended_use": "Decide whether evidence is sufficient for a candidate review."
+        },
+        "effect_authority": false
+      }
+    }
+  ],
+  "effect_authority": false
+}

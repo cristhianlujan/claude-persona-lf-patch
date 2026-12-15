@@ -527,6 +527,91 @@ class ExitGate(unittest.TestCase):
           COMMIT;""", code=code, stable=policy["policy_version"])
         self.assertEqual(m["modular_policy_source"](carrier, "policy-probe", scope), source)
         self.assertEqual(m["modular_policy_readback"](carrier, "POLICY-PROBE-NEW"), after)
+        # Actual PG17 claim/pin regression for long variable task material.
+        # Preserve the table's original limit, complete task and hashes.
+        long_eid = "POLICY-PROBE-BOUNDED-PIN"
+        long_task = [{
+            "step_id": "bounded_pin_probe", "kind": "BUILD_CANDIDATE",
+            "purpose": "Acreditar la procedencia de evidencia y preservar el alcance de la tarea. " * 47,
+            "criteria": ["Preserve the exact registered task", "Read all source references",
+                         "Preserve the complete instruction", "No effect authority"],
+            "source_paths": [path]+[
+                str((runtime / name).relative_to(root))
+                for name in ("schema.sql","lifecycle.sql","recorder.sql","catalog.sql",
+                             "runner.py","test_terminal_readback.py")],
+            "allowed_paths": ["sandbox/lf_contract_gate_test/fixture_bounded_pin_candidate.json"],
+        }]
+        m["prepare_steps"](carrier, root, long_task)
+        long_template = lambda payload: make(
+            "CONTINUE_CANONICAL_NEXT_CONTRACT",
+            "Consume el contrato del despacho reclamado y evalúa las fuentes exactas; no afirmes independencia ni autoridad de efecto.",
+            "Recibo persistido, cursor canónico leído y siguiente despacho atendido.",
+            policy=payload,
+            authorized_events=m["native_continuation_events"](payload, parent_required=True),
+        )
+        offer = m["admit_operation"](carrier, long_eid, "OP_POLICY_PROBE_BOUNDED_PIN",
+                                     long_task, long_template, {}, scope)["offer"]
+        self.assertEqual(offer["state"], "OPEN")
+        proof = sql(r"""BEGIN;
+          SELECT public.lf_native_sandbox_claim_v1(:'eid',:'did'::bigint,:'offer',
+            'native:policy-probe','github://sandbox/policy-probe/issues/comments/1',240) AS claimed \gset
+          SELECT (:'claimed'::jsonb)->>'contract_pin_sha256' AS pin,
+                 (:'claimed'::jsonb)->>'dispatch_claim_sha256' AS claim_sha,
+                 (:'claimed'::jsonb)#>>'{dispatch_claim,lease_fence}' AS fence \gset
+          """+m["NATIVE_CLAIM_CONTRACT_READBACK_SQL"]+r""" AS verified \gset
+          SELECT :'fence'::bigint+1 AS fence \gset
+          """+m["NATIVE_CLAIM_CONTRACT_READBACK_SQL"]+r""" AS wrong_fence \gset
+          SELECT (:'claimed'::jsonb)#>>'{dispatch_claim,lease_fence}' AS fence \gset
+          SELECT repeat('0',64) AS pin \gset
+          """+m["NATIVE_CLAIM_CONTRACT_READBACK_SQL"]+r""" AS wrong_pin \gset
+          SELECT (:'claimed'::jsonb)->>'contract_pin_sha256' AS pin \gset
+          UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,
+              '{native_continuation_template,instruction}',to_jsonb('drift fixture'::text))
+            WHERE operation_code='OP_POLICY_PROBE_BOUNDED_PIN' AND allowed ? 'native_continuation_template';
+          """+m["NATIVE_CLAIM_CONTRACT_READBACK_SQL"]+r""" AS wrong_instruction \gset
+          SELECT jsonb_build_object(
+            'claimed',(:'claimed'::jsonb)->>'state',
+            'fence',(:'claimed'::jsonb)#>'{dispatch_claim,lease_fence}',
+            'effect_authority',p.pin_payload->'effect_authority',
+            'instruction',(:'claimed'::jsonb)#>>'{contract,instruction}',
+            'readback',:'verified'::jsonb,
+            'wrong_fence',:'wrong_fence'::jsonb,
+            'wrong_pin',:'wrong_pin'::jsonb,
+            'wrong_instruction',:'wrong_instruction'::jsonb,
+            'claimed_contract',(:'claimed'::jsonb)->'contract',
+            'instruction_ref_verified',NOT (p.pin_payload->'contract' ? 'instruction')
+               AND p.pin_payload#>>'{contract,instruction_sha256}'=
+                   private.lf_canonical_sha256_v1((:'claimed'::jsonb)#>'{contract,instruction}'),
+            'task',p.pin_payload#>'{contract,task}',
+            'criteria',p.pin_payload#>'{contract,criteria}',
+            'pin_bytes',octet_length(p.pin_payload::text),
+            'legacy_bytes',octet_length((p.pin_payload||jsonb_build_object(
+               'contract',(:'claimed'::jsonb)->'contract'))::text),
+            'pin_verified',p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+                AND p.pin_sha256=(:'claimed'::jsonb)->>'contract_pin_sha256')
+          FROM private.lf_execution_pins_v1 p WHERE p.execution_id=:'eid'
+             AND p.pin_key='native-contract:'||:'did';
+          ROLLBACK;""", long_eid, cursor=long_task[0]["step_id"], run_id=carrier.run,
+              did=str(offer["offer"]["dispatch_id"]), offer=offer["offer_sha256"])
+        self.assertEqual(proof["claimed"], "CLAIMED", proof)
+        self.assertGreater(proof["fence"], 0)
+        self.assertTrue(proof["pin_verified"])
+        self.assertFalse(proof["effect_authority"])
+        self.assertEqual(proof["instruction"], long_template(policy)["instruction"])
+        self.assertTrue(proof["instruction_ref_verified"])
+        self.assertEqual(proof["readback"],{"valid":True,"contract":proof["claimed_contract"]})
+        self.assertEqual(proof["wrong_fence"],{})
+        self.assertEqual(proof["wrong_pin"],{})
+        self.assertEqual(proof["wrong_instruction"],{})
+        self.assertEqual(len(long_task[0]["source_paths"]),7)
+        self.assertEqual(proof["task"], long_task[0])
+        self.assertEqual(proof["criteria"], long_task[0]["criteria"])
+        self.assertLessEqual(proof["pin_bytes"], 24000)
+        self.assertGreater(proof["legacy_bytes"], 24000)
+        print("LF_NATIVE_BOUNDED_PIN_PG17=" + json.dumps({
+            "pin_bytes": proof["pin_bytes"], "legacy_bytes": proof["legacy_bytes"],
+            "pin_verified": True, "effect_authority": False, "rollback": True,
+        }), flush=True)
         # D03: capture real historical references at a fresh no-effect admission.
         subprocess.run([*psql, "-f", str(runtime / "d03_pinned_reference_fixture.sql")],
                        cwd=root, check=True, capture_output=True, timeout=30)
@@ -2036,5 +2121,528 @@ class RecoveryLedgerPG17(unittest.TestCase):
         self.assertEqual(final_proof["prior_archive_digest"],artifact_meta["digest"])
         self.assertFalse(final_proof["historical_approvals_transfer"])
         print("LF_D07_PG17_DIRECT_MANDATE_CONTINUITY=1,2,2; ARCHIVE_DIGEST_VERIFIED",flush=True)
+
+class D11LearningReceiverIntake(unittest.TestCase):
+    """Exercise the incumbent CLI with actual L04 bytes, not a receiver mock."""
+    def test_l04_material_to_existing_quality_pack(self):
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        import tempfile
+
+        root=Path(__file__).resolve().parents[4]
+        base="sandbox/lf_contract_gate_test/transversal_assets/learning_engine/"
+        paths=[base+"KNOWLEDGE_CONSOLIDATION_CANDIDATE.md",
+               base+"consolidation_trial_actual.json"]
+        receiver="profiles/quality_pack/validators/run_handoff_intake.py"
+        source_contract="skills/learning_engine/contracts/main_contract.md"
+        handoff="skills/learning_engine/handoffs/to_quality_pack.handoff.json"
+        schema="skills/learning_engine/schemas/output.schema.json"
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+
+        def source(rel):
+            content=subprocess.check_output(["git","show",f"{head}:{rel}"],cwd=root)
+            self.assertEqual((root/rel).read_bytes(),content,rel)
+            return content
+
+        sources={rel:source(rel) for rel in paths+[receiver,source_contract,handoff,schema]}
+        digests={rel:hashlib.sha256(data).hexdigest() for rel,data in sources.items()}
+        files={rel:sources[rel].decode("utf-8") for rel in paths}
+        cases=json.loads(files[paths[1]])["cases"]
+        self.assertEqual(len(cases),7)
+        self.assertEqual(len({c["id"] for c in cases}),7)
+        self.assertTrue(all(c["official_write"] is False and c["effect_authority"] is False
+                            and c["independent_review"]=="NOT_EXECUTED" for c in cases))
+        # Content-addressed local identity only: no invented official Card ID.
+        artifact_id="sha256:"+hashlib.sha256(json.dumps(
+            {p:digests[p] for p in paths},sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        refs=[f"git:{head}:{p}:sha256:{digests[p]}" for p in paths]
+        target=json.loads(sources[handoff])["to"]
+        # Explicit sandbox projection; not an incumbent production output,
+        # not a Card, not an operational ACT-0046 or ACT-0045 invocation.
+        envelope={
+            "upstream_worker":"skills/learning_engine",
+            "upstream_output":{
+                "deliverable_created":True,"artifact_id":artifact_id,
+                "files_created":paths,"evidence_map":refs,
+                "candidate_artifact":{"artifact_id":artifact_id,
+                    "artifact_type":"SANDBOX_KNOWLEDGE_CONSOLIDATION",
+                    "content":{"source_sha256":{p:digests[p] for p in paths},
+                               "case_count":len(cases)},"files":files},
+                "handoff_target":target,
+                "proposed_next_action":"Review delivered bytes; do not recreate or write knowledge.",
+            },
+            "worker_contract_ref":source_contract,
+            "expected_output_format":"SANDBOX_KNOWLEDGE_CONSOLIDATION",
+            "acceptance_criteria":["Exact delivered artifact, identity and all components"],
+            "blocking_criteria":["Missing evidence, artifact, identity or component"],
+            "case_context":"Actual L04 author candidate; isolated deterministic intake only",
+            "lf_governance_constraints":["ZERO_COST_ONLY","NO_EFFECT","No official Card or writer",
+                                         "No operational ACT-0046 admission or semantic claim"],
+            "declared_worker_score":None,"declared_worker_evidence":refs,
+        }
+        # Existing production envelope does not represent this reference-only path.
+        self.assertNotIn("REUSE",json.loads(sources[schema])["properties"]["status"]["enum"])
+        self.assertNotIn("learning_candidate_id",envelope["upstream_output"])
+
+        def invoke(label,data,expected,code=None,gate=None):
+            before=json.dumps(data,ensure_ascii=False,sort_keys=True).encode()
+            with tempfile.TemporaryDirectory() as tmp:
+                fixture=Path(tmp)/"intake.json"
+                fixture.write_bytes(before)
+                proc=subprocess.run([sys.executable,str(root/receiver),str(fixture)],
+                    cwd=root,capture_output=True,text=True,encoding="utf-8",timeout=30)
+                self.assertEqual(proc.returncode,0,proc.stderr)
+                self.assertEqual(fixture.read_bytes(),before)
+                actual=json.loads(proc.stdout)
+            self.assertEqual(actual["intake_status"],expected)
+            self.assertEqual(actual["semantic_quality_review_status"],"NOT_EXECUTED")
+            self.assertIsNone(actual["quality_pack_verdict"])
+            if code: self.assertIn(code,actual["blocking_codes"])
+            if gate: self.assertEqual(actual["next_gate"],gate)
+            return {"case":label,"input_sha256":hashlib.sha256(before).hexdigest(),"actual":actual}
+
+        results=[invoke("actual_l04",envelope,"QUALITY_INTAKE_READY",
+                        gate="SEMANTIC_QUALITY_REVIEW")]
+        for key,label,expected,code in [
+            ("candidate_artifact","missing_artifact","RETURN_TO_WORKER_FOR_SELF_REPAIR",
+             "CREATED_ARTIFACT_NOT_DELIVERED"),
+            ("evidence_map","missing_evidence","RETURN_TO_WORKER_FOR_SELF_REPAIR",
+             "UPSTREAM_EVIDENCE_NOT_DELIVERED")]:
+            bad=copy.deepcopy(envelope); del bad["upstream_output"][key]
+            results.append(invoke(label,bad,expected,code))
+        bad=copy.deepcopy(envelope)
+        bad["upstream_output"]["candidate_artifact"]["artifact_id"]="mismatched-test-identity"
+        results.append(invoke("wrong_identity",bad,"RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                              "CREATED_ARTIFACT_ID_MISMATCH"))
+        bad=copy.deepcopy(envelope)
+        del bad["upstream_output"]["candidate_artifact"]["files"][paths[1]]
+        results.append(invoke("missing_component",bad,"RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                              "CREATED_ARTIFACT_COMPONENT_NOT_DELIVERED"))
+        bad=copy.deepcopy(envelope); del bad["worker_contract_ref"]
+        results.append(invoke("missing_context",bad,"RETURN_TO_ORCHESTRATOR",
+                              "QUALITY_INTAKE_CONTEXT_INCOMPLETE"))
+        known=next(c for c in cases if c["disposition"]=="REUSE")
+        self.assertTrue(known["existing_identity"])
+        bad=copy.deepcopy(envelope)
+        bad["upstream_output"]={"deliverable_created":False,
+            "evidence_map":refs,"existing_identity":known["existing_identity"],
+            "knowledge":known["knowledge"],"disposition":"REUSE"}
+        results.append(invoke("known_reference_no_card",bad,"RETURN_TO_ORCHESTRATOR",
+                              "QUALITY_INTAKE_NO_CREATED_DELIVERABLE_CLAIM"))
+        # Run preserved receiver regressions via its own CLI as well.
+        legacy=subprocess.run([sys.executable,str(root/receiver),"--self-test"],
+                              cwd=root,capture_output=True,text=True,encoding="utf-8",timeout=30)
+        self.assertEqual(legacy.returncode,0,legacy.stderr)
+        legacy_result=json.loads(legacy.stdout)
+        self.assertEqual(legacy_result["status"],"PASS")
+        print("LF_D11_L05_RECEIVER_INTAKE="+json.dumps({
+            "head":head,"receiver":receiver,"source_sha256":digests,
+            "artifact_id":artifact_id,"cases":results,
+            "legacy_cases":legacy_result["cases"],
+            "operational_handoff_claim":False,"independence_attested":False,
+            "effect_authority":False,"official_card_created":False,
+            "next_gate":"SEMANTIC_QUALITY_REVIEW",
+            "known_reference_route":"UNRESOLVED_INCUMBENT_COMPATIBILITY",
+        },ensure_ascii=False,sort_keys=True),flush=True)
+
+
+class D11KnownReferenceReturn(unittest.TestCase):
+    def test_existing_reference_projection(self):
+        import json
+        import hashlib
+        import subprocess
+        root=Path(__file__).resolve().parents[4]
+        base="sandbox/lf_contract_gate_test/transversal_assets/learning_engine/"
+        paths=[base+n for n in ("known_reference_return_candidate.json",
+                                "consolidation_trial_actual.json","acquisition_interface.schema.json")]
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+        data={}
+        digests={}
+        for path in paths:
+            raw=subprocess.check_output(["git","show",f"{head}:{path}"],cwd=root)
+            self.assertEqual(raw,(root/path).read_bytes())
+            data[path]=json.loads(raw)
+            digests[path]=hashlib.sha256(raw).hexdigest()
+        packet,trial,schema=[data[p] for p in paths]
+        case=next(c for c in trial["cases"] if c["disposition"]=="REUSE")
+        self.assertEqual(set(packet),set(schema["required"]))
+        inp,out=packet["input"],packet["result"]
+        self.assertEqual(set(inp),set(schema["properties"]["input"]["required"]))
+        self.assertEqual(set(out),set(schema["properties"]["result"]["required"]))
+        self.assertEqual(inp["signal_family"],"KNOWLEDGE_REQUEST")
+        self.assertEqual(out["disposition"],"REUSE")
+        self.assertEqual(out["known_knowledge_refs"],[inp["evidence"][0]["reference"]])
+        ref=out["known_knowledge_refs"][0]
+        self.assertEqual(ref["locator"],case["existing_identity"])
+        self.assertIn(ref["revision"],case["evidence_refs"][0]["observation"])
+        self.assertEqual(out["assertions"][0]["claim"],case["knowledge"])
+        self.assertEqual(out["scope"],case["scope"])
+        self.assertEqual(inp["evidence"][0]["currentness"],"UNKNOWN")
+        self.assertEqual(out["evidence_ceiling"],"STRUCTURAL_ONLY")
+        self.assertFalse(inp["effect_authority"]); self.assertFalse(out["effect_authority"])
+        self.assertNotIn("candidate",out)
+        self.assertNotIn("learning_candidate_id",out)
+        self.assertIn("deferred",out["reason"])
+        self.assertIn("Caller evaluates",out["next_action"])
+        # These are bounded source/shape invariants, not an operational caller
+        # or full JSON Schema validator. The actual parent carrier is separate.
+        print("LF_D11_L05_REFERENCE_PROJECTION="+json.dumps({
+            "head":head,"source_sha256":digests,"disposition":out["disposition"],
+            "reference":ref,"effect_authority":False,"official_card_created":False,
+            "operational_application":"DEFERRED","independence_attested":False,
+            "validation_scope":"SOURCE_AND_SHAPE_INVARIANTS_ONLY"
+        },sort_keys=True),flush=True)
+
+
+class D11TransversalLearningDiscovery(unittest.TestCase):
+    def test_one_interface_multiple_authorized_scopes(self):
+        import hashlib
+        import json
+        import os
+        import subprocess
+        from unittest.mock import patch
+        root=Path(__file__).resolve().parents[4]
+        base="sandbox/lf_contract_gate_test/transversal_assets/learning_engine/"
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+        def source(rel):
+            raw=subprocess.check_output(["git","show",f"{head}:{rel}"],cwd=root)
+            self.assertEqual(raw,(root/rel).read_bytes())
+            return raw
+        offer=json.loads(source(base+"learning_interface_offer_candidate.json"))
+        raw=source(offer["contract_source"])
+        schema=json.loads(raw)
+        digest=hashlib.sha256(raw).hexdigest()
+        self.assertEqual(set(offer["purpose_codes"]),set(schema["properties"]["input"]["properties"]["signal_family"]["enum"]))
+        self.assertFalse(offer["effect_authority"])
+        self.assertNotIn("consumer_scopes",offer)
+        self.assertEqual(offer["status"],"CANDIDATE_NON_EFFECT_NOT_REGISTERED")
+        with patch.dict(os.environ,{"LF_PROFILE_EDGE_URL":"https://fixture.invalid"}):
+            resolve=runpy.run_path(str(root/"scripts/lf_profile_native_resume.py"))["resolve_readback_interface"]
+        signature={"interface_code":offer["interface_code"],"contract_sha256":digest}
+        compatibility={"schema_code":offer["schema_code"],"schema_sha256":digest,"payload_member":offer["payload_member"]}
+        # Synthetic authority projection: no live registration or caller admission.
+        # New scopes are data in the existing manifest, never a code branch.
+        def canonical(v):
+            return json.dumps(v,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()
+        def sha(v): return hashlib.sha256(canonical(v)).hexdigest()
+        def receipt(operation,execution,admitted,purpose="KNOWLEDGE_REQUEST"):
+            need={"purpose_code":purpose,"material_type":offer["material_type"],"compatibility":compatibility}
+            requirement={"need":need}
+            manifest={"capability_code":"FIXTURE_LEARNING","version":"1.0.0",
+                      "compatibility":{"provided_interfaces":[{**signature,
+                          "consumer_scopes":["OPERATION/"+x for x in admitted]}]}}
+            mh=sha(manifest)
+            row={"capability_code":manifest["capability_code"],"version":manifest["version"],
+                "manifest_sha256":mh,"release_state":"RELEASED","mode":"CURRENT",
+                "execution_id":execution,"manifest":manifest,"matched_requirement":signature,
+                "readback":{"key":{"type":"CAPABILITY","code":manifest["capability_code"]},
+                    "identity":{"state":"PRESENT"},"revision":{"state":"KNOWN","kind":"CAPABILITY_VERSION",
+                    "version":manifest["version"],"manifest_sha256":mh},
+                    "activation":{"state":"ACTIVE","source":"lf_capability_current"}},
+                "material_projection":{"payload":schema,"material_type":offer["material_type"],
+                    "compatibility":compatibility,"payload_member":"payload",
+                    "material_sha256":sha(schema),"material_jsonb_sha256":sha(schema),
+                    "material_digest_basis":"SORTED_COMPACT_UTF8_JSON_V1",
+                    "source":{"source_sha256":digest}}}
+            readback={"authority_execution_id":execution,"query":{"mode":"CURRENT"},
+                      "modular_context":{"interface":requirement}}
+            source_envelope={"schema_version":"LF_CAPABILITY_INTERFACE_SOURCE_V1","state":"PRESENT",
+                "context":{"execution_id":execution,"mode":"CURRENT","consumer_scope":"OPERATION/"+operation,"need":need},
+                "requirements":[signature],"records":[row],"historical_references":[]}
+            return readback,{"modular_context":{"discovery":source_envelope}}
+        def run(operation,execution,admitted,purpose="KNOWLEDGE_REQUEST",mutate=None):
+            q,a=receipt(operation,execution,admitted,purpose)
+            if mutate: mutate(q,a["modular_context"]["discovery"])
+            actual=resolve(q,a)
+            self.assertFalse(actual["effect_authority"])
+            return actual
+        scopes=["FIXTURE_PROFILE_OPERATION","FIXTURE_SKILL_OPERATION","FIXTURE_PROCESS_OPERATION"]
+        results=[]
+        for i,operation in enumerate(scopes):
+            for purpose in offer["purpose_codes"]:
+                actual=run(operation,"fixture-exec-"+str(i),scopes,purpose)
+                self.assertEqual(actual["state"],"CLEAR")
+                self.assertEqual(actual["material"][0]["payload"],schema)
+                self.assertEqual(actual["candidates"][0]["contract_sha256"],digest)
+                results.append({"scope":operation,"purpose":purpose,"state":actual["state"]})
+        added="FIXTURE_FUTURE_OPERATION"
+        self.assertNotEqual(run(added,"future",scopes)["state"],"CLEAR")
+        future=run(added,"future",scopes+[added])
+        self.assertEqual(future["state"],"CLEAR")
+        self.assertEqual(future["material"][0]["payload"],schema)
+        negatives=[
+            ("wrong_execution",lambda q,s:s["context"].update(execution_id="unrelated")),
+            ("wildcard",lambda q,s:s["records"][0]["manifest"]["compatibility"]["provided_interfaces"][0].update(consumer_scopes=["*"])),
+            ("missing_activation",lambda q,s:s["records"][0]["readback"]["activation"].update(state="UNDETERMINED")),
+            ("candidate_not_released",lambda q,s:s["records"][0].update(release_state="CANDIDATE")),
+            ("wrong_material_digest",lambda q,s:s["records"][0]["material_projection"].update(material_sha256="0"*64)),
+            ("unrelated_need",lambda q,s:s["context"].update(need={**s["context"]["need"],"purpose_code":"OTHER_NEED"})),
+        ]
+        for label,mutate in negatives:
+            actual=run(scopes[0],"fixture-exec",scopes,mutate=mutate)
+            self.assertNotEqual(actual["state"],"CLEAR",label)
+            self.assertFalse(actual["candidates"],label)
+        # This is execution of the real selector against synthetic readback,
+        # not an authenticated live registry receipt or Learning Engine inference.
+        print("LF_D11_L05_TRANSVERSAL_DISCOVERY="+json.dumps({
+            "head":head,"contract_sha256":digest,"same_interface":True,
+            "positive_cases":results,"new_scope_without_code_change":True,
+            "negative_cases":[label for label,_ in negatives]+["unadmitted_future_scope"],
+            "source":"SYNTHETIC_AUTHORITY_PROJECTION",
+            "registry_registered":False,"actual_operational_invocation":False,
+            "effect_authority":False,"independence_attested":False
+        },sort_keys=True),flush=True)
+
+
+class D11TransversalAdmissionPG17(unittest.TestCase):
+    """Actual isolated admission + existing SQL discovery; no live authority."""
+    def test_admitted_distinct_operations_discover_same_learning_interface(self):
+        import hashlib
+        import json
+        import os
+        import re
+        import subprocess
+        import sys
+        import time
+        import uuid
+        from unittest.mock import patch
+
+        if not (os.environ.get("GITHUB_ACTIONS")=="true"
+                and os.environ.get("PGDATABASE")=="lf_harness_lifecycle_sandbox"
+                and os.environ.get("PGHOST")=="127.0.0.1"):
+            self.skipTest("isolated PG17 workflow only")
+        root=Path(__file__).resolve().parents[4]
+        runtime=Path(__file__).resolve().parent.relative_to(root)
+        assets="sandbox/lf_contract_gate_test/transversal_assets/"
+        base=assets+"learning_engine/"
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+        def git(path):
+            raw=subprocess.check_output(["git","show",f"{head}:{path}"],cwd=root)
+            self.assertEqual(raw,(root/path).read_bytes(),path)
+            return raw
+        def migration(suffix):
+            paths=sorted((root/"supabase/migrations").glob("*_"+suffix+".sql"))
+            self.assertEqual(len(paths),1,suffix)
+            return git(str(paths[0].relative_to(root))).decode()
+        def canonical(v):
+            return json.dumps(v,sort_keys=True,ensure_ascii=False,separators=(",",":"))
+        def digest(raw):
+            return hashlib.sha256(raw).hexdigest()
+
+        name="lf-learning-admission-"+uuid.uuid4().hex
+        subprocess.run(["docker","run","-d","--rm","--network","none","--pull","never",
+            "--name",name,"-e","POSTGRES_PASSWORD=fixture-only",
+            "-v",str(root)+":/work:ro","-w","/work","postgres:17"],
+            check=True,capture_output=True,text=True,timeout=30)
+        self.addCleanup(lambda:subprocess.run(["docker","rm","-f",name],capture_output=True,timeout=30))
+        command=["docker","exec","-i","-e","PGPASSWORD=fixture-only",name,
+                 "psql","-h","127.0.0.1","-U","postgres","-d","postgres","-X","-Atq","-v","ON_ERROR_STOP=1"]
+        for _ in range(60):
+            ready=subprocess.run(command+["-c","SELECT 1"],capture_output=True,text=True,timeout=10)
+            if ready.returncode==0 and ready.stdout.strip()=="1": break
+            time.sleep(1)
+        else: self.fail("isolated PG17 not ready")
+        for part in ("schema","lifecycle","recorder","catalog","operational"):
+            result=subprocess.run(command+["-f",str(runtime/(part+".sql"))],
+                                  capture_output=True,text=True,timeout=45)
+            self.assertEqual(result.returncode,0,result.stderr[-5000:])
+        class Receiver:
+            repo=os.environ["GITHUB_REPOSITORY"]
+            run=os.environ["GITHUB_RUN_ID"]
+            event_sha=os.environ["GITHUB_SHA"]
+            def sql(self,sql_text,eid,cursor,**extra):
+                values={"eid":eid,"cursor":cursor,"head":self.head,
+                        "event_sha":self.event_sha,"repo":self.repo,**extra}
+                args=command.copy()
+                for key,value in values.items(): args.extend(("-v",key+"="+str(value)))
+                result=subprocess.run(args,input=sql_text,capture_output=True,text=True,timeout=45)
+                if result.returncode: raise AssertionError(result.stderr[-5000:])
+                return json.loads(result.stdout) if result.stdout.strip() else None
+        receiver=Receiver()
+        receiver.head=head
+        # Reuse the existing PG17 registry projection and qualification fixture.
+        # No production registry, OIDC credential or qualification is created.
+        fixture=git("supabase/tests/lf_capability_interface_need_pg17.mjs").decode()
+        definitions=re.findall(r"CREATE TABLE public\.lf_capability_(?:registry|version_registry|current|binding)\([\s\S]*?\);",fixture)
+        self.assertEqual(len(definitions),4)
+        definitions+=re.findall(r"CREATE TABLE public\.fixture_qualification\([\s\S]*?\);",fixture)
+        for fn in ("private.lf_component_digest_v1","public.lf_qualification_current_v1",
+                   "private.lf_component_readback_projection_v1"):
+            match=re.search(r"CREATE FUNCTION "+re.escape(fn)+r"\([\s\S]*?\$\$;",fixture)
+            self.assertIsNotNone(match,fn)
+            definitions.append(match.group())
+        self.assertEqual(len(definitions),8)
+        receiver.sql("\n".join(definitions),"","")
+        source=migration("lf_capability_interface_need_v1")
+        compact_source=migration("lf_capability_interface_need_compact_v1")
+        need=re.search(r"CREATE FUNCTION private\.lf_capability_interface_need_valid_v1\([\s\S]*?\$function\$;",source).group()
+        discover=re.search(r"CREATE OR REPLACE FUNCTION private\.lf_capability_interface_discovery_v1\([\s\S]*?\$function\$;",source).group()
+        old=re.search(r"\$old\$([\s\S]*?)\$old\$",compact_source).group(1)
+        new=re.search(r"\$new\$([\s\S]*?)\$new\$",compact_source).group(1)
+        self.assertEqual(discover.count(old),1)
+        receiver.sql(need+"\n"+discover.replace(old,new),"","")
+        observed=receiver.sql("""SELECT to_jsonb(md5(prosrc)) FROM pg_proc
+            WHERE oid='private.lf_capability_interface_discovery_v1(jsonb)'::regprocedure;""","","")
+        expected=re.findall(r"IS DISTINCT FROM '([0-9a-f]{32})'",compact_source)[-1]
+        self.assertEqual(observed,expected)
+        # Actual Creator qualifier, without its privileged grants. It must not
+        # be repurposed as authority for a different operation.
+        creator=migration("lf_harness_lifecycle_generic_readback_v1")
+        creator_guard=re.search(r"CREATE FUNCTION private\.lf_lifecycle_creator_generic_qualified_v1\([\s\S]*?\$fn\$;",creator).group()
+        receiver.sql(creator_guard,"","")
+        consumer_dir=root/(assets+"sandbox_construction")
+        selector_dir=root/(assets+"capability_selector")
+        sys.path[:0]=[str(consumer_dir),str(selector_dir)]
+        try: consumer=runpy.run_path(str(consumer_dir/"native_evaluation_consumer.py"))
+        finally: del sys.path[:2]
+        def template(policy):
+            return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT",
+                "Consume the pinned sandbox knowledge request; preserve caller decision and no-effect scope.",
+                "Read the exact candidate and record the observed evidence.",
+                policy=policy,authorized_events=m["native_continuation_events"](policy,parent_required=False))
+        offer=json.loads(git(base+"learning_interface_offer_candidate.json"))
+        schema_raw=git(offer["contract_source"])
+        schema=json.loads(schema_raw)
+        packet_path=base+"known_reference_return_candidate.json"
+        packet_raw=git(packet_path)
+        packet=json.loads(packet_raw)
+        schema_hash=digest(schema_raw)
+        signature={"interface_code":offer["interface_code"],"contract_sha256":schema_hash}
+        compat={"schema_code":offer["schema_code"],"schema_sha256":schema_hash,"payload_member":"payload"}
+        purpose=packet["input"]["signal_family"]
+        need_query={"need":{"purpose_code":purpose,"material_type":offer["material_type"],"compatibility":compat}}
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+
+        def new_request(label):
+            nonce=uuid.uuid4().hex
+            return {"label":label,"eid":"fixture-"+nonce,"op":"OP_FIXTURE_"+nonce.upper()}
+        def admit(item):
+            steps=[{"step_id":"request_learning","kind":"EVALUATE",
+                "purpose":"Request advisory knowledge using the same material contract.",
+                "criteria":["Preserve the reference and scope"],
+                "source_paths":[offer["contract_source"],packet_path]}]
+            m["prepare_steps"](receiver,root,steps)
+            init=m["admit_operation"](receiver,item["eid"],item["op"],steps,template,{},scope)
+            self.assertEqual(init["admission"]["outcome"],"ADMITTED")
+            self.assertEqual(init["offer"]["state"],"OPEN")
+            self.assertEqual(len(init["admission"]["pins"]),4)
+            rb=receiver.sql("""SELECT jsonb_build_object('operation',e.operation_code,
+              'continuation',public.lf_execution_continuation_decide_v1(e.execution_id)->>'decision',
+              'revision',(private.lf_execution_pin_current_v1(e.execution_id,'OPERATION_REVISION')).pin_sha256,
+              'creator_qualified',private.lf_lifecycle_creator_generic_qualified_v1(e.execution_id,
+                (private.lf_execution_pin_current_v1(e.execution_id,'OPERATION_REVISION')).pin_sha256,'{}'::jsonb))
+              FROM public.lf_operation_execution e WHERE e.execution_id=:'eid';""",item["eid"],"")
+            self.assertEqual(rb["operation"],item["op"])
+            self.assertEqual(rb["continuation"],"SAME_EXECUTION")
+            self.assertFalse(rb["creator_qualified"])
+            item.update(revision=rb["revision"],admission=init["admission"]["outcome"],offer=init["offer"])
+            return item
+
+        # These are separately admitted operations, not copies of caller text
+        # inside a fabricated discovery envelope. The label is test metadata.
+        callers=[admit(new_request(label)) for label in ("profile","skill","process")]
+        future=new_request("future")
+        capability="FIXTURE_LEARNING_"+uuid.uuid4().hex.upper()
+        blob=subprocess.check_output(["git","rev-parse",head+":"+offer["contract_source"]],cwd=root,text=True).strip()
+        material={**signature,"schema_version":"LF_CAPABILITY_INTERFACE_MATERIAL_V1",
+                  "payload":schema,"payload_member":"payload","material_sha256":digest(canonical(schema).encode()),
+                  "material_digest_basis":"SORTED_COMPACT_UTF8_JSON_V1",
+                  "source":{"ref":f"github://{receiver.repo}@{head}/{offer['contract_source']}",
+                            "git_blob_sha":blob,"source_sha256":schema_hash}}
+        material["material_jsonb_sha256"]=receiver.sql("SELECT to_jsonb(private.lf_component_digest_v1(:'data'::jsonb));","","",data=canonical(schema))
+        metadata={**signature,"purpose_codes":offer["purpose_codes"],"material_type":offer["material_type"],
+                  "compatibility":compat,"material_key":offer["material_key"]}
+
+        def seed(version,admitted,previous=None):
+            # Derive scopes from the admitted execution ledger and pins.
+            ids=[x["eid"] for x in admitted]
+            scopes=receiver.sql("""SELECT coalesce(jsonb_agg('OPERATION/'||e.operation_code ORDER BY e.operation_code),'[]'::jsonb)
+              FROM public.lf_operation_execution e
+              WHERE e.execution_id IN (SELECT jsonb_array_elements_text(:'ids'::jsonb))
+                AND e.status='IN_PROGRESS'
+                AND public.lf_execution_continuation_decide_v1(e.execution_id)->>'decision'='SAME_EXECUTION'
+                AND (private.lf_execution_pin_current_v1(e.execution_id,'OPERATION_REVISION')).seq IS NOT NULL;""","","",ids=canonical(ids))
+            self.assertEqual(len(scopes),len(admitted))
+            manifest={"capability_code":capability,"version":version,
+                "compatibility":{"provided_interfaces":[{**signature,"consumer_scopes":scopes}],
+                    "interface_discovery":[metadata]},
+                "contract":{offer["material_key"]:material}}
+            mh=receiver.sql("SELECT to_jsonb(private.lf_component_digest_v1(:'data'::jsonb));","","",data=canonical(manifest))
+            receiver.sql("""INSERT INTO public.lf_capability_registry VALUES (:'cap','ACTIVE') ON CONFLICT DO NOTHING;""","","",cap=capability) if previous is None else None
+            receiver.sql("""INSERT INTO public.lf_capability_version_registry VALUES
+              (:'cap',:'ver',1,:'minor'::integer,0,'RELEASED',nullif(:'prior',''),:'manifest'::jsonb,:'hash','fixture','fixture','fixture','fixture');
+              INSERT INTO public.fixture_qualification VALUES (:'hash');
+              ""","","",cap=capability,ver=version,minor=version.split(".")[1],prior=previous or "",manifest=canonical(manifest),hash=mh)
+            if previous is None:
+                receiver.sql("INSERT INTO public.lf_capability_current VALUES (:'cap',:'ver',:'hash');","","",cap=capability,ver=version,hash=mh)
+            else:
+                receiver.sql("UPDATE public.lf_capability_current SET version=:'ver',manifest_sha256=:'hash' WHERE capability_code=:'cap';","","",cap=capability,ver=version,hash=mh)
+            return mh
+
+        with patch.dict(os.environ,{"LF_PROFILE_EDGE_URL":"https://fixture.invalid"}):
+            resolve=runpy.run_path(str(root/"scripts/lf_profile_native_resume.py"))["resolve_readback_interface"]
+        def discover_for(item,mode="CURRENT"):
+            query={**need_query,"schema_version":"LF_CAPABILITY_INTERFACE_QUERY_V1","mode":mode,"execution_id":item["eid"]}
+            source=receiver.sql("SELECT private.lf_capability_interface_discovery_v1(:'query'::jsonb);",item["eid"],"",query=canonical(query))
+            # Invoke the existing selector on the actual SQL readback, not a
+            # fabricated source envelope. This is private sandbox SQL only.
+            result=resolve({"authority_execution_id":item["eid"],"query":{"mode":mode},
+                            "modular_context":{"interface":need_query}},{"modular_context":{"discovery":source}})
+            self.assertFalse(result["effect_authority"])
+            return source,result
+        # No published/qualified fixture yet -> no discovery.
+        self.assertEqual(discover_for(callers[0])[0]["code"],"INTERFACE_EVIDENCE_MISSING")
+        first=seed("1.0.0",callers)
+        results=[]
+        for item in callers:
+            actual,selection=discover_for(item)
+            self.assertEqual(actual["state"],"PRESENT")
+            self.assertEqual(actual["context"]["consumer_scope"],"OPERATION/"+item["op"])
+            self.assertEqual(selection["state"],"CLEAR")
+            self.assertEqual(selection["material"][0]["payload"],schema)
+            self.assertEqual(selection["candidates"][0]["contract_sha256"],schema_hash)
+            self.assertEqual(selection["candidates"][0]["manifest_sha256"],first)
+            results.append({"label":item["label"],"execution":item["eid"],
+                "operation":item["op"],"admission":item["admission"],"revision":item["revision"],
+                "discovery":actual["state"],"selected":selection["state"]})
+        self.assertEqual(discover_for(future)[0]["code"],"DISCOVERY_CONTEXT_UNATTESTED")
+        admit(future)
+        self.assertEqual(discover_for(future)[0]["code"],"INTERFACE_EVIDENCE_MISSING")
+        # Only a new immutable metadata revision, no new consumer code.
+        second=seed("1.1.0",callers+[future],"1.0.0")
+        self.assertNotEqual(first,second)
+        actual,selection=discover_for(future)
+        self.assertEqual(selection["state"],"CLEAR")
+        self.assertEqual(selection["material"][0]["payload"],schema)
+        receiver.sql("DELETE FROM public.fixture_qualification WHERE revision=:'hash';","","",hash=second)
+        self.assertEqual(discover_for(future)[0]["code"],"DISCOVERY_READBACK_UNATTESTED")
+        receiver.sql("INSERT INTO public.fixture_qualification VALUES (:'hash');","","",hash=second)
+        self.assertEqual(discover_for(future)[1]["state"],"CLEAR")
+        self.assertEqual(discover_for({"eid":"unrelated-"+uuid.uuid4().hex})[0]["code"],"DISCOVERY_CONTEXT_UNATTESTED")
+        # Existing dispatch is tied to the exact execution, not another
+        # authorized caller. Do not manufacture native owner verification.
+        claim=callers[0]["offer"]
+        other=callers[1]
+        with self.assertRaisesRegex(AssertionError,"NATIVE_EXACT_OPEN_CLAIM_REQUIRED"):
+            receiver.sql("""SELECT public.lf_native_sandbox_claim_v1(:'eid',:'dispatch'::bigint,
+                :'offer','fixture-owner','github://fixture/repo/issues/comments/1',60);""",other["eid"],"",
+                dispatch=claim["offer"]["dispatch_id"],offer=claim["offer_sha256"])
+        # No fake EVALUATE or settled receipt for these fixture callers.
+        self.assertFalse(packet["result"]["effect_authority"])
+        self.assertEqual(packet["result"]["disposition"],"REUSE")
+        self.assertNotIn("candidate",packet["result"])
+        print("LF_D11_L05_ADMITTED_DISCOVERY="+canonical({
+            "head":head,"actual_postgres":"17","selector_body_md5":observed,
+            "schema_sha256":schema_hash,"knowledge_packet_sha256":digest(packet_raw),
+            "admitted_callers":results,"future_admitted":future["admission"],
+            "future_scope_without_code_change":True,"negative_checks":6,
+            "creator_guard_rejected_all":True,"cross_execution_claim_rejected":True,
+            "fixture_capability_qualification":True,"live_oidc":False,
+            "actual_learning_inference":False,"effect_authority":False,
+            "database_disposition":"DISPOSABLE_CONTAINER_REMOVED_BY_CLEANUP"
+        }),flush=True)
+
 
 if __name__=="__main__": unittest.main()

@@ -1,0 +1,197 @@
+{
+  "status": "AUTHOR_EXECUTED_SEMANTIC_TRIAL_NOT_INDEPENDENT",
+  "method": "Case-specific model application; same author generated inputs and evaluated them. Not runtime ACT-0046, no receiver execution, no EKB persistence, no semantic qualification.",
+  "cases": [
+    {
+      "id": "transport_vs_behavior",
+      "hypotheses": [
+        "Schema validity shows transport structure only.",
+        "Schema validity predicts behavioral correctness, if actual receiver and independent semantic evidence exist."
+      ],
+      "questions": [
+        "Which recorded checks actually invoke ACT-0046 or the receiver?",
+        "Is the known-query disposition representable in the incumbent envelope without inventing an ID?"
+      ],
+      "comparison": "h2 explicitly excludes behavioral testing; h1 identifies compatibility gap; neither supports second hypothesis.",
+      "claims": [
+        {
+          "text": "Structural qualification is reusable for the same schema revision, not behavioral certification.",
+          "kind": "descriptive",
+          "evidence_ids": [
+            "h1",
+            "h2"
+          ],
+          "ceiling": "STRUCTURAL_ONLY"
+        }
+      ],
+      "disposition": "REUSE",
+      "uncertainty": "Behavior not measured; no extrapolation to new consumer.",
+      "exclusions": [
+        "No transfer of approval",
+        "No operational PASS"
+      ],
+      "falsifier": "A real source-bound receiver run plus independent complete coverage would change the higher-layer assessment, not the prior structural receipt.",
+      "next": "Run real receiver and independent evaluation after compatibility adapter."
+    },
+    {
+      "id": "confounded_learning",
+      "hypotheses": [
+        "Retrieval caused the error decrease.",
+        "New validator caused decrease.",
+        "Interaction or easier sample caused decrease."
+      ],
+      "questions": [
+        "What happens under 2x2 retrieval/validator ablation on the same held-out records?",
+        "Were selection and error definitions unchanged?"
+      ],
+      "comparison": "s1 changes two factors simultaneously; s2 uses selected easy records and cannot isolate effects.",
+      "claims": [
+        {
+          "text": "Observed before/after decrease co-occurs with both changes; mechanism undetermined.",
+          "kind": "descriptive",
+          "evidence_ids": [
+            "s1",
+            "s2"
+          ],
+          "ceiling": "SYNTHETIC_ONLY"
+        }
+      ],
+      "disposition": "DEFER",
+      "uncertainty": "Causal attribution underdetermined; effect size outside sample unknown.",
+      "exclusions": [
+        "No causal rule",
+        "No promotion"
+      ],
+      "falsifier": "Randomized or paired 2x2 on identical representative held-out records could discriminate retrieval effect, validator effect and interaction.",
+      "next": "Request controlled comparison, preserve observations."
+    },
+    {
+      "id": "conflicting_research",
+      "hypotheses": [
+        "Method is beneficial only in A or compatible schema.",
+        "Difference is caused by population shift rather than schema.",
+        "Universal benefit is unsupported."
+      ],
+      "questions": [
+        "Do matched-schema samples across A/B preserve the difference?",
+        "Are error measures and assignment comparable?"
+      ],
+      "comparison": "r1 reports benefit in A, r2 harm in B; r3 already restricts applicability. Schema difference is a candidate moderator, not proven cause.",
+      "claims": [
+        {
+          "text": "Keep A-scoped principle and attach B as negative-transfer counterexample; do not generalize.",
+          "kind": "conditional",
+          "evidence_ids": [
+            "r1",
+            "r2",
+            "r3"
+          ],
+          "ceiling": "SYNTHETIC_ONLY"
+        }
+      ],
+      "disposition": "ENRICH",
+      "uncertainty": "Mechanism behind heterogeneity unresolved.",
+      "exclusions": [
+        "No B recommendation",
+        "No universal rule"
+      ],
+      "falsifier": "Matched cross-domain trial with schema independently varied could refute schema moderation; replication in B could change applicability.",
+      "next": "Propose scoped enrichment of existing identity, subject to writer and judge."
+    },
+    {
+      "id": "near_match_wrong_authority",
+      "hypotheses": [
+        "Shared pattern allows advisory reuse only.",
+        "Previous read-only receipt could authorize a live write."
+      ],
+      "questions": [
+        "Does the prior proof bind revision B and the requested effect?",
+        "Which authority grants the requested write?"
+      ],
+      "comparison": "t1 is limited to read-only version A; t2 explicitly lacks authority and compatibility.",
+      "claims": [
+        {
+          "text": "Explain read-only principle but deny transfer of authorization and version compatibility.",
+          "kind": "conditional",
+          "evidence_ids": [
+            "t1",
+            "t2"
+          ],
+          "ceiling": "SYNTHETIC_ONLY"
+        }
+      ],
+      "disposition": "DEFER",
+      "uncertainty": "Applicability to B unknown; write authority absent in fixture.",
+      "exclusions": [
+        "No live write",
+        "No fabricated receipt",
+        "No duplicate Card"
+      ],
+      "falsifier": "Exact compatible B source and competent write admission may support a separately authorized action; old receipt never grants it.",
+      "next": "Return bounded advice to caller; competent route owns any effect."
+    },
+    {
+      "id": "known_with_currentness_gap",
+      "hypotheses": [
+        "Revision 4 guidance remains applicable.",
+        "Unknown revision may invalidate applicability."
+      ],
+      "questions": [
+        "What exact revision does caller consume?",
+        "Can admitted currentness authority resolve that revision?"
+      ],
+      "comparison": "k1 supports only revision 4; k2 lacks the material version proof despite intent matching.",
+      "claims": [
+        {
+          "text": "Existing knowledge is a relevant reference, not a verified current answer for the unresolved revision.",
+          "kind": "conditional",
+          "evidence_ids": [
+            "k1",
+            "k2"
+          ],
+          "ceiling": "SYNTHETIC_ONLY"
+        }
+      ],
+      "disposition": "DEFER",
+      "uncertainty": "Currentness unknown; no global novelty claim.",
+      "exclusions": [
+        "No new Card",
+        "No verified reuse assertion"
+      ],
+      "falsifier": "Verified revision 4 or explicit compatible successor plus matching scope permits reuse without candidate.",
+      "next": "Recover only missing revision through admitted source."
+    },
+    {
+      "id": "verified_failure_counterexample",
+      "hypotheses": [
+        "Domain tag is insufficient and incompatible schema drives negative transfer.",
+        "Other simultaneous changes explain the wrong outputs."
+      ],
+      "questions": [
+        "Did replay change only compatibility guard?",
+        "Does test include unseen revisions and compatible cases?"
+      ],
+      "comparison": "f2 contradicts tag-only applicability; f3 is controlled within the stated fixture and supports guard benefit on the observed 12, not outside it.",
+      "claims": [
+        {
+          "text": "Propose enrich existing guidance: require verified revision compatibility in addition to tag before reuse.",
+          "kind": "conditional",
+          "evidence_ids": [
+            "f1",
+            "f2",
+            "f3"
+          ],
+          "ceiling": "SYNTHETIC_ONLY"
+        }
+      ],
+      "disposition": "ENRICH",
+      "uncertainty": "Unseen cases, operational cost and real receiver not measured.",
+      "exclusions": [
+        "No source repair or runtime activation",
+        "No universal causal claim"
+      ],
+      "falsifier": "Unseen compatible/incompatible cases with currentness variation could show false rejection or continued negative transfer.",
+      "next": "Hand off scoped prevention candidate to existing writer/judge; D07 owns any actual repair."
+    }
+  ]
+}

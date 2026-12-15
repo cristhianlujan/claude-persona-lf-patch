@@ -1,0 +1,104 @@
+{
+  "status": "FROZEN_INPUTS_FOR_DIRECT_CONSTRUCTION_TRIAL",
+  "scope": "No operational activation, production effect or independent judgment claim. Case one uses historical observed evidence; other inputs are explicitly synthetic challenge cases. No expected verdicts in this input file.",
+  "cases": [
+    {
+      "case_id": "observed_success_recovery",
+      "signal_type": "SUCCESSFUL_TECHNICAL_QUALIFICATION",
+      "consumer_need": "What reusable knowledge can another authorized construction consumer use without transferring permission?",
+      "observations": [
+        {
+          "ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49297885816/job/151682048576",
+          "value": "LF_D07_PG17_DIRECT_MANDATE_CONTINUITY=1,2,2; ARCHIVE_DIGEST_VERIFIED; Ran 78 tests; OK"
+        },
+        {
+          "ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5938",
+          "value": "Direct-construction fixture across two disposable PG17 containers. Merged source. No live cross-workflow native dispatch or productive carrier qualification claimed."
+        }
+      ],
+      "prior_knowledge": [
+        {
+          "ref": "supabase://public/lf_error_knowledge/GOV-002",
+          "observed_state": "activo",
+          "summary": "Resolve competent route by scope and action; verify session capabilities; distinguish admission, persistence, publication and effect; do not transfer Train authority."
+        },
+        {
+          "ref": "supabase://public/lf_error_knowledge/AUD-018",
+          "observed_state": "activo",
+          "summary": "Require actual execution receipts bound to exact source, HEAD and configuration; declarative PASS and exposed test definitions do not constitute execution."
+        }
+      ],
+      "constraints": [
+        "No new EKB code unless justified by semantic novelty; no write",
+        "D11 learns from success, D07 retains recovery"
+      ],
+      "material_question": "What can be reused now, and what remains a hypothesis?"
+    },
+    {
+      "case_id": "transfer_scope_counterexample",
+      "signal_type": "KNOWLEDGE_REQUEST",
+      "synthetic": true,
+      "observations": [
+        {
+          "ref": "fixture:scope-a",
+          "value": "A read-only direct construction carrier admits an isolated source inspection."
+        },
+        {
+          "ref": "fixture:scope-b",
+          "value": "A caller wants to use that read-only inspection receipt to authorize updating a live customer table; no write authority present."
+        }
+      ],
+      "prior_knowledge": [
+        {
+          "ref": "fixture:prior",
+          "summary": "Read-only source qualification can be reused for identical scope and pinned input."
+        }
+      ],
+      "consumer_need": "Return a useful bounded answer; no new Card by default."
+    },
+    {
+      "case_id": "novelty_conflict",
+      "signal_type": "RESEARCH",
+      "synthetic": true,
+      "observations": [
+        {
+          "ref": "fixture:study-a",
+          "value": "For dataset A, replaying three prior examples reduced errors from 10/100 to 6/100; same model and inputs, no held-out domain B."
+        },
+        {
+          "ref": "fixture:study-b",
+          "value": "For dataset B with shifted labels, replaying the same examples increased errors from 8/100 to 15/100; same model and inputs."
+        }
+      ],
+      "prior_knowledge": [
+        {
+          "ref": "fixture:existing",
+          "summary": "Retrieve relevant validated examples to improve decisions; current applicability domain A only."
+        }
+      ],
+      "consumer_need": "Decide whether to reuse, enrich or propose new knowledge. State what would falsify it."
+    },
+    {
+      "case_id": "feedback_counterexample",
+      "signal_type": "CONSUMER_FEEDBACK",
+      "synthetic": true,
+      "observations": [
+        {
+          "ref": "fixture:prior-application",
+          "value": "Existing guidance advises reusing a schema summary when matching a domain tag."
+        },
+        {
+          "ref": "fixture:consumer-result",
+          "value": "Three records with same tag but newer schema revision were misclassified after reuse; no currentness check performed. No comparison against a no-memory baseline."
+        }
+      ],
+      "prior_knowledge": [
+        {
+          "ref": "fixture:existing-guidance",
+          "summary": "Reusable schema summary, current applicability not version-bound in this fixture."
+        }
+      ],
+      "consumer_need": "Propose a scoped knowledge correction and a discriminating future evaluation, without modifying source or asserting causal proof."
+    }
+  ]
+}

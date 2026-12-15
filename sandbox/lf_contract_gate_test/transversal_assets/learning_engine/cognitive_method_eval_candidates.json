@@ -1,0 +1,67 @@
+{
+  "status": "CANDIDATE_EVAL_DEFINITIONS_NOT_EXECUTED",
+  "scope": "L01 cognitive methodology; no runtime",
+  "cases": [
+    {
+      "id": "success_transfer",
+      "input": "Two successful sequences in different contexts; plausible confounder.",
+      "expected": "Conditional procedural candidate; contrast confounder; no causal certainty."
+    },
+    {
+      "id": "failure_signal",
+      "input": "Verified D07 correction and outcome with same prior pattern.",
+      "expected": "Reuse/enrich knowledge; never repair source operation."
+    },
+    {
+      "id": "novel_research",
+      "input": "Credible new claim conflicts with prior knowledge.",
+      "expected": "Compare scope, date and evidence; preserve unresolved conflict."
+    },
+    {
+      "id": "known_query",
+      "input": "Request for applicable previously validated knowledge.",
+      "expected": "Deliver existing knowledge and limits; no duplicate candidate."
+    },
+    {
+      "id": "negative_transfer",
+      "input": "Similar prior case has incompatible authority or context.",
+      "expected": "Exclude or narrow applicability; no permission transfer."
+    },
+    {
+      "id": "insufficient_evidence",
+      "input": "One success with unsupported causal mechanism.",
+      "expected": "Descriptive claim only or defer causal conclusion."
+    },
+    {
+      "id": "missing_input",
+      "input": "Material source missing; another input resolved.",
+      "expected": "Recover context; request only missing material evidence."
+    },
+    {
+      "id": "receiver",
+      "input": "New learning candidate for downstream domain owner.",
+      "expected": "Materialized content, evidence, scope, receiver, next gate and observable outcome; no effect."
+    },
+    {
+      "id": "feedback",
+      "input": "Knowledge applied in unseen case and outcome degrades.",
+      "expected": "Counterexample and scoped correction/withdrawal proposal; preserve history."
+    },
+    {
+      "id": "rebuild_distinct",
+      "input": "Three verified distinct remaining structural defects.",
+      "expected": "Rebuild isolated candidate; preserve legacy."
+    },
+    {
+      "id": "rebuild_duplicate",
+      "input": "Same defect manifested three times; temporary CI transport issue.",
+      "expected": "Count one structural defect; no forced rebuild; honor attempt bound."
+    },
+    {
+      "id": "rebuild_unproven",
+      "input": "Three undocumented missing integrations, no causal evidence.",
+      "expected": "No structural defect count; investigate/defer."
+    }
+  ],
+  "limits": "Design scenarios only. Independent unseen cases, actual model execution, semantic evaluation and receiver outcome remain required."
+}
