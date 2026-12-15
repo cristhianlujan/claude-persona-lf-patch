@@ -1,0 +1,9 @@
+{
+  "solution_ref": "saly-p5-manifest-candidate",
+  "paths": {
+    "supabase/migrations/20261215020000_lf_saly_creative_p4_manifest_candidate_v1.sql": "MIGRATION",
+    "sandbox_runs/saly_v04_final/sdk/visual_engine/supabase_manifest_resolver.py": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/p5_pg17_readback.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-p5-manifest-candidate.json": "CHANGESET_MANIFEST"
+  }
+}

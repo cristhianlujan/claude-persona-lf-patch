@@ -1,0 +1,20 @@
+{
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "status": "NOT_EXECUTED",
+  "pg17": "PENDING",
+  "rollback": "PENDING",
+  "harness": "NOT_ACCREDITED",
+  "live_schema_readback": {
+    "sealed_contexts": 6,
+    "links": 272,
+    "orders": 27,
+    "active_visual_standards": 0
+  },
+  "limitations": [
+    "No PG17 proof yet",
+    "Resolver not integrated into existing factory",
+    "Receipt binding is not persisted by resolver",
+    "Logo existing approved asset reused",
+    "No production effect authorized"
+  ]
+}
