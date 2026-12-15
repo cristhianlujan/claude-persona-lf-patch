@@ -342,6 +342,52 @@ class PaseRecovery(unittest.TestCase):
         with patch.object(time,"sleep",side_effect=AssertionError("circular wait")):
             self.assertIsNone(m["previous_recovery_receipt"](receiver,mandate))
 
+    def test_multi_predecessor_budget_sum_and_exclusive_join(self):
+        api=runpy.run_path(str(p.RUNTIME/"program_continuity.py"))
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        nonce=uuid.uuid4().int%1000000+1
+        receiver=SimpleNamespace(repo="fixture/recovery",branch="fixture-join",issue=nonce,
+                                 pr_number=nonce+3)
+        mandate={"repository":receiver.repo,"branch":receiver.branch,"pr_number":receiver.pr_number,
+                 "tracking_issue":receiver.issue,"scope":scope,"mandate_sha256":"a"*64}
+        predecessors=[{"exit_comment_id":nonce+i,"receipt_sha256":str(i)*64,"stage_id":f"origin{i}",
+                       "local_mandate":{**mandate,"pr_number":nonce+i,"mandate_sha256":str(i)*64}}
+                      for i in (1,2)]
+        binding={"predecessors":predecessors,"program_sha256":"b"*64,"stage_id":"join",
+                 "consumer_mandate_sha256":mandate["mandate_sha256"]}
+        def prior(i,used):
+            predecessor=predecessors[i-1]
+            return {"proof":{"mandate":predecessor["local_mandate"],"attempts_used":used,
+                             "effect_authority":False,"historical_approvals_transfer":False},
+                    "archive_digest":"sha256:"+str(i)*64,"artifact_id":nonce+i,
+                    "source_run_id":str(nonce+i),"source_head_sha":str(i)*40,"effect_authority":False,
+                    "program_transfer":{"target_mandate":mandate,"program_binding":binding,
+                                        "predecessor":predecessor,"effect_authority":False}}
+        combine=m["combine_program_recovery"]
+        joined=combine([prior(1,1),prior(2,2)],binding,mandate)
+        self.assertEqual(joined["proof"]["attempts_used"],3)
+        self.assertEqual(joined,combine([prior(1,1),prior(2,2)],binding,mandate))
+        with self.assertRaisesRegex(RuntimeError,"PROGRAM_RECOVERY_JOIN_BUDGET_EXHAUSTED"):
+            combine([prior(1,2),prior(2,2)],binding,mandate)
+        with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            combine([prior(1,1),prior(1,1)],binding,mandate)
+        rows=[]
+        def gh(url,*args):
+            item={"id":nonce+10+len(rows),"user":{"login":"github-actions[bot]"},"body":args[-1][5:]}
+            rows.append(item)
+            return item
+        receiver.gh=gh
+        receiver.comments=lambda:list(rows)
+        identity={"program_sha256":binding["program_sha256"]}
+        spec={"stage_id":"join","consumer_mandate_sha256":mandate["mandate_sha256"]}
+        receipt=api["claim_predecessors"](receiver,identity,spec,predecessors)
+        self.assertEqual(api["claim_predecessors"](receiver,identity,spec,predecessors),receipt)
+        foreign=SimpleNamespace(**{**vars(receiver),"pr_number":nonce+4})
+        for predecessor in predecessors:
+            with self.assertRaisesRegex(RuntimeError,"PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
+                api["claim_predecessors"](foreign,identity,spec,[predecessor])
+        self.assertEqual(len(rows),1)
+
     def test_program_budget_in_external_pase_port(self):
         """Distinct admitted operations and fresh DBs; GitHub terminal exit is a fixture.
         Actual PASE external repair, reservation and revalidation use the same ledger.

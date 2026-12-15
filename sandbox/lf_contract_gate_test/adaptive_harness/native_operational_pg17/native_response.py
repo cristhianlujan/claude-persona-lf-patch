@@ -165,7 +165,8 @@ def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor
          and producer.get("scope")==mandate.get("scope")
          and producer.get("mandate_sha256")!=mandate.get("mandate_sha256")
          and program_binding.get("consumer_mandate_sha256")==mandate.get("mandate_sha256")
-         and program_binding.get("predecessors")==[predecessor]
+         and isinstance(program_binding.get("predecessors"),list)
+         and program_binding["predecessors"].count(predecessor)==1
          and exit_material.get("receipt_sha256")==predecessor.get("receipt_sha256")
          and exit_material.get("head_sha")==run.get("head_sha")
          and str(exit_material.get("run_id"))==str(run.get("id"))

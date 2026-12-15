@@ -146,6 +146,9 @@ def verify_predecessors(receiver, spec, stages, identity):
         require(prev == spec["stage_id"] or prog.get("stage_closed") is True, "PROGRAM_PREDECESSOR_STAGE_NOT_CLOSED")
         verified.append({"exit_comment_id": item["exit_comment_id"], "receipt_sha256": item["receipt_sha256"],
                          "stage_id": prev, "local_mandate": material.get("local_mandate")})
+    # Two exits from the same producing stage/PR are not two predecessors.
+    keys=[stage_key(identity["program_sha256"],v) for v in verified]
+    require(len(keys)==len(set(keys)), "PROGRAM_PREDECESSOR_DUPLICATE_PRODUCER")
     covered = {v["stage_id"] for v in verified}
     continuation = spec["stage_id"] in covered
     require(continuation or set(stage["depends_on"]) <= covered, "PROGRAM_PREDECESSOR_REQUIRED")

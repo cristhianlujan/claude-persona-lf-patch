@@ -2037,14 +2037,56 @@ def previous_recovery_receipt(receiver,mandate,initial=None):
 
 
 def program_prior_recovery(receiver,program,mandate):
-    """Resolve the one already verified predecessor using the existing artifact carrier."""
+    """Resolve each exact predecessor before admission; no partial consumption."""
     if program is None or not program["predecessors"]:
         return None
+    binding=admitted_program_binding(program)
+    priors=[read_program_predecessor(receiver,program,mandate,predecessor)
+            for predecessor in program["predecessors"]]
+    if len(priors)==1:
+        return priors[0]
+    return combine_program_recovery(priors,binding,mandate)
+
+
+def combine_program_recovery(priors,binding,mandate):
+    """Conservative sum of authenticated cumulative snapshots, not a new ledger.
+
+    Shared ancestry is charged conservatively until attempt-level identity
+    can prove deduplication. This can refuse a join, never mint budget.
+    """
     code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
-    # A scalar cumulative chain is not a union of independent DAG ledgers.
-    # Never reset or sum potentially overlapping budgets on a join.
-    require(len(program["predecessors"])==1,"PROGRAM_RECOVERY_JOIN_UNSUPPORTED")
-    predecessor=program["predecessors"][0]
+    predecessors=binding["predecessors"]
+    require(len(priors)==len(predecessors)>1,code)
+    sources=[]
+    for prior,predecessor in zip(priors,predecessors):
+        proof=prior["proof"]
+        transfer=prior["program_transfer"]
+        require(transfer=={"target_mandate":mandate,"program_binding":binding,
+                           "predecessor":predecessor,"effect_authority":False}
+                and proof["mandate"]==predecessor["local_mandate"]
+                and proof["effect_authority"] is False
+                and proof["historical_approvals_transfer"] is False
+                and prior["effect_authority"] is False
+                and type(proof["attempts_used"]) is int and 0<=proof["attempts_used"]<=3
+                and re.fullmatch(r"sha256:[0-9a-f]{64}",prior["archive_digest"]),code)
+        sources.append({"predecessor":predecessor,"archive_digest":prior["archive_digest"],
+                        "artifact_id":prior["artifact_id"],"source_run_id":prior["source_run_id"],
+                        "source_head_sha":prior["source_head_sha"],"attempts_used":proof["attempts_used"]})
+    require(len({x["archive_digest"] for x in sources})==len(sources)
+            and len({x["source_run_id"] for x in sources})==len(sources),code)
+    used=sum(x["attempts_used"] for x in sources)
+    require(used<=3,"PROGRAM_RECOVERY_JOIN_BUDGET_EXHAUSTED")
+    transfer={"target_mandate":mandate,"program_binding":binding,"sources":sources,
+              "effect_authority":False}
+    return {"proof":{"mandate":mandate,"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+                     "attempts_used":used,"last_failures":{},
+                     "historical_approvals_transfer":False,"effect_authority":False},
+            "archive_digest":"sha256:"+hashlib.sha256(compact(transfer).encode()).hexdigest(),
+            "program_transfer":transfer,"effect_authority":False}
+
+
+def read_program_predecessor(receiver,program,mandate,predecessor):
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
     api=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))
     item={k:predecessor[k] for k in ("exit_comment_id","receipt_sha256")}
     material=api["read_exit"](receiver,item)
@@ -2103,15 +2145,17 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
     proof=prior["proof"]
     require(len(compact(prior).encode())<=22000,"ARTIFACT_CARRIER_REQUEST_INVALID")
     transfer=prior.get("program_transfer")
+    joined=transfer is not None and "sources" in transfer
     require((proof["mandate"]==mandate if transfer is None else
              transfer.get("target_mandate")==mandate
              and transfer.get("effect_authority") is False
-             and transfer.get("predecessor",{}).get("local_mandate")==proof["mandate"])
+             and (proof["mandate"]==mandate if joined else
+                  transfer.get("predecessor",{}).get("local_mandate")==proof["mandate"]))
             and proof["effect_authority"] is False
             and proof["historical_approvals_transfer"] is False
             and prior["effect_authority"] is False
-            and proof["source_head_sha"]==prior["source_head_sha"]
-            and proof["source_run_id"]==prior["source_run_id"],
+            and (joined or (proof["source_head_sha"]==prior["source_head_sha"]
+                            and proof["source_run_id"]==prior["source_run_id"])),
             "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
     rb=receiver.sql("""WITH inserted AS (
       INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
@@ -2126,8 +2170,18 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
         AND (NOT (:'prior'::jsonb ? 'program_transfer') OR
           ((:'prior'::jsonb)#>'{program_transfer,target_mandate}'=e.manifest->'direct_mandate'
            AND (:'prior'::jsonb)#>'{program_transfer,program_binding}'=e.manifest->'native_program_binding'
-           AND (:'prior'::jsonb)#>'{program_transfer,predecessor}'=e.manifest#>'{native_program_binding,predecessors,0}'
-           AND (:'prior'::jsonb)#>'{program_transfer,predecessor,local_mandate}'=(:'prior'::jsonb)#>'{proof,mandate}'))
+           AND (((:'prior'::jsonb)#>'{program_transfer,predecessor}'=e.manifest#>'{native_program_binding,predecessors,0}'
+             AND jsonb_array_length(e.manifest#>'{native_program_binding,predecessors}')=1
+             AND (:'prior'::jsonb)#>'{program_transfer,predecessor,local_mandate}'=(:'prior'::jsonb)#>'{proof,mandate}')
+             OR (jsonb_array_length(e.manifest#>'{native_program_binding,predecessors}')>1
+               AND (:'prior'::jsonb)#>'{proof,mandate}'=e.manifest->'direct_mandate'
+               AND (SELECT jsonb_agg(x->'predecessor' ORDER BY n) FROM
+                 jsonb_array_elements((:'prior'::jsonb)#>'{program_transfer,sources}') WITH ORDINALITY AS q(x,n))
+                 =e.manifest#>'{native_program_binding,predecessors}'
+               AND (SELECT sum((x->>'attempts_used')::int) FROM
+                 jsonb_array_elements((:'prior'::jsonb)#>'{program_transfer,sources}') AS q(x))
+                 =((:'prior'::jsonb)#>>'{proof,attempts_used}')::int
+               AND ((:'prior'::jsonb)#>>'{proof,attempts_used}')::int BETWEEN 0 AND 3))))
         AND p.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)
         AND NOT EXISTS (SELECT 1 FROM private.lf_execution_pins_v1 q
           WHERE q.execution_id=e.execution_id AND q.pin_key='native-recovery-prior')
@@ -2253,12 +2307,23 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     ), prior AS (
       SELECT p.pin_payload AS payload,
         p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
-        AND (p.pin_payload#>'{proof,mandate}'=e.manifest->'direct_mandate'
+        AND ((NOT (p.pin_payload ? 'program_transfer')
+              AND p.pin_payload#>'{proof,mandate}'=e.manifest->'direct_mandate')
           OR (p.pin_payload#>'{program_transfer,target_mandate}'=e.manifest->'direct_mandate'
             AND p.pin_payload#>'{program_transfer,program_binding}'=e.manifest->'native_program_binding'
-            AND p.pin_payload#>'{program_transfer,predecessor}'=e.manifest#>'{native_program_binding,predecessors,0}'
-            AND p.pin_payload#>'{program_transfer,predecessor,local_mandate}'=p.pin_payload#>'{proof,mandate}'
-            AND p.pin_payload#>'{program_transfer,effect_authority}'='false'::jsonb))
+            AND p.pin_payload#>'{program_transfer,effect_authority}'='false'::jsonb
+            AND ((jsonb_array_length(e.manifest#>'{native_program_binding,predecessors}')=1
+              AND p.pin_payload#>'{program_transfer,predecessor}'=e.manifest#>'{native_program_binding,predecessors,0}'
+              AND p.pin_payload#>'{program_transfer,predecessor,local_mandate}'=p.pin_payload#>'{proof,mandate}')
+              OR (jsonb_array_length(e.manifest#>'{native_program_binding,predecessors}')>1
+                AND p.pin_payload#>'{proof,mandate}'=e.manifest->'direct_mandate'
+                AND (SELECT jsonb_agg(x->'predecessor' ORDER BY n) FROM
+                  jsonb_array_elements(p.pin_payload#>'{program_transfer,sources}') WITH ORDINALITY AS q(x,n))
+                  =e.manifest#>'{native_program_binding,predecessors}'
+                AND (SELECT sum((x->>'attempts_used')::int) FROM
+                  jsonb_array_elements(p.pin_payload#>'{program_transfer,sources}') AS q(x))
+                  =(p.pin_payload#>>'{proof,attempts_used}')::int
+                AND (p.pin_payload#>>'{proof,attempts_used}')::int BETWEEN 0 AND 3))))
         AND p.pin_payload#>>'{proof,scope}'='PUBLIC_SOURCE_SANDBOX_NON_EFFECT'
         AND p.pin_payload#>'{proof,historical_approvals_transfer}'='false'::jsonb
         AND p.pin_payload#>'{proof,effect_authority}'='false'::jsonb
