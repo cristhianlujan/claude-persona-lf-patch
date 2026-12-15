@@ -1685,7 +1685,7 @@ def native_setup_failure_before_admission(source,log):
                     and exact_excerpt(0,int(records[0].group(1)),int(records[0].group(1)))
                     and exact_excerpt(1,sites[0].lineno,sites[0].end_lineno)
                     and exact_excerpt(2,guard.lineno,guard.end_lineno)
-                    and exact_excerpt(3,int(records[3].group(1)),int(records[3].group(1)))
+                    and exact_excerpt(3,int(records[3].group(1)),int(records[3].group(1))))
         checks=(("require_current(receiver,\"NATIVE_OPERATION_CONFIG_INVALID\")",
                  "require_current","NATIVE_OPERATION_CONFIG_INVALID"),
                 ("prior=previous_recovery_receipt(receiver,mandate)",
