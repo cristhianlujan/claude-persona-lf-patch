@@ -67,6 +67,121 @@ class NativePreAdmissionProof(unittest.TestCase):
         self.assertFalse(self.check(source,self.trace()))
 
 
+    def step_trace(self,parent=False):
+        import ast
+        source=self.source.splitlines()
+        guard=next(n for n in ast.walk(self.funcs["prepare_steps"])
+                   if isinstance(n,ast.Call) and isinstance(n.func,ast.Name)
+                   and n.func.id=="require" and len(n.args)==2
+                   and isinstance(n.args[1],ast.Constant)
+                   and n.args[1].value=="NATIVE_STEP_CONFIG_INVALID")
+        excerpt="\n".join("    "+x.strip() for x in source[guard.lineno-1:guard.end_lineno])
+        call="prepare_steps(receiver,root,parent_steps)" if parent else "prepare_steps(receiver,root,steps)"
+        return ("Traceback (most recent call last):\n"
+                +self.frame("run","return _run(receiver,native_dispatch)")
+                +self.frame("_run",call)
+                +f'File "{self.path}", line {guard.lineno}, in prepare_steps\n{excerpt}\n'
+                +self.frame("require","raise RuntimeError(code)")
+                +"RuntimeError: NATIVE_STEP_CONFIG_INVALID\n")
+
+    def test_child_and_parent_prepare_steps(self):
+        for parent in (False,True):
+            with self.subTest(parent=parent):
+                self.assertTrue(self.check(self.source,self.step_trace(parent)))
+
+    def test_prepare_steps_timestamp_and_caret(self):
+        trace=self.step_trace()
+        lines=trace.splitlines()
+        pos=next(i for i,x in enumerate(lines) if x.startswith("    require(re.fullmatch"))
+        lines.insert(pos+1,"    ~~~~~~~^^^^^^^^")
+        log="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in lines)
+        self.assertTrue(self.check(self.source,log))
+
+    def test_prepare_steps_requires_exact_multiline_guard(self):
+        for trace in (self.step_trace().replace(' and all(isinstance(x,str)', ' and all(isinstance(x,int)'),
+                      self.step_trace().replace('in prepare_steps\n','in other\n'),
+                      self.step_trace().replace('RuntimeError: NATIVE_STEP_CONFIG_INVALID','RuntimeError: NATIVE_STEP_KIND_INVALID'),
+                      self.step_trace().replace('    raise RuntimeError(code)\n',''),
+                      "RuntimeError: NATIVE_STEP_CONFIG_INVALID\n"):
+            with self.subTest(trace=trace):
+                self.assertFalse(self.check(self.source,trace))
+
+    def test_prepare_steps_observed_admission_never_excluded(self):
+        for marker in ("NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
+                       "NATIVE_PG17_CONSUMED=", "NATIVE_CLAIM_TRANSPORT=",
+                       "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT=",
+                       "NATIVE_PG17_PARENT_TERMINAL="):
+            with self.subTest(marker=marker):
+                self.assertFalse(self.check(self.source,self.step_trace()+marker+"{}"))
+
+    def test_prepare_steps_post_admission_source_refused(self):
+        source=self.source.replace("    prepare_steps(receiver,root,steps)",
+                                   "    admit_operation(receiver); prepare_steps(receiver,root,steps)",1)
+        self.assertFalse(self.check(source,self.step_trace()))
+
+    def test_prepare_steps_nonterminal_or_ambiguous_trace_refused(self):
+        log=self.step_trace()
+        self.assertFalse(self.check(self.source,log+"Traceback (most recent call last):\nRuntimeError: other\n"))
+        self.assertFalse(self.check(self.source,log.replace(
+            self.frame("require","raise RuntimeError(code)"),
+            self.frame("require","raise RuntimeError(code)")*2)))
+
+
+class TransientNativeCommentRead(unittest.TestCase):
+    def scan(self, outcomes, deadline=100, clocks=None, guard=None):
+        from unittest.mock import Mock, patch
+        f=m["poll_native_comments"]
+        receiver=Mock()
+        receiver.comments.side_effect=outcomes
+        clock=Mock()
+        clock.monotonic.side_effect=clocks if clocks is not None else lambda: 0
+        guard=guard or Mock()
+        with patch.dict(f.__globals__,{"require_current":guard,"time":clock}):
+            try:
+                return f(receiver,deadline),receiver,clock,guard
+            finally:
+                self.receiver=receiver
+                self.clock=clock
+                self.guard=guard
+
+    def test_503_recovers_same_poll_without_post(self):
+        result,receiver,clock,guard=self.scan([
+            RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503"),[{"id":1}]])
+        self.assertEqual(result,[{"id":1}])
+        self.assertEqual(receiver.comments.call_count,2)
+        self.assertEqual(guard.call_count,2)
+        clock.sleep.assert_called_once_with(1)
+        receiver.gh.assert_not_called()
+
+    def test_transient_attempt_limit(self):
+        with self.assertRaisesRegex(RuntimeError,"TRANSPORT_FAILED:503"):
+            self.scan([RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503")]*3)
+        self.assertEqual(self.receiver.comments.call_count,3)
+        self.assertEqual(self.clock.sleep.call_count,2)
+
+    def test_auth_and_rate_limit_are_not_retried(self):
+        for code in ("401","403","404","429","COMMAND_FAILED"):
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(RuntimeError,"TRANSPORT_FAILED:"+code):
+                    self.scan([RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"+code)])
+                self.assertEqual(self.receiver.comments.call_count,1)
+                self.clock.sleep.assert_not_called()
+
+    def test_retry_cannot_extend_deadline(self):
+        with self.assertRaisesRegex(RuntimeError,"TRANSPORT_FAILED:503"):
+            self.scan([RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503")],
+                      deadline=2,clocks=[0,1])
+        self.assertEqual(self.receiver.comments.call_count,1)
+        self.clock.sleep.assert_not_called()
+
+    def test_changed_head_refuses_retry(self):
+        from unittest.mock import Mock
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_HEAD_CHANGED"):
+            self.scan([RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503")],
+                      guard=Mock(side_effect=[None,RuntimeError("NATIVE_HEAD_CHANGED")]))
+        self.assertEqual(self.receiver.comments.call_count,1)
+
+
 class ClaimTransport(unittest.TestCase):
     def setUp(self):
         import hashlib

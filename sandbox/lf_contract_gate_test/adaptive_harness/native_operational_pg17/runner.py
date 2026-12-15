@@ -1028,6 +1028,27 @@ def collect_claim_responses(receiver, public, posted, owner, canonical, canonica
     return matches
 
 
+def poll_native_comments(receiver, deadline):
+    """Retry only transient, read-only polling failures; never replay a POST."""
+    delays=(1,2)
+    for attempt in range(len(delays)+1):
+        if time.monotonic()>=deadline:
+            raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
+        require_current(receiver,"NATIVE_HEAD_CHANGED")
+        try:
+            return receiver.comments()
+        except RuntimeError as exc:
+            if str(exc) not in {
+                "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:502",
+                "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503",
+                "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:504",
+            } or attempt>=len(delays) or time.monotonic()+delays[attempt]>=deadline:
+                raise
+            print("NATIVE_COMMENT_READ_TRANSIENT_RETRY="+compact({
+                "code":str(exc),"retry":attempt+1,"effect_authority":False}),flush=True)
+            time.sleep(delays[attempt])
+
+
 def exchange(receiver,cp):
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
             and cp.get("effect_authority") is False,"NATIVE_HANDOFF_INVALID")
@@ -1102,7 +1123,7 @@ def exchange(receiver,cp):
     deadline=time.monotonic()+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
     while time.monotonic()<deadline:
         require_current(receiver,"NATIVE_HEAD_CHANGED")
-        comments=receiver.comments()
+        comments=poll_native_comments(receiver,deadline)
         if helper is not None:
             matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
         else:
@@ -1620,6 +1641,51 @@ def native_setup_failure_before_admission(source,log):
                     and isinstance(n.func,ast.Name) and n.func.id=="admit_operation"]
         if not admissions or not frame("run","return _run(receiver,native_dispatch)"):
             return False
+        # Bind the multiline historical guard to exact terminal source proof.
+        # Only the two known pre-admission prepare_steps call sites qualify.
+        code="NATIVE_STEP_CONFIG_INVALID"
+        if re.search(r'(?m)^(?:\S+Z\s+)?RuntimeError: '+code+r'\s*$',log):
+            normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
+            traceback=normalized.rsplit("Traceback (most recent call last):",1)[-1]
+            terminal=re.search(r'(?m)^RuntimeError: '+code+r'[ \t]*$',traceback)
+            if terminal is None or "Traceback (most recent call last):" not in normalized:
+                return False
+            stack=traceback[:terminal.start()]
+            if re.search(r'(?m)^RuntimeError:',stack):
+                return False
+            records=list(re.finditer(
+                r'(?m)^[ \t]*File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in (\w+)[ \t]*$',stack))
+            if [m.group(2) for m in records]!=["run","_run","prepare_steps","require"]:
+                return False
+            def exact_excerpt(index,start,end):
+                record=records[index]
+                if int(record.group(1))!=start or not (0<start<=end<=len(lines)):
+                    return False
+                stop=records[index+1].start() if index+1<len(records) else len(stack)
+                excerpt=[x.strip() for x in stack[record.end():stop].splitlines()
+                         if x.strip() and not re.fullmatch(r'[~^]+',x.strip())]
+                return excerpt==[x.strip() for x in lines[start-1:end]]
+            call_line=int(records[1].group(1))
+            sites=[n for n in ast.walk(runner) if isinstance(n,ast.Call)
+                   and isinstance(n.func,ast.Name) and n.func.id=="prepare_steps"
+                   and len(n.args)==3 and not n.keywords
+                   and all(isinstance(a,ast.Name) for a in n.args)
+                   and [a.id for a in n.args[:2]]==["receiver","root"]
+                   and n.args[2].id in {"steps","parent_steps"} and n.lineno==call_line]
+            guards=[n for n in ast.walk(funcs["prepare_steps"]) if isinstance(n,ast.Call)
+                    and isinstance(n.func,ast.Name) and n.func.id=="require"
+                    and len(n.args)==2 and not n.keywords
+                    and isinstance(n.args[1],ast.Constant) and n.args[1].value==code]
+            if len(sites)!=1 or len(guards)!=1 or call_line>=min(admissions):
+                return False
+            guard=guards[0]
+            if re.search(r'(?m)^(?:Traceback \(most recent call last\):|RuntimeError:)',traceback[terminal.end():]):
+                return False
+            return (bool(frame("require","raise RuntimeError(code)"))
+                    and exact_excerpt(0,int(records[0].group(1)),int(records[0].group(1)))
+                    and exact_excerpt(1,sites[0].lineno,sites[0].end_lineno)
+                    and exact_excerpt(2,guard.lineno,guard.end_lineno)
+                    and exact_excerpt(3,int(records[3].group(1)),int(records[3].group(1))))
         checks=(("require_current(receiver,\"NATIVE_OPERATION_CONFIG_INVALID\")",
                  "require_current","NATIVE_OPERATION_CONFIG_INVALID"),
                 ("prior=previous_recovery_receipt(receiver,mandate)",
