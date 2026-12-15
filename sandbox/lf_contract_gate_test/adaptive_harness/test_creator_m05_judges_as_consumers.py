@@ -194,7 +194,8 @@ class JudgeConsumer(unittest.TestCase):
         judge = dict(JUDGE, review_mode="INDEPENDENT_REQUIRED")
         rec, body = authority()
         criteria = [c for c in CRITERIA if "canonical_design" in c["applies_to"]] + [
-            {"criterion_id": f"STEP:{k}", "required_evidence": [k]} for k in STEP["evidence_keys"]]
+            {"criterion_id": f"STEP:{k}", "required_evidence": [k], "origin": jc.STEP_CONTRACT_ORIGIN}
+            for k in STEP["evidence_keys"]]
         def attest(**over):
             att = {"reviewer_identity": "gpt-native", "producer_identity": "claude-native", "execution_id": "EXEC-1",
                    "step_id": "canonical_design", "operation_revision_sha256": "r" * 64,
@@ -236,6 +237,17 @@ class JudgeConsumer(unittest.TestCase):
         ev["payload"]["design_complete"] = {"outputs": 3}  # declared findings still say PASS
         self.assertEqual(run(ev, mode="DETERMINISTIC", validator=validator)["verdict"], "FAIL")
         self.assertEqual(run(mode="DETERMINISTIC", validator=lambda c, p: "MAYBE")["errors"], ["CRITERION_UNREVIEWED:C1"])
+
+    def test_authority_cannot_claim_the_reserved_step_namespace(self):
+        for forged in ({"criterion_id": "STEP:design_complete", "required_evidence": ["design_complete"],
+                        "applies_to": ["canonical_design"]},
+                       {"criterion_id": "C7", "required_evidence": ["design_complete"], "applies_to": ["canonical_design"],
+                        "origin": jc.STEP_CONTRACT_ORIGIN}):
+            with self.subTest(forged=forged["criterion_id"]):
+                r, body = authority(body=material_bytes(criteria=CRITERIA + [forged]))
+                out = run(records=[r], read=lambda ref, b=body: b, mode="DETERMINISTIC", validator=lambda c, p: "FAIL")
+                self.assertEqual(out["verdict"], "BLOCKED")
+                self.assertIn("CRITERIA_RESERVED_NAMESPACE", out["errors"])
 
 
 if __name__ == "__main__":

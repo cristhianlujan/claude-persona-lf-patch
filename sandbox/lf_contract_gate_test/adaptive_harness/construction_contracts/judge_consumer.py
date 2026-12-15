@@ -28,6 +28,7 @@ from interface_catalog_v1 import discover_interface  # noqa: E402
 
 CRITERIA_INTERFACE = "EVALUATION_CRITERIA_MATERIAL_V1"
 REVIEW_MODES = {"DETERMINISTIC", "CURRENT_CONTEXT_ALLOWED", "INDEPENDENT_REQUIRED"}
+STEP_CONTRACT_ORIGIN = "PINNED_STEP_CONTRACT_PRESENCE"
 GENERIC_TEMPLATE = {"pass_condition_met", "step_contract_present", "generic_payload_rejected",
                     "required_evidence_keys_present"}
 
@@ -79,12 +80,16 @@ def resolve_criteria(context: dict, records: list[dict], read_material: Callable
         errors.append("CRITERIA_NOT_FROM_AUTHORITY")
     criteria = [c for c in (material.get("criteria") if isinstance(material, dict) else None) or []
                 if isinstance(c, dict) and context.get("step_id") in (c.get("applies_to") or [])]
+    # The STEP: namespace and the origin tag are reserved for criteria generated here
+    # from the pinned step contract; authority material cannot claim them.
+    if any(str(c.get("criterion_id", "")).startswith("STEP:") or "origin" in c for c in criteria):
+        errors.append("CRITERIA_RESERVED_NAMESPACE")
     if (step_contract.get("step_id") != context.get("step_id")
             or step_contract.get("contract_code") != context.get("step_contract_code")
             or digest(step_contract) != context.get("step_contract_sha256")):
         errors.append("STALE_STEP_CONTRACT")
     else:
-        criteria += [{"criterion_id": f"STEP:{key}", "required_evidence": [key]}
+        criteria += [{"criterion_id": f"STEP:{key}", "required_evidence": [key], "origin": STEP_CONTRACT_ORIGIN}
                      for key in step_contract.get("evidence_keys") or []]
     if not criteria:
         errors.append("CRITERIA_EMPTY")
@@ -128,7 +133,10 @@ def evaluate(evidence: dict, context: dict, records: list[dict], read_material: 
             return {"verdict": "BLOCKED", "errors": ["DETERMINISTIC_VALIDATOR_REQUIRED"], "findings": []}
         findings = []
         for c in criteria:
-            verdict = "PASS" if c["criterion_id"].startswith("STEP:") else deterministic_validator(c, payload)
+            # Presence of pinned step-contract keys was already verified above; every
+            # authority criterion goes through the deterministic validator.
+            presence = c.get("origin") == STEP_CONTRACT_ORIGIN
+            verdict = "PASS" if presence else deterministic_validator(c, payload)
             if verdict not in ("PASS", "FAIL"):
                 return {"verdict": "BLOCKED", "errors": [f"CRITERION_UNREVIEWED:{c['criterion_id']}"], "findings": findings}
             findings.append({"criterion_id": c["criterion_id"], "verdict": verdict, "by": "DETERMINISTIC_VALIDATOR"})
