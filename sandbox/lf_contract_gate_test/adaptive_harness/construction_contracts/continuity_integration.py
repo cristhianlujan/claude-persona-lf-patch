@@ -80,33 +80,34 @@ def steps_projection_sha256(steps: list[dict]) -> str:
                                    for s in ordered).encode()).hexdigest()
 
 
-def verified_revision_steps(revision: dict | None, rev: str) -> list[dict] | None:
-    """Content-verified steps of a pinned revision, or None.
+def verified_revision_steps(revision: dict | None, rev: str) -> tuple[list[dict] | None, bool]:
+    """Steps of a pinned revision and whether their content is verified here.
 
-    Either the reader returns the persisted payload text, hashed here against the pin
-    (the same rule as the revision history CHECK), or the readback carries the result of
-    that canonical CHECK and the steps projection digest computed in the same statement,
-    which must match the steps returned.
+    Only the persisted payload text, hashed against the pin (the same rule as the
+    revision history CHECK), verifies content. A projection readback (CHECK result plus
+    a steps projection digest) is internally consistent but its provenance is the
+    reader's: it yields a resume candidate, never an actionable resume.
     """
     if not isinstance(revision, dict):
-        return None
+        return None, False
     text = revision.get("payload_text")
     if isinstance(text, str):
         if hashlib.sha256(text.encode("utf-8")).hexdigest() != rev:
-            return None
+            return None, False
         try:
             steps = json.loads(text).get("steps")
         except (ValueError, AttributeError):
-            return None
-        return steps if isinstance(steps, list) and steps else None
+            return None, False
+        return (steps, True) if isinstance(steps, list) and steps else (None, False)
     steps = revision.get("steps")
     if (revision.get("revision_sha256") != rev or revision.get("content_matches_revision") is not True
             or not isinstance(steps, list) or not steps):
-        return None
+        return None, False
     try:
-        return steps if steps_projection_sha256(steps) == revision.get("steps_projection_sha256") else None
+        ok = steps_projection_sha256(steps) == revision.get("steps_projection_sha256")
     except (KeyError, TypeError):
-        return None
+        return None, False
+    return (steps, False) if ok else (None, False)
 
 
 def resume_point(readback: dict, read_revision: Callable[[str], dict | None]) -> dict:
@@ -121,7 +122,7 @@ def resume_point(readback: dict, read_revision: Callable[[str], dict | None]) ->
     rev = pin.get("revision_sha256")
     if not rev or not execution or pin.get("execution_id") != execution:
         return {"state": "BLOCKED", "errors": ["PIN_MISSING"]}
-    steps = verified_revision_steps(read_revision(rev), rev)
+    steps, content_verified = verified_revision_steps(read_revision(rev), rev)
     if steps is None:
         return {"state": "BLOCKED", "errors": ["PINNED_REVISION_UNREADABLE"]}
     order = sorted(steps, key=lambda s: s["execution_order"])
@@ -146,9 +147,12 @@ def resume_point(readback: dict, read_revision: Callable[[str], dict | None]) ->
     skip = [s["step_id"] for s in order if status.get(s["step_id"]) == CLEAN]
     pending = [s["step_id"] for s in order if status.get(s["step_id"]) != CLEAN]
     if not pending:
-        return {"state": "COMPLETE", "errors": [], "skip": skip, "revision_sha256": rev}
+        return {"state": "COMPLETE" if content_verified else "COMPLETE_CANDIDATE", "errors": [], "skip": skip,
+                "revision_sha256": rev, "content_verified": content_verified}
     nxt = pending[0]
-    return {"state": "RESUME", "errors": [], "resume_step": nxt,
+    # Only a content-verified revision yields an actionable cursor.
+    return {"state": "RESUME" if content_verified else "RESUME_CANDIDATE", "errors": [], "resume_step": nxt,
+            "content_verified": content_verified,
             "resume_kind": "RETRY" if status.get(nxt) in RETRYABLE else "FIRST_RUN",
             "skip": skip, "revision_sha256": rev,
             "current_revision_differs": readback.get("current_revision_sha256") != rev}
@@ -158,27 +162,29 @@ def resume_point(readback: dict, read_revision: Callable[[str], dict | None]) ->
 
 def repair_state(archives: list[dict], prior_runs: list[int] | None, excluded: list[dict],
                  policy: dict | None, consolidate: Callable, settings: Callable,
-                 verify_pre_admission: Callable[[str, str], bool]) -> dict:
+                 verify_excluded: Callable[[dict, dict], bool]) -> dict:
     """Use the existing archive chain and budget; never reset or extend them.
 
     prior_runs is the existing discovery of this PR's earlier runs
     (runner.prior_runs_of_current_pr). A run without archive is excluded only when the
-    existing verifier (runner.native_setup_failure_before_admission) accepts its exact
-    source and terminal log; every other prior run must contribute its archive, so an
-    incomplete history cannot reopen the initial budget.
+    existing verifier (runner.verified_native_bootstrap_failure) accepts that exact run
+    and its own job: the verifier fetches the terminal log by job id and the source at the
+    run's head, so a log cannot be brought from another run. Every other prior run must
+    contribute its archive, so an incomplete history cannot reopen the initial budget.
     """
     if prior_runs is None:
         return {"state": "BLOCKED", "errors": ["HISTORY_UNATTESTED"]}
     proven = set()
     errors = []
     for item in excluded:
-        run = item.get("run_id")
-        ok = (run in prior_runs and isinstance(item.get("source"), str) and isinstance(item.get("log"), str)
-              and verify_pre_admission(item["source"], item["log"]))
+        run, job = item.get("run") or {}, item.get("job") or {}
+        rid = run.get("id")
+        ok = (rid in prior_runs and job.get("run_id") == rid and job.get("head_sha") == run.get("head_sha")
+              and set(item) == {"run", "job"} and verify_excluded(run, job))
         if ok:
-            proven.add(run)
+            proven.add(rid)
         else:
-            errors.append(f"EXCLUSION_UNPROVEN:{run}")
+            errors.append(f"EXCLUSION_UNPROVEN:{rid}")
     archived = {a.get("run_id") for a in archives}
     errors += [f"HISTORY_INCOMPLETE:{r}" for r in sorted(set(prior_runs) - proven - archived)]
     errors += [f"HISTORY_FOREIGN_ARCHIVE:{r}" for r in sorted(archived - set(prior_runs))]

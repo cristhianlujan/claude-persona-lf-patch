@@ -118,7 +118,8 @@ class IntegrationManifest(unittest.TestCase):
 class ResumePinnedOperation(unittest.TestCase):
     def test_live_execution_resumes_at_its_pinned_cursor(self):
         r = ci.resume_point(READBACK, read_revision)
-        self.assertEqual(r["state"], "RESUME")
+        self.assertEqual(r["state"], "RESUME_CANDIDATE")  # projection readback: not actionable
+        self.assertFalse(r["content_verified"])
         self.assertEqual(r["resume_step"], "compatibility")
         self.assertEqual(r["resume_kind"], "FIRST_RUN")
         self.assertEqual(len(r["skip"]), 26)  # 26 clean steps are kept, not rerun
@@ -154,7 +155,8 @@ class ResumePinnedOperation(unittest.TestCase):
     def test_full_payload_is_hashed_against_the_pin(self):
         payload = json.dumps({"steps": READBACK["pinned_revision"]["steps"]})
         rb = dict(READBACK, pin=dict(READBACK["pin"], revision_sha256=hashlib.sha256(payload.encode()).hexdigest()))
-        self.assertEqual(ci.resume_point(rb, lambda rev: {"payload_text": payload})["resume_step"], "compatibility")
+        r = ci.resume_point(rb, lambda rev: {"payload_text": payload})
+        self.assertEqual((r["state"], r["resume_step"], r["content_verified"]), ("RESUME", "compatibility", True))
         tampered = payload.replace('"compatibility"', '"rubric_x"')
         self.assertEqual(ci.resume_point(rb, lambda rev: {"payload_text": tampered})["errors"], ["PINNED_REVISION_UNREADABLE"])
         rb = copy.deepcopy(READBACK)
@@ -180,7 +182,7 @@ class ResumePinnedOperation(unittest.TestCase):
         rb["recorded"] = [{"step_id": s["step_id"], "step_order": s["step_order"], "status": "STEP_CLEAN_PASS",
                            "execution_id": READBACK["execution_id"], "evidence_sha256": "a" * 64}
                           for s in READBACK["pinned_revision"]["steps"]]
-        self.assertEqual(ci.resume_point(rb, read_revision)["state"], "COMPLETE")
+        self.assertEqual(ci.resume_point(rb, read_revision)["state"], "COMPLETE_CANDIDATE")
 
 
 def archive(n, used, prior=None, mandate="M"):
@@ -202,17 +204,34 @@ def pre_admission_log():
     return case.chained_trace()
 
 
+HEAD_SHA = __import__("subprocess").run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True,
+                                        text=True).stdout.strip()
+JOB_LOGS = {}  # transport keyed by job id: the only way the verifier obtains a log
+RUNNER["verified_native_bootstrap_failure"].__globals__["terminal_actions_job_log"] = (
+    lambda receiver, job: JOB_LOGS.get(job["id"]))
+VERIFY_EXCLUDED = lambda run, job: RUNNER["verified_native_bootstrap_failure"](None, run, job)  # noqa: E731
+FAILED_STEP = "Actual main and active issue polling with real local dispatch claim"
+
+
+def failed_run(run_id, job_id, log):
+    JOB_LOGS[job_id] = log.encode()
+    run = {"id": run_id, "head_sha": HEAD_SHA, "status": "completed", "conclusion": "failure"}
+    job = {"id": job_id, "run_id": run_id, "head_sha": HEAD_SHA, "status": "completed", "conclusion": "failure",
+           "steps": [{"name": FAILED_STEP, "conclusion": "failure"}]}
+    return {"run": run, "job": job}
+
+
 class BoundedRepairThroughD07(unittest.TestCase):
     def state(self, archives, policy=None, prior_runs=None, excluded=()):
         runs = [a["run_id"] for a in archives] if prior_runs is None else prior_runs
         return ci.repair_state(archives, runs, list(excluded), policy, RUNNER["consolidate_recovery_archives"],
-                               bounded_recovery_settings, RUNNER["native_setup_failure_before_admission"])
+                               bounded_recovery_settings, VERIFY_EXCLUDED)
 
     def test_budget_is_cumulative_and_bounded(self):
         a1 = archive(1, 1)
         a2 = archive(2, 2, a1)
         self.assertEqual(ci.repair_state([a1, a2], [101, 102], [], None, RUNNER["consolidate_recovery_archives"],
-                                         bounded_recovery_settings, RUNNER["native_setup_failure_before_admission"]),
+                                         bounded_recovery_settings, VERIFY_EXCLUDED),
                          {"state": "REPAIR_ALLOWED", "errors": [], "attempts_used": 2, "remaining": 1})
         a3 = archive(3, 3, a2)
         self.assertEqual(self.state([a1, a2, a3])["state"], "BUDGET_EXHAUSTED")
@@ -222,7 +241,7 @@ class BoundedRepairThroughD07(unittest.TestCase):
         a1 = archive(1, 1)
         a2 = archive(2, 2, a1)
         unattested = ci.repair_state([], None, [], None, RUNNER["consolidate_recovery_archives"],
-                                     bounded_recovery_settings, RUNNER["native_setup_failure_before_admission"])
+                                     bounded_recovery_settings, VERIFY_EXCLUDED)
         self.assertEqual(unattested["errors"], ["HISTORY_UNATTESTED"])
         self.assertEqual(self.state([], prior_runs=[101, 102])["errors"], ["HISTORY_INCOMPLETE:101", "HISTORY_INCOMPLETE:102"])
         self.assertEqual(self.state([a1], prior_runs=[101, 102])["errors"], ["HISTORY_INCOMPLETE:102"])
@@ -230,16 +249,22 @@ class BoundedRepairThroughD07(unittest.TestCase):
 
     def test_exclusion_needs_the_existing_pre_admission_proof(self):
         a1 = archive(1, 1)
-        proven = {"run_id": 102, "source": SOURCE, "log": pre_admission_log()}
+        proven = failed_run(102, 9102, pre_admission_log())
         self.assertEqual(self.state([a1], prior_runs=[101, 102], excluded=[proven])["state"], "REPAIR_ALLOWED")
-        bare = {"run_id": 102}
-        self.assertEqual(self.state([a1], prior_runs=[101, 102], excluded=[bare])["errors"],
+        self.assertEqual(self.state([a1], prior_runs=[101, 102], excluded=[{"run": {"id": 102}}])["errors"],
                          ["EXCLUSION_UNPROVEN:102", "HISTORY_INCOMPLETE:102"])
-        admitted = dict(proven, log=proven["log"] + "NATIVE_PG17_ADMISSION_OPEN={}")
-        self.assertIn("EXCLUSION_UNPROVEN:102", self.state([a1], prior_runs=[101, 102], excluded=[admitted])["errors"])
+        admitted = failed_run(103, 9103, pre_admission_log() + "NATIVE_PG17_ADMISSION_OPEN={}")
+        self.assertIn("EXCLUSION_UNPROVEN:103", self.state([a1], prior_runs=[101, 103], excluded=[admitted])["errors"])
+        # A valid log of another run cannot be borrowed: the verifier reads the log of this run's own job.
+        borrowed = failed_run(104, 9104, "Error: admitted run, no pre-admission proof")
+        borrowed["job"] = dict(proven["job"])
+        self.assertIn("EXCLUSION_UNPROVEN:104", self.state([a1], prior_runs=[101, 104], excluded=[borrowed])["errors"])
+        own_job_valid_log = failed_run(105, 9105, "Error: admitted run, no pre-admission proof")
+        self.assertIn("EXCLUSION_UNPROVEN:105",
+                      self.state([a1], prior_runs=[101, 105], excluded=[own_job_valid_log])["errors"])
         # Excluding every prior run without proof cannot reopen the initial budget.
-        everything = [{"run_id": 101}, {"run_id": 102}]
-        self.assertEqual(self.state([], prior_runs=[101, 102], excluded=everything)["state"], "BLOCKED")
+        self.assertEqual(self.state([], prior_runs=[101, 102], excluded=[{"run": {"id": 101}}, {"run": {"id": 102}}])["state"],
+                         "BLOCKED")
 
     def test_budget_cannot_be_reset_or_exceeded(self):
         a1 = archive(1, 1)
