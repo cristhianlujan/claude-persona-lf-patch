@@ -987,10 +987,17 @@ def claim_notice(receiver, public, posted, code, canonical_body, *, rejected_id=
     material={"code":code,"binding":public["binding"],"request_comment_id":posted["id"],
               "response_comment_id":rejected_id,"retry_remaining":retry_remaining,
               "effect_authority":False}
+    evaluation=public["binding"]["phase"]=="EVALUATE"
     if retry_remaining:
-        material["response_body"]=canonical_body
-        material["instruction"]="Send the exact native_response.py response_body as the authenticated owner; never hand-build hashes."
-    body="LF_NATIVE_CLAIM_TRANSPORT_V1\n"+compact(material)
+        if evaluation:
+            material["material_max_chars"]=receiver.MATERIAL_MAX_CHARS
+            material["response_max_chars"]=receiver.RESPONSE_MAX_CHARS
+            material["instruction"]="Use native_response.py build and format_response on the exact live request and actual evaluation; never hash raw material bytes."
+        else:
+            material["response_body"]=canonical_body
+            material["instruction"]="Send the exact native_response.py response_body as the authenticated owner; never hand-build hashes."
+    prefix="LF_NATIVE_EVALUATION_TRANSPORT_V1\n" if evaluation else "LF_NATIVE_CLAIM_TRANSPORT_V1\n"
+    body=prefix+compact(material)
     receipt=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments",
                         "--method","POST","-f","body="+body)
     require(receipt.get("body")==body and receipt.get("user",{}).get("login")=="github-actions[bot]",
@@ -1004,17 +1011,20 @@ def collect_claim_responses(receiver, public, posted, owner, canonical, canonica
     binding=public["binding"]
     matches=[]
     for c in sorted(comments,key=lambda item:item.get("id",0)):
-        code=helper["inspect_claim_response"](c,binding,posted["id"],owner,canonical,receiver)
+        code=(helper["inspect_evaluation_response"](c,binding,posted["id"],owner,receiver)
+              if canonical is None else helper["inspect_claim_response"](c,binding,posted["id"],owner,canonical,receiver))
         if code is None:
             continue
         cid=c["id"]
         if code=="ACCEPTED":
-            matches.append((c,canonical))
+            answer=canonical if canonical is not None else receiver.response_material(c,binding,posted["id"],owner)
+            require(answer is not None,"NATIVE_EVALUATION_RESPONSE_READBACK_UNVERIFIED")
+            matches.append((c,answer))
             continue
         if cid in state["rejected_ids"]:
             continue
         state["rejected_ids"].add(cid)
-        if code=="CLAIM_RESPONSE_REJECTED_AUTHOR_MISMATCH":
+        if code in {"CLAIM_RESPONSE_REJECTED_AUTHOR_MISMATCH","EVALUATION_RESPONSE_REJECTED_AUTHOR_MISMATCH"}:
             # An untrusted author must not exhaust the owner's retry allowance.
             print("NATIVE_CLAIM_TRANSPORT="+compact({"code":code,"binding":binding,
                   "request_comment_id":posted["id"],"response_comment_id":cid,
@@ -1024,7 +1034,8 @@ def collect_claim_responses(receiver, public, posted, owner, canonical, canonica
         remaining=max(0,2-state["owner_rejections"])
         claim_notice(receiver,public,posted,code,canonical_body,rejected_id=cid,
                      retry_remaining=remaining)
-        require(remaining>0,"NATIVE_CLAIM_RESPONSE_RETRY_EXHAUSTED:"+code)
+        exhausted="NATIVE_EVALUATION_RESPONSE_RETRY_EXHAUSTED" if canonical is None else "NATIVE_CLAIM_RESPONSE_RETRY_EXHAUSTED"
+        require(remaining>0,exhausted+":"+code)
     return matches
 
 
@@ -1113,24 +1124,20 @@ def exchange(receiver,cp):
     posted=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments","--method","POST","-f","body="+body)
     require(posted.get("body")==body and posted.get("user",{}).get("login")=="github-actions[bot]","NATIVE_PUBLICATION_UNVERIFIED")
     print("NATIVE_OPERATIONAL_PUBLISHED="+compact({"binding":binding,"request_comment_id":posted["id"]}),flush=True)
-    helper=None
+    helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+    canonical=None; canonical_body=None
+    state={"owner_rejections":0,"rejected_ids":set()}
     if binding["phase"]=="CLAIM":
-        helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
         canonical=helper["build"](public,posted["id"],public["reply_format"],receiver)
         canonical_body=helper["format_response"](canonical)
-        state={"owner_rejections":0,"rejected_ids":set()}
         claim_notice(receiver,public,posted,"CLAIM_RESPONSE_CANONICAL_READY",canonical_body)
+    else:
+        claim_notice(receiver,public,posted,"EVALUATION_RESPONSE_CANONICAL_REQUIRED",None)
     deadline=time.monotonic()+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
     while time.monotonic()<deadline:
         require_current(receiver,"NATIVE_HEAD_CHANGED")
         comments=poll_native_comments(receiver,deadline)
-        if helper is not None:
-            matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
-        else:
-            matches=[]
-            for c in comments:
-                a=receiver.response_material(c,binding,posted["id"],owner)
-                if a is not None: matches.append((c,a))
+        matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
         require(len(matches)<=1,"NATIVE_RESPONSE_AMBIGUOUS")
         if matches:
             c,a=matches[0]
@@ -1141,8 +1148,9 @@ def exchange(receiver,cp):
                     "request_comment_id":posted["id"],"response_comment_id":c["id"],
                     "owner_id":owner,"material_sha256":a["material_sha256"]}
         time.sleep(2)
-    if helper is not None and state["owner_rejections"]:
-        raise RuntimeError("NATIVE_CLAIM_RESPONSE_RETRY_TIMEOUT_NONTERMINAL")
+    if state["owner_rejections"]:
+        raise RuntimeError("NATIVE_CLAIM_RESPONSE_RETRY_TIMEOUT_NONTERMINAL" if canonical is not None
+                           else "NATIVE_EVALUATION_RESPONSE_RETRY_TIMEOUT_NONTERMINAL")
     raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
 
 def verify_candidate(receiver,contract,answer):

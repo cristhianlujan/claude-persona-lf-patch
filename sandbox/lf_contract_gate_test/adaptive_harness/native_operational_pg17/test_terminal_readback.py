@@ -242,6 +242,48 @@ class ClaimTransport(unittest.TestCase):
         self.assertEqual(len(self.scan([self.comment(12)])),1)
 
 
+    def evaluation(self):
+        self.binding={"phase":"EVALUATE","dispatch_id":7}
+        self.public.update(binding=self.binding,phase="EVALUATE")
+        return self.helper["build"](self.public,10,{"verdict":"PASS","findings":[]},self.receiver)
+
+    def scan_evaluation(self,comments):
+        from unittest.mock import patch
+        f=m["collect_claim_responses"]
+        with patch.dict(f.__globals__,{"require_current":lambda *a:None}):
+            return f(self.receiver,self.public,self.posted,self.owner,None,None,self.helper,self.state,comments)
+
+    def test_evaluation_raw_hash_rejected_then_canonical_retry(self):
+        import hashlib
+        correct=self.evaluation()
+        bad=dict(correct,material_sha256=hashlib.sha256(correct["material"].encode()).hexdigest())
+        self.assertEqual(self.scan_evaluation([self.comment(11,bad)]),[])
+        notice=self.receiver.notices[-1]
+        self.assertEqual(notice["code"],"EVALUATION_RESPONSE_REJECTED_HASH_MISMATCH")
+        self.assertEqual(notice["retry_remaining"],1)
+        self.assertEqual(notice["material_max_chars"],self.receiver.MATERIAL_MAX_CHARS)
+        self.assertNotIn("response_body",notice)
+        self.assertFalse(notice["effect_authority"])
+        self.assertEqual(self.scan_evaluation([self.comment(11,bad),self.comment(12,correct)])[0][1],correct)
+        self.assertEqual(len(self.receiver.notices),1)
+
+    def test_evaluation_material_limit_and_bounded_retry(self):
+        correct=self.evaluation()
+        payload="x"*(self.receiver.MATERIAL_MAX_CHARS+1)
+        bad=dict(correct,material=payload,material_sha256=self.receiver.digest(payload))
+        self.assertEqual(self.scan_evaluation([self.comment(11,bad)]),[])
+        self.assertEqual(self.receiver.notices[-1]["code"],"EVALUATION_RESPONSE_REJECTED_MATERIAL_INVALID")
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EVALUATION_RESPONSE_RETRY_EXHAUSTED"):
+            self.scan_evaluation([self.comment(11,bad),self.comment(12,bad)])
+        self.assertEqual(self.receiver.notices[-1]["retry_remaining"],0)
+
+    def test_evaluation_foreign_author_cannot_exhaust_retry(self):
+        correct=self.evaluation()
+        self.assertEqual(self.scan_evaluation([self.comment(11,correct,owner=self.owner+1)]),[])
+        self.assertEqual(self.state["owner_rejections"],0)
+        self.assertEqual(self.scan_evaluation([self.comment(12,correct)])[0][1],correct)
+
+
 class ExitGate(unittest.TestCase):
     def setUp(self):
         self.eid="test-fresh-execution"
