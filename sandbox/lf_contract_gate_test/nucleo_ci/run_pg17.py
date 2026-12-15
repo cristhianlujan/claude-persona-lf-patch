@@ -758,6 +758,38 @@ END $d04_predecessor$;
             print("NORMATIVE_REPLAY_SANDBOX_SCHEMA_PARITY relation=" + relation
                   + " columns=" + str(len(actual_columns)) + " constraints=" + str(len(actual_constraints))
                   + " fixture_only=true effect_authority=false", flush=True)
+        # The catalog-only replay must also install the actual existing
+        # typed writer whose digest is pinned by the inactive contract.
+        # No dispatch, lease, effect or business record is created.
+        policy = inactive["allowed"]["sandbox_construction"]
+        target = policy["targets"][0]
+        writer_signature = target["invoker_ref"]
+        if (len(policy["targets"]) != 1
+                or writer_signature != "private.lf_sandbox_run_record_v2(text,jsonb,jsonb)"
+                or set(target["actions"]) != {"REGISTER_RUN"}):
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:sandbox_writer_scope")
+        writer_source = source("lf_sandbox_construction_install_safe_v2")
+        if function_missing(writer_signature):
+            psql(container, segment(writer_source,
+                "CREATE FUNCTION private.lf_sandbox_run_record_v2(",
+                "CREATE FUNCTION private.lf_sandbox_effect_identity_v2("))
+            acl = "REVOKE ALL ON FUNCTION " + writer_signature + " FROM PUBLIC,anon,authenticated,service_role;"
+            if writer_source.count(acl) != 1:
+                raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:sandbox_writer_acl")
+            psql(container, acl)
+            if psql(container, "SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='supabase_read_only_user');").stdout.strip() == "t":
+                psql(container, "REVOKE ALL ON FUNCTION " + writer_signature + " FROM supabase_read_only_user;")
+        expected_writer = target["actions"]["REGISTER_RUN"]["invoker_definition_sha256"]
+        actual_writer = psql(container, "SELECT encode(sha256(convert_to(pg_get_functiondef(to_regprocedure("
+                             + sql_literal(writer_signature) + ")),'UTF8')),'hex');").stdout.strip()
+        if actual_writer != expected_writer:
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:sandbox_writer_digest")
+        if psql(container, "SELECT NOT has_function_privilege('service_role'," + sql_literal(writer_signature)
+                + ",'EXECUTE') AND NOT has_function_privilege('anon'," + sql_literal(writer_signature)
+                + ",'EXECUTE') AND NOT has_function_privilege('authenticated'," + sql_literal(writer_signature)
+                + ",'EXECUTE');").stdout.strip() != "t":
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:sandbox_writer_acl")
+        print("D04_EXISTING_WRITER_SOURCE_PARITY fixture_only=true effect_authority=false", flush=True)
     print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true catalog_tables="
           + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
 
