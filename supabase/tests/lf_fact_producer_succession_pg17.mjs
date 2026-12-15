@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+
+// Called by the disposable PG17 carrier AFTER installing the candidate
+// migration. Qualification and Train authority are explicit carrier fixtures
+// produced by the real qualification route, not fabricated by this module.
+// db is a dedicated PG17 session; no production connection is permitted.
+export async function run(db, fixture) {
+  const query = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const value = async (sql, params = []) => (await query(sql, params))[0]?.value ?? null;
+  assert.match(await value("SELECT current_setting('server_version') value"), /^17\./);
+  assert.equal(fixture.fixture_only, true);
+  const subject = 'public.lf_execution_facts_v1(text,text)';
+  const { knownExecution, unknownExecution, stage, expectedTerminal,
+    baseQualification, minorQualification, baseTrain, minorTrain, d03 } = fixture;
+  assert.ok([knownExecution, unknownExecution, stage, baseQualification, minorQualification,
+    baseTrain, minorTrain, d03?.execution, d03?.step, d03?.event, d03?.preparedSha, d03?.output].every(Boolean));
+  assert.notEqual(knownExecution, unknownExecution);
+  assert.equal(typeof expectedTerminal, 'boolean');
+  const cases = [];
+  const passed = name => cases.push(name);
+  const binding = digest => ({state:'DECLARATION_VERIFIED',producer_ref:subject,producer_definition_sha256:digest});
+  const resolve = (digest, execution) => value(
+    "SELECT private.lf_fact_producer_resolve_declared_v1($1::jsonb,$2::jsonb) value",
+    [JSON.stringify(binding(digest)),JSON.stringify({execution_id:execution,stage})]);
+  const original = execution => value("SELECT public.lf_execution_facts_v1($1,$2) value",[execution,stage]);
+  const pins = execution => value("SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.seq),'[]'::jsonb) value FROM private.lf_execution_pins_v1 p WHERE execution_id=$1",[execution]);
+  const material = () => value("SELECT private.lf_harness_prepare_fact_material_candidate_v1($1,$2,$3,$4,$5) value",
+    [d03.execution,d03.step,d03.event,d03.preparedSha,d03.output]);
+  await db.exec('BEGIN');
+  try {
+    const rows = await query("SELECT revision_sha256,contract,implementation FROM private.lf_component_revisions_v1 WHERE component_type='FACT_PRODUCER' AND component_code=$1",[subject]);
+    assert.equal(rows.length,2);
+    const base = rows.find(r=>r.implementation.entrypoint===subject);
+    const minor = rows.find(r=>r.implementation.entrypoint==='private.lf_execution_facts_minor_v1(text,text)');
+    assert.ok(base && minor);
+    assert.notEqual(base.revision_sha256,minor.revision_sha256);
+    assert.deepEqual(base.contract,minor.contract);
+    const digest = base.implementation.definition_sha256;
+    const originalDefinition = await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[subject]);
+    const beforePins = await pins(d03.execution);
+    assert.ok(beforePins.some(p=>p.pin_kind==='OPERATION_REVISION'));
+    assert.ok(beforePins.some(p=>p.pin_kind==='STEP_CONTRACT_SET'));
+
+    // 1: unactivated producer and wrong digest cannot be executed by D03.
+    assert.equal(await resolve(digest,knownExecution),null);
+    const baseId = await value("SELECT private.lf_fact_producer_activate_v1($1,$2,$3::uuid,$4) value",
+      [subject,base.revision_sha256,baseQualification,baseTrain]);
+    assert.ok(baseId);
+    assert.equal(await resolve('0'.repeat(64),knownExecution),null);
+    passed('unqualified_or_wrong_digest_denied');
+
+    // 2: exact qualified base parity, including the existing unknowns.
+    const before = await original(knownExecution);
+    const beforeUnknown = await original(unknownExecution);
+    assert.equal(before.outcome,'RESOLVED');
+    assert.equal(beforeUnknown.outcome,'RESOLVED');
+    assert.equal(before.continuity_readback.terminal.canonical_terminal_readback,expectedTerminal);
+    assert.equal(beforeUnknown.continuity_readback.terminal.canonical_terminal_readback,null);
+    assert.deepEqual(await resolve(digest,knownExecution),before);
+    assert.deepEqual(await resolve(digest,unknownExecution),beforeUnknown);
+    passed('qualified_base_exact_parity');
+
+    const d03Before = await material();
+    assert.equal(d03Before.state,'MATERIAL_PREPARED',JSON.stringify(d03Before));
+    assert.equal(d03Before.persisted,false);
+    const minorId = await value("SELECT private.lf_fact_producer_activate_successor_v1($1,$2,$3::uuid,$4,$5::bigint) value",
+      [subject,minor.revision_sha256,minorQualification,minorTrain,baseId]);
+    assert.ok(minorId);
+    assert.equal(String(await value("SELECT private.lf_component_successor_activation_v1($1::bigint) value",[baseId])),String(minorId));
+
+    // 3: automatic compatible successor adds a real observed boolean only.
+    const upgraded = await resolve(digest,knownExecution);
+    assert.equal(upgraded.resolved.canonical_terminal_readback_present,expectedTerminal);
+    const {canonical_terminal_readback_present: added, ...oldFacts} = upgraded.resolved;
+    assert.deepEqual(oldFacts,before.resolved);
+    assert.deepEqual({...upgraded,resolved:oldFacts,resolved_count:before.resolved_count},before);
+    assert.equal(Number(upgraded.resolved_count),Number(before.resolved_count)+1);
+    passed('compatible_successor_additive_coverage');
+
+    // 4: unknown must remain JSON null and must not increment coverage.
+    const unknown = await resolve(digest,unknownExecution);
+    assert.ok(Object.hasOwn(unknown.resolved,'canonical_terminal_readback_present'));
+    assert.equal(unknown.resolved.canonical_terminal_readback_present,null);
+    assert.equal(unknown.resolved_count,beforeUnknown.resolved_count);
+    const {canonical_terminal_readback_present: omitted, ...unknownOld} = unknown.resolved;
+    assert.deepEqual({...unknown,resolved:unknownOld},beforeUnknown);
+    passed('unknown_remains_null');
+
+    // 5: a false major/incompatible disposition on the same contract is
+    // rejected by the real L09 trigger, rather than accepted as another line.
+    // SAVEPOINT is needed because PostgreSQL aborts the statement transaction.
+    await db.exec('SAVEPOINT incompatible_attempt');
+    try {
+      await assert.rejects(query(
+        "INSERT INTO private.lf_component_succession_v1(predecessor_activation_id,successor_activation_id,disposition) VALUES($1::bigint,$2::bigint,'INCOMPATIBLE')",
+        [baseId,minorId]),/LF_COMPONENT_SUCCESSION_MAJOR_NOT_PROVEN/);
+    } finally {
+      await db.exec('ROLLBACK TO SAVEPOINT incompatible_attempt');
+      await db.exec('RELEASE SAVEPOINT incompatible_attempt');
+    }
+    assert.equal(String(await value("SELECT private.lf_component_successor_activation_v1($1::bigint) value",[baseId])),String(minorId));
+    passed('incompatible_disposition_rejected');
+
+    // 6: invoke the actual D03 materializer for an existing sealed occurrence.
+    // Its declared output and occurrence remain identical; the expanded
+    // producer readback may change its separate readback digest.
+    const d03After = await material();
+    assert.equal(d03After.state,'MATERIAL_PREPARED',JSON.stringify(d03After));
+    assert.deepEqual(d03After.material,d03Before.material);
+    assert.equal(d03After.subject_sha256,d03Before.subject_sha256);
+    assert.equal(d03After.prepared_receipt_sha256,d03Before.prepared_receipt_sha256);
+    assert.equal(d03After.effect_authority,false);
+    assert.equal(d03After.persisted,false);
+    assert.deepEqual(await pins(d03.execution),beforePins);
+    assert.equal(await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[subject]),originalDefinition);
+    passed('d03_existing_occurrence_identity_preserved');
+    assert.equal(cases.length,6);
+    console.log('LF_FACT_PRODUCER_SUCCESSION_PG17_PASS '+JSON.stringify(cases));
+    return cases;
+  } finally {
+    await db.exec('ROLLBACK');
+  }
+}
