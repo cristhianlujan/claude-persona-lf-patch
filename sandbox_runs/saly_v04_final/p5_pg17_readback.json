@@ -1,20 +1,19 @@
 {
   "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
   "status": "NOT_EXECUTED",
-  "pg17": "PENDING",
-  "rollback": "PENDING",
+  "pg17": "PENDING_CI",
+  "rollback": "PENDING_CI",
   "harness": "NOT_ACCREDITED",
-  "live_schema_readback": {
-    "sealed_contexts": 6,
-    "links": 272,
-    "orders": 27,
-    "active_visual_standards": 0
+  "synthetic_asset_scope": true,
+  "catalog": {
+    "tables": 10,
+    "constraints": 95,
+    "functions": 6,
+    "triggers": 7
   },
   "limitations": [
-    "No PG17 proof yet",
-    "Resolver not integrated into existing factory",
-    "Receipt binding is not persisted by resolver",
-    "Logo existing approved asset reused",
-    "No production effect authorized"
+    "Core catalog projection with synthetic FK dependency; not full governed migration replay",
+    "Synthetic graphical assets; official asset accreditation remains separate",
+    "No production activation"
   ]
 }

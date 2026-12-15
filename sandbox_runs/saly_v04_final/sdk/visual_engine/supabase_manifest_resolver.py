@@ -6,7 +6,7 @@ import json
 
 def resolve(conn, *, mode, channel, audience, device, target, version_id=None, context_id=None):
     with conn.cursor() as cur:
-        if mode == "PRODUCTION":
+        if mode in ("PRODUCTION", "ACTIVE"):
             if version_id is not None or context_id is not None:
                 raise ValueError("PRODUCTION_EXPLICIT_CANDIDATE_FORBIDDEN")
             cur.execute("""SELECT v.id,v.manifest_json,v.manifest_sha256
@@ -17,7 +17,7 @@ def resolve(conn, *, mode, channel, audience, device, target, version_id=None, c
                 AND a.valid_from<=now() AND (a.valid_to IS NULL OR a.valid_to>now())
                 AND v.manifest_sha256=encode(extensions.digest(v.manifest_json::text,'sha256'),'hex')""",
                 (channel,audience,device,target))
-        elif mode == "EXPLORE":
+        elif mode in ("EXPLORE", "CANDIDATE", "DRAFT"):
             if version_id is None or context_id is None:
                 raise ValueError("EXPLICIT_CANDIDATE_AND_CONTEXT_REQUIRED")
             cur.execute("""SELECT v.id,v.manifest_json,v.manifest_sha256
@@ -33,6 +33,7 @@ def resolve(conn, *, mode, channel, audience, device, target, version_id=None, c
                 AND (SELECT count(*) FROM saly.creative_context_tokens t JOIN saly.identity_versions iv ON iv.id=t.identity_version_id JOIN saly.identity_elements e ON e.id=iv.element_id
                     WHERE t.context_set_id=c.id AND t.role='OFFICIAL' AND e.project_id=c.project_id AND iv.approval_status='APPROVED'
                     AND t.value_sha256=encode(extensions.digest(iv.value_json::text,'sha256'),'hex')
+                    AND EXISTS (SELECT 1 FROM saly.v_identity_current ec WHERE ec.version_id=iv.id AND ec.project_code='SALY-001' AND ec.channel_code='GLOBAL' AND ec.audience_code='ALL')
                     AND ((e.code='color.brand.primary' AND iv.value_json->>'value'='#00C853') OR (e.code='color.action.primary.bg' AND iv.value_json->>'value'='#008200')))=2""",
                 (context_id,version_id))
         else:
@@ -44,10 +45,34 @@ def resolve(conn, *, mode, channel, audience, device, target, version_id=None, c
     if isinstance(manifest,str): manifest=json.loads(manifest)
     if manifest["color"]["ecosystem"]["saly_rewards"]["surface"]["$value"]["hex"]!="#FDF6E2":
         raise ValueError("REWARDS_SURFACE_MISMATCH")
-    return {"standard_version_id":vid,"manifest_sha256":digest,"manifest":manifest,"mode":mode,"context_id":context_id,"effect_authority":False}
+    gov=manifest["$extensions"]["saly.governance"]
+    if gov["dark_surface_max"]!=0 or gov["composition_target"]!={"light":0.8,"ink":0.15,"focal":0.05,"focal_max":0.1}:
+        raise ValueError("P5_GOVERNANCE_MISMATCH")
+    if manifest["color"]["core"]["anchor"]["$value"]["hex"]!="#00C853" or manifest["color"]["core"]["cta"]["$value"]["hex"]!="#008200":
+        raise ValueError("P5_ANCHOR_MISMATCH")
+    return {"standard_version_id":vid,"manifest_sha256":digest,"manifest":manifest,"mode":"EXPLORE" if mode in ("EXPLORE","CANDIDATE","DRAFT") else "ACTIVE","context_id":context_id,"channel":channel,"effect_authority":False}
 
 # Receipt construction is declarative; an authorized writer must persist it after actual generation.
 def receipt_binding(resolution):
     return {"brand_code":"SALY","mode":"EXPLORE" if resolution["mode"]=="EXPLORE" else "OFFICIAL",
             "version_refs":[{"standard_version_id":resolution["standard_version_id"],"manifest_sha256":resolution["manifest_sha256"],"context_id":resolution["context_id"]}],
             "state":"CANDIDATE","qa_status":"NOT_RUN"}
+
+def palette(resolution):
+    import re
+    paths={"white":"core.canvas","tech":"core.surface","line":"core.border","ink":"core.ink","secondary":"core.secondary","brand":"core.anchor","cta":"core.cta","coral":"campaign.coral_humano","lime":"campaign.lima_electrico","rewards_bg":"ecosystem.saly_rewards.surface","rewards_fg":"ecosystem.saly_rewards.icon","benefits_bg":"ecosystem.beneficios.surface","benefits_fg":"ecosystem.beneficios.icon","plus_bg":"ecosystem.saly_plus.surface","plus_fg":"ecosystem.saly_plus.icon"}
+    result={}
+    for key,path in paths.items():
+        node=resolution["manifest"]["color"]
+        for part in path.split("."):
+            node=node[part]
+        v=node["$value"]
+        if node["$type"]!="color" or v["colorSpace"]!="srgb" or not re.fullmatch(r"#[0-9A-Fa-f]{6}",v["hex"]):
+            raise ValueError("P5_INVALID_COLOR:"+path)
+        if v.get("alpha",1)!=1 or len(v["components"])!=3 or any(abs(float(x)-int(v["hex"][i:i+2],16)/255)>0.000001 for x,i in zip(v["components"],(1,3,5))):
+            raise ValueError("P5_INVALID_COMPONENTS:"+path)
+        result[key]=v["hex"].upper()
+    return result
+
+def render_binding(resolution):
+    return {k:resolution[k] for k in ("standard_version_id","manifest_sha256","context_id","mode","channel")}

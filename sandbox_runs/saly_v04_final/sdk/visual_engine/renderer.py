@@ -330,7 +330,7 @@ body{{width:1600px;height:900px}} .canvas{{padding:34px 44px}} .grid{{display:gr
 </div></div></body></html>'''
 
 
-def render_html(name: str, html: str, size: tuple[int, int], out_path: Path) -> dict:
+def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, resolution=None, synthetic=False) -> dict:
     html_path = HTML_OUT[name]
     html_path.write_text(html, encoding='utf-8')
     with sync_playwright() as p:
@@ -352,7 +352,9 @@ def render_html(name: str, html: str, size: tuple[int, int], out_path: Path) -> 
         'html': html_path.name,
         'png_sha256': sha256(out_path.read_bytes()).hexdigest(),
         'html_sha256': sha256(html_path.read_bytes()).hexdigest(),
-        'logo_hash_verified': True,
+        'logo_hash_verified': not synthetic,
+        'asset_scope': 'SYNTHETIC_CI' if synthetic else 'OFFICIAL_EXTERNAL',
+        'resolution_binding': None if resolution is None else {k:resolution[k] for k in ('standard_version_id','manifest_sha256','context_id','mode','channel')},
         'policy': 'OFFICIAL_HASH_VERIFIED_ASSET',
         'dark_surface_area_max': 0.0,
         'actual_dark_surface_area': 0.0,
@@ -363,6 +365,26 @@ def render_html(name: str, html: str, size: tuple[int, int], out_path: Path) -> 
     RECEIPTS[name].write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding='utf-8')
     return receipt
 
+
+def render_resolved(name, resolution, *, synthetic=False):
+    import re
+    from supabase_manifest_resolver import palette
+    if {"mobile":"MOBILE","web":"WEB_B2B","slide":"SLIDE","social":"SOCIAL"}.get(name)!=resolution["channel"]:
+        raise ValueError("P5_CHANNEL_MISMATCH")
+    if synthetic:
+        if resolution["mode"]!="EXPLORE" or os.environ.get("SALY_P5_SYNTHETIC_CI")!="1":
+            raise ValueError("P5_SYNTHETIC_SCOPE_REQUIRED")
+        if not LOGO.is_file() or not PHOTO.is_file():
+            raise ValueError("P5_SYNTHETIC_ASSETS_MISSING")
+    else:
+        ensure_assets()
+    colors=palette(resolution)
+    mapping={v.upper():colors[k] for k,v in PALETTE.items()}
+    mapping.update({"#E8F8ED":colors["plus_bg"],"#00A846":colors["plus_fg"]})
+    html={"mobile":lambda:html_mobile(LOGO_URL),"web":lambda:html_web(LOGO_URL,PHOTO_URL),"slide":lambda:html_slide(LOGO_URL,PHOTO_URL),"social":lambda:html_social(LOGO_URL,PHOTO_URL)}[name]()
+    html=re.sub(r"#[0-9a-fA-F]{6}(?![0-9a-fA-F])",lambda m:mapping.get(m[0].upper(),m[0]),html)
+    P.mkdir(parents=True,exist_ok=True)
+    return render_html(name,html,CHANNELS[name],OUTPUTS[name],resolution=resolution,synthetic=synthetic)
 
 def make_contact_sheet(paths, out):
     sheet=Image.new('RGB',(1800,1540),'#F6F8FA');d=ImageDraw.Draw(sheet)
