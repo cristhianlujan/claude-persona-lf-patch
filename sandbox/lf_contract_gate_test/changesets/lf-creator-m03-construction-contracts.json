@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-creator-m03-construction-contracts",
+  "paths": {
+    "docs/lf_creator_m03_construction_contracts.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/profile_creator_development/creator_step_contracts_snapshot.v0_2.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/profile_creator_development/creator_construction_contracts.candidate.v1.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/adaptive_harness/construction_contracts/contract_method.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/construction_contracts/contract_adaptation.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_creator_m03_construction_contracts.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-creator-m03-construction-contracts.json": "CHANGESET_MANIFEST"
+  }
+}
