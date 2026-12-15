@@ -237,6 +237,111 @@ class PaseRecovery(unittest.TestCase):
             m["select_repair_candidate"](incident,graph,port)
         self.assertEqual(port.tested,1)
 
+    def test_evaluate_successor_readonly_admission(self):
+        """Exercise the actual EVALUATE reservation reader and native publisher."""
+        import base64
+        api=runpy.run_path(str(p.RUNTIME/"program_continuity.py"))
+        plan=json.dumps({"stages":[{"id":"origin","depends_on":[]},
+            {"id":"evaluate","depends_on":["origin"]}]}).encode()
+        head=hashlib.sha256(plan).hexdigest()[:40]
+        nonce=uuid.uuid4().int%1000000+1
+        repo="fixture/recovery"
+        issue=nonce
+        cfg={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+            "steps":[{"step_id":"evaluate_source","kind":"EVALUATE","criteria":["Read source"]}],
+            "program":{"plan_path":"plan.json","plan_ref":head,
+                "plan_sha256":hashlib.sha256(plan).hexdigest(),"stage_id":"evaluate"}}
+        rows=[]
+        writes=[]
+        def gh(url,*args):
+            if url.endswith("/contents/plan.json?ref="+head):
+                return {"type":"file","encoding":"base64","content":base64.b64encode(plan).decode()}
+            if url.endswith("/issues/comments/"+str(nonce)):
+                return rows[0]
+            if url==f"repos/{repo}/issues/{issue}/comments":
+                self.assertEqual(args[:3],("--method","POST","-f"))
+                writes.append(args)
+                item={"id":nonce+len(rows),"user":{"login":"github-actions[bot]"},
+                    "body":args[-1][5:],"issue_url":rows[0]["issue_url"]}
+                rows.append(item)
+                return item
+            self.fail("Unexpected transport "+url)
+        native=SimpleNamespace(repo=repo,issue=issue,branch="fixture-evaluate",pr_number=nonce+1,
+            gh=gh,comments=lambda:list(rows))
+        identity=api["program_identity"](native,cfg["program"])
+        digest=hashlib.sha256(b"origin receipt").hexdigest()
+        origin={"repository":repo,"tracking_issue":issue,"pr_number":nonce,
+                "branch":"fixture-origin","scope":cfg["scope"],
+                "mandate_sha256":hashlib.sha256(b"origin").hexdigest()}
+        material={"action":"CONTINUE_CANONICAL_NEXT_CONTRACT","receipt_sha256":digest,
+            "local_mandate":origin,"effect_authority":False,"global_completion_attested":False,
+            "program":{**identity,"stage_id":"origin","stage_closed":True}}
+        rows.append({"id":nonce,"user":{"login":"github-actions[bot]"},
+            "issue_url":f"https://api.github.com/repos/{repo}/issues/{issue}",
+            "body":api["EXIT_PREFIX"]+api["compact"](material)})
+        cfg["predecessors"]=[{"exit_comment_id":nonce,"receipt_sha256":digest}]
+        def readonly(url,*args):
+            self.assertFalse(args,"PASE must not publish")
+            return gh(url)
+        reader=SimpleNamespace(**{**vars(native),"gh":readonly})
+        def verified(receiver,config=cfg):
+            return api["verify_program_stage"](receiver,config,m["direct_mandate_identity"](receiver,config))
+        def read(receiver,program):
+            return api["read_predecessor_admission"](receiver,program["_identity"],
+                program["_spec"],program["predecessors"])
+        program=verified(reader)
+        self.assertIsNone(read(reader,program))
+        self.assertEqual(writes,[])
+        admitted=api["claim_program_stage"](native,verified(native))
+        receipt=read(reader,program)
+        self.assertEqual(receipt["comment_id"],admitted["admission_comment_id"])
+        self.assertEqual(receipt["state"],"SUCCESSOR_ADMITTED_NOT_COMPLETE")
+        self.assertFalse(receipt["material"]["global_completion_attested"])
+        self.assertFalse(receipt["material"]["effect_authority"])
+        self.assertEqual(read(reader,program),receipt)
+        self.assertEqual(len(writes),1)
+        foreign=SimpleNamespace(**{**vars(reader),"pr_number":nonce+2})
+        with self.assertRaisesRegex(RuntimeError,"PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
+            read(foreign,verified(foreign))
+        changed={**cfg,"steps":[{**cfg["steps"][0],"criteria":["Different mandate"]}]}
+        with self.assertRaisesRegex(RuntimeError,"PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
+            read(reader,verified(reader,changed))
+        with self.assertRaisesRegex(RuntimeError,"PROGRAM_PREDECESSOR_RECEIPT_MISMATCH"):
+            verified(reader,{**cfg,"predecessors":[{"exit_comment_id":nonce,"receipt_sha256":"0"*64}]})
+        rows[1]["user"]["login"]="foreign-user"
+        self.assertIsNone(read(reader,program))
+        self.assertEqual(len(writes),1)
+
+    def test_ordinary_pase_does_not_wait_for_native_admission_itself(self):
+        """Run the real historical lookup with an in-flight ordinary PASE."""
+        nonce=uuid.uuid4().int%1000000+1
+        head=hashlib.sha256(str(nonce).encode()).hexdigest()[:40]
+        repo="fixture/recovery"
+        branch="fixture-evaluate"
+        root=f"repos/{repo}/actions"
+        mandate={"repository":repo,"branch":branch,"pr_number":nonce}
+        common={"head_sha":head,"event":"pull_request","head_branch":branch,
+            "head_repository":{"full_name":repo},"run_attempt":1,
+            "pull_requests":[{"number":nonce}],"created_at":"2026-01-02T00:00:00Z"}
+        current={**common,"id":nonce+1,"path":next(k for k,v in m["RECOVERY_WORKFLOWS"].items() if v=="native")}
+        ordinary={**common,"id":nonce,"path":next(k for k,v in m["RECOVERY_WORKFLOWS"].items() if v=="pase"),
+            "status":"in_progress"}
+        def gh(url,*args):
+            if url==f"{root}/runs/{nonce+1}": return current
+            if url.startswith(f"{root}/runs?"): return [{"total_count":2,"workflow_runs":[ordinary,current]}]
+            if url==f"repos/{repo}/pulls/{nonce}":
+                return {"number":nonce,"created_at":"2026-01-01T00:00:00Z"}
+            if url.startswith(f"{root}/runs/{nonce}/attempts/1/jobs?"):
+                return [{"total_count":1,"jobs":[{"id":nonce,"name":"PASE","steps":[
+                    {"name":"Run LF/SALY nucleus regression on isolated PG17","status":"completed","conclusion":"success"},
+                    {"name":m["PASE_RECOVERY_STEP"],"status":"completed","conclusion":"skipped"},
+                    {"name":"Read authenticated native EVALUATE successor admission","status":"in_progress"}]}]}]
+            self.fail("Unexpected wait/archive request "+url)
+        receiver=SimpleNamespace(repo=repo,branch=branch,pr_number=nonce,head=head,
+            run=str(nonce+1),gh=gh,head_current=lambda:True)
+        with patch.object(time,"sleep",side_effect=AssertionError("circular wait")):
+            self.assertIsNone(m["previous_recovery_receipt"](receiver,mandate))
+
     def test_program_budget_in_external_pase_port(self):
         """Distinct admitted operations and fresh DBs; GitHub terminal exit is a fixture.
         Actual PASE external repair, reservation and revalidation use the same ledger.
@@ -339,6 +444,12 @@ class PaseRecovery(unittest.TestCase):
             claimed=api["claim_program_stage"](second,program2)
             self.assertEqual(claimed["admission_comment_id"],2)
             self.assertEqual(api["claim_program_stage"](second,program2)["admission_comment_id"],2)
+            self.assertEqual(len(rows),2)
+            # Ordinary PASE observes the same exclusive reservation, not a new budget.
+            read=api["read_predecessor_admission"](second,program2["_identity"],
+                program2["_spec"],program2["predecessors"])
+            self.assertEqual(read["comment_id"],claimed["admission_comment_id"])
+            self.assertFalse(read["material"]["effect_authority"])
             self.assertEqual(len(rows),2)
             self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),2)
             port=p.Factory(second,eid,init,step,consumer,replay.psql,output,root)
