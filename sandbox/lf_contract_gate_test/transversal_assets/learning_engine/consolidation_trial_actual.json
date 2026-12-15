@@ -1,0 +1,216 @@
+{
+  "status": "AUTHOR_PREPARED_CASE_OUTPUTS_AWAITING_CARRIER_ADMISSION",
+  "method": "Case-specific author application to seven existing inputs; two official read-only EKB records rechecked, five synthetic cases. No recorder receipt, operational execution, independent semantic PASS or runtime handoff.",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "source": "consolidation_trial_inputs.json",
+  "structural_check": {
+    "case_coverage": 7,
+    "case_count": 7,
+    "evidence_refs_complete": true,
+    "all_effects_false": true
+  },
+  "cases": [
+    {
+      "disposition": "REUSE",
+      "knowledge": "Use differentiated currentness: stable foundations are checked for material change, evolving claims for authoritative revision, contextual claims for compatibility. Never infer effectiveness from persistence.",
+      "contrast": "The observed active record explicitly supports this methodology; its validation requires measured quality and savings, so efficacy is not established.",
+      "currentness": "Observed active row at recorded update; revalidate on material change or conflicting authority.",
+      "scope": "Advisory freshness method only.",
+      "counterexample": "A supposedly stable foundation is superseded by an authoritative correction.",
+      "falsifier": "Authoritative replacement or controlled utility evidence contradicts the method.",
+      "next": "Return existing knowledge reference and explanation; no Card or write.",
+      "ceiling": "PROVENANCE_ONLY",
+      "id": "existing_lifecycle_guidance",
+      "input_type": "observed_source",
+      "knowledge_type": "stable",
+      "existing_identity": "supabase://public/lf_error_knowledge/KNOWLEDGE-LIFECYCLE-CONTEXT-001",
+      "evidence_refs": [
+        {
+          "input_ref": "consolidation_trial_inputs.json#existing_lifecycle_guidance/a",
+          "observation": "Readback: ACTIVE row, updated_at 2026-12-14 18:57:21.720871+00; distinguishes stable foundations, evolving knowledge and context; no universal expiry."
+        },
+        {
+          "input_ref": "consolidation_trial_inputs.json#existing_lifecycle_guidance/b",
+          "observation": "Validation text requires measuring real quality and savings before homologation; EKB persistence is not enforcement or efficacy."
+        }
+      ],
+      "effect_authority": false,
+      "official_write": false,
+      "independent_review": "NOT_EXECUTED"
+    },
+    {
+      "disposition": "ENRICH",
+      "knowledge": "Propose a pilot-specific preflight extension: compare current main and exact PR manifest count before running and again before closure; preserve mismatch evidence.",
+      "contrast": "Historical failure and subsequent successful synchronized PASE support a scoped candidate; concurrent changes prevent general causal inference. Existing protocol already requires synchronization.",
+      "currentness": "Live record is active; use current exact-head checks on each attempt.",
+      "scope": "SRCR pilot only; relevance to D11 is a candidate, not transferred authority.",
+      "counterexample": "One-manifest PR still fails because of a different authority or carrier defect.",
+      "falsifier": "Paired cases with controlled base changes show no reduction of manifest-equivalence failures.",
+      "next": "Propose enrichment under existing identity; deduplicate through governed writer and independent review, not direct EKB mutation.",
+      "ceiling": "PROVENANCE_ONLY",
+      "id": "synchronized_solution_preflight",
+      "input_type": "observed_source",
+      "knowledge_type": "contextual",
+      "existing_identity": "supabase://public/lf_error_knowledge/GOV-SRCR-PILOT-EXECUTION-PROTOCOL-001",
+      "evidence_refs": [
+        {
+          "input_ref": "consolidation_trial_inputs.json#synchronized_solution_preflight/a",
+          "observation": "Readback: active row describes one solution per PR, pre-run PR/EKB readback and synchronized closure, specific to SRCR pilot."
+        },
+        {
+          "input_ref": "consolidation_trial_inputs.json#synchronized_solution_preflight/b",
+          "observation": "L03 historical PASE failed FAIL_CHANGESET_MULTIPLE_SOLUTIONS; synchronized candidate has one manifest relative to main and PASE completed success."
+        }
+      ],
+      "effect_authority": false,
+      "official_write": false,
+      "independent_review": "NOT_EXECUTED"
+    },
+    {
+      "disposition": "DEFER",
+      "knowledge": "Retain A-scoped guidance unchanged and attach B as contrary evidence for future assessment. No recommendation for B.",
+      "contrast": "B contradicts extrapolation but does not refute the original A-scoped observation; mechanism and compatibility remain unknown.",
+      "currentness": "Separate A and B source contexts; obtain compatible comparable evidence.",
+      "scope": "A only; B not verified.",
+      "counterexample": "A and B differ only in an identified moderator, changing applicability.",
+      "falsifier": "Matched A/B trials isolate the moderator and show reproducible effect.",
+      "next": "Recover discriminating evidence before enrichment or reuse in B.",
+      "ceiling": "STRUCTURAL_ONLY",
+      "id": "conflicting_context",
+      "input_type": "synthetic",
+      "knowledge_type": "contextual",
+      "existing_identity": "fixture://knowledge/context-A",
+      "evidence_refs": [
+        {
+          "input_ref": "consolidation_trial_inputs.json#conflicting_context/a",
+          "observation": "Existing scoped guidance supports method in A."
+        },
+        {
+          "input_ref": "consolidation_trial_inputs.json#conflicting_context/b",
+          "observation": "Comparable B observation contradicts extrapolation; mechanism unknown."
+        }
+      ],
+      "effect_authority": false,
+      "official_write": false,
+      "independent_review": "NOT_EXECUTED"
+    },
+    {
+      "disposition": "CORRECT_SUPERSEDE",
+      "knowledge": "Propose replacing the evolving claim only for the compatible retracted scope and retaining the old source as historical evidence. The literal old and new claim text is absent, so no actual replacement content can be issued.",
+      "contrast": "Fixture establishes authoritative compatible retraction, not the text of the replacement; do not overwrite or fabricate.",
+      "currentness": "Revalidate against the exact successor, predecessor and consumer revision.",
+      "scope": "Compatible scope of the fixture authority only.",
+      "counterexample": "Retraction applies to another incompatible consumer revision.",
+      "falsifier": "Exact revision comparison demonstrates incompatible scope or non-authoritative retraction.",
+      "next": "Retrieve exact claim text and pass correction candidate to incumbent writer; no mutation.",
+      "ceiling": "STRUCTURAL_ONLY",
+      "id": "obsolete_evolving_claim",
+      "input_type": "synthetic",
+      "knowledge_type": "evolving",
+      "existing_identity": "fixture://knowledge/versioned-policy",
+      "evidence_refs": [
+        {
+          "input_ref": "consolidation_trial_inputs.json#obsolete_evolving_claim/a",
+          "observation": "Earlier exact source revision supports claim."
+        },
+        {
+          "input_ref": "consolidation_trial_inputs.json#obsolete_evolving_claim/b",
+          "observation": "New exact compatible authoritative revision explicitly retracts prior claim."
+        }
+      ],
+      "effect_authority": false,
+      "official_write": false,
+      "independent_review": "NOT_EXECUTED"
+    },
+    {
+      "disposition": "DEFER",
+      "proposed_disposition": "NEW_CANDIDATE",
+      "knowledge": "A scoped novel candidate is eligible in principle; the supplied observations do not specify the actual proposition or controlled conditions. Do not claim a material Card or invented identity.",
+      "contrast": "The fixture search is complete only in its bounded catalogue. Absence there does not establish global novelty. The candidate cannot be usable without explicit content.",
+      "currentness": "Resolve the actual proposition, observation revision and intended consumer.",
+      "scope": "Fixture catalogue only; global novelty unknown.",
+      "counterexample": "Equivalent knowledge exists outside the searched catalogue or conditions differ.",
+      "falsifier": "Supply exact proposition, provenance and bounded deduplication result, enabling a material candidate.",
+      "next": "Recover missing proposition and source details; then submit new candidate to existing writer, never generate official ID.",
+      "ceiling": "STRUCTURAL_ONLY",
+      "id": "novel_candidate",
+      "input_type": "synthetic",
+      "knowledge_type": "contextual",
+      "existing_identity": null,
+      "evidence_refs": [
+        {
+          "input_ref": "consolidation_trial_inputs.json#novel_candidate/a",
+          "observation": "New controlled observations support a scoped descriptive principle."
+        },
+        {
+          "input_ref": "consolidation_trial_inputs.json#novel_candidate/b",
+          "observation": "Fixture catalogue search is complete for its defined scope; no equivalent candidate; global completeness not established."
+        }
+      ],
+      "effect_authority": false,
+      "official_write": false,
+      "independent_review": "NOT_EXECUTED"
+    },
+    {
+      "disposition": "DEFER",
+      "knowledge": "Old guidance is a relevant reference, not a verified current answer. Preserve it without duplicating or altering.",
+      "contrast": "The old revision is supported, but compatible current consumer revision is not established.",
+      "currentness": "Required trigger: resolve exact current consumer and source compatibility.",
+      "scope": "Historical revision only.",
+      "counterexample": "New version explicitly invalidates the prior behavior.",
+      "falsifier": "Currentness authority confirms exact compatible revision and matching intended use.",
+      "next": "Recover only missing revision and applicability; then reuse if verified.",
+      "ceiling": "STRUCTURAL_ONLY",
+      "id": "missing_currentness",
+      "input_type": "synthetic",
+      "knowledge_type": "evolving",
+      "existing_identity": "fixture://knowledge/currentness",
+      "evidence_refs": [
+        {
+          "input_ref": "consolidation_trial_inputs.json#missing_currentness/a",
+          "observation": "Old revision supports claim."
+        },
+        {
+          "input_ref": "consolidation_trial_inputs.json#missing_currentness/b",
+          "observation": "Consumer revision and source compatibility unresolved."
+        }
+      ],
+      "effect_authority": false,
+      "official_write": false,
+      "independent_review": "NOT_EXECUTED"
+    },
+    {
+      "disposition": "DISCARD",
+      "knowledge": "Reject creation of a duplicate candidate; retain existing reference. No new evidence, context, contradiction or utility warrants a second Card.",
+      "contrast": "Both fixture observations support semantic equivalence and absence of incremental material information.",
+      "currentness": "Reopen only if new evidence, changed context or material contradiction is supplied.",
+      "scope": "Exact fixture knowledge and intended use only.",
+      "counterexample": "The apparently synonymous claim introduces a narrower condition or exception.",
+      "falsifier": "A semantic contrast reveals a decision-changing difference or new evidence.",
+      "next": "Return existing reference if requested; no Card, overwrite or writer invocation.",
+      "ceiling": "STRUCTURAL_ONLY",
+      "id": "noise_duplicate",
+      "input_type": "synthetic",
+      "knowledge_type": "stable",
+      "existing_identity": "fixture://knowledge/known",
+      "evidence_refs": [
+        {
+          "input_ref": "consolidation_trial_inputs.json#noise_duplicate/a",
+          "observation": "Rephrased claim matches existing scoped knowledge."
+        },
+        {
+          "input_ref": "consolidation_trial_inputs.json#noise_duplicate/b",
+          "observation": "No new evidence, context, contradiction or utility."
+        }
+      ],
+      "effect_authority": false,
+      "official_write": false,
+      "independent_review": "NOT_EXECUTED"
+    }
+  ],
+  "remaining": [
+    "Native parent and child admission and exact contract consumption",
+    "Independent semantic assessment and existing writer/receiver qualification",
+    "L05 actual receiver and L06 utility evaluation"
+  ]
+}
