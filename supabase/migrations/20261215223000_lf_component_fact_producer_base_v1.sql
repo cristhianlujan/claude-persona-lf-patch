@@ -163,4 +163,47 @@ REVOKE ALL ON FUNCTION private.lf_execution_facts_minor_v1(text,text),
  private.lf_fact_producer_activate_successor_v1(text,text,uuid,text,bigint)
  FROM PUBLIC,anon,authenticated,service_role;
 
+
+-- L08.2 step 3: anchor D03 to the producer digest already bound to the
+-- admitted operation/step/event contract. Never capture the latest activation.
+CREATE FUNCTION private.lf_fact_producer_resolve_declared_v1(p_binding jsonb,p_payload jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,private AS $resolve$
+DECLARE code0 text; anchor0 bigint; count0 bigint;
+BEGIN
+ IF p_binding->>'state' IS DISTINCT FROM 'DECLARATION_VERIFIED'
+ OR coalesce(p_binding->>'producer_definition_sha256','') !~ '^[0-9a-f]{64}$'
+ THEN RETURN NULL; END IF;
+ code0:=CASE p_binding->>'producer_ref'
+ WHEN 'lf_execution_facts_v1(text,text)' THEN 'public.lf_execution_facts_v1(text,text)'
+ ELSE p_binding->>'producer_ref' END;
+ SELECT count(*),min(a.activation_id) INTO count0,anchor0
+ FROM private.lf_component_activations_v1 a
+ JOIN private.lf_component_revisions_v1 r USING(component_type,component_code,revision_sha256)
+ WHERE a.component_type='FACT_PRODUCER' AND a.component_code=code0
+ AND a.consumer_scope='HARNESS_FACT_PRODUCTION'
+ AND r.implementation->>'entrypoint'=code0
+ AND r.implementation->>'definition_sha256'=p_binding->>'producer_definition_sha256'
+ AND NOT EXISTS(SELECT 1 FROM private.lf_component_succession_v1 s
+   WHERE s.successor_activation_id=a.activation_id AND s.disposition='COMPATIBLE');
+ IF count0<>1 OR private.lf_component_pin_valid_v1(anchor0) IS NOT TRUE THEN RETURN NULL; END IF;
+ RETURN private.lf_component_resolve_pins_v1('FACT_PRODUCER',p_payload,jsonb_build_object(code0,anchor0));
+END $resolve$;
+REVOKE ALL ON FUNCTION private.lf_fact_producer_resolve_declared_v1(jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Forward-only replacement of the deployed 20261215163000 materializer.
+-- Preserve the sealed context, receipt digest, owner, ACL and all generic paths.
+DO $d03$
+DECLARE oid0 regprocedure; before0 text; after0 text;
+ old0 text:=$old$rb:=public.lf_execution_facts_v1(p_execution_id,ctx#>>'{stage,lifecycle_stage}');$old$;
+ new0 text:=$new$rb:=private.lf_fact_producer_resolve_declared_v1(b,jsonb_build_object('execution_id',p_execution_id,'stage',ctx#>>'{stage,lifecycle_stage}'));$new$;
+BEGIN
+ oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
+ before0:=pg_get_functiondef(oid0);
+ IF before0 IS NULL OR position('FACT_MATERIAL_SOURCE_RECEIPT_NOT_UNIQUE' in before0)=0
+ OR (length(before0)-length(replace(before0,old0,'')))/length(old0)<>1
+ THEN RAISE EXCEPTION 'FACT_PRODUCER_D03_PREIMAGE_MISMATCH'; END IF;
+ after0:=replace(before0,old0,new0);
+ EXECUTE after0;
+END $d03$;
+
 COMMIT;
