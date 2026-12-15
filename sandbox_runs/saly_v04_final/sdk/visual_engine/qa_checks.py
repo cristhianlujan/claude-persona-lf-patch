@@ -1,0 +1,99 @@
+"""Local strict QA for SALY v0.4.6 candidate."""
+from __future__ import annotations
+import hashlib, json
+from io import BytesIO
+from pathlib import Path
+from PIL import Image, ImageChops
+from playwright.sync_api import sync_playwright
+from renderer import P, LOGO, PHOTO, IDENTITY, CHANNELS, OUTPUTS, HTML_OUT, RECEIPTS, AUDIT_JS, LOGO_URL, PHOTO_URL, PHOTO_HASH, CHROMIUM, setup_local_assets, ensure_assets
+
+
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+ensure_assets()
+lock = json.loads(IDENTITY.read_text())
+expected_logo = lock['primary_png']['sha256']
+expected_photo = sha(PHOTO)
+assert expected_photo == PHOTO_HASH
+assert lock['policy'] == 'OFFICIAL_HASH_VERIFIED_ASSET'
+assert lock['dark_surface_area_max'] == 0.0
+assert sha(LOGO) == expected_logo
+
+allowed_bgs = {
+    'rgb(255, 255, 255)',
+    'rgb(246, 248, 250)',
+    'rgb(232, 248, 237)',
+    'rgb(253, 246, 226)',
+    'rgb(245, 237, 255)',
+}
+rows = []
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=CHROMIUM, args=['--no-sandbox','--disable-gpu'])
+    for name, (w, h) in CHANNELS.items():
+        page = browser.new_page(viewport={'width': w, 'height': h}, device_scale_factor=1)
+        setup_local_assets(page)
+        page.set_content(HTML_OUT[name].read_text(encoding='utf-8'), wait_until='load')
+        page.evaluate('document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()')
+        page.locator('img').evaluate_all('(xs)=>Promise.all(xs.map(i=>i.decode ? i.decode().catch(()=>null) : Promise.resolve(null)))')
+        audit = page.evaluate(AUDIT_JS)
+        hashes = []
+        for item in audit['images']:
+            src = item['src']
+            asset_path = {LOGO_URL: LOGO, PHOTO_URL: PHOTO}.get(src)
+            if asset_path is not None and item['loaded']:
+                hashes.append(sha(asset_path))
+            else:
+                hashes.append('UNVERIFIED_IMAGE')
+        expected_photo_count = 0 if name == 'mobile' else 1
+        png = Image.open(OUTPUTS[name]).convert('RGB')
+        replay = Image.open(BytesIO(page.screenshot())).convert('RGB')
+        receipt = json.loads(RECEIPTS[name].read_text(encoding='utf-8'))
+        diff = ImageChops.difference(png, replay)
+        channels = diff.split()
+        maximum = ImageChops.lighter(ImageChops.lighter(channels[0], channels[1]), channels[2])
+        changed_pixels = w * h - maximum.histogram()[0]
+        max_delta = maximum.getextrema()[1]
+        # Chromium can vary by one 8-bit level in antialiased image pixels.
+        # Hash binding remains exact; raster replay tolerance is explicitly bounded.
+        raster_ok = max_delta <= 1 and changed_pixels <= int(w * h * 0.0001)
+        checks = {
+            'dimensions': png.size == (w, h),
+            'official_logo': hashes.count(expected_logo) == 1,
+            'photo_asset': hashes.count(expected_photo) == expected_photo_count and len(hashes) == 1 + expected_photo_count,
+            'photo_bottom': (len(audit['photos']) == expected_photo_count and all(x['loaded'] and x['bottom_gap'] <= 1 for x in audit['photos'])),
+            'no_text_clipping': not audit['clipped_text'],
+            'allowed_backgrounds': set(audit['backgrounds']) <= allowed_bgs,
+            'zero_dark_surface': not audit['dark_surfaces'],
+            'overflow_ok': receipt['overflow_ok'] is True,
+            'png_readback': sha(OUTPUTS[name]) == receipt['png_sha256'] and sha(HTML_OUT[name]) == receipt['html_sha256'] and raster_ok,
+        }
+        rows.append({
+            'channel': name,
+            'png': OUTPUTS[name].name,
+            'dimensions': [w, h],
+            'checks': checks,
+            'dark_surface_area': 0.0 if checks['zero_dark_surface'] and checks['allowed_backgrounds'] else None,
+            'photo_bottom_gap_px': [x['bottom_gap'] for x in audit['photos']],
+            'clipped_text': audit['clipped_text'],
+            'raster_replay': {'changed_pixels': changed_pixels, 'max_channel_delta': max_delta, 'pixel_identical': changed_pixels == 0, 'limit_fraction': 0.0001, 'limit_channel_delta': 1},
+            'png_sha256': sha(OUTPUTS[name]),
+            'html_sha256': sha(HTML_OUT[name]),
+            'status': 'PASS' if all(checks.values()) else 'FAIL'
+        })
+        page.close()
+    browser.close()
+
+report = {
+    'policy': lock['policy'],
+    'dark_surface_area_max': 0.0,
+    'logo_sha256': expected_logo,
+    'photo_sha256': expected_photo,
+    'channels': rows,
+    'passed': sum(1 for x in rows if x['status'] == 'PASS'),
+    'summary': {'pass': sum(1 for x in rows if x['status'] == 'PASS'), 'fail': sum(1 for x in rows if x['status'] != 'PASS')},
+    'scope': 'Local candidate QA with DOM audit, bottom-anchor verification, clipping checks and hash-bound raster replay with explicitly bounded 8-bit antialias tolerance.'
+}
+(P / 'qa_report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+print(json.dumps(report, ensure_ascii=False, indent=2))
+raise SystemExit(0 if report['passed'] == 4 else 2)

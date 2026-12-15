@@ -1,0 +1,279 @@
+{
+  "policy": "OFFICIAL_HASH_VERIFIED_ASSET",
+  "dark_surface_area_max": 0.0,
+  "logo_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+  "photo_sha256": "9d0a2325a5a16f4a319136215d7b476811e40946c66ee938a889b82b67d65d62",
+  "channels": [
+    {
+      "channel": "mobile",
+      "png": "SALY_MASTER_MOBILE_390x844.png",
+      "dimensions": [
+        390,
+        844
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [],
+      "clipped_text": [],
+      "status": "PASS"
+    },
+    {
+      "channel": "web",
+      "png": "SALY_MASTER_WEB_B2B_1440x900.png",
+      "dimensions": [
+        1440,
+        900
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [
+        1
+      ],
+      "clipped_text": [],
+      "status": "PASS"
+    },
+    {
+      "channel": "slide",
+      "png": "SALY_MASTER_SLIDE_1600x900.png",
+      "dimensions": [
+        1600,
+        900
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [
+        1
+      ],
+      "clipped_text": [],
+      "status": "PASS"
+    },
+    {
+      "channel": "social",
+      "png": "SALY_MASTER_SOCIAL_1080x1350.png",
+      "dimensions": [
+        1080,
+        1350
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [
+        1
+      ],
+      "clipped_text": [],
+      "status": "PASS"
+    }
+  ],
+  "passed": 4,
+  "summary": {
+    "pass": 4,
+    "fail": 0
+  },
+  "scope": "Local candidate QA with DOM audit, bottom-anchor verification, clipping checks and pixel-identical rerender.",
+  "version": "v0.4.6-P4",
+  "social_arc_orientation": "OPEN_UPWARD_ALREADY_PRESENT",
+  "unchanged_four_pngs": true,
+  "color_ratio_exact_verified": false,
+  "canonical_harness_verified": false,
+  "commercial_claims_verified": false,
+  "limitations": [
+    "Local candidate QA, not canonical harness",
+    "Existing renderer uses font fallback and weights beyond P4 token; no visual changes authorized",
+    "DOM audit is bounded and not full accessibility certification",
+    "Rewards surface and icon match frozen App; new border token #F5E4B3 is implementation target, frozen border #DCE4E8 unchanged",
+    "External asset replay uses max one 8-bit channel level and max 0.01% changed pixels; approved files are hash-verified and not modified"
+  ],
+  "rewards_homologation": {
+    "surface": "#FDF6E2",
+    "border": "#F5E4B3",
+    "icon": "#F59E0B",
+    "frozen_border": "#DCE4E8",
+    "frozen_png_modified": false
+  },
+  "external_asset_replay": {
+    "passed": 4,
+    "fail": 0,
+    "channels": [
+      {
+        "channel": "mobile",
+        "png": "SALY_MASTER_MOBILE_390x844.png",
+        "status": "PASS",
+        "png_sha256": "bcda324da7391518bc6d1b1353624bad6716541c0ad564762acb7e4fcb2a390c",
+        "html_sha256": "71f51c0bfc6532c99299c9ebf4664e2922646b511fce05c98a37d91452a31891",
+        "raster_replay": {
+          "changed_pixels": 0,
+          "max_channel_delta": 0,
+          "pixel_identical": true,
+          "limit_fraction": 0.0001,
+          "limit_channel_delta": 1
+        },
+        "approved_png_comparison": {
+          "changed_pixels": 0,
+          "max_channel_delta": 0,
+          "pixel_identical": true
+        },
+        "checks": {
+          "dimensions": true,
+          "official_logo": true,
+          "photo_asset": true,
+          "photo_bottom": true,
+          "no_text_clipping": true,
+          "allowed_backgrounds": true,
+          "zero_dark_surface": true,
+          "overflow_ok": true,
+          "png_readback": true
+        }
+      },
+      {
+        "channel": "web",
+        "png": "SALY_MASTER_WEB_B2B_1440x900.png",
+        "status": "PASS",
+        "png_sha256": "5d7e69988d0f43947b3b4e21a243eaa699a7bda7df57dc9a5e05949c2f8732f9",
+        "html_sha256": "dc1f985a96f7ec4ac17abe3466db775191a5ad085ed5940c07a8d939259186e3",
+        "raster_replay": {
+          "changed_pixels": 0,
+          "max_channel_delta": 0,
+          "pixel_identical": true,
+          "limit_fraction": 0.0001,
+          "limit_channel_delta": 1
+        },
+        "approved_png_comparison": {
+          "changed_pixels": 0,
+          "max_channel_delta": 0,
+          "pixel_identical": true
+        },
+        "checks": {
+          "dimensions": true,
+          "official_logo": true,
+          "photo_asset": true,
+          "photo_bottom": true,
+          "no_text_clipping": true,
+          "allowed_backgrounds": true,
+          "zero_dark_surface": true,
+          "overflow_ok": true,
+          "png_readback": true
+        }
+      },
+      {
+        "channel": "slide",
+        "png": "SALY_MASTER_SLIDE_1600x900.png",
+        "status": "PASS",
+        "png_sha256": "e5a7dbea55b1ec42fa0b5cbfea9e0c43ce2a9f4f5de1c9337cd2380af2c5aa74",
+        "html_sha256": "3e5d334a38452304f0b0e1c65799d1e002280a8c8134c86d0376a08668bc96a6",
+        "raster_replay": {
+          "changed_pixels": 51,
+          "max_channel_delta": 1,
+          "pixel_identical": false,
+          "limit_fraction": 0.0001,
+          "limit_channel_delta": 1
+        },
+        "approved_png_comparison": {
+          "changed_pixels": 0,
+          "max_channel_delta": 0,
+          "pixel_identical": true
+        },
+        "checks": {
+          "dimensions": true,
+          "official_logo": true,
+          "photo_asset": true,
+          "photo_bottom": true,
+          "no_text_clipping": true,
+          "allowed_backgrounds": true,
+          "zero_dark_surface": true,
+          "overflow_ok": true,
+          "png_readback": true
+        }
+      },
+      {
+        "channel": "social",
+        "png": "SALY_MASTER_SOCIAL_1080x1350.png",
+        "status": "PASS",
+        "png_sha256": "39054dd45109de3f2eea1c6e5e7656749006c13cfb9f3695a51114f2d3bd2540",
+        "html_sha256": "c1fa226e203892da4bf1592df85b3616e6df9f7994df362a6add555f0c097b90",
+        "raster_replay": {
+          "changed_pixels": 0,
+          "max_channel_delta": 0,
+          "pixel_identical": true,
+          "limit_fraction": 0.0001,
+          "limit_channel_delta": 1
+        },
+        "approved_png_comparison": {
+          "changed_pixels": 44,
+          "max_channel_delta": 1,
+          "pixel_identical": false
+        },
+        "checks": {
+          "dimensions": true,
+          "official_logo": true,
+          "photo_asset": true,
+          "photo_bottom": true,
+          "no_text_clipping": true,
+          "allowed_backgrounds": true,
+          "zero_dark_surface": true,
+          "overflow_ok": true,
+          "png_readback": true
+        }
+      }
+    ],
+    "browser": "Chromium local --disable-gpu",
+    "network": "all browser requests intercepted; only two local assets served",
+    "private_binaries_committed": false
+  },
+  "manifest_sha256": {
+    "approved_private_artifacts": {
+      "SALY_MASTER_MOBILE_390x844.png": "bcda324da7391518bc6d1b1353624bad6716541c0ad564762acb7e4fcb2a390c",
+      "SALY_MASTER_WEB_B2B_1440x900.png": "5d7e69988d0f43947b3b4e21a243eaa699a7bda7df57dc9a5e05949c2f8732f9",
+      "SALY_MASTER_SLIDE_1600x900.png": "e5a7dbea55b1ec42fa0b5cbfea9e0c43ce2a9f4f5de1c9337cd2380af2c5aa74",
+      "SALY_MASTER_SOCIAL_1080x1350.png": "c5f3c118f45431a65650b40643af00dd3e10265aaf0024954eb271a2529b11cc",
+      "01_SALY_PRINCIPAL_TRANSPARENTE.png": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+      "saly_workforce_daylight.png": "9d0a2325a5a16f4a319136215d7b476811e40946c66ee938a889b82b67d65d62"
+    },
+    "public_files": {
+      "sandbox_runs/saly_v04_final/saly_design_tokens.w3c.json": "905ee28be9824b0e9a4f3d549ebd570dd0df77249027f1409440b59b2951cf43",
+      "sandbox_runs/saly_v04_final/SALY_BRANDBOOK_v1.md": "24ec57c06692e848e9edea564dd2e33abcada470d95a1e7509aa0c68172879e4",
+      "sandbox_runs/saly_v04_final/sdk/visual_engine/renderer.py": "891ab8a3e797591e9e150aeffae39d848a5a63807646f185282d5a9431022511",
+      "sandbox_runs/saly_v04_final/sdk/visual_engine/qa_checks.py": "6ef63c6a9d5c9f74b152395ab23e629fc42ae88c3ba4d5170312e26a744dce32",
+      "supabase/sandbox/saly_design_tokens.w3c.json": "905ee28be9824b0e9a4f3d549ebd570dd0df77249027f1409440b59b2951cf43"
+    }
+  },
+  "persistence_scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT; ZERO_COST_ONLY; no main merge; no production activation"
+}

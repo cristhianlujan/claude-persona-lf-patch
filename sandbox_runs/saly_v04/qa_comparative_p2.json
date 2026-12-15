@@ -1,0 +1,387 @@
+{
+  "schema": "SALY_P2_L3C_LOCAL_QA",
+  "status": "PASS_STRICT_IDENTITY",
+  "results": [
+    {
+      "territory": "T1_PILOT",
+      "channel": "mobile",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "b432bcde49ab60c7ce6e27a41b7801af39bb68aa4d6228a4aa40c49bf64e240d",
+      "green_percent": 7.5125,
+      "min_contrast": 5.0083,
+      "text_pairs": 10,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          390,
+          844
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": null,
+      "platform_fonts": {
+        "h1": [
+          "Inter"
+        ],
+        ".amount,.num": [
+          "Inter"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    },
+    {
+      "territory": "T1_PILOT",
+      "channel": "web",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "b8ea8cf7202a230a47a4b91d51b286f09aa94f479b48722373c45238f312f302",
+      "green_percent": 1.7574,
+      "min_contrast": 5.0083,
+      "text_pairs": 12,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          1440,
+          900
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": null,
+      "platform_fonts": {
+        "h1": [
+          "Inter"
+        ],
+        ".amount,.num": [
+          "Inter"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    },
+    {
+      "territory": "T1_PILOT",
+      "channel": "slide",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "74fd2ecc031856fe42d89d210fc4611bb034d80f57bf13e8f8753e14d7a9d498",
+      "green_percent": 1.1099,
+      "min_contrast": 6.9873,
+      "text_pairs": 13,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          1600,
+          900
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": null,
+      "platform_fonts": {
+        "h1": [
+          "Inter"
+        ],
+        ".amount,.num": [
+          "Inter"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    },
+    {
+      "territory": "T1_PILOT",
+      "channel": "social",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "1e1eb274fa5d98c7778173af06e14381ee0db702087b9a605161e348931cc67a",
+      "green_percent": 6.8728,
+      "min_contrast": 5.0083,
+      "text_pairs": 5,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          1080,
+          1350
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": null,
+      "platform_fonts": {
+        "h1": [
+          "Inter"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    },
+    {
+      "territory": "T2",
+      "channel": "mobile",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "239d5991b798012456e40e073b05a8bc6196341dc411c18ba7d23a63ef542ec1",
+      "green_percent": 5.1498,
+      "min_contrast": 5.0083,
+      "text_pairs": 8,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          390,
+          844
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": {
+        "box_percent": 17.650990399805565,
+        "visible_percent": 17.650990399805565,
+        "overlap_pixels": 0
+      },
+      "platform_fonts": {
+        "h1": [
+          "DejaVu Serif"
+        ],
+        ".amount,.num": [
+          "Inter"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    },
+    {
+      "territory": "T2",
+      "channel": "web",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "472f3894e9c3f2f7ffd254046396b111a034af2c17bcf1b3bcd4b9ad13fabb33",
+      "green_percent": 1.0976,
+      "min_contrast": 5.0083,
+      "text_pairs": 12,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          1440,
+          900
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": {
+        "box_percent": 55.999348958333336,
+        "visible_percent": 54.57781869393808,
+        "overlap_pixels": 18423.0322265625
+      },
+      "platform_fonts": {
+        "h1": [
+          "DejaVu Serif"
+        ],
+        ".amount,.num": [
+          "Inter"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    },
+    {
+      "territory": "T2",
+      "channel": "slide",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "47ed282c4fc14637400172c32d33dd4ab253b6c2199e893949ddb76efddf5230",
+      "green_percent": 0.0226,
+      "min_contrast": 6.9559,
+      "text_pairs": 13,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          1600,
+          900
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": {
+        "box_percent": 28.22159457736545,
+        "visible_percent": 28.22159457736545,
+        "overlap_pixels": 0
+      },
+      "platform_fonts": {
+        "h1": [
+          "DejaVu Serif"
+        ],
+        ".amount,.num": [
+          "Inter"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    },
+    {
+      "territory": "T2",
+      "channel": "social",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "a777564eb70f3bac1268026ecd65bbf498e1cc3572c1e21ed247af516b466e07",
+      "green_percent": 2.2852,
+      "min_contrast": 5.0083,
+      "text_pairs": 5,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          1080,
+          1350
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": {
+        "box_percent": 62.22222222222222,
+        "visible_percent": 50.85874807098765,
+        "overlap_pixels": 165679.453125
+      },
+      "platform_fonts": {
+        "h1": [
+          "DejaVu Serif"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    },
+    {
+      "territory": "T3",
+      "channel": "mobile",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "e1ac1b1717bc325ba09bcaab3792105c3cf3a1b0aa0562d5d04c1f19bca5e606",
+      "green_percent": 5.6106,
+      "min_contrast": 5.0083,
+      "text_pairs": 10,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          390,
+          844
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": null,
+      "platform_fonts": {
+        "h1": [
+          "Inter"
+        ],
+        ".amount,.num": [
+          "DejaVu Sans Mono"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    },
+    {
+      "territory": "T3",
+      "channel": "web",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "e74ca938e71cd02df08aac69f01735fca373578a6ae52620ef5c6e5f36881ea9",
+      "green_percent": 3.26,
+      "min_contrast": 5.0083,
+      "text_pairs": 11,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          1440,
+          900
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": null,
+      "platform_fonts": {
+        "h1": [
+          "Inter"
+        ],
+        ".amount,.num": [
+          "DejaVu Sans Mono"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    },
+    {
+      "territory": "T3",
+      "channel": "slide",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "6de984db02cd4a35528b33a9fb18816ea8520f4b171dc3c1a7528118dc9d9fee",
+      "green_percent": 1.3235,
+      "min_contrast": 6.9764,
+      "text_pairs": 13,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          1600,
+          900
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": null,
+      "platform_fonts": {
+        "h1": [
+          "Inter"
+        ],
+        ".amount,.num": [
+          "DejaVu Sans Mono"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    },
+    {
+      "territory": "T3",
+      "channel": "social",
+      "status": "PASS_STRICT_IDENTITY",
+      "png_sha256": "844ab3efc8a13a3d593490680db74fb0854cb666cad5631512ecbb4d5ee1b37c",
+      "green_percent": 2.9434,
+      "min_contrast": 5.0083,
+      "text_pairs": 5,
+      "layout": {
+        "pass": true,
+        "issues": [],
+        "canvas": [
+          1080,
+          1350
+        ]
+      },
+      "strict_identity": "OFFICIAL_HASH_VERIFIED_ASSET",
+      "photo_coverage": null,
+      "platform_fonts": {
+        "h1": [
+          "Inter"
+        ],
+        ".note": [
+          "Inter"
+        ]
+      },
+      "raster_slots": 1
+    }
+  ],
+  "official_persistence": "NOT_PERFORMED",
+  "aesthetic_selection": "NOT_PERFORMED"
+}

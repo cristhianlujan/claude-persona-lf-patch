@@ -1,0 +1,446 @@
+{
+  "authority": "SUPABASE",
+  "cost_mode": "ZERO_COST_ONLY",
+  "identity_lock": {
+    "anchor": {
+      "hex": "#00C853",
+      "usage": "BRAND_ONLY_NOT_WHITE_TEXT_CTA"
+    },
+    "authority": "SUPABASE",
+    "brand": "SALY",
+    "cta": {
+      "hex": "#008200",
+      "usage": "CTA_BACKGROUND_FOR_WHITE_TEXT"
+    },
+    "information": [
+      "INFO: VECTOR_MASTER_NOT_IN_SUPABASE_REGISTRY"
+    ],
+    "master_svg": null,
+    "official_assets": [
+      {
+        "approval_status": "APPROVED",
+        "bytes_verified_this_lot": true,
+        "code": "logo.primary.transparent",
+        "file": "01_SALY_PRINCIPAL_TRANSPARENTE.png",
+        "format": "PNG",
+        "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+        "source": "saly.brand_assets current approved logo registry"
+      },
+      {
+        "approval_status": "APPROVED",
+        "bytes_verified_this_lot": false,
+        "code": "logo.inverse.navy",
+        "file": "02_SALY_INVERSO_FONDO_NAVY.png",
+        "format": "PNG",
+        "sha256": "94c4423a20c74e6100fcef8899b5403ba6dfa16bb423e948346d3a59d3eb1cc1",
+        "source": "saly.brand_assets current approved logo registry"
+      },
+      {
+        "approval_status": "APPROVED",
+        "bytes_verified_this_lot": false,
+        "code": "logo.monochrome.navy.transparent",
+        "file": "03_SALY_MONOCROMO_NAVY_TRANSPARENTE.png",
+        "format": "PNG",
+        "sha256": "2ffcdc9d53d57b814f7871238deffcf721d2a293600300d30ae4509585fa9c18",
+        "source": "saly.brand_assets current approved logo registry"
+      },
+      {
+        "approval_status": "APPROVED",
+        "bytes_verified_this_lot": false,
+        "code": "logo.monochrome.white.navy",
+        "file": "04_SALY_MONOCROMO_BLANCO_FONDO_NAVY.png",
+        "format": "PNG",
+        "sha256": "8b7b9b7b065f6453047a288b6dd31bf507c80b7244191c8311618090b2bcf3d8",
+        "source": "saly.brand_assets current approved logo registry"
+      },
+      {
+        "approval_status": "APPROVED",
+        "bytes_verified_this_lot": false,
+        "code": "logo.monochrome.green.transparent",
+        "file": "05_SALY_MONOCROMO_VERDE_TRANSPARENTE.png",
+        "format": "PNG",
+        "sha256": "a30cbddc4e6304ae00f3572d5807f5c45ca9427abc4fa59c646212c2901e565f",
+        "source": "saly.brand_assets current approved logo registry"
+      },
+      {
+        "approval_status": "APPROVED",
+        "bytes_verified_this_lot": false,
+        "code": "logo.icon.square.navy",
+        "file": "06_SALY_ICONO_CUADRADO_NAVY.png",
+        "format": "PNG",
+        "sha256": "2a30146443d4fbcb9ad84a69f77731fb21cfe012c5f05a8046cef8464d9c608e",
+        "source": "saly.brand_assets current approved logo registry"
+      },
+      {
+        "approval_status": "APPROVED",
+        "bytes_verified_this_lot": false,
+        "code": "logo.signature.descriptor",
+        "file": "07_SALY_FIRMA_CON_DESCRIPTOR.png",
+        "format": "PNG",
+        "sha256": "340c3fa384053be4fcba012f349fc5fc4969b85f213bed4e52fcc4316f418304",
+        "source": "saly.brand_assets current approved logo registry"
+      },
+      {
+        "approval_status": "APPROVED",
+        "bytes_verified_this_lot": false,
+        "code": "logo.avatar.white",
+        "file": "08_SALY_AVATAR_BLANCO.png",
+        "format": "PNG",
+        "sha256": "ce66973e631ca47c7af27b874cfb55356b695c2fb04b95a1f9877e7b6cb94a7c",
+        "source": "saly.brand_assets current approved logo registry"
+      }
+    ],
+    "policy": "OFFICIAL_HASH_VERIFIED_ASSET",
+    "primary_png": {
+      "file": "01_SALY_PRINCIPAL_TRANSPARENTE.png",
+      "format": "PNG",
+      "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+      "source": "Approved primary asset in saly.brand_assets, bytes verified."
+    },
+    "revision": "v1.2-SSOT",
+    "schema_version": "identity_lock.v1",
+    "scope": "CANDIDATE_STRICT_IDENTITY_QA_NO_PRODUCTION",
+    "source_authority": "Supabase saly.brand_assets and saly.identity_versions only; current approved registry snapshot, not new approval.",
+    "status": "OFFICIAL_REGISTRY_READBACK_VERIFIED",
+    "storage_mirror_non_authoritative": "GOOGLE_DRIVE",
+    "verified_on": "2026-12-14"
+  },
+  "knowledge_packet": {
+    "K1": [
+      {
+        "applicability": "Use principles, not screen-specific layout constraints.",
+        "freshness": "Revalidate when method or evidence materially changes.",
+        "id": "K1-01",
+        "principle": "Hierarchy, contrast and intentional composition support the user decision; compare two genuinely different structures before selecting.",
+        "source": "scripts/saly_visual_director_v44.py",
+        "source_revision": "ae9cc41725e01afcace208d693e2ecce310927c4"
+      },
+      {
+        "applicability": "Candidate method; no independent judge attested.",
+        "freshness": "Revalidate if method changes.",
+        "id": "K1-02",
+        "principle": "Five thinking modes and twelve visual judgment criteria; distinguish symptom, cause and missing evidence.",
+        "source": "scripts/saly_creative_cognition_v44.py",
+        "source_revision": "ae9cc41725e01afcace208d693e2ecce310927c4"
+      },
+      {
+        "applicability": "Contrast only; not full WCAG compliance.",
+        "freshness": "Review when standard or accessibility policy changes.",
+        "id": "K1-03",
+        "principle": "Text contrast criterion; internal 4.5:1 applies to every non-logo text pair, stricter than large-text exception.",
+        "source": "https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html",
+        "version": "WCAG 2.1 SC 1.4.3"
+      },
+      {
+        "applicability": "Supported subset, no full DTCG implementation claim; community group report, not W3C Recommendation.",
+        "color_source": "https://w3c.github.io/cg-reports/design-tokens/CG-FINAL-color-20251028/",
+        "freshness": "Review on format or toolchain change.",
+        "id": "K1-04",
+        "principle": "Typed design tokens separate intent from renderer; use sRGB structured color values and typed dimensions.",
+        "source": "https://www.designtokens.org/tr/2025.10/format/",
+        "version": "DTCG 2025.10"
+      }
+    ],
+    "K2": {
+      "benchmark_method": "Benchmark de casos de identidad, sitios oficiales y muestras visuales inspeccionadas (Clara, Payflow, casos de identidad con descripción de elementos). No es una auditoría de capturas completas/píxeles de todos los sitios. Observación separada de hipótesis; no se afirma saturación estadística.",
+      "benchmark_scope": "8 references, 6 observed visual samples (some historical, explicitly qualified), 2 documentary/structural references. Not exhaustive current screenshots; One Canal pixel-level audit remains open, outside minimum 6 sampled sources.",
+      "competitors": [
+        {
+          "L2_readback": {
+            "date": "2026-12-14",
+            "observation": "Reopened 10 Dec 2026 design case; solar yellow and Lausanne as constants; documentary evidence, not pixel audit.",
+            "source": "https://www.itsnicethat.com/articles/ramp-rebrand-graphic-design-sponsored-content-101226"
+          },
+          "cliche_risk_hypothesis": "Grandes titulares de ahorro, cifras y visualización de automatización.",
+          "confidence": "ALTA_DOCUMENTAL",
+          "dominant_codes": "Amarillo solar, tipografía Lausanne, composiciones con ritmo editorial y demostraciones de producto.",
+          "evidence_scope": "Caso de identidad publicado 10/12/2026; sitio oficial.",
+          "name": "Ramp",
+          "relationship": "Fintech B2B, referencia indirecta",
+          "saly_space_hypothesis": "Claridad financiera del trabajador sin depender de un gran bloque de color ni de promesas de ahorro.",
+          "sources": [
+            "https://ramp.com/",
+            "https://www.itsnicethat.com/articles/ramp-rebrand-graphic-design-sponsored-content-101226"
+          ]
+        },
+        {
+          "L2_readback": {
+            "date": "2026-12-14",
+            "observation": "Inspected campaign image: pale rock, wood and product on muted slate backdrop; physical metaphor for software.",
+            "source": "https://a-us.storyblok.com/f/1004432/2736x1782/24545fbefa/mercurybrandcampaign_hero-image.png/m/"
+          },
+          "cliche_risk_hypothesis": "Sofisticación tipo estudio, precisión financiera, metáforas visuales de tecnología.",
+          "confidence": "ALTA_DOCUMENTAL",
+          "dominant_codes": "Tipografía refinada, fotografía de naturaleza muerta y retículas estructuradas; precisión editorial según Instrument.",
+          "evidence_scope": "Caso de agencia participante; no se cuantifican colores actuales.",
+          "name": "Mercury",
+          "relationship": "Fintech B2B, referencia indirecta",
+          "saly_space_hypothesis": "Transferir orden y cuidado; usar lenguaje cotidiano para no parecer banca premium exclusiva.",
+          "sources": [
+            "https://mercury.com/",
+            "https://www.instrument.com/work/mercury"
+          ]
+        },
+        {
+          "L2_readback": {
+            "date": "2026-12-14",
+            "observation": "Inspected official corporate-card share image: saturated blue, white serif logotype, white sans headline and partial device. Existing black/white samples are not the whole palette.",
+            "source": "https://www.clara.com/es-mx/productos/tarjeta-credito-empresarial"
+          },
+          "cliche_risk_hypothesis": "Tableros SaaS, logos de clientes, resultados de eficiencia.",
+          "confidence": "MEDIA_VISUAL_DOCUMENTAL",
+          "dominant_codes": "En pieza oficial de prensa observada: fondo carbón, logo blanco serif y símbolo de cuatro puntas; en landing brasileña observada, titular serif sobre blanco con dispositivo de producto. El sitio actual organiza módulos por roles.",
+          "evidence_scope": "Sitio vigente + dos muestras visuales de marca (prensa y landing); no se extrapola una paleta exacta al sitio actual.",
+          "name": "Clara",
+          "relationship": "Fintech B2B regional, referencia indirecta",
+          "saly_space_hypothesis": "Mostrar la relación concreta empresa–trabajador sin saturación de paneles ni cifras no acreditadas.",
+          "sources": [
+            "https://www.clara.com/",
+            "https://www.clara.com/resources/newsroom/latin-american-unicorn-clara-secures-up-to-150-million-in-funding-from-goldman-sachs",
+            "https://landing.clara.com/pt-br/drnativeads"
+          ]
+        },
+        {
+          "L2_readback": {
+            "date": "2026-12-14",
+            "observation": "Inspected historical purple card with white Nu mark; distinct from the current 2026 Koto case. Koto current case retrieved separately.",
+            "source": "https://www.pentagram.com/archive/item/36112"
+          },
+          "cliche_risk_hypothesis": "Libertad financiera expresada con escenas de vida y colores protagonistas.",
+          "confidence": "ALTA_DOCUMENTAL",
+          "dominant_codes": "Púrpura distintivo, tipografía propia, fotografía de vida real e ilustración expresiva; sistema flexible según Koto.",
+          "evidence_scope": "Caso de agencia y nota oficial 2026.",
+          "name": "Nubank",
+          "relationship": "Fintech B2C, referencia indirecta",
+          "saly_space_hypothesis": "Representar autonomía con decisiones prácticas y jerarquía legible; evitar copiar la expresividad cromática.",
+          "sources": [
+            "https://koto.com/projects/nubank",
+            "https://www.blog.nubank.com.br/brand-refresh-como-renovamos-a-identidade-visual-do-nubank/"
+          ]
+        },
+        {
+          "L2_readback": {
+            "date": "2026-12-14",
+            "observation": "Inspected official HR 2026 study cover: orange field with blue/dark architectural graphic and white typography. Blue alone does not describe every asset.",
+            "source": "https://www.buk.co/recursos/estudios-de-gestion-de-personas"
+          },
+          "cliche_risk_hypothesis": "Lenguaje HR de bienestar y sistemas integrales; confianza por amplitud de plataforma.",
+          "confidence": "ALTA_DOCUMENTAL",
+          "dominant_codes": "Azul preservado como activo distintivo; evolución sistemática para múltiples aplicaciones y productos.",
+          "evidence_scope": "Caso oficial de marca 2026 y documentación del adelanto.",
+          "name": "Buk",
+          "relationship": "HR/finanzas y adelanto, adyacente/directo según módulo",
+          "saly_space_hypothesis": "Beneficio salarial especializado, con lenguaje visual reconocible sin depender del azul de HR.",
+          "sources": [
+            "https://www.buk.cl/blog/buk-capa-por-capa-como-construimos-la-marca-para-los-proximos-10-anos",
+            "https://www.buk.pe/",
+            "https://supportcenter.buk.pe/hc/es-419/articles/45510364525211--C%C3%B3mo-solicitar-un-Adelanto-de-Sueldo-Buk"
+          ]
+        },
+        {
+          "L2_readback": {
+            "date": "2026-12-14",
+            "observation": "Inspected palette/application images: plum/yellow blocks, strongly typographic print collateral; historical samples and current designer case.",
+            "source": "https://danschwer.com/project/rippling"
+          },
+          "cliche_risk_hypothesis": "Plataforma integral, automatización, tarjetas de módulos y demos.",
+          "confidence": "ALTA_DOCUMENTAL",
+          "dominant_codes": "Ciruela y amarillo, imágenes de producto modulares y fotografía con ambientes cálidos; el sitio actual usa también gradientes púrpura.",
+          "evidence_scope": "Caso del diseñador participante; sitio oficial.",
+          "name": "Rippling",
+          "relationship": "HR/IT/finanzas, referencia adyacente",
+          "saly_space_hypothesis": "Mostrar una sola decisión financiera por pieza, no la complejidad de un ERP.",
+          "sources": [
+            "https://www.rippling.com/",
+            "https://danschwer.com/project/rippling"
+          ]
+        },
+        {
+          "L2_readback": {
+            "date": "2026-12-14",
+            "observation": "Inspected agency historical app image: white UI, blue/cyan arc, central amount, bright-blue CTA. Current Peru offer verified at payflowapp.pe.",
+            "source": "https://www.tukunastudio.com/project/payflow-app"
+          },
+          "cliche_risk_hypothesis": "Ondas decorativas, círculos de disponibilidad, azul tecnológico y promesa de conveniencia.",
+          "confidence": "ALTA_VISUAL_DOCUMENTAL",
+          "dominant_codes": "En recurso de app del sitio Perú observado: interfaz blanca/azul claro, CTA azul intenso, monto central y selector curvo con degradado azul–cian. Pieza de materiales Perú con ondas azules, mockup móvil e iconos.",
+          "evidence_scope": "Muestras visuales del sitio Perú y material promocional, más caso de estudio de app; no se afirma vigencia de todos los diseños históricos.",
+          "name": "Payflow",
+          "relationship": "Adelanto salarial, competidor directo en Perú",
+          "saly_space_hypothesis": "Hacer tangible el control de monto y condiciones sin promesas absolutas.",
+          "sources": [
+            "https://www.payflowapp.pe/",
+            "https://www.payflow.es/pe-materiales-payflow",
+            "https://www.tukunastudio.com/project/payflow-app"
+          ]
+        },
+        {
+          "L2_readback": {
+            "date": "2026-12-14",
+            "observation": "Reopened current site: app/benefit images declared, employee access and HR emphasis; image fetch failed. Structural evidence only.",
+            "source": "https://www.onecanalperu.com/"
+          },
+          "cliche_risk_hypothesis": "Rapidez, disponibilidad, retención y lista de beneficios.",
+          "confidence": "MEDIA_ESTRUCTURAL",
+          "dominant_codes": "Imágenes de app, secciones de beneficios a RRHH, prueba social y CTA de cita. Paleta y tipografía no medidas.",
+          "evidence_scope": "Sitio peruano oficial; análisis estructural.",
+          "name": "One Canal",
+          "relationship": "Adelanto salarial, competidor directo en Perú",
+          "saly_space_hypothesis": "Diseño con claridad de condiciones y estructura editorial consistente entre móvil, web y presentación.",
+          "sources": [
+            "https://www.onecanalperu.com/",
+            "https://www.onecanalperu.com/preguntas"
+          ]
+        }
+      ],
+      "observed_on": "2026-12-14",
+      "opportunity_hypothesis": "Claridad editorial de decisiones salariales: fondo cálido, tinta carbón, verde funcional como acento, módulos de progreso y una jerarquía que mantenga la agencia del trabajador. No se afirma exclusividad ni preferencia de usuarios.",
+      "review_trigger": "Material brand refresh, new direct competitor, channel change, or new tool capability/cost.",
+      "toolchain": {
+        "raster_generation": "Optional only for editorial photographs/spots without text or logos; not invoked for pilot",
+        "renderer": "Python + Playwright + Chromium local; no API",
+        "review_trigger": "Revalidate dependencies, licenses and availability before changing engine."
+      },
+      "visual_samples_count": 6
+    },
+    "K3": {
+      "business": {
+        "basis": "Owner mandate and existing project context; not user research",
+        "category": "Fintech de adelanto salarial para trabajadores y empresas",
+        "positioning_candidate": "Autonomía financiera con confianza y sofisticación accesible"
+      },
+      "owner_restrictions": {
+        "contrast_min": 4.5,
+        "green_cap": 0.25,
+        "identity_gate": "OFFICIAL_HASH_VERIFIED_ASSET",
+        "no_childish_aesthetic": true,
+        "no_decorative_waves": true,
+        "no_forced_curves": true,
+        "no_gratuitous_diagonals": true,
+        "no_raster_text_logo_ui": true,
+        "no_traditional_banking_navy_except_immutable_logo": true
+      },
+      "unverified": [
+        "Audience research / customer preference not validated.",
+        "No evidence of territory market differentiation beyond hypothesis.",
+        "One Canal: se confirmó estructura de sitio e imágenes declaradas, pero no se recuperaron sus píxeles; no se afirman paleta/tipografía. No existe auditoría exhaustiva de capturas actuales de los ocho sitios.",
+        "No vector master in current registry; informative, not a P0 blocking requirement under owner L2 directive."
+      ],
+      "verified_identity": {
+        "anchor": "#00C853",
+        "anchor_usage": "BRAND_ONLY_NOT_WHITE_TEXT_CTA",
+        "cta": "#008200",
+        "cta_usage": "CTA_BACKGROUND_FOR_WHITE_TEXT",
+        "logo_primary": {
+          "approval_scope": "EIGHT_EXISTING_PNG_VARIANTS_ONLY",
+          "approval_status": "APPROVED",
+          "bytes_verified": true,
+          "code": "logo.primary.transparent",
+          "filename": "01_SALY_PRINCIPAL_TRANSPARENTE.png",
+          "format": "PNG",
+          "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+          "svg_master_status": "NOT_FOUND_IN_APPROVED_REGISTRY_OR_LOGO_FOLDER"
+        },
+        "official_registry_count": 8,
+        "primary_bytes_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+        "source": "Supabase saly.brand_assets and saly.identity_versions; binary from non-authoritative storage mirror verified against registry",
+        "vector_master_info": "INFO: VECTOR_MASTER_NOT_IN_SUPABASE_REGISTRY"
+      }
+    },
+    "architecture": "SALY_VIS_v0.4",
+    "as_of": "2026-12-14",
+    "authority": "SUPABASE",
+    "canonical_transition": "NOT_ATTESTED",
+    "checkpoint": {
+      "historical_F0_1": {
+        "archive_sha256": "142e2f575c10a18373c99c81ab8ad2754a3d87b1ec4a24528ee35bfe1414a7cb",
+        "contracts_consumed": 1,
+        "execution_id": "EXEC-NATIVE-49372331230",
+        "next_action": "RECOVER_CANONICAL_PARENT_CONTRACT",
+        "open_dispatches": 0,
+        "receipt_sha256": "7a239940fb9581c1d8072ffddec712440cb091743a70f2de861ad7699e1010f2",
+        "run": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49372331230",
+        "scope": "LOCAL_PINNED_OPERATION_ONLY",
+        "terminal_readback": "TERMINAL_READBACK_VERIFIED"
+      },
+      "next": "Consume new v0.4 P0/P1 carrier judgment; render three territories, inspect art direction and generate editorial assets only in next scope.",
+      "v04_run": "NOT_ADMITTED"
+    },
+    "cost_mode": "ZERO_COST_ONLY",
+    "gates": {
+      "P0": {
+        "full_visual_benchmark": false,
+        "knowledge_packet_created": true,
+        "logo_png_verified": true,
+        "minimum_sample_benchmark": true,
+        "official_hash_verified_asset": true,
+        "official_svg_master_verified": false,
+        "reason": "K1/K2/K3 and 6 visual samples + 2 supplementary cases; verified primary PNG accepted under L2 mandate. No full current-site census, user research or terminal carrier judgment claimed.",
+        "sources_recovered": true,
+        "status": "LOCAL_CANDIDATE_READY_FOR_HARNESS"
+      },
+      "P1": {
+        "not_selected": true,
+        "status": "IN_PROGRESS_LOCAL_CANDIDATE"
+      }
+    },
+    "learning": {
+      "code": "KNOWLEDGE-LIFECYCLE-CONTEXT-001",
+      "enforcement": "EKB registration is not automatic implementation or efficacy proof.",
+      "method": "Classify → retrieve → assess authority, scope, evidence and freshness → update only material gaps → apply → persist source/version/review trigger.",
+      "pr": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5944",
+      "state": "ACTIVO_READBACK_VERIFIED_PREVIOUS_LOT"
+    },
+    "revision": "v1.1-L2",
+    "schema_version": "knowledge_packet.v1",
+    "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+    "status": "LOCAL_P0_CANDIDATE",
+    "storage_mirror_non_authoritative": "GOOGLE_DRIVE"
+  },
+  "limitations": [
+    "Local evidence only; no Supabase write or official transition attested.",
+    "Existing sandbox run writer cannot accept arbitrary JSON and effect adapter is not connected."
+  ],
+  "receipt_state": "NOT_ISSUED",
+  "requested_transition": [
+    "P0_CLOSED",
+    "P1_IN_PROGRESS"
+  ],
+  "schema_version": "SALY_P0_CONSOLIDATED_CANDIDATE_V1",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "source_file_hashes": {
+    "T1_PILOT.json": "69151dfe59366516e78ce5bdec1ed8853c854d42560c9035e7557266e2affb50",
+    "T2.json": "dd5b8c86dcad81f7f88857a3f230f60716dec0dc45878b9e2c3400ec0283625e",
+    "T3.json": "b029de03e3768b0fea6610ed7feac0988dfb80e3eabef369e17266965862c89d",
+    "identity_lock.v1.json": "430d232b8a3e960be017442d32100e8f2fc7888950930646f98149ba8569c4cc",
+    "knowledge_packet.v1.json": "219fa714f2f6e514ba5223ea26ed8aaee68b902c1b875fd272e0b71c162d4f9b"
+  },
+  "status": "LOCAL_CANDIDATE_NOT_PERSISTED",
+  "storage_mirror_non_authoritative": "GOOGLE_DRIVE",
+  "territories": [
+    {
+      "bytes": 13205,
+      "file": "T1_PILOT.json",
+      "schema_version": "territory_master.v1",
+      "sha256": "69151dfe59366516e78ce5bdec1ed8853c854d42560c9035e7557266e2affb50",
+      "status": "CANDIDATE_PILOT_NOT_SELECTED",
+      "territory_id": "T1"
+    },
+    {
+      "bytes": 13598,
+      "file": "T2.json",
+      "schema_version": "territory_master.v1",
+      "sha256": "dd5b8c86dcad81f7f88857a3f230f60716dec0dc45878b9e2c3400ec0283625e",
+      "status": "CANDIDATE_PILOT_NOT_SELECTED",
+      "territory_id": "T2"
+    },
+    {
+      "bytes": 13531,
+      "file": "T3.json",
+      "schema_version": "territory_master.v1",
+      "sha256": "b029de03e3768b0fea6610ed7feac0988dfb80e3eabef369e17266965862c89d",
+      "status": "CANDIDATE_PILOT_NOT_SELECTED",
+      "territory_id": "T3"
+    }
+  ]
+}
