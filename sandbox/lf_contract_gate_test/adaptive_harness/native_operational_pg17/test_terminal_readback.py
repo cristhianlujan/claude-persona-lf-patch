@@ -1173,6 +1173,69 @@ class ParentActivation(unittest.TestCase):
 
 
 
+class ContinuationPlanOrigin(unittest.TestCase):
+    """Owner event fixture; never attributes a plan to an old receipt."""
+    def setUp(self):
+        from types import SimpleNamespace
+        import hashlib
+        self.config={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+                     "steps":[{"step_id":"qualify"}]}
+        self.digest=hashlib.sha256(m["compact"](
+            {**self.config,"parent_steps":None}).encode()).hexdigest()
+        self.config["continuation_plan"]={"cursor":0,"operations":[
+            {"carrier":"native","branch":"origin","pr_number":1,"request_sha256":self.digest},
+            {"carrier":"pase","branch":"successor","pr_number":2,"request_sha256":"b"*64}]}
+        self.run={"id":3,"head_sha":"a"*40,"event":"pull_request","run_attempt":1,
+                  "head_branch":"origin","head_repository":{"full_name":"fixture/repo"},
+                  "pull_requests":[{"number":1}],
+                  "path":".github/workflows/saly-creative-order-create-pg17.yml"}
+        self.issue={"number":4,"state":"open","user":{"id":5}}
+        self.receiver=SimpleNamespace(repo="fixture/repo",branch="origin",pr_number=1,
+                                      issue=4,head="a"*40,run="3",gh=self.gh)
+    def gh(self,path):
+        if path=="repos/fixture/repo": return {"owner":{"id":5}}
+        if path=="repos/fixture/repo/issues/4": return self.issue
+        if path=="repos/fixture/repo/actions/runs/3": return self.run
+        raise AssertionError(path)
+    def identity(self):
+        return m["direct_mandate_identity"](self.receiver,self.config)
+    def test_origin_pin_is_stable_across_local_source_revision(self):
+        original=self.identity()
+        self.receiver.head=self.run["head_sha"]="c"*40
+        self.assertEqual(self.identity(),original)
+        self.assertFalse(original["continuation_plan"]["effect_authority"])
+        self.assertEqual(original["continuation_plan"]["cursor"],0)
+    def test_legacy_does_not_receive_plan_retroactively(self):
+        del self.config["continuation_plan"]
+        self.assertNotIn("continuation_plan",self.identity())
+    def test_wrong_request_rejected(self):
+        self.config["steps"][0]["step_id"]="different"
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_INVALID"):
+            self.identity()
+    def test_foreign_owner_issue_rejected(self):
+        self.issue["user"]["id"]=7
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_INVALID"):
+            self.identity()
+    def test_foreign_carrier_rejected(self):
+        self.run["path"]=".github/workflows/pase.yml"
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_INVALID"):
+            self.identity()
+    def test_successor_requires_verified_admission_not_copied_plan(self):
+        self.config["continuation_plan"]["cursor"]=1
+        self.config["continuation_plan"]["operations"][1]["request_sha256"]=self.digest
+        self.receiver.branch=self.run["head_branch"]="successor"
+        self.receiver.pr_number=2
+        self.run["pull_requests"]=[{"number":2}]
+        self.run["path"]=".github/workflows/pase.yml"
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_SUCCESSOR_ADMISSION_REQUIRED"):
+            self.identity()
+    def test_duplicate_target_rejected(self):
+        self.config["continuation_plan"]["operations"][1]=copy.deepcopy(
+            self.config["continuation_plan"]["operations"][0])
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_INVALID"):
+            self.identity()
+
+
 class MandateExitDelivery(unittest.TestCase):
     """Behavioral transport/receipt test; no fabricated global successor."""
     def setUp(self):

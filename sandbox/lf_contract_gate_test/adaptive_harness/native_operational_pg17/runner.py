@@ -1490,6 +1490,9 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
         'native_continuation_template',:'template'::jsonb,'native_parent_binding',:'binding'::jsonb,
         'harness_modular_configuration',:'policy_source'::jsonb,
         'harness_reuse_scope_sha256',private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at'))
+       || CASE WHEN (:'manifest'::jsonb)#>'{direct_mandate,continuation_plan}' IS NOT NULL
+          THEN jsonb_build_object('continuation_plan',(:'manifest'::jsonb)#>'{direct_mandate,continuation_plan}')
+          ELSE '{}'::jsonb END
       FROM private.lf_harness_shadow_scope_v1 q WHERE operation_code=:'op';
       INSERT INTO private.lf_harness_step_class_v1(operation_code,classification_version,classified_for_revision_sha256,step_id,effect_class,destination_phase,never_reuse,rationale)
       SELECT operation_code,1,public.lf_operation_revision_sha256_v1(operation_code),step_id,'COGNITIVE_RESULT','PRELIMINARY',true,'native sandbox operation'
@@ -1513,6 +1516,23 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
     require(template==continuation_template(snapshot["snapshot"]["policy_payload"]),
             "NATIVE_CONTINUATION_PROJECTION_READBACK_MISMATCH")
     init["modular_configuration"]=snapshot
+    if isinstance(mandate,dict) and "continuation_plan" in mandate:
+        expected=mandate["continuation_plan"]
+        rb=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
+          'execution_plan',e.manifest#>'{direct_mandate,continuation_plan}',
+          'operation_plan',c.allowed->'continuation_plan',
+          'operation_revision_sha256',r.pin_sha256)
+          FROM public.lf_operation_execution e
+          JOIN public.lf_operation_contracts c ON c.operation_code=e.operation_code
+            AND c.contract_code='NATIVE_OPERATION' AND c.status='ACTIVE_ENFORCEMENT'
+          JOIN private.lf_execution_pins_v1 r ON r.execution_id=e.execution_id AND r.pin_kind='OPERATION_REVISION'
+          WHERE e.execution_id=:'eid' AND e.status='IN_PROGRESS'
+            AND e.manifest->>'candidate_head_sha'=:'head'
+            AND r.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)),'{}'::jsonb);""",eid,"")
+        require(rb=={"execution_plan":expected,"operation_plan":expected,
+                    "operation_revision_sha256":snapshot["operation_revision_sha256"]},
+                "NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED")
+        init["continuation_plan_readback"]=rb
     print("NATIVE_PG17_ADMISSION_OPEN="+compact(init),flush=True)
     return init
 
@@ -1560,6 +1580,59 @@ def resolve_consumed_successor(receiver, eid, settled, steps):
         "consumed_receipt_sha256":settled.get("receipt_sha256"),"next_offer":o}),flush=True)
     return o
 
+def continuation_plan_pin(receiver,config):
+    """Pin an explicitly owner-declared cross-process plan at its origin.
+
+    The existing receiver authenticates the owner event. Local run/PR identity
+    stays separate, so existing recovery archive identities are not rewritten.
+    Until successor admission and cumulative recovery inheritance are wired,
+    a later cursor cannot be admitted by this origin-only path.
+    """
+    declared=config.get("continuation_plan")
+    code="NATIVE_CONTINUATION_PLAN_INVALID"
+    require(isinstance(declared,dict) and set(declared)=={"operations","cursor"},code)
+    operations=declared["operations"]
+    cursor=declared["cursor"]
+    require(isinstance(operations,list) and 2<=len(operations)<=8
+            and type(cursor) is int and 0<=cursor<len(operations),code)
+    for operation in operations:
+        require(isinstance(operation,dict)
+                and set(operation)=={"carrier","branch","pr_number","request_sha256"}
+                and operation["carrier"] in ("native","pase")
+                and isinstance(operation["branch"],str) and operation["branch"]
+                and operation["branch"]!="main"
+                and type(operation["pr_number"]) is int and operation["pr_number"]>0
+                and isinstance(operation["request_sha256"],str)
+                and re.fullmatch(r"[0-9a-f]{64}",operation["request_sha256"]),code)
+    require(len({(o["carrier"],o["branch"],o["pr_number"]) for o in operations})
+            ==len(operations),code)
+    current=receiver.gh(f"repos/{receiver.repo}/actions/runs/{receiver.run}")
+    require(str(current.get("id"))==str(receiver.run)
+            and current.get("head_sha")==receiver.head
+            and current.get("event")=="pull_request"
+            and current.get("run_attempt")==1
+            and current.get("head_branch")==receiver.branch
+            and current.get("head_repository",{}).get("full_name")==receiver.repo
+            and any(p.get("number")==receiver.pr_number for p in current.get("pull_requests",[])),code)
+    request={"scope":config["scope"],"steps":config["steps"],"parent_steps":config.get("parent_steps")}
+    exact={"carrier":recovery_channel(current),"branch":receiver.branch,
+           "pr_number":receiver.pr_number,
+           "request_sha256":hashlib.sha256(compact(request).encode()).hexdigest()}
+    require(exact==operations[cursor],code)
+    owner=receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
+    issue=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
+    require(type(owner) is int and owner>0
+            and issue.get("number")==receiver.issue and issue.get("state")=="open"
+            and issue.get("pull_request") is None and issue.get("user",{}).get("id")==owner,code)
+    # A later cursor needs the original plan pin, authenticated predecessor
+    # terminal receipt and inherited budget. A copied declaration is not proof.
+    require(cursor==0,"NATIVE_CONTINUATION_SUCCESSOR_ADMISSION_REQUIRED")
+    plan={"repository":receiver.repo,"tracking_issue":receiver.issue,"owner_id":owner,
+          "scope":config["scope"],"operations":operations}
+    return {"plan":plan,"plan_sha256":hashlib.sha256(compact(plan).encode()).hexdigest(),
+            "cursor":cursor,"effect_authority":False}
+
+
 def direct_mandate_identity(receiver,config):
     # The literal owner event is already authenticated by the existing receiver.
     # Source refs resolved by prepare_steps are revision-local, not mandate identity.
@@ -1568,8 +1641,14 @@ def direct_mandate_identity(receiver,config):
               "scope":config["scope"],"steps":config["steps"],
               "parent_steps":config.get("parent_steps")}
     require(config["scope"]=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
-    return {**{k:material[k] for k in ("repository","branch","pr_number","tracking_issue","scope")},
-            "mandate_sha256":hashlib.sha256(compact(material).encode()).hexdigest()}
+    identity={**{k:material[k] for k in ("repository","branch","pr_number","tracking_issue","scope")},
+              "mandate_sha256":hashlib.sha256(compact(material).encode()).hexdigest()}
+    if "continuation_plan" in config:
+        identity["continuation_plan"]=continuation_plan_pin(receiver,config)
+        # Do not let a new plan silently inherit a different local mandate.
+        identity["mandate_sha256"]=hashlib.sha256(compact(
+            {**material,"continuation_plan":identity["continuation_plan"]}).encode()).hexdigest()
+    return identity
 
 
 # The channel is not part of the mandate identity. Both channels use the
