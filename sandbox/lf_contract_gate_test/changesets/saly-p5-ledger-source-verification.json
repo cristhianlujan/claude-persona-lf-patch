@@ -7,8 +7,6 @@
     "tests/pg17/test_saly_p5_archive_readback.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/saly-p5-ledger-source-verification.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/adaptive_harness/test_d03_generic_materializer_pg17.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/adaptive_harness/d03_ledger_invoker_candidate.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/transversal_assets/evidence_plane/governed_external_drive_readback_candidate.py": "TRANSVERSAL_ASSETS",
-    "sandbox/lf_contract_gate_test/transversal_assets/evidence_plane/test_governed_external_drive_readback_candidate.py": "TRANSVERSAL_ASSETS"
+    "sandbox/lf_contract_gate_test/adaptive_harness/d03_ledger_invoker_candidate.sql": "RUNTIME_TESTING"
   }
 }
