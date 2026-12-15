@@ -54,6 +54,8 @@ def bind_readbacks(declaration, readback, *, repository, head, run, attempt):
                 and verified["native_execution_attested"] is False
                 and verified["effect_authority"] is False
                 and receipt["source"] == "EXACT_SHA_ARTIFACT"
+                and receipt.get("archive_bytes_verified") is True
+                and receipt.get("archive_member") == spec["artifact_prefix"] + ".json"
                 and receipt["run_attempt"] == attempt
                 and receipt["artifact"]["name"] == spec["artifact_prefix"] + "-a" + str(attempt) + "-" + head,
                 "P5_BINDING_RECEIPT_MISMATCH")
@@ -77,7 +79,9 @@ def bind_readbacks(declaration, readback, *, repository, head, run, attempt):
                          "source_ref": verified["source_ref"],
                          "payload_sha256": verified["payload_sha256"],
                          "job_id": job, "artifact_id": artifact,
-                         "archive_digest": receipt["artifact"]["archive_digest"]})
+                         "archive_digest": receipt["artifact"]["archive_digest"],
+                         "archive_bytes_verified": True,
+                         "evidence_class": "ISOLATED_CI_TEST"})
     material = {"schema_version": declaration["schema_version"],
                 "scope": declaration["scope"], "declaration_sha256": digest(declaration),
                 "repository": repository, "head_sha": head, "run_id": run,
@@ -109,6 +113,8 @@ def check_negatives(declaration, readback, context):
         lambda d, r, c: r.update(ledger_anchor=True),
         lambda d, r, c: r["visual_qualification"]["consumed"].update(native_execution_attested=True),
         lambda d, r, c: r["visual_qualification"]["receipt"]["artifact"].update(artifact_id=r["receipt"]["artifact"]["artifact_id"]),
+        lambda d, r, c: r["receipt"].pop("archive_bytes_verified"),
+        lambda d, r, c: r["visual_qualification"]["receipt"].update(archive_member="saly-p5-recorder.json"),
     )
     for case in cases:
         denied(case)
