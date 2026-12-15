@@ -1104,6 +1104,14 @@ class GovernedMaterialization(unittest.TestCase):
         self.assertNotIn("INSERT INTO public.lf_sandbox_runs",migration)
         self.assertIn("SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED",migration)
         self.assertIn("fn_lf_evidence_ledger_anchor_v1",migration)
+        self.assertIn("REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.lf_sandbox_runs FROM anon, authenticated, PUBLIC",migration)
+        apply=migration.split("CREATE OR REPLACE FUNCTION private.lf_sandbox_construction_apply_v2(",1)[1].split("END $apply$;",1)[0]
+        self.assertIn("SECURITY DEFINER SET search_path=pg_catalog,pg_temp",apply)
+        self.assertLess(apply.index("reservation:=public.fn_lf_operation_reserve_effect_v1("),
+                        apply.index("g.state='RESERVED'"))
+        self.assertLess(apply.index("g.state='RESERVED'"),
+                        apply.index("result:=private.lf_sandbox_run_record_v2("))
+        self.assertNotIn("REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.lf_sandbox_runs FROM service_role",migration)
 
     def test_migration_exact_candidate_and_no_effect_grants(self):
         root=Path(__file__).resolve().parents[4]

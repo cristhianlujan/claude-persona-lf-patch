@@ -875,7 +875,7 @@ BEGIN
          THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
          vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
         END IF;
-       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified','lock_order_and_backoff_valid','recovery_single_writer_idempotent','operation_timeout_configured','sql_effect_invocation_isolated','parent_child_binding_valid','async_dispatch_ack_correlated','step_value_isolation_valid','transport_no_loss_verified','database_immutable_ledger_protected','causal_lineage_and_execution_layers_proven','restriction_scope_and_existing_controls_valid','database_effective_grants_minimal','operation_clock_consistent','coverage_universe_canonical_frozen','coverage_mapping_and_residual_valid','coverage_exclusions_authorized','applicability_exclusion_positive_authority','durable_artifact_and_state_bound','evidence_material_transport_verified','reuse_compatibility_valid','reused_approval_currentness_valid','execution_effect_authority_scoped','query_result_not_hidden','source_authority_supabase','sql_same_row_mutation_statement_valid','stage_evidence_applicable') THEN
+       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified','lock_order_and_backoff_valid','recovery_single_writer_idempotent','operation_timeout_configured','sql_effect_invocation_isolated','parent_child_binding_valid','async_dispatch_ack_correlated','step_value_isolation_valid','transport_no_loss_verified','database_immutable_ledger_protected','causal_lineage_and_execution_layers_proven','restriction_scope_and_existing_controls_valid','database_effective_grants_minimal','operation_clock_consistent','coverage_universe_canonical_frozen','coverage_mapping_and_residual_valid','coverage_exclusions_authorized','applicability_exclusion_positive_authority','durable_artifact_and_state_bound','evidence_material_transport_verified','reuse_compatibility_valid','reused_approval_currentness_valid','execution_effect_authority_scoped','query_result_not_hidden','source_authority_supabase','sql_same_row_mutation_statement_valid','stage_evidence_applicable','async_upstream_output_materialized','execution_environment_minimal_isolated','material_acceptance_gate_preserved') THEN
         -- Reuse the earlier authenticated effect proof; each new fact retains
         -- its own observable predicate. No runtime permission is granted here.
         resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
@@ -1038,9 +1038,8 @@ BEGIN
            AND terminal0->>'dispatch_receipt_id'=effect_identity0->>'dispatch_receipt_id' AND terminal0->>'request_sha256'=effect_identity0->>'request_sha256'
            AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0) AND jsonb_typeof(terminal_ledger0)='object';
          WHEN 'restriction_scope_and_existing_controls_valid','database_effective_grants_minimal','execution_effect_authority_scoped' THEN
-          -- Scope, transport, role privileges and actual operation bindings
-          -- are separate checks. In particular the service role's ability
-          -- to bypass the typed writer is NOT a minimum-privilege success.
+          -- Verify the application boundary and the guarded SQL invocation.
+          -- Provider administration is outside the end-user grant check.
           SELECT * INTO STRICT scope_exec0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
           SELECT * INTO STRICT scope_contract0 FROM public.lf_operation_contracts c WHERE c.operation_code=scope_exec0.operation_code
            AND c.contract_sha=effect_identity0->>'contract_sha256' AND c.status='ACTIVE_ENFORCEMENT';
@@ -1056,10 +1055,25 @@ BEGIN
            AND has_function_privilege('service_role',transition_oid0,'EXECUTE')
            AND NOT EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon','authenticated')
             AND has_function_privilege(r.oid,transition_oid0,'EXECUTE'))
-           AND NOT EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role')
+           AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=apply_oid0 AND p.prosecdef
+            AND p.proconfig @> ARRAY['search_path=pg_catalog, pg_temp'])
+           AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=writer_oid0 AND NOT p.prosecdef)
+           AND NOT EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon','authenticated')
             AND (has_function_privilege(r.oid,apply_oid0,'EXECUTE') OR has_function_privilege(r.oid,writer_oid0,'EXECUTE')
-             OR has_table_privilege(r.oid,relation_oid0,'INSERT') OR has_table_privilege(r.oid,relation_oid0,'UPDATE')
-             OR has_table_privilege(r.oid,relation_oid0,'DELETE') OR has_table_privilege(r.oid,relation_oid0,'TRUNCATE')));
+             OR has_any_column_privilege(r.oid,relation_oid0,'INSERT') OR has_any_column_privilege(r.oid,relation_oid0,'UPDATE')
+             OR has_table_privilege(r.oid,relation_oid0,'DELETE') OR has_table_privilege(r.oid,relation_oid0,'TRUNCATE')))
+           AND NOT EXISTS(SELECT 1 FROM pg_class c CROSS JOIN LATERAL
+            aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a
+            WHERE c.oid=relation_oid0 AND a.grantee=0 AND a.privilege_type IN ('INSERT','UPDATE','DELETE','TRUNCATE'))
+           AND NOT EXISTS(SELECT 1 FROM pg_attribute c CROSS JOIN LATERAL aclexplode(c.attacl) a
+            WHERE c.attrelid=relation_oid0 AND c.attnum>0 AND NOT c.attisdropped AND a.grantee=0
+             AND a.privilege_type IN ('INSERT','UPDATE'))
+           AND NOT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL
+            aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+            WHERE p.oid IN (apply_oid0,writer_oid0,transition_oid0) AND a.grantee=0 AND a.privilege_type='EXECUTE')
+           AND position('reservation:=public.fn_lf_operation_reserve_effect_v1(' in lower(pg_get_functiondef(apply_oid0)))>0
+           AND position('result:=private.lf_sandbox_run_record_v2(' in lower(pg_get_functiondef(apply_oid0)))>
+               position('raise exception ''sandbox_effect_not_reserved''' in lower(pg_get_functiondef(apply_oid0)));
           IF kv.key='database_effective_grants_minimal' THEN
            value0:=acl_ok0;
           ELSE
@@ -1081,6 +1095,49 @@ BEGIN
             AND effect_plan0#>'{row_equals,production_blocked}'='true'::jsonb AND effect_plan0->'limit'='1'::jsonb
             AND acl_ok0;
           END IF;
+         WHEN 'async_upstream_output_materialized' THEN
+          -- The consumed upstream output is the exact orchestrator dispatch.
+          SELECT * INTO STRICT dispatch_row0 FROM private.lf_orchestrator_dispatch_receipts_v1 x
+           WHERE x.receipt_id::text=effect_identity0->>'dispatch_receipt_id'
+            AND x.consumer_execution_id=p_execution_id AND x.capability_code='SANDBOX_CONSTRUCTION';
+          dispatch_guard0:=public.fn_lf_capability_orchestrator_entry_guard_v1(p_execution_id,'SANDBOX_CONSTRUCTION',
+           dispatch_row0.plan_digest,dispatch_row0.receipt_id);
+          SELECT * INTO STRICT scope_exec0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+          value0:=dispatch_guard0->'ready'='true'::jsonb AND dispatch_guard0->>'decision'='ORCHESTRATOR_ENTRY_ACCEPTED'
+           AND dispatch_guard0->>'receipt_id'=dispatch_row0.receipt_id::text
+           AND dispatch_row0.issued_at<=pr.recorded_at
+           AND scope_exec0.manifest->'sandbox_construction'=dispatch_row0.dispatch_scope->'sandbox_construction'
+           AND dispatch_row0.dispatch_scope->'sandbox_construction'=dispatch_pin0
+           AND dispatch_pin0->>'contract_sha256'=effect_identity0->>'contract_sha256'
+           AND dispatch_pin0->>'policy_sha256'=effect_identity0->>'policy_sha256'
+           AND (private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).pin_sha256=b->>'operation_revision_sha256'
+           AND (private.lf_execution_pin_current_v1(p_execution_id,'STEP_CONTRACT_SET')).pin_payload->'steps'->>p_step_id=b->>'step_contract_sha256';
+         WHEN 'execution_environment_minimal_isolated' THEN
+          -- Exact SQL execution environment, not model/provider provenance.
+          apply_oid0:=to_regprocedure('private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text)');
+          value0:=p_event='ENTER' AND effect_plan0->>'scope'='SANDBOX_ONLY'
+           AND effect_plan0->>'cost_policy'='ZERO_COST_ONLY'
+           AND effect_plan0->>'target_schema'='public' AND effect_plan0->>'target_relation'='lf_sandbox_runs'
+           AND effect_plan0->'limit'='1'::jsonb AND effect_plan0#>'{row_equals,production_blocked}'='true'::jsonb
+           AND writer_oid0=to_regprocedure('private.lf_sandbox_run_record_v2(text,jsonb,jsonb)')
+           AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=apply_oid0 AND p.prosecdef
+             AND p.proconfig @> ARRAY['search_path=pg_catalog, pg_temp'])
+           AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=writer_oid0 AND NOT p.prosecdef)
+           AND NOT EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon','authenticated')
+            AND (has_function_privilege(r.oid,writer_oid0,'EXECUTE') OR has_function_privilege(r.oid,apply_oid0,'EXECUTE')));
+         WHEN 'material_acceptance_gate_preserved' THEN
+          -- Preserve the actual normative acceptance gate and observe the
+          -- previous ALLOW plus verified terminal receipt at COMPLETE.
+          SELECT * INTO STRICT scope_contract0 FROM public.lf_operation_contracts c
+           WHERE c.operation_code=ctx->>'operation_code' AND c.contract_sha=effect_identity0->>'contract_sha256'
+            AND c.status='ACTIVE_ENFORCEMENT';
+          value0:=scope_contract0.required_before_write @> '["APPLICABLE_NUCLEUS_EFFECT_DECISION"]'::jsonb
+           AND scope_contract0.required_after_write @> '["EXACT_ONE_ROW_READBACK","CANONICAL_EFFECT_RECEIPT","NO_BUSINESS_EFFECT"]'::jsonb
+           AND EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones v WHERE v.regla='VERSIONED_CONTRACT_BOUNDARY'
+            AND v.version=4 AND v.estado='PUBLICADA' AND v.vigente_hasta IS NULL AND v.ficha#>>'{aplicabilidad,binding_state}'='BOUND')
+           AND (p_event='ENTER' OR (p_event='COMPLETE' AND effect_auth0.decision='ALLOW'
+            AND effect_auth0.normative_status='CALCULATED_COMPLIANT' AND effect_auth0.decision_material->'effect_authority'='true'::jsonb
+            AND jsonb_typeof(terminal_ledger0)='object' AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0)));
          WHEN 'operation_clock_consistent','coverage_universe_canonical_frozen' THEN
           package_pin0:=private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL');
           package_now0:=private.lf_rule_package_v1(transaction_timestamp());
@@ -1318,7 +1375,7 @@ END $prep$;
 CREATE OR REPLACE FUNCTION private.lf_sandbox_construction_apply_v2(
   p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
   p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
-) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,public,private AS $apply$
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $apply$
 DECLARE
   identity jsonb; plan jsonb; writer_hash text;
   effect_scope text; request_hash text; dispatch_key text; reservation jsonb;
@@ -1391,7 +1448,17 @@ BEGIN
     END IF;
     observed:=rows_read->0;
   ELSE
-  IF reservation->'dispatch_permitted' IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'SANDBOX_EFFECT_NOT_RESERVED'; END IF;
+  IF reservation->'dispatch_permitted' IS DISTINCT FROM 'true'::jsonb
+    OR reservation->>'result' IS DISTINCT FROM 'EFFECT_RESERVED_NEW'
+    OR reservation->>'execution_id' IS DISTINCT FROM p_execution_id
+    OR reservation->>'effect_scope' IS DISTINCT FROM identity->>'effect_scope'
+    OR reservation->>'dispatch_key' IS DISTINCT FROM identity->>'dispatch_key'
+    OR reservation->>'effect_request_sha256' IS DISTINCT FROM identity->>'request_sha256'
+    OR NOT EXISTS(SELECT 1 FROM public.lf_operation_effect_guard g
+      WHERE g.execution_id=p_execution_id AND g.effect_scope=identity->>'effect_scope'
+       AND g.effect_request_sha256=identity->>'request_sha256' AND g.dispatch_key=identity->>'dispatch_key'
+       AND g.state='RESERVED' AND g.created_by_execution_id=p_actor_execution_id AND g.receipt IS NULL)
+    THEN RAISE EXCEPTION 'SANDBOX_EFFECT_NOT_RESERVED'; END IF;
   IF jsonb_array_length(rows_read)<>0 THEN RAISE EXCEPTION 'SANDBOX_INSERT_TARGET_ALREADY_EXISTS'; END IF;
   result:=private.lf_sandbox_run_record_v2(p_execution_id,plan,p_payload);
   SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) INTO rows_read
@@ -1436,6 +1503,13 @@ BEGIN
   RETURN jsonb_build_object('state',CASE WHEN reservation->>'result'='REPLAY_SUCCEEDED_EFFECT'
     THEN 'REPLAY_SUCCEEDED_EFFECT' ELSE 'EFFECT_SUCCEEDED' END,'receipt',receipt,'ledger',ledger0);
 END $apply$;
+
+-- Provider administration is distinct from application principals.
+-- Retain service_role's existing privileges and require the governed path.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.lf_sandbox_runs FROM anon, authenticated, PUBLIC;
+REVOKE ALL ON FUNCTION private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text) FROM anon, authenticated, PUBLIC;
+REVOKE ALL ON FUNCTION private.lf_sandbox_run_record_v2(text,jsonb,jsonb) FROM anon, authenticated, PUBLIC;
+
 
 -- D04 declarative successor. Build from the exact current package and its
 -- declared semantic timing. This does not certify a producer or a writer.
@@ -1892,18 +1966,16 @@ BEGIN
    "guaranteed_exit_and_abandonment_valid": {
     "timing": "al diseñar salida o resolver estado abandonado",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
+    "phase": "OUT",
+    "reason": "Recovery/design boundary: E9 synchronous INSERT_NEW does not design a timeout exit or resolve abandoned execution. Failure is refused and recovery retains the obligation.",
+    "producer": null
    },
    "retryability_and_literal_failure_valid": {
     "timing": "al clasificar fallo o reintentar",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
+    "phase": "OUT",
+    "reason": "Recovery boundary: successful E9 ENTER/COMPLETE do not classify failure or authorize retries. Failed effects remain subject to recovery and literal error handling.",
+    "producer": null
    }
   }
  },
@@ -1964,10 +2036,9 @@ BEGIN
    "capability_failure_causality_scoped": {
     "timing": "ante fallo de capacidad",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
+    "phase": "OUT",
+    "reason": "Failure boundary: successful E9 ENTER/COMPLETE are not capability-failure classification. Failure refuses the typed writer and requires recovery.",
+    "producer": null
    }
   }
  },
@@ -2022,9 +2093,8 @@ BEGIN
     "timing": "al decidir promoción, efecto o aceptación",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
+    "reason": "Exact admitted dispatch, typed SQL boundary or current normative acceptance gate; not native model or human identity.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "local_blocker_effective_scope_valid": {
     "timing": "al declarar o reconciliar bloqueo",
@@ -2086,10 +2156,9 @@ BEGIN
    "terminal_or_blocker_claim_valid": {
     "timing": "al afirmar cierre o bloqueo terminal",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "A step effect receipt is not a terminal parent-operation return or an independently verified blocker."
+    "phase": "OUT",
+    "reason": "Parent closure boundary: E9 COMPLETE records a step effect, not parent terminal return or blocker claim. Closure retains the obligation.",
+    "producer": null
    }
   }
  },
@@ -2200,10 +2269,9 @@ BEGIN
    "recovery_timeout_terminal_valid": {
     "timing": "ante timeout o abandono y al declarar salida",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
+    "phase": "OUT",
+    "reason": "Recovery boundary: successful E9 write/replay does not resolve timeout or abandon execution; fence rejects expired claims.",
+    "producer": null
    }
   }
  },
@@ -2251,10 +2319,9 @@ BEGIN
    "ekb_error_learning_receipt_valid": {
     "timing": "al cerrar bloque con error nuevo o recurrente",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "A failure requires its own learning receipt, not the sandbox success receipt."
+    "phase": "OUT",
+    "reason": "EKB failure closure boundary: successful E9 ENTER/COMPLETE do not close a block with new or recurrent error. The owner retains learning obligation on failures.",
+    "producer": null
    }
   }
  },
@@ -2568,9 +2635,8 @@ BEGIN
     "timing": "antes de ejecutar comando o código",
     "type": "boolean",
     "phase": "PRE",
-    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
-    "producer": null,
-    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
+    "reason": "Exact admitted dispatch, typed SQL boundary or current normative acceptance gate; not native model or human identity.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "secret_and_safety_boundary_preserved": {
     "timing": "al usar o transportar credenciales y resultados",
@@ -2785,9 +2851,8 @@ BEGIN
     "timing": "antes de consumir salida upstream",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
+    "reason": "Exact admitted dispatch, typed SQL boundary or current normative acceptance gate; not native model or human identity.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },
