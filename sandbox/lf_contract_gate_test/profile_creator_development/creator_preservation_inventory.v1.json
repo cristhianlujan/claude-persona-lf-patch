@@ -1,0 +1,499 @@
+{
+ "schema_version": "LF_PRESERVATION_INVENTORY_V1",
+ "operation_code": "CREACION_PERFIL_LF",
+ "stage": "M04",
+ "donor_pr": 5781,
+ "donor_head": "962c632b6eedf5585d4b769356c269b9d8c18f36",
+ "frozen_universe": "fbc65f41d642dd75474084824320174cb94cf793",
+ "candidate_contracts": "creator_construction_contracts.candidate.v1.json",
+ "elements": [
+  {
+   "id": "DONOR-PACK-customer_financial_ux_decisioning",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/customer_financial_ux_decisioning",
+    "object_id": "dd39467bec521ff56dfcfd95228bcc3a45013013"
+   },
+   "knowledge": "Comparable financial basis, authorized terms, autonomy, decision consequences and claim ceilings",
+   "files": 18,
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack",
+     "research_to_rules_matrix",
+     "canonical_design"
+    ],
+    "binding": "exact Git tree as donor source reference"
+   },
+   "reason": "Tree unchanged on main since the frozen universe; reused as a source by the Creator donor reconciliation (40-60, 120-150).",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md (frozen universe fbc65f41d642); git tree equality main vs frozen",
+   "quality_ceiling": "SOURCE_REFERENCE_ONLY: semantic extraction of each file not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-PACK-evidence_lineage_reviewer_lf",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/evidence_lineage_reviewer_lf",
+    "object_id": "8629cc186ab3e4f3c1f8c7327b000f1a9880b865"
+   },
+   "knowledge": "Exact direct source resolution, subject-bound provenance, rejection of replay and self-attestation",
+   "files": 30,
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack",
+     "research_to_rules_matrix",
+     "canonical_design"
+    ],
+    "binding": "exact Git tree as donor source reference"
+   },
+   "reason": "Tree unchanged on main since the frozen universe; reused as a source by the Creator donor reconciliation (40-60, 120-150).",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md (frozen universe fbc65f41d642); git tree equality main vs frozen",
+   "quality_ceiling": "SOURCE_REFERENCE_ONLY: semantic extraction of each file not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-PACK-frontend_prototype_architect_lf",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/frontend_prototype_architect_lf",
+    "object_id": "66bb303a821273c7d2768a17d92abdb50961854f"
+   },
+   "knowledge": "Product/UI/Shell ownership, artifact readback, accessibility, interaction states and typed redirects",
+   "files": 21,
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack",
+     "research_to_rules_matrix",
+     "canonical_design"
+    ],
+    "binding": "exact Git tree as donor source reference"
+   },
+   "reason": "Tree unchanged on main since the frozen universe; reused as a source by the Creator donor reconciliation (40-60, 120-150).",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md (frozen universe fbc65f41d642); git tree equality main vs frozen",
+   "quality_ceiling": "SOURCE_REFERENCE_ONLY: semantic extraction of each file not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-PACK-gamification_system_architect",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/gamification_system_architect",
+    "object_id": "255b69591fb9b50d98b11baba280342350be1b27"
+   },
+   "knowledge": "Healthy behavior, no coercive optimization, reachable off-condition, meaningful metrics",
+   "files": 27,
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack",
+     "research_to_rules_matrix",
+     "canonical_design"
+    ],
+    "binding": "exact Git tree as donor source reference"
+   },
+   "reason": "Tree unchanged on main since the frozen universe; reused as a source by the Creator donor reconciliation (40-60, 120-150).",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md (frozen universe fbc65f41d642); git tree equality main vs frozen",
+   "quality_ceiling": "SOURCE_REFERENCE_ONLY: semantic extraction of each file not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-PACK-process_architect",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/process_architect",
+    "object_id": "4dc4f9014895a5a29c61a9d1f44ceb65bc156767"
+   },
+   "knowledge": "AS-IS/TO-BE, decisions, actors, exceptions and timeout, deterministic vs AI, compensation (source candidate)",
+   "files": 21,
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack",
+     "research_to_rules_matrix",
+     "canonical_design"
+    ],
+    "binding": "exact Git tree as donor source reference"
+   },
+   "reason": "Tree unchanged on main since the frozen universe; reused as a source by the Creator donor reconciliation (40-60, 120-150).",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md (frozen universe fbc65f41d642); git tree equality main vs frozen",
+   "quality_ceiling": "SOURCE_REFERENCE_ONLY: semantic extraction of each file not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-PACK-product_director_lf",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/product_director_lf",
+    "object_id": "c1c9919a0b8d52e10b3ac1db51a63a76d2dc89b4"
+   },
+   "knowledge": "Actual decision gap, protected qualifiers, dependencies, alternatives and observable acceptance",
+   "files": 31,
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack",
+     "research_to_rules_matrix",
+     "canonical_design"
+    ],
+    "binding": "exact Git tree as donor source reference"
+   },
+   "reason": "Tree unchanged on main since the frozen universe; reused as a source by the Creator donor reconciliation (40-60, 120-150).",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md (frozen universe fbc65f41d642); git tree equality main vs frozen",
+   "quality_ceiling": "SOURCE_REFERENCE_ONLY: semantic extraction of each file not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-PACK-programming_analysis_lf",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/programming_analysis_lf",
+    "object_id": "93d1e6999d5ba6e35a3f374e8c0284a25f6a355a"
+   },
+   "knowledge": "Materiality-based A1-A9 analysis, scope accounting, WHAT/HOW separation (source candidate)",
+   "files": 10,
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack",
+     "research_to_rules_matrix",
+     "canonical_design"
+    ],
+    "binding": "exact Git tree as donor source reference"
+   },
+   "reason": "Tree unchanged on main since the frozen universe; reused as a source by the Creator donor reconciliation (40-60, 120-150).",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md (frozen universe fbc65f41d642); git tree equality main vs frozen",
+   "quality_ceiling": "SOURCE_REFERENCE_ONLY: semantic extraction of each file not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-PACK-quality_pack",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/quality_pack",
+    "object_id": "f26a93167928c1aa4f05e44f9378cf4e8fa42869"
+   },
+   "knowledge": "Frozen exact input, applicable review mode, receiver-ready artifact, distinct evaluator and producer",
+   "files": 38,
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack",
+     "research_to_rules_matrix",
+     "canonical_design"
+    ],
+    "binding": "exact Git tree as donor source reference"
+   },
+   "reason": "Tree unchanged on main since the frozen universe; reused as a source by the Creator donor reconciliation (40-60, 120-150).",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md (frozen universe fbc65f41d642); git tree equality main vs frozen",
+   "quality_ceiling": "SOURCE_REFERENCE_ONLY: semantic extraction of each file not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-PACK-systemic_root_cause_repair_lf",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/systemic_root_cause_repair_lf",
+    "object_id": "a815f44d024461466e5aaf2ad1c5634193e32da8"
+   },
+   "knowledge": "Causal boundary, dynamic methods, falsification, recurrence, material terminality",
+   "files": 61,
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack",
+     "research_to_rules_matrix",
+     "canonical_design"
+    ],
+    "binding": "exact Git tree as donor source reference"
+   },
+   "reason": "Tree unchanged on main since the frozen universe; reused as a source by the Creator donor reconciliation (40-60, 120-150).",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md (frozen universe fbc65f41d642); git tree equality main vs frozen",
+   "quality_ceiling": "SOURCE_REFERENCE_ONLY: semantic extraction of each file not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-PACK-ui_architect",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/ui_architect",
+    "object_id": "ef0ae40f49c9b647be477a56d0034133037d6b88"
+   },
+   "knowledge": "Preserve states/components/qualifiers, distinguish new from existing, bounded serialization",
+   "files": 45,
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack",
+     "research_to_rules_matrix",
+     "canonical_design"
+    ],
+    "binding": "exact Git tree as donor source reference"
+   },
+   "reason": "Tree unchanged on main since the frozen universe; reused as a source by the Creator donor reconciliation (40-60, 120-150).",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md (frozen universe fbc65f41d642); git tree equality main vs frozen",
+   "quality_ceiling": "SOURCE_REFERENCE_ONLY: semantic extraction of each file not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-PACK-ux_product_experience_architect_lf",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/ux_product_experience_architect_lf",
+    "object_id": "2f2916b56bd0d84e50deb645e6d04e256f47e0dd"
+   },
+   "knowledge": "Friction and navigation, actionable evidence-based recommendations, actual vs proposed",
+   "files": 1,
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack",
+     "research_to_rules_matrix",
+     "canonical_design"
+    ],
+    "binding": "exact Git tree as donor source reference"
+   },
+   "reason": "Tree unchanged on main since the frozen universe; reused as a source by the Creator donor reconciliation (40-60, 120-150).",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md (frozen universe fbc65f41d642); git tree equality main vs frozen",
+   "quality_ceiling": "SOURCE_REFERENCE_ONLY: semantic extraction of each file not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "SRCR-CLOSURE-PROOF-V2",
+   "category": "METHOD_KNOWLEDGE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/systemic_root_cause_repair_lf/contracts/closure_proof_v2.md",
+    "object_id": "0086f804cce726f59de23167530892604ba0e5e2"
+   },
+   "knowledge": "Distinguish current state, repair design and post-implementation proof; wiring proof covers producer, transport and receiver",
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "canonical_design",
+     "compatibility",
+     "rule_trace"
+    ],
+    "binding": "phase-appropriate proof obligations in SKILL.md donor section"
+   },
+   "reason": "Adopted as phase-appropriate proof guidance for material system/decision risks, not as a universal contract.",
+   "evidence": "skills/profile_creator/SKILL.md: Reconcile the donor universe (120-150)",
+   "quality_ceiling": "GUIDANCE_PRESERVED; applicability decided per target",
+   "judgment_transferred": false
+  },
+  {
+   "id": "SRCR-DYNAMIC-METHOD-CATALOG",
+   "category": "METHOD_KNOWLEDGE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles/systemic_root_cause_repair_lf/contracts/dynamic_method_catalog.v1.json",
+    "object_id": "01ef93f0b579475f342b9e7591358d00b1cdd96b"
+   },
+   "knowledge": "Select diagnostic modules, search strategies and repair operators from evidence signals, never a universal checklist",
+   "disposition": "PRESERVED",
+   "destination": {
+    "steps": [
+     "research_to_rules_matrix",
+     "decision_matrix",
+     "canonical_design"
+    ],
+    "binding": "reuse through the existing capability selector before embedding a technique"
+   },
+   "reason": "Preserved as selectable method source; selection stays with the existing selector.",
+   "evidence": "skills/profile_creator/SKILL.md: compare each donor method against the method registry",
+   "quality_ceiling": "GUIDANCE_PRESERVED",
+   "judgment_transferred": false
+  },
+  {
+   "id": "SRCR-V06-PRE-QUALITY-RECEIPT",
+   "category": "HISTORICAL_RECEIPT",
+   "source": {
+    "commit": "cb455027df2d2e2795ab66d41a539e217a04966f",
+    "path": "sandbox/lf_contract_gate_test/srcr_v06_candidate_20260922/pre_quality_validation.json",
+    "object_id": "dc3e84ebd7d97b004de2059d3f4db12f66c89c72"
+   },
+   "knowledge": "Candidate freeze, adversarial alternatives, closure obligations, rollback and incremental value",
+   "disposition": "HISTORICAL_ONLY",
+   "reason": "PRE_QUALITY receipt of another profile; its methods are retested anew, its PASS is not imported.",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md: Historical v0.6 Challenger pre-quality receipt",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-ARTIFACT-lf_creator_donor_inventory_20261211.md",
+   "category": "DONOR_INVENTORY",
+   "source": {
+    "commit": "962c632b6eedf5585d4b769356c269b9d8c18f36",
+    "path": "docs/lf_creator_donor_inventory_20261211.md",
+    "object_id": "51654e5f269617d1537c26639136d1e1578cf84d"
+   },
+   "disposition": "PRESERVED_EXACT_ARTIFACT",
+   "destination": {
+    "steps": [
+     "repo_inventory_full",
+     "research_pack"
+    ],
+    "path": "docs/lf_creator_donor_inventory_20261211.md"
+   },
+   "reason": "Donor PR 5781 blob carried byte-for-byte into the reconstructed source; main had no later change to this path.",
+   "evidence": "git hash-object at HEAD equals donor blob; donor test suite 11/11 locally",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-ARTIFACT-contrato_perfil_lf.yaml",
+   "category": "CONTRACT_SUCCESSOR_DECLARATION",
+   "source": {
+    "commit": "962c632b6eedf5585d4b769356c269b9d8c18f36",
+    "path": "gobernanza/contratos/contrato_perfil_lf.yaml",
+    "object_id": "0db80f3aaa9f36c442f73e991812668a5de94f74"
+   },
+   "disposition": "PRESERVED_EXACT_ARTIFACT",
+   "destination": {
+    "steps": [
+     "contract_read",
+     "completeness",
+     "rubric"
+    ],
+    "path": "gobernanza/contratos/contrato_perfil_lf.yaml"
+   },
+   "reason": "Donor PR 5781 blob carried byte-for-byte into the reconstructed source; main had no later change to this path.",
+   "evidence": "git hash-object at HEAD equals donor blob; donor test suite 11/11 locally",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-ARTIFACT-SKILL.md",
+   "category": "CREATOR_METHOD",
+   "source": {
+    "commit": "962c632b6eedf5585d4b769356c269b9d8c18f36",
+    "path": "skills/profile_creator/SKILL.md",
+    "object_id": "47af2f3f79561e1b6efce6a8a0267601155b16ec"
+   },
+   "disposition": "PRESERVED_EXACT_ARTIFACT",
+   "destination": {
+    "steps": [
+     "research_pack",
+     "canonical_design",
+     "completeness"
+    ],
+    "path": "skills/profile_creator/SKILL.md"
+   },
+   "reason": "Donor PR 5781 blob carried byte-for-byte into the reconstructed source; main had no later change to this path.",
+   "evidence": "git hash-object at HEAD equals donor blob; donor test suite 11/11 locally",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-ARTIFACT-phase4_evidence_v1.py",
+   "category": "PRESERVATION_VERIFIER",
+   "source": {
+    "commit": "962c632b6eedf5585d4b769356c269b9d8c18f36",
+    "path": "skills/profile_creator/validators/phase4_evidence_v1.py",
+    "object_id": "573da8c7911614a5c9a36fbb2fa0fcaed5512219"
+   },
+   "disposition": "PRESERVED_REPAIRED",
+   "destination": {
+    "steps": [
+     "completeness",
+     "manifest"
+    ],
+    "path": "skills/profile_creator/validators/phase4_evidence_v1.py"
+   },
+   "repair": {
+    "defect": "HISTORICAL_ONLY let VERIFIED knowledge be dropped without substitute or justified inapplicability",
+    "review_ref": "GPT review of PR 5987 at 07dc5cb, blocker B02 (phase4_evidence_v1.py 593-595)",
+    "tests": "test_phase4_source_snapshot_v1.test_verified_knowledge_cannot_be_hidden_as_history"
+   },
+   "reason": "Donor PR 5781 blob carried into the reconstructed source and then repaired for a defect found in stage review; donor behavior otherwise kept.",
+   "evidence": "donor blob is the source anchor; HEAD differs only by the reviewed repair; donor suite plus new negative control pass",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-ARTIFACT-test_phase4_source_snapshot_v1.py",
+   "category": "PRESERVATION_VERIFIER_TESTS",
+   "source": {
+    "commit": "962c632b6eedf5585d4b769356c269b9d8c18f36",
+    "path": "skills/profile_creator/validators/test_phase4_source_snapshot_v1.py",
+    "object_id": "ec53b199c84d1f3beebc2706b32201c175d9e791"
+   },
+   "disposition": "PRESERVED_REPAIRED",
+   "destination": {
+    "steps": [
+     "completeness"
+    ],
+    "path": "skills/profile_creator/validators/test_phase4_source_snapshot_v1.py"
+   },
+   "repair": {
+    "defect": "No negative control for VERIFIED knowledge parked as history",
+    "review_ref": "GPT review of PR 5987 at 07dc5cb, blocker B02",
+    "tests": "test_verified_knowledge_cannot_be_hidden_as_history"
+   },
+   "reason": "Donor PR 5781 blob carried into the reconstructed source and then repaired for a defect found in stage review; donor behavior otherwise kept.",
+   "evidence": "donor blob is the source anchor; HEAD differs only by the reviewed repair; donor suite plus new negative control pass",
+   "judgment_transferred": false
+  },
+  {
+   "id": "DONOR-ARTIFACT-lf-creator-knowledge-preservation-v1.json",
+   "category": "SUPERSEDED_TRANSPORT",
+   "source": {
+    "commit": "962c632b6eedf5585d4b769356c269b9d8c18f36",
+    "path": "sandbox/lf_contract_gate_test/changesets/lf-creator-knowledge-preservation-v1.json",
+    "object_id": "f09c5b3265f8c2b0472091db886d30df88cfc6c4"
+   },
+   "disposition": "SUPERSEDED",
+   "reason": "One changeset manifest per PR; its path-to-family mapping is carried into the M04 stage manifest.",
+   "evidence": "sandbox/lf_contract_gate_test/changesets/lf-creator-m04-knowledge-preservation.json",
+   "judgment_transferred": false
+  },
+  {
+   "id": "OPEN-SEMANTIC-EXTRACTION",
+   "category": "DOMAIN_KNOWLEDGE_SOURCE",
+   "source": {
+    "commit": "fbc65f41d642dd75474084824320174cb94cf793",
+    "path": "profiles",
+    "object_id": "7f19b17a6d417d5d32b04c80c2ae0823c2968905"
+   },
+   "disposition": "OPEN",
+   "next_stage": "M05",
+   "reason": "Full semantic extraction of the 258 core pack files is not attested; criteria must come from applicable authority in M05.",
+   "evidence": "docs/lf_creator_donor_inventory_20261211.md: Full semantic extraction of every file is not attested",
+   "judgment_transferred": false
+  },
+  {
+   "id": "OPEN-SUCCESSOR-CONTRACT-ACTIVATION",
+   "category": "CONTRACT_SUCCESSOR_DECLARATION",
+   "source": {
+    "commit": "962c632b6eedf5585d4b769356c269b9d8c18f36",
+    "path": "gobernanza/contratos/contrato_perfil_lf.yaml",
+    "object_id": "0db80f3aaa9f36c442f73e991812668a5de94f74"
+   },
+   "disposition": "OPEN",
+   "next_stage": "M07",
+   "reason": "harness_artifact_integration_candidate stays CANDIDATE_REQUIRES_GOVERNED_ACTIVATION; activation is a separate governed operation.",
+   "evidence": "contrato_perfil_lf.yaml: runtime_enable_allowed false, effect_authority false",
+   "judgment_transferred": false
+  }
+ ],
+ "inventory_sha256": "a6b747f0aae8b1d25d41054067c3b59a61054676cd7e467b974c2aaa482149d3"
+}
