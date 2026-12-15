@@ -761,6 +761,7 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  ekb_evidence0 jsonb; ekb_step0 text; ekb_attempt0 int; ekb_sha0 text;
  native_attestation0 jsonb; native_source0 jsonb; native_issuer0 text; native_source_resolver0 text;
  native_issuer_contract0 text; native_source_receipt0 record; native_source_count0 int;
+ material_source0 jsonb; source_row0 private.lf_evidence_ledger_v1%ROWTYPE; source_id0 uuid; registry0 record;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -774,11 +775,11 @@ BEGIN
  ctx:=public.lf_execution_stage_context_v1(p_execution_id,p_step_id,p_event);
  b:=ctx#>'{harness,producer_binding}';
  p_oid:=to_regprocedure('public.lf_execution_facts_v1(text,text)');
+ -- The stage context seals the exact producer declaration and catalog digest.
+ -- Keep D03's generic consumer path; the effect/PIP path below separately
+ -- requires the installed PIP identity and exact definition.
  IF b->>'state' IS DISTINCT FROM 'DECLARATION_VERIFIED'
-  OR p_oid IS NULL
-  OR to_regprocedure(CASE WHEN b->>'producer_ref' IN ('lf_execution_facts_v1(text,text)','public.lf_execution_facts_v1(text,text)')
-         THEN 'public.lf_execution_facts_v1(text,text)' END) IS DISTINCT FROM p_oid
-  OR b->>'producer_definition_sha256' IS DISTINCT FROM encode(sha256(convert_to(pg_get_functiondef(p_oid),'UTF8')),'hex')
+  OR coalesce(b->>'producer_definition_sha256','') !~ '^[0-9a-f]{64}$'
  THEN reason0:='FACT_MATERIAL_PRODUCER_NOT_BOUND';
  ELSE
   SELECT count(*) INTO n FROM private.lf_execution_transition_receipts_v1 x
@@ -823,13 +824,126 @@ BEGIN
     IF n<>1 THEN reason0:='FACT_MATERIAL_OUTPUT_NOT_UNIQUE';
     ELSIF jsonb_typeof(d->'fact_resolver_refs') IS DISTINCT FROM 'object' THEN reason0:='FACT_MATERIAL_MAPPING_INVALID';
     ELSIF (SELECT count(*) FROM jsonb_object_keys(d->'fact_resolver_refs')) NOT BETWEEN 1 AND 64 THEN reason0:='FACT_MATERIAL_MAPPING_INVALID';
+    -- First use D03's resolver identity validation, then select a declared
+    -- generic readback or the stricter D04 PIP/effect-specific path.
     ELSIF (SELECT count(*) FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active
-       AND x.trust_level='TRUSTED_PROVIDER_BOUND' AND x.provider='SUPABASE'
-       AND x.verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST')<>1
-     OR NOT EXISTS(SELECT 1 FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active
+       AND x.trust_level='TRUSTED_PROVIDER_BOUND' AND x.resolver_id=d->>'resolver_id')<>1
+    THEN reason0:='FACT_MATERIAL_RESOLVER_UNAVAILABLE';
+    ELSIF NOT EXISTS(
+      SELECT 1 FROM private.lf_evidence_resolver_registry_v1 x
+      WHERE x.resolver_id=d->>'resolver_id' AND x.active AND x.trust_level='TRUSTED_PROVIDER_BOUND'
+       AND nullif(btrim(x.provider),'') IS NOT NULL AND nullif(btrim(x.verification_method),'') IS NOT NULL
+       AND (SELECT count(*) FROM private.lf_evidence_resolver_registry_v1 y
+          WHERE y.active AND y.trust_level='TRUSTED_PROVIDER_BOUND'
+            AND y.provider=x.provider AND y.verification_method=x.verification_method)=1)
+    THEN reason0:='FACT_MATERIAL_RESOLVER_AMBIGUOUS';
+    -- Generic evidence does not substitute for D04's effect and native
+    -- occurrence-specific checks. Do not allow a generic Ledger flag to
+    -- represent provenance or to authorize an EFFECT occurrence.
+    ELSIF d ? 'material_source' AND (
+       o->>'effect_scope' IS DISTINCT FROM 'NO_EFFECT'
+       OR d->'fact_resolver_refs' ?| ARRAY['native_provenance_valid','native_session_current','native_remote_fallback_used','native_execution_bound','native_executor_provider','authorized_executor_and_resume_bound'])
+    THEN reason0:='FACT_MATERIAL_SOURCE_REQUIRES_COMPETENT_OCCURRENCE_PRODUCER';
+    ELSIF d ? 'material_source' THEN
+     -- Generic path: consume a distinct, already VERIFIED producer readback.
+     -- This function does not contact providers, dispatch, or persist receipts.
+     -- A registered resolver is necessary, but not sufficient.
+     material_source0:=d->'material_source';
+     IF jsonb_typeof(material_source0) IS DISTINCT FROM 'object'
+       OR material_source0->>'mode' IS DISTINCT FROM 'VERIFIED_LEDGER_READBACK'
+       OR EXISTS(SELECT 1 FROM unnest(ARRAY['gate_code','receipt_kind','subject_type']) x(k)
+         WHERE jsonb_typeof(material_source0->x.k) IS DISTINCT FROM 'string'
+           OR nullif(btrim(material_source0->>x.k),'') IS NULL)
+       OR material_source0->>'receipt_kind'='NORMATIVE_FACT_MATERIAL'
+     THEN reason0:='FACT_MATERIAL_SOURCE_DECLARATION_INVALID';
+     ELSE
+       SELECT count(*), min(l.receipt_id::text)::uuid INTO n,source_id0
+       FROM private.lf_evidence_ledger_v1 l
+       JOIN private.lf_evidence_resolver_registry_v1 x ON x.resolver_id=l.resolver_id
+         AND x.provider=l.provider AND x.verification_method=l.verification_method
+         AND x.active AND x.trust_level='TRUSTED_PROVIDER_BOUND'
+       WHERE l.execution_id=p_execution_id AND l.resolver_id=d->>'resolver_id'
+         AND l.gate_code=material_source0->>'gate_code'
+         AND l.receipt_kind=material_source0->>'receipt_kind'
+         AND l.subject_type=material_source0->>'subject_type'
+         AND l.subject_ref=o->>'event_id'
+         AND l.receipt_payload#>>'{producer_readback,output_code}'=p_output_code
+         AND l.verification_state='VERIFIED' AND l.verified_at IS NOT NULL
+         AND l.created_by_execution_id<>l.execution_id
+         AND l.authority_ref=o->>'authority_receipt_ref'
+         AND l.verification_payload->'provider_readback_verified'='true'::jsonb
+         AND l.verification_payload->'digest_recomputed'='true'::jsonb
+         AND l.receipt_payload->>'resolver_id'=l.resolver_id
+         AND l.receipt_payload->>'composition_sha256' ~ '^[0-9a-f]{64}$'
+         AND l.receipt_sha256 ~ '^[0-9a-f]{64}$';
+       IF n<>1 THEN reason0:='FACT_MATERIAL_SOURCE_RECEIPT_NOT_UNIQUE';
+       ELSE
+        SELECT * INTO STRICT source_row0 FROM private.lf_evidence_ledger_v1 WHERE receipt_id=source_id0;
+        rb:=source_row0.receipt_payload->'producer_readback';
+        -- Recompute the canonical Ledger envelope and composition, not
+        -- merely the hash shape. The append-only writer remains authoritative.
+        IF source_row0.receipt_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(
+          jsonb_build_object('schema_version','LF_EVIDENCE_LEDGER_RECEIPT_V1',
+            'execution_id',source_row0.execution_id,'capability_code',source_row0.capability_code,
+            'gate_code',source_row0.gate_code,'receipt_kind',source_row0.receipt_kind,
+            'subject_type',source_row0.subject_type,'subject_ref',source_row0.subject_ref,
+            'subject_sha256',source_row0.subject_sha256,'source_head_sha',source_row0.source_head_sha,
+            'authority_ref',source_row0.authority_ref,'resolver_id',source_row0.resolver_id,
+            'provider',source_row0.provider,'provider_ref',source_row0.provider_ref,
+            'verification_method',source_row0.verification_method,'verification_state',source_row0.verification_state,
+            'verification_payload',source_row0.verification_payload,'receipt_payload',source_row0.receipt_payload,
+            'created_by_execution_id',source_row0.created_by_execution_id))
+          OR source_row0.receipt_payload->>'composition_sha256' IS DISTINCT FROM private.lf_sha256_jsonb_v1(
+          jsonb_build_object('schema_version','LF_EVIDENCE_COMPOSITION_V1',
+            'orchestrator_execution_id',source_row0.receipt_payload->>'orchestrator_execution_id',
+            'plan_digest',source_row0.receipt_payload->>'plan_digest',
+            'ledger_execution_id',source_row0.created_by_execution_id,
+            'producer_execution_id',source_row0.execution_id,'producer_capability_code',source_row0.capability_code,
+            'gate_code',source_row0.gate_code,'receipt_kind',source_row0.receipt_kind,
+            'subject_type',source_row0.subject_type,'subject_ref',source_row0.subject_ref,
+            'subject_sha256',source_row0.subject_sha256,'source_head_sha',source_row0.source_head_sha,
+            'authority_ref',source_row0.authority_ref,'resolver_id',source_row0.resolver_id,
+            'provider',source_row0.provider,'provider_ref',source_row0.provider_ref,
+            'verification_method',source_row0.verification_method))
+        THEN reason0:='FACT_MATERIAL_LEDGER_DIGEST_MISMATCH';
+        ELSIF jsonb_typeof(rb) IS DISTINCT FROM 'object'
+          OR rb->>'schema_version' IS DISTINCT FROM 'LF_DECLARED_PRODUCER_READBACK_V1'
+          OR rb->'occurrence' IS DISTINCT FROM o
+          OR rb->>'producer_revision' IS DISTINCT FROM b->>'operation_revision_sha256'
+          OR rb->>'producer_digest' IS DISTINCT FROM b->>'producer_definition_sha256'
+          OR rb->>'resolver_id' IS DISTINCT FROM d->>'resolver_id'
+          OR rb->>'source_head_sha' IS DISTINCT FROM source_row0.source_head_sha
+          OR rb->'fixture_only' IS DISTINCT FROM 'false'::jsonb
+          OR rb->'effect_authority' IS DISTINCT FROM 'false'::jsonb
+          OR source_row0.subject_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(rb)
+          OR jsonb_typeof(rb->'facts') IS DISTINCT FROM 'object'
+        THEN reason0:='FACT_MATERIAL_SOURCE_READBACK_MISMATCH';
+        ELSIF (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(rb->'facts') k)
+           IS DISTINCT FROM (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(d->'fact_resolver_refs') k)
+        THEN reason0:='FACT_MATERIAL_SOURCE_COVERAGE_MISMATCH';
+        ELSE
+         FOR kv IN SELECT key,value FROM jsonb_each(d->'fact_resolver_refs') LOOP
+          IF jsonb_typeof(kv.value) IS DISTINCT FROM 'string' OR nullif(btrim(kv.value#>>'{}'),'') IS NULL
+            OR rb#>>ARRAY['facts',kv.key,'resolver_ref'] IS DISTINCT FROM kv.value#>>'{}'
+            OR jsonb_typeof(rb#>ARRAY['facts',kv.key,'value']) IS DISTINCT FROM 'boolean'
+            OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
+          THEN reason0:='FACT_MATERIAL_SOURCE_FACT_UNVERIFIED';EXIT;END IF;
+          vals:=vals||jsonb_build_object(kv.key,rb->'facts'->kv.key);
+          source_refs0:=source_refs0||jsonb_build_object(kv.key,jsonb_build_object(
+           'ledger_ref','supabase://private/lf_evidence_ledger_v1/'||source_row0.receipt_id||'#'||source_row0.receipt_sha256,
+           'subject_sha256',source_row0.subject_sha256,'source_head_sha',source_row0.source_head_sha));
+         END LOOP;
+        END IF;
+       END IF;
+     END IF;
+    ELSIF p_oid IS NULL
+      OR to_regprocedure(CASE WHEN b->>'producer_ref' IN ('lf_execution_facts_v1(text,text)','public.lf_execution_facts_v1(text,text)')
+         THEN 'public.lf_execution_facts_v1(text,text)' END) IS DISTINCT FROM p_oid
+      OR b->>'producer_definition_sha256' IS DISTINCT FROM encode(sha256(convert_to(pg_get_functiondef(p_oid),'UTF8')),'hex')
+      OR NOT EXISTS(SELECT 1 FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active
        AND x.resolver_id=d->>'resolver_id' AND x.trust_level='TRUSTED_PROVIDER_BOUND'
        AND x.provider='SUPABASE' AND x.verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST')
-    THEN reason0:='FACT_MATERIAL_RESOLVER_UNAVAILABLE';
+    THEN reason0:='FACT_MATERIAL_SOURCE_DECLARATION_REQUIRED';
     ELSE
      -- The input is the sealed occurrence; resolve values only via the
      -- installed PIP. Null remains unknown, not false or positive.
