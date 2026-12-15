@@ -1242,7 +1242,29 @@ def terminal_readback(final, history, steps, eid, offer):
             "parent_completion_attested":False,"terminal_response_allowed":False,
             "next_action":"RECOVER_CANONICAL_PARENT_CONTRACT"}
 
-def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate):
+def verify_program_stage(program_api, receiver, config, mandate):
+    """Pre-admission, read-only. Any rejection (deterministic PROGRAM_* or a
+    transport failure) surfaces as one runner-local terminal code so D07 can
+    prove it happened before admission, without inventing a receipt."""
+    reason=None
+    try:
+        return program_api["verify_program_stage"](receiver,config,mandate)
+    except RuntimeError as exc:
+        reason=str(exc)
+    print("NATIVE_PROGRAM_STAGE_REJECTED="+compact({"reason":reason,"effect_authority":False}),flush=True)
+    require(False,"NATIVE_PROGRAM_STAGE_REJECTED")
+
+
+def claim_program_stage(program_api, receiver, program):
+    if program is None:
+        return None
+    program=program_api["claim_program_stage"](receiver,program)
+    if program["admission_comment_id"] is not None:
+        print("LF_NATIVE_PROGRAM_STAGE_ADMITTED="+compact(program_api["public_view"](program)),flush=True)
+    return program
+
+
+def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate, program=None):
     """Deliver the existing exit obligation to the owning native session.
     A local result cannot attest the original owner plan. No new dispatch,
     lease, parent, or authority is fabricated after local completion.
@@ -1305,6 +1327,16 @@ def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate):
                 "recover its authoritative plan/cursor, consume the next eligible contract through "
                 "its existing admission/dispatch route, and verify readback. "
                 "Do not reopen local work, infer global completion or wait for another owner prompt."}
+    if program is not None:
+        # Verified staged-program binding lets exactly one successor carrier
+        # consume this exit (program_continuity.py). Identity only, no authority.
+        require(isinstance(program,dict) and re.fullmatch(r"[0-9a-f]{64}",program.get("program_sha256") or "")
+                and isinstance(program.get("stage_id"),str),"NATIVE_EXIT_CONTINUATION_SCOPE_INVALID")
+        material["program"]={k:program[k] for k in ("program_sha256","plan_path","plan_ref",
+            "plan_sha256","stage_id","admission_comment_id")}
+        # Published only after verified local terminal readback, so a declared
+        # stage closure is closed; otherwise the exit admits only continuation.
+        material["program"]["stage_closed"]=program.get("closes_stage") is True
     body="LF_NATIVE_EXIT_CONTINUATION_V1\n"+compact(material)
     def exact():
         return [c for c in receiver.comments() if c.get("body")==body
@@ -1440,7 +1472,17 @@ def modular_policy_readback(receiver,eid):
     return result
 
 
-def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,mandate=None):
+def admitted_program_binding(program):
+    """Project the already verified program, not a second plan or registry."""
+    if program is None:
+        return None
+    return {k:program[k] for k in ("program_sha256","plan_path","plan_ref","plan_sha256",
+        "stage_id","closes_stage","predecessors","entry_stage","acceptance_items_covered")} | {
+        "consumer_mandate_sha256":program["_spec"]["consumer_mandate_sha256"],
+        "effect_authority":False}
+
+
+def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,mandate=None,*,program=None):
     policy_source=modular_policy_source(receiver,eid,scope)
     template=continuation_template(policy_source["policy_payload"])
     observed={"runtime_real_autorizado":True,"costo_cero_acreditado":True,"evidencia_sustituta":False,"bypass_generador":False}
@@ -1449,6 +1491,11 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
       "run_id":receiver.run,"observed_facts":observed,"native_parent_binding":binding}
     if mandate is not None:
         manifest["direct_mandate"]=mandate
+    program_binding=admitted_program_binding(program)
+    if program_binding is not None:
+        require(mandate is None or program_binding["consumer_mandate_sha256"]==mandate["mandate_sha256"],
+                "NATIVE_PROGRAM_ADMISSION_BINDING_MISMATCH")
+        manifest["native_program_binding"]=program_binding
     # Registration and admission are actual PG17 transactions. All task names
     # are data supplied by the active event and then resolved from the registry.
     init=receiver.sql(r"""BEGIN;
@@ -1490,8 +1537,8 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
         'native_continuation_template',:'template'::jsonb,'native_parent_binding',:'binding'::jsonb,
         'harness_modular_configuration',:'policy_source'::jsonb,
         'harness_reuse_scope_sha256',private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at'))
-       || CASE WHEN (:'manifest'::jsonb)#>'{direct_mandate,continuation_plan}' IS NOT NULL
-          THEN jsonb_build_object('continuation_plan',(:'manifest'::jsonb)#>'{direct_mandate,continuation_plan}')
+        || CASE WHEN (:'manifest'::jsonb) ? 'native_program_binding'
+          THEN jsonb_build_object('native_program_binding',(:'manifest'::jsonb)->'native_program_binding')
           ELSE '{}'::jsonb END
       FROM private.lf_harness_shadow_scope_v1 q WHERE operation_code=:'op';
       INSERT INTO private.lf_harness_step_class_v1(operation_code,classification_version,classified_for_revision_sha256,step_id,effect_class,destination_phase,never_reuse,rationale)
@@ -1516,17 +1563,17 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
     require(template==continuation_template(snapshot["snapshot"]["policy_payload"]),
             "NATIVE_CONTINUATION_PROJECTION_READBACK_MISMATCH")
     init["modular_configuration"]=snapshot
-    if isinstance(mandate,dict) and "continuation_plan" in mandate:
-        init["continuation_plan_readback"]=continuation_plan_admission_readback(
-            receiver,eid,mandate["continuation_plan"],snapshot["operation_revision_sha256"])
+    if program_binding is not None:
+        init["program_admission_readback"]=program_admission_readback(
+            receiver,eid,program_binding,snapshot["operation_revision_sha256"])
     print("NATIVE_PG17_ADMISSION_OPEN="+compact(init),flush=True)
     return init
 
-def continuation_plan_admission_readback(receiver,eid,expected,revision):
-    """Reconcile the actual admitted origin, not a declaration or CI result."""
+def program_admission_readback(receiver,eid,expected,revision):
+    """Read both persisted program copies under the exact admitted revision."""
     rb=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
-      'execution_plan',e.manifest#>'{direct_mandate,continuation_plan}',
-      'operation_plan',c.allowed->'continuation_plan',
+      'execution_program',e.manifest->'native_program_binding',
+      'operation_program',c.allowed->'native_program_binding',
       'operation_revision_sha256',r.pin_sha256)
       FROM public.lf_operation_execution e
       JOIN public.lf_operation_contracts c ON c.operation_code=e.operation_code
@@ -1537,9 +1584,9 @@ def continuation_plan_admission_readback(receiver,eid,expected,revision):
         AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
         AND r.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)),'{}'::jsonb);""",
         eid,"",run_id=receiver.run)
-    require(rb=={"execution_plan":expected,"operation_plan":expected,
+    require(rb=={"execution_program":expected,"operation_program":expected,
                 "operation_revision_sha256":revision},
-            "NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED")
+            "NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED")
     return rb
 
 
@@ -1587,59 +1634,6 @@ def resolve_consumed_successor(receiver, eid, settled, steps):
         "consumed_receipt_sha256":settled.get("receipt_sha256"),"next_offer":o}),flush=True)
     return o
 
-def continuation_plan_pin(receiver,config):
-    """Pin an explicitly owner-declared cross-process plan at its origin.
-
-    The existing receiver authenticates the owner event. Local run/PR identity
-    stays separate, so existing recovery archive identities are not rewritten.
-    Until successor admission and cumulative recovery inheritance are wired,
-    a later cursor cannot be admitted by this origin-only path.
-    """
-    declared=config.get("continuation_plan")
-    code="NATIVE_CONTINUATION_PLAN_INVALID"
-    require(isinstance(declared,dict) and set(declared)=={"operations","cursor"},code)
-    operations=declared["operations"]
-    cursor=declared["cursor"]
-    require(isinstance(operations,list) and 2<=len(operations)<=8
-            and type(cursor) is int and 0<=cursor<len(operations),code)
-    for operation in operations:
-        require(isinstance(operation,dict)
-                and set(operation)=={"carrier","branch","pr_number","request_sha256"}
-                and operation["carrier"] in ("native","pase")
-                and isinstance(operation["branch"],str) and operation["branch"]
-                and operation["branch"]!="main"
-                and type(operation["pr_number"]) is int and operation["pr_number"]>0
-                and isinstance(operation["request_sha256"],str)
-                and re.fullmatch(r"[0-9a-f]{64}",operation["request_sha256"]),code)
-    require(len({(o["carrier"],o["branch"],o["pr_number"]) for o in operations})
-            ==len(operations),code)
-    current=receiver.gh(f"repos/{receiver.repo}/actions/runs/{receiver.run}")
-    require(str(current.get("id"))==str(receiver.run)
-            and current.get("head_sha")==receiver.head
-            and current.get("event")=="pull_request"
-            and current.get("run_attempt")==1
-            and current.get("head_branch")==receiver.branch
-            and current.get("head_repository",{}).get("full_name")==receiver.repo
-            and any(p.get("number")==receiver.pr_number for p in current.get("pull_requests",[])),code)
-    request={"scope":config["scope"],"steps":config["steps"],"parent_steps":config.get("parent_steps")}
-    exact={"carrier":recovery_channel(current),"branch":receiver.branch,
-           "pr_number":receiver.pr_number,
-           "request_sha256":hashlib.sha256(compact(request).encode()).hexdigest()}
-    require(exact==operations[cursor],code)
-    owner=receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
-    issue=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
-    require(type(owner) is int and owner>0
-            and issue.get("number")==receiver.issue and issue.get("state")=="open"
-            and issue.get("pull_request") is None and issue.get("user",{}).get("id")==owner,code)
-    # A later cursor needs the original plan pin, authenticated predecessor
-    # terminal receipt and inherited budget. A copied declaration is not proof.
-    require(cursor==0,"NATIVE_CONTINUATION_SUCCESSOR_ADMISSION_REQUIRED")
-    plan={"repository":receiver.repo,"tracking_issue":receiver.issue,"owner_id":owner,
-          "scope":config["scope"],"operations":operations}
-    return {"plan":plan,"plan_sha256":hashlib.sha256(compact(plan).encode()).hexdigest(),
-            "cursor":cursor,"effect_authority":False}
-
-
 def direct_mandate_identity(receiver,config):
     # The literal owner event is already authenticated by the existing receiver.
     # Source refs resolved by prepare_steps are revision-local, not mandate identity.
@@ -1647,15 +1641,14 @@ def direct_mandate_identity(receiver,config):
               "pr_number":receiver.pr_number,"tracking_issue":receiver.issue,
               "scope":config["scope"],"steps":config["steps"],
               "parent_steps":config.get("parent_steps")}
+    # Optional staged-program binding is part of the owner mandate only when
+    # declared, so legacy mandate digests are unchanged.
+    for key in ("program","predecessors"):
+        if key in config:
+            material[key]=config[key]
     require(config["scope"]=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
-    identity={**{k:material[k] for k in ("repository","branch","pr_number","tracking_issue","scope")},
-              "mandate_sha256":hashlib.sha256(compact(material).encode()).hexdigest()}
-    if "continuation_plan" in config:
-        identity["continuation_plan"]=continuation_plan_pin(receiver,config)
-        # Do not let a new plan silently inherit a different local mandate.
-        identity["mandate_sha256"]=hashlib.sha256(compact(
-            {**material,"continuation_plan":identity["continuation_plan"]}).encode()).hexdigest()
-    return identity
+    return {**{k:material[k] for k in ("repository","branch","pr_number","tracking_issue","scope")},
+            "mandate_sha256":hashlib.sha256(compact(material).encode()).hexdigest()}
 
 
 # The channel is not part of the mandate identity. Both channels use the
@@ -1890,7 +1883,9 @@ def native_setup_failure_before_admission(source,log):
         checks=(("require_current(receiver,\"NATIVE_OPERATION_CONFIG_INVALID\")",
                  "require_current","NATIVE_OPERATION_CONFIG_INVALID"),
                 ("prior=previous_recovery_receipt(receiver,mandate)",
-                 "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"))
+                 "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"),
+                ("program=verify_program_stage(program_api,receiver,config,mandate)",
+                 "verify_program_stage","NATIVE_PROGRAM_STAGE_REJECTED"))
         for statement,callee,code in checks:
             line=frame("_run",statement)
             if line is None or line>=min(admissions):
@@ -1901,6 +1896,10 @@ def native_setup_failure_before_admission(source,log):
                 continue
             if callee=="require_current":
                 return bool(frame(callee,"raise RuntimeError(code)"))
+            if callee=="verify_program_stage":
+                # Read-only pre-admission rejection: no consumption was recorded.
+                return bool(frame(callee,'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
+                            and frame("require","raise RuntimeError(code)"))
             matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in previous_recovery_receipt\s*\n',log)
             if len(matches)!=1:
                 return False
@@ -1935,6 +1934,14 @@ def verified_native_bootstrap_failure(receiver,run,job):
     return True
 
 
+def prior_runs_of_current_pr(runs,pr_created_at,current_run):
+    """A reused branch keeps earlier PRs' runs, and GitHub may list the newer
+    open PR on them. A run created before this PR existed cannot be one of its
+    attempts; it is excluded instead of being read as a foreign archive."""
+    return [r for r in runs if type(r.get("id")) is int and r["id"]<int(current_run)
+            and isinstance(r.get("created_at"),str) and r["created_at"]>=pr_created_at]
+
+
 def previous_recovery_receipt(receiver,mandate):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
@@ -1953,8 +1960,10 @@ def previous_recovery_receipt(receiver,mandate):
         return rows
     q=urllib.parse.urlencode({"branch":receiver.branch,"event":"pull_request","per_page":100})
     runs=all_rows(f"{root}/runs?{q}","workflow_runs")
-    older=sorted((r for r in runs if type(r.get("id")) is int and r["id"]<int(receiver.run)
-                  and recovery_channel(r) is not None),key=lambda r:r["id"])
+    pr=receiver.gh(f"repos/{receiver.repo}/pulls/{receiver.pr_number}")
+    require(pr.get("number")==receiver.pr_number and isinstance(pr.get("created_at"),str),code)
+    older=sorted((r for r in prior_runs_of_current_pr(runs,pr["created_at"],receiver.run)
+                  if recovery_channel(r) is not None),key=lambda r:r["id"])
     archives=[]
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
     for run in older:
@@ -2226,13 +2235,18 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     return rb if details else rb["attempts_used"]+inherited
 
 
-def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None):
+def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
+                      before_dispatch=None):
     history=[]
     offer=init["offer"]
     inherited=init.get("prior_recovery")
     if inherited:
         bind_prior_recovery(receiver,eid,init["direct_mandate"],inherited)
     try:
+        # Post-admission hooks (e.g. staged-program successor claim) run inside
+        # the existing checkpoint boundary, so a failure leaves a recovery receipt.
+        if before_dispatch is not None:
+            before_dispatch()
         while offer["state"]=="OPEN":
             o=offer["offer"]; did=o["dispatch_id"]; cursor=o["cursor_step"]
             binding={"execution_id":eid,"dispatch_id":did,"cursor_step":cursor,"head_sha":receiver.head,
@@ -2427,6 +2441,16 @@ def _run(receiver,native_dispatch):
     require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
     mandate=direct_mandate_identity(receiver,config)
     local_mandate=mandate
+    # Generic staged-program successor admission (no-op without "program").
+    # Read-only verification now; consumption is recorded only once the local
+    # operation is admitted and open (claim_program_stage).
+    program_api=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))
+    program=verify_program_stage(program_api,receiver,config,mandate)
+    if program is not None:
+        print("LF_NATIVE_PROGRAM_STAGE_VERIFIED="+compact(program_api["public_view"](program)),flush=True)
+    program_box=[program]
+    def claim_hook():
+        program_box[0]=claim_program_stage(program_api,receiver,program_box[0])
     prepare_steps(receiver,root,steps)
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
@@ -2460,11 +2484,12 @@ def _run(receiver,native_dispatch):
     owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
     receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
     if parent_steps is None:
-        init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate)
+        init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate,program=program)
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
-        result=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
-        publish_exit_continuation(receiver,result,receipt_path,local_mandate)
+        result=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,
+                                 before_dispatch=claim_hook)
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program_box[0])
         return 0
 
     # Both operations and their exact relationship are pinned from the owner
@@ -2478,10 +2503,10 @@ def _run(receiver,native_dispatch):
       'child_request_sha256',private.lf_canonical_sha256_v1(:'child_steps'::jsonb),
       'head_sha',:'head','event_sha',:'event_sha','run_id',:'run_id');""",
       eid,"",parent=parent,parent_steps=compact(parent_steps),child_steps=compact(steps),run_id=receiver.run)
-    parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"],mandate)
+    parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"],mandate,program=program)
     parent_init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="parent",local_parent_execution_id=parent)
     ensure_active_parent(receiver,parent,binding,parent_steps[0]["step_id"],parent_init["admission"])
-    init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"],mandate)
+    init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"],mandate,program=program)
     init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=parent)
     require(init["offer"]["state"]=="OPEN","NATIVE_CHILD_OPEN_FAILED")
     pre=receiver.sql("""SELECT jsonb_build_object('offer',private.lf_native_sandbox_offer_v1(:'eid'),
@@ -2496,7 +2521,8 @@ def _run(receiver,native_dispatch):
       SELECT private.lf_native_sandbox_offer_v1(:'eid');
       ROLLBACK;""",parent,"")
     require(drift.get("code")=="NATIVE_PARENT_BINDING_INVALID","NATIVE_PARENT_DRIFT_NOT_REFUSED")
-    child=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
+    child=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,
+                            before_dispatch=claim_hook)
     parent_offer=None
     parent_started=False
     result=None
@@ -2520,7 +2546,7 @@ def _run(receiver,native_dispatch):
             "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT"})
         receipt_path.write_text(compact(result)+"\n")
         print("NATIVE_PG17_PARENT_TERMINAL="+compact(result["exit_gate"]),flush=True)
-        publish_exit_continuation(receiver,result,receipt_path,local_mandate)
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program_box[0])
         return 0
     except Exception as exc:
         if str(exc)=="SUPERSEDED_BY_MERGE":

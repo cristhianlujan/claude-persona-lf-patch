@@ -6,6 +6,10 @@ from pathlib import Path
 
 m=runpy.run_path(str(Path(__file__).with_name("runner.py")))
 check=m["terminal_readback"]
+# Staged-program successor admission runs in this same CI step.
+_program_tests=runpy.run_path(str(Path(__file__).with_name("test_program_continuity.py")))
+ProgramAdmission=_program_tests["ProgramAdmission"]
+ProgramRunnerBinding=_program_tests["RunnerBinding"]
 checkpoint=m["failure_checkpoint"]
 
 class NativePreAdmissionProof(unittest.TestCase):
@@ -43,6 +47,20 @@ class NativePreAdmissionProof(unittest.TestCase):
         # Actions prefixes every traceback line with a timestamp.
         log="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in self.trace().splitlines())
         self.assertTrue(self.check(self.source,log))
+
+    def program_trace(self):
+        return ("Traceback (most recent call last):\n"
+                +self.frame("run","return _run(receiver,native_dispatch)")
+                +self.frame("_run","program=verify_program_stage(program_api,receiver,config,mandate)")
+                +self.frame("verify_program_stage",'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
+                +self.frame("require","raise RuntimeError(code)")
+                +"RuntimeError: NATIVE_PROGRAM_STAGE_REJECTED\n")
+
+    def test_program_stage_rejection_is_pre_admission(self):
+        self.assertTrue(self.check(self.source,self.program_trace()))
+        self.assertFalse(self.check(self.source,self.program_trace()+"NATIVE_PG17_ADMISSION_OPEN={}"))
+        self.assertFalse(self.check(self.source,self.program_trace().replace(
+            "RuntimeError: NATIVE_PROGRAM_STAGE_REJECTED","RuntimeError: PROGRAM_PREDECESSOR_REQUIRED")))
 
     def test_missing_archive_is_not_proof(self):
         self.assertFalse(self.check(self.source,"missing receipt"))
@@ -497,63 +515,52 @@ class ExitGate(unittest.TestCase):
                                       template, {}, scope)["modular_configuration"]
         self.assertEqual(before["snapshot"], source)
 
-        # Qualify the same origin admission on the real disposable PG17
-        # substrate. The owner event and GitHub metadata here are fixtures;
-        # the operation revision, execution manifest and recorder pins are not.
+        # Reuse the canonical staged-program verifier from main. GitHub event
+        # metadata is a fixture; the admission and operation revision are real PG17.
+        import base64
         import hashlib
         import uuid
         nonce=uuid.uuid4().hex
-        origin_pr=int(nonce[:8],16)+1
-        tracking=origin_pr+2
-        owner=origin_pr+3
+        plan_bytes=json.dumps({"stages":[{"id":"origin","depends_on":[],
+            "acceptance":steps[0]["criteria"]},{"id":"next","depends_on":["origin"]}]}).encode()
+        plan_sha=hashlib.sha256(plan_bytes).hexdigest()
         origin=SimpleNamespace(sql=sql,repo=carrier.repo,head=head,event_sha=head,
-            run=str(origin_pr+4),branch="fixture-"+nonce,pr_number=origin_pr,issue=tracking)
+            run="program-"+nonce,branch="fixture-"+nonce,pr_number=1,issue=2)
         def origin_gh(path):
-            if path==f"repos/{origin.repo}":
-                return {"owner":{"id":owner}}
-            if path==f"repos/{origin.repo}/issues/{tracking}":
-                return {"number":tracking,"state":"open","user":{"id":owner}}
-            if path==f"repos/{origin.repo}/actions/runs/{origin.run}":
-                return {"id":int(origin.run),"head_sha":head,"event":"pull_request",
-                    "run_attempt":1,"head_branch":origin.branch,
-                    "head_repository":{"full_name":origin.repo},
-                    "pull_requests":[{"number":origin_pr}],
-                    "path":".github/workflows/saly-creative-order-create-pg17.yml"}
-            raise AssertionError(path)
+            self.assertEqual(path,f"repos/{origin.repo}/contents/fixture-plan.json?ref={head}")
+            return {"type":"file","encoding":"base64","content":base64.b64encode(plan_bytes).decode()}
         origin.gh=origin_gh
-        request={"scope":scope,"steps":copy.deepcopy(steps),"parent_steps":None}
-        request_digest=hashlib.sha256(m["compact"](request).encode()).hexdigest()
-        request["continuation_plan"]={"cursor":0,"operations":[
-            {"carrier":"native","branch":origin.branch,"pr_number":origin_pr,
-             "request_sha256":request_digest},
-            {"carrier":"pase","branch":"fixture-next-"+nonce,"pr_number":origin_pr+1,
-             "request_sha256":hashlib.sha256(nonce.encode()).hexdigest()}]}
-        mandate=m["direct_mandate_identity"](origin,request)
-        plan=mandate["continuation_plan"]
-        eid="PLAN-PROBE-"+nonce
-        op="OP_PLAN_PROBE_"+nonce.upper()
-        admitted=m["admit_operation"](origin,eid,op,request["steps"],template,{},scope,mandate)
+        cfg={"scope":scope,"steps":copy.deepcopy(steps),
+            "program":{"plan_path":"fixture-plan.json","plan_ref":head,
+                       "plan_sha256":plan_sha,"stage_id":"origin","closes_stage":True}}
+        mandate=m["direct_mandate_identity"](origin,cfg)
+        api=runpy.run_path(str(runtime/"program_continuity.py"))
+        program=api["verify_program_stage"](origin,cfg,mandate)
+        pin=m["admitted_program_binding"](program)
+        self.assertEqual(pin["consumer_mandate_sha256"],mandate["mandate_sha256"])
+        eid="PROGRAM-PROBE-"+nonce
+        op="OP_PROGRAM_PROBE_"+nonce.upper()
+        admitted=m["admit_operation"](origin,eid,op,cfg["steps"],template,{},scope,mandate,program=program)
         revision=admitted["modular_configuration"]["operation_revision_sha256"]
-        readback=m["continuation_plan_admission_readback"]
-        expected={"execution_plan":plan,"operation_plan":plan,
+        readback=m["program_admission_readback"]
+        expected={"execution_program":pin,"operation_program":pin,
                   "operation_revision_sha256":revision}
         self.assertEqual(admitted["admission"]["outcome"],"ADMITTED")
-        self.assertEqual(admitted["continuation_plan_readback"],expected)
-        self.assertEqual(readback(origin,eid,plan,revision),expected)
-        # No retroactive plan attribution or drift acceptance.
-        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED"):
-            readback(origin,"POLICY-PROBE-OLD",plan,revision)
-        wrong=copy.deepcopy(plan)
-        wrong["cursor"]=1
-        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED"):
+        self.assertEqual(admitted["program_admission_readback"],expected)
+        self.assertEqual(readback(origin,eid,pin,revision),expected)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
+            readback(origin,"POLICY-PROBE-OLD",pin,revision)
+        wrong=copy.deepcopy(pin)
+        wrong["stage_id"]="next"
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
             readback(origin,eid,wrong,revision)
-        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED"):
-            readback(origin,eid,plan,"f"*64)
-        foreign=SimpleNamespace(sql=sql,run=origin.run+"1")
-        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED"):
-            readback(foreign,eid,plan,revision)
-        self.assertEqual(readback(origin,eid,plan,revision),expected)
-        print("LF_CONTINUATION_PLAN_ORIGIN_PG17=ADMITTED_PINNED_READBACK; NEGATIVES=4/4; AUTHORITY_FIXTURE=true",flush=True)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
+            readback(origin,eid,pin,"f"*64)
+        foreign=SimpleNamespace(sql=sql,run=origin.run+"-foreign")
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
+            readback(foreign,eid,pin,revision)
+        self.assertEqual(readback(origin,eid,pin,revision),expected)
+        print("LF_PROGRAM_ORIGIN_PG17=ADMITTED_PINNED_READBACK; NEGATIVES=4/4; AUTHORITY_FIXTURE=true",flush=True)
 
         # Use the complete admitted PG17 snapshot for both native call shapes.
         # Neither the ordinary contract nor its repair receives an event list.
@@ -1229,69 +1236,6 @@ class ParentActivation(unittest.TestCase):
     def test_exact_replay(self):
         self.bound["state"]="REPLAY_BOUND"; self.assertEqual(self.check()["state"],"OPEN")
 
-
-
-class ContinuationPlanOrigin(unittest.TestCase):
-    """Owner event fixture; never attributes a plan to an old receipt."""
-    def setUp(self):
-        from types import SimpleNamespace
-        import hashlib
-        self.config={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
-                     "steps":[{"step_id":"qualify"}]}
-        self.digest=hashlib.sha256(m["compact"](
-            {**self.config,"parent_steps":None}).encode()).hexdigest()
-        self.config["continuation_plan"]={"cursor":0,"operations":[
-            {"carrier":"native","branch":"origin","pr_number":1,"request_sha256":self.digest},
-            {"carrier":"pase","branch":"successor","pr_number":2,"request_sha256":"b"*64}]}
-        self.run={"id":3,"head_sha":"a"*40,"event":"pull_request","run_attempt":1,
-                  "head_branch":"origin","head_repository":{"full_name":"fixture/repo"},
-                  "pull_requests":[{"number":1}],
-                  "path":".github/workflows/saly-creative-order-create-pg17.yml"}
-        self.issue={"number":4,"state":"open","user":{"id":5}}
-        self.receiver=SimpleNamespace(repo="fixture/repo",branch="origin",pr_number=1,
-                                      issue=4,head="a"*40,run="3",gh=self.gh)
-    def gh(self,path):
-        if path=="repos/fixture/repo": return {"owner":{"id":5}}
-        if path=="repos/fixture/repo/issues/4": return self.issue
-        if path=="repos/fixture/repo/actions/runs/3": return self.run
-        raise AssertionError(path)
-    def identity(self):
-        return m["direct_mandate_identity"](self.receiver,self.config)
-    def test_origin_pin_is_stable_across_local_source_revision(self):
-        original=self.identity()
-        self.receiver.head=self.run["head_sha"]="c"*40
-        self.assertEqual(self.identity(),original)
-        self.assertFalse(original["continuation_plan"]["effect_authority"])
-        self.assertEqual(original["continuation_plan"]["cursor"],0)
-    def test_legacy_does_not_receive_plan_retroactively(self):
-        del self.config["continuation_plan"]
-        self.assertNotIn("continuation_plan",self.identity())
-    def test_wrong_request_rejected(self):
-        self.config["steps"][0]["step_id"]="different"
-        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_INVALID"):
-            self.identity()
-    def test_foreign_owner_issue_rejected(self):
-        self.issue["user"]["id"]=7
-        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_INVALID"):
-            self.identity()
-    def test_foreign_carrier_rejected(self):
-        self.run["path"]=".github/workflows/pase.yml"
-        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_INVALID"):
-            self.identity()
-    def test_successor_requires_verified_admission_not_copied_plan(self):
-        self.config["continuation_plan"]["cursor"]=1
-        self.config["continuation_plan"]["operations"][1]["request_sha256"]=self.digest
-        self.receiver.branch=self.run["head_branch"]="successor"
-        self.receiver.pr_number=2
-        self.run["pull_requests"]=[{"number":2}]
-        self.run["path"]=".github/workflows/pase.yml"
-        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_SUCCESSOR_ADMISSION_REQUIRED"):
-            self.identity()
-    def test_duplicate_target_rejected(self):
-        self.config["continuation_plan"]["operations"][1]=copy.deepcopy(
-            self.config["continuation_plan"]["operations"][0])
-        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_INVALID"):
-            self.identity()
 
 
 class MandateExitDelivery(unittest.TestCase):
