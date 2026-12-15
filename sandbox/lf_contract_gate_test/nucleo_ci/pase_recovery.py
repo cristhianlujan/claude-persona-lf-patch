@@ -70,8 +70,8 @@ class MigrationAdapter:
 
     @property
     def investigation_limit(self):
-        # Same existing catalog ceiling, plus the one exact-source probe.
-        return 1+getattr(self.investigator,"investigation_limit",0)
+        # Existing catalog ceiling plus the two source-derived alternatives.
+        return 2+getattr(self.investigator,"investigation_limit",0)
 
     def alias_match(self,inc):
         match=re.fullmatch(r"(?i)\s*SELECT\s+([a-z_][a-z_0-9]*)\s+FROM\s+\(VALUES\s+\((-?[0-9]{1,9})\)\)\s+AS\s+([a-z_][a-z_0-9]*)\s*\(([a-z_][a-z_0-9]*)\)\s*;\s*",self.original)
@@ -81,11 +81,25 @@ class MigrationAdapter:
             return match
         return None
 
-    def inspect(self,inc,key):
+    def candidate_options(self,inc):
         match=self.alias_match(inc)
-        proof=self.alias_probes.get(inc["artifact_sha256"])
-        if match and (proof is None or proof["confirmed"]):
-            verified=bool(proof and proof["confirmed"])
+        if not match:
+            return {}
+        # Derive both alternatives from the actual source, not error-name
+        # routing. Prefer preserving the declared producer over changing it.
+        alternatives=[
+            (self.original[:match.start(1)]+match[4]+self.original[match.end(1):],"DIRECT"),
+            (self.original[:match.start(4)]+match[1]+self.original[match.end(4):],"DECLARED"),
+        ]
+        return {"sha256:"+digest(candidate):{"text":candidate,"evidence_class":kind,
+                "expected":str(int(match[2]))} for candidate,kind in alternatives}
+
+    def inspect(self,inc,key):
+        options=self.candidate_options(inc)
+        proofs=self.alias_probes.get(inc["artifact_sha256"],{})
+        proof=next((p for p in proofs.values() if p["confirmed"]),None)
+        if options and (proof is not None or len(proofs)<len(options)):
+            verified=proof is not None
             return {"key":key,"state":"FAILED" if key=="incident" or verified else "UNKNOWN",
                     "dependencies":["source"] if key=="incident" else [],
                     "dependencies_complete":key=="incident" or verified,
@@ -98,28 +112,58 @@ class MigrationAdapter:
                 "evidence_ref":inc["evidence_ref"],"root_cause_verified":False}
 
     def evidence_candidates(self,inc,graph):
-        match=self.alias_match(inc)
-        if match and inc["artifact_sha256"] not in self.alias_probes:
-            return [{"probe_ref":"pg17://source-probe/"+inc["artifact_sha256"],
-                     "basis_ref":inc["evidence_ref"],"node":"source","evidence_class":"DIRECT",
-                     "cost_rank":0,"available":True,"material":True,"read_only":True}]
+        options=self.candidate_options(inc)
+        proofs=self.alias_probes.get(inc["artifact_sha256"],{})
+        probes=[{"probe_ref":ref,"basis_ref":inc["evidence_ref"],"node":"source",
+                 "evidence_class":item["evidence_class"],"cost_rank":0,
+                 "available":True,"material":True,"read_only":True}
+                for ref,item in options.items() if ref not in proofs]
+        if probes and not any(p["confirmed"] for p in proofs.values()):
+            return probes
         return self.investigator.evidence_candidates(inc,graph) if self.investigator is not None else []
 
+    def verify_option(self,inc,ref):
+        options=self.candidate_options(inc)
+        require(ref in options,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        proofs=self.alias_probes.setdefault(inc["artifact_sha256"],{})
+        if ref not in proofs:
+            option=options[ref]
+            observed=self.sql_runner(self.container,option["text"],check=False)
+            evidence_ref="pg17://probe/"+digest(observed.stdout+observed.stderr)
+            confirmed=observed.returncode==0 and observed.stdout.strip()==option["expected"]
+            proofs[ref]={"confirmed":confirmed,"evidence_ref":evidence_ref}
+        return proofs[ref]
+
     def experiment(self,inc,probe):
-        match=self.alias_match(inc)
-        if match and probe["probe_ref"]=="pg17://source-probe/"+inc["artifact_sha256"]:
-            candidate=self.original[:match.start(1)]+match[4]+self.original[match.end(1):]
-            observed=self.sql_runner(self.container,candidate,check=False)
-            ref="pg17://probe/"+digest(observed.stdout+observed.stderr)
-            confirmed=observed.returncode==0 and observed.stdout.strip()==str(int(match[2]))
-            self.alias_probes[inc["artifact_sha256"]]={"confirmed":confirmed,"evidence_ref":ref}
-            if confirmed:
-                self.candidate=candidate
-                self.expected=str(int(match[2]))
-            return {"verified":True,"probe_ref":probe["probe_ref"],"evidence_ref":ref,
+        ref=probe["probe_ref"]
+        if ref in self.candidate_options(inc):
+            proof=self.verify_option(inc,ref)
+            return {"verified":True,"probe_ref":ref,"evidence_ref":proof["evidence_ref"],
                     "read_only":True,"production_write":False,"paid_model_api_calls":0}
         require(self.investigator is not None,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
         return self.investigator.experiment(inc,probe)
+
+    def repair_candidates(self,inc,graph):
+        options=self.candidate_options(inc)
+        return [{"candidate_ref":ref,"basis_ref":inc["evidence_ref"],
+                 "evidence_class":item["evidence_class"],"cost_rank":0,
+                 "available":True,"read_only":True,"artifact_sha256":inc["artifact_sha256"],
+                 "frontier":graph["minimum_frontier"]}
+                for ref,item in options.items()]
+
+    def qualify_repair_candidate(self,inc,graph,option,authority):
+        ref=option["candidate_ref"]
+        proof=self.verify_option(inc,ref)
+        proposal=None
+        if proof["confirmed"]:
+            selected=self.candidate_options(inc)[ref]
+            self.candidate=selected["text"]
+            self.expected=selected["expected"]
+            proposal=self.plan(inc,graph,authority)
+        return {"verified":True,"candidate_ref":ref,"artifact_sha256":inc["artifact_sha256"],
+                "read_only":True,"production_write":False,"paid_model_api_calls":0,
+                "evidence_ref":proof["evidence_ref"],
+                "outcome":"PASS" if proof["confirmed"] else "REJECTED","proposal":proposal}
 
     def plan(self,inc,graph,authority):
         require(self.candidate is not None,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
