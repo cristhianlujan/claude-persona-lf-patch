@@ -47,6 +47,8 @@ def export_blind_evidence(outputs, payload):
             and payload.get("rollback")=="PASS" and payload.get("residual_rows")==0,
             "BLIND_EXPORT_SCOPE")
     import struct
+    from io import BytesIO
+    from PIL import ImageChops
     pack=Path(pack_env); receipt=Path(receipt_env)
     require(not pack.exists() and not receipt.exists(),"BLIND_EXPORT_PATH_EXISTS")
     rubric=ROOT/"sandbox_runs/saly_v04_final/blind_rubric_v1.json"
@@ -54,12 +56,25 @@ def export_blind_evidence(outputs, payload):
     rows={row["channel"]:row for row in payload["receipts"]}
     require(len(rows)==len(payload["receipts"])==4 and set(rows)==set(specs),"BLIND_EXPORT_CHANNELS")
     pack.mkdir(parents=True)
+    blind_hashes={}
     for name,(channel,_,_,_) in CHANNELS.items():
         src=outputs[name]; raw=src.read_bytes()
         require(src.name==specs[channel]["file"] and hashlib.sha256(raw).hexdigest()==rows[channel]["sha256"],
                 "BLIND_EXPORT_PNG_BINDING")
         require(raw[:8]==bytes.fromhex("89504e470d0a1a0a"),"BLIND_EXPORT_PNG_FORMAT")
-        pos=8; chunks=[]
+        # Lossless pixel-only encoding. Do not preserve EXIF, text, ICC or other
+        # ancillary chunks from the browser; verify the RGB pixels after export.
+        with Image.open(BytesIO(raw)) as original:
+            require(original.format=="PNG" and original.size==tuple(specs[channel]["dimensions"]),
+                    "BLIND_EXPORT_PNG_DIMENSIONS")
+            rgb=original.convert("RGB")
+        clean=Image.frombytes("RGB",rgb.size,rgb.tobytes())
+        buffer=BytesIO(); clean.save(buffer,format="PNG")
+        sanitized=buffer.getvalue()
+        with Image.open(BytesIO(sanitized)) as replay:
+            require(replay.size==rgb.size and ImageChops.difference(rgb,replay.convert("RGB")).getbbox() is None,
+                    "BLIND_EXPORT_PIXEL_DRIFT")
+        pos=8; chunks=[]; raw=sanitized
         while pos<len(raw):
             require(pos+12<=len(raw),"BLIND_EXPORT_CHUNK")
             length=struct.unpack(">I",raw[pos:pos+4])[0]
@@ -69,6 +84,8 @@ def export_blind_evidence(outputs, payload):
         require(pos==len(raw) and chunks[0]==b"IHDR" and chunks[-1]==b"IEND"
                 and chunks.count(b"IEND")==1 and chunks.count(b"IHDR")==1,"BLIND_EXPORT_CHUNK")
         (pack/src.name).write_bytes(raw)
+        blind_hashes[channel]={"source_sha256":rows[channel]["sha256"],"blind_sha256":hashlib.sha256(raw).hexdigest(),"pixel_equivalent":True}
+    payload["blind_raster_bindings"]=blind_hashes
     (pack/"rubric.json").write_bytes(rubric.read_bytes())
     receipt.parent.mkdir(parents=True,exist_ok=True)
     receipt.write_text(json.dumps(payload,sort_keys=True,ensure_ascii=False,separators=(",",":"))+chr(10))

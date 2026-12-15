@@ -75,7 +75,14 @@ def cross_bind(pg, judge, rubric_sha):
     producer=pg['receipts']; names={r['channel'] for r in producer}
     require(len(producer)==4 and names=={'MOBILE','WEB_B2B','SLIDE','SOCIAL'}
             and all(r['status']=='PASS' and r['asset_scope']=='SYNTHETIC_CI' for r in producer),'BLIND_CHANNEL_RECEIPTS')
-    require({r['channel']:r['sha256'] for r in producer}=={k:r['sha256'] for k,r in judge['channels'].items()},'BLIND_PNG_HASH_CROSS_BIND')
+    bindings=pg.get('blind_raster_bindings',{})
+    require(set(bindings)==names and all(set(b)=={'source_sha256','blind_sha256','pixel_equivalent'}
+            and b['pixel_equivalent'] is True and re.fullmatch(r'[0-9a-f]{64}',b['blind_sha256'])
+            for b in bindings.values()),'BLIND_RASTER_BINDING_INVALID')
+    require({r['channel']:r['sha256'] for r in producer}=={k:b['source_sha256'] for k,b in bindings.items()},
+            'BLIND_ORIGINAL_HASH_CROSS_BIND')
+    require({k:b['blind_sha256'] for k,b in bindings.items()}=={k:r['sha256'] for k,r in judge['channels'].items()},
+            'BLIND_PNG_HASH_CROSS_BIND')
     require(all(all(v=='PASS' for v in r['checks'].values()) for r in judge['channels'].values()),'BLIND_CHECKS_FAILED')
 
 
