@@ -33,3 +33,7 @@ Each rerun of a stage PR publishes its own exit. Ownership is therefore held per
 ## Persisted staged-program admission
 
 The verified existing program binding is projected into the actual isolated execution manifest and existing operation contract before admission. The same operation revision and exact run must read back both copies before dispatch; legacy configurations remain unchanged. The generic PG17 lifecycle regression admits the program-bearing operation using the existing verifier with fixture GitHub metadata and verifies old execution, foreign run, stage drift and revision drift refusals. This does not claim live cross-carrier consumption or transfer the D07 recovery budget.
+
+## Cross-stage D07 inheritance (linear candidate)
+
+A program successor resolves the exact authenticated predecessor exit and its completed successful Actions artifact through the existing recovery archive verifier. The producing mandate/proof is immutable; a separate transfer binding identifies the already verified successor program and local mandate. The existing ARTIFACT pin and ledger readback require that binding to match the admitted execution. Cumulative counts are inherited before dispatch, including retries of the successor; predecessor judgments and local failure artifacts are not reused. Exhausted budget refuses another automatic repair. A multi-predecessor join fails closed because scalar snapshots cannot safely deduplicate parallel lineages. No live PASE EVALUATE admission or global closure is implied.

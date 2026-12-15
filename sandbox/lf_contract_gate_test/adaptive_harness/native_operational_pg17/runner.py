@@ -1670,15 +1670,16 @@ def recovery_job(jobs,channel):
         s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")!="skipped"
         for s in j.get("steps",[]))]
 
-def consolidate_recovery_archives(archives):
+def consolidate_recovery_archives(archives,initial=None):
     """Validate the cumulative chain across channels, including zero-use runs."""
-    prior=None
+    prior=initial
     for item in archives:
         proof=item["proof"]
         ledger=proof["ledger_readback"]
         require(proof["prior_archive_digest"]==(prior["archive_digest"] if prior else None)
                 and ledger["inherited_attempts_used"]==(prior["proof"]["attempts_used"] if prior else 0)
-                and (prior is None or proof["mandate"]==prior["proof"]["mandate"])
+                and (prior is None or proof["mandate"]==(
+                    prior.get("program_transfer",{}).get("target_mandate") or prior["proof"]["mandate"]))
                 and proof["attempts_used"]==ledger["inherited_attempts_used"]+ledger["attempts_used"]
                 and 0<=proof["attempts_used"]<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
         prior=item
@@ -1942,7 +1943,7 @@ def prior_runs_of_current_pr(runs,pr_created_at,current_run):
             and isinstance(r.get("created_at"),str) and r["created_at"]>=pr_created_at]
 
 
-def previous_recovery_receipt(receiver,mandate):
+def previous_recovery_receipt(receiver,mandate,initial=None):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
     root=f"repos/{receiver.repo}/actions"
@@ -2019,7 +2020,53 @@ def previous_recovery_receipt(receiver,mandate):
         require(again.get("head_sha")==old and again.get("run_attempt")==1
                 and again.get("status")=="completed" and recovery_channel(again)==channel,code)
         archives.append(prior)
-    return consolidate_recovery_archives(archives)
+    return consolidate_recovery_archives(archives,initial)
+
+
+def program_prior_recovery(receiver,program,mandate):
+    """Resolve the one already verified predecessor using the existing artifact carrier."""
+    if program is None or not program["predecessors"]:
+        return None
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    # A scalar cumulative chain is not a union of independent DAG ledgers.
+    # Never reset or sum potentially overlapping budgets on a join.
+    require(len(program["predecessors"])==1,"PROGRAM_RECOVERY_JOIN_UNSUPPORTED")
+    predecessor=program["predecessors"][0]
+    api=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))
+    item={k:predecessor[k] for k in ("exit_comment_id","receipt_sha256")}
+    material=api["read_exit"](receiver,item)
+    run_id=material.get("run_id")
+    require(isinstance(run_id,str) and run_id.isdigit() and int(run_id)<int(receiver.run),code)
+    root=f"repos/{receiver.repo}/actions"
+    source=receiver.gh(f"{root}/runs/{run_id}")
+    require(str(source.get("id"))==run_id and source.get("status")=="completed"
+            and source.get("conclusion")=="success" and recovery_channel(source) is not None,code)
+    def rows(endpoint,key):
+        pages=receiver.gh(endpoint,"--paginate","--slurp")
+        require(isinstance(pages,list) and bool(pages),code)
+        out=[x for page in pages for x in page[key]]
+        require(all(page.get("total_count")==len(out) for page in pages)
+                and len({x["id"] for x in out})==len(out),code)
+        return out
+    jobs=recovery_job(rows(f"{root}/runs/{run_id}/attempts/1/jobs?per_page=100","jobs"),recovery_channel(source))
+    require(len(jobs)==1 and jobs[0].get("status")=="completed"
+            and jobs[0].get("conclusion")=="success" and str(jobs[0].get("run_id"))==run_id
+            and jobs[0].get("head_sha")==source.get("head_sha"),code)
+    found=[a for a in rows(f"{root}/runs/{run_id}/artifacts?per_page=100","artifacts")
+           if a.get("name")=="lf-native-issue-receiver-receipt"]
+    require(len(found)==1 and type(found[0].get("id")) is int,code)
+    downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
+        capture_output=True,check=False,timeout=30)
+    require(downloaded.returncode==0,code)
+    helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+    try:
+        prior=helper["read_program_recovery_archive"](downloaded.stdout,found[0],source,
+            material,predecessor,admitted_program_binding(program),mandate)
+    except (ValueError,KeyError,TypeError,OSError) as exc:
+        raise RuntimeError(code) from exc
+    require(receiver.gh(f"{root}/runs/{run_id}")==source
+            and api["read_exit"](receiver,item)==material,code)
+    return prior
 
 
 def bind_prior_recovery(receiver,eid,mandate,prior):
@@ -2031,7 +2078,12 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
         return
     proof=prior["proof"]
     require(len(compact(prior).encode())<=22000,"ARTIFACT_CARRIER_REQUEST_INVALID")
-    require(proof["mandate"]==mandate and proof["effect_authority"] is False
+    transfer=prior.get("program_transfer")
+    require((proof["mandate"]==mandate if transfer is None else
+             transfer.get("target_mandate")==mandate
+             and transfer.get("effect_authority") is False
+             and transfer.get("predecessor",{}).get("local_mandate")==proof["mandate"])
+            and proof["effect_authority"] is False
             and proof["historical_approvals_transfer"] is False
             and prior["effect_authority"] is False
             and proof["source_head_sha"]==prior["source_head_sha"]
@@ -2047,6 +2099,11 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
         AND e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
         AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
         AND e.manifest->'direct_mandate'=:'mandate'::jsonb
+        AND (NOT (:'prior'::jsonb ? 'program_transfer') OR
+          ((:'prior'::jsonb)#>'{program_transfer,target_mandate}'=e.manifest->'direct_mandate'
+           AND (:'prior'::jsonb)#>'{program_transfer,program_binding}'=e.manifest->'native_program_binding'
+           AND (:'prior'::jsonb)#>'{program_transfer,predecessor}'=e.manifest#>'{native_program_binding,predecessors,0}'
+           AND (:'prior'::jsonb)#>'{program_transfer,predecessor,local_mandate}'=(:'prior'::jsonb)#>'{proof,mandate}'))
         AND p.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)
         AND NOT EXISTS (SELECT 1 FROM private.lf_execution_pins_v1 q
           WHERE q.execution_id=e.execution_id AND q.pin_key='native-recovery-prior')
@@ -2067,7 +2124,9 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
     prior=previous["proof"] if previous else {}
     inherited=prior.get("attempts_used",0)
     require(previous==init.get("prior_recovery"),"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
-    last=dict(prior.get("last_failures",{}))
+    # Cross-operation lineage carries the budget, never the predecessor's
+    # judgments, cursor, failed artifact or repair authority.
+    last={} if previous and previous.get("program_transfer") else dict(prior.get("last_failures",{}))
     role=init.get("mandate_role","child")
     for h in history:
         key=role+":"+h["binding"]["cursor_step"]
@@ -2136,7 +2195,9 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
             "local_parent_execution_id":parent,"parent_readback":parent_rb,
             "attempts_used":inherited+details["attempts_used"],"last_failures":last,
             "ledger_readback":ledger,"prior_archive_digest":previous["archive_digest"] if previous else None,
-            "historical_approvals_transfer":False,"effect_authority":False}
+            "historical_approvals_transfer":False,"effect_authority":False,
+            **({"program_binding":init["program_admission_readback"]["execution_program"]}
+               if "program_admission_readback" in init else {})}
 
 
 def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=False):
@@ -2168,7 +2229,12 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     ), prior AS (
       SELECT p.pin_payload AS payload,
         p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
-        AND p.pin_payload#>'{proof,mandate}'=e.manifest->'direct_mandate'
+        AND (p.pin_payload#>'{proof,mandate}'=e.manifest->'direct_mandate'
+          OR (p.pin_payload#>'{program_transfer,target_mandate}'=e.manifest->'direct_mandate'
+            AND p.pin_payload#>'{program_transfer,program_binding}'=e.manifest->'native_program_binding'
+            AND p.pin_payload#>'{program_transfer,predecessor}'=e.manifest#>'{native_program_binding,predecessors,0}'
+            AND p.pin_payload#>'{program_transfer,predecessor,local_mandate}'=p.pin_payload#>'{proof,mandate}'
+            AND p.pin_payload#>'{program_transfer,effect_authority}'='false'::jsonb))
         AND p.pin_payload#>>'{proof,scope}'='PUBLIC_SOURCE_SANDBOX_NON_EFFECT'
         AND p.pin_payload#>'{proof,historical_approvals_transfer}'='false'::jsonb
         AND p.pin_payload#>'{proof,effect_authority}'='false'::jsonb
@@ -2233,6 +2299,15 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     require(type(inherited) is int and 0<=inherited<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
     rb["inherited_attempts_used"]=inherited
     return rb if details else rb["attempts_used"]+inherited
+
+
+def require_recovery_budget(consumer,policy,used):
+    recovery=consumer["bounded_recovery_settings"](policy,attempts_used=used)
+    require(recovery["remaining"]>0,
+            "NATIVE_REPAIR_REQUIRES_GOVERNED_HANDOFF:"+
+            ("AUTOMATIC_RECOVERY_DISABLED" if not recovery["enabled"]
+             else "REPAIR_BUDGET_EXHAUSTED"))
+    return recovery
 
 
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
@@ -2330,18 +2405,12 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 previous=budget.get("prior_recovery")
                 require(previous==inherited,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
                 used=budget["attempts_used"]+budget["inherited_attempts_used"]
-                if previous:
+                if previous and not previous.get("program_transfer"):
                     prior_failure=previous["proof"]["last_failures"].get(
                         init.get("mandate_role","child")+":"+cursor)
                     if prior_failure and not history[-1].get("repairs"):
                         history[-1]["prior_revision_attempt"]=prior_failure
-                recovery=consumer["bounded_recovery_settings"](
-                    init["modular_configuration"]["snapshot"]["policy_payload"],
-                    attempts_used=used)
-                require(recovery["remaining"]>0,
-                        "NATIVE_REPAIR_REQUIRES_GOVERNED_HANDOFF:"+
-                        ("AUTOMATIC_RECOVERY_DISABLED" if not recovery["enabled"]
-                         else "REPAIR_BUDGET_EXHAUSTED"))
+                require_recovery_budget(consumer,init["modular_configuration"]["snapshot"]["policy_payload"],used)
                 answer=resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,ans,history[-1])
             offer=resolve_consumed_successor(receiver,eid,settled,steps)
         final=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
@@ -2475,8 +2544,17 @@ def _run(receiver,native_dispatch):
     op="OP_NATIVE_"+receiver.run
     policy=modular_policy_source(receiver,eid,config["scope"])["policy_payload"]
     if consumer["bounded_recovery_settings"](policy)["enabled"]:
-        prior=previous_recovery_receipt(receiver,mandate)
+        if program is not None and program["predecessors"]:
+            try:
+                seed=program_prior_recovery(receiver,program,mandate)
+                prior=previous_recovery_receipt(receiver,mandate,seed)
+            except RuntimeError as exc:
+                print("NATIVE_PROGRAM_STAGE_REJECTED="+compact({"reason":str(exc),"effect_authority":False}),flush=True)
+                raise RuntimeError("NATIVE_PROGRAM_STAGE_REJECTED") from exc
+        else:
+            prior=previous_recovery_receipt(receiver,mandate)
     else:
+        require(program is None or not program["predecessors"],"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
         # The existing single switch preserves the old carrier without any
         # new archive read or inherited retry authority.
         mandate=None
