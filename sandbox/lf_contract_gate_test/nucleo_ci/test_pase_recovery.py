@@ -335,6 +335,50 @@ class PaseRecovery(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
             m["consolidate_recovery_archives"]([archived])
         print("LF_D07_CANCELLED_ARCHIVE_HOLD_PG17 admission=PASS budget=HELD approval_transfer=false",flush=True)
+        # Reissue the exact same scope, not the missing receipt. An authenticated
+        # owner comment is the explicit authority; the known budget is inherited.
+        owner=uuid.uuid4().int%1000000+1
+        req={"schema_version":"LF_RECOVERY_REISSUE_V1","mandate_sha256":mandate["mandate_sha256"],
+             "gap_refs":m["recovery_gap_refs"]([gap]),"authorized_head_sha":head,
+             "scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","max_verified_attempts":3,
+             "historical_attempts_unknown":True,"historical_approvals_transfer":False,"effect_authority":False}
+        comment={"id":uuid.uuid4().int%1000000+1,"user":{"id":owner},"author_association":"OWNER",
+                 "created_at":"2026-01-02T00:00:00Z","updated_at":"2026-01-02T00:00:00Z",
+                 "body":"LF_RECOVERY_REISSUE_V1\n"+m["compact"](req)}
+        def auth_gh(url,*args):
+            if url=="repos/"+receiver.repo:return {"owner":{"id":owner}}
+            return gh(url,*args)
+        receiver.gh=auth_gh
+        current["created_at"]="2026-01-03T00:00:00Z"
+        receiver.comments=lambda:[dict(comment,user={"id":owner+1})]
+        self.assertEqual(m["recovery_reissue_readback"](receiver,mandate,[gap],current),[])
+        receiver.comments=lambda:[comment,dict(comment,id=comment["id"]+1)]
+        self.assertEqual(m["recovery_reissue_readback"](receiver,mandate,[gap],current),[])
+        receiver.comments=lambda:[comment]
+        auth=m["recovery_reissue_readback"](receiver,mandate,[gap],current)
+        self.assertEqual(len(auth),1)
+        reissued=m["consolidate_recovery_archives"]([gap,archived],auth)
+        self.assertEqual(reissued["proof"]["attempts_used"],0)
+        self.assertIsNone(reissued["archive_gaps"][0]["attempts_charged"])
+        self.assertEqual(reissued["reissue_authorization"],auth[0])
+        eid2="fixture-"+uuid.uuid4().hex
+        init2=m["admit_operation"](receiver,eid2,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},config["scope"],mandate)
+        init2.update(direct_mandate=mandate,prior_recovery=reissued,mandate_role="child",local_parent_execution_id=eid2)
+        m["bind_prior_recovery"](receiver,eid2,mandate,reissued)
+        rb2=m["recovery_attempts_readback"](receiver,eid2,[],details=True)
+        self.assertFalse(rb2.get("repair_budget_held",False))
+        self.assertTrue(rb2["historical_attempts_unknown"])
+        self.assertEqual(rb2["inherited_attempts_used"],0)
+        proof2=p.Factory(receiver,eid2,init2,step,consumer,replay.psql,p.ROOT).receipt()["recovery_continuity"]
+        self.assertEqual(proof2["reissue_authorization"],auth[0])
+        self.assertFalse(proof2["effect_authority"])
+        # An additional cancellation cannot be covered by an earlier comment.
+        newgap={**gap,"run_id":gap["run_id"]+2,"job_id":gap["job_id"]+2}
+        later=m["consolidate_recovery_archives"]([gap,archived,newgap],auth)
+        self.assertNotIn("reissue_authorization",later)
+        self.assertEqual(later["archive_gaps"],[gap,newgap])
+        print("LF_D07_CANCELLED_ARCHIVE_REISSUE_PG17 admission=PASS budget=VERIFIED_COUNT_PRESERVED historical_unknown=true effect_authority=false",flush=True)
 
     def test_pase_material_repair_and_cross_channel_budget(self):
         consumer=p.load_consumer()

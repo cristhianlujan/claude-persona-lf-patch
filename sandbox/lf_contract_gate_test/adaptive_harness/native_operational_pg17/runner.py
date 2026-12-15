@@ -776,7 +776,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             return {"verified":True,"mandate":mandate_sha,
                     "attempts_used":rb["attempts_used"]+rb["inherited_attempts_used"],
                     "last_failure":last,
-                    **({"repair_budget_held":True} if rb.get("repair_budget_held") is True else {})}
+                    **({"repair_budget_held":True} if rb.get("repair_budget_held") is True else {}),
+                    **({"historical_attempts_unknown":True} if rb.get("historical_attempts_unknown") is True else {})}
         def repair_candidates(self,inc,graph):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             discover=getattr(adapter,"repair_candidates",None)
@@ -1657,11 +1658,73 @@ def cancelled_archive_gap(run,job,mandate):
             "effect_authority":False}
 
 
-def consolidate_recovery_archives(archives):
-    """Validate the cumulative chain, retaining unresolved cancellation gaps."""
+def recovery_gap_refs(gaps):
+    return [{k:g[k] for k in ("run_id","job_id","head_sha","channel")} for g in gaps]
+
+
+def recovery_reissue_readback(receiver,mandate,archives,current):
+    """An explicit owner reissue is new authority for bounded no-effect work.
+    It does NOT reconstruct an absent receipt or declare its attempts zero.
+    Reuse the authenticated tracking-issue owner and existing archive carrier.
+    """
+    gaps=[a for a in archives if a.get("continuity_kind")=="CANCELLED_ARCHIVE_GAP"]
+    if not gaps or not callable(getattr(receiver,"comments",None)):
+        return []
+    owner=receiver.gh("repos/"+receiver.repo)["owner"]["id"]
+    prefix="LF_RECOVERY_REISSUE_V1\n"
+    result=[]
+    for comment in receiver.comments():
+        body=comment.get("body") or ""
+        if (not body.startswith(prefix) or comment.get("author_association")!="OWNER"
+                or comment.get("user",{}).get("id")!=owner
+                or type(comment.get("id")) is not int
+                or not isinstance(comment.get("created_at"),str)
+                or comment.get("updated_at")!=comment.get("created_at")
+                or comment["created_at"]>current.get("created_at","")):
+            continue
+        try:
+            request=json.loads(body[len(prefix):])
+        except (ValueError,TypeError):
+            continue
+        if not isinstance(request,dict):
+            continue
+        refs=request.get("gap_refs")
+        if not isinstance(refs,list) or not refs or refs!=recovery_gap_refs(gaps[:len(refs)]):
+            continue
+        anchor=request.get("authorized_head_sha")
+        expected={"schema_version":"LF_RECOVERY_REISSUE_V1",
+                  "mandate_sha256":mandate["mandate_sha256"],"gap_refs":refs,
+                  "authorized_head_sha":anchor,"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+                  "max_verified_attempts":3,"historical_attempts_unknown":True,
+                  "historical_approvals_transfer":False,"effect_authority":False}
+        if request!=expected or not isinstance(anchor,str) or not re.fullmatch(r"[0-9a-f]{40}",anchor):
+            continue
+        if any(str(receiver.gh(f"repos/{receiver.repo}/actions/runs/{g['run_id']}").get("updated_at",""))
+               >comment["created_at"] for g in refs):
+            continue
+        compare=receiver.gh(f"repos/{receiver.repo}/compare/{anchor}...{receiver.head}")
+        if not (compare.get("status") in ("ahead","identical") and compare.get("behind_by")==0
+                and compare.get("merge_base_commit",{}).get("sha")==anchor):
+            continue
+        result.append({"request":request,"comment_id":comment["id"],"owner_id":owner,
+                       "comment_sha256":hashlib.sha256(body.encode()).hexdigest(),
+                       "created_at":comment["created_at"]})
+    # Ambiguous/duplicate authorizations cannot reopen a budget.
+    return [a for a in result if sum(b["request"]["gap_refs"]==a["request"]["gap_refs"] for b in result)==1]
+
+
+def consolidate_recovery_archives(archives,reissues=()):
+    """Validate cumulative attempts; preserve unknown cancellation history.
+    A scoped owner reissue allows continuing with the verified attempt count,
+    never resetting it. A later unapproved cancellation holds the budget again.
+    """
     code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
     prior=None
     gaps=[]
+    def authorization():
+        matches=[a for a in reissues if a["request"]["gap_refs"]==recovery_gap_refs(gaps)]
+        require(len(matches)<=1,code)
+        return matches[0] if matches else None
     for item in archives:
         if item.get("continuity_kind")=="CANCELLED_ARCHIVE_GAP":
             require(item.get("attempts_charged") is None and item.get("archive_count")==0
@@ -1671,7 +1734,6 @@ def consolidate_recovery_archives(archives):
                     and all(g["run_id"]!=item["run_id"] and g["mandate"]==item["mandate"] for g in gaps),code)
             gaps.append(item)
             if prior is None:
-                # Continuity hold, not a fabricated provider receipt.
                 prior={"continuity_kind":"UNRESOLVED_ARCHIVE_HOLD","archive_digest":None,
                        "source_run_id":str(item["run_id"]),"source_head_sha":item["head_sha"],
                        "effect_authority":False,"proof":{"mandate":item["mandate"],
@@ -1679,19 +1741,34 @@ def consolidate_recovery_archives(archives):
                        "source_run_id":str(item["run_id"]),"source_head_sha":item["head_sha"],
                        "historical_approvals_transfer":False,"effect_authority":False}}
             prior={**prior,"archive_gaps":list(gaps)}
+            prior.pop("reissue_authorization",None)
             continue
         proof=item["proof"]
         ledger=proof["ledger_readback"]
+        declared=proof.get("reissue_authorization")
+        if declared is not None:
+            require(bool(gaps) and declared==authorization()
+                    and ledger.get("historical_attempts_unknown") is True,code)
+        if prior and prior.get("reissue_authorization") is not None:
+            require(declared==prior["reissue_authorization"],code)
+        held=bool(gaps and declared is None)
         require(proof["prior_archive_digest"]==(prior["archive_digest"] if prior else None)
                 and ledger["inherited_attempts_used"]==(prior["proof"]["attempts_used"] if prior else 0)
                 and (prior is None or proof["mandate"]==prior["proof"]["mandate"])
                 and proof.get("archive_gaps",[])==gaps
-                and ledger.get("repair_budget_held",False)==bool(gaps)
-                and (not gaps or ledger["attempts_used"]==0)
+                and ledger.get("repair_budget_held",False)==held
+                and (not held or ledger["attempts_used"]==0)
                 and proof["attempts_used"]==ledger["inherited_attempts_used"]+ledger["attempts_used"]
                 and 0<=proof["attempts_used"]<=3,code)
         prior={**item,"archive_gaps":list(gaps)} if gaps else item
+        if declared is not None:
+            prior["reissue_authorization"]=declared
+    if prior and gaps:
+        auth=authorization()
+        if auth is not None:
+            prior={**prior,"reissue_authorization":auth}
     return prior
+
 
 def pase_setup_failure_before_admission(source,log,run_id):
     """Positive terminal traceback + exact old source, not receipt absence.
@@ -2040,7 +2117,14 @@ def previous_recovery_receipt(receiver,mandate):
         require(again.get("head_sha")==old and again.get("run_attempt")==1
                 and again.get("status")=="completed" and recovery_channel(again)==channel,code)
         archives.append(prior)
-    return consolidate_recovery_archives(archives)
+    reissues=recovery_reissue_readback(receiver,mandate,archives,current)
+    prior=consolidate_recovery_archives(archives,reissues)
+    if prior and prior.get("reissue_authorization"):
+        print("LF_RECOVERY_REISSUE_ADMITTED="+compact({
+            "authorization":prior["reissue_authorization"],
+            "verified_attempts_inherited":prior["proof"]["attempts_used"],
+            "historical_attempts_unknown":True,"effect_authority":False}),flush=True)
+    return prior
 
 
 def bind_prior_recovery(receiver,eid,mandate,prior):
@@ -2158,6 +2242,7 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
             "attempts_used":inherited+details["attempts_used"],"last_failures":last,
             "ledger_readback":ledger,"prior_archive_digest":previous["archive_digest"] if previous else None,
             **({"archive_gaps":previous["archive_gaps"]} if previous and previous.get("archive_gaps") else {}),
+            **({"reissue_authorization":previous["reissue_authorization"]} if previous and previous.get("reissue_authorization") else {}),
             "historical_approvals_transfer":False,"effect_authority":False}
 
 
@@ -2255,8 +2340,20 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     require(type(inherited) is int and 0<=inherited<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
     rb["inherited_attempts_used"]=inherited
     if previous and previous.get("archive_gaps"):
-        rb["repair_budget_held"]=True
-        require(rb["attempts_used"]==0,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+        authorization=previous.get("reissue_authorization")
+        if authorization is None:
+            rb["repair_budget_held"]=True
+            require(rb["attempts_used"]==0,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+        else:
+            request=authorization["request"]
+            require(request["gap_refs"]==recovery_gap_refs(previous["archive_gaps"])
+                    and request["mandate_sha256"]==previous["proof"]["mandate"]["mandate_sha256"]
+                    and request["historical_attempts_unknown"] is True
+                    and request["effect_authority"] is False
+                    and request["historical_approvals_transfer"] is False
+                    and request["max_verified_attempts"]==3
+                    and inherited+rb["attempts_used"]<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+            rb["historical_attempts_unknown"]=True
     return rb if details else rb["attempts_used"]+inherited
 
 
