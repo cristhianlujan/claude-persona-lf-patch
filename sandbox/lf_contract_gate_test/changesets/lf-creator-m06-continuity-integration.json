@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-creator-m06-continuity-integration",
+  "paths": {
+    "docs/lf_creator_m06_continuity_integration.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/profile_creator_development/creator_harness_integration.candidate.v1.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/profile_creator_development/creator_resume_readback.v1.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/profile_creator_development/creator_ekb_candidates.v1.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/adaptive_harness/construction_contracts/continuity_integration.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_creator_m06_continuity_integration.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-creator-m06-continuity-integration.json": "CHANGESET_MANIFEST"
+  }
+}

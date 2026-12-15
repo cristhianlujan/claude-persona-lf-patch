@@ -1,0 +1,413 @@
+{
+ "schema_version": "LF_CREATOR_RESUME_READBACK_V1",
+ "observed_at": "2026-12-15T23:02:00Z",
+ "source": "read-only: lf_operation_execution, lf_operation_execution_steps, lf_creator_execution_revision_pin_v1, lf_creator_revision_history_v1.revision_payload->steps, lf_operation_revision_sha256_v1",
+ "execution_id": "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-006",
+ "execution_status": "IN_PROGRESS",
+ "pin": {
+  "revision_sha256": "b94a8999ae1dd14bfc5016eadd60eccb6987ca6003c0569510d47466a278e3db",
+  "pin_source": "NEW_EXECUTION",
+  "pinned_at": "2026-12-09T20:26:07.296477+00:00"
+ },
+ "current_revision_sha256": "0f0261180b84a1e3fcafcdcac7e3f6ed6219cc9480c88a8394299571f4a773f3",
+ "pinned_steps": [
+  {
+   "execution_order": 0,
+   "step_id": "init_execution",
+   "step_order": 0,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 10,
+   "step_id": "router",
+   "step_order": 1,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 20,
+   "step_id": "operational_source",
+   "step_order": 2,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 30,
+   "step_id": "creator_asset",
+   "step_order": 7,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 40,
+   "step_id": "repo_matrix_read",
+   "step_order": 3,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 50,
+   "step_id": "contract_read",
+   "step_order": 4,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 60,
+   "step_id": "repo_inventory_full",
+   "step_order": 5,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 70,
+   "step_id": "destination_validate",
+   "step_order": 6,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 80,
+   "step_id": "intake",
+   "step_order": 8,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 90,
+   "step_id": "duplicate_check",
+   "step_order": 9,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 100,
+   "step_id": "classification",
+   "step_order": 10,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 110,
+   "step_id": "generic_vs_specific",
+   "step_order": 11,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 120,
+   "step_id": "research_pack",
+   "step_order": 12,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 130,
+   "step_id": "research_to_rules_matrix",
+   "step_order": 13,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 140,
+   "step_id": "decision_matrix",
+   "step_order": 14,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 150,
+   "step_id": "canonical_design",
+   "step_order": 15,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 160,
+   "step_id": "operational_evidence_pack_check",
+   "step_order": 16,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 170,
+   "step_id": "step_depth_validation",
+   "step_order": 31,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 180,
+   "step_id": "pack_internal_depth_validation",
+   "step_order": 32,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 190,
+   "step_id": "examples_depth_validation",
+   "step_order": 33,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 200,
+   "step_id": "evals_depth_validation",
+   "step_order": 34,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 210,
+   "step_id": "judge_depth_validation",
+   "step_order": 35,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 220,
+   "step_id": "schema_depth_validation",
+   "step_order": 36,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 230,
+   "step_id": "output_modes_validation",
+   "step_order": 37,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 240,
+   "step_id": "blocking_overrides_validation",
+   "step_order": 38,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 250,
+   "step_id": "completeness",
+   "step_order": 17,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 260,
+   "step_id": "compatibility",
+   "step_order": 18,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 270,
+   "step_id": "rubric",
+   "step_order": 19,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 280,
+   "step_id": "sandbox",
+   "step_order": 20,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 290,
+   "step_id": "manifest",
+   "step_order": 21,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 300,
+   "step_id": "rule_trace",
+   "step_order": 22,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 310,
+   "step_id": "partial_scope_guard",
+   "step_order": 23,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 315,
+   "step_id": "pre_destination_resolution_gate",
+   "step_order": 39,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 320,
+   "step_id": "pre_write_execution_binding_gate",
+   "step_order": 30,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 330,
+   "step_id": "github_write",
+   "step_order": 24,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 340,
+   "step_id": "github_readback",
+   "step_order": 25,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 350,
+   "step_id": "evidence_log",
+   "step_order": 26,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 360,
+   "step_id": "contract_judge",
+   "step_order": 27,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 370,
+   "step_id": "close",
+   "step_order": 28,
+   "status": "ACTIVE"
+  },
+  {
+   "execution_order": 380,
+   "step_id": "report_output",
+   "step_order": 29,
+   "status": "ACTIVE"
+  }
+ ],
+ "recorded": [
+  {
+   "step_id": "init_execution",
+   "step_order": 0,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "c46c491e26dcbc2fd5ce6ca87b5c2247beb68c99fdadf99ff95e75de476305c5"
+  },
+  {
+   "step_id": "router",
+   "step_order": 1,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "af3e827609d70aab9d2fc6439326edc53206d3f99e1402ad4eebb8d023e575a2"
+  },
+  {
+   "step_id": "operational_source",
+   "step_order": 2,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "de3c0502e7c51e6f665e4e460e193d9a7a9f08d81d92c1573b5e3fd507f2bd0d"
+  },
+  {
+   "step_id": "repo_matrix_read",
+   "step_order": 3,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "d0c78c1dd1ad2ef6351bca65c564cd4998db4fd2188b0589b90594620c7699dc"
+  },
+  {
+   "step_id": "contract_read",
+   "step_order": 4,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "04dfa821c3963d8fa4a7cd9573a3ab651b61fe6d72163f260961f6d715528f1f"
+  },
+  {
+   "step_id": "repo_inventory_full",
+   "step_order": 5,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "549c1cce66660423c26d5242c234cac2902cded75209a6cff6a7a70aee2733ad"
+  },
+  {
+   "step_id": "destination_validate",
+   "step_order": 6,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "d6f260086483a0cd0af1db33a5b8355fd36b0544d265a796d2fd396a3b0681ab"
+  },
+  {
+   "step_id": "creator_asset",
+   "step_order": 7,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "58604e0a69672c9aad9b97b142985473c6c9a3132518b34aa692d27d7bd256c4"
+  },
+  {
+   "step_id": "intake",
+   "step_order": 8,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "51b7b67ba5558fbeabd3e8fbddf3b9a31cfa685f223c1cf99979542f7b9fc10e"
+  },
+  {
+   "step_id": "duplicate_check",
+   "step_order": 9,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "94bc618da9deb0edf795f7de44df3443de56b46e013fe05efdf191adf3d477cc"
+  },
+  {
+   "step_id": "classification",
+   "step_order": 10,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "0fffb5bf2db6300e4d976b885c4b07e211d9c4a35035592653ba33812c291225"
+  },
+  {
+   "step_id": "generic_vs_specific",
+   "step_order": 11,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "af4393ab725eec4c3b79b7124fe20eeb63449dc55610796056806f5cc72c36ce"
+  },
+  {
+   "step_id": "research_pack",
+   "step_order": 12,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "aa41803c5a7e3adc1725b1c3a41971f829e34eb8eb0a78f77cfd4d5febd6f69e"
+  },
+  {
+   "step_id": "research_to_rules_matrix",
+   "step_order": 13,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "ff6c7ea74f2674d808c1b8e37b5526da35814102548f31a962950ceabe6a7b61"
+  },
+  {
+   "step_id": "decision_matrix",
+   "step_order": 14,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "6dcaf765e8824ab8dbec3b2aa0ba8762d7b9a41c187f83b76cc065f0c3b10ce0"
+  },
+  {
+   "step_id": "canonical_design",
+   "step_order": 15,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "8a88af48c5ce51a575d33a5aeef621151167c6c30b66416cf6932a096a5b4d73"
+  },
+  {
+   "step_id": "operational_evidence_pack_check",
+   "step_order": 16,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "68ec40451e712834dea9ac855a7f3867609d156d102073f7de584b2ab7a58694"
+  },
+  {
+   "step_id": "completeness",
+   "step_order": 17,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "507137384b422bc22f30697b2bc5b537cc589007ec33fe7dfce4f29376764e1f"
+  },
+  {
+   "step_id": "step_depth_validation",
+   "step_order": 31,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "d587eb2e55a1298299dafd670fd838837b27180dad20d9d7e0e633c43a6b2d1d"
+  },
+  {
+   "step_id": "pack_internal_depth_validation",
+   "step_order": 32,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "96daffa0c16868d91cb936d017fc83b99c606609a4bb183d288cc3e00e70b745"
+  },
+  {
+   "step_id": "examples_depth_validation",
+   "step_order": 33,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "d68acb3cf884e7c55c04b17aed9e286ef02d01d056b50f6e8cf331d71b534179"
+  },
+  {
+   "step_id": "evals_depth_validation",
+   "step_order": 34,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "221e5b86355725b1b0c407d8fa2e7d05bbfc1ef1a5ed60f83d5748ee01f1eaf0"
+  },
+  {
+   "step_id": "judge_depth_validation",
+   "step_order": 35,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "4778e6d636ab05d0d6b6cadcffb0a2bfb4d3c25fef9851f6fc23777189907507"
+  },
+  {
+   "step_id": "schema_depth_validation",
+   "step_order": 36,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "29231c74d9f71c0e5f3e1132eb43d1c8cc631e9bc56aa5c819f48462dd367008"
+  },
+  {
+   "step_id": "output_modes_validation",
+   "step_order": 37,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "3192fc39ce79861297baa89a7ca151e75af04fa90eab3665a41f1baef1e329a3"
+  },
+  {
+   "step_id": "blocking_overrides_validation",
+   "step_order": 38,
+   "status": "STEP_CLEAN_PASS",
+   "evidence_sha256": "fbcf8eb70ef93b032841da02adbfc8f5cfdcb51cc06bc45768cc6c6e14633653"
+  }
+ ]
+}
