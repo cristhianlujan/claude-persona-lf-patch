@@ -311,7 +311,8 @@ jobs:
           retention-days: 30
 
       - name: Qualify D07 cross-carrier recovery on isolated PG17
-        if: github.event_name == 'pull_request'
+        # Independent qualification does not override a failed migration replay.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.pase_plan.outcome == 'success' }}
         timeout-minutes: 10
         env:
           LF_RECOVERY_TEST_BASE: ${{ steps.pase_plan.outputs.resolved_base_sha }}

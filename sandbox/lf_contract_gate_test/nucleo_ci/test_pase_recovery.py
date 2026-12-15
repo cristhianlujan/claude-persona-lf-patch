@@ -70,6 +70,8 @@ class PaseRecovery(unittest.TestCase):
         self.assertIn("if-no-files-found: error",archive)
         self.assertLess(workflow.index("- name: Run authenticated governed migration replay"),
                         workflow.index("- name: Persist admitted PASE recovery continuity"))
+        qualify=workflow.split("- name: Qualify D07 cross-carrier recovery on isolated PG17",1)[1].split("- name:",1)[0]
+        self.assertIn("!cancelled() && github.event_name == 'pull_request' && steps.pase_plan.outcome == 'success'",qualify)
 
     def test_terminal_log_redirect_preserves_read_only_token_boundary(self):
         import urllib.error
@@ -301,10 +303,24 @@ class PaseRecovery(unittest.TestCase):
         self.assertEqual(rb["attempts_used"],0)
         self.assertEqual(rb["inherited_attempts_used"],0)
         self.assertTrue(rb["repair_budget_held"])
-        self.assertEqual(m["effective_repair_attempts"](rb),3)
-        self.assertEqual(consumer["bounded_recovery_settings"](
-            init["modular_configuration"]["snapshot"]["policy_payload"],
-            attempts_used=m["effective_repair_attempts"](rb))["remaining"],0)
+        self.assertEqual(m["recovery_attempts_readback"](receiver,eid,[]),0)
+        class HeldPort:
+            investigation_limit=0
+            def inspect(self,inc,key):
+                return {"key":key,"state":"FAILED","dependencies":[],
+                        "dependencies_complete":True,"root_cause_verified":True,
+                        "evidence_ref":"fixture://readback","source_ref":"fixture://source",
+                        "falsifier_ref":"fixture://falsifier"}
+            def attempts_readback(self,key):
+                return {"verified":True,"mandate":key,"attempts_used":0,"repair_budget_held":True}
+            def record(self,record):
+                self.recorded=record
+        # No reservation or material repair method exists on this port.
+        result=m["resolve_incident"]({"mandate":mandate["mandate_sha256"]},consumer,HeldPort())
+        self.assertEqual(result["state"],"NEEDS_MORE_EVIDENCE")
+        self.assertTrue(result["repair_budget_held"])
+        self.assertEqual(result["attempts_readback"]["attempts_used"],0)
+        self.assertNotIn("budget",result)
         receipt=p.Factory(receiver,eid,init,step,consumer,replay.psql,p.ROOT).receipt()
         proof=receipt["recovery_continuity"]
         self.assertEqual(proof["attempts_used"],0)

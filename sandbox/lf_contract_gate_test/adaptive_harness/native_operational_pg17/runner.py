@@ -541,6 +541,13 @@ def resolve_incident(incident,consumer,port,policy=None):
                           authority_verified=False)
             port.record(record)
             return record
+        if history.get("repair_budget_held") is True:
+            # A retained ceiling is not observed consumption or exhaustion.
+            # Causal investigation may continue, but no new repair is reserved.
+            record.update(state="NEEDS_MORE_EVIDENCE",attempts_readback=history,
+                          repair_budget_held=True,authority_verified=False)
+            port.record(record)
+            return record
         budget=consumer["bounded_recovery_settings"](policy,attempts_used=history["attempts_used"])
         record["budget"]=budget
         prior=history.get("last_failure")
@@ -767,7 +774,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             if not local and previous:
                 last=previous["proof"]["last_failures"].get("external:"+init.get("mandate_role","child"))
             return {"verified":True,"mandate":mandate_sha,
-                    "attempts_used":effective_repair_attempts(rb),"last_failure":last}
+                    "attempts_used":rb["attempts_used"]+rb["inherited_attempts_used"],
+                    "last_failure":last,
+                    **({"repair_budget_held":True} if rb.get("repair_budget_held") is True else {})}
         def repair_candidates(self,inc,graph):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             discover=getattr(adapter,"repair_candidates",None)
@@ -794,7 +803,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
         def reserve(self,inc,plan,history):
             require(self.active is None,"NATIVE_REPAIR_CONTRACT_NOT_PINNED")
             latest=self.attempts_readback(inc["mandate"])
-            require(latest==history and consumer["bounded_recovery_settings"](policy,
+            require(latest==history and latest.get("repair_budget_held") is not True
+                    and consumer["bounded_recovery_settings"](policy,
                     attempts_used=latest["attempts_used"])["remaining"]>0,
                     "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
             verified=self.proofs.get(inc["artifact_sha256"])
@@ -1647,11 +1657,6 @@ def cancelled_archive_gap(run,job,mandate):
             "effect_authority":False}
 
 
-def effective_repair_attempts(rb):
-    """Freeze new reservations under uncertainty without asserting consumption."""
-    return 3 if rb.get("repair_budget_held") is True else rb["attempts_used"]+rb["inherited_attempts_used"]
-
-
 def consolidate_recovery_archives(archives):
     """Validate the cumulative chain, retaining unresolved cancellation gaps."""
     code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
@@ -2252,7 +2257,7 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     if previous and previous.get("archive_gaps"):
         rb["repair_budget_held"]=True
         require(rb["attempts_used"]==0,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
-    return rb if details else effective_repair_attempts(rb)
+    return rb if details else rb["attempts_used"]+inherited
 
 
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
@@ -2349,7 +2354,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 budget=recovery_attempts_readback(receiver,eid,history,prior_child,details=True)
                 previous=budget.get("prior_recovery")
                 require(previous==inherited,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
-                used=effective_repair_attempts(budget)
+                require(budget.get("repair_budget_held") is not True,
+                        "NATIVE_REPAIR_REQUIRES_GOVERNED_HANDOFF:RECOVERY_BUDGET_UNVERIFIED")
+                used=budget["attempts_used"]+budget["inherited_attempts_used"]
                 if previous:
                     prior_failure=previous["proof"]["last_failures"].get(
                         init.get("mandate_role","child")+":"+cursor)
