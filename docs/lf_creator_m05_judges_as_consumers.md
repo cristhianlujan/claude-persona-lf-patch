@@ -31,17 +31,22 @@ Stage M05 of `sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.
 `adaptive_harness/construction_contracts/judge_consumer.py`:
 
 1. Discovers the criteria provider itself through the existing `interface_catalog_v1.discover_interface` (EVALUATION_CRITERIA_MATERIAL_V1, the execution's consumer scope, exact execution). Zero providers or a provider for another execution: CRITERIA_NOT_FROM_AUTHORITY. Two providers: CRITERIA_AUTHORITY_AMBIGUOUS. The caller cannot hand criteria in.
-2. Reads the material through a reader and binds it to the discovered capability and consumer scope (CRITERIA_NOT_FROM_AUTHORITY) and to its manifest digest (STALE_CRITERIA). Only criteria whose `applies_to` names the step are used.
+2. Binds the material's integrity to the discovered manifest: the manifest must hash to the digest that discovery attested and must declare the digest of the criteria material (CRITERIA_MATERIAL_UNDECLARED otherwise); the bytes the reader returns must hash to that declaration (STALE_OR_ALTERED_CRITERIA otherwise). The material must name the discovered capability and the consumer scope. Only criteria whose `applies_to` names the step are used.
 3. Adds the pinned step contract's evidence keys as criteria; a step contract that does not match the pinned code and digest is STALE_STEP_CONTRACT.
-4. Rejects missing evidence (MISSING_EVIDENCE:key), evidence of another execution or step (FOREIGN_EVIDENCE) and evidence of another operation revision (STALE_EVIDENCE).
-5. Binds the review to the exact evidence digest (REVIEW_NOT_BOUND_TO_EVIDENCE) and each finding's anchor to the criterion's own evidence keys.
-6. Independence comes only from a receipt verified by an existing authority (`verify_receipt`): distinct reviewer and producer, same execution, step and evidence digest, at least one model call, same findings digest. Fields the reviewer declares about itself never qualify (NOT_QUALIFIED / INDEPENDENT_REVIEW_REQUIRED). Outside an attested receipt every review must declare itself as self-review (MISREPRESENTED_PROVENANCE otherwise), and a DETERMINISTIC gate rejects model judgment.
+4. Takes the review mode from the pinned judge record, whose digest is pinned in the context (STALE_JUDGE otherwise); the caller cannot downgrade INDEPENDENT_REQUIRED.
+5. Rejects missing evidence (MISSING_EVIDENCE:key), evidence of another execution or step (FOREIGN_EVIDENCE) and evidence of another operation revision (STALE_EVIDENCE).
+6. DETERMINISTIC judges are decided by the existing deterministic validator for each criterion (DETERMINISTIC_VALIDATOR_REQUIRED without one); declared findings are ignored.
+7. Other reviews are bound to the exact evidence digest (REVIEW_NOT_BOUND_TO_EVIDENCE) and each finding's anchor to the criterion's own evidence keys.
+8. Independence comes only from a receipt verified by an existing authority (`verify_receipt`) that binds distinct reviewer and producer, at least one model call, and the exact execution, step, operation revision, resolved criteria digest, judge digest, step contract digest, evidence digest and findings digest. Fields the reviewer declares about itself never qualify (NOT_QUALIFIED / INDEPENDENT_REVIEW_REQUIRED). Outside an attested receipt every review must declare itself as self-review (MISREPRESENTED_PROVENANCE otherwise).
 
 ## Tests
 
 `adaptive_harness/test_creator_m05_judges_as_consumers.py`: coverage 40/40, incumbent findings counts, independent mode on certification steps, plan acceptance in this document, and positive and negative controls for every rejection above using synthetic authoritative records through the existing discovery.
 
 ## Findings
+
+- First review (GPT, head d4168ca) found 4 blockers that the stage's own tests and the native PASS did not: criteria integrity checked by label not content, review mode taken from the caller, deterministic gates decided by declared findings, and an independent receipt not bound to criteria/judge/revision. All four are fixed above with negative controls.
+- PR #5990 was closed before admission: its body lacked the `LF_SANDBOX_TRACKING_ISSUE` marker (repository variable TRACKING_ISSUE is empty), so the receiver failed with NATIVE_ISSUE_EVENT_BINDING_INVALID. That failure happens before the runner and is not recognized as a pre-admission failure, so it would have blocked every later run of that PR; the stage moved to #5991.
 
 - The live registry has no EVALUATION_CRITERIA_MATERIAL_V1 offer scoped to OPERATION/CREACION_PERFIL_LF (only SANDBOX_CONSTRUCTION offers it); the consumer is proven with synthetic records, so live criteria discovery stays OPEN for activation.
 - There is no existing authority that attests an independent review receipt for these steps; INDEPENDENT_REQUIRED steps therefore stay NOT_QUALIFIED until one exists. This is the honest result, not a defect to hide.

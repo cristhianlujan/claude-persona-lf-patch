@@ -59,16 +59,24 @@ def resolve_criteria(context: dict, records: list[dict], read_material: Callable
     if found["state"] != "CLEAR" or len(found["candidates"]) != 1:
         return [], ["CRITERIA_NOT_FROM_AUTHORITY"]
     ref = found["candidates"][0]
+    # The material digest is declared by the discovered manifest itself, and the manifest
+    # must hash to the digest that discovery attested: a reader cannot swap the content.
+    manifest = next((r.get("manifest") for r in records if r.get("capability_code") == ref["capability_code"]), None)
+    declared = ((manifest or {}).get("materials") or {}).get(CRITERIA_INTERFACE) if isinstance(manifest, dict) else None
+    if not isinstance(manifest, dict) or digest(manifest) != ref["manifest_sha256"] or not isinstance(declared, str):
+        return [], ["CRITERIA_MATERIAL_UNDECLARED"]
     try:
-        material = json.loads(read_material(ref))
+        raw = read_material(ref)
+        if hashlib.sha256(raw).hexdigest() != declared:
+            # Older or altered material no longer matches the current manifest declaration.
+            return [], ["STALE_OR_ALTERED_CRITERIA"]
+        material = json.loads(raw)
     except (KeyError, ValueError, TypeError, OSError):
         return [], ["CRITERIA_MATERIAL_UNREADABLE"]
     errors = []
     if (not isinstance(material, dict) or material.get("capability_code") != ref["capability_code"]
             or material.get("consumer_scope") != context.get("consumer_scope")):
         errors.append("CRITERIA_NOT_FROM_AUTHORITY")
-    elif material.get("manifest_sha256") != ref["manifest_sha256"]:
-        errors.append("STALE_CRITERIA")
     criteria = [c for c in (material.get("criteria") if isinstance(material, dict) else None) or []
                 if isinstance(c, dict) and context.get("step_id") in (c.get("applies_to") or [])]
     if (step_contract.get("step_id") != context.get("step_id")
@@ -87,13 +95,19 @@ def resolve_criteria(context: dict, records: list[dict], read_material: Callable
 
 
 def evaluate(evidence: dict, context: dict, records: list[dict], read_material: Callable[[dict], bytes],
-             step_contract: dict, verify_receipt: Callable[[dict], dict | None] | None = None) -> dict:
+             step_contract: dict, judge: dict,
+             deterministic_validator: Callable[[dict, dict], str] | None = None,
+             verify_receipt: Callable[[dict], dict | None] | None = None) -> dict:
     """Return {verdict, errors, findings}. verdict: PASS, FAIL, BLOCKED or NOT_QUALIFIED.
 
-    verify_receipt(receipt) is the existing authority that attests an independent review;
-    without it, or when it does not attest, independent evaluation is NOT_QUALIFIED.
+    judge is the pinned judge record (its digest is pinned in the context); the review mode
+    comes from it, never from the caller. deterministic_validator(criterion, payload) is the
+    existing validator that decides DETERMINISTIC criteria; verify_receipt(receipt) is the
+    existing authority that attests an independent review.
     """
     criteria, errors = resolve_criteria(context, records, read_material, step_contract)
+    if (judge.get("step_id") != context.get("step_id") or digest(judge) != context.get("judge_sha256")):
+        errors.append("STALE_JUDGE")
     if evidence.get("execution_id") != context.get("execution_id") or evidence.get("step_id") != context.get("step_id"):
         errors.append("FOREIGN_EVIDENCE")
     if evidence.get("operation_revision_sha256") != context.get("operation_revision_sha256"):
@@ -105,31 +119,43 @@ def evaluate(evidence: dict, context: dict, records: list[dict], read_material: 
                 errors.append(f"MISSING_EVIDENCE:{key}")
     if errors:
         return {"verdict": "BLOCKED", "errors": sorted(set(errors)), "findings": []}
-    mode = context.get("review_mode")
+    mode = judge.get("review_mode")
     if mode not in REVIEW_MODES:
         return {"verdict": "BLOCKED", "errors": ["REVIEW_MODE_UNRESOLVED"], "findings": []}
+    if mode == "DETERMINISTIC":
+        # Decided by the existing deterministic validator, not by declared findings.
+        if deterministic_validator is None:
+            return {"verdict": "BLOCKED", "errors": ["DETERMINISTIC_VALIDATOR_REQUIRED"], "findings": []}
+        findings = []
+        for c in criteria:
+            verdict = "PASS" if c["criterion_id"].startswith("STEP:") else deterministic_validator(c, payload)
+            if verdict not in ("PASS", "FAIL"):
+                return {"verdict": "BLOCKED", "errors": [f"CRITERION_UNREVIEWED:{c['criterion_id']}"], "findings": findings}
+            findings.append({"criterion_id": c["criterion_id"], "verdict": verdict, "by": "DETERMINISTIC_VALIDATOR"})
+        return {"verdict": "FAIL" if any(f["verdict"] == "FAIL" for f in findings) else "PASS",
+                "errors": [], "findings": findings}
     review = evidence.get("review") or {}
     evidence_sha = digest(payload)
     if review.get("evidence_sha256") != evidence_sha:
         return {"verdict": "BLOCKED", "errors": ["REVIEW_NOT_BOUND_TO_EVIDENCE"], "findings": []}
     if mode == "INDEPENDENT_REQUIRED":
         attested = verify_receipt(review.get("receipt")) if verify_receipt and review.get("receipt") else None
+        binding = {"execution_id": context.get("execution_id"), "step_id": context.get("step_id"),
+                   "operation_revision_sha256": context.get("operation_revision_sha256"),
+                   "criteria_sha256": digest(criteria), "judge_sha256": context.get("judge_sha256"),
+                   "step_contract_sha256": context.get("step_contract_sha256"),
+                   "evidence_sha256": evidence_sha, "findings_sha256": digest(review.get("findings"))}
         if (not isinstance(attested, dict)
                 or not attested.get("reviewer_identity") or not attested.get("producer_identity")
                 or attested["reviewer_identity"] == attested["producer_identity"]
-                or attested.get("execution_id") != context.get("execution_id")
-                or attested.get("step_id") != context.get("step_id")
-                or attested.get("evidence_sha256") != evidence_sha
-                or not isinstance(attested.get("model_call_count"), int) or attested["model_call_count"] < 1
-                or attested.get("findings_sha256") != digest(review.get("findings"))):
+                or any(attested.get(k) != v for k, v in binding.items())
+                or not isinstance(attested.get("model_call_count"), int) or attested["model_call_count"] < 1):
             return {"verdict": "NOT_QUALIFIED", "errors": ["INDEPENDENT_REVIEW_REQUIRED"], "findings": []}
     else:
         same = review.get("reviewer_identity") == review.get("producer_identity")
         if not same or review.get("reviewer_is_producer") is not True or review.get("producer_independence_proven") is not False:
             # Outside an attested receipt, a review is a self-assessment and must say so.
             return {"verdict": "BLOCKED", "errors": ["MISREPRESENTED_PROVENANCE"], "findings": []}
-        if mode == "DETERMINISTIC" and review.get("model_call_count"):
-            return {"verdict": "BLOCKED", "errors": ["MODEL_JUDGMENT_ON_DETERMINISTIC_GATE"], "findings": []}
     findings, failed = [], False
     given = {f.get("criterion_id"): f for f in review.get("findings", []) if isinstance(f, dict)}
     for c in criteria:
