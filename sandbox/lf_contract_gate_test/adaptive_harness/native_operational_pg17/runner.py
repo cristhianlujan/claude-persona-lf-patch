@@ -767,7 +767,7 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             if not local and previous:
                 last=previous["proof"]["last_failures"].get("external:"+init.get("mandate_role","child"))
             return {"verified":True,"mandate":mandate_sha,
-                    "attempts_used":rb["attempts_used"]+rb["inherited_attempts_used"],"last_failure":last}
+                    "attempts_used":effective_repair_attempts(rb),"last_failure":last}
         def repair_candidates(self,inc,graph):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             discover=getattr(adapter,"repair_candidates",None)
@@ -1628,18 +1628,64 @@ def recovery_job(jobs,channel):
         s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")!="skipped"
         for s in j.get("steps",[]))]
 
+def cancelled_archive_gap(run,job,mandate):
+    """Record authenticated terminal cancellation, not a historical receipt."""
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    require(run.get("status")=="completed" and run.get("conclusion")=="cancelled"
+            and run.get("run_attempt")==1 and run.get("event")=="pull_request"
+            and run.get("head_repository",{}).get("full_name")==mandate["repository"]
+            and run.get("head_branch")==mandate["branch"]
+            and any(x.get("number")==mandate["pr_number"] for x in run.get("pull_requests",[]))
+            and recovery_channel(run) is not None
+            and job.get("status")=="completed" and job.get("conclusion")=="cancelled"
+            and job.get("head_sha")==run.get("head_sha") and job.get("run_id")==run.get("id")
+            and type(run.get("id")) is int and type(job.get("id")) is int
+            and re.fullmatch(r"[0-9a-f]{40}",run.get("head_sha","")),code)
+    return {"continuity_kind":"CANCELLED_ARCHIVE_GAP","run_id":run["id"],"job_id":job["id"],
+            "head_sha":run["head_sha"],"channel":recovery_channel(run),"mandate":mandate,
+            "attempts_charged":None,"archive_count":0,"historical_approvals_transfer":False,
+            "effect_authority":False}
+
+
+def effective_repair_attempts(rb):
+    """Freeze new reservations under uncertainty without asserting consumption."""
+    return 3 if rb.get("repair_budget_held") is True else rb["attempts_used"]+rb["inherited_attempts_used"]
+
+
 def consolidate_recovery_archives(archives):
-    """Validate the cumulative chain across channels, including zero-use runs."""
+    """Validate the cumulative chain, retaining unresolved cancellation gaps."""
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
     prior=None
+    gaps=[]
     for item in archives:
+        if item.get("continuity_kind")=="CANCELLED_ARCHIVE_GAP":
+            require(item.get("attempts_charged") is None and item.get("archive_count")==0
+                    and item.get("historical_approvals_transfer") is False
+                    and item.get("effect_authority") is False
+                    and (prior is None or prior["proof"]["mandate"]==item["mandate"])
+                    and all(g["run_id"]!=item["run_id"] and g["mandate"]==item["mandate"] for g in gaps),code)
+            gaps.append(item)
+            if prior is None:
+                # Continuity hold, not a fabricated provider receipt.
+                prior={"continuity_kind":"UNRESOLVED_ARCHIVE_HOLD","archive_digest":None,
+                       "source_run_id":str(item["run_id"]),"source_head_sha":item["head_sha"],
+                       "effect_authority":False,"proof":{"mandate":item["mandate"],
+                       "scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","attempts_used":0,"last_failures":{},
+                       "source_run_id":str(item["run_id"]),"source_head_sha":item["head_sha"],
+                       "historical_approvals_transfer":False,"effect_authority":False}}
+            prior={**prior,"archive_gaps":list(gaps)}
+            continue
         proof=item["proof"]
         ledger=proof["ledger_readback"]
         require(proof["prior_archive_digest"]==(prior["archive_digest"] if prior else None)
                 and ledger["inherited_attempts_used"]==(prior["proof"]["attempts_used"] if prior else 0)
                 and (prior is None or proof["mandate"]==prior["proof"]["mandate"])
+                and proof.get("archive_gaps",[])==gaps
+                and ledger.get("repair_budget_held",False)==bool(gaps)
+                and (not gaps or ledger["attempts_used"]==0)
                 and proof["attempts_used"]==ledger["inherited_attempts_used"]+ledger["attempts_used"]
-                and 0<=proof["attempts_used"]<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
-        prior=item
+                and 0<=proof["attempts_used"]<=3,code)
+        prior={**item,"archive_gaps":list(gaps)} if gaps else item
     return prior
 
 def pase_setup_failure_before_admission(source,log,run_id):
@@ -1965,16 +2011,18 @@ def previous_recovery_receipt(receiver,mandate):
             verifier=verified_pase_bootstrap_failure if channel=="pase" else verified_native_bootstrap_failure
             if verifier(receiver,run,selected[0]):
                 continue
-            # Preserve the actual archive gap. Cancellation without a proved
-            # pre-admission exit does not establish either zero consumption
-            # or exhaustion. Do not reconstruct a receipt, transfer authority
-            # or reset the inherited attempt budget.
-            print("LF_RECOVERY_ARCHIVE_UNAVAILABLE="+compact({
-                "run_id":run["id"],"job_id":selected[0]["id"],
-                "head_sha":old,"conclusion":run.get("conclusion"),
-                "archive_count":0,"admission_started":None,
-                "attempts_charged":None,"historical_approvals_transfer":False,
-                "effect_authority":False}),flush=True)
+            # An authenticated cancellation allows no-effect validation only.
+            # Keep all automatic repair reservations frozen while consumption
+            # is unknown. Other absent or corrupt carriers still reject.
+            if run.get("conclusion")=="cancelled" and selected[0].get("conclusion")=="cancelled":
+                gap=cancelled_archive_gap(run,selected[0],mandate)
+                again=receiver.gh(f"{root}/runs/{run['id']}")
+                require(again.get("head_sha")==old and again.get("run_attempt")==1
+                        and again.get("status")=="completed" and again.get("conclusion")=="cancelled"
+                        and recovery_channel(again)==channel,code)
+                print("LF_RECOVERY_ARCHIVE_HOLD="+compact(gap),flush=True)
+                archives.append(gap)
+                continue
         require(len(found)==1 and type(found[0].get("id")) is int,code)
         downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
             capture_output=True,check=False,timeout=30)
@@ -2104,6 +2152,7 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
             "local_parent_execution_id":parent,"parent_readback":parent_rb,
             "attempts_used":inherited+details["attempts_used"],"last_failures":last,
             "ledger_readback":ledger,"prior_archive_digest":previous["archive_digest"] if previous else None,
+            **({"archive_gaps":previous["archive_gaps"]} if previous and previous.get("archive_gaps") else {}),
             "historical_approvals_transfer":False,"effect_authority":False}
 
 
@@ -2200,7 +2249,10 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     inherited=previous["proof"]["attempts_used"] if previous else 0
     require(type(inherited) is int and 0<=inherited<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
     rb["inherited_attempts_used"]=inherited
-    return rb if details else rb["attempts_used"]+inherited
+    if previous and previous.get("archive_gaps"):
+        rb["repair_budget_held"]=True
+        require(rb["attempts_used"]==0,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+    return rb if details else effective_repair_attempts(rb)
 
 
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
@@ -2297,7 +2349,7 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 budget=recovery_attempts_readback(receiver,eid,history,prior_child,details=True)
                 previous=budget.get("prior_recovery")
                 require(previous==inherited,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
-                used=budget["attempts_used"]+budget["inherited_attempts_used"]
+                used=effective_repair_attempts(budget)
                 if previous:
                     prior_failure=previous["proof"]["last_failures"].get(
                         init.get("mandate_role","child")+":"+cursor)

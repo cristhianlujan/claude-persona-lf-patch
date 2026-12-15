@@ -247,6 +247,79 @@ class PaseRecovery(unittest.TestCase):
             m["select_repair_candidate"](incident,graph,port)
         self.assertEqual(port.tested,1)
 
+    def test_cancelled_archive_hold_pg17(self):
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        ident=SimpleNamespace(repo="fixture/recovery",branch="fixture-recovery",
+            pr_number=uuid.uuid4().int%1000000+1,issue=uuid.uuid4().int%1000000+1)
+        logical="supabase/migrations/"+time.strftime("%Y%m%d%H%M%S",time.gmtime())+"_lf_recovery_probe.sql"
+        step={"step_id":"repair_migration","kind":"BUILD_CANDIDATE","purpose":"Qualify cancellation hold",
+              "criteria":["Observe real SQL replay"],"source_paths":[logical],"allowed_paths":[logical],
+              "governed_source_operation":"ACTUALIZACION_DB_LF"}
+        config={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":[step]}
+        mandate=m["direct_mandate_identity"](ident,config)
+        rid=uuid.uuid4().int%1000000000+1
+        old={"id":rid,"head_sha":head,"status":"completed","conclusion":"cancelled","run_attempt":1,
+             "event":"pull_request","head_repository":{"full_name":ident.repo},"head_branch":ident.branch,
+             "pull_requests":[{"number":ident.pr_number}],"path":".github/workflows/pase.yml",
+             "created_at":"2026-01-01T00:00:00Z"}
+        job={"id":rid,"name":"PASE","status":"completed","conclusion":"cancelled","head_sha":head,
+             "run_id":rid,"steps":[{"name":m["PASE_RECOVERY_STEP"],"conclusion":"cancelled"}]}
+        gap=m["cancelled_archive_gap"](old,job,mandate)
+        for foreign in (dict(old,head_branch="foreign"),dict(old,conclusion="failure"),
+                        dict(old,head_repository={"full_name":"foreign/repo"})):
+            with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                m["cancelled_archive_gap"](foreign,job,mandate)
+        receiver,container=self.carrier(p.ROOT,str(rid+1),head,mandate)
+        current={**old,"id":rid+1,"status":"in_progress","conclusion":None}
+        root_api="repos/"+receiver.repo+"/actions"
+        def page(key,rows): return [{"total_count":len(rows),key:rows}]
+        def gh(url,*args):
+            if url=="repos/"+receiver.repo+"/pulls/"+str(receiver.pr_number):
+                return {"number":receiver.pr_number,"created_at":"2000-01-01T00:00:00Z"}
+            if url==root_api+"/runs/"+receiver.run:return current
+            if url.startswith(root_api+"/runs?"):return page("workflow_runs",[current,old])
+            if url==root_api+"/runs/"+str(rid):return old
+            if "/attempts/1/jobs?" in url:return page("jobs",[job])
+            if "/compare/" in url:return {"status":"identical","behind_by":0,"merge_base_commit":{"sha":head}}
+            if "/artifacts?" in url:return page("artifacts",[])
+            raise AssertionError(url)
+        receiver.gh=gh
+        prior=m["previous_recovery_receipt"](receiver,mandate)
+        self.assertEqual(prior,m["consolidate_recovery_archives"]([gap]))
+        self.assertIsNone(prior["archive_digest"])
+        self.assertIsNone(prior["archive_gaps"][0]["attempts_charged"])
+        consumer=p.load_consumer()
+        def template(policy):
+            return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT","source","readback",
+                       policy=policy,authorized_events=())
+        eid="fixture-"+uuid.uuid4().hex
+        init=m["admit_operation"](receiver,eid,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},config["scope"],mandate)
+        init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
+        m["bind_prior_recovery"](receiver,eid,mandate,prior)
+        rb=m["recovery_attempts_readback"](receiver,eid,[],details=True)
+        self.assertEqual(rb["attempts_used"],0)
+        self.assertEqual(rb["inherited_attempts_used"],0)
+        self.assertTrue(rb["repair_budget_held"])
+        self.assertEqual(m["effective_repair_attempts"](rb),3)
+        self.assertEqual(consumer["bounded_recovery_settings"](
+            init["modular_configuration"]["snapshot"]["policy_payload"],
+            attempts_used=m["effective_repair_attempts"](rb))["remaining"],0)
+        receipt=p.Factory(receiver,eid,init,step,consumer,replay.psql,p.ROOT).receipt()
+        proof=receipt["recovery_continuity"]
+        self.assertEqual(proof["attempts_used"],0)
+        self.assertEqual(proof["archive_gaps"],[gap])
+        self.assertFalse(proof["historical_approvals_transfer"])
+        self.assertFalse(proof["effect_authority"])
+        run,art,raw=self.archive(receipt,"pase",receiver)
+        helper=runpy.run_path(str(p.RUNTIME/"native_response.py"))
+        archived=helper["read_recovery_archive"](raw,art,run,mandate)
+        carried=m["consolidate_recovery_archives"]([gap,archived])
+        self.assertEqual(carried["archive_gaps"],[gap])
+        with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            m["consolidate_recovery_archives"]([archived])
+        print("LF_D07_CANCELLED_ARCHIVE_HOLD_PG17 admission=PASS budget=HELD approval_transfer=false",flush=True)
+
     def test_pase_material_repair_and_cross_channel_budget(self):
         consumer=p.load_consumer()
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
