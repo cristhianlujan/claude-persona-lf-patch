@@ -5111,8 +5111,8 @@ jobs:
 
   saly-p5-harness-receipt-readback:
     name: SALY P5 Harness exact receipt readback
-    if: ${{ github.event_name == 'pull_request' && needs.p5-pg17.outputs.applicable == 'true' }}
-    needs: p5-pg17
+    if: ${{ always() && github.event_name == 'pull_request' && needs.p5-pg17.result == 'success' && needs.p5-pg17.outputs.applicable == 'true' }}
+    needs: [p5-pg17, visual-evidence-gate-qualification]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -5121,6 +5121,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      VISUAL_QUALIFICATION_RESULT: ${{ needs.visual-evidence-gate-qualification.result }}
       LF_PROFILE_EDGE_URL: http://127.0.0.1:1
     steps:
       - uses: actions/checkout@v4
@@ -5131,6 +5132,11 @@ jobs:
         with:
           name: saly-p5-recorder-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
           path: /tmp/saly-p5-receipt
+      - uses: actions/download-artifact@v4
+        if: needs.visual-evidence-gate-qualification.result == 'success'
+        with:
+          name: visual-gate-recorder-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
+          path: /tmp/saly-p5-visual
       - name: Consume exact P5 receipt using existing Harness reader
         shell: bash
         run: |
@@ -5167,6 +5173,23 @@ jobs:
               assert len(rows)==4 and {r["channel"] for r in rows}=={"MOBILE","WEB_B2B","SLIDE","SOCIAL"}
               assert all(r["status"]=="PASS" and r["asset_scope"]=="SYNTHETIC_CI" for r in rows)
           result={"receipt":receipt,"consumed":consumed,"ledger_anchor":False,"independent_review":False}
+          if os.environ["VISUAL_QUALIFICATION_RESULT"]=="success":
+              visual_job="Canonical Visual Evidence Gate qualification (isolated)"
+              visual_name="visual-gate-recorder-a"+os.environ["GITHUB_RUN_ATTEMPT"]+"-"+head
+              vr=m["github_actions_read_receipt"](api,no_log,repository=repo,run_id=run,head_sha=head,
+                  job_name=visual_job,marker=marker,artifact_name=visual_name,
+                  read_artifact=lambda meta:json.loads(Path("/tmp/saly-p5-visual/visual-gate-recorder.json").read_text()))
+              vc=consume_ci_specialized_receipt(vr,repository=repo,head_sha=head,run_id=run,job_name=visual_job,marker=marker)
+              vp=vr["payload"]
+              assert vc["state"]=="ISOLATED_CI_RECEIPT_VERIFIED" and vc["native_execution_attested"] is False
+              assert vp["status"]=="PASS" and vp["control_id"]=="VISUAL_EVIDENCE_GATE"
+              assert (vp["checks"],vp["bundle_checks"],vp["pc51_checks"])==(5,24,3)
+              assert vp["carrier_cutover"] is False and vp["effect_authority"] is False
+              result["visual_qualification"]={"receipt":vr,"consumed":vc}
+              print("VISUAL_GATE_HARNESS_RECEIPT_VERIFIED "+json.dumps({"source_ref":vc["source_ref"],
+                  "payload_sha256":vc["payload_sha256"],"head_sha":head,"effect_authority":False},sort_keys=True))
+          else:
+              result["visual_qualification"]=None
           Path("/tmp/saly-p5-receipt/readback.json").write_text(json.dumps(result,sort_keys=True))
           print("SALY_P5_HARNESS_RECEIPT_VERIFIED "+json.dumps({"state":consumed["state"],"source_ref":consumed["source_ref"],
               "payload_sha256":consumed["payload_sha256"],"head_sha":head,"effect_authority":False},sort_keys=True))
@@ -5208,7 +5231,26 @@ jobs:
           python "$gate/test_legacy_p0_visual_coverage_v1.py"
           python "$gate/visual_evidence_gate_v1.py" | tee /tmp/visual-evidence-gate-qualification.log
           grep -Fx 'PASS_VISUAL_EVIDENCE_GATE=5/5' /tmp/visual-evidence-gate-qualification.log
+          grep -Fx 'PASS_P0_VISUAL_QUALITY_REGRESSION_BUNDLE=24/24' /tmp/visual-evidence-gate-qualification.log
+          grep -Fx 'PASS_PC51_OBSERVED_DECLARED_CHECKS=3/3' /tmp/visual-evidence-gate-qualification.log
+          python - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          p={"control_id":"VISUAL_EVIDENCE_GATE","status":"PASS","checks":5,"bundle_checks":24,
+             "pc51_checks":3,"fixture_only":True,"effect_authority":False,"carrier_cutover":False,
+             "head_sha":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
+             "run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),
+             "qualification_log_sha256":hashlib.sha256(Path("/tmp/visual-evidence-gate-qualification.log").read_bytes()).hexdigest()}
+          encoded=json.dumps(p,sort_keys=True,separators=(",",":"))
+          Path("/tmp/visual-gate-recorder.json").write_text(encoded+"\n",encoding="utf-8")
+          print("LF_HARNESS_RECORDER_RECEIPT="+encoded)
+          PY
           echo 'VISUAL_GATE_ISOLATED_RUNNER_VERIFIED effect_authority=false carrier_cutover=false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visual-gate-recorder-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
+          path: /tmp/visual-gate-recorder.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
