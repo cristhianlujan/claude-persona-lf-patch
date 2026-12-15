@@ -240,6 +240,7 @@ DECLARE e public.lf_operation_execution%ROWTYPE; st private.lf_lifecycle_stages_
  effect_authority0 boolean:=false;
  completion_verified0 boolean:=false; completion_proof0 jsonb; completion_material0 jsonb;
  completion_rederived0 jsonb; completion_ref0 text[]; completion_count0 int:=0;
+ shared_material0 jsonb; shared_rederived0 jsonb;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
  IF NOT FOUND THEN RETURN jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_DECISION_V1',
@@ -419,6 +420,16 @@ BEGIN
       producer_receipts:=producer_receipts||jsonb_build_array(producer_proof);
       IF producer_proof->>'state' IS DISTINCT FROM 'PRODUCER_MATERIAL_BOUND' THEN
        reason0:=coalesce(producer_proof->>'reason','FACT_PRODUCER_MATERIAL_UNVERIFIED');EXIT;
+      END IF;
+      SELECT l.receipt_payload->'normative_fact_material' INTO shared_material0
+       FROM private.lf_evidence_ledger_v1 l WHERE l.receipt_id=parts[1]::uuid AND l.receipt_sha256=parts[2];
+      IF (shared_material0->'facts') ?| ARRAY['ekb_preflight_relevant_valid','native_execution_bound'] THEN
+       shared_rederived0:=private.lf_harness_prepare_fact_material_candidate_v1(
+        p_execution_id,p_step_id,p_event,src.receipt_sha256,shared_material0->>'output_code');
+       IF shared_rederived0->>'state' IS DISTINCT FROM 'MATERIAL_PREPARED'
+        OR shared_rederived0->'material' IS DISTINCT FROM shared_material0
+        OR shared_rederived0->>'subject_sha256' IS DISTINCT FROM producer_proof->>'subject_sha256'
+       THEN reason0:='FACT_PRODUCER_MATERIAL_READBACK_MISMATCH';EXIT;END IF;
       END IF;
      END IF;
      ids:=ids||jsonb_build_array(parts[1]);
