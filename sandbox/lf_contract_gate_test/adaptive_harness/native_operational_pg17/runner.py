@@ -1941,7 +1941,12 @@ def native_setup_failure_before_admission(source,log):
             if re.search(r'File "[^"\n]+", line \d+, in require\s*\n',last):
                 return bool(frame("require","raise RuntimeError(code)"))
             chained=re.search(r'line '+str(inner)+r', in previous_recovery_receipt\s*\n[ \t]*raise RuntimeError\(code\) from exc[ \t]*\n'
-                              r'(?:[ \t]*[~^]+[ \t]*\n)*RuntimeError: '+re.escape(code)+r'[ \t]*        return False
+                              r'(?:[ \t]*[~^]+[ \t]*\n)*RuntimeError: '+re.escape(code)+r'[ \t]*$',last,re.M)
+            return (0<inner<=len(lines) and lines[inner-1].strip()=="raise RuntimeError(code) from exc"
+                    and chained is not None)
+        return False
+    except (SyntaxError,KeyError,ValueError,TypeError):
+        return False
 
 
 def verified_native_bootstrap_failure(receiver,run,job):
