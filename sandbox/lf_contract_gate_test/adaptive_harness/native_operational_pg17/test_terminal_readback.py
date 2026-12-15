@@ -90,7 +90,7 @@ class NativePreAdmissionProof(unittest.TestCase):
                 self.assertTrue(self.check(self.source,self.step_trace(parent)))
 
     def test_prepare_steps_timestamp_and_caret(self):
-        trace=self.step_trace().replace('    require(re.fullmatch', '    require(re.fullmatch',1)
+        trace=self.step_trace()
         lines=trace.splitlines()
         pos=next(i for i,x in enumerate(lines) if x.startswith("    require(re.fullmatch"))
         lines.insert(pos+1,"    ~~~~~~~^^^^^^^^")
