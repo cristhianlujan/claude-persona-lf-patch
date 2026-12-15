@@ -1,0 +1,233 @@
+{
+  "schema": "saly.composition_integration_readback.v1",
+  "status": "PASS_LOCAL_CANDIDATE_ONLY",
+  "manifest_version": "0.4.7",
+  "parent_version": "0.4.6",
+  "scope": "PRIVATE_CANDIDATE_EXTERNAL",
+  "manifest_file_sha256": "50c0653a972b09dab3732c6ba0a9db42af8f874c66c8a3b9620cf2bcf2db9745",
+  "parent_tokens_unchanged": true,
+  "photo_official": false,
+  "effect_authority": false,
+  "db_resolution_attested": false,
+  "native_execution_attested": false,
+  "channels": [
+    {
+      "channel": "mobile",
+      "png": "SALY_MASTER_MOBILE_390x844.png",
+      "dimensions": [
+        390,
+        844
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true,
+        "resolution_bound": true,
+        "private_candidate_bound": true,
+        "manifest_template_replay": true,
+        "live_overflow": true,
+        "composition_template_replay": true,
+        "composition_live_overflow": true,
+        "composition_mobile_frozen": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [],
+      "clipped_text": [],
+      "raster_replay": {
+        "changed_pixels": 0,
+        "max_channel_delta": 0,
+        "pixel_identical": true,
+        "limit_fraction": 0.0001,
+        "limit_channel_delta": 1
+      },
+      "png_sha256": "bcda324da7391518bc6d1b1353624bad6716541c0ad564762acb7e4fcb2a390c",
+      "html_sha256": "900dfe93ecc212072b72ad21b9c8ac38a00887ee91d4d54abef66de8a3e76e7d",
+      "status": "PASS"
+    },
+    {
+      "channel": "web",
+      "png": "SALY_MASTER_WEB_B2B_1440x900.png",
+      "dimensions": [
+        1440,
+        900
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true,
+        "resolution_bound": true,
+        "private_candidate_bound": true,
+        "manifest_template_replay": true,
+        "live_overflow": true,
+        "composition_template_replay": true,
+        "composition_live_overflow": true,
+        "composition_no_large_arc": true,
+        "composition_stage": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [
+        1
+      ],
+      "clipped_text": [],
+      "raster_replay": {
+        "changed_pixels": 0,
+        "max_channel_delta": 0,
+        "pixel_identical": true,
+        "limit_fraction": 0.0001,
+        "limit_channel_delta": 1
+      },
+      "png_sha256": "05d81b7752b70e2739e6270b1820c8726a763447c5749e7bec387ff52e080553",
+      "html_sha256": "93d155b5dfae0c4fc020b4c777bb8140cce3daf9cafee0778925eebf3b5d8c1a",
+      "status": "PASS"
+    },
+    {
+      "channel": "slide",
+      "png": "SALY_MASTER_SLIDE_1600x900.png",
+      "dimensions": [
+        1600,
+        900
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true,
+        "resolution_bound": true,
+        "private_candidate_bound": true,
+        "manifest_template_replay": true,
+        "live_overflow": true,
+        "composition_template_replay": true,
+        "composition_live_overflow": true,
+        "composition_no_large_arc": true,
+        "composition_stage": true,
+        "composition_line": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [
+        0
+      ],
+      "clipped_text": [],
+      "raster_replay": {
+        "changed_pixels": 0,
+        "max_channel_delta": 0,
+        "pixel_identical": true,
+        "limit_fraction": 0.0001,
+        "limit_channel_delta": 1
+      },
+      "png_sha256": "5ffedfae797f66fdcde64bbb8919b370c5e8f5c8b0c18e61d9efbfc66118afd0",
+      "html_sha256": "98f0c850d3ebd60d81d648d9249362c0dd1f6020347f2776929669d5e2433657",
+      "status": "PASS"
+    },
+    {
+      "channel": "social",
+      "png": "SALY_MASTER_SOCIAL_1080x1350.png",
+      "dimensions": [
+        1080,
+        1350
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true,
+        "resolution_bound": true,
+        "private_candidate_bound": true,
+        "manifest_template_replay": true,
+        "live_overflow": true,
+        "composition_template_replay": true,
+        "composition_live_overflow": true,
+        "composition_no_large_arc": true,
+        "composition_stage": true,
+        "composition_text_contrast_roles": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [
+        0
+      ],
+      "clipped_text": [],
+      "raster_replay": {
+        "changed_pixels": 0,
+        "max_channel_delta": 0,
+        "pixel_identical": true,
+        "limit_fraction": 0.0001,
+        "limit_channel_delta": 1
+      },
+      "png_sha256": "bf5227378c5cadb4bf8d9843768901510560e3048e241375d6b02fe2dc65c844",
+      "html_sha256": "18fddb9926efa9c34d171b0d853f53f68d0bd46cf89e21101894a50dfba8bd98",
+      "status": "PASS"
+    }
+  ],
+  "negative_tests": [
+    {
+      "test": "effect_authority",
+      "observed": "SALY_COMPOSITION_SCOPE_INVALID",
+      "status": "PASS"
+    },
+    {
+      "test": "wrong_scope",
+      "observed": "SALY_COMPOSITION_SCOPE_INVALID",
+      "status": "PASS"
+    },
+    {
+      "test": "unknown_variant",
+      "observed": "SALY_COMPOSITION_RECIPE_INVALID",
+      "status": "PASS"
+    },
+    {
+      "test": "mobile_drift",
+      "observed": "SALY_COMPOSITION_RECIPE_INVALID",
+      "status": "PASS"
+    },
+    {
+      "test": "arc_drift",
+      "observed": "SALY_COMPOSITION_RECIPE_INVALID",
+      "status": "PASS"
+    },
+    {
+      "test": "dimension_drift",
+      "observed": "SALY_COMPOSITION_RECIPE_INVALID",
+      "status": "PASS"
+    },
+    {
+      "test": "missing_channel",
+      "observed": "SALY_COMPOSITION_RECIPE_INVALID",
+      "status": "PASS"
+    }
+  ],
+  "passed": 4,
+  "negative_passed": 7,
+  "learning_candidate": {
+    "code": "VISUAL-TEMPLATE-VERSION-BINDING-001",
+    "status": "DECLARATIVE_CANDIDATE_NOT_REGISTERED",
+    "literal": "PRIVATE_CANDIDATE_TEMPLATE_MISMATCH",
+    "cause": "Template guard compared successor HTML against parent rendering without propagating manifest composition.",
+    "recovery": "Pass resolved composition into the existing exact template comparison; retain byte equality and negative tests.",
+    "validation": "Integrated SDK rendered and verified all four selected outputs; exact match to prior comparison PNGs and HTML."
+  },
+  "limitations": [
+    "Local private QA; no DB resolution or canonical Harness admission in this report",
+    "No production activation or independent visual judgment"
+  ]
+}
