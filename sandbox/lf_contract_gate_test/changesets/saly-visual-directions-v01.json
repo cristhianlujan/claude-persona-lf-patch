@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-visual-directions-v01",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/saly_visual_directions_candidate.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-visual-directions-v01.json": "CHANGESET_MANIFEST"
+  }
+}
