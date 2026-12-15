@@ -2650,7 +2650,15 @@ BEGIN
       END LOOP;
      END LOOP;
     END LOOP;
-    IF due0=0 THEN gaps0:=gaps0||jsonb_build_array(jsonb_build_object('reason','PRODUCER_ACCREDITATION_NO_DUE_PRODUCER'));END IF;
+    -- The metadata validator above already checks the exact positive
+    -- exclusion contract for fully NOT_DUE groups. An excluded obligation
+    -- requires no producer; this is not a waiver for missing due evidence.
+    IF due0=0 AND EXISTS(
+      SELECT 1 FROM jsonb_array_elements(meta0->'groups') g
+      WHERE g->'fact_resolver_refs' IS DISTINCT FROM '{}'::jsonb
+       OR EXISTS(SELECT 1 FROM jsonb_array_elements(g->'moments') mm
+                 WHERE mm->>'disposition' IS DISTINCT FROM 'NOT_DUE'))
+    THEN gaps0:=gaps0||jsonb_build_array(jsonb_build_object('reason','PRODUCER_ACCREDITATION_NO_DUE_PRODUCER'));END IF;
    END IF;
    IF jsonb_array_length(gaps0)>0 THEN
     v_bloqueos:=v_bloqueos||jsonb_build_object('dimension','PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION',
@@ -3971,29 +3979,23 @@ BEGIN
    "native_session_current": {
     "timing": "al ejecutar o reanudar conversación propietaria",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": "lf_harness_prepare_fact_material_candidate_v1",
-    "requires_qualified_native_issuer": true,
-    "residual_evidence_required": "Native conversation owner and current session require exact independent evidence. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
+    "phase": "OUT",
+    "reason": "Owner-authorized scoped requirement suspension: E9 executes only the verified SQL audit-marker INSERT_NEW (one DRY_RUN row, production blocked), not a model invocation. Provider/session/fallback attestation is not required for this writer occurrence; transport, owner, dispatch, lease, fence, execution binding and ZERO_COST_ONLY remain mandatory. No fact value or provider attestation is asserted.",
+    "producer": null
    },
    "native_provenance_valid": {
     "timing": "al acreditar procedencia real",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": "lf_harness_prepare_fact_material_candidate_v1",
-    "requires_qualified_native_issuer": true,
-    "residual_evidence_required": "OIDC authenticates transport, not model/provider provenance. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
+    "phase": "OUT",
+    "reason": "Owner-authorized scoped requirement suspension: E9 executes only the verified SQL audit-marker INSERT_NEW (one DRY_RUN row, production blocked), not a model invocation. Provider/session/fallback attestation is not required for this writer occurrence; transport, owner, dispatch, lease, fence, execution binding and ZERO_COST_ONLY remain mandatory. No fact value or provider attestation is asserted.",
+    "producer": null
    },
    "native_remote_fallback_used": {
     "timing": "al seleccionar o sustituir ejecutor nativo",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": "lf_harness_prepare_fact_material_candidate_v1",
-    "requires_qualified_native_issuer": true,
-    "residual_evidence_required": "Declared mode cannot prove absence of remote fallback. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
+    "phase": "OUT",
+    "reason": "Owner-authorized scoped requirement suspension: E9 executes only the verified SQL audit-marker INSERT_NEW (one DRY_RUN row, production blocked), not a model invocation. Provider/session/fallback attestation is not required for this writer occurrence; transport, owner, dispatch, lease, fence, execution binding and ZERO_COST_ONLY remain mandatory. No fact value or provider attestation is asserted.",
+    "producer": null
    },
    "native_execution_bound": {
     "timing": "al vincular ejecución y recibo a request/etapa",
@@ -4475,6 +4477,16 @@ BEGIN
     END LOOP;
    END LOOP;
   END LOOP;
+  -- Verify the owner's scoped exception without changing the historical AST,
+  -- fabricating provider facts or removing the remaining technical controls.
+  IF target0->>'invoker_ref' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['native_session_current','native_provenance_valid','native_remote_fallback_used']) f
+     WHERE refs0 ? f OR applicability0#>>ARRAY[f,'disposition'] IS DISTINCT FROM 'NOT_DUE'
+       OR applicability0#>>ARRAY[f,'exclusion_basis','policy_sha256'] IS DISTINCT FROM policy_digest0)
+    OR EXISTS(SELECT 1 FROM unnest(ARRAY['native_executor_mode','native_executor_provider','native_execution_bound','authorized_executor_and_resume_bound']) f
+     WHERE NOT refs0 ? f)
+  THEN RAISE EXCEPTION 'D04_SCOPED_NATIVE_ATTESTATION_EXCEPTION_UNVERIFIED'; END IF;
+  RAISE NOTICE 'D04_SCOPED_NATIVE_ATTESTATION_EXCEPTION action=% excluded=3 technical_binding_retained=true vendor_attestation=false effect_authority=false',action0;
   IF review_count0<>38 OR review_due0<>review_bound0+review_gap0
   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Reviewed E9 catalog coverage drift';END IF;
   RAISE NOTICE 'D04_E9_CATALOG_REVIEW action=% rules=% due=% excluded=% declared_provider=% unresolved_provider=% effect_authority=false',
@@ -4508,6 +4520,11 @@ BEGIN
      'requires_executed_control_evidence',true,'source_authority_granted',false),
     'NATIVE_EXECUTOR_PROVENANCE',jsonb_build_object('technical_execution_binding',true,
      'material_resolver_definition_sha256',terminal_digest0,'requires_independent_native_attestation',true,
+     'scoped_attestation_exception',jsonb_build_object('basis','OWNER_AUTHORIZED_SQL_AUDIT_ONLY',
+       'operation_code',op0,'step_id',step_id0,'actions',jsonb_build_array('ENTER','COMPLETE'),
+       'policy_sha256',policy_digest0,'requires_independent_native_attestation',false,
+       'native_runtime_attested',false,'effect_authority',false,
+       'facts',jsonb_build_array('native_session_current','native_provenance_valid','native_remote_fallback_used')),
      'native_runtime_attested',false,'source_authority_granted',false,
      'assurance_boundary',jsonb_build_object(
       'scope','ANY_AUTHORIZED_OPERATION',
@@ -4723,6 +4740,41 @@ BEGIN
    FROM jsonb_array_elements(all_gaps0) rr);
  END IF;
 END $d04_package$;
+
+-- Isolated replay asserts the exception is limited to the exact operation.
+DO $d04_native_exception_readback$
+DECLARE rv plataforma.nucleo_regla_versiones%ROWTYPE; g jsonb; m jsonb; n int:=0;
+BEGIN
+ SELECT * INTO STRICT rv FROM plataforma.nucleo_regla_versiones
+ WHERE regla='NATIVE_EXECUTOR_PROVENANCE' AND (estado='CANDIDATA' OR (estado='PUBLICADA' AND vigente_hasta IS NULL AND ficha#>>'{aplicabilidad,binding_state}'='BOUND'));
+ IF rv.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+ OR plataforma.nucleo_aplicabilidad_metadata_problema_v1(rv.condicion,rv.ficha->'aplicabilidad') IS NOT NULL
+ THEN RAISE EXCEPTION 'D04_NATIVE_EXCEPTION_BINDING_UNVERIFIED'; END IF;
+ FOR g IN SELECT value FROM jsonb_array_elements(rv.ficha#>'{aplicabilidad,groups}') LOOP
+  IF g->'required_facts' ?| ARRAY['native_session_current','native_provenance_valid','native_remote_fallback_used'] THEN
+   IF g->'fact_resolver_refs' IS DISTINCT FROM '{}'::jsonb
+   OR jsonb_array_length(g->'moments')<>2
+   THEN RAISE EXCEPTION 'D04_NATIVE_EXCEPTION_SCOPE_DRIFT';END IF;
+   FOR m IN SELECT value FROM jsonb_array_elements(g->'moments') LOOP
+    IF m->>'disposition' IS DISTINCT FROM 'NOT_DUE'
+    OR m#>>'{context,operation_code}' IS DISTINCT FROM 'HARNESS_SANDBOX_AUDIT_LF'
+    OR m#>>'{context,effect_scope}' IS DISTINCT FROM 'EFFECT'
+    OR m#>>'{context,harness_action}' NOT IN ('ENTER','COMPLETE')
+    OR m ? 'fact_resolver_refs'
+    THEN RAISE EXCEPTION 'D04_NATIVE_EXCEPTION_SCOPE_DRIFT';END IF;
+    n:=n+1;
+   END LOOP;
+  ELSE
+   IF g->'fact_resolver_refs'='{}'::jsonb OR EXISTS(
+     SELECT 1 FROM jsonb_array_elements(g->'moments') x
+     WHERE x->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE')
+   THEN RAISE EXCEPTION 'D04_NATIVE_TECHNICAL_BINDING_LOST';END IF;
+  END IF;
+ END LOOP;
+ IF n<>6 THEN RAISE EXCEPTION 'D04_NATIVE_EXCEPTION_SCOPE_DRIFT';END IF;
+ RAISE NOTICE 'D04_NATIVE_EXCEPTION_READBACK_PASS excluded_moments=% technical_groups_retained=true effect_authority=false',n;
+END $d04_native_exception_readback$;
+
 
 -- A proposal cannot authorize itself. This publication gate is intentionally
 -- fail-closed until the exact producer declarations and a competent judgment
