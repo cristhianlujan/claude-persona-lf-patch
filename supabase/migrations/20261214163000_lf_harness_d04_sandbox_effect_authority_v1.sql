@@ -4776,6 +4776,7 @@ BEGIN
 END $d04_native_exception_readback$;
 
 
+-- BEGIN NORMATIVE RELEASE GATE
 -- A proposal cannot authorize itself. This publication gate is intentionally
 -- fail-closed until the exact producer declarations and a competent judgment
 -- exist. Never turn the current UNBOUND obligations into NOT_DUE to pass.

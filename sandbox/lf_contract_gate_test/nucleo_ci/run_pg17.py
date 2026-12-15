@@ -67,10 +67,10 @@ def psql(container, data, *, check=True):
 
 def export_normative_candidate_readback(container, migration_sql, path, destination):
     """Exact isolated proposal readback for competent review; never a judgment."""
-    anchor = "END $d04_native_exception_readback$;"
+    anchor = "-- BEGIN NORMATIVE RELEASE GATE"
     if migration_sql.count(anchor) != 1:
         raise RuntimeError("NORMATIVE_CANDIDATE_REVIEW_BOUNDARY")
-    prefix = migration_sql.split(anchor, 1)[0] + anchor
+    prefix = migration_sql.split(anchor, 1)[0]
     if prefix.count("BEGIN;") != 1 or "COMMIT;" in prefix:
         raise RuntimeError("NORMATIVE_CANDIDATE_REVIEW_TRANSACTION")
     # The query reads only the proposed normative package, not execution
@@ -95,7 +95,7 @@ SELECT jsonb_build_object(
 FROM plataforma.nucleo_regla_versiones v WHERE v.estado='CANDIDATA';
 ROLLBACK;
 """
-    probe = psql(container, prefix + "\\n" + query, check=False)
+    probe = psql(container, prefix + "\n" + query, check=False)
     if probe.returncode:
         print(probe.stdout + probe.stderr, flush=True)
         raise RuntimeError("NORMATIVE_CANDIDATE_REVIEW_READBACK_FAILED")
@@ -114,7 +114,7 @@ ROLLBACK;
     destination = pathlib.Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(packet, ensure_ascii=False, sort_keys=True,
-                                       separators=(",",":"))+"\\n", encoding="utf-8")
+                                       separators=(",",":"))+"\n", encoding="utf-8")
     print("LF_NORMATIVE_CANDIDATE_REVIEW_READBACK count="+str(len(packages))
           +" artifact_sha256="+hashlib.sha256(destination.read_bytes()).hexdigest()
           +" competent_judgment=false effect_authority=false", flush=True)
@@ -2008,8 +2008,13 @@ INSERT INTO transversal.decision_log VALUES
                 if probe.returncode or "PRODUCER_ACCREDITATION_NEGATIVE_PASS missing=BLOCKED fixed_scope=BLOCKED direct_publish=BLOCKED" not in probe.stderr:
                     raise RuntimeError("PRODUCER_ACCREDITATION_TRIAL_FAILED")
             review_destination = os.environ.get("LF_NORMATIVE_CANDIDATE_REVIEW_READBACK")
-            if sandbox_effect_replay and review_destination and "END $d04_native_exception_readback$;" in migration_sql:
-                export_normative_candidate_readback(name, migration_sql, path, review_destination)
+            if review_destination and "-- BEGIN NORMATIVE RELEASE GATE" in migration_sql:
+                # Export is diagnostic only; preserve the ordinary terminal
+                # replay and D07's causal observation even if export fails.
+                try:
+                    export_normative_candidate_readback(name, migration_sql, path, review_destination)
+                except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
+                    print("LF_NORMATIVE_CANDIDATE_REVIEW_EXPORT_UNAVAILABLE " + str(error), flush=True)
             replay,recovery = replay_governed_migration(
                 name,path,migration_sql,admitted=admitted_recovery)
             if replay.returncode:
