@@ -236,6 +236,30 @@ class PaseRecovery(unittest.TestCase):
             m["select_repair_candidate"](incident,graph,port)
         self.assertEqual(port.tested,1)
 
+    def test_terminal_observation_excludes_prior_error_context(self):
+        observed=m["observed_process_failure"](
+            'ERROR: prior\nDETAIL: old detail\nCONTEXT: PL/pgSQL function inline_code_block line 2 at RAISE\n'
+            'ERROR: current\nDETAIL: new detail\nCONTEXT: PL/pgSQL function inline_code_block line 4 at RAISE\n')
+        self.assertEqual(observed,{"literal":"current","details":["new detail"],
+                                   "context":["PL/pgSQL function inline_code_block line 4 at RAISE"]})
+
+    def test_runtime_location_remains_unverified_when_ambiguous(self):
+        source="""DO $one$ BEGIN
+ IF false THEN RAISE EXCEPTION 'SAME_GUARD'; END IF;
+ END $one$;
+ DO $two$ BEGIN
+ IF true THEN RAISE EXCEPTION 'SAME_GUARD'; END IF;
+ END $two$;"""
+        observation={"literal":"SAME_GUARD","details":[],
+                     "context":["PL/pgSQL function inline_code_block line 2 at RAISE"]}
+        candidates=m["sql_emitter_candidates"](source,observation)
+        self.assertEqual(len(candidates),2)
+        self.assertTrue(all(c["runtime_frame_matched"] for c in candidates))
+        self.assertTrue(all(not c["location_verified"] for c in candidates))
+        observation["context"]=["PL/pgSQL function inline_code_block line 999 at RAISE"]
+        candidates=m["sql_emitter_candidates"](source,observation)
+        self.assertTrue(all(not c["location_verified"] for c in candidates))
+
     def test_pase_material_repair_and_cross_channel_budget(self):
         consumer=p.load_consumer()
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
@@ -284,6 +308,28 @@ class PaseRecovery(unittest.TestCase):
                 self.assertNotEqual(factory.adapter.applied.read_text(),source)
                 return factory.receipt(),record
             first,db1=self.carrier(root,str(base_run),head,mandate)
+            # PostgreSQL itself provides the relative inline frame. Distinct
+            # blocks emit the same literal; only the executed line is eligible.
+            source="""DO $first$ BEGIN
+ IF false THEN RAISE EXCEPTION 'SHARED_GUARD'; END IF;
+ END $first$;
+ DO $second$
+ DECLARE n integer:=0; marker text:=NULL;
+ BEGIN
+ IF n<>1 OR marker IS NULL THEN RAISE EXCEPTION 'SHARED_GUARD' USING DETAIL='subject'; END IF;
+ END $second$;"""
+            failure=replay.psql(db1,source,check=False)
+            self.assertNotEqual(failure.returncode,0)
+            observation=m["observed_process_failure"](failure.stderr)
+            candidates=m["sql_emitter_candidates"](source,observation)
+            self.assertEqual(len(candidates),1)
+            selected=candidates[0]
+            self.assertTrue(selected["location_verified"])
+            self.assertEqual(selected["line"],7)
+            self.assertEqual(selected["body_line"],4)
+            self.assertEqual(selected["guard_ref"]["sha256"],p.digest("n<>1 OR marker IS NULL"))
+            self.assertEqual(observation["details"],["subject"])
+            print("LF_D07_EXACT_CAUSAL_FRAME_PG17 candidates=1 location=VERIFIED root_cause=NOT_CLAIMED",flush=True)
             native_receipt,one=qualify(first,db1,None,"SELECT wrong_a FROM (VALUES (7)) AS declared(required_a);\n")
             self.assertEqual(one["reservation"]["attempts_used"],1)
             run1,art1,raw1=self.archive(native_receipt,"native",first)
