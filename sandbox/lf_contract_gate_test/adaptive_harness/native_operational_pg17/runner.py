@@ -1242,7 +1242,7 @@ def terminal_readback(final, history, steps, eid, offer):
             "parent_completion_attested":False,"terminal_response_allowed":False,
             "next_action":"RECOVER_CANONICAL_PARENT_CONTRACT"}
 
-def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate):
+def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate, program=None):
     """Deliver the existing exit obligation to the owning native session.
     A local result cannot attest the original owner plan. No new dispatch,
     lease, parent, or authority is fabricated after local completion.
@@ -1305,6 +1305,13 @@ def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate):
                 "recover its authoritative plan/cursor, consume the next eligible contract through "
                 "its existing admission/dispatch route, and verify readback. "
                 "Do not reopen local work, infer global completion or wait for another owner prompt."}
+    if program is not None:
+        # Verified staged-program binding lets exactly one successor carrier
+        # consume this exit (program_continuity.py). Identity only, no authority.
+        require(isinstance(program,dict) and re.fullmatch(r"[0-9a-f]{64}",program.get("program_sha256") or "")
+                and isinstance(program.get("stage_id"),str),"NATIVE_EXIT_CONTINUATION_SCOPE_INVALID")
+        material["program"]={k:program[k] for k in ("program_sha256","plan_path","plan_ref",
+            "plan_sha256","stage_id","admission_comment_id")}
     body="LF_NATIVE_EXIT_CONTINUATION_V1\n"+compact(material)
     def exact():
         return [c for c in receiver.comments() if c.get("body")==body
@@ -1567,6 +1574,11 @@ def direct_mandate_identity(receiver,config):
               "pr_number":receiver.pr_number,"tracking_issue":receiver.issue,
               "scope":config["scope"],"steps":config["steps"],
               "parent_steps":config.get("parent_steps")}
+    # Optional staged-program binding is part of the owner mandate only when
+    # declared, so legacy mandate digests are unchanged.
+    for key in ("program","predecessors"):
+        if key in config:
+            material[key]=config[key]
     require(config["scope"]=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
     return {**{k:material[k] for k in ("repository","branch","pr_number","tracking_issue","scope")},
             "mandate_sha256":hashlib.sha256(compact(material).encode()).hexdigest()}
@@ -2341,6 +2353,10 @@ def _run(receiver,native_dispatch):
     require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
     mandate=direct_mandate_identity(receiver,config)
     local_mandate=mandate
+    # Generic staged-program successor admission (no-op without "program").
+    program=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))["admit_program_stage"](receiver,config)
+    if program is not None:
+        print("LF_NATIVE_PROGRAM_STAGE_ADMITTED="+compact(program),flush=True)
     prepare_steps(receiver,root,steps)
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
@@ -2378,7 +2394,7 @@ def _run(receiver,native_dispatch):
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
         result=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
-        publish_exit_continuation(receiver,result,receipt_path,local_mandate)
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program)
         return 0
 
     # Both operations and their exact relationship are pinned from the owner
@@ -2434,7 +2450,7 @@ def _run(receiver,native_dispatch):
             "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT"})
         receipt_path.write_text(compact(result)+"\n")
         print("NATIVE_PG17_PARENT_TERMINAL="+compact(result["exit_gate"]),flush=True)
-        publish_exit_continuation(receiver,result,receipt_path,local_mandate)
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program)
         return 0
     except Exception as exc:
         if str(exc)=="SUPERSEDED_BY_MERGE":

@@ -6,6 +6,10 @@ from pathlib import Path
 
 m=runpy.run_path(str(Path(__file__).with_name("runner.py")))
 check=m["terminal_readback"]
+# Staged-program successor admission runs in this same CI step.
+_program_tests=runpy.run_path(str(Path(__file__).with_name("test_program_continuity.py")))
+ProgramAdmission=_program_tests["ProgramAdmission"]
+ProgramRunnerBinding=_program_tests["RunnerBinding"]
 checkpoint=m["failure_checkpoint"]
 
 class NativePreAdmissionProof(unittest.TestCase):
