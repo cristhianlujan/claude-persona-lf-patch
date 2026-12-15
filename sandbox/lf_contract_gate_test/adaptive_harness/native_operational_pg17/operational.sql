@@ -44,7 +44,7 @@ END $fn$;
 CREATE FUNCTION private.lf_native_sandbox_child_terminal_v1(p_parent text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE b jsonb; c public.lf_operation_execution%ROWTYPE; cur jsonb; j jsonb;
- n int; unique_steps int; receipts jsonb;
+ n int; unique_steps int; receipts jsonb; material jsonb;
 BEGIN
  b:=private.lf_native_sandbox_parent_link_v1(p_parent);
  IF b IS NULL OR b->>'parent_execution_id' IS DISTINCT FROM p_parent THEN RETURN NULL; END IF;
@@ -56,8 +56,11 @@ BEGIN
  THEN RETURN NULL; END IF;
  SELECT to_jsonb(x) INTO j FROM public.v_lf_operation_execution_judge x WHERE execution_id=c.execution_id;
  IF j->>'judge_result' IS DISTINCT FROM 'PASS' OR (j->>'required_steps')::int IS DISTINCT FROM (cur->>'required')::int THEN RETURN NULL; END IF;
- SELECT count(*),count(distinct d.cursor_step),coalesce(jsonb_agg(p.pin_sha256 ORDER BY p.seq),'[]'::jsonb)
- INTO n,unique_steps,receipts
+ SELECT count(*),count(distinct d.cursor_step),coalesce(jsonb_agg(p.pin_sha256 ORDER BY p.seq),'[]'::jsonb),
+  coalesce(jsonb_agg(jsonb_build_object('receipt_sha256',p.pin_sha256,
+    'candidate_artifact',p.pin_payload->'candidate_artifact') ORDER BY p.seq)
+    FILTER (WHERE p.pin_payload ? 'candidate_artifact'),'[]'::jsonb)
+ INTO n,unique_steps,receipts,material
  FROM private.lf_execution_pins_v1 p
  JOIN private.lf_harness_dispatch_v1 d ON d.execution_id=p.execution_id AND p.pin_key='native-consumed:'||d.dispatch_id
  JOIN private.lf_execution_pins_v1 cp ON cp.execution_id=p.execution_id AND cp.pin_key='native-contract:'||d.dispatch_id
@@ -76,7 +79,8 @@ BEGIN
  THEN RETURN NULL; END IF;
  RETURN jsonb_build_object('schema_version','LF_NATIVE_SANDBOX_CHILD_TERMINAL_V1','binding',b,
   'child_execution_id',c.execution_id,'child_operation_revision_sha256',(private.lf_execution_pin_current_v1(c.execution_id,'OPERATION_REVISION')).pin_sha256,
-  'child_contracts_consumed',n,'child_receipt_sha256s',receipts,'effect_authority',false);
+  'child_contracts_consumed',n,'child_receipt_sha256s',receipts,
+  'child_material',material,'effect_authority',false);
 END $fn$;
 
 CREATE FUNCTION private.lf_native_sandbox_offer_v1(p_execution_id text) RETURNS jsonb
@@ -191,7 +195,10 @@ BEGIN
   ct:=ct||jsonb_build_object('task',(ct->'task')||jsonb_build_object('child_terminal',child_proof.pin_payload,
    'evidence_refs',(ct#>'{task,evidence_refs}')||jsonb_build_array('pg17://'||e.execution_id||'/receipt/'||child_proof.pin_sha256)
     ||(SELECT coalesce(jsonb_agg('pg17://'||(child_proof.pin_payload->>'child_execution_id')||'/receipt/'||x),'[]'::jsonb)
-       FROM jsonb_array_elements_text(child_proof.pin_payload->'child_receipt_sha256s') x)));
+       FROM jsonb_array_elements_text(child_proof.pin_payload->'child_receipt_sha256s') x)
+     ||(SELECT coalesce(jsonb_agg(r.value ORDER BY m.ord,r.ord),'[]'::jsonb)
+        FROM jsonb_array_elements(child_proof.pin_payload->'child_material') WITH ORDINALITY m(value,ord)
+        CROSS JOIN LATERAL jsonb_array_elements(m.value#>'{candidate_artifact,source_refs}') WITH ORDINALITY r(value,ord))));
  END IF;
  body:=jsonb_build_object('contract',ct,'dispatch_claim',claim,'dispatch_claim_sha256',private.lf_canonical_sha256_v1(claim),
   'transition_receipt',chk,'effect_authority',false);

@@ -2193,6 +2193,28 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     return rb if details else rb["attempts_used"]+inherited
 
 
+def parent_material_readback(task, proof, repo, head):
+    """Accept only the bound child's exact receipt-linked, non-effect material."""
+    require(task.get("child_terminal")==proof,"NATIVE_PARENT_MATERIAL_PROOF_MISMATCH")
+    refs=task.get("evidence_refs",[])
+    for item in proof["child_material"]:
+        artifact=item.get("candidate_artifact",{})
+        sha=artifact.get("candidate_sha")
+        paths=artifact.get("changed_paths")
+        sources=artifact.get("source_refs")
+        require(item.get("receipt_sha256") in proof["child_receipt_sha256s"]
+                and artifact.get("verified") is True
+                and artifact.get("branch_updated") is False
+                and artifact.get("effect_authority") is False
+                and artifact.get("parent_sha")==head
+                and isinstance(sha,str) and re.fullmatch(r"[0-9a-f]{40}",sha) and sha!=head
+                and isinstance(paths,list) and bool(paths) and all(isinstance(p,str) for p in paths)
+                and isinstance(sources,list)
+                and sorted(sources)==sorted(f"github://{repo}@{sha}/{p}" for p in paths)
+                and all(ref in refs for ref in sources),
+                "NATIVE_PARENT_MATERIAL_REFERENCE_MISSING")
+
+
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
                       before_dispatch=None):
     history=[]
@@ -2222,6 +2244,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
             claimed=receiver.sql("SELECT public.lf_native_sandbox_claim_v1(:'eid',:'did'::bigint,:'offer',:'native_owner',:'claim_ref',:'ttl'::int);",
               eid,cursor,did=str(did),offer=offer["offer_sha256"],native_owner=owner,claim_ref=ack["response_ref"],ttl=os.environ.get("LF_NATIVE_LEASE_TTL","240"))
             require(claimed["state"]=="CLAIMED" and claimed["dispatch_claim"]["lease_fence"]>0,"NATIVE_CLAIM_NOT_ATTESTED")
+            if "parent_terminal_proof" in init:
+                parent_material_readback(claimed["contract"]["task"],init["parent_terminal_proof"],receiver.repo,receiver.head)
             print("NATIVE_PG17_CLAIMED="+compact(claimed),flush=True)
             bind={**binding,"phase":"EVALUATE","contract_pin_sha256":claimed["contract_pin_sha256"],
                   "dispatch_claim_sha256":claimed["dispatch_claim_sha256"],"lease_fence":claimed["dispatch_claim"]["lease_fence"]}
@@ -2379,6 +2403,10 @@ def parent_activation_readback(bound,binding,child):
             and gate.get("open_dispatches")==0 and gate.get("lease_held") is False
             and proof.get("child_contracts_consumed")==gate.get("contracts_consumed")
             and proof.get("child_receipt_sha256s")==[h["receipt"]["receipt_sha256"] for h in child["history"]]
+            and all(h["receipt"].get("candidate_artifact")==h.get("verified_candidate_artifact") for h in child["history"])
+            and proof.get("child_material")==[{"receipt_sha256":h["receipt"]["receipt_sha256"],
+                "candidate_artifact":h["verified_candidate_artifact"]} for h in child["history"]
+                if "verified_candidate_artifact" in h]
             and isinstance(bound.get("proof_sha256"),str)
             and re.fullmatch(r"[0-9a-f]{64}",bound["proof_sha256"])
             and offer.get("state")=="OPEN"
@@ -2494,6 +2522,7 @@ def _run(receiver,native_dispatch):
                 and replay.get("offer")==parent_offer,"NATIVE_PARENT_BINDING_REPLAY_MISMATCH")
         print("NATIVE_PARENT_CONTINUATION_BOUND="+compact(bound),flush=True)
         parent_init["offer"]=parent_offer
+        parent_init["parent_terminal_proof"]=bound["proof"]
         parent_started=True
         result=consume_operation(receiver,native_dispatch,consumer,owner,parent,parent_steps,parent_init,receipt_path,prior_child=child)
         result["child_receipt"]=child
