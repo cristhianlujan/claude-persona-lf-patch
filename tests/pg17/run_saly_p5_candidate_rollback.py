@@ -114,7 +114,20 @@ def main():
                 cur.execute("ROLLBACK")
             cur.execute("SELECT to_regnamespace('saly'),to_regnamespace('visual'),to_regnamespace('extensions')")
             require(all(x is None for x in cur.fetchone()),"P5_ROLLBACK_RESIDUAL")
-        print(json.dumps({"status":"PASS","pg17":version,"sealed":6,"links":272,"orders":27,"receipts":rows,"rollback":"PASS","residual_rows":0,"harness":"NOT_ACCREDITED","asset_scope":"SYNTHETIC_CI"},indent=2))
+        # Emit only after every functional assertion, rollback and residual readback.
+        # The existing Harness reader supplies the outer CI receipt envelope.
+        payload={"status":"PASS","pg17":version,"sealed":6,"links":272,"orders":27,"receipts":rows,
+                 "rollback":"PASS","residual_rows":0,"harness":"NOT_ACCREDITED","asset_scope":"SYNTHETIC_CI",
+                 "fixture_only":True,"effect_authority":False}
+        if os.environ.get("GITHUB_ACTIONS")=="true":
+            event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+            head=event.get("pull_request",{}).get("head",{}).get("sha")
+            run_id=int(os.environ["GITHUB_RUN_ID"])
+            run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"])
+            require(isinstance(head,str) and re.fullmatch(r"[0-9a-f]{40}",head)
+                    and run_id>0 and run_attempt>0,"P5_CI_RECEIPT_IDENTITY_INVALID")
+            payload.update(head_sha=head,run_id=run_id,run_attempt=run_attempt)
+        print("LF_HARNESS_RECORDER_RECEIPT="+json.dumps(payload,sort_keys=True,ensure_ascii=False,separators=(",",":")),flush=True)
 
 if __name__=="__main__":
     main()
