@@ -12,67 +12,163 @@
    "interface_code": "LF_EXECUTION_REGISTRY_V1",
    "purpose": "Open and read back the governed execution record",
    "selection": "DISCOVER_BY_INTERFACE",
-   "compatibility": "ASSESS_THEN_ADAPT"
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_EXECUTION_REGISTRY_V1",
+    "required_fields": {
+     "execution_id": "string",
+     "operation_code": "string",
+     "status": "string"
+    }
+   },
+   "contract_sha256": "c05b25dd374b522535eb91392b38ed8d03cf25f6ef862021c0f9d8839ce50de4"
   },
   {
    "interface_code": "LF_ROUTER_CONTEXT_V1",
    "purpose": "Read the Router context handed to the operation",
    "selection": "DISCOVER_BY_INTERFACE",
-   "compatibility": "ASSESS_THEN_ADAPT"
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_ROUTER_CONTEXT_V1",
+    "required_fields": {
+     "router_context": "object",
+     "stage1": "object"
+    }
+   },
+   "contract_sha256": "23dd28cfdd0202087850cb4d3a50726d979a19a0a11e73f5d15025d1d459eb3b"
   },
   {
    "interface_code": "LF_AUTHORITY_SOURCE_READ_V1",
    "purpose": "Read current operational authority and inventory",
    "selection": "DISCOVER_BY_INTERFACE",
-   "compatibility": "ASSESS_THEN_ADAPT"
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_AUTHORITY_SOURCE_READ_V1",
+    "required_fields": {
+     "source_ref": "string",
+     "version": "string",
+     "sha256": "string"
+    }
+   },
+   "contract_sha256": "021638ec22afc792ece9e28f87b7217e93243c5f6f4e39f05c7913b13985ea73"
   },
   {
    "interface_code": "LF_ARTIFACT_DESTINATION_REGISTRY_V1",
    "purpose": "Resolve repository, path and destination roles for an output type",
    "selection": "DISCOVER_BY_INTERFACE",
-   "compatibility": "ASSESS_THEN_ADAPT"
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_ARTIFACT_DESTINATION_REGISTRY_V1",
+    "required_fields": {
+     "repo": "string",
+     "branch": "string",
+     "base_folder": "string",
+     "artifact_type": "string"
+    }
+   },
+   "contract_sha256": "7caedf033303e9291275f1213e2d58dd21003b58bb20132b6d6f01285905e52a"
   },
   {
    "interface_code": "LF_PACK_TEMPLATE_REGISTRY_V1",
    "purpose": "Resolve the pack template and required files for an output type",
    "selection": "DISCOVER_BY_INTERFACE",
-   "compatibility": "ASSESS_THEN_ADAPT"
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_PACK_TEMPLATE_REGISTRY_V1",
+    "required_fields": {
+     "template_code": "string",
+     "required_files": "array"
+    }
+   },
+   "contract_sha256": "cff18371d3e506199dd89b98672357b72f72185d0369b2a151d70d7ecfebe011"
   },
   {
    "interface_code": "LF_REPOSITORY_SOURCE_READ_V1",
    "purpose": "Read exact repository sources and read back written files",
    "selection": "DISCOVER_BY_INTERFACE",
-   "compatibility": "ASSESS_THEN_ADAPT"
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_REPOSITORY_SOURCE_READ_V1",
+    "required_fields": {
+     "repo": "string",
+     "ref": "string",
+     "path": "string",
+     "blob_sha": "string"
+    }
+   },
+   "contract_sha256": "3cb157f28e5c81a5950de2ffab25a9365773b06dd457274fb03a007a8fad2983"
   },
   {
    "interface_code": "LF_REPOSITORY_CANDIDATE_WRITE_V1",
    "purpose": "Write candidate files to an isolated branch",
    "selection": "DISCOVER_BY_INTERFACE",
-   "compatibility": "ASSESS_THEN_ADAPT"
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_REPOSITORY_CANDIDATE_WRITE_V1",
+    "required_fields": {
+     "repo": "string",
+     "branch": "string",
+     "commit_sha": "string",
+     "written_files": "array"
+    }
+   },
+   "contract_sha256": "506f5abaa5b6a8ecdcbbc58cc44a7adc54e58b0493c4a3f3b4ac5b57f0567ca2"
   },
   {
    "interface_code": "LF_NATIVE_REASONING_PRODUCER_V1",
    "purpose": "Produce reasoning artifacts with the current native model (zero cost)",
    "selection": "DISCOVER_BY_INTERFACE",
-   "compatibility": "ASSESS_THEN_ADAPT"
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_NATIVE_REASONING_PRODUCER_V1",
+    "required_fields": {
+     "output_text": "string",
+     "model_identity": "string",
+     "cost_class": "string"
+    }
+   },
+   "contract_sha256": "4e47f173deea595deae8471000dad447fc0caf8f25181e9ffa036aa10bce14fa"
   },
   {
    "interface_code": "LF_STEP_JUDGE_V1",
    "purpose": "Evaluate a step output against its contract and judge criteria",
    "selection": "DISCOVER_BY_INTERFACE",
-   "compatibility": "ASSESS_THEN_ADAPT"
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_STEP_JUDGE_V1",
+    "required_fields": {
+     "verdict": "string",
+     "findings": "array"
+    }
+   },
+   "contract_sha256": "1d9447ff84afcac7ceaf5a2f274cc9b758bae13a1a937ebca63315e189132667"
   },
   {
    "interface_code": "LF_EVENT_LOG_V1",
    "purpose": "Record operation events",
    "selection": "DISCOVER_BY_INTERFACE",
-   "compatibility": "ASSESS_THEN_ADAPT"
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_EVENT_LOG_V1",
+    "required_fields": {
+     "event_id": "string"
+    }
+   },
+   "contract_sha256": "f28c56b136552b4f4e6983d7d4ac0a92bc5bdabfc9335d7c70f5d8512b31603d"
   },
   {
    "interface_code": "LF_EXECUTION_CLOSE_V1",
    "purpose": "Close the execution and report with evidence",
    "selection": "DISCOVER_BY_INTERFACE",
-   "compatibility": "ASSESS_THEN_ADAPT"
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_EXECUTION_CLOSE_V1",
+    "required_fields": {
+     "status": "string",
+     "evidence": "object"
+    }
+   },
+   "contract_sha256": "93c3a9144df6dadbb20271b0c48b2f2991a99d2149ce7c6a7852371812aedf58"
   }
  ],
  "steps": [

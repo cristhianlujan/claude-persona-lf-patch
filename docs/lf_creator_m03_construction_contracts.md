@@ -31,24 +31,32 @@ The existing interface discovery (`private.lf_capability_interface_discovery_v1`
 
 `creator_construction_contracts.candidate.v1.json` (CANDIDATE_NOT_ACTIVATED) gives each of the 40 steps:
 
-- **owner**: an interface need (11 needs, e.g. LF_NATIVE_REASONING_PRODUCER_V1, LF_REPOSITORY_CANDIDATE_WRITE_V1, LF_STEP_JUDGE_V1) with selection DISCOVER_BY_INTERFACE. No provider is named; GPT or Claude native is whichever compatible capability discovery returns.
-- **input**: the request packet plus the outputs of named earlier steps (`from_steps`), so data flow is explicit.
+- **owner**: an interface need (11 needs, e.g. LF_NATIVE_REASONING_PRODUCER_V1, LF_REPOSITORY_CANDIDATE_WRITE_V1, LF_STEP_JUDGE_V1) with selection DISCOVER_BY_INTERFACE, a minimal interface contract and its `contract_sha256`. No provider is named; GPT or Claude native is whichever compatible capability discovery returns.
+- **input**: exactly the request packet plus the outputs of the named earlier steps (`from_steps`), in that order; each output has a single producer.
 - **contract**: the incumbent contract code, unchanged. No new authority, registry or contract family.
 - **evidence**: the incumbent keys plus `owner_binding` (interface, discovered capability version, compatibility state) and `input_receipts`.
 - **adaptation_policy**: LF_CONTRACT_ADAPTATION_V1.
 
-`contract_method.validate_candidate` rejects a preselected provider, an owner that is not a declared need, an input from a later step, an unbound or circular input, missing owner evidence, a missing adaptation policy, step coverage gaps and unused needs.
+`contract_method.validate_candidate` rejects a preselected provider, an interface contract whose digest does not match, an owner that is not a declared need, an input from a later step or not produced by the declared producers, a duplicate output, a circular input, missing owner evidence, a missing adaptation policy, step coverage gaps and unused needs.
+
+Discovery is demonstrated through the existing selector adapter (`transversal_assets/capability_selector/interface_catalog_v1.discover_interface`), not a new one: for each of the 11 needs, two synthetic providers in scope OPERATION/CREACION_PERFIL_LF are discovered as MULTI without the consumer naming either. These are synthetic authoritative records in sandbox; the live registry has no Creator offers yet.
 
 ## LF_CONTRACT_ADAPTATION_V1
 
 A consumer binds by interface identity plus a compatibility assessment, not by an exact provider SHA or PR. When a provider (for example a model API) changes its contract:
 
 1. `assess` returns COMPATIBLE, ADAPTATION_REQUIRED (missing or retyped fields) or INTERFACE_MISMATCH.
-2. On ADAPTATION_REQUIRED the consumer reads the provider documentation, which must be source-bound (reference and sha256).
-3. `adapt` applies documented field mappings and type conversions, re-assesses the adapted contract and records lineage: previous contract sha256, provider contract sha256, documentation reference and sha256, and each change.
-4. Rejection (ADAPTATION_UNSUPPORTED) happens only when the documentation does not support the change: a field removed without documented replacement, an undocumented type change, documentation without a source binding, or an adapted contract that is still incompatible.
+2. On ADAPTATION_REQUIRED the consumer reads the provider documentation through an injected reader and verifies the sha256 of the content it read. Mappings and conversions come only from that verified content, never from offer metadata or from the consumer.
+3. Each conversion must be executable (generic converter table) and is proven on the examples in the documentation. `adapt` re-assesses the adapted contract and records lineage: previous contract sha256, provider contract sha256, documentation reference and sha256, and each change.
+4. A conversion counts for compatibility only when it is bound to this provider's documentation sha256; a self-declared conversion is not compatibility.
+5. The adapted contract is rediscovered through the same selector with the provider's new contract digest (tested): the stale digest finds nothing, the adapted one finds the provider.
+6. Rejection (ADAPTATION_UNSUPPORTED) happens only when the documentation does not support the change: unreadable, unbound, tampered or foreign documentation, a field removed without documented replacement, an undocumented conversion, a conversion that fails its documented examples, or an adapted contract that is still incompatible.
 
 The module is generic and has no Creator-specific data. Registering the 11 interface needs and wiring adaptation into the discovery function are database changes for a later stage through the Merge Train.
+
+## Adversarial review (GPT, 2026-12-15 15:58 Lima)
+
+Four blockers on 16e631b, all fixed: unauthenticated documentation (B01), self-declared conversions accepted (B02), inputs not bound to their producers and duplicate outputs (B03), and discovery shown only as declared needs (B04).
 
 ## Ceiling
 
