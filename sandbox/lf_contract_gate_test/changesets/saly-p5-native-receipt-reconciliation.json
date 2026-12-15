@@ -3,7 +3,6 @@
   "paths": {
     ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
     "tests/pg17/run_saly_p5_candidate_rollback.py": "RUNTIME_TESTING",
-    "supabase/migrations/20261215062000_lf_saly_p5_receipt_scope_ekb_v1.sql": "MIGRATION",
     "sandbox/lf_contract_gate_test/changesets/saly-p5-native-receipt-reconciliation.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/P0_VISUAL_QUALITY_REGRESSION_BUNDLE_V1.py": "RUNTIME_TESTING",
     "sandbox/story_creator_p0_visual/v1.1/scripts/audit_p0_handoff_v3_compliance.py": "RUNTIME_TESTING",
@@ -16,6 +15,7 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_producer_binding_pg17.sql": "RUNTIME_TESTING",
     "supabase/migrations/20261215163000_lf_harness_d03_generic_materializer_v1.sql": "MIGRATION",
     "sandbox/lf_contract_gate_test/adaptive_harness/test_d03_producer_ledger_pg17.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/saly_p5_receipt_scope_ekb_candidate.sql": "RUNTIME_TESTING"
   }
 }
