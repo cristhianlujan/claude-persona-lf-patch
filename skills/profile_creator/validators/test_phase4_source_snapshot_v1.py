@@ -478,6 +478,25 @@ class KnowledgePreservationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "KNOWLEDGE_QUALITY_UNATTESTED"):
             self.verify()
 
+    def test_verified_knowledge_cannot_be_hidden_as_history(self):
+        destination = {"kind": "HISTORICAL_ONLY", "ref": "history://receipt"}
+        self.record["dispositions"][0]["destination"] = destination
+        with self.assertRaisesRegex(ValueError, "KNOWLEDGE_HISTORICAL_ONLY_UNJUSTIFIED"):
+            self.verify()
+        destination["superseded_by"] = "evidence"
+        with self.assertRaisesRegex(ValueError, "KNOWLEDGE_HISTORICAL_ONLY_UNJUSTIFIED"):
+            self.verify()
+        del destination["superseded_by"]
+        destination["inapplicability"] = "too short"
+        with self.assertRaisesRegex(ValueError, "KNOWLEDGE_HISTORICAL_ONLY_UNJUSTIFIED"):
+            self.verify()
+        destination["inapplicability"] = "The rule only governed a retired transport that no step consumes."
+        self.assertEqual(self.verify()["covered"], 1)
+        del destination["inapplicability"]
+        self.record["inventory"][0]["quality"] = "DEFECTIVE"
+        self.record["inventory_sha256"] = producer.digest(self.record["inventory"])
+        self.assertEqual(self.verify()["covered"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

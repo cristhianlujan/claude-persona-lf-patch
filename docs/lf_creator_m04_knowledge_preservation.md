@@ -25,12 +25,15 @@ M04 consumes, once, the program-bound exit of M03 (PR 5985, merged as 12d997f; i
 | Disposition | Count | What it means |
 |---|---:|---|
 | PRESERVED | 13 | 11 donor packs as exact-tree source references and 2 SRCR method sources, each bound to Creator steps |
-| PRESERVED_EXACT_ARTIFACT | 5 | The PR 5781 blobs carried byte-for-byte into this source: donor inventory, successor contract declaration, SKILL.md preservation guidance, phase-4 preservation verifier and its tests |
+| PRESERVED_EXACT_ARTIFACT | 3 | The PR 5781 blobs carried byte-for-byte into this source: donor inventory, successor contract declaration, SKILL.md preservation guidance |
+| PRESERVED_REPAIRED | 2 | The phase-4 preservation verifier and its tests: carried from PR 5781 and repaired for review blocker B02 (VERIFIED knowledge cannot be parked as HISTORICAL_ONLY without a substitute or justified inapplicability); the donor blob stays as source anchor, the repair records defect, review and test |
 | SUPERSEDED | 1 | The donor changeset manifest, replaced by this stage's manifest (one manifest per PR) |
 | HISTORICAL_ONLY | 1 | SRCR v0.6 pre-quality receipt: its methods are retested; its PASS is not imported |
 | OPEN | 2 | Full semantic extraction of the 258 core pack files (owner M05); activation of the successor contract declaration (owner M07, separate governed operation) |
 
-`preservation_inventory.validate` (operation-neutral) rejects transferred judgments (verdict/pass/score fields), a source anchor that does not resolve to the recorded object, a destination outside the candidate steps, an artifact whose HEAD blob differs from the donor blob, HISTORICAL_ONLY on anything but a historical receipt or superseded transport, OPEN without an owner stage, an unevidenced disposition, and an inventory whose digest does not match.
+`preservation_inventory.validate` (operation-neutral) rejects transferred judgments (verdict/pass/score fields), a source anchor that does not resolve to the recorded object, a destination outside the candidate steps, an artifact whose HEAD blob differs from the donor blob, a repair that is not materialized or not evidenced, any donor source of the independently derived universe that no element anchors (exact object or its direct directory; a broad root does not count), HISTORICAL_ONLY on anything but a historical receipt or superseded transport, OPEN without an owner stage, an unevidenced disposition, and an inventory whose digest does not match.
+
+The donor universe is not taken from the inventory: it is derived from the links of the donor inventory document and the donor change set (20 sources). Removing an element and recomputing the digest therefore fails with UNIVERSE_SOURCE_UNCOVERED (review blocker B01).
 
 ## Semantic review handoff
 
@@ -40,6 +43,8 @@ Structural PASS is not semantic approval. M05 must derive judge criteria from ap
 
 - The donor inventory links its historical pre-quality receipt to commit cb45502, which is not reachable from any branch fetched by default; it resolves only by fetching that exact commit (blob dc3e84e).
 - On main, `skills/profile_creator/validators` has one failing test (test_s26_schema_authority_derivation_v1, ui_architect expects UPDATE_REQUIRED), independent of this change; no workflow runs that suite.
+
+- The two native PASS verdicts on head 07dc5cb did not catch B01/B02; the review did. Coverage checked only against the presented inventory is a recurring pattern to avoid.
 
 ## Ceiling
 

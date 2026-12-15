@@ -412,7 +412,7 @@
     "path": "skills/profile_creator/validators/phase4_evidence_v1.py",
     "object_id": "573da8c7911614a5c9a36fbb2fa0fcaed5512219"
    },
-   "disposition": "PRESERVED_EXACT_ARTIFACT",
+   "disposition": "PRESERVED_REPAIRED",
    "destination": {
     "steps": [
      "completeness",
@@ -420,8 +420,13 @@
     ],
     "path": "skills/profile_creator/validators/phase4_evidence_v1.py"
    },
-   "reason": "Donor PR 5781 blob carried byte-for-byte into the reconstructed source; main had no later change to this path.",
-   "evidence": "git hash-object at HEAD equals donor blob; donor test suite 11/11 locally",
+   "repair": {
+    "defect": "HISTORICAL_ONLY let VERIFIED knowledge be dropped without substitute or justified inapplicability",
+    "review_ref": "GPT review of PR 5987 at 07dc5cb, blocker B02 (phase4_evidence_v1.py 593-595)",
+    "tests": "test_phase4_source_snapshot_v1.test_verified_knowledge_cannot_be_hidden_as_history"
+   },
+   "reason": "Donor PR 5781 blob carried into the reconstructed source and then repaired for a defect found in stage review; donor behavior otherwise kept.",
+   "evidence": "donor blob is the source anchor; HEAD differs only by the reviewed repair; donor suite plus new negative control pass",
    "judgment_transferred": false
   },
   {
@@ -432,15 +437,20 @@
     "path": "skills/profile_creator/validators/test_phase4_source_snapshot_v1.py",
     "object_id": "ec53b199c84d1f3beebc2706b32201c175d9e791"
    },
-   "disposition": "PRESERVED_EXACT_ARTIFACT",
+   "disposition": "PRESERVED_REPAIRED",
    "destination": {
     "steps": [
      "completeness"
     ],
     "path": "skills/profile_creator/validators/test_phase4_source_snapshot_v1.py"
    },
-   "reason": "Donor PR 5781 blob carried byte-for-byte into the reconstructed source; main had no later change to this path.",
-   "evidence": "git hash-object at HEAD equals donor blob; donor test suite 11/11 locally",
+   "repair": {
+    "defect": "No negative control for VERIFIED knowledge parked as history",
+    "review_ref": "GPT review of PR 5987 at 07dc5cb, blocker B02",
+    "tests": "test_verified_knowledge_cannot_be_hidden_as_history"
+   },
+   "reason": "Donor PR 5781 blob carried into the reconstructed source and then repaired for a defect found in stage review; donor behavior otherwise kept.",
+   "evidence": "donor blob is the source anchor; HEAD differs only by the reviewed repair; donor suite plus new negative control pass",
    "judgment_transferred": false
   },
   {
@@ -485,5 +495,5 @@
    "judgment_transferred": false
   }
  ],
- "inventory_sha256": "acc86634df6e34449a05db87a40b96f107f6cbeb8c75876ff8439f3354c9c054"
+ "inventory_sha256": "a6b747f0aae8b1d25d41054067c3b59a61054676cd7e467b974c2aaa482149d3"
 }

@@ -579,6 +579,8 @@ def preservation_evidence(args, entries, binding, design=None):
 
     seen = set()
     external = []
+    historical = set()
+    substitutions = {}
     for decision in dispositions:
         if not isinstance(decision, dict):
             raise ValueError("KNOWLEDGE_DISPOSITION_INVALID")
@@ -592,6 +594,16 @@ def preservation_evidence(args, entries, binding, design=None):
             raise ValueError("KNOWLEDGE_DISPOSITION_EVIDENCE_REQUIRED:" + key)
         kind, ref = destination.get("kind"), destination.get("ref")
         if kind == "HISTORICAL_ONLY":
+            # Verified knowledge cannot be parked as history without either a
+            # verifiable substitute (another covered item) or a justified
+            # inapplicability; otherwise it would silently disappear.
+            if known[key]["quality"] == "VERIFIED":
+                substitute = destination.get("superseded_by")
+                if isinstance(substitute, str) and substitute != key and substitute in known:
+                    substitutions[key] = substitute
+                elif not meaningful(destination.get("inapplicability"), 24):
+                    raise ValueError("KNOWLEDGE_HISTORICAL_ONLY_UNJUSTIFIED:" + key)
+            historical.add(key)
             continue
         if known[key]["quality"] != "VERIFIED":
             raise ValueError("KNOWLEDGE_QUALITY_UNATTESTED:" + key)
@@ -606,6 +618,9 @@ def preservation_evidence(args, entries, binding, design=None):
     missing = sorted(known.keys() - seen)
     if missing:
         raise ValueError("KNOWLEDGE_COVERAGE_INCOMPLETE:" + ",".join(missing[:10]))
+    for key, substitute in sorted(substitutions.items()):
+        if substitute in historical:
+            raise ValueError("KNOWLEDGE_SUBSTITUTE_NOT_PRESERVED:" + key)
     return {"schema_version": "LF_PROFILE_KNOWLEDGE_PRESERVATION_READBACK_V1",
             "status": "STRUCTURAL_COVERAGE_VERIFIED", "source_revision": source,
             "binding": binding.copy(),
