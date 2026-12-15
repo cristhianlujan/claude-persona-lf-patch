@@ -28,13 +28,18 @@ assert config["credential_sources"]["lf-independent-change-admission"]=="GITHUB_
 assert config["credential_sources"]["ig-runtime-candidate-judge"]=="GITHUB_ACTIONS_SECRET_LF_SUPABASE_DB_PASSWORD"
 print("PASS_F0_N9_NONAPPLICABLE_BEFORE_STALE_AND_PER_CONSUMER_SECRETS")
 
-# Same-PR PASE refresh cancels superseded work; no cross-PR or main cancellation.
+# Same-PR ordinary PASE refresh cancels superseded work; admitted recovery
+# preserves its terminal archive. No cross-PR or main cancellation.
 pase = (p / "pase.yml").read_text()
 prefix, sep, _ = pase.partition("\njobs:")
 assert sep, "missing PASE jobs anchor"
 assert pase.count("\nconcurrency:\n") == 1
 assert "  group: lf-pase-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}" in prefix
-assert "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in prefix
+assert prefix.count("  cancel-in-progress:")==1
+assert "  cancel-in-progress: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->') }}" in prefix
+archive=pase.split("- name: Persist admitted PASE recovery continuity",1)[1].split("- name:",1)[0]
+assert "if: always() && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')" in archive
+assert "if-no-files-found: error" in archive
 assert "github.ref" not in prefix.split("concurrency:", 1)[-1], "non-PR runs must use a unique run ID"
 assert "  pull_request:\n" in prefix and "  push:\n" in prefix and "  workflow_call:\n" in prefix
-print("PASS_F0_PASE_SUPERSEDED_PR_ONLY")
+print("PASS_F0_PASE_SUPERSEDED_PR_ONLY_AND_RECOVERY_ARCHIVE_PROTECTED")
