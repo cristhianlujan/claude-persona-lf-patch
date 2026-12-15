@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-harness-d07-exact-causal-localization",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-d07-exact-causal-localization.json": "CHANGESET_MANIFEST"
+  }
+}
