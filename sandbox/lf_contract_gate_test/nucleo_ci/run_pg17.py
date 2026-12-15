@@ -623,6 +623,47 @@ END $d04_predecessor$;
         # Reconstruct the typed effect frontier from schema-only catalog readback.
         # The snapshot must never seed a dispatch, reserve an effect, or assert authority.
         effect_projection = json.loads((HERE / "sandbox_effect_schema_readback.json").read_text(encoding="utf-8"))
+        # Human-decision classification is an existing live dependency of
+        # the scoped technical-decision boundary. Hydrate the published
+        # classification registry (including its actual nonempty data), never
+        # an empty stand-in or a synthetic authorization/decision receipt.
+        decision_source = source("human_decision_policy_registry_v1")
+        decision_projection = effect_projection["human_decision_classification_readback"]
+        classes_relation = "private.lf_human_decision_classes_v1"
+        rules_relation = "private.lf_human_decision_classification_rules_v1"
+        if relation_missing(classes_relation) != relation_missing(rules_relation):
+            raise RuntimeError("NORMATIVE_REPLAY_HUMAN_DECISION_PARTIAL_SCHEMA")
+        if relation_missing(classes_relation):
+            psql(container, segment(decision_source,
+                "create table if not exists private.lf_human_decision_classes_v1 (",
+                "create table if not exists private.lf_human_decision_route_policies_v1 ("))
+            psql(container, segment(decision_source,
+                "create or replace function private.fn_lf_human_decision_rule_sha_v1(",
+                "create or replace function private.fn_lf_human_decision_route_policy_sha_v1("))
+            psql(container, segment(decision_source,
+                "create or replace function private.fn_lf_human_decision_rule_guard_v1()",
+                "create or replace function private.fn_lf_human_decision_route_policy_guard_v1()"))
+            for relation in (classes_relation, rules_relation):
+                psql(container, "ALTER TABLE " + relation + " ENABLE ROW LEVEL SECURITY; "
+                     "REVOKE ALL ON " + relation + " FROM PUBLIC,anon,authenticated;")
+            psql(container, segment(decision_source,
+                "insert into private.lf_human_decision_classes_v1(", "do $seed$"))
+            # Reuse the complete published classification loop, stopping
+            # before human authority route policies. No human receipt is seeded.
+            seed = segment(decision_source, "do $seed$", "  for v_policy in")
+            psql(container, seed + "end\n$seed$;")
+        for relation, key in ((classes_relation, "classes"), (rules_relation, "rules")):
+            rows = decision_projection[key]
+            if not rows or any(set(row) != set(rows[0]) for row in rows):
+                raise RuntimeError("NORMATIVE_REPLAY_HUMAN_DECISION_READBACK_UNRESOLVED:" + relation)
+            exact_rows(relation, rows, list(rows[0]))
+        if psql(container, "SELECT NOT EXISTS(SELECT 1 FROM " + rules_relation
+                + " r WHERE r.rule_sha256 IS DISTINCT FROM private.fn_lf_human_decision_rule_sha_v1("
+                "r.rule_code,r.producer_code,r.subject_type,r.attribute_name,r.attribute_value,"
+                "r.decision_class,r.priority,r.status));").stdout.strip() != "t":
+            raise RuntimeError("NORMATIVE_REPLAY_HUMAN_DECISION_DIGEST_DRIFT")
+        print("D04_HUMAN_DECISION_CLASSIFICATION_PARITY classes=" + str(len(decision_projection["classes"]))
+              + " rules=" + str(len(decision_projection["rules"])) + " fixture_only=true effect_authority=false", flush=True)
         # D03's older bootstrap projection is deliberately retained for D03
         # replay. D04 starts at the subsequently published D03 contract, not
         # at the one-event bootstrap. Use the existing isolated readback only.

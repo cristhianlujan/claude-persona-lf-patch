@@ -639,5 +639,181 @@
         "updated_by_execution_id": null
       }
     ]
+  },
+  "human_decision_classification_readback": {
+    "classes": [
+      {
+        "decision_class": "DATA_OPERATIONS",
+        "authority_domain": "LF_DATA_OPERATIONS",
+        "description": "Data and operational business decisions that require human authority.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "LEGAL",
+        "authority_domain": "LF_LEGAL",
+        "description": "Legal, contractual, consent and legal-copy decisions.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "PRIVACY",
+        "authority_domain": "LF_PRIVACY",
+        "description": "Privacy, PII and privacy-governance human decisions.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "PRODUCT_LF",
+        "authority_domain": "LF_PRODUCT",
+        "description": "LF functional/product behavior and canonical product-domain decisions.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "SOFTWARE_GOVERNANCE",
+        "authority_domain": "LF_GOVERNANCE",
+        "description": "Programming, CI/CD, governance, runtime-policy and engineering applicability decisions.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "SOFTWARE_SECURITY",
+        "authority_domain": "LF_SOFTWARE_SECURITY",
+        "description": "Software-security review and security-specific adjudication.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "UX_UI",
+        "authority_domain": "LF_UX",
+        "description": "Human visual, cognitive and interface adjudication.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      }
+    ],
+    "rules": [
+      {
+        "rule_code": "HDR_RULE_IG_FEATURE_FLAGS",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "FEATURE_FLAGS",
+        "decision_class": "PRODUCT_LF",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_I18N",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "I18N_FORMATS",
+        "decision_class": "PRODUCT_LF",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_PRIVACY",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "PRIVACY_PII",
+        "decision_class": "PRIVACY",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_RUNTIME",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "RUNTIME_CONFIG",
+        "decision_class": "SOFTWARE_GOVERNANCE",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_STATES",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "STATES",
+        "decision_class": "PRODUCT_LF",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_TESTING",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "TESTING_OBLIGATIONS",
+        "decision_class": "SOFTWARE_GOVERNANCE",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_TRANSITIONS",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "TRANSITIONS",
+        "decision_class": "PRODUCT_LF",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_PROGRAMMING_ALL",
+        "producer_code": "PROGRAMMING",
+        "subject_type": "CHECKPOINT_VALIDATION_FAILURE",
+        "attribute_name": "ANY",
+        "attribute_value": null,
+        "decision_class": "SOFTWARE_GOVERNANCE",
+        "priority": 100,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_STORY_PRIVACY",
+        "producer_code": "STORY_CREATOR_P0",
+        "subject_type": "VISUAL_REVIEW",
+        "attribute_name": "REQUIRED_REVIEWER_ROLE",
+        "attribute_value": "P0_PRIVACY_REVIEWER",
+        "decision_class": "PRIVACY",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_STORY_SECURITY",
+        "producer_code": "STORY_CREATOR_P0",
+        "subject_type": "VISUAL_REVIEW",
+        "attribute_name": "REQUIRED_REVIEWER_ROLE",
+        "attribute_value": "P0_SECURITY_REVIEWER",
+        "decision_class": "SOFTWARE_SECURITY",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_STORY_VISUAL",
+        "producer_code": "STORY_CREATOR_P0",
+        "subject_type": "VISUAL_REVIEW",
+        "attribute_name": "REQUIRED_REVIEWER_ROLE",
+        "attribute_value": "P0_VISUAL_ADJUDICATOR",
+        "decision_class": "UX_UI",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      }
+    ]
   }
 }
