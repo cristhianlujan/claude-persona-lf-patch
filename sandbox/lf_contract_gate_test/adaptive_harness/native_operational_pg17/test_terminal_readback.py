@@ -1162,7 +1162,7 @@ class ParentActivation(unittest.TestCase):
                     "history":[{"receipt":{"receipt_sha256":"a"*64}},{"receipt":{"receipt_sha256":"b"*64}}]}
         self.bound={"state":"BOUND","effect_authority":False,
                     "proof":{"binding":self.binding,"child_execution_id":"child","child_contracts_consumed":2,"effect_authority":False,
-                             "child_receipt_sha256s":["a"*64,"b"*64]},
+                             "child_receipt_sha256s":["a"*64,"b"*64],"child_material":[]},
                     "proof_sha256":"c"*64,"offer":{"state":"OPEN","offer":{"execution_id":"parent"}}}
     def check(self):
         return m["parent_activation_readback"](self.bound,self.binding,self.child)
@@ -1174,6 +1174,46 @@ class ParentActivation(unittest.TestCase):
         self.child["exit_gate"]["lease_held"]=True; self.reject()
     def test_child_receipt_mismatch(self):
         self.bound["proof"]["child_receipt_sha256s"]=["a"*64,"f"*64]; self.reject()
+    def test_exact_child_material_projection(self):
+        repo="fixture/repo"; head="2"*40; sha="1"*40
+        artifact={"verified":True,"branch_updated":False,"effect_authority":False,
+                  "candidate_sha":sha,"parent_sha":head,"changed_paths":["artifact.json"],
+                  "source_refs":[f"github://{repo}@{sha}/artifact.json"]}
+        self.child["history"][0]["verified_candidate_artifact"]=artifact
+        self.child["history"][0]["receipt"]["candidate_artifact"]=artifact
+        item={"receipt_sha256":"a"*64,"candidate_artifact":artifact}
+        self.bound["proof"]["child_material"]=[item]
+        self.check()
+        task={"child_terminal":self.bound["proof"],"evidence_refs":artifact["source_refs"]}
+        m["parent_material_readback"](task,self.bound["proof"],repo,head)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PARENT_MATERIAL_REFERENCE_MISSING"):
+            m["parent_material_readback"]({**task,"evidence_refs":[]},self.bound["proof"],repo,head)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PARENT_MATERIAL_PROOF_MISMATCH"):
+            m["parent_material_readback"]({**task,"child_terminal":{}},self.bound["proof"],repo,head)
+        self.bound["proof"]["child_material"]=[{**item,"receipt_sha256":"b"*64}]
+        self.reject()
+
+    def test_child_material_effect_foreign_receipt_and_revision_refused(self):
+        repo="fixture/repo"; head="2"*40; sha="1"*40
+        artifact={"verified":True,"branch_updated":False,"effect_authority":False,
+                  "candidate_sha":sha,"parent_sha":head,"changed_paths":["artifact.json"],
+                  "source_refs":[f"github://{repo}@{sha}/artifact.json"]}
+        for item in (
+            {"receipt_sha256":"f"*64,"candidate_artifact":artifact},
+            {"receipt_sha256":"a"*64,"candidate_artifact":{**artifact,"effect_authority":True}},
+            {"receipt_sha256":"a"*64,"candidate_artifact":{**artifact,"branch_updated":True}},
+            {"receipt_sha256":"a"*64,"candidate_artifact":{**artifact,"parent_sha":"3"*40}},
+            {"receipt_sha256":"a"*64,"candidate_artifact":{**artifact,"source_refs":["github://foreign/repo@"+sha+"/artifact.json"]}},
+        ):
+            proof={**self.bound["proof"],"child_material":[item]}
+            task={"child_terminal":proof,"evidence_refs":item["candidate_artifact"]["source_refs"]}
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_PARENT_MATERIAL_REFERENCE_MISSING"):
+                m["parent_material_readback"](task,proof,repo,head)
+
+    def test_child_material_must_match_settlement(self):
+        self.child["history"][0]["verified_candidate_artifact"]={"verified":True}
+        self.reject()
+
     def test_wrong_parent_offer(self):
         self.bound["offer"]["offer"]["execution_id"]="foreign"; self.reject()
     def test_blocked_parent(self):

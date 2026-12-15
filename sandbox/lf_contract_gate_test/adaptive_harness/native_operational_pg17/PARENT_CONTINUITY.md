@@ -29,3 +29,7 @@ A stage chain may reuse one head branch for successive PRs. GitHub can then list
 ## Exclusivity per producing stage
 
 Each rerun of a stage PR publishes its own exit. Ownership is therefore held per exit and per `(program, predecessor stage, producing PR)` key (`predecessor_stage_keys`), so two successors cannot each consume a different exit of the same producer and fork the chain. Exits of different producing PRs of the same stage remain independent. Earlier admissions without stage keys keep owning their exact exits.
+
+## Receipt-bound parent material projection
+
+The existing terminal child proof includes receipt-linked verified candidate artifacts (`child_material`) from the same terminal pin query. The parent claim projects their immutable source references into existing `evidence_refs`. The runner compares the child settlement, the bound proof and the parent task before dispatch, without ambient session lookup. Evaluation-only children retain empty material. This does not grant new scope, effect permission, independent judgment, live qualification, or global completion. The existing binding and replay checks remain mandatory.
