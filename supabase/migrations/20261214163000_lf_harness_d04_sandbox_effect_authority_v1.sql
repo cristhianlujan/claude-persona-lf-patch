@@ -593,6 +593,7 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  coverage_rule0 record; coverage_group0 jsonb; coverage_selected0 jsonb; coverage_context0 jsonb;
  coverage_refs0 jsonb; coverage_ok0 boolean; coverage_exclusions_ok0 boolean; coverage_count0 int; coverage_node0 text;
  acl_ok0 boolean; transition_oid0 regprocedure; scope_contract0 public.lf_operation_contracts%ROWTYPE;
+ owner_pin0 private.lf_execution_pins_v1; continuation_readback0 jsonb; continuity_proof0 jsonb; admission_caller0 jsonb;
  source_policy0 jsonb; source_policy_sha0 text; source_policy_version0 text; source_registry0 jsonb; source_revision0 private.lf_execution_pins_v1; source_material0 jsonb; source_ref0 jsonb; source_route0 jsonb; caller_transport0 jsonb;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
@@ -876,7 +877,7 @@ BEGIN
          THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
          vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
         END IF;
-       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified','lock_order_and_backoff_valid','recovery_single_writer_idempotent','operation_timeout_configured','sql_effect_invocation_isolated','parent_child_binding_valid','async_dispatch_ack_correlated','step_value_isolation_valid','transport_no_loss_verified','database_immutable_ledger_protected','causal_lineage_and_execution_layers_proven','restriction_scope_and_existing_controls_valid','database_effective_grants_minimal','operation_clock_consistent','coverage_universe_canonical_frozen','coverage_mapping_and_residual_valid','coverage_exclusions_authorized','applicability_exclusion_positive_authority','durable_artifact_and_state_bound','evidence_material_transport_verified','reuse_compatibility_valid','reused_approval_currentness_valid','execution_effect_authority_scoped','query_result_not_hidden','source_authority_supabase','sql_same_row_mutation_statement_valid','stage_evidence_applicable','async_upstream_output_materialized','execution_environment_minimal_isolated','material_acceptance_gate_preserved','human_decision_authority_receipt_valid','secret_and_safety_boundary_preserved','source_canonical_resolution_valid','source_family_classified','source_fallback_controlled','source_repository_binding_valid','source_visual_support_valid','source_existing_artifact_valid') THEN
+       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified','lock_order_and_backoff_valid','recovery_single_writer_idempotent','operation_timeout_configured','sql_effect_invocation_isolated','parent_child_binding_valid','async_dispatch_ack_correlated','step_value_isolation_valid','transport_no_loss_verified','database_immutable_ledger_protected','causal_lineage_and_execution_layers_proven','restriction_scope_and_existing_controls_valid','database_effective_grants_minimal','operation_clock_consistent','coverage_universe_canonical_frozen','coverage_mapping_and_residual_valid','coverage_exclusions_authorized','applicability_exclusion_positive_authority','durable_artifact_and_state_bound','evidence_material_transport_verified','reuse_compatibility_valid','reused_approval_currentness_valid','execution_effect_authority_scoped','query_result_not_hidden','source_authority_supabase','sql_same_row_mutation_statement_valid','stage_evidence_applicable','async_upstream_output_materialized','execution_environment_minimal_isolated','material_acceptance_gate_preserved','human_decision_authority_receipt_valid','secret_and_safety_boundary_preserved','source_canonical_resolution_valid','source_family_classified','source_fallback_controlled','source_repository_binding_valid','source_visual_support_valid','source_existing_artifact_valid','authorized_executor_and_resume_bound') THEN
         -- Reuse the earlier authenticated effect proof; each new fact retains
         -- its own observable predicate. No runtime permission is granted here.
         resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
@@ -1004,6 +1005,116 @@ BEGIN
            AND position('ON CONFLICT (EXECUTION_ID,EFFECT_SCOPE) DO NOTHING' in upper(pg_get_functiondef(reserve_oid0)))>0
            AND NOT EXISTS(SELECT 1 FROM public.lf_operation_effect_guard g WHERE g.execution_id=p_execution_id AND g.effect_scope=effect_identity0->>'effect_scope'
             AND (g.effect_request_sha256 IS DISTINCT FROM effect_identity0->>'request_sha256' OR g.dispatch_key IS DISTINCT FROM effect_identity0->>'dispatch_key'));
+         WHEN 'authorized_executor_and_resume_bound' THEN
+          -- This is technical continuation of the admitted executor, not
+          -- vendor/model/session attestation. Native provenance stays due
+          -- under its independent mandatory rule. A CLAIM owner label,
+          -- lease or OIDC workflow name alone never proves this fact.
+          SELECT * INTO STRICT current_lock0 FROM public.lf_operation_execution
+           WHERE execution_id=p_execution_id AND status='IN_PROGRESS';
+          SELECT * INTO STRICT dispatch_row0 FROM private.lf_orchestrator_dispatch_receipts_v1 x
+           WHERE x.receipt_id::text=effect_identity0->>'dispatch_receipt_id'
+            AND x.consumer_execution_id=p_execution_id AND x.capability_code='SANDBOX_CONSTRUCTION';
+          dispatch_guard0:=public.fn_lf_capability_orchestrator_entry_guard_v1(p_execution_id,
+           dispatch_row0.capability_code,dispatch_row0.plan_digest,dispatch_row0.receipt_id);
+          caller_transport0:=pr.decision_material#>'{transport,authenticated_caller}';
+          admission_caller0:=jsonb_build_object(
+           'method',current_lock0.manifest->>'governed_caller_method',
+           'repository',current_lock0.manifest->>'caller_repository',
+           'workflow_ref',current_lock0.manifest->>'caller_workflow_ref',
+           'workflow_sha',current_lock0.manifest->>'caller_workflow_sha',
+           'run_id',current_lock0.manifest->>'caller_run_id');
+          owner_pin0:=private.lf_execution_pin_current_v1(p_execution_id,'OWNER_LANE');
+          continuity0:=public.lf_execution_continuation_decide_v1(p_execution_id);
+          continuation_readback0:=rb->'continuity_readback';
+          reserve_oid0:=to_regprocedure('public.fn_lf_operation_reserve_effect_v1(text,text,bigint,text,text,text,text)');
+          value0:=jsonb_typeof(caller_transport0)='object'
+           AND caller_transport0=admission_caller0
+           AND caller_transport0->>'method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+           AND caller_transport0->>'run_id' ~ '^[0-9]{1,30}$'
+           AND caller_transport0->>'workflow_sha' ~ '^[0-9a-f]{40}$'
+           AND pr.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
+           AND pr.decision_material#>>'{transport,authority_receipt_ref}'=
+              'github-oidc://'||(caller_transport0->>'repository')||'/actions/runs/'||(caller_transport0->>'run_id')
+           AND effect_auth0.decision_material#>'{transport,authenticated_caller}'=admission_caller0
+           AND effect_auth0.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
+           AND dispatch_guard0->'ready'='true'::jsonb AND dispatch_guard0->>'decision'='ORCHESTRATOR_ENTRY_ACCEPTED'
+           AND dispatch_guard0->>'receipt_id'=dispatch_row0.receipt_id::text
+           AND dispatch_row0.issued_by_execution_id=dispatch_row0.orchestrator_execution_id
+           AND dispatch_row0.issued_at<=effect_auth0.recorded_at
+           AND dispatch_row0.dispatch_scope->'sandbox_construction'=dispatch_pin0
+           AND dispatch_pin0->>'actor_execution_id'=effect_identity0->>'actor_execution_id'
+           AND continuity0->>'decision'='SAME_EXECUTION'
+           AND continuity0->>'execution_id'=p_execution_id
+           AND jsonb_typeof(continuation_readback0)='object'
+           AND rb->>'continuity_readback_sha256'=private.lf_sha256_jsonb_v1(continuation_readback0)
+           AND continuation_readback0->>'execution_id'=p_execution_id
+           AND continuation_readback0->>'operation_code'=current_lock0.operation_code
+           AND continuation_readback0->>'operation_revision_pin_sha256'=o->>'operation_revision_sha256'
+           AND continuation_readback0->>'pinned_step_contract_sha256'=o->>'step_contract_sha256'
+           AND continuation_readback0->>'step_contract_sha256'=o->>'step_contract_sha256'
+           AND continuation_readback0->>'cursor'=p_step_id
+           AND rb#>'{resolved,next_eligible_step_dispatched}'='true'::jsonb
+           AND continuation_readback0#>'{dispatch,claim_exact}'='true'::jsonb
+           AND continuation_readback0#>>'{dispatch,status}'='CLAIMED'
+           AND continuation_readback0#>>'{dispatch,cursor_step}'=p_step_id
+           AND continuation_readback0#>>'{dispatch,claimed_by}'=current_lock0.lease_owner
+           AND (continuation_readback0#>>'{dispatch,claimed_at}')::timestamptz<=effect_auth0.recorded_at
+           AND continuation_readback0#>'{owner,lease_bound}'='true'::jsonb
+           AND continuation_readback0#>>'{owner,lease_owner}'=current_lock0.lease_owner
+           AND continuation_readback0#>'{owner,lease_fence}'=to_jsonb(current_lock0.lease_fence)
+           AND owner_pin0.seq IS NOT NULL
+           AND owner_pin0.pin_key=continuation_readback0#>>'{owner,declared_lane}'
+           AND owner_pin0.pin_key=continuation_readback0#>>'{dispatch,lane}'
+           AND owner_pin0.pin_payload->>'owner'=current_lock0.lease_owner
+           AND owner_pin0.pin_sha256=private.lf_sha256_jsonb_v1(jsonb_build_object(
+               'lane',owner_pin0.pin_key,'owner',owner_pin0.pin_payload->>'owner'))
+           AND owner_pin0.pin_sha256=continuation_readback0#>>'{owner,owner_pin_sha256}'
+           AND owner_pin0.pinned_at<=effect_auth0.recorded_at
+           AND jsonb_typeof(lock_proof0)='object'
+           AND lock_proof0->>'execution_id'=p_execution_id
+           AND lock_proof0->>'lease_owner'=current_lock0.lease_owner
+           AND lock_proof0->'lease_fence'=to_jsonb(current_lock0.lease_fence)
+           AND current_lock0.lease_fence>0
+           AND current_lock0.lease_expires_at>clock_timestamp()
+           AND (lock_proof0->>'checked_at')::timestamptz<(lock_proof0->>'lease_expires_at')::timestamptz
+           AND (lock_proof0->>'lease_expires_at')::timestamptz=current_lock0.lease_expires_at
+           AND identity_oid0 IS NOT NULL AND lock_proof0->>'producer_definition_sha256'=
+               encode(sha256(convert_to(pg_get_functiondef(identity_oid0),'UTF8')),'hex')
+           AND reserve_oid0 IS NOT NULL
+           AND EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid='public.lf_operation_effect_guard'::regclass
+               AND c.contype='p' AND pg_get_constraintdef(c.oid)='PRIMARY KEY (execution_id, effect_scope)')
+           AND EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid='public.lf_operation_effect_guard'::regclass
+               AND c.contype='u' AND pg_get_constraintdef(c.oid)='UNIQUE (dispatch_key)')
+           AND NOT EXISTS(SELECT 1 FROM public.lf_operation_effect_guard g WHERE
+                ((g.execution_id=p_execution_id AND g.effect_scope=effect_identity0->>'effect_scope')
+                 OR g.dispatch_key=effect_identity0->>'dispatch_key')
+               AND (g.execution_id IS DISTINCT FROM p_execution_id
+                 OR g.effect_scope IS DISTINCT FROM effect_identity0->>'effect_scope'
+                 OR g.effect_request_sha256 IS DISTINCT FROM effect_identity0->>'request_sha256'
+                 OR g.dispatch_key IS DISTINCT FROM effect_identity0->>'dispatch_key'
+                 OR g.created_by_execution_id IS DISTINCT FROM effect_identity0->>'actor_execution_id'
+                 OR g.state IS DISTINCT FROM 'SUCCEEDED'))
+           AND (p_event='ENTER' OR (p_event='COMPLETE'
+                AND jsonb_typeof(terminal_ledger0)='object'
+                AND EXISTS(SELECT 1 FROM public.lf_operation_effect_guard g
+                  WHERE g.execution_id=p_execution_id AND g.effect_scope=effect_identity0->>'effect_scope'
+                    AND g.effect_request_sha256=effect_identity0->>'request_sha256'
+                    AND g.dispatch_key=effect_identity0->>'dispatch_key'
+                    AND g.created_by_execution_id=effect_identity0->>'actor_execution_id'
+                    AND g.state='SUCCEEDED' AND g.receipt=terminal0)));
+          -- The original admitted run must remain the current receiver.
+          -- A changed run/session requires its own governed rebind, not a
+          -- positive from a surviving lease. Do not certify native provenance.
+          IF value0 IS DISTINCT FROM true THEN
+           reason0:='FACT_MATERIAL_AUTHENTICATED_CONTINUATION_UNVERIFIED';EXIT;
+          END IF;
+          continuity_proof0:=jsonb_build_object('provider','SUPABASE','technical_executor_only',true,
+           'native_provenance_attested',false,'dispatch_receipt_sha256',dispatch_row0.receipt_sha256,
+           'continuity_readback_sha256',rb->>'continuity_readback_sha256','owner_pin_sha256',owner_pin0.pin_sha256,
+           'lease_fence',current_lock0.lease_fence,'admitted_caller_sha256',private.lf_sha256_jsonb_v1(admission_caller0),
+           'reserve_definition_sha256',encode(sha256(convert_to(pg_get_functiondef(reserve_oid0),'UTF8')),'hex'),
+           'effect_authority',false);
          WHEN 'operation_timeout_configured' THEN
           value0:=p_event='ENTER' AND jsonb_typeof(lock_proof0)='object' AND lock_proof0->>'execution_id'=p_execution_id
            AND (lock_proof0->>'lease_expires_at')::timestamptz>(lock_proof0->>'checked_at')::timestamptz
@@ -1403,7 +1514,9 @@ BEGIN
          ||CASE WHEN kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified')
           THEN jsonb_build_object('lock_readback_sha256',private.lf_sha256_jsonb_v1(lock_proof0))
           WHEN kv.key IN ('source_authority_supabase','source_canonical_resolution_valid','source_family_classified','source_fallback_controlled','source_repository_binding_valid','source_visual_support_valid','source_existing_artifact_valid')
-          THEN jsonb_build_object('source_resolution_readback',source_route0) ELSE '{}'::jsonb END);
+          THEN jsonb_build_object('source_resolution_readback',source_route0)
+          WHEN kv.key='authorized_executor_and_resume_bound'
+          THEN jsonb_build_object('authenticated_continuity_readback',continuity_proof0) ELSE '{}'::jsonb END);
        ELSIF kv.key IN ('sql_effect_cardinality_verified','row_effect_readback_valid') THEN
         -- These facts are due only after the writer. The effect-mode branch
         -- has already authenticated ENTER and re-read the SUCCEEDED guard,
@@ -2331,9 +2444,8 @@ BEGIN
     "timing": "al resolver ejecutor, espera externa o reanudación",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "A fenced claim and OIDC workflow transport are not an authenticated native owner/resume receipt."
+    "reason": "Technical continuation requires exact authenticated admitted caller, canonical dispatch, owner pin, claim readback, live lease and fence, same execution and exact effect guard. Native provider/session provenance remains independently mandatory.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "terminal_or_blocker_claim_valid": {
     "timing": "al afirmar cierre o bloqueo terminal",

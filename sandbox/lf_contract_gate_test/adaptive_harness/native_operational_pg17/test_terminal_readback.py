@@ -1114,6 +1114,14 @@ class GovernedMaterialization(unittest.TestCase):
         self.assertIn("source_resolution_readback",migration)
         self.assertIn("'EXACT_PINNED_SUPABASE_READBACK'",migration)
         self.assertIn("caller_transport0-ARRAY['method','repository','workflow_ref','workflow_sha','run_id']",migration)
+        continuity=migration.split("WHEN 'authorized_executor_and_resume_bound' THEN",1)[1].split("WHEN 'operation_timeout_configured' THEN",1)[0]
+        for marker in ("caller_transport0=admission_caller0", "caller_run_id", "ORCHESTRATOR_ENTRY_ACCEPTED",
+                       "continuity_readback_sha256", "owner_pin0.pinned_at", "lease_fence",
+                       "lf_operation_effect_guard", "g.receipt=terminal0",
+                       "FACT_MATERIAL_AUTHENTICATED_CONTINUATION_UNVERIFIED",
+                       "'native_provenance_attested',false"):
+            self.assertIn(marker,continuity)
+        self.assertNotIn("vendor_model_provenance_verified',true",continuity)
         apply=migration.split("CREATE OR REPLACE FUNCTION private.lf_sandbox_construction_apply_v2(",1)[1].split("END $apply$;",1)[0]
         self.assertIn("SECURITY DEFINER SET search_path=pg_catalog,pg_temp",apply)
         self.assertLess(apply.index("reservation:=public.fn_lf_operation_reserve_effect_v1("),
