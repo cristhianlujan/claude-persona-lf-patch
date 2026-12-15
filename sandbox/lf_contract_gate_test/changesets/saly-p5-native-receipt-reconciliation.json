@@ -13,7 +13,6 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/d03_generic_materializer_candidate.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/test_d03_generic_materializer_pg17.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_producer_binding_pg17.sql": "RUNTIME_TESTING",
-    "supabase/migrations/20261215163000_lf_harness_d03_generic_materializer_v1.sql": "MIGRATION",
     "sandbox/lf_contract_gate_test/adaptive_harness/test_d03_producer_ledger_pg17.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/saly_p5_receipt_scope_ekb_candidate.sql": "RUNTIME_TESTING"

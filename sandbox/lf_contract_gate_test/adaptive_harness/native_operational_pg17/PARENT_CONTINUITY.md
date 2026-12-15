@@ -21,3 +21,11 @@ Any staged plan (stages with `id` and `depends_on`) can chain isolated carriers.
 ## Native host attribution footer
 
 Some native hosts (Claude Code) append one fixed attribution footer to every GitHub comment they publish, including edits. The receiver and `native_response.py` remove only that exact trailing footer (`GitHubIssueDispatchReceiver.HOST_FOOTERS`) before the unchanged strict parse; author, correlation, binding, size and digest checks are identical, and any other trailing data is still rejected.
+
+## Reused branch between staged PRs
+
+A stage chain may reuse one head branch for successive PRs. GitHub can then list the newer open PR on runs of the earlier, merged PR. D07 prior-archive discovery now only considers runs created at or after the current PR's creation time; earlier runs belong to another PR's mandate and are excluded, not read as a foreign archive. All other archive checks are unchanged.
+
+## Exclusivity per producing stage
+
+Each rerun of a stage PR publishes its own exit. Ownership is therefore held per exit and per `(program, predecessor stage, producing PR)` key (`predecessor_stage_keys`), so two successors cannot each consume a different exit of the same producer and fork the chain. Exits of different producing PRs of the same stage remain independent. Earlier admissions without stage keys keep owning their exact exits.

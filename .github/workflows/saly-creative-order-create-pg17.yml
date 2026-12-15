@@ -4949,6 +4949,10 @@ jobs:
             fi
           fi
           # Same lifecycle session, after existing transition receipt regression.
+          d03=(supabase/migrations/*_lf_harness_d03_generic_materializer_v1.sql)
+          test "${#d03[@]}" = 1
+          sha256sum "${d03[0]}"
+          extra+=(-v d03_generic_migration="${d03[0]}")
           extra+=(-v producer_binding_candidate="sandbox/lf_contract_gate_test/adaptive_harness/harness_producer_binding_candidate.sql" -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_producer_binding_pg17.sql)
           psql -X -v ON_ERROR_STOP=1 -v migration="${m[0]}" -v migration_code="$(basename "${m[0]}" .sql)" \
             -v migration_facts="${f[0]}" -v migration_facts_code="$(basename "${f[0]}" .sql)" -v migration_reader="${rd[0]}" \

@@ -1,2 +1,2 @@
--- Disposable PG17 entrypoint; single release implementation.
-\ir ../../../supabase/migrations/20261215163000_lf_harness_d03_generic_materializer_v1.sql
+-- Disposable PG17 entrypoint; resolve the unique release by logical name in CI.
+\i :d03_generic_migration
