@@ -50,7 +50,8 @@ BEGIN
  -- published obligation. A shape-only selector never authorizes publication.
  definition0:=pg_get_functiondef('plataforma.nucleo_aplicabilidad_metadata_problema_v1(jsonb,jsonb)'::regprocedure);
  anchor0:=$anchor$   r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,m,ctx);$anchor$;
- replacement0:=$extension$   IF g->'fact_resolver_refs'='{}'::jsonb THEN
+ replacement0:=$extension$   IF g->'fact_resolver_refs'='{}'::jsonb AND jsonb_typeof(g->'required_facts')='array'
+      AND jsonb_array_length(g->'required_facts')>0 THEN
     IF (SELECT count(*) FROM public.lf_operation_contracts oc
      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(oc.allowed#>'{lifecycle,events}')='array'
       THEN oc.allowed#>'{lifecycle,events}' ELSE '[]'::jsonb END) q(ev)
@@ -1232,6 +1233,7 @@ DECLARE
  terminal_fact0 record; terminal_producer0 regprocedure; terminal_digest0 text; terminal_count0 int;
  exclusion_rule0 plataforma.nucleo_regla_versiones%ROWTYPE; exclusion_group0 jsonb; exclusion_fact0 text;
  policy0 jsonb; target0 jsonb; action_policy0 jsonb; policy_digest0 text; exclusion_count0 int;
+ exclusion_spec0 record; expected_timing0 jsonb; observed_timing0 jsonb; exclusion_total0 int;
 BEGIN
  SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
@@ -1414,32 +1416,55 @@ BEGIN
      AND encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex')=action_policy0->>'invoker_definition_sha256')
   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change exclusion scope not verified';END IF;
   policy_digest0:=private.lf_component_digest_v1(policy0);
-  SELECT * INTO STRICT exclusion_rule0 FROM plataforma.nucleo_regla_versiones
-   WHERE regla='ATOMIC_CHANGE_MANIFEST_EQUIVALENCE' AND estado='PUBLICADA' AND vigente_hasta IS NULL
-    AND efecto='BLOQUEAR' AND ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
-    AND ficha#>>'{aplicabilidad,scope_semantic}'='Cambio de artefacto gobernado; antes de admitir cambio y al acreditar prueba exacta.';
-  exclusion_count0:=0;
-  FOR exclusion_group0 IN SELECT value FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') LOOP
-   IF jsonb_array_length(exclusion_group0->'required_facts')<>1
-    OR jsonb_array_length(exclusion_group0->'requirements')<>1
-   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change obligation drift';END IF;
-   exclusion_fact0:=exclusion_group0#>>'{required_facts,0}';
-   IF exclusion_fact0 NOT IN ('change_manifest_pins_aligned','caller_equivalence_or_delta_verified',
-    'change_checks_exact_head','ci_executed_revision_and_channel_exact',
-    'structured_edit_boundaries_and_parse_valid','protected_self_change_trusted_base_valid')
-    OR exclusion_group0#>>'{requirements,0,fact_code}' IS DISTINCT FROM exclusion_fact0
-    OR refs0 ? exclusion_fact0 OR applicability0 ? exclusion_fact0
-   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change obligation drift';END IF;
-   applicability0:=applicability0||jsonb_build_object(exclusion_fact0,jsonb_build_object(
-    'disposition','NOT_DUE',
-    'reason','REGISTER_RUN inserts a single sandbox audit row; the separate migration/Train retains the governed artifact-change obligation.',
-    'exclusion_basis',jsonb_build_object('rule',exclusion_rule0.regla,'version',exclusion_rule0.version,
-     'package_digest',plataforma.nucleo_hash_paquete_v1(exclusion_rule0.regla,exclusion_rule0.version),
-     'condition_path',exclusion_group0->'condition_path','policy_sha256',policy_digest0)));
-   exclusion_count0:=exclusion_count0+1;
+  -- Read the original requirement set from the canonical rule. The
+  -- reviewed scope and timing are semantic bounds, not invented facts.
+  IF NOT base0.required_before_write @> '["AUTHENTICATED_NATIVE_TRANSPORT","CANONICAL_DISPATCH_RECEIPT_AND_BINDING","LIVE_LEASE_AND_FENCE","EXACT_OPERATION_REVISION"]'::jsonb
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Scoped event prerequisite declaration missing';END IF;
+  exclusion_total0:=0;
+  FOR exclusion_spec0 IN SELECT * FROM (VALUES
+   ('ATOMIC_CHANGE_MANIFEST_EQUIVALENCE','Cambio de artefacto gobernado; antes de admitir cambio y al acreditar prueba exacta.','REGISTER_RUN inserts a single sandbox audit row; the separate migration/Train retains the governed artifact-change obligation.','{"change_manifest_pins_aligned":"al preparar cambio gobernado","caller_equivalence_or_delta_verified":"cambio de función con llamadores, antes de admitir el cambio","change_checks_exact_head":"al acreditar checks del cambio","ci_executed_revision_and_channel_exact":"al acreditar CI exacta","structured_edit_boundaries_and_parse_valid":"al modificar código estructurado","protected_self_change_trusted_base_valid":"cambio que gobierna su propio gate de autorización"}'::jsonb,6),
+   ('ATOMIC_QUEUE_ADMISSION_FAIRNESS','Diseño, admisión, claim o recuperación de cola durable.','E9 uses an existing authenticated dispatch and live lease/fence; the scoped writer reserves only its effect and does not admit, claim, reprioritize or recover a queue item. Queue obligations remain due in the queue operation.','{"queue_claim_atomic_valid":"al tomar un ítem","queue_capacity_backpressure_valid":"antes de insertar en cola acotada","queue_aging_calibrated":"al diseñar o revisar prioridad de cola","queue_expired_claim_and_exception_valid":"al recuperar claim vencido o aplicar excepción de intentos"}'::jsonb,4),
+   ('MIGRATION_REPLAY_SOURCE_PARITY','Preparación, aplicación, recuperación o cierre de migración.','REGISTER_RUN is the admitted sandbox audit row INSERT, not preparation, replay, recovery or close of a migration. The separate migration/Train retains replay and source-ledger obligations.','{"migration_isolated_replay_valid":"antes de admitir migración","migration_rollback_readback_valid":"al afirmar rollback o recuperación","migration_source_ledger_parity_valid":"al acreditar fuente, ledger y estado"}'::jsonb,3),
+   ('NO_ZIP_MIGRATIONS','Resolución de fuente de familia MIGRATION, incluida tarea programada. Una obligación compuesta conserva la alternativa ruta directa / excepción de archivo. Si no se usa archivo, sus controles de excepción no aplican; ello no exime de probar prioridad Supabase y rutas directas, ni permite fabricar hechos.','REGISTER_RUN has the exact registered SQL invoker and fixed sandbox target, not migration-source selection. Migration archive and direct-source obligations remain due in the separate migration operation.','{"migration_archive_exception_complete":"Si se usa archivo comprimido, acreditar la excepción documentada; si no se usa, conservar la rama directa del AST sin inventar evidencia de excepción.","migration_archive_last_resort":"Si se usa archivo comprimido, acreditar agotamiento de rutas directas pertinentes; no exigir esa excepción a la rama directa.","migration_archive_repeat_justified":"Si se usa archivo comprimido, acreditar que no hay repetición injustificada: primera descarga o repetición respaldada por evidencia nueva.","migration_archive_used":"al elegir ruta de fuente","migration_direct_route_priority":"al resolver fuente de migración","migration_supabase_first":"al iniciar resolución de migración"}'::jsonb,1)
+  ) AS q(rule,scope,reason,timing,group_count) ORDER BY rule LOOP
+   SELECT * INTO STRICT exclusion_rule0 FROM plataforma.nucleo_regla_versiones
+    WHERE regla=exclusion_spec0.rule AND estado='PUBLICADA' AND vigente_hasta IS NULL
+     AND efecto='BLOQUEAR' AND ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+     AND ficha#>>'{aplicabilidad,scope_semantic}'=exclusion_spec0.scope;
+   expected_timing0:=exclusion_spec0.timing;
+   SELECT jsonb_object_agg(req->>'fact_code',req->>'when_due_semantic') INTO observed_timing0
+    FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') g
+    CROSS JOIN LATERAL jsonb_array_elements(g->'requirements') req;
+   IF observed_timing0 IS DISTINCT FROM expected_timing0
+    OR jsonb_array_length(exclusion_rule0.ficha#>'{aplicabilidad,groups}')<>exclusion_spec0.group_count
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||': exclusion timing drift';END IF;
+   exclusion_count0:=0;
+   FOR exclusion_group0 IN SELECT value FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') LOOP
+    IF jsonb_array_length(exclusion_group0->'required_facts')<>jsonb_array_length(exclusion_group0->'requirements')
+     OR jsonb_array_length(exclusion_group0->'required_facts')=0
+    THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||': incomplete group';END IF;
+    FOR exclusion_fact0 IN SELECT value FROM jsonb_array_elements_text(exclusion_group0->'required_facts') LOOP
+     IF NOT expected_timing0 ? exclusion_fact0 OR refs0 ? exclusion_fact0 OR applicability0 ? exclusion_fact0
+     OR (SELECT count(*) FROM jsonb_array_elements(exclusion_group0->'requirements') req
+      WHERE req->>'fact_code'=exclusion_fact0 AND req->>'when_due_semantic'=expected_timing0->>exclusion_fact0
+       AND req->>'value_type'='boolean')<>1
+     THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||':'||exclusion_fact0;END IF;
+     applicability0:=applicability0||jsonb_build_object(exclusion_fact0,jsonb_build_object(
+      'disposition','NOT_DUE','reason',exclusion_spec0.reason,
+      'exclusion_basis',jsonb_build_object('rule',exclusion_rule0.regla,'version',exclusion_rule0.version,
+       'package_digest',plataforma.nucleo_hash_paquete_v1(exclusion_rule0.regla,exclusion_rule0.version),
+       'condition_path',exclusion_group0->'condition_path','policy_sha256',policy_digest0)));
+     exclusion_count0:=exclusion_count0+1;
+    END LOOP;
+   END LOOP;
+   IF exclusion_count0<>(SELECT count(*) FROM jsonb_object_keys(expected_timing0))
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||': exclusion coverage drift';END IF;
+   exclusion_total0:=exclusion_total0+exclusion_count0;
+   RAISE NOTICE 'D04_POSITIVE_SCOPED_EXCLUSION rule=% action=% groups=% facts=% effect_authority=false',
+    exclusion_spec0.rule,action0,exclusion_spec0.group_count,exclusion_count0;
   END LOOP;
-  IF exclusion_count0<>6 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change exclusion coverage drift';END IF;
-  RAISE NOTICE 'D04_POSITIVE_ARTIFACT_CHANGE_EXCLUSION action=% groups=% scope=SANDBOX_REGISTER_RUN effect_authority=false',action0,exclusion_count0;
+  IF exclusion_total0<>19 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Scoped exclusion coverage drift';END IF;
+
 
   SELECT resolver_id INTO STRICT digest0 FROM private.lf_evidence_resolver_registry_v1
    WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
