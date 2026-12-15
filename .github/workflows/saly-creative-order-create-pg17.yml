@@ -5052,6 +5052,8 @@ jobs:
     name: SALY P5 isolated PG17
     permissions:
       contents: read
+    outputs:
+      applicable: ${{ steps.p5_scope.outputs.applicable }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     services:
@@ -5074,7 +5076,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Detect scoped P5 changes
         id: p5_scope
         shell: bash
@@ -5095,4 +5099,80 @@ jobs:
       - if: steps.p5_scope.outputs.applicable == 'true'
         run: python -m playwright install --with-deps chromium
       - if: steps.p5_scope.outputs.applicable == 'true'
+        env:
+          P5_CI_RECEIPT_PATH: /tmp/saly-p5-recorder.json
         run: python tests/pg17/run_saly_p5_candidate_rollback.py
+      - uses: actions/upload-artifact@v4
+        if: steps.p5_scope.outputs.applicable == 'true'
+        with:
+          name: saly-p5-recorder-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
+          path: /tmp/saly-p5-recorder.json
+          if-no-files-found: error
+
+  saly-p5-harness-receipt-readback:
+    name: SALY P5 Harness exact receipt readback
+    if: ${{ github.event_name == 'pull_request' && needs.p5-pg17.outputs.applicable == 'true' }}
+    needs: p5-pg17
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      LF_PROFILE_EDGE_URL: http://127.0.0.1:1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: saly-p5-recorder-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
+          path: /tmp/saly-p5-receipt
+      - name: Consume exact P5 receipt using existing Harness reader
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, runpy, subprocess, sys
+          from pathlib import Path
+          m=runpy.run_path("scripts/lf_profile_native_resume.py",run_name="p5_ci_receipt")
+          assets=Path("sandbox/lf_contract_gate_test/transversal_assets")
+          sys.path[:0]=[str(assets/"sandbox_construction"),str(assets/"capability_selector")]
+          from native_evaluation_consumer import consume_ci_specialized_receipt
+          def api(path,*args):
+              return json.loads(subprocess.check_output(["gh","api",path,*args],text=True,timeout=60))
+          def no_log(_):
+              raise AssertionError("P5_ACTIVE_RUN_LOG_FORBIDDEN")
+          repo=os.environ["GITHUB_REPOSITORY"]
+          head=os.environ["HEAD_SHA"]
+          run=int(os.environ["GITHUB_RUN_ID"])
+          job="SALY P5 isolated PG17"
+          marker="LF_HARNESS_RECORDER_RECEIPT="
+          artifact_name="saly-p5-recorder-a"+os.environ["GITHUB_RUN_ATTEMPT"]+"-"+head
+          receipt=m["github_actions_read_receipt"](api,no_log,repository=repo,run_id=run,head_sha=head,
+              job_name=job,marker=marker,artifact_name=artifact_name,
+              read_artifact=lambda meta:json.loads(Path("/tmp/saly-p5-receipt/saly-p5-recorder.json").read_text()))
+          consumed=consume_ci_specialized_receipt(receipt,repository=repo,head_sha=head,run_id=run,job_name=job,marker=marker)
+          p=receipt["payload"]
+          assert consumed["state"]=="ISOLATED_CI_RECEIPT_VERIFIED" and consumed["effect_authority"] is False
+          assert consumed["native_execution_attested"] is False
+          assert p["status"]==p["rollback"]=="PASS" and p["residual_rows"]==0
+          assert (p["sealed"],p["links"],p["orders"])==(6,272,27)
+          assert p["asset_scope"]=="SYNTHETIC_CI"
+          for key in ("parent_receipts","receipts"):
+              rows=p[key]
+              assert len(rows)==4 and {r["channel"] for r in rows}=={"MOBILE","WEB_B2B","SLIDE","SOCIAL"}
+              assert all(r["status"]=="PASS" and r["asset_scope"]=="SYNTHETIC_CI" for r in rows)
+          result={"receipt":receipt,"consumed":consumed,"ledger_anchor":False,"independent_review":False}
+          Path("/tmp/saly-p5-receipt/readback.json").write_text(json.dumps(result,sort_keys=True))
+          print("SALY_P5_HARNESS_RECEIPT_VERIFIED "+json.dumps({"state":consumed["state"],"source_ref":consumed["source_ref"],
+              "payload_sha256":consumed["payload_sha256"],"head_sha":head,"effect_authority":False},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saly-p5-harness-readback-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
+          path: /tmp/saly-p5-receipt/readback.json
+          if-no-files-found: error

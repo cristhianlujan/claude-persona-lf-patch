@@ -1,0 +1,9 @@
+{
+  "solution_ref": "saly-p5-native-receipt-reconciliation",
+  "paths": {
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "tests/pg17/run_saly_p5_candidate_rollback.py": "RUNTIME_TESTING",
+    "supabase/migrations/20261215062000_lf_saly_p5_receipt_scope_ekb_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-p5-native-receipt-reconciliation.json": "CHANGESET_MANIFEST"
+  }
+}
