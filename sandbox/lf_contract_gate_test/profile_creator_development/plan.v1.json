@@ -35,8 +35,8 @@
       "observed_cause": "The authenticated carrier emitted a CLAIM; no corresponding response was recorded before the receiver deadline.",
       "prevention": "Keep the active agent on the admitted dispatch until its real CLAIM and EVALUATE receipts are read back. Use the existing canonical response generator or exact carrier-issued claim body. Never replay an expired offer or treat an isolated destroyed database as a durable execution.",
       "recovery": "Retain original configuration identity, reconcile prior archive through the existing carrier, obtain a fresh eligible admission and observe the successor cursor.",
-      "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49458032532/job/152247874636",
-      "learning_state": "CANDIDATE_NOT_REGISTERED_IN_CANONICAL_EKB"
+      "learning_state": "CANDIDATE_NOT_REGISTERED_IN_CANONICAL_EKB",
+      "evidence_source": "Recover exact terminal log and admitted archive from the current mandate's existing carrier history; concrete occurrence references belong in the tracker, not executable plan configuration."
     }
   },
   "stages": [

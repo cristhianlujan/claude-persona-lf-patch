@@ -1593,6 +1593,81 @@ def verified_pase_bootstrap_failure(receiver,run,job):
           "admission_started":False,"attempts_charged":False}),flush=True)
     return True
 
+def native_setup_failure_before_admission(source,log):
+    """Prove the old native runner failed before either parent or child admission."""
+    import ast
+    try:
+        if any(marker in log for marker in (
+                "NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
+                "NATIVE_PG17_CONSUMED=", "NATIVE_CLAIM_TRANSPORT=",
+                "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT=",
+                "NATIVE_PG17_PARENT_TERMINAL=")):
+            return False
+        funcs={n.name:n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef)}
+        lines=source.splitlines()
+        def frame(function,statement):
+            matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in '
+                               +function+r'\s*\n[^\n]*'+re.escape(statement),log)
+            if len(matches)!=1:
+                return None
+            line=int(matches[0])
+            if not (0<line<=len(lines) and lines[line-1].strip()==statement
+                    and funcs[function].lineno<line<=funcs[function].end_lineno):
+                return None
+            return line
+        runner=funcs["_run"]
+        admissions=[n.lineno for n in ast.walk(runner) if isinstance(n,ast.Call)
+                    and isinstance(n.func,ast.Name) and n.func.id=="admit_operation"]
+        if not admissions or not frame("run","return _run(receiver,native_dispatch)"):
+            return False
+        checks=(("require_current(receiver,\"NATIVE_OPERATION_CONFIG_INVALID\")",
+                 "require_current","NATIVE_OPERATION_CONFIG_INVALID"),
+                ("prior=previous_recovery_receipt(receiver,mandate)",
+                 "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"))
+        for statement,callee,code in checks:
+            line=frame("_run",statement)
+            if line is None or line>=min(admissions):
+                continue
+            # Require the actual terminal exception and an exact callee frame;
+            # no generic skip for timeout, cancelled, missing, or corrupt archive.
+            if not re.search(r'(?m)^(?:\S+Z\s+)?RuntimeError: '+re.escape(code)+r'\s*$',log):
+                continue
+            if callee=="require_current":
+                return bool(frame(callee,"raise RuntimeError(code)"))
+            matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in previous_recovery_receipt\s*\n',log)
+            if len(matches)!=1:
+                return False
+            inner=int(matches[0])
+            return (funcs[callee].lineno<inner<=funcs[callee].end_lineno
+                    and bool(frame("require","raise RuntimeError(code)")))
+        return False
+    except (SyntaxError,KeyError,ValueError,TypeError):
+        return False
+
+
+def verified_native_bootstrap_failure(receiver,run,job):
+    """Use the shared read-only terminal log transport; never infer from absence."""
+    if not (run.get("status")=="completed" and run.get("conclusion")=="failure"
+            and job.get("status")=="completed" and job.get("conclusion")=="failure"
+            and any(s.get("name")=="Actual main and active issue polling with real local dispatch claim"
+                    and s.get("conclusion")=="failure" for s in job.get("steps",[]))):
+        return False
+    root=Path(__file__).resolve().parents[4]
+    path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+    source=subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
+                          capture_output=True,text=True,timeout=30,check=False)
+    if source.returncode!=0:
+        return False
+    logs=terminal_actions_job_log(receiver,job)
+    if logs is None or not native_setup_failure_before_admission(
+            source.stdout,logs.decode("utf-8","replace")):
+        return False
+    print("LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
+          "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
+          "admission_started":False,"attempts_charged":False}),flush=True)
+    return True
+
+
 def previous_recovery_receipt(receiver,mandate):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
@@ -1649,8 +1724,13 @@ def previous_recovery_receipt(receiver,mandate):
                 and compare.get("merge_base_commit",{}).get("sha")==old,code)
         artifacts=all_rows(f"{root}/runs/{run['id']}/artifacts?per_page=100","artifacts")
         found=[a for a in artifacts if a.get("name")=="lf-native-issue-receiver-receipt"]
-        if not found and channel=="pase" and verified_pase_bootstrap_failure(receiver,run,selected[0]):
-            continue
+        if not found:
+            # Only a positive, exact pre-admission failure proof can explain
+            # an absent archive. Both carrier channels preserve earlier
+            # admitted archives and the cumulative repair budget.
+            verifier=verified_pase_bootstrap_failure if channel=="pase" else verified_native_bootstrap_failure
+            if verifier(receiver,run,selected[0]):
+                continue
         require(len(found)==1 and type(found[0].get("id")) is int,code)
         downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
             capture_output=True,check=False,timeout=30)
