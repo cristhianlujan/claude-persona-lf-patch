@@ -1,0 +1,534 @@
+{
+ "schema_version": "LF_JUDGE_RECOMPOSITION_CANDIDATE_V1",
+ "operation_code": "CREACION_PERFIL_LF",
+ "status": "CANDIDATE_NOT_ACTIVATED",
+ "criteria_source": {
+  "interface_code": "EVALUATION_CRITERIA_MATERIAL_V1",
+  "consumer_scope": "OPERATION/CREACION_PERFIL_LF",
+  "selection": "DISCOVER_BY_INTERFACE",
+  "plus": "step contract pass_condition, block_condition and required_evidence_keys of the pinned operation revision"
+ },
+ "consumer": "sandbox/lf_contract_gate_test/adaptive_harness/construction_contracts/judge_consumer.py",
+ "judges": [
+  {
+   "step_id": "init_execution",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_INIT_EXECUTION",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "router",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_ROUTER_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "operational_source",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_OPERATIONAL_SOURCE_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "creator_asset",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_CREATOR_ASSET_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "repo_matrix_read",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_REPO_MATRIX_READ_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "contract_read",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_CONTRACT_READ_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "repo_inventory_full",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_REPO_INVENTORY_FULL_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "destination_validate",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_DESTINATION_VALIDATE_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "intake",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_INTAKE_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "duplicate_check",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_DUPLICATE_CHECK_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "classification",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_CLASSIFICATION_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "generic_vs_specific",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_GENERIC_VS_SPECIFIC_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "research_pack",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_RESEARCH_PACK_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "research_to_rules_matrix",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_RESEARCH_TO_RULES_MATRIX_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "decision_matrix",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_DECISION_MATRIX_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "canonical_design",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_CANONICAL_DESIGN_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "operational_evidence_pack_check",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_OPERATIONAL_EVIDENCE_PACK_CHECK_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "step_depth_validation",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_STEP_DEPTH_VALIDATION_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "pack_internal_depth_validation",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_PACK_INTERNAL_DEPTH_VALIDATION_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "examples_depth_validation",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_EXAMPLES_DEPTH_VALIDATION_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "evals_depth_validation",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "judge_depth_validation",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_JUDGE_DEPTH_VALIDATION_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "schema_depth_validation",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_SCHEMA_DEPTH_VALIDATION_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "output_modes_validation",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_OUTPUT_MODES_VALIDATION_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "blocking_overrides_validation",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_BLOCKING_OVERRIDES_VALIDATION_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "completeness",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_COMPLETENESS_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "compatibility",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_COMPATIBILITY_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "rubric",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_RUBRIC_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "sandbox",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_SANDBOX_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "manifest",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_MANIFEST_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "rule_trace",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_RULE_TRACE_V1",
+   "review_mode": "CURRENT_CONTEXT_ALLOWED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "partial_scope_guard",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_PARTIAL_SCOPE_GUARD_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "pre_destination_resolution_gate",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_PRE_DESTINATION_RESOLUTION_GATE_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "pre_write_execution_binding_gate",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_PRE_WRITE_EXECUTION_BINDING_GATE_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "github_write",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_GITHUB_WRITE_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "github_readback",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_GITHUB_READBACK_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "evidence_log",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_EVIDENCE_LOG_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "contract_judge",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_CONTRACT_JUDGE_V1",
+   "review_mode": "INDEPENDENT_REQUIRED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "close",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_CLOSE_V1",
+   "review_mode": "INDEPENDENT_REQUIRED",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  },
+  {
+   "step_id": "report_output",
+   "judge_code": "MINI_JUDGE_CREACION_PERFIL_LF_REPORT_OUTPUT_V1",
+   "review_mode": "DETERMINISTIC",
+   "criteria_from": "DISCOVERED_MATERIAL_PLUS_STEP_CONTRACT",
+   "rejects": [
+    "MISSING_EVIDENCE",
+    "FOREIGN_EVIDENCE",
+    "STALE_EVIDENCE",
+    "STALE_CRITERIA"
+   ],
+   "content_binding_required": true
+  }
+ ]
+}
