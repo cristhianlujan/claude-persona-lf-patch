@@ -223,8 +223,8 @@ class ProgramAdmission(unittest.TestCase):
         self.gh.add(pc["ADMISSION_PREFIX"] + pc["compact"]({"predecessor_exit_comment_ids": [x]}))
         self.gh.add(pc["ADMISSION_PREFIX"] + pc["compact"]({"predecessor_exit_comment_ids": [x, y]}))
         owners = pc["_owners"](pc["_admissions"](self.gh.receiver))
-        self.assertIn(x, owners)
-        self.assertNotIn(y, owners)
+        self.assertIn(f"exit:{x}", owners)
+        self.assertNotIn(f"exit:{y}", owners)
 
     def test_stage_closure_requires_acceptance_coverage(self):
         cfg = config("S0")
@@ -248,6 +248,31 @@ class ProgramAdmission(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
             pc["admit_program_stage"](self.gh.receiver, cfg, {"mandate_sha256": "2" * 64})
         self.assertEqual(self.gh.posts, 1)
+
+    def test_two_exits_of_one_producer_cannot_fork_the_chain(self):
+        # The same producer PR re-ran and published two exits of stage S0.
+        x = self.gh.add(exit_body("S0", receipt="1" * 64))
+        y = self.gh.add(exit_body("S0", receipt="2" * 64))
+        self.admit(config("S1", [{"exit_comment_id": x, "receipt_sha256": "1" * 64}]))
+        other = FakeGitHub(pr_number=11, branch="other")
+        other.rows = self.gh.rows
+        with self.assertRaisesRegex(RuntimeError, "PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
+            self.admit(config("S1", [{"exit_comment_id": y, "receipt_sha256": "2" * 64}]), other)
+
+    def test_exits_of_different_producers_are_independent(self):
+        x = self.gh.add(exit_body("S0", receipt="1" * 64))
+        y = self.gh.add(exit_body("S0", receipt="2" * 64, local_mandate={"pr_number": 99}))
+        self.admit(config("S1", [{"exit_comment_id": x, "receipt_sha256": "1" * 64}]))
+        other = FakeGitHub(pr_number=11, branch="other")
+        other.rows = self.gh.rows
+        self.assertIsNotNone(self.admit(config("S1", [{"exit_comment_id": y, "receipt_sha256": "2" * 64}]),
+                                        other)["admission_comment_id"])
+
+    def test_legacy_admission_without_stage_keys_still_owns_its_exit(self):
+        x = self.gh.add(exit_body("S0"))
+        self.gh.add(pc["ADMISSION_PREFIX"] + pc["compact"]({"predecessor_exit_comment_ids": [x]}))
+        with self.assertRaisesRegex(RuntimeError, "PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
+            self.admit(config("S1", [{"exit_comment_id": x, "receipt_sha256": "d" * 64}]))
 
     def test_plan_digest_mismatch_blocks(self):
         with self.assertRaisesRegex(RuntimeError, "PROGRAM_PLAN_DIGEST_MISMATCH"):
