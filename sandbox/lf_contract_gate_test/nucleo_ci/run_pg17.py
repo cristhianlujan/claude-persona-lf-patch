@@ -90,7 +90,11 @@ SELECT jsonb_build_object(
       'n',t.n,'case',t.casuistica,'input',t.entrada,'expected',t.esperado)
       ORDER BY t.n),'[]'::jsonb) FROM plataforma.nucleo_regla_pruebas t
       WHERE t.regla=v.regla AND t.version=v.version),
-    'evaluation',plataforma.nucleo_regla_evaluar_v1(v.regla,false)
+    'evaluation',plataforma.nucleo_regla_evaluar_v1(v.regla,false),
+    'judgment',(SELECT jsonb_build_object('hash_evaluado',j.hash_evaluado,'veredicto',j.veredicto,
+      'modo',j.modo,'revisor_es_productor',j.revisor_es_productor,'llamadas_modelo',j.llamadas_modelo,
+      'puntajes',j.puntajes) FROM plataforma.nucleo_juicios j
+      WHERE j.regla=v.regla AND j.version=v.version ORDER BY j.id DESC LIMIT 1)
   ) ORDER BY v.regla,v.version),'[]'::jsonb))
 FROM plataforma.nucleo_regla_versiones v WHERE v.estado='CANDIDATA';
 ROLLBACK;
