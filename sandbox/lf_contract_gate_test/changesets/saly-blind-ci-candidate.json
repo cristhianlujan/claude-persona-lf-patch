@@ -1,0 +1,12 @@
+{
+  "solution_ref": "saly-blind-ci-candidate",
+  "paths": {
+    "scripts/saly_blind_judge.py": "RUNTIME_TESTING",
+    "scripts/saly_blind_anchor_preflight.py": "RUNTIME_TESTING",
+    "tests/pg17/test_saly_p5_blind_judge.py": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/blind_rubric_v1.json": "RUNTIME_TESTING",
+    "tests/pg17/run_saly_p5_candidate_rollback.py": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/saly-blind-ci-candidate.json": "CHANGESET_MANIFEST"
+  }
+}
