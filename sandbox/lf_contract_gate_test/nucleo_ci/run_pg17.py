@@ -1866,6 +1866,18 @@ INSERT INTO transversal.decision_log VALUES
                 hydrate_normative_producer_replay_dependencies(name, sandbox_effect=sandbox_effect_replay)
                 if sandbox_effect_replay:
                     psql(name, (HERE / "sandbox_effect_schema_pg17.sql").read_text(encoding="utf-8"))
+                    # The canonical EKB base tables already exist in Supabase.
+                    # Hydrate only their observed schema in disposable PG17.
+                    if psql(name, "SELECT to_regclass('transversal.error_knowledge') IS NULL;").stdout.strip() == "t":
+                        ekb_ddl = (HERE / "saly_ekb_hallazgos_fixture_pg17.sql").read_text(encoding="utf-8")
+                        psql(name, ekb_ddl.replace("CREATE SCHEMA transversal;", "CREATE SCHEMA IF NOT EXISTS transversal;", 1))
+                    if psql(name, "SELECT to_regclass('transversal.prevention_rules') IS NULL;").stdout.strip() == "t":
+                        psql(name, """CREATE TABLE transversal.prevention_rules (
+                          id uuid PRIMARY KEY DEFAULT gen_random_uuid(), regla_codigo text UNIQUE,
+                          error_codigo text, regla text NOT NULL, justificacion text,
+                          prioridad integer DEFAULT 100, activa boolean DEFAULT true,
+                          created_at timestamptz DEFAULT now(), categoria text,
+                          lifecycle_phase text, consumer_role text[]);""")
                 if "lf_router_downstream_authority_validate_v1" in migration_sql:
                     # Existing isolated Train transport fixture, after the full schema.
                     transport = (HERE / "harness_consumer_pg17.sql").read_text()
@@ -1899,6 +1911,18 @@ INSERT INTO transversal.decision_log VALUES
                 print(probe.stdout + probe.stderr, flush=True)
                 if probe.returncode or "D04_EFFECT_PRODUCER_NEGATIVE_PASS" not in probe.stderr or "D04_MOMENT_RESOLVER_PARITY cases=6" not in probe.stderr or "D04_OPERATION_SCOPED_MOMENT_PARITY" not in probe.stderr or "D04_ALL_EXCLUDED_SELECTOR_PARITY" not in probe.stderr or "D04_NATIVE_DECLARED_PROVIDER_SOURCE_BOUND" not in probe.stderr:
                     raise RuntimeError("D04_SOURCE_ONLY_PRODUCER_TRIAL_FAILED")
+            if sandbox_effect_replay and "-- END D04 DECLARATIVE PROPOSAL" in migration_sql:
+                # Test the exact proposed rule and exact evaluator/publication
+                # implementation before the separate full migration replay.
+                # No synthetic positive qualification or effect is introduced.
+                prefix = migration_sql.split("-- END D04 DECLARATIVE PROPOSAL", 1)[0]
+                tests = (HERE / "producer_accreditation_pg17.sql").read_text(encoding="utf-8")
+                if prefix.count("BEGIN;") != 1 or not tests.rstrip().endswith("ROLLBACK;"):
+                    raise RuntimeError("PRODUCER_ACCREDITATION_TRIAL_BOUNDARY")
+                probe = psql(name, prefix + tests, check=False)
+                print(probe.stdout + probe.stderr, flush=True)
+                if probe.returncode or "PRODUCER_ACCREDITATION_NEGATIVE_PASS missing=BLOCKED fixed_scope=BLOCKED direct_publish=BLOCKED" not in probe.stderr:
+                    raise RuntimeError("PRODUCER_ACCREDITATION_TRIAL_FAILED")
             replay,recovery = replay_governed_migration(
                 name,path,migration_sql,admitted=admitted_recovery)
             if replay.returncode:

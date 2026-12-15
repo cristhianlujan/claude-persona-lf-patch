@@ -2412,6 +2412,4507 @@ BEGIN
 END $shared_context_acl$;
 -- END SHARED CONTEXT GENERALIZATION
 
+-- Preventive qualification: publication requires a competent, current,
+-- independently read-back producer for each positively due fact/occurrence.
+-- This consumes existing contract/registry/Ledger authorities; it does not
+-- register an issuer, create a receipt, infer native provenance or grant effects.
+DO $producer_accreditation$
+DECLARE definition0 text; anchor0 text; replacement0 text;
+BEGIN
+ definition0:=pg_get_functiondef(to_regprocedure('plataforma.nucleo_regla_evaluar_v1(text,boolean)'));
+ anchor0:='  v_hash := nucleo_hash_paquete_v1(p_regla, v_ver);';
+ IF definition0 IS NULL THEN RAISE EXCEPTION 'PRODUCER_ACCREDITATION_EVALUATOR_MISSING';END IF;
+ IF position('PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION' IN definition0)=0 THEN
+  IF length(definition0)-length(replace(definition0,anchor0,''))<>length(anchor0)
+  THEN RAISE EXCEPTION 'PRODUCER_ACCREDITATION_EVALUATOR_DRIFT';END IF;
+  replacement0:=anchor0||$guard_body$
+
+  DECLARE
+   meta0 jsonb; condition0 jsonb; group0 jsonb; moment0 jsonb;
+   fact0 text; ref0 text; parts0 text[]; digest0 text; proof0 jsonb;
+   source_count0 int; declared0 int; scoped0 int; qualified0 int; evidence0 int;
+   due0 int:=0; gaps0 jsonb:='[]'::jsonb; reason0 text;
+  BEGIN
+   SELECT ficha->'aplicabilidad',condicion INTO STRICT meta0,condition0
+    FROM plataforma.nucleo_regla_versiones WHERE regla=p_regla AND version=v_ver;
+   IF meta0->>'binding_state' IS DISTINCT FROM 'BOUND'
+    OR plataforma.nucleo_aplicabilidad_metadata_problema_v1(condition0,meta0) IS NOT NULL
+   THEN gaps0:=jsonb_build_array(jsonb_build_object('reason','PRODUCER_BINDING_UNVERIFIED'));
+   ELSE
+    FOR group0 IN SELECT value FROM jsonb_array_elements(meta0->'groups') LOOP
+     FOR moment0 IN SELECT value FROM jsonb_array_elements(group0->'moments') LOOP
+      IF moment0->>'disposition'='NOT_DUE' THEN CONTINUE;END IF;
+      FOR fact0 IN SELECT value FROM jsonb_array_elements_text(group0->'required_facts') LOOP
+       due0:=due0+1; reason0:=NULL;digest0:=NULL;
+       ref0:=coalesce(moment0->'fact_resolver_refs',group0->'fact_resolver_refs')->>fact0;
+       parts0:=regexp_match(coalesce(ref0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)
+DO $d04_proposal$
+DECLARE
+ prior plataforma.nucleo_regla_versiones%ROWTYPE;
+ g jsonb; historical jsonb; m jsonb; context0 jsonb; new_moments jsonb;
+ groups0 jsonb:='[]'::jsonb; fact0 text; refs0 jsonb; ref0 text;
+ resolver0 text; provider0 regprocedure; event0 record; stage0 record;
+ tests0 jsonb; proposal0 jsonb; result0 jsonb; candidate_version int; digest0 text;
+ issue0 text; old_moment_count int; selected0 jsonb; action0 text;
+BEGIN
+ SELECT * INTO STRICT prior FROM plataforma.nucleo_regla_versiones
+ WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND estado='PUBLICADA' AND vigente_hasta IS NULL FOR SHARE;
+ IF prior.version=4 THEN
+  IF prior.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+   OR (SELECT count(*) FROM jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') z
+    WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(z->'moments') y WHERE y#>>'{context,effect_scope}'='EFFECT'))<>7
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+  RETURN;
+ END IF;
+ IF prior.version<>3 OR prior.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+  OR jsonb_typeof(prior.ficha#>'{aplicabilidad,groups}') IS DISTINCT FROM 'array'
+  OR jsonb_array_length(prior.ficha#>'{aplicabilidad,groups}')<>7
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Exact published predecessor v3 BOUND is required'; END IF;
+ SELECT resolver_id INTO STRICT resolver0 FROM private.lf_evidence_resolver_registry_v1
+ WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+ AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+ SELECT s.stage,s.nucleo_nodo INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1 s
+ WHERE s.code='FORMALIZATION' AND s.effect_stage AND s.normative_basis='CURRENT';
+ -- Resolve the catalog identity for each existing Harness action. No event
+ -- digest or instance identity is copied into this migration.
+ FOR g IN SELECT value FROM jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') LOOP
+  IF jsonb_typeof(g->'moments') IS DISTINCT FROM 'array'
+   OR jsonb_array_length(g->'required_facts')<>1
+   OR jsonb_typeof(g->'fact_resolver_refs') IS DISTINCT FROM 'object'
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+  fact0:=g#>>'{required_facts,0}';
+  historical:=g->'moments'; old_moment_count:=jsonb_array_length(historical);
+  new_moments:=historical;
+  FOR action0 IN SELECT unnest(ARRAY['ENTER','COMPLETE']) LOOP
+   SELECT v.event_type,v.contract_sha256 INTO STRICT event0
+   FROM private.lf_harness_event_map_v1 em
+   JOIN public.v_lf_event_contract_provenance_effective_v4 v
+    ON v.event_type=em.event_code AND v.provenance_valid
+   JOIN private.lf_event_type_contracts_v2 ec ON ec.event_type=v.event_type
+    AND ec.contract_version=v.contract_version AND ec.contract_sha256=v.contract_sha256 AND ec.active
+   WHERE em.harness_event=action0;
+   IF coalesce(event0.contract_sha256,'') !~ '^[0-9a-f]{64}$'
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+   -- The old PRODUCE timing represents the pre-operation input boundary.
+   -- ENTER is its effect-stage counterpart; COMPLETE retains output timing.
+   -- This is reviewable candidate applicability, not an observed fact.
+   SELECT h.value INTO STRICT m FROM jsonb_array_elements(historical) h(value)
+   WHERE h.value#>>'{context,effect_scope}'='NO_EFFECT'
+    AND h.value#>>'{context,selector_kind}'='SHARED_EVENT_ACTION_CONTRACT'
+    AND h.value#>>'{context,harness_action}'=CASE WHEN action0='ENTER' THEN 'PRODUCE' ELSE 'COMPLETE' END;
+   context0:=jsonb_build_object('selector_kind','SHARED_EVENT_ACTION_CONTRACT','domain','plataforma',
+    'harness_action',action0,'lifecycle_stage',stage0.stage,'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
+    'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||event0.event_type,
+    'event_contract_sha256',event0.contract_sha256,'effect_scope','EFFECT',
+    'operation_code','HARNESS_SANDBOX_AUDIT_LF');
+   refs0:=g->'fact_resolver_refs';
+   IF fact0='operation_effect_mode_contract_valid' THEN
+    provider0:=to_regprocedure('private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)');
+    IF provider0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Sandbox binding resolver absent'; END IF;
+    refs0:=jsonb_build_object(fact0,'supabase://private/lf_harness_sandbox_contract_binding_v1#resolved/'||fact0);
+   END IF;
+   ref0:=refs0->>fact0;
+   IF nullif(btrim(ref0),'') IS NULL OR m->>'disposition' NOT IN ('APPLICABLE_DUE','NOT_DUE')
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+   new_moments:=new_moments||jsonb_build_array(jsonb_build_object('context',context0,'disposition',m->>'disposition')
+    ||CASE WHEN m->>'disposition'='APPLICABLE_DUE' AND refs0 IS DISTINCT FROM g->'fact_resolver_refs'
+       THEN jsonb_build_object('fact_resolver_refs',refs0) ELSE '{}'::jsonb END);
+  END LOOP;
+  IF jsonb_array_length(new_moments)<>old_moment_count+2
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+  groups0:=groups0||jsonb_build_array(g||jsonb_build_object('moments',new_moments));
+ END LOOP;
+ SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n)
+ INTO tests0 FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=prior.regla AND t.version=prior.version;
+ IF jsonb_typeof(tests0) IS DISTINCT FROM 'array' OR jsonb_array_length(tests0)=0
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ proposal0:=prior.ficha||jsonb_build_object('origen',jsonb_build_object('tipo','MIGRACION',
+  'ref','lf_harness_d04_sandbox_effect_authority_v1','solicitante',prior.ficha->>'dueno'),
+  'tipo','CAMBIO','aplicabilidad',(prior.ficha->'aplicabilidad')||jsonb_build_object('binding_state','BOUND','groups',groups0),
+  'pruebas',tests0);
+ issue0:=plataforma.nucleo_aplicabilidad_metadata_problema_v1(proposal0->'condicion',proposal0->'aplicabilidad');
+ IF issue0 IS NOT NULL OR jsonb_array_length(groups0)<>7
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=coalesce(issue0,'Required groups missing'); END IF;
+ SELECT v.version INTO candidate_version FROM plataforma.nucleo_regla_versiones v
+ WHERE v.regla=prior.regla AND v.estado='CANDIDATA' AND v.ficha=proposal0-'pruebas';
+ IF candidate_version IS NULL THEN
+  result0:=plataforma.nucleo_regla_proponer_v1(proposal0,true);
+  IF result0->>'resultado' IS DISTINCT FROM 'CANDIDATA'
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text; END IF;
+  candidate_version:=(result0->>'version')::integer;
+ END IF;
+ IF candidate_version<>4 THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ digest0:=plataforma.nucleo_hash_paquete_v1(prior.regla,candidate_version);
+ IF coalesce(digest0,'') !~ '^[0-9a-f]{64}$'
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ RAISE NOTICE 'D04_DECLARATIVE_PROPOSAL groups=% effect_moments=% candidate_version=% package=% effect_authority=false',
+  jsonb_array_length(groups0),14,candidate_version,digest0;
+END $d04_proposal$;
+-- END D04 DECLARATIVE PROPOSAL
+
+-- Materialize the E9 declaration frontier, not an effect admission. This
+-- transaction remains subject to the complete package/judgment release gate.
+DO $d04_e9_declaration$
+DECLARE
+ base0 public.lf_operation_contracts%ROWTYPE; prior0 public.lf_operation_contracts%ROWTYPE;
+ step0 public.lf_operation_step_contracts%ROWTYPE; tr public.lf_operation_execution%ROWTYPE;
+ v0 plataforma.nucleo_regla_versiones%ROWTYPE; st0 record; em0 record;
+ op0 text:='HARNESS_SANDBOX_AUDIT_LF'; step_id0 text:='sandbox_register_run';
+ code0 text; step_sha0 text; producer_sha0 text; actor0 text; stage0 text;
+ decl0 jsonb; events0 jsonb; action0 text; moment0 jsonb; group0 jsonb;
+ fact0 text; refs0 jsonb; resolved0 jsonb; outputs0 jsonb; applicability0 jsonb;
+ digest0 text; parts0 text[]; n int; ordinal0 int; candidate0 jsonb;
+ predecessor_event0 jsonb; predecessor_ref0 text; predecessor_digest0 text;
+ predecessor_parts0 text[]; predecessor_count0 int; resolver_id0 text;
+ terminal_fact0 record; terminal_producer0 regprocedure; terminal_digest0 text; terminal_count0 int;
+ exclusion_rule0 plataforma.nucleo_regla_versiones%ROWTYPE; exclusion_group0 jsonb; exclusion_fact0 text;
+ policy0 jsonb; target0 jsonb; action_policy0 jsonb; policy_digest0 text; exclusion_count0 int;
+ exclusion_spec0 record; expected_timing0 jsonb; observed_timing0 jsonb; exclusion_total0 int;
+ review0 jsonb; review_fact0 jsonb; review_disposition0 text;
+ review_count0 int;review_due0 int;review_out0 int;review_gap0 int;review_bound0 int;
+ native_issuer_count0 int; native_issuer_resolver0 text;
+ ekb_policy0 jsonb; ekb_sources0 jsonb; ekb_variants0 int; ekb_policy_count0 int;
+BEGIN
+ SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+ AND e.target_code ~ '^[0-9]{14}_lf_harness_d04_sandbox_effect_authority_v1$'
+ AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+ AND e.manifest->>'producer'='lf-migration-merge-train'
+ AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+ actor0:=tr.execution_id;
+ SELECT * INTO STRICT base0 FROM public.lf_operation_contracts WHERE operation_code=op0
+  AND status='CANDIDATO_READ_ONLY' AND allowed ? 'sandbox_construction' AND NOT allowed ? 'lifecycle';
+ SELECT * INTO STRICT prior0 FROM public.lf_operation_contracts WHERE operation_code=op0
+  AND status='ACTIVE' AND allowed ? 'lifecycle';
+ IF base0.contract_sha IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object(
+  'operation_code',base0.operation_code,'contract_code',base0.contract_code,'contract_path',base0.contract_path,
+  'allowed',base0.allowed,'blocked',base0.blocked,'required_before_write',base0.required_before_write,'required_after_write',base0.required_after_write))
+ OR base0.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+ OR base0.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+ OR base0.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'false'::jsonb
+ OR prior0.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'false'::jsonb
+ OR EXISTS(SELECT 1 FROM public.lf_operation_execution e WHERE e.operation_code=op0 AND e.status='IN_PROGRESS')
+ OR EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=op0 AND c.status='ACTIVE_ENFORCEMENT'
+  AND c.allowed ? 'sandbox_construction')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Inactive predecessor or sandbox declaration preimage unresolved';END IF;
+ -- Inherit the shared preventive policy, not a receipt from another operation.
+ -- The live catalog still has legacy contract_sha placeholders: pin the
+ -- exact policy readback as source material, never as an attested contract.
+ SELECT count(*),count(DISTINCT c.required_before_write),
+  jsonb_agg(DISTINCT c.required_before_write)->0,
+  jsonb_agg(jsonb_build_object('operation_code',c.operation_code,'contract_code',c.contract_code,
+   'contract_path',c.contract_path,'contract_sha',c.contract_sha,'status',c.status,
+   'required_before_write',c.required_before_write) ORDER BY c.operation_code)
+ INTO ekb_policy_count0,ekb_variants0,ekb_policy0,ekb_sources0
+ FROM public.lf_operation_contracts c
+ WHERE c.contract_code='CONTRACT-PRE-EKB-GATE-LF-v0.1' AND c.status='ACTIVE_ENFORCEMENT';
+ IF ekb_policy_count0=0 OR ekb_variants0<>1
+  OR EXISTS(SELECT 1 FROM jsonb_array_elements(ekb_sources0) s
+   WHERE s->>'contract_path' IS DISTINCT FROM 'supabase://public.lf_operation_step_contracts/PRE_EKB_GATE')
+  OR jsonb_typeof(ekb_policy0) IS DISTINCT FROM 'object'
+  OR ekb_policy0->'pre_ekb_gate_required' IS DISTINCT FROM 'true'::jsonb
+  OR ekb_policy0->'must_read_before_any_mutation' IS DISTINCT FROM 'true'::jsonb
+  OR jsonb_typeof(ekb_policy0->'minimum_error_codes') IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Shared preventive EKB policy source unresolved';END IF;
+ IF jsonb_array_length(ekb_policy0->'minimum_error_codes')=0
+  OR EXISTS(SELECT 1 FROM jsonb_array_elements(ekb_policy0->'minimum_error_codes') c
+   WHERE jsonb_typeof(c) IS DISTINCT FROM 'string' OR nullif(btrim(c#>>'{}'),'') IS NULL)
+  OR (SELECT count(DISTINCT c) FROM jsonb_array_elements_text(ekb_policy0->'minimum_error_codes') c)
+       <>jsonb_array_length(ekb_policy0->'minimum_error_codes')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Shared preventive EKB minimum controls invalid';END IF;
+ RAISE NOTICE 'D04_EKB_SHARED_POLICY_READBACK sources=% minimum_controls=% occurrence_receipt=false effect_authority=false',
+  ekb_policy_count0,jsonb_array_length(ekb_policy0->'minimum_error_codes');
+ SELECT * INTO STRICT v0 FROM plataforma.nucleo_regla_versiones WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND version=4
+  AND ficha#>>'{aplicabilidad,binding_state}'='BOUND';
+ SELECT stage INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1
+ WHERE code='FORMALIZATION' AND effect_stage AND normative_basis='CURRENT';
+ SELECT * INTO STRICT step0 FROM public.lf_operation_step_contracts WHERE operation_code=op0
+  AND step_id='normative_readback' AND status='ACTIVE';
+ SELECT coalesce(max(step_order),0)+1 INTO ordinal0 FROM public.lf_operation_step_contracts WHERE operation_code=op0 AND step_id<>step_id0;
+ -- Context-only step declaration; no active step judge, operation admission,
+ -- effect reservation, writer invocation or production row.
+ INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,
+  contract_code,purpose,input_required,resolver_ref,output_payload,blocking_code,mini_judge_code,
+  required_evidence_keys,status,notes,created_by_execution_id)
+ VALUES(op0,step_id0,ordinal0,ordinal0,base0.contract_code||'-E9',
+  'Evaluate the pinned sandbox effect boundary and terminal evidence',step0.input_required,
+  step0.resolver_ref,step0.output_payload,'NORMATIVE_FACT_BINDING_INCOMPLETE',step0.mini_judge_code,
+  step0.required_evidence_keys,'ACTIVE','Context declaration only; no runtime or effect authority',actor0)
+ ON CONFLICT(operation_code,step_id) DO NOTHING;
+ IF NOT EXISTS(SELECT 1 FROM public.lf_operation_step_contracts s WHERE s.operation_code=op0 AND s.step_id=step_id0
+  AND s.contract_code=base0.contract_code||'-E9' AND s.step_order=ordinal0 AND s.execution_order=ordinal0
+  AND s.status='ACTIVE' AND s.input_required=step0.input_required AND s.output_payload=step0.output_payload
+  AND s.resolver_ref=step0.resolver_ref AND s.created_by_execution_id=actor0)
+ OR EXISTS(SELECT 1 FROM public.lf_operation_step_judge_bindings j WHERE j.operation_code=op0 AND j.step_id=step_id0
+  AND j.status='ACTIVE_ENFORCEMENT')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 step declaration drift';END IF;
+ INSERT INTO private.lf_operation_step_stages_v1(operation_code,step_id,stage)
+ VALUES(op0,step_id0,stage0) ON CONFLICT(operation_code,step_id) DO NOTHING;
+ IF private.lf_step_stage_v1(op0,step_id0) IS DISTINCT FROM stage0
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 stage declaration drift';END IF;
+ step_sha0:=private.lf_step_contract_set_v1(op0)->>step_id0;
+ producer_sha0:=encode(sha256(convert_to(pg_get_functiondef(to_regprocedure(step0.resolver_ref)),'UTF8')),'hex');
+ IF coalesce(step_sha0,'') !~ '^[0-9a-f]{64}$' OR coalesce(producer_sha0,'') !~ '^[0-9a-f]{64}$'
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 declaration producer identity unresolved';END IF;
+ events0:=prior0.allowed#>'{lifecycle,events}';
+ FOR action0 IN SELECT unnest(ARRAY['ENTER','COMPLETE']) LOOP
+  SELECT v.event_type,v.contract_sha256 INTO STRICT em0 FROM private.lf_harness_event_map_v1 em
+   JOIN public.v_lf_event_contract_provenance_effective_v4 v ON v.event_type=em.event_code AND v.provenance_valid
+   WHERE em.harness_event=action0;
+  -- D03 Auto-Bind starts at a qualified declaration, not a proposed rule.
+  -- Resolve the actual predecessor event and its producer from the catalog.
+  SELECT resolver_id INTO STRICT resolver_id0 FROM private.lf_evidence_resolver_registry_v1
+   WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+   AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+  SELECT e INTO STRICT predecessor_event0
+  FROM jsonb_array_elements(prior0.allowed#>'{lifecycle,events}') e
+  JOIN private.lf_harness_event_map_v1 pe ON pe.harness_event=e->>'harness_action' AND pe.event_code=e->>'event_code'
+  JOIN public.v_lf_event_contract_provenance_effective_v4 pv ON pv.event_type=pe.event_code
+   AND pv.provenance_valid AND pv.contract_sha256=e->>'event_contract_sha256'
+  WHERE e->>'harness_action'=CASE WHEN action0='ENTER' THEN 'PRODUCE' ELSE 'COMPLETE' END
+   AND e->>'step_id'=step0.step_id
+   AND e->>'step_contract_sha256'=private.lf_step_contract_set_v1(op0)->>step0.step_id
+   AND e->>'producer_ref'=step0.resolver_ref
+   AND e->>'producer_definition_sha256'=producer_sha0
+   AND jsonb_typeof(e->'normative_outputs')='array';
+  outputs0:='[]'::jsonb;applicability0:='{}'::jsonb;refs0:='{}'::jsonb;resolved0:='{}'::jsonb;
+  FOR group0 IN SELECT value FROM jsonb_array_elements(v0.ficha#>'{aplicabilidad,groups}') LOOP
+   fact0:=group0#>>'{required_facts,0}';
+   SELECT m INTO STRICT moment0 FROM jsonb_array_elements(group0->'moments') m
+    WHERE m#>>'{context,effect_scope}'='EFFECT' AND m#>>'{context,harness_action}'=action0
+     AND m#>>'{context,lifecycle_stage}'=stage0 AND m#>>'{context,event_contract_sha256}'=em0.contract_sha256
+     AND m#>>'{context,operation_code}'=op0;
+   SELECT count(*),min(d->'fact_resolver_refs'->>fact0),min(d->'fact_resolver_definition_sha256'->>fact0)
+    INTO predecessor_count0,predecessor_ref0,predecessor_digest0
+   FROM jsonb_array_elements(predecessor_event0->'normative_outputs') d
+   WHERE d->>'resolver_id'=resolver_id0 AND jsonb_typeof(d->'fact_resolver_refs'->fact0)='string';
+   candidate0:=predecessor_event0->'normative_applicability'->fact0;
+   IF moment0->>'disposition'='NOT_DUE' THEN
+    -- Preserve the actual published event's positive exclusion, not an
+    -- exclusion synthesized from the successor or from missing data.
+    IF predecessor_count0<>0 OR candidate0->>'disposition' IS DISTINCT FROM 'NOT_DUE'
+     OR jsonb_typeof(candidate0->'reason') IS DISTINCT FROM 'string'
+     OR nullif(btrim(candidate0->>'reason'),'') IS NULL
+    THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+    applicability0:=applicability0||jsonb_build_object(fact0,candidate0);CONTINUE;
+   END IF;
+   IF moment0->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE'
+    OR predecessor_count0<>1
+    OR (candidate0 IS NOT NULL AND candidate0->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE')
+    OR group0->'fact_resolver_refs'->>fact0 IS DISTINCT FROM predecessor_ref0
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   predecessor_parts0:=regexp_match(coalesce(predecessor_ref0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
+   IF predecessor_parts0 IS NULL OR predecessor_parts0[3] IS DISTINCT FROM fact0
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   SELECT count(*) INTO n FROM pg_proc p JOIN pg_namespace ns ON ns.oid=p.pronamespace
+    WHERE p.prokind='f' AND ns.nspname=predecessor_parts0[1] AND p.proname=predecessor_parts0[2]
+    AND encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')=
+     coalesce(predecessor_digest0,CASE WHEN p.oid=to_regprocedure(predecessor_event0->>'producer_ref')
+                                      THEN predecessor_event0->>'producer_definition_sha256' END);
+   IF n<>1 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   decl0:=coalesce(moment0->'fact_resolver_refs',group0->'fact_resolver_refs');
+   parts0:=regexp_match(coalesce(decl0->>fact0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
+   IF parts0 IS NULL OR parts0[3] IS DISTINCT FROM fact0
+    OR (decl0->>fact0 IS DISTINCT FROM predecessor_ref0 AND
+      (fact0<>'operation_effect_mode_contract_valid'
+       OR to_regprocedure('private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)') IS NULL
+       OR parts0[1]<>'private' OR parts0[2]<>'lf_harness_sandbox_contract_binding_v1'))
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   SELECT count(*),min(encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')) INTO n,digest0
+    FROM pg_proc p JOIN pg_namespace ns ON ns.oid=p.pronamespace WHERE p.prokind='f' AND ns.nspname=parts0[1] AND p.proname=parts0[2];
+   IF n<>1 OR digest0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   refs0:=refs0||decl0;resolved0:=resolved0||jsonb_build_object(fact0,digest0);
+  END LOOP;
+  IF (SELECT count(*) FROM jsonb_object_keys(refs0))+(SELECT count(*) FROM jsonb_object_keys(applicability0))<>7
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 declaration coverage incomplete';END IF;
+  -- Add only terminal obligations for which the existing material producer
+  -- has an exact readback predicate. The authoritative timing is from the
+  -- current rule's own singleton group, not inferred from absence.
+  terminal_producer0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
+  IF terminal_producer0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE';END IF;
+  terminal_digest0:=encode(sha256(convert_to(pg_get_functiondef(terminal_producer0),'UTF8')),'hex');
+  SELECT count(*),min(er.resolver_id) INTO native_issuer_count0,native_issuer_resolver0
+  FROM private.lf_evidence_resolver_registry_v1 er
+  JOIN public.lf_operation_contracts c ON c.allowed#>>'{native_provider_attestation,resolver_id}'=er.resolver_id
+  WHERE er.active AND er.provider='GOVERNED_EXTERNAL' AND er.trust_level='TRUSTED_PROVIDER_BOUND'
+   AND er.verification_method='NATIVE_PROVIDER_SESSION_ATTESTATION_V1'
+   AND c.status='ACTIVE_ENFORCEMENT'
+   AND c.allowed#>>'{native_provider_attestation,consumer_operation_scope}'='*'
+   AND c.allowed#>'{native_provider_attestation,independent_provider_readback_required}'='true'::jsonb
+   AND c.allowed#>'{native_provider_attestation,authenticated_issuer_required}'='true'::jsonb
+   AND c.allowed#>'{native_provider_attestation,signature_only_sufficient}'='false'::jsonb
+   AND c.contract_sha=private.lf_sha256_jsonb_v1(jsonb_build_object(
+    'operation_code',c.operation_code,'contract_code',c.contract_code,'contract_path',c.contract_path,
+    'allowed',c.allowed,'blocked',c.blocked,'required_before_write',c.required_before_write,
+    'required_after_write',c.required_after_write));
+  RAISE NOTICE 'HARNESS_NATIVE_ISSUER_DISCOVERY operation_scope=* qualified_issuers=% effect_authority=false',native_issuer_count0;
+  terminal_count0:=0;
+  FOR terminal_fact0 IN
+   SELECT DISTINCT q.fact,q.timing
+   FROM (VALUES ('sql_effect_cardinality_verified','después de invocar efecto'),
+                ('row_effect_readback_valid','después del último writer')) q(fact,timing)
+   JOIN plataforma.nucleo_hechos h ON h.codigo=q.fact AND h.tipo_dato='boolean'
+   JOIN plataforma.nucleo_regla_versiones v ON v.estado='PUBLICADA' AND v.vigente_hasta IS NULL
+      AND v.efecto='BLOQUEAR' AND v.ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+   CROSS JOIN LATERAL jsonb_array_elements(v.ficha#>'{aplicabilidad,groups}') g
+   WHERE g->'required_facts'=jsonb_build_array(q.fact)
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(g->'requirements') rr
+      WHERE rr->>'fact_code'=q.fact AND rr->>'value_type'='boolean' AND rr->>'when_due_semantic'=q.timing)
+   ORDER BY q.fact
+  LOOP
+   IF refs0 ? terminal_fact0.fact OR applicability0 ? terminal_fact0.fact
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=terminal_fact0.fact;END IF;
+   IF action0='COMPLETE' THEN
+    refs0:=refs0||jsonb_build_object(terminal_fact0.fact,
+     'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||terminal_fact0.fact);
+    resolved0:=resolved0||jsonb_build_object(terminal_fact0.fact,terminal_digest0);
+   ELSE
+    applicability0:=applicability0||jsonb_build_object(terminal_fact0.fact,jsonb_build_object(
+     'disposition','NOT_DUE','reason','Published timing: '||terminal_fact0.timing||'; ENTER precedes sandbox writer'));
+   END IF;
+   terminal_count0:=terminal_count0+1;
+  END LOOP;
+  IF terminal_count0<>2 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Terminal rule timing drift';END IF;
+  RAISE NOTICE 'D04_EFFECT_TERMINAL_DECLARATION action=% facts=% effect_authority=false',action0,terminal_count0;
+  -- Positive exclusion: only this audit-row INSERT, not the separate
+  -- governed migration/Train or an arbitrary code-writing operation.
+  policy0:=base0.allowed->'sandbox_construction';
+  IF jsonb_typeof(policy0->'targets') IS DISTINCT FROM 'array'
+   OR jsonb_array_length(policy0->'targets')<>1
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change exclusion target unresolved';END IF;
+  target0:=policy0#>'{targets,0}';action_policy0:=target0#>'{actions,REGISTER_RUN}';
+  IF target0->>'schema' IS DISTINCT FROM 'public'
+   OR target0->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+   OR target0->>'code' IS DISTINCT FROM 'REGISTER_RUN_LF'
+   OR jsonb_typeof(target0->'actions') IS DISTINCT FROM 'object'
+   OR (SELECT count(*) FROM jsonb_object_keys(target0->'actions'))<>1
+   OR action_policy0->>'effect' IS DISTINCT FROM 'MUTATION'
+   OR action_policy0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+   OR action_policy0->'max_rows' IS DISTINCT FROM '1'::jsonb
+   OR action_policy0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+   OR action_policy0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM op0
+   OR NOT base0.blocked @> '["BUSINESS_TABLE_EFFECT","DDL","UNREGISTERED_WRITER","UNAUTHORIZED_PUBLICATION"]'::jsonb
+   OR NOT EXISTS(SELECT 1 FROM pg_proc f WHERE f.oid=to_regprocedure(target0->>'invoker_ref')
+     AND encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex')=action_policy0->>'invoker_definition_sha256')
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change exclusion scope not verified';END IF;
+  policy_digest0:=private.lf_component_digest_v1(policy0);
+  -- The conditional tenant boundary is scoped to the exact fixed audit
+  -- marker, not inferred from RLS alone or from absence of tenant receipts.
+  IF action_policy0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+   OR action_policy0#>'{row_constraint,fixed_equals}' IS DISTINCT FROM jsonb_build_object(
+    'run_notes','SANDBOX_DOMAIN:'||(policy0->>'domain_code'),'execution_mode','DRY_RUN',
+    'operation_code',op0,'production_blocked',true)
+   OR (SELECT array_agg(x ORDER BY x) FROM jsonb_array_elements_text(action_policy0->'columns') x)
+      IS DISTINCT FROM ARRAY['created_by','execution_mode','operation_code','production_blocked','run_id','run_notes','run_status','updated_by_execution_id']::text[]
+   OR NOT base0.blocked @> '["BUSINESS_TABLE_EFFECT","CROSS_DOMAIN","UPDATE","DELETE"]'::jsonb
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Fixed non-tenant audit-marker scope not verified';END IF;
+  -- An explicit local technical authorization declaration cannot stand
+  -- in for a human approval or authorize a rule promotion.
+  IF EXISTS(SELECT 1 FROM private.lf_human_decision_classification_rules_v1 r
+    WHERE r.status='ACTIVE' AND r.producer_code IN (op0,'SANDBOX_CONSTRUCTION'))
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Technical boundary conflicts with active human-decision route';END IF;
+  -- Read the original requirement set from the canonical rule. The
+  -- reviewed scope and timing are semantic bounds, not invented facts.
+  IF NOT base0.required_before_write @> '["AUTHENTICATED_NATIVE_TRANSPORT","CANONICAL_DISPATCH_RECEIPT_AND_BINDING","LIVE_LEASE_AND_FENCE","EXACT_OPERATION_REVISION"]'::jsonb
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Scoped event prerequisite declaration missing';END IF;
+  exclusion_total0:=0;
+  FOR exclusion_spec0 IN SELECT * FROM (VALUES
+   ('ATOMIC_CHANGE_MANIFEST_EQUIVALENCE','Cambio de artefacto gobernado; antes de admitir cambio y al acreditar prueba exacta.','REGISTER_RUN inserts a single sandbox audit row; the separate migration/Train retains the governed artifact-change obligation.','{"change_manifest_pins_aligned":"al preparar cambio gobernado","caller_equivalence_or_delta_verified":"cambio de función con llamadores, antes de admitir el cambio","change_checks_exact_head":"al acreditar checks del cambio","ci_executed_revision_and_channel_exact":"al acreditar CI exacta","structured_edit_boundaries_and_parse_valid":"al modificar código estructurado","protected_self_change_trusted_base_valid":"cambio que gobierna su propio gate de autorización"}'::jsonb,6),
+   ('ATOMIC_QUEUE_ADMISSION_FAIRNESS','Diseño, admisión, claim o recuperación de cola durable.','E9 uses an existing authenticated dispatch and live lease/fence; the scoped writer reserves only its effect and does not admit, claim, reprioritize or recover a queue item. Queue obligations remain due in the queue operation.','{"queue_claim_atomic_valid":"al tomar un ítem","queue_capacity_backpressure_valid":"antes de insertar en cola acotada","queue_aging_calibrated":"al diseñar o revisar prioridad de cola","queue_expired_claim_and_exception_valid":"al recuperar claim vencido o aplicar excepción de intentos"}'::jsonb,4),
+   ('MIGRATION_REPLAY_SOURCE_PARITY','Preparación, aplicación, recuperación o cierre de migración.','REGISTER_RUN is the admitted sandbox audit row INSERT, not preparation, replay, recovery or close of a migration. The separate migration/Train retains replay and source-ledger obligations.','{"migration_isolated_replay_valid":"antes de admitir migración","migration_rollback_readback_valid":"al afirmar rollback o recuperación","migration_source_ledger_parity_valid":"al acreditar fuente, ledger y estado"}'::jsonb,3),
+   ('NO_ZIP_MIGRATIONS','Resolución de fuente de familia MIGRATION, incluida tarea programada. Una obligación compuesta conserva la alternativa ruta directa / excepción de archivo. Si no se usa archivo, sus controles de excepción no aplican; ello no exime de probar prioridad Supabase y rutas directas, ni permite fabricar hechos.','REGISTER_RUN has the exact registered SQL invoker and fixed sandbox target, not migration-source selection. Migration archive and direct-source obligations remain due in the separate migration operation.','{"migration_archive_exception_complete":"Si se usa archivo comprimido, acreditar la excepción documentada; si no se usa, conservar la rama directa del AST sin inventar evidencia de excepción.","migration_archive_last_resort":"Si se usa archivo comprimido, acreditar agotamiento de rutas directas pertinentes; no exigir esa excepción a la rama directa.","migration_archive_repeat_justified":"Si se usa archivo comprimido, acreditar que no hay repetición injustificada: primera descarga o repetición respaldada por evidencia nueva.","migration_archive_used":"al elegir ruta de fuente","migration_direct_route_priority":"al resolver fuente de migración","migration_supabase_first":"al iniciar resolución de migración"}'::jsonb,1)
+  ) AS q(rule,scope,reason,timing,group_count) ORDER BY rule LOOP
+   SELECT * INTO STRICT exclusion_rule0 FROM plataforma.nucleo_regla_versiones
+    WHERE regla=exclusion_spec0.rule AND estado='PUBLICADA' AND vigente_hasta IS NULL
+     AND efecto='BLOQUEAR' AND ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+     AND ficha#>>'{aplicabilidad,scope_semantic}'=exclusion_spec0.scope;
+   expected_timing0:=exclusion_spec0.timing;
+   SELECT jsonb_object_agg(req->>'fact_code',req->>'when_due_semantic') INTO observed_timing0
+    FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') g
+    CROSS JOIN LATERAL jsonb_array_elements(g->'requirements') req;
+   IF observed_timing0 IS DISTINCT FROM expected_timing0
+    OR jsonb_array_length(exclusion_rule0.ficha#>'{aplicabilidad,groups}')<>exclusion_spec0.group_count
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||': exclusion timing drift';END IF;
+   exclusion_count0:=0;
+   FOR exclusion_group0 IN SELECT value FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') LOOP
+    IF jsonb_array_length(exclusion_group0->'required_facts')<>jsonb_array_length(exclusion_group0->'requirements')
+     OR jsonb_array_length(exclusion_group0->'required_facts')=0
+    THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||': incomplete group';END IF;
+    FOR exclusion_fact0 IN SELECT value FROM jsonb_array_elements_text(exclusion_group0->'required_facts') LOOP
+     IF NOT expected_timing0 ? exclusion_fact0 OR refs0 ? exclusion_fact0 OR applicability0 ? exclusion_fact0
+     OR (SELECT count(*) FROM jsonb_array_elements(exclusion_group0->'requirements') req
+      WHERE req->>'fact_code'=exclusion_fact0 AND req->>'when_due_semantic'=expected_timing0->>exclusion_fact0
+       AND req->>'value_type'='boolean')<>1
+     THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||':'||exclusion_fact0;END IF;
+     applicability0:=applicability0||jsonb_build_object(exclusion_fact0,jsonb_build_object(
+      'disposition','NOT_DUE','reason',exclusion_spec0.reason,
+      'exclusion_basis',jsonb_build_object('rule',exclusion_rule0.regla,'version',exclusion_rule0.version,
+       'package_digest',plataforma.nucleo_hash_paquete_v1(exclusion_rule0.regla,exclusion_rule0.version),
+       'condition_path',exclusion_group0->'condition_path','policy_sha256',policy_digest0)));
+     exclusion_count0:=exclusion_count0+1;
+    END LOOP;
+   END LOOP;
+   IF exclusion_count0<>(SELECT count(*) FROM jsonb_object_keys(expected_timing0))
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||': exclusion coverage drift';END IF;
+   exclusion_total0:=exclusion_total0+exclusion_count0;
+   RAISE NOTICE 'D04_POSITIVE_SCOPED_EXCLUSION rule=% action=% groups=% facts=% effect_authority=false',
+    exclusion_spec0.rule,action0,exclusion_spec0.group_count,exclusion_count0;
+  END LOOP;
+  IF exclusion_total0<>19 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Scoped exclusion coverage drift';END IF;
+
+  -- Catalog-wide reviewed batch. Pin the exact normative timing and scope
+  -- before declaring exclusions. Unresolved due facts never gain authority.
+  review_count0:=0;review_due0:=0;review_out0:=0;review_gap0:=0;review_bound0:=0;
+  FOR review0 IN SELECT value FROM jsonb_array_elements('[
+ {
+  "rule": "ATOMIC_VERSION_LOCK_ORDER",
+  "scope": "Escritura compartida, contador, límite o lock concurrente.",
+  "groups": 3,
+  "facts": {
+   "shared_write_version_or_lock_valid": {
+    "timing": "antes de escritura compartida",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "shared_limit_transaction_atomic": {
+    "timing": "al modificar contador o límite compartido",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer inserts one new audit row; max_rows is a fixed contract limit, not a mutable shared counter. Effect guard and fence obligations remain due.",
+    "producer": null
+   },
+   "lock_order_and_backoff_valid": {
+    "timing": "al adquirir múltiples locks o reintentar conflicto",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "AUTHORIZED_RESTRICTION_PROVENANCE",
+  "scope": "Incorporación, interpretación, exclusión y cambio de restricciones, incluida autoridad de operación técnica originada en chat.",
+  "groups": 5,
+  "facts": {
+   "restriction_approval_and_origin_valid": {
+    "timing": "Al incorporar restricción, acreditar fuente y aprobación sin convertir etiqueta o rol en autoridad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 consumes the admitted restriction set, not incorporation of a restriction.",
+    "producer": null
+   },
+   "restriction_scope_and_existing_controls_valid": {
+    "timing": "Al resolver alcance técnico, administrativo o delegado: transporte autenticado, rol efectivo, operación, capacidad, dominio, entorno, efecto, recibo y mínimo privilegio antes de aplicar; no exigir login individual si el contrato no exige identidad humana ni inferir credenciales de LF_GOVERNANCE o SUPER_ADMIN_GOVERNANCE.",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "applicability_exclusion_positive_authority": {
+    "timing": "Al excluir control o decisión humana, acreditar no aplicación positiva por contrato, nunca por ausencia de datos.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "restriction_decision_semantic_parity": {
+    "timing": "Al homologar o sustituir obligación, preservar autoridad fuente y distinguir origen conversacional, procedencia nativa y ejecutor técnico.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 does not homologate or replace restrictions; separate declaration/promotion retains this obligation.",
+    "producer": null
+   },
+   "human_decision_authority_receipt_valid": {
+    "timing": "Cuando contrato exige decisión humana, verificar recibo auténtico vinculado a sujeto, alcance y efecto, sin inferirlo de propietario, chat o rol; si no exige, acreditar no aplicación por contrato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Positive contract-level technical-decision boundary for one sandbox audit INSERT_NEW; verify the exact governed scope and authenticated dispatch, not an inferred human approval.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "BOUNDED_TIMEOUT_GUARANTEED_EXIT",
+  "scope": "Operación o espera sujeta a plazo, error o recuperación.",
+  "groups": 4,
+  "facts": {
+   "operation_timeout_configured": {
+    "timing": "antes de espera u operación",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "timeout_change_causally_supported": {
+    "timing": "al alterar timeout",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed audit-row action does not alter timeout configuration.",
+    "producer": null
+   },
+   "guaranteed_exit_and_abandonment_valid": {
+    "timing": "al diseñar salida o resolver estado abandonado",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Recovery/design boundary: E9 synchronous INSERT_NEW does not design a timeout exit or resolve abandoned execution. Failure is refused and recovery retains the obligation.",
+    "producer": null
+   },
+   "retryability_and_literal_failure_valid": {
+    "timing": "al clasificar fallo o reintentar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Recovery boundary: successful E9 ENTER/COMPLETE do not classify failure or authorize retries. Failed effects remain subject to recovery and literal error handling.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CANONICAL_OPERATION_CLOCK",
+  "scope": "Operación con vigencia, vencimiento o umbral temporal.",
+  "groups": 4,
+  "facts": {
+   "operation_clock_consistent": {
+    "timing": "al resolver vigencia de la operación",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "same_transaction_visibility_valid": {
+    "timing": "al publicar y resolver vigencia en transacción",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 does not publish normative versions; the migration retains publication visibility checks.",
+    "producer": null
+   },
+   "temporal_threshold_boundary_tested": {
+    "timing": "al probar umbral de tiempo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Temporal boundary testing belongs to separate validation, not this writer.",
+    "producer": null
+   },
+   "real_deadline_under_lock_verified": {
+    "timing": "al autorizar efecto con deadline bajo lock",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "CAPABILITY_PREFLIGHT_OBSERVED",
+  "scope": "Trabajo dependiente de herramienta, recurso o canal.",
+  "groups": 3,
+  "facts": {
+   "capability_target_and_action_resolved": {
+    "timing": "al descubrir acción y recurso",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "capability_preflight_observed": {
+    "timing": "antes de trabajo dependiente",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "capability_failure_causality_scoped": {
+    "timing": "ante fallo de capacidad",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Failure boundary: successful E9 ENTER/COMPLETE are not capability-failure classification. Failure refuses the typed writer and requires recovery.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CAUSAL_EXPERIMENT_BEFORE_REPAIR",
+  "scope": "Reparación cuando causa o solución requiere acreditación.",
+  "groups": 3,
+  "facts": {
+   "repair_hypothesis_and_first_cause_evidenced": {
+    "timing": "antes de reparar causa no demostrada",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.",
+    "producer": null
+   },
+   "repair_proposed_change_causally_supported": {
+    "timing": "antes de modificar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.",
+    "producer": null
+   },
+   "repair_causal_regression_readback": {
+    "timing": "después de corrección",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CONTENT_FINDING_NONBLOCKING_FLOW",
+  "scope": "Diagnóstico con defectos, bloqueos o trabajo independiente.",
+  "groups": 4,
+  "facts": {
+   "flow_error_vs_content_distinguished": {
+    "timing": "al clasificar hallazgo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed typed write does not classify findings in evaluated content; repair and evaluation retain that obligation.",
+    "producer": null
+   },
+   "eligible_independent_steps_continue": {
+    "timing": "cuando quedan unidades independientes elegibles",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The exact contract contains one REGISTER_RUN action, not a dispatcher selecting independent work units; continuation remains governed by the parent operation.",
+    "producer": null
+   },
+   "material_acceptance_gate_preserved": {
+    "timing": "al decidir promoción, efecto o aceptación",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact admitted dispatch, typed SQL boundary or current normative acceptance gate; not native model or human identity.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "local_blocker_effective_scope_valid": {
+    "timing": "al declarar o reconciliar bloqueo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The typed writer does not declare, reconcile or remove a blocker; D07 and the owning operation retain that authority.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CONTEXT_BUDGET_JIT",
+  "scope": "Resolución, distribución y reanudación de contexto de operación.",
+  "groups": 3,
+  "facts": {
+   "context_policy_pin_valid": {
+    "timing": "al resolver y fijar políticas",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The single typed REGISTER_RUN mutation consumes the sealed occurrence and fixed row descriptor; it does not compile, distribute, resume or hydrate a model context capsule. The governed context compiler retains its own budget and policy obligations.",
+    "producer": null
+   },
+   "context_budget_compliant": {
+    "timing": "antes de distribuir o reanudar contexto",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The single typed REGISTER_RUN mutation consumes the sealed occurrence and fixed row descriptor; it does not compile, distribute, resume or hydrate a model context capsule. The governed context compiler retains its own budget and policy obligations.",
+    "producer": null
+   },
+   "context_minimum_jit_valid": {
+    "timing": "al seleccionar material o resolver detalle",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The single typed REGISTER_RUN mutation consumes the sealed occurrence and fixed row descriptor; it does not compile, distribute, resume or hydrate a model context capsule. The governed context compiler retains its own budget and policy obligations.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CONTINUOUS_EXECUTION_ENFORCEMENT",
+  "scope": "Ejecución autorizada y su continuidad, incluyendo retorno y tarea programada.",
+  "groups": 3,
+  "facts": {
+   "next_eligible_step_dispatched": {
+    "timing": "cuando existe siguiente paso elegible",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "authorized_executor_and_resume_bound": {
+    "timing": "al resolver ejecutor, espera externa o reanudación",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Technical continuation requires exact authenticated admitted caller, canonical dispatch, owner pin, claim readback, live lease and fence, same execution and exact effect guard. Native provider/session provenance remains independently mandatory.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "terminal_or_blocker_claim_valid": {
+    "timing": "al afirmar cierre o bloqueo terminal",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Parent closure boundary: E9 COMPLETE records a step effect, not parent terminal return or blocker claim. Closure retains the obligation.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "DATABASE_ACCESS_ISOLATION",
+  "scope": "Diseño, cambio o verificación de acceso a BD.",
+  "groups": 3,
+  "facts": {
+   "database_effective_grants_minimal": {
+    "timing": "al definir o usar permisos efectivos",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "database_tenant_boundary_verified": {
+    "timing": "si existe frontera multi-tenant",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Single-domain, fixed audit-marker INSERT_NEW only: the target policy has no tenant-data action, tenant-specific selector or business-data effect. The governed declaration explicitly excludes cross-domain and business effects; multi-tenant access controls remain due on tenant-data operations.",
+    "producer": null
+   },
+   "database_immutable_ledger_protected": {
+    "timing": "si el objeto es ledger declarado inmutable",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "DERIVED_RELATION_SINGLE_SOURCE",
+  "scope": "Diseño de relación, persistencia derivable o identidad repetida.",
+  "groups": 3,
+  "facts": {
+   "relation_canonical_source_unique": {
+    "timing": "al elegir fuente",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer uses the fixed registered audit relation, not a source-selection or relation-design operation.",
+    "producer": null
+   },
+   "relation_derived_not_duplicated": {
+    "timing": "al diseñar relación o persistencia auxiliar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed existing audit relation is not designed or supplemented by a new derived relation.",
+    "producer": null
+   },
+   "duplicate_identity_semantic_conflict_resolved": {
+    "timing": "ante identidad estable repetida",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "DURABLE_GIT_SUPABASE_PERSISTENCE",
+  "scope": "Persistencia o traspaso de artefacto y estado operativo.",
+  "groups": 3,
+  "facts": {
+   "durable_artifact_and_state_bound": {
+    "timing": "al persistir artefacto y estado",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "durable_readback_verified": {
+    "timing": "al afirmar cierre durable",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "durable_handoff_independent_local_storage": {
+    "timing": "al traspasar o recuperar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 persists its exact receipt; this one writer does not transfer or recover an artifact handoff.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "DURABLE_RECOVERY_SINGLE_WRITER",
+  "scope": "Tarea con efecto, claim, recuperación o cierre por fallo.",
+  "groups": 3,
+  "facts": {
+   "recovery_single_writer_idempotent": {
+    "timing": "antes de ejecutar efecto o reclamar",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "recovery_cursor_and_revision_valid": {
+    "timing": "al recuperar o elegir sucesora",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "recovery_timeout_terminal_valid": {
+    "timing": "ante timeout o abandono y al declarar salida",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Recovery boundary: successful E9 write/replay does not resolve timeout or abandon execution; fence rejects expired claims.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "EFFECTIVE_VERDICT_TRANSITIVE_INVALIDATION",
+  "scope": "Lectura de veredicto efectivo, cambio material o invalidación.",
+  "groups": 3,
+  "facts": {
+   "effective_verdict_current_evidence": {
+    "timing": "al usar veredicto",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "invalidation_material_graph_propagated": {
+    "timing": "ante cambio material de dependencia",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The audit-row action does not change the dependency graph of verdicts.",
+    "producer": null
+   },
+   "invalidated_history_preserved": {
+    "timing": "al invalidar o revalidar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The audit-row action does not invalidate or rewrite verdict history.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "EKB_PREVENTION_CLOSURE",
+  "scope": "Inicio de ejecución y cierre de bloque con errores.",
+  "groups": 2,
+  "facts": {
+   "ekb_preflight_relevant_valid": {
+    "timing": "antes de ejecutar",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Resolve the occurrence-bound preventive controls from the existing context read log, active PRE_EKB_GATE policy, actual gate executions and independently verified control receipts.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "ekb_error_learning_receipt_valid": {
+    "timing": "al cerrar bloque con error nuevo o recurrente",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "EKB failure closure boundary: successful E9 ENTER/COMPLETE do not close a block with new or recurrent error. The owner retains learning obligation on failures.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "EVIDENCE_ENVELOPE_INTEGRITY",
+  "scope": "Acreditación, transporte o uso de evidencia.",
+  "groups": 5,
+  "facts": {
+   "evidence_canonical_digest_verified": {
+    "timing": "al verificar envelope",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "evidence_identity_and_status_coherent": {
+    "timing": "al usar evidencia para decisión",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "evidence_material_transport_verified": {
+    "timing": "al transferir o recibir artefacto",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "test_receipt_mode_and_failure_preserved": {
+    "timing": "al interpretar recibo de prueba",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The effect receipt is not a test receipt; test-receipt controls remain due in validation.",
+    "producer": null
+   },
+   "causal_lineage_and_execution_layers_proven": {
+    "timing": "al acreditar procedencia y ejecución",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "FROZEN_OBLIGATION_COVERAGE",
+  "scope": "Definición y evaluación del universo de controles.",
+  "groups": 3,
+  "facts": {
+   "coverage_universe_canonical_frozen": {
+    "timing": "antes de evaluar",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "coverage_mapping_and_residual_valid": {
+    "timing": "al reconciliar cobertura",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "coverage_exclusions_authorized": {
+    "timing": "al excluir requisito",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "GOVERNED_ACTIVATION_CUTOVER",
+  "scope": "Activación, binding o retiro de control reemplazado.",
+  "groups": 4,
+  "facts": {
+   "activation_scope_and_authority_valid": {
+    "timing": "antes de habilitar efecto",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   },
+   "activation_live_consumer_evidence_valid": {
+    "timing": "antes de activar consumidor",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   },
+   "cutover_predecessor_retirement_safe": {
+    "timing": "al retirar predecesor",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   },
+   "replacement_capability_preservation_real_e2e": {
+    "timing": "al acreditar reemplazo efectivo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "GOVERNED_SINGLE_WRITE_ROUTE",
+  "scope": "Escritura gobernada, tarea/PR o migración y merge.",
+  "groups": 8,
+  "facts": {
+   "canonical_write_route_valid": {
+    "timing": "al resolver writer",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "migration_train_exclusive_valid": {
+    "timing": "antes de encolar Train",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer neither enqueues nor invokes Merge Train.",
+    "producer": null
+   },
+   "merge_tracking_exact_identity": {
+    "timing": "al seguir merge",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer has no merge-tracking action.",
+    "producer": null
+   },
+   "canonical_task_identity_owner_unique": {
+    "timing": "antes de crear tarea, issue o PR",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action records a sandbox run; it does not create a task, issue or PR.",
+    "producer": null
+   },
+   "canonical_write_effect_scope_attested": {
+    "timing": "antes de efecto de escritura",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "migration_naming_and_applied_recovery_valid": {
+    "timing": "al nombrar migración o recuperar aplicada",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The sandbox audit writer does not name or recover a migration.",
+    "producer": null
+   },
+   "mutation_target_explicit_and_read_only_preserved": {
+    "timing": "antes de mutar superficie",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "admitted_train_head_immutable": {
+    "timing": "desde admisión hasta merge",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The sandbox audit writer does not admit or merge a GitHub Train head.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "GROUNDED_JUDGMENT_EVIDENCE",
+  "scope": "Juicio o afirmación de comportamiento de prueba.",
+  "groups": 3,
+  "facts": {
+   "judgment_exact_subject_and_evidence_valid": {
+    "timing": "antes de emitir juicio",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.",
+    "producer": null
+   },
+   "judgment_provenance_quality_separate": {
+    "timing": "al interpretar procedencia y calidad",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.",
+    "producer": null
+   },
+   "test_claim_control_specific_valid": {
+    "timing": "al afirmar resultado de prueba",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "INCREMENTAL_REUSE_FOCUSED_REPAIR",
+  "scope": "Reutilización, cambio incremental o reparación.",
+  "groups": 3,
+  "facts": {
+   "reuse_compatibility_valid": {
+    "timing": "al seleccionar material existente",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "repair_scope_impact_valid": {
+    "timing": "antes de reparar y reevaluar delta",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action does not repair an artifact or modify approval scope.",
+    "producer": null
+   },
+   "reused_approval_currentness_valid": {
+    "timing": "al reutilizar aprobación",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "INSTANCE_CONFIG_NO_HARDCODE",
+  "scope": "Diseño de componente común, parámetro o destino ambiental.",
+  "groups": 5,
+  "facts": {
+   "thresholds_from_canonical_config": {
+    "timing": "al resolver umbral o valor de instancia",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "engine_instance_neutral": {
+    "timing": "al construir motor compartido",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action does not build a shared engine.",
+    "producer": null
+   },
+   "instance_parity_test_valid": {
+    "timing": "al modificar motor compartido",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action does not modify or test a shared engine.",
+    "producer": null
+   },
+   "environment_destinations_canonical": {
+    "timing": "al resolver destino",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "shared_component_ownership_scope_valid": {
+    "timing": "al definir o cambiar componente común",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action consumes the registered writer and does not define or change a shared component.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "ISOLATED_THREAD_TRANSPORT",
+  "scope": "Transporte entre hilos o pasos con riesgo de referencia mutable.",
+  "groups": 3,
+  "facts": {
+   "thread_queue_and_stop_valid": {
+    "timing": "al coordinar hilos o cerrar cola",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a synchronous typed SQL call, not a thread-queue coordinator or closer.",
+    "producer": null
+   },
+   "step_value_isolation_valid": {
+    "timing": "al transferir dato entre pasos",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "transport_no_loss_verified": {
+    "timing": "al acreditar conservación y aislamiento",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "LEAST_PRIVILEGE_EXECUTION_BOUNDARY",
+  "scope": "Selección de herramienta, comando o efecto autorizado.",
+  "groups": 3,
+  "facts": {
+   "execution_effect_authority_scoped": {
+    "timing": "antes de producir efecto",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "execution_environment_minimal_isolated": {
+    "timing": "antes de ejecutar comando o código",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Exact admitted dispatch, typed SQL boundary or current normative acceptance gate; not native model or human identity.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "secret_and_safety_boundary_preserved": {
+    "timing": "al usar o transportar credenciales y resultados",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Verify the sealed credential-free transport envelope and application role boundary, fixed SQL invoker and persisted reservation; do not infer native provenance.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "LIVE_RULE_REFERENCE_REPLACEMENT",
+  "scope": "Promoción, modificación, reemplazo o retiro de regla.",
+  "groups": 3,
+  "facts": {
+   "live_rule_dependencies_valid": {
+    "timing": "antes de promover o cambiar referencias",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.",
+    "producer": null
+   },
+   "replacement_coverage_and_trace_valid": {
+    "timing": "al sustituir identidad",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.",
+    "producer": null
+   },
+   "retirement_consumer_verified": {
+    "timing": "antes de retirar regla o control anterior",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "LOTIZATION_DURABLE_HANDOFF",
+  "scope": "Trabajo extenso, cierre de lote o recuperación de checkpoint.",
+  "groups": 3,
+  "facts": {
+   "lot_scope_and_evidence_valid": {
+    "timing": "al definir lote y comprobar evidencia",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.",
+    "producer": null
+   },
+   "lot_durable_cursor_current": {
+    "timing": "al guardar o recuperar checkpoint",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.",
+    "producer": null
+   },
+   "lot_dependency_and_rediscovery_valid": {
+    "timing": "antes de continuar lote dependiente o redescubrir",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "NATIVE_EXECUTOR_PROVENANCE",
+  "scope": "Ejecución seleccionada como nativa; antes de ejecutar y al registrar recibo.",
+  "groups": 5,
+  "facts": {
+   "native_executor_mode": {
+    "timing": "al comprobar par nativo modo/proveedor",
+    "type": "text",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "native_executor_provider": {
+    "timing": "al comprobar par nativo modo/proveedor",
+    "type": "text",
+    "phase": "BOTH",
+    "reason": "Read the declared provider from the exact current execution and its operation revision; native authenticity remains a separate mandatory obligation.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "native_session_current": {
+    "timing": "al ejecutar o reanudar conversación propietaria",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1",
+    "requires_qualified_native_issuer": true,
+    "residual_evidence_required": "Native conversation owner and current session require exact independent evidence. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
+   },
+   "native_provenance_valid": {
+    "timing": "al acreditar procedencia real",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1",
+    "requires_qualified_native_issuer": true,
+    "residual_evidence_required": "OIDC authenticates transport, not model/provider provenance. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
+   },
+   "native_remote_fallback_used": {
+    "timing": "al seleccionar o sustituir ejecutor nativo",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1",
+    "requires_qualified_native_issuer": true,
+    "residual_evidence_required": "Declared mode cannot prove absence of remote fallback. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
+   },
+   "native_execution_bound": {
+    "timing": "al vincular ejecución y recibo a request/etapa",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "OPERATION_TERMINAL_READBACK",
+  "scope": "Transición de estado, promoción o afirmación de cierre.",
+  "groups": 3,
+  "facts": {
+   "operation_lifecycle_layers_valid": {
+    "timing": "al interpretar transición y estados",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "operation_terminal_readback_valid": {
+    "timing": "al declarar cierre",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 step completion is not operation closure; canonical terminal operation readback remains due at the closing stage.",
+    "producer": null
+   },
+   "operation_applicable_promotion_valid": {
+    "timing": "al promover cuando corresponda",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 runtime is not normative promotion; the migration retains promotion gates.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "OPTIMIZATION_GATES_PARITY",
+  "scope": "Cambio de runtime o activación de fast/batch/cache.",
+  "groups": 3,
+  "facts": {
+   "optimized_route_gate_parity": {
+    "timing": "antes de activar ruta optimizada",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.",
+    "producer": null
+   },
+   "optimization_measurement_real_comparable": {
+    "timing": "al afirmar mejora real",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.",
+    "producer": null
+   },
+   "optimization_reuse_currentness_valid": {
+    "timing": "al reutilizar cache o resultado",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "ORDERED_IDEMPOTENT_CALLBACK",
+  "scope": "Callback, dispatch asíncrono o evento secuenciado.",
+  "groups": 5,
+  "facts": {
+   "callback_identity_and_timeout_valid": {
+    "timing": "al registrar callback o espera",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed synchronous SQL writer does not register or await a callback.",
+    "producer": null
+   },
+   "event_sequence_enforced": {
+    "timing": "al recibir evento secuenciado",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed INSERT_NEW is not a sequenced callback event stream; reservation and occurrence checks remain required.",
+    "producer": null
+   },
+   "pending_events_drain_valid": {
+    "timing": "al completar precedente con eventos pendientes",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The exact E9 action does not drain a sequenced event queue.",
+    "producer": null
+   },
+   "async_dispatch_ack_correlated": {
+    "timing": "al acreditar dispatch",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "async_upstream_output_materialized": {
+    "timing": "antes de consumir salida upstream",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact admitted dispatch, typed SQL boundary or current normative acceptance gate; not native model or human identity.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "PARENT_CHILD_RETURN_JOIN",
+  "scope": "Invocación hija, retorno de control o cierre coordinado.",
+  "groups": 3,
+  "facts": {
+   "parent_child_binding_valid": {
+    "timing": "al invocar hijo y vincular contexto",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "child_return_and_receipt_valid": {
+    "timing": "al retornar hijo completado",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 completes the effect step, not the child operation or return to parent.",
+    "producer": null
+   },
+   "parent_join_closure_valid": {
+    "timing": "cuando se pretende cerrar padre con join",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 does not evaluate or close a parent join.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "SCHEDULED_AUTOMATION_LIVENESS",
+  "scope": "Inicio, ejecución, suspensión o cierre de automatización autorizada.",
+  "groups": 5,
+  "facts": {
+   "schedule_preservation_authorized": {
+    "timing": "al mantener o suspender programación",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "safe_work_exhaustion_evidenced": {
+    "timing": "al pretender cierre o suspensión por agotamiento",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "run_material_work_attribution_valid": {
+    "timing": "al reportar trabajo de corrida",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "scheduled_start_checkpoint_bound": {
+    "timing": "antes de cambio material si contrato exige inicio durable",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "scheduler_mutation_scope_authorized": {
+    "timing": "antes de cambiar scheduler",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "SCHEMA_FIRST_DURABLE_READBACK",
+  "scope": "Inspección de objeto y verificación de efecto de BD.",
+  "groups": 3,
+  "facts": {
+   "schema_inspection_current": {
+    "timing": "antes de consultar objeto no revisado",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "query_result_not_hidden": {
+    "timing": "al interpretar consulta o error",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "row_effect_readback_valid": {
+    "timing": "después del último writer",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Published terminal/readback timing; ENTER precedes the effect.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "SOURCE_AUTHORITY_RESOLUTION",
+  "scope": "Resolución y uso de fuente operativa, soporte visual o artefacto existente. Los controles condicionales también requieren acreditar positivamente su no aplicación según la regla fuente; ausencia o falla de evidencia no equivale a exclusión.",
+  "groups": 7,
+  "facts": {
+   "source_authority_supabase": {
+    "timing": "antes de usar fuente como autoridad",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_canonical_resolution_valid": {
+    "timing": "al resolver fuente canónica",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_family_classified": {
+    "timing": "antes de hidratar fuente",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_fallback_controlled": {
+    "timing": "si se necesita fallback; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_repository_binding_valid": {
+    "timing": "si se usa GitHub como implementación; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_visual_support_valid": {
+    "timing": "si se usa soporte visual; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_existing_artifact_valid": {
+    "timing": "en EVALUATE_EXISTING o REMEDIATE_EXISTING; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "SQL_EFFECT_SINGLE_INVOCATION",
+  "scope": "Invocación de función SQL con efecto o mutación secuencial.",
+  "groups": 3,
+  "facts": {
+   "sql_effect_invocation_isolated": {
+    "timing": "antes de invocar función con efecto",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "sql_effect_cardinality_verified": {
+    "timing": "después de invocar efecto",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Published terminal/readback timing; ENTER precedes the effect.",
+    "producer": null
+   },
+   "sql_same_row_mutation_statement_valid": {
+    "timing": "al modificar misma fila secuencialmente",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "STAGE_APPROPRIATE_GENERIC_CONTRACT",
+  "scope": "Construcción y consumo de contratos compartidos, admisión, prueba y efecto según etapa, clase, dominio y entorno.",
+  "groups": 3,
+  "facts": {
+   "generic_contract_authority_valid": {
+    "timing": "Al resolver operación, destino, invocador, acciones, límites y autoridad vigente antes del efecto; no inferir permiso por estado, RLS o lectura histórica; separar solo lectura de escritura.",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "stage_evidence_applicable": {
+    "timing": "Al exigir evidencia de etapa y clase; admitir sandbox expresamente autorizado sin exigir producción ni candidato futuro; bloquear únicamente el efecto dependiente.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "cross_class_control_valid": {
+    "timing": "Al probar clases y dominios aplicables: admisión positiva por etapa y dominio, rechazo de ausencia o cruce de autoridad, frontera de producción preservada y reutilización de infraestructura, configuración y escritores existentes.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Cross-class and domain testing belongs to separate validation; E9 must still pass scope and authority gates.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "UNBIASED_E2E_MUTATION_ORACLE",
+  "scope": "Diseño y ejecución de pruebas E2E, negativos o mutaciones exigibles.",
+  "groups": 6,
+  "facts": {
+   "e2e_input_unbiased_valid": {
+    "timing": "al preparar E2E",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "negative_asserts_exact_control": {
+    "timing": "al ejecutar negativo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "mutation_oracle_valid": {
+    "timing": "al afirmar resistencia al contraejemplo por mutación",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "negative_fixture_baseline_precondition_valid": {
+    "timing": "antes de negativo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "oracle_independence_and_protection_as_required": {
+    "timing": "cuando contrato exige oráculo independiente u oculto",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "test_assertions_null_and_cardinality_fail_closed": {
+    "timing": "al definir y ejecutar aserción",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "ZERO_COST_ONLY",
+  "scope": "Antes de cada invocación de runtime operativo de perfiles: los seis hechos se evalúan en una sola obligación indivisible. No se admite invocación por cumplimiento parcial, evidencia ausente ni fallback pagado.",
+  "groups": 1,
+  "facts": {
+   "atestacion_requerida_disponible": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "bypass_generador": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "costo_cero_acreditado": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "evidencia_sustituta": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "openai_api_live": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "runtime_real_autorizado": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   }
+  }
+ }
+]'::jsonb) LOOP
+   SELECT * INTO STRICT exclusion_rule0 FROM plataforma.nucleo_regla_versiones
+    WHERE regla=review0->>'rule' AND estado='PUBLICADA' AND vigente_hasta IS NULL
+     AND efecto='BLOQUEAR' AND ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+     AND ficha#>>'{aplicabilidad,scope_semantic}'=review0->>'scope';
+   SELECT jsonb_object_agg(req->>'fact_code',jsonb_build_object('timing',req->>'when_due_semantic','type',req->>'value_type'))
+   INTO observed_timing0 FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') g
+   CROSS JOIN LATERAL jsonb_array_elements(g->'requirements') req;
+   SELECT jsonb_object_agg(key,jsonb_build_object('timing',value->>'timing','type',value->>'type'))
+   INTO expected_timing0 FROM jsonb_each(review0->'facts');
+   IF observed_timing0 IS DISTINCT FROM expected_timing0 OR
+      jsonb_array_length(exclusion_rule0.ficha#>'{aplicabilidad,groups}')<>(review0->>'groups')::int
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_rule0.regla||': E9 reviewed catalog drift';END IF;
+   review_count0:=review_count0+1;
+   FOR exclusion_group0 IN SELECT value FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') LOOP
+    IF jsonb_array_length(exclusion_group0->'required_facts')<>jsonb_array_length(exclusion_group0->'requirements')
+      OR jsonb_array_length(exclusion_group0->'required_facts')=0
+    THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_rule0.regla||': incomplete reviewed group';END IF;
+    FOR exclusion_fact0 IN SELECT value FROM jsonb_array_elements_text(exclusion_group0->'required_facts') LOOP
+     review_fact0:=review0#>ARRAY['facts',exclusion_fact0];
+     IF review_fact0 IS NULL OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h
+       WHERE h.codigo=exclusion_fact0 AND h.tipo_dato=review_fact0->>'type')
+     THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': reviewed fact type drift';END IF;
+     review_disposition0:=CASE WHEN review_fact0->>'phase'='OUT'
+       OR (review_fact0->>'phase'='PRE' AND action0='COMPLETE')
+       OR (review_fact0->>'phase'='POST' AND action0='ENTER') THEN 'NOT_DUE' ELSE 'APPLICABLE_DUE' END;
+     IF review_disposition0='NOT_DUE' THEN
+      IF refs0 ? exclusion_fact0 OR (applicability0 ? exclusion_fact0 AND
+          applicability0#>>ARRAY[exclusion_fact0,'disposition'] IS DISTINCT FROM 'NOT_DUE')
+      THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': conflicting reviewed exclusion';END IF;
+      applicability0:=applicability0||jsonb_build_object(exclusion_fact0,jsonb_build_object(
+       'disposition','NOT_DUE','reason',review_fact0->>'reason',
+       'exclusion_basis',jsonb_build_object('rule',exclusion_rule0.regla,'version',exclusion_rule0.version,
+        'package_digest',plataforma.nucleo_hash_paquete_v1(exclusion_rule0.regla,exclusion_rule0.version),
+        'condition_path',exclusion_group0->'condition_path','policy_sha256',policy_digest0)));
+      review_out0:=review_out0+1;
+     ELSE
+      IF applicability0 ? exclusion_fact0 AND
+        applicability0#>>ARRAY[exclusion_fact0,'disposition'] IS DISTINCT FROM 'APPLICABLE_DUE'
+      THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': conflicting reviewed obligation';END IF;
+      applicability0:=applicability0||jsonb_build_object(exclusion_fact0,jsonb_build_object(
+       'disposition','APPLICABLE_DUE','reason',review_fact0->>'reason')
+       ||CASE WHEN review_fact0 ? 'residual_evidence_required' THEN jsonb_build_object(
+        'residual_evidence_required',review_fact0->'residual_evidence_required') ELSE '{}'::jsonb END);
+      review_due0:=review_due0+1;
+      IF review_fact0->>'producer'='lf_execution_facts_v1' AND NOT refs0 ? exclusion_fact0 THEN
+       IF to_regprocedure(step0.resolver_ref) IS DISTINCT FROM to_regprocedure('public.lf_execution_facts_v1(text,text)')
+        OR position(quote_literal(exclusion_fact0) in pg_get_functiondef(to_regprocedure(step0.resolver_ref)))=0
+       THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': existing producer declaration drift';END IF;
+       refs0:=refs0||jsonb_build_object(exclusion_fact0,'supabase://public/lf_execution_facts_v1#resolved/'||exclusion_fact0);
+       resolved0:=resolved0||jsonb_build_object(exclusion_fact0,producer_sha0);
+      END IF;
+      IF review_fact0->>'producer'='lf_harness_prepare_fact_material_candidate_v1' AND NOT refs0 ? exclusion_fact0
+        AND (review_fact0->'requires_qualified_native_issuer' IS DISTINCT FROM 'true'::jsonb OR native_issuer_count0=1) THEN
+       IF position(quote_literal(exclusion_fact0) in pg_get_functiondef(terminal_producer0))=0
+       THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': material producer declaration drift';END IF;
+       refs0:=refs0||jsonb_build_object(exclusion_fact0,'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||exclusion_fact0);
+       resolved0:=resolved0||jsonb_build_object(exclusion_fact0,terminal_digest0);
+      END IF;
+      IF refs0 ? exclusion_fact0 THEN review_bound0:=review_bound0+1;
+      ELSE review_gap0:=review_gap0+1;END IF;
+     END IF;
+    END LOOP;
+   END LOOP;
+  END LOOP;
+  IF review_count0<>38 OR review_due0<>review_bound0+review_gap0
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Reviewed E9 catalog coverage drift';END IF;
+  RAISE NOTICE 'D04_E9_CATALOG_REVIEW action=% rules=% due=% excluded=% declared_provider=% unresolved_provider=% effect_authority=false',
+    action0,review_count0,review_due0,review_out0,review_bound0,review_gap0;
+
+
+
+  SELECT resolver_id INTO STRICT digest0 FROM private.lf_evidence_resolver_registry_v1
+   WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+   AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+  outputs0:=jsonb_build_array(jsonb_build_object('output_code','SANDBOX_'||action0||'_READBACK',
+   'resolver_id',digest0,'fact_resolver_refs',refs0,'fact_resolver_definition_sha256',resolved0)
+   ||CASE WHEN action0='COMPLETE' THEN jsonb_build_object('source_action','ENTER') ELSE '{}'::jsonb END);
+  events0:=events0||jsonb_build_array(jsonb_build_object('step_id',step_id0,'harness_action',action0,
+   'event_code',em0.event_type,'event_contract_sha256',em0.contract_sha256,'step_contract_sha256',step_sha0,
+   'producer_ref',step0.resolver_ref,'producer_definition_sha256',producer_sha0,
+   'normative_outputs',outputs0,'normative_applicability',applicability0));
+ END LOOP;
+ code0:=base0.contract_code||'-D04-E9';
+ decl0:=jsonb_build_object('operation_code',op0,'contract_code',code0,'contract_path',tr.target_path,
+  'allowed',base0.allowed||jsonb_build_object('effect_class','SANDBOX_SCOPED_WRITE','authority_ceiling','CONTEXT_DECLARATION_ONLY',
+   'prevention_preflight',jsonb_build_object('required_before_write',ekb_policy0,
+    'policy_source_readback_sha256',private.lf_sha256_jsonb_v1(ekb_sources0),
+    'policy_sha256',private.lf_sha256_jsonb_v1(ekb_policy0),
+    'source_contract_attested',false,'occurrence_receipt_required',true,
+    'effect_authority',false),
+   'shared_evidence_sources',jsonb_build_object('operation_code','*',
+    'EKB_PREVENTION_CLOSURE',jsonb_build_object('source_step_contract','PRE_EKB_GATE',
+     'context_reader','public.lf_harness_context_read_v1(text,text,text[],text[])',
+     'anchor','public.fn_lf_evidence_ledger_anchor_v1','material_resolver_definition_sha256',terminal_digest0,
+     'requires_executed_control_evidence',true,'source_authority_granted',false),
+    'NATIVE_EXECUTOR_PROVENANCE',jsonb_build_object('technical_execution_binding',true,
+     'material_resolver_definition_sha256',terminal_digest0,'requires_independent_native_attestation',true,
+     'native_runtime_attested',false,'source_authority_granted',false,
+     'assurance_boundary',jsonb_build_object(
+      'scope','ANY_AUTHORIZED_OPERATION',
+      'operational_execution',jsonb_build_object('assurance_level','OPERATIONAL_EXECUTION_BOUND',
+       'sources',jsonb_build_array('public.lf_execution_owner_declare_v1','public.lf_execution_facts_v1',
+        'private.lf_execution_pins_v1','private.lf_orchestrator_dispatch_receipts_v1'),
+       'facts',jsonb_build_array('native_execution_bound'),'provider_identity_proven',false),
+      'documentary_readback',jsonb_build_object('assurance_level','DOCUMENTARY_READBACK_CONSISTENT',
+       'validator','check_native_provenance_readback','provider_identity_proven',false),
+      'native_provider_session',jsonb_build_object('assurance_level','NATIVE_PROVIDER_SESSION_ATTESTED',
+       'facts',jsonb_build_array('native_provenance_valid','native_session_current','native_remote_fallback_used'),
+       'requires_exact_occurrence',true,'requires_authorized_issuer',true,
+       'judge_independence_is_separate',true,'effect_authority_granted',false)),
+     'issuer_discovery',jsonb_build_object('interface_status','CANDIDATE_NOT_HOMOLOGATED','provider','GOVERNED_EXTERNAL','verification_method','NATIVE_PROVIDER_SESSION_ATTESTATION_V1',
+      'qualified_issuer_count',native_issuer_count0,'resolver_id',CASE WHEN native_issuer_count0=1 THEN native_issuer_resolver0 END,
+      'issuer_registration_performed',false,'independent_provider_readback_required',true,'signature_only_sufficient',false))),
+   'technical_decision_boundary',jsonb_build_object('mode','TECHNICAL_CONTRACT_ONLY','human_decision_required',false,
+   'scope','SANDBOX_ONLY','target_code','REGISTER_RUN_LF','action','REGISTER_RUN',
+   'mutation_kind','INSERT_NEW','max_rows',1,'production_allowed',false,
+   'normative_approval_substitution_allowed',false,'policy_sha256',policy_digest0),
+   'tenant_boundary_model',jsonb_build_object('mode','SINGLE_DOMAIN_AUDIT_MARKER','domain_code',policy0->>'domain_code',
+    'target_code','REGISTER_RUN_LF','action','REGISTER_RUN','tenant_data_allowed',false,'policy_sha256',policy_digest0),
+   'lifecycle',jsonb_build_object('domain',prior0.allowed#>>'{lifecycle,domain}','version',(prior0.allowed#>>'{lifecycle,version}')::int+1,
+    'predecessor',jsonb_build_object('contract_code',prior0.contract_code,'contract_sha256',prior0.contract_sha,'version',prior0.allowed#>'{lifecycle,version}'),'events',events0)),
+  'blocked',base0.blocked,'required_before_write',base0.required_before_write,'required_after_write',base0.required_after_write);
+ digest0:=private.lf_sha256_jsonb_v1(decl0);
+ INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_path,contract_sha,allowed,blocked,
+  required_before_write,required_after_write,status,created_by_execution_id)
+ VALUES(op0,code0,tr.target_path,digest0,decl0->'allowed',decl0->'blocked',decl0->'required_before_write',
+  decl0->'required_after_write','CANDIDATO_READ_ONLY',actor0) ON CONFLICT(operation_code,contract_code) DO NOTHING;
+ IF NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=op0 AND c.contract_code=code0
+  AND c.contract_sha=digest0 AND c.allowed=decl0->'allowed' AND c.status='CANDIDATO_READ_ONLY'
+  AND c.allowed->'runtime_effect_enabled'='false'::jsonb AND c.allowed->'production_allowed'='false'::jsonb)
+ OR EXISTS(SELECT 1 FROM public.lf_operation_effect_guard WHERE execution_id=actor0)
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 candidate readback drift';END IF;
+ RAISE NOTICE 'D04_E9_DECLARATION_READBACK actions=2 groups=7 contract=% step=% effect_authority=false runtime_activation=false',digest0,step_sha0;
+END $d04_e9_declaration$;
+
+-- Reuse the D03 declaration-to-successor algorithm for the entire effective
+-- package, scoped to the same governed sandbox operation. An absent declaration
+-- cannot become NOT_DUE. No judgment is synthesized and no historical row edited.
+DO $d04_package$
+DECLARE
+ prior plataforma.nucleo_regla_versiones%ROWTYPE; stage0 record;
+ moments0 jsonb; moment0 jsonb; group0 jsonb; fact0 text;
+ refs0 jsonb; local_refs0 jsonb; groups0 jsonb; group_moments0 jsonb;
+ gaps0 jsonb; all_gaps0 jsonb:='[]'::jsonb;
+ ref0 text; digest0 text; parts0 text[]; resolver0 text; explicit0 jsonb;
+ n int; verified0 int; due0 int; not_due0 int; group_bad0 boolean;
+ disposition0 text; metadata0 jsonb; tests0 jsonb; proposal0 jsonb; issue0 text;
+ result0 jsonb; candidate0 int; package0 text; proposed0 int:=0; promoted0 int:=0;
+ inspected0 int:=0; pending_judgment0 jsonb:='[]'::jsonb;
+BEGIN
+ SELECT s.stage,s.nucleo_nodo INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1 s
+ WHERE s.code='FORMALIZATION' AND s.effect_stage AND s.normative_basis='CURRENT';
+ SELECT resolver_id INTO STRICT resolver0 FROM private.lf_evidence_resolver_registry_v1
+ WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+ AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+ SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_object(
+   'context',jsonb_build_object('selector_kind','SHARED_EVENT_ACTION_CONTRACT',
+    'domain',c.allowed#>>'{lifecycle,domain}','harness_action',em.harness_event,
+    'lifecycle_stage',st.stage,'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
+    'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||v.event_type,
+    'event_contract_sha256',v.contract_sha256,'effect_scope','EFFECT','operation_code',c.operation_code),
+   'outputs',ev->'normative_outputs','applicability',ev->'normative_applicability',
+   'producer_ref',ev->>'producer_ref','producer_digest',ev->>'producer_definition_sha256',
+   'exclusion_source',jsonb_build_object('contract_code',c.contract_code,'contract_sha256',c.contract_sha))),'[]'::jsonb)
+ INTO moments0
+ FROM public.lf_operation_contracts c
+ CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.allowed#>'{lifecycle,events}')='array'
+  THEN c.allowed#>'{lifecycle,events}' ELSE '[]'::jsonb END) q(ev)
+ JOIN public.lf_operation_step_contracts sc ON sc.operation_code=c.operation_code
+  AND sc.step_id=ev->>'step_id' AND sc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
+ JOIN private.lf_lifecycle_stages_v1 st ON st.stage=private.lf_step_stage_v1(c.operation_code,sc.step_id)
+ JOIN private.lf_harness_event_map_v1 em ON em.event_code=ev->>'event_code' AND em.harness_event=ev->>'harness_action'
+ JOIN public.v_lf_event_contract_provenance_effective_v4 v ON v.event_type=em.event_code
+  AND v.contract_sha256=ev->>'event_contract_sha256' AND v.provenance_valid
+ JOIN pg_proc p ON p.oid=to_regprocedure(ev->>'producer_ref') AND p.prokind='f'
+ WHERE c.operation_code='HARNESS_SANDBOX_AUDIT_LF'
+ AND c.allowed#>>'{lifecycle,domain}'='plataforma'
+ AND c.allowed->'sandbox_only'='true'::jsonb AND c.allowed->'production_allowed'='false'::jsonb
+ AND st.effect_stage AND st.stage=stage0.stage AND st.normative_basis='CURRENT'
+ AND ev->>'step_contract_sha256'=private.lf_step_contract_set_v1(c.operation_code)->>sc.step_id
+ AND ev->>'producer_definition_sha256'=encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')
+ AND jsonb_typeof(ev->'normative_outputs')='array'
+ AND em.harness_event IN ('ENTER','COMPLETE') AND c.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+ AND ((c.status='ACTIVE_ENFORCEMENT' AND c.allowed->'runtime_effect_enabled'='true'::jsonb)
+  OR (c.status='CANDIDATO_READ_ONLY' AND c.allowed->'runtime_effect_enabled'='false'::jsonb
+   AND c.allowed->>'authority_ceiling'='CONTEXT_DECLARATION_ONLY' AND c.contract_code LIKE '%-D04-E9'));
+ IF jsonb_array_length(moments0)<>2 OR (SELECT count(DISTINCT m#>>'{context,harness_action}')
+   FROM jsonb_array_elements(moments0) m)<>2
+  OR EXISTS(SELECT 1 FROM jsonb_array_elements(moments0) m
+   WHERE m#>>'{context,effect_scope}' IS DISTINCT FROM 'EFFECT'
+    OR m#>>'{context,lifecycle_stage}' IS DISTINCT FROM stage0.stage
+    OR m#>>'{context,operation_code}' IS DISTINCT FROM 'HARNESS_SANDBOX_AUDIT_LF')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='D04 exact EFFECT declaration set unresolved';END IF;
+ -- The existing historical v3 package remains intact. This discovery set
+ -- must not require D03 to materialize obligations for D04 or infer an
+ -- exclusion from missing declarations. Release still checks every effective
+ -- blocking rule and requires a competent judgment for each successor.
+ RAISE NOTICE 'D04_EFFECT_PACKAGE_SCOPE actions=2 effect_scope=EFFECT historical_rebind=false effect_authority=false';
+ FOR prior IN SELECT p.* FROM plataforma.nucleo_regla_versiones p
+ WHERE p.estado='PUBLICADA' AND p.vigente_hasta IS NULL AND p.efecto='BLOQUEAR'
+ AND p.regla<>'VERSIONED_CONTRACT_BOUNDARY' AND p.ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+ AND EXISTS(SELECT 1 FROM plataforma.nucleo_reglas_efectivas_v1(stage0.nucleo_nodo,transaction_timestamp()) e
+  WHERE e.regla=p.regla AND e.version=p.version) ORDER BY p.regla
+ LOOP
+  inspected0:=inspected0+1;groups0:='[]'::jsonb;gaps0:='[]'::jsonb;
+  IF (SELECT count(DISTINCT x#>>'{context,harness_action}') FROM jsonb_array_elements(moments0) x
+    WHERE x#>>'{context,effect_scope}'='EFFECT')<>2 THEN
+   gaps0:=gaps0||jsonb_build_array(jsonb_build_object('reason','EFFECT_EVENT_DECLARATIONS_MISSING'));
+  END IF;
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(moments0) x GROUP BY x->'context' HAVING count(*)<>1) THEN
+   gaps0:=gaps0||jsonb_build_array(jsonb_build_object('reason','AMBIGUOUS_EVENT_DECLARATION'));
+  END IF;
+  FOR group0 IN SELECT value FROM jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') LOOP
+   refs0:='{}'::jsonb;group_moments0:='[]'::jsonb;group_bad0:=false;
+   FOR moment0 IN SELECT value FROM jsonb_array_elements(moments0) ORDER BY value->'context' LOOP
+    due0:=0;not_due0:=0;local_refs0:='{}'::jsonb;
+    FOR fact0 IN SELECT value FROM jsonb_array_elements_text(group0->'required_facts') LOOP
+     SELECT count(*),min(d->'fact_resolver_refs'->>fact0),min(d->'fact_resolver_definition_sha256'->>fact0)
+      INTO n,ref0,digest0 FROM jsonb_array_elements(moment0->'outputs') d
+      WHERE d->>'resolver_id'=resolver0 AND jsonb_typeof(d->'fact_resolver_refs'->fact0)='string';
+     explicit0:=moment0->'applicability'->fact0;
+     IF n=0 AND explicit0->>'disposition'='NOT_DUE'
+       AND jsonb_typeof(explicit0->'reason')='string' AND nullif(btrim(explicit0->>'reason'),'') IS NOT NULL THEN
+      not_due0:=not_due0+1;CONTINUE;
+     END IF;
+     parts0:=regexp_match(coalesce(ref0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
+     verified0:=0;
+     IF n=1 AND parts0 IS NOT NULL AND parts0[3]=fact0 THEN
+      SELECT count(*) INTO verified0 FROM pg_proc f JOIN pg_namespace ns ON ns.oid=f.pronamespace
+       WHERE f.prokind='f' AND ns.nspname=parts0[1] AND f.proname=parts0[2]
+        AND encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex')=
+         coalesce(digest0,CASE WHEN f.oid=to_regprocedure(moment0->>'producer_ref') THEN moment0->>'producer_digest' END);
+     END IF;
+     IF n<>1 OR verified0<>1 OR (explicit0 IS NOT NULL AND explicit0->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE') THEN
+      group_bad0:=true;
+      gaps0:=gaps0||jsonb_build_array(jsonb_build_object('condition_path',group0->'condition_path',
+       'fact',fact0,'context',moment0->'context','declared_candidates',n,'verified_resolvers',verified0,
+       'reason',CASE WHEN n=0 THEN 'DECLARATION_OR_APPLICABILITY_MISSING' WHEN n<>1 THEN 'DECLARATION_AMBIGUOUS'
+        WHEN verified0<>1 THEN 'RESOLVER_DEFINITION_UNVERIFIED' ELSE 'CONFLICTING_APPLICABILITY_DECLARATION' END));
+     ELSE
+      local_refs0:=local_refs0||jsonb_build_object(fact0,ref0);
+      IF NOT refs0 ? fact0 THEN refs0:=refs0||jsonb_build_object(fact0,ref0); END IF;
+      due0:=due0+1;
+     END IF;
+    END LOOP;
+    disposition0:=CASE WHEN due0=jsonb_array_length(group0->'required_facts') THEN 'APPLICABLE_DUE'
+     WHEN not_due0=jsonb_array_length(group0->'required_facts') THEN 'NOT_DUE' END;
+    IF disposition0 IS NULL THEN group_bad0:=true;
+    ELSE
+     group_moments0:=group_moments0||jsonb_build_array(jsonb_build_object('context',moment0->'context','disposition',disposition0)
+      ||CASE WHEN disposition0='APPLICABLE_DUE' THEN jsonb_build_object('fact_resolver_refs',local_refs0)
+        ELSE jsonb_build_object('exclusion_source',moment0->'exclusion_source') END);
+    END IF;
+   END LOOP;
+   IF NOT group_bad0 AND jsonb_array_length(group_moments0)=jsonb_array_length(moments0)
+    AND ((SELECT count(*) FROM jsonb_object_keys(refs0))=jsonb_array_length(group0->'required_facts')
+     OR (refs0='{}'::jsonb AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(group_moments0) x
+       WHERE x->>'disposition' IS DISTINCT FROM 'NOT_DUE'))) THEN
+    groups0:=groups0||jsonb_build_array(group0||jsonb_build_object('moments',group_moments0,'fact_resolver_refs',refs0));
+   ELSE gaps0:=gaps0||jsonb_build_array(jsonb_build_object('condition_path',group0->'condition_path',
+    'reason','GROUP_POSITIVE_BINDING_INCOMPLETE','required_facts',group0->'required_facts'));END IF;
+  END LOOP;
+  IF jsonb_array_length(gaps0)>0 OR jsonb_array_length(groups0)<>jsonb_array_length(prior.ficha#>'{aplicabilidad,groups}') THEN
+   all_gaps0:=all_gaps0||jsonb_build_array(jsonb_build_object('rule',prior.regla,'version',prior.version,'gaps',gaps0));CONTINUE;
+  END IF;
+  metadata0:=(prior.ficha->'aplicabilidad')||jsonb_build_object('binding_state','BOUND','groups',groups0);
+  issue0:=plataforma.nucleo_aplicabilidad_metadata_problema_v1(prior.condicion,metadata0);
+  IF issue0 IS NOT NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=prior.regla||':'||issue0; END IF;
+  SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n)
+   INTO tests0 FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=prior.regla AND t.version=prior.version;
+  IF jsonb_typeof(tests0) IS DISTINCT FROM 'array' OR jsonb_array_length(tests0)=0 THEN
+   RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=prior.regla;END IF;
+  proposal0:=prior.ficha||jsonb_build_object('tipo','CAMBIO','origen',jsonb_build_object('tipo','MIGRACION',
+   'ref','lf_harness_d04_sandbox_effect_authority_v1','solicitante',prior.ficha->>'dueno'),'aplicabilidad',metadata0,'pruebas',tests0);
+  candidate0:=NULL;
+  SELECT version INTO candidate0 FROM plataforma.nucleo_regla_versiones
+   WHERE regla=prior.regla AND estado='CANDIDATA' AND ficha=proposal0-'pruebas';
+  IF candidate0 IS NULL THEN
+   result0:=plataforma.nucleo_regla_proponer_v1(proposal0,true);
+   IF result0->>'resultado' IS DISTINCT FROM 'CANDIDATA' THEN
+    RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text;END IF;
+   candidate0:=(result0->>'version')::int;
+  END IF;
+  proposed0:=proposed0+1;
+  package0:=plataforma.nucleo_hash_paquete_v1(prior.regla,candidate0);
+  IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=prior.regla AND j.version=candidate0
+   AND j.hash_evaluado=package0 AND j.veredicto='PASS') THEN
+   pending_judgment0:=pending_judgment0||jsonb_build_array(jsonb_build_object('rule',prior.regla,'version',candidate0,'package',package0));
+   CONTINUE;
+  END IF;
+  result0:=plataforma.nucleo_regla_promover_v1(prior.regla,NULL);
+  IF result0->>'resultado' IS DISTINCT FROM 'PROMOVIDA_AUTO' THEN
+   RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text;END IF;
+  promoted0:=promoted0+1;
+ END LOOP;
+ RAISE NOTICE 'D04_EFFECTIVE_PACKAGE_BINDING %',jsonb_build_object('inspected',inspected0,
+  'qualified_moments',jsonb_array_length(moments0),'proposed',proposed0,'promoted',promoted0,
+  'pending_judgments',pending_judgment0,'unresolved_rules',jsonb_array_length(all_gaps0),'effect_authority',false);
+ -- Report the first exact missing producer obligation without logging a huge
+ -- repeated cross product. The release gate reports every remaining rule.
+ IF jsonb_array_length(all_gaps0)>0 THEN
+  RAISE NOTICE 'D04_EFFECTIVE_PACKAGE_FIRST_GAP %',jsonb_build_object('rule',all_gaps0#>'{0,rule}',
+   'version',all_gaps0#>'{0,version}','gap',all_gaps0#>'{0,gaps,0}');
+  -- Preserve the complete unresolved fact/action set for the next admitted
+  -- repair, without leaking execution data or substituting a first-gap loop.
+  RAISE NOTICE 'D04_EFFECTIVE_PACKAGE_RESIDUAL %',(SELECT jsonb_agg(jsonb_build_object(
+   'rule',rr->>'rule','gaps',(SELECT jsonb_agg(DISTINCT jsonb_build_object(
+    'fact',gg->>'fact','action',gg#>>'{context,harness_action}','reason',gg->>'reason'))
+    FROM jsonb_array_elements(rr->'gaps') gg WHERE gg ? 'fact')))
+   FROM jsonb_array_elements(all_gaps0) rr);
+ END IF;
+END $d04_package$;
+
+-- A proposal cannot authorize itself. This publication gate is intentionally
+-- fail-closed until the exact producer declarations and a competent judgment
+-- exist. Never turn the current UNBOUND obligations into NOT_DUE to pass.
+DO $d04_release$
+DECLARE v plataforma.nucleo_regla_versiones%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ current0 record; stage0 record; group0 jsonb; context0 jsonb; selected0 jsonb;
+ proof0 jsonb; digest0 text; result0 jsonb; unresolved0 jsonb:='[]'::jsonb;
+ contract_count0 int; expected_rules0 int:=0; judged_rules0 int:=0;
+ release_actor0 text; release_allowed0 jsonb; release_code0 text; release_decl0 jsonb; release_sha0 text;
+BEGIN
+ SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones
+ WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND version=4;
+ IF v.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ SELECT s.stage,s.nucleo_nodo INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1 s
+ WHERE s.code='FORMALIZATION' AND s.effect_stage AND s.normative_basis='CURRENT';
+ SELECT count(*) INTO contract_count0 FROM public.lf_operation_contracts
+ WHERE operation_code='HARNESS_SANDBOX_AUDIT_LF' AND status='ACTIVE_ENFORCEMENT'
+  AND allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+  AND allowed->'sandbox_only'='true'::jsonb AND allowed->'production_allowed'='false'::jsonb
+  AND allowed->'runtime_effect_enabled'='true'::jsonb;
+ -- Resolve the immutable declaration first. Its SHA is referenced by
+ -- positive exclusions in the normative packages and must never change.
+ SELECT * INTO STRICT c FROM public.lf_operation_contracts WHERE operation_code='HARNESS_SANDBOX_AUDIT_LF'
+  AND contract_code LIKE '%-D04-E9' AND status='CANDIDATO_READ_ONLY'
+  AND allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+  AND allowed->'sandbox_only'='true'::jsonb AND allowed->'production_allowed'='false'::jsonb
+  AND allowed->'runtime_effect_enabled'='false'::jsonb;
+ IF c.contract_sha IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object(
+  'operation_code',c.operation_code,'contract_code',c.contract_code,'contract_path',c.contract_path,
+  'allowed',c.allowed,'blocked',c.blocked,'required_before_write',c.required_before_write,'required_after_write',c.required_after_write))
+ OR c.allowed#>'{prevention_preflight,occurrence_receipt_required}' IS DISTINCT FROM 'true'::jsonb
+ OR c.allowed#>'{prevention_preflight,policy_sha256}' IS DISTINCT FROM
+    to_jsonb(private.lf_sha256_jsonb_v1(c.allowed#>'{prevention_preflight,required_before_write}'))
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='D04 declaration or preventive policy integrity unresolved';END IF;
+ -- Check the complete applicable package, not only this one rule. Report all
+ -- unresolved entries so a subsequent governed repair can use exact evidence.
+ FOR current0 IN SELECT DISTINCT r.regla,r.version,p.ficha,p.condicion
+   FROM plataforma.nucleo_reglas_efectivas_v1(stage0.nucleo_nodo,transaction_timestamp()) r
+   JOIN plataforma.nucleo_regla_versiones p ON p.regla=r.regla AND p.version=r.version
+   WHERE p.efecto='BLOQUEAR' AND p.regla<>v.regla LOOP
+  expected_rules0:=expected_rules0+1;
+  IF current0.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+  THEN
+   -- Carry the precise outstanding obligation into the admitted D07 incident.
+   -- A registry row or group name is not a competent fact producer.
+   SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'condition_path',g->'condition_path','required_facts',g->'required_facts',
+    'requirements',g->'requirements') ORDER BY g->'condition_path'),'[]'::jsonb)
+   INTO group0
+   FROM jsonb_array_elements(CASE WHEN jsonb_typeof(current0.ficha#>'{aplicabilidad,groups}')='array'
+    THEN current0.ficha#>'{aplicabilidad,groups}' ELSE '[]'::jsonb END) g;
+   unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object(
+    'rule',current0.regla,'version',current0.version,
+    'binding',current0.ficha#>>'{aplicabilidad,binding_state}','groups',group0));
+  ELSE
+   IF EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=current0.regla
+     AND j.version=current0.version AND j.hash_evaluado=plataforma.nucleo_hash_paquete_v1(current0.regla,current0.version)
+     AND j.veredicto='PASS') THEN judged_rules0:=judged_rules0+1;
+   ELSE unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object('rule',current0.regla,
+    'version',current0.version,'reason','Exact competent judgment missing'));END IF;
+   FOR context0 IN SELECT DISTINCT m->'context'
+     FROM jsonb_array_elements(v.ficha#>'{aplicabilidad,groups}') g
+     CROSS JOIN LATERAL jsonb_array_elements(g->'moments') m
+     WHERE m#>>'{context,effect_scope}'='EFFECT' LOOP
+    selected0:=plataforma.nucleo_aplicabilidad_grupos_v1(current0.condicion,current0.ficha->'aplicabilidad',
+     (context0-'selector_kind')||jsonb_build_object('operation_code','HARNESS_SANDBOX_AUDIT_LF',
+      'operation_revision_sha256',public.lf_operation_revision_sha256_v1('HARNESS_SANDBOX_AUDIT_LF')));
+    IF selected0->>'status' IS DISTINCT FROM 'SELECTED' THEN
+     unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object('rule',current0.regla,'version',current0.version,'context',context0,'status',selected0->>'status','reason',selected0->>'reason'));
+    END IF;
+   END LOOP;
+  END IF;
+ END LOOP;
+ IF jsonb_array_length(unresolved0)>0 OR expected_rules0<>42 OR judged_rules0<>expected_rules0
+   OR contract_count0>1 THEN
+  RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=jsonb_build_object(
+   'candidate_version',v.version,'unresolved_rules',unresolved0,'expected_other_rules',expected_rules0,
+   'exact_other_judgments',judged_rules0,'active_sandbox_contracts',contract_count0,
+   'effect_authority',false)::text;
+ END IF;
+ -- Reuse an actual competent judgment on exactly this candidate. No generic
+ -- PASS, copied score, or fabricated ledger claim can substitute.
+ digest0:=plataforma.nucleo_hash_paquete_v1(v.regla,v.version);
+ IF v.estado='CANDIDATA' THEN
+  IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=v.regla AND j.version=v.version
+   AND j.hash_evaluado=digest0 AND j.veredicto='PASS')
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Exact competent candidate judgment required'; END IF;
+  result0:=plataforma.nucleo_regla_promover_v1(v.regla,NULL);
+  IF result0->>'resultado' IS DISTINCT FROM 'PROMOVIDA_AUTO'
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text; END IF;
+ ELSIF v.estado IS DISTINCT FROM 'PUBLICADA' OR v.vigente_hasta IS NOT NULL
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones n WHERE n.regla=v.regla AND n.version=v.version
+    AND n.estado='PUBLICADA' AND n.vigente_hasta IS NULL AND n.ficha#>>'{aplicabilidad,binding_state}'='BOUND'
+    AND plataforma.nucleo_hash_paquete_v1(n.regla,n.version)=digest0)
+ OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=v.regla AND j.version=v.version
+    AND j.hash_evaluado=digest0 AND j.veredicto='PASS')
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED';END IF;
+ -- Never replace the source declaration: exclusions bind its exact digest.
+ -- Publish a separate operational successor only after all competent
+ -- judgments, and retain the actual per-occurrence PEP/ledger checks.
+ IF EXISTS(SELECT 1 FROM public.lf_operation_execution e WHERE e.operation_code=c.operation_code AND e.status='IN_PROGRESS')
+ OR jsonb_array_length(c.allowed#>'{sandbox_construction,targets}') IS DISTINCT FROM 1
+ OR c.allowed#>>'{sandbox_construction,targets,0,schema}' IS DISTINCT FROM 'public'
+ OR c.allowed#>>'{sandbox_construction,targets,0,relation}' IS DISTINCT FROM 'lf_sandbox_runs'
+ OR c.allowed#>>'{sandbox_construction,targets,0,invoker_ref}' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+ OR (SELECT count(*) FROM jsonb_object_keys(c.allowed#>'{sandbox_construction,targets,0,actions}'))<>1
+ OR c.allowed#>>'{sandbox_construction,targets,0,actions,REGISTER_RUN,mutation_kind}' IS DISTINCT FROM 'INSERT_NEW'
+ OR c.allowed#>'{sandbox_construction,targets,0,actions,REGISTER_RUN,max_rows}' IS DISTINCT FROM '1'::jsonb
+ OR c.allowed#>'{sandbox_construction,targets,0,actions,REGISTER_RUN,row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='D04 operational successor scope unresolved';END IF;
+ -- Actual release authority remains the admitted migration execution.
+ SELECT e.execution_id INTO STRICT release_actor0 FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+ AND e.target_code ~ '^[0-9]{14}_lf_harness_d04_sandbox_effect_authority_v1$'
+ AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+ AND e.manifest->>'producer'='lf-migration-merge-train'
+ AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+ IF public.lf_router_downstream_authority_validate_v1(release_actor0)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_TRAIN_AUTHORITY_REQUIRED';END IF;
+ release_code0:=c.contract_code||'-ACTIVE';
+ release_allowed0:=(c.allowed-'authority_ceiling')||jsonb_build_object('runtime_effect_enabled',true);
+ release_decl0:=jsonb_build_object('operation_code',c.operation_code,'contract_code',release_code0,
+  'contract_path',c.contract_path,'allowed',release_allowed0,'blocked',c.blocked,
+  'required_before_write',c.required_before_write,'required_after_write',c.required_after_write);
+ release_sha0:=private.lf_sha256_jsonb_v1(release_decl0);
+ INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_path,contract_sha,allowed,blocked,
+  required_before_write,required_after_write,status,created_by_execution_id)
+ VALUES(c.operation_code,release_code0,c.contract_path,release_sha0,release_allowed0,c.blocked,
+  c.required_before_write,c.required_after_write,'ACTIVE_ENFORCEMENT',release_actor0)
+ ON CONFLICT(operation_code,contract_code) DO NOTHING;
+ IF (SELECT count(*) FROM public.lf_operation_contracts x WHERE x.operation_code=c.operation_code
+   AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE')<>1
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts x WHERE x.operation_code=c.operation_code
+  AND x.contract_code=release_code0 AND x.contract_sha=release_sha0 AND x.allowed=release_allowed0
+  AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed->'production_allowed'='false'::jsonb)
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts x WHERE x.operation_code=c.operation_code
+  AND x.contract_code=c.contract_code AND x.contract_sha=c.contract_sha AND x.status='CANDIDATO_READ_ONLY')
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='D04 operational successor readback drift';END IF;
+ RAISE NOTICE 'D04_RELEASE_CONTRACT_READY exact_judgments=% active_contracts=1 occurrence_effect_authority=false',judged_rules0+1;
+END $d04_release$;
+
+COMMIT;
+);
+       IF parts0 IS NULL OR parts0[3] IS DISTINCT FROM fact0 THEN
+        reason0:='PRODUCER_REFERENCE_UNVERIFIED';
+       ELSE
+        SELECT count(*),min(encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex'))
+        INTO source_count0,digest0 FROM pg_proc f JOIN pg_namespace ns ON ns.oid=f.pronamespace
+        WHERE f.prokind='f' AND ns.nspname=parts0[1] AND f.proname=parts0[2];
+        IF source_count0<>1 OR digest0 IS NULL THEN reason0:='PRODUCER_DEFINITION_UNVERIFIED';
+        ELSE
+         -- Discover producers, not consumers. Wildcard here denotes a reusable
+         -- verifier; the independently accredited occurrence still has exact
+         -- authorized context. A declaration alone is never a runtime proof.
+         SELECT count(*),
+          count(*) FILTER(WHERE c.allowed#>>'{producer_accreditation,consumer_operation_scope}'='*'
+           AND c.allowed#>'{producer_accreditation,requires_authorized_consumer_scope}'='true'::jsonb)
+         INTO declared0,scoped0 FROM public.lf_operation_contracts c
+         WHERE c.status='ACTIVE_ENFORCEMENT'
+          AND (c.allowed#>'{producer_accreditation,fact_resolver_definitions}') ? ref0;
+         IF declared0=0 THEN reason0:='PRODUCER_ACCREDITATION_MISSING';
+         ELSIF scoped0=0 THEN reason0:='PRODUCER_ACCREDITATION_SCOPE_UNVERIFIED';
+         ELSE
+          SELECT count(*) INTO qualified0
+          FROM public.lf_operation_contracts c
+          JOIN private.lf_evidence_resolver_registry_v1 er
+           ON er.resolver_id=c.allowed#>>'{producer_accreditation,resolver_id}'
+          WHERE c.status='ACTIVE_ENFORCEMENT' AND er.active
+           AND er.trust_level='TRUSTED_PROVIDER_BOUND'
+           AND c.allowed#>>'{producer_accreditation,consumer_operation_scope}'='*'
+           AND c.allowed#>'{producer_accreditation,requires_authorized_consumer_scope}'='true'::jsonb
+           AND c.allowed#>>ARRAY['producer_accreditation','fact_resolver_definitions',ref0]=digest0
+           AND c.contract_sha=private.lf_sha256_jsonb_v1(jsonb_build_object(
+            'operation_code',c.operation_code,'contract_code',c.contract_code,'contract_path',c.contract_path,
+            'allowed',c.allowed,'blocked',c.blocked,'required_before_write',c.required_before_write,
+            'required_after_write',c.required_after_write));
+          IF qualified0<>1 THEN reason0:='PRODUCER_ACCREDITATION_CONTRACT_UNVERIFIED';
+          ELSE
+           -- Reuse the existing append-only verified RESOLVER_RECEIPT path.
+           -- The accreditation subject is the exact rule package, fact,
+           -- moment, source definition and producer contract, not a score.
+           SELECT count(*) INTO evidence0
+           FROM public.lf_operation_contracts c
+           JOIN private.lf_evidence_resolver_registry_v1 er
+            ON er.resolver_id=c.allowed#>>'{producer_accreditation,resolver_id}'
+           JOIN private.lf_evidence_ledger_v1 l ON l.resolver_id=er.resolver_id
+           JOIN public.lf_operation_execution producer ON producer.execution_id=l.execution_id
+           WHERE c.status='ACTIVE_ENFORCEMENT' AND er.active AND er.trust_level='TRUSTED_PROVIDER_BOUND'
+            AND c.allowed#>>'{producer_accreditation,consumer_operation_scope}'='*'
+            AND c.allowed#>'{producer_accreditation,requires_authorized_consumer_scope}'='true'::jsonb
+            AND c.allowed#>>ARRAY['producer_accreditation','fact_resolver_definitions',ref0]=digest0
+            AND c.contract_sha=private.lf_sha256_jsonb_v1(jsonb_build_object(
+             'operation_code',c.operation_code,'contract_code',c.contract_code,'contract_path',c.contract_path,
+             'allowed',c.allowed,'blocked',c.blocked,'required_before_write',c.required_before_write,
+             'required_after_write',c.required_after_write))
+            AND producer.operation_code=c.operation_code AND producer.status='COMPLETED'
+            AND l.created_by_execution_id<>l.execution_id
+            AND l.provider=er.provider AND l.verification_method=er.verification_method
+            AND l.gate_code='PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION'
+            AND l.receipt_kind='RESOLVER_RECEIPT' AND l.subject_type='EVIDENCE_RESOLVER'
+            AND l.subject_ref=ref0 AND l.verification_state='VERIFIED' AND l.verified_at IS NOT NULL
+            AND l.verification_payload @> '{"provider_readback_verified":true,"digest_recomputed":true,"real_execution_verified":true,"mock_free_verified":true,"authorized_consumer_scope_verified":true,"positive_and_negative_cases_verified":true}'::jsonb
+            AND jsonb_typeof(l.receipt_payload->'producer_accreditation')='object'
+            AND l.subject_sha256=private.lf_sha256_jsonb_v1(l.receipt_payload->'producer_accreditation')
+            AND l.receipt_payload#>'{producer_accreditation,rule_version}'=to_jsonb(v_ver)
+            AND l.receipt_payload#>>'{producer_accreditation,rule_code}'=p_regla
+            AND l.receipt_payload#>>'{producer_accreditation,package_sha256}'=v_hash
+            AND l.receipt_payload#>>'{producer_accreditation,fact_code}'=fact0
+            AND l.receipt_payload#>>'{producer_accreditation,fact_resolver_ref}'=ref0
+            AND l.receipt_payload#>'{producer_accreditation,context}'=moment0->'context'
+            AND l.receipt_payload#>>'{producer_accreditation,definition_sha256}'=digest0
+            AND l.receipt_payload#>>'{producer_accreditation,producer_contract_sha256}'=c.contract_sha
+            AND l.receipt_payload#>>'{producer_accreditation,producer_execution_id}'=l.execution_id
+            AND l.receipt_payload#>>'{producer_accreditation,source_head_sha}'=l.source_head_sha
+            AND l.receipt_payload#>>'{producer_accreditation,provider_ref}'=l.provider_ref
+            AND coalesce(l.receipt_payload#>>'{producer_accreditation,output_sha256}','') ~ '^[0-9a-f]{64}
+DO $d04_proposal$
+DECLARE
+ prior plataforma.nucleo_regla_versiones%ROWTYPE;
+ g jsonb; historical jsonb; m jsonb; context0 jsonb; new_moments jsonb;
+ groups0 jsonb:='[]'::jsonb; fact0 text; refs0 jsonb; ref0 text;
+ resolver0 text; provider0 regprocedure; event0 record; stage0 record;
+ tests0 jsonb; proposal0 jsonb; result0 jsonb; candidate_version int; digest0 text;
+ issue0 text; old_moment_count int; selected0 jsonb; action0 text;
+BEGIN
+ SELECT * INTO STRICT prior FROM plataforma.nucleo_regla_versiones
+ WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND estado='PUBLICADA' AND vigente_hasta IS NULL FOR SHARE;
+ IF prior.version=4 THEN
+  IF prior.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+   OR (SELECT count(*) FROM jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') z
+    WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(z->'moments') y WHERE y#>>'{context,effect_scope}'='EFFECT'))<>7
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+  RETURN;
+ END IF;
+ IF prior.version<>3 OR prior.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+  OR jsonb_typeof(prior.ficha#>'{aplicabilidad,groups}') IS DISTINCT FROM 'array'
+  OR jsonb_array_length(prior.ficha#>'{aplicabilidad,groups}')<>7
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Exact published predecessor v3 BOUND is required'; END IF;
+ SELECT resolver_id INTO STRICT resolver0 FROM private.lf_evidence_resolver_registry_v1
+ WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+ AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+ SELECT s.stage,s.nucleo_nodo INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1 s
+ WHERE s.code='FORMALIZATION' AND s.effect_stage AND s.normative_basis='CURRENT';
+ -- Resolve the catalog identity for each existing Harness action. No event
+ -- digest or instance identity is copied into this migration.
+ FOR g IN SELECT value FROM jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') LOOP
+  IF jsonb_typeof(g->'moments') IS DISTINCT FROM 'array'
+   OR jsonb_array_length(g->'required_facts')<>1
+   OR jsonb_typeof(g->'fact_resolver_refs') IS DISTINCT FROM 'object'
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+  fact0:=g#>>'{required_facts,0}';
+  historical:=g->'moments'; old_moment_count:=jsonb_array_length(historical);
+  new_moments:=historical;
+  FOR action0 IN SELECT unnest(ARRAY['ENTER','COMPLETE']) LOOP
+   SELECT v.event_type,v.contract_sha256 INTO STRICT event0
+   FROM private.lf_harness_event_map_v1 em
+   JOIN public.v_lf_event_contract_provenance_effective_v4 v
+    ON v.event_type=em.event_code AND v.provenance_valid
+   JOIN private.lf_event_type_contracts_v2 ec ON ec.event_type=v.event_type
+    AND ec.contract_version=v.contract_version AND ec.contract_sha256=v.contract_sha256 AND ec.active
+   WHERE em.harness_event=action0;
+   IF coalesce(event0.contract_sha256,'') !~ '^[0-9a-f]{64}$'
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+   -- The old PRODUCE timing represents the pre-operation input boundary.
+   -- ENTER is its effect-stage counterpart; COMPLETE retains output timing.
+   -- This is reviewable candidate applicability, not an observed fact.
+   SELECT h.value INTO STRICT m FROM jsonb_array_elements(historical) h(value)
+   WHERE h.value#>>'{context,effect_scope}'='NO_EFFECT'
+    AND h.value#>>'{context,selector_kind}'='SHARED_EVENT_ACTION_CONTRACT'
+    AND h.value#>>'{context,harness_action}'=CASE WHEN action0='ENTER' THEN 'PRODUCE' ELSE 'COMPLETE' END;
+   context0:=jsonb_build_object('selector_kind','SHARED_EVENT_ACTION_CONTRACT','domain','plataforma',
+    'harness_action',action0,'lifecycle_stage',stage0.stage,'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
+    'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||event0.event_type,
+    'event_contract_sha256',event0.contract_sha256,'effect_scope','EFFECT',
+    'operation_code','HARNESS_SANDBOX_AUDIT_LF');
+   refs0:=g->'fact_resolver_refs';
+   IF fact0='operation_effect_mode_contract_valid' THEN
+    provider0:=to_regprocedure('private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)');
+    IF provider0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Sandbox binding resolver absent'; END IF;
+    refs0:=jsonb_build_object(fact0,'supabase://private/lf_harness_sandbox_contract_binding_v1#resolved/'||fact0);
+   END IF;
+   ref0:=refs0->>fact0;
+   IF nullif(btrim(ref0),'') IS NULL OR m->>'disposition' NOT IN ('APPLICABLE_DUE','NOT_DUE')
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+   new_moments:=new_moments||jsonb_build_array(jsonb_build_object('context',context0,'disposition',m->>'disposition')
+    ||CASE WHEN m->>'disposition'='APPLICABLE_DUE' AND refs0 IS DISTINCT FROM g->'fact_resolver_refs'
+       THEN jsonb_build_object('fact_resolver_refs',refs0) ELSE '{}'::jsonb END);
+  END LOOP;
+  IF jsonb_array_length(new_moments)<>old_moment_count+2
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE'; END IF;
+  groups0:=groups0||jsonb_build_array(g||jsonb_build_object('moments',new_moments));
+ END LOOP;
+ SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n)
+ INTO tests0 FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=prior.regla AND t.version=prior.version;
+ IF jsonb_typeof(tests0) IS DISTINCT FROM 'array' OR jsonb_array_length(tests0)=0
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ proposal0:=prior.ficha||jsonb_build_object('origen',jsonb_build_object('tipo','MIGRACION',
+  'ref','lf_harness_d04_sandbox_effect_authority_v1','solicitante',prior.ficha->>'dueno'),
+  'tipo','CAMBIO','aplicabilidad',(prior.ficha->'aplicabilidad')||jsonb_build_object('binding_state','BOUND','groups',groups0),
+  'pruebas',tests0);
+ issue0:=plataforma.nucleo_aplicabilidad_metadata_problema_v1(proposal0->'condicion',proposal0->'aplicabilidad');
+ IF issue0 IS NOT NULL OR jsonb_array_length(groups0)<>7
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=coalesce(issue0,'Required groups missing'); END IF;
+ SELECT v.version INTO candidate_version FROM plataforma.nucleo_regla_versiones v
+ WHERE v.regla=prior.regla AND v.estado='CANDIDATA' AND v.ficha=proposal0-'pruebas';
+ IF candidate_version IS NULL THEN
+  result0:=plataforma.nucleo_regla_proponer_v1(proposal0,true);
+  IF result0->>'resultado' IS DISTINCT FROM 'CANDIDATA'
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text; END IF;
+  candidate_version:=(result0->>'version')::integer;
+ END IF;
+ IF candidate_version<>4 THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ digest0:=plataforma.nucleo_hash_paquete_v1(prior.regla,candidate_version);
+ IF coalesce(digest0,'') !~ '^[0-9a-f]{64}$'
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ RAISE NOTICE 'D04_DECLARATIVE_PROPOSAL groups=% effect_moments=% candidate_version=% package=% effect_authority=false',
+  jsonb_array_length(groups0),14,candidate_version,digest0;
+END $d04_proposal$;
+-- END D04 DECLARATIVE PROPOSAL
+
+-- Materialize the E9 declaration frontier, not an effect admission. This
+-- transaction remains subject to the complete package/judgment release gate.
+DO $d04_e9_declaration$
+DECLARE
+ base0 public.lf_operation_contracts%ROWTYPE; prior0 public.lf_operation_contracts%ROWTYPE;
+ step0 public.lf_operation_step_contracts%ROWTYPE; tr public.lf_operation_execution%ROWTYPE;
+ v0 plataforma.nucleo_regla_versiones%ROWTYPE; st0 record; em0 record;
+ op0 text:='HARNESS_SANDBOX_AUDIT_LF'; step_id0 text:='sandbox_register_run';
+ code0 text; step_sha0 text; producer_sha0 text; actor0 text; stage0 text;
+ decl0 jsonb; events0 jsonb; action0 text; moment0 jsonb; group0 jsonb;
+ fact0 text; refs0 jsonb; resolved0 jsonb; outputs0 jsonb; applicability0 jsonb;
+ digest0 text; parts0 text[]; n int; ordinal0 int; candidate0 jsonb;
+ predecessor_event0 jsonb; predecessor_ref0 text; predecessor_digest0 text;
+ predecessor_parts0 text[]; predecessor_count0 int; resolver_id0 text;
+ terminal_fact0 record; terminal_producer0 regprocedure; terminal_digest0 text; terminal_count0 int;
+ exclusion_rule0 plataforma.nucleo_regla_versiones%ROWTYPE; exclusion_group0 jsonb; exclusion_fact0 text;
+ policy0 jsonb; target0 jsonb; action_policy0 jsonb; policy_digest0 text; exclusion_count0 int;
+ exclusion_spec0 record; expected_timing0 jsonb; observed_timing0 jsonb; exclusion_total0 int;
+ review0 jsonb; review_fact0 jsonb; review_disposition0 text;
+ review_count0 int;review_due0 int;review_out0 int;review_gap0 int;review_bound0 int;
+ native_issuer_count0 int; native_issuer_resolver0 text;
+ ekb_policy0 jsonb; ekb_sources0 jsonb; ekb_variants0 int; ekb_policy_count0 int;
+BEGIN
+ SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+ AND e.target_code ~ '^[0-9]{14}_lf_harness_d04_sandbox_effect_authority_v1$'
+ AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+ AND e.manifest->>'producer'='lf-migration-merge-train'
+ AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+ actor0:=tr.execution_id;
+ SELECT * INTO STRICT base0 FROM public.lf_operation_contracts WHERE operation_code=op0
+  AND status='CANDIDATO_READ_ONLY' AND allowed ? 'sandbox_construction' AND NOT allowed ? 'lifecycle';
+ SELECT * INTO STRICT prior0 FROM public.lf_operation_contracts WHERE operation_code=op0
+  AND status='ACTIVE' AND allowed ? 'lifecycle';
+ IF base0.contract_sha IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object(
+  'operation_code',base0.operation_code,'contract_code',base0.contract_code,'contract_path',base0.contract_path,
+  'allowed',base0.allowed,'blocked',base0.blocked,'required_before_write',base0.required_before_write,'required_after_write',base0.required_after_write))
+ OR base0.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+ OR base0.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+ OR base0.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'false'::jsonb
+ OR prior0.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'false'::jsonb
+ OR EXISTS(SELECT 1 FROM public.lf_operation_execution e WHERE e.operation_code=op0 AND e.status='IN_PROGRESS')
+ OR EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=op0 AND c.status='ACTIVE_ENFORCEMENT'
+  AND c.allowed ? 'sandbox_construction')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Inactive predecessor or sandbox declaration preimage unresolved';END IF;
+ -- Inherit the shared preventive policy, not a receipt from another operation.
+ -- The live catalog still has legacy contract_sha placeholders: pin the
+ -- exact policy readback as source material, never as an attested contract.
+ SELECT count(*),count(DISTINCT c.required_before_write),
+  jsonb_agg(DISTINCT c.required_before_write)->0,
+  jsonb_agg(jsonb_build_object('operation_code',c.operation_code,'contract_code',c.contract_code,
+   'contract_path',c.contract_path,'contract_sha',c.contract_sha,'status',c.status,
+   'required_before_write',c.required_before_write) ORDER BY c.operation_code)
+ INTO ekb_policy_count0,ekb_variants0,ekb_policy0,ekb_sources0
+ FROM public.lf_operation_contracts c
+ WHERE c.contract_code='CONTRACT-PRE-EKB-GATE-LF-v0.1' AND c.status='ACTIVE_ENFORCEMENT';
+ IF ekb_policy_count0=0 OR ekb_variants0<>1
+  OR EXISTS(SELECT 1 FROM jsonb_array_elements(ekb_sources0) s
+   WHERE s->>'contract_path' IS DISTINCT FROM 'supabase://public.lf_operation_step_contracts/PRE_EKB_GATE')
+  OR jsonb_typeof(ekb_policy0) IS DISTINCT FROM 'object'
+  OR ekb_policy0->'pre_ekb_gate_required' IS DISTINCT FROM 'true'::jsonb
+  OR ekb_policy0->'must_read_before_any_mutation' IS DISTINCT FROM 'true'::jsonb
+  OR jsonb_typeof(ekb_policy0->'minimum_error_codes') IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Shared preventive EKB policy source unresolved';END IF;
+ IF jsonb_array_length(ekb_policy0->'minimum_error_codes')=0
+  OR EXISTS(SELECT 1 FROM jsonb_array_elements(ekb_policy0->'minimum_error_codes') c
+   WHERE jsonb_typeof(c) IS DISTINCT FROM 'string' OR nullif(btrim(c#>>'{}'),'') IS NULL)
+  OR (SELECT count(DISTINCT c) FROM jsonb_array_elements_text(ekb_policy0->'minimum_error_codes') c)
+       <>jsonb_array_length(ekb_policy0->'minimum_error_codes')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Shared preventive EKB minimum controls invalid';END IF;
+ RAISE NOTICE 'D04_EKB_SHARED_POLICY_READBACK sources=% minimum_controls=% occurrence_receipt=false effect_authority=false',
+  ekb_policy_count0,jsonb_array_length(ekb_policy0->'minimum_error_codes');
+ SELECT * INTO STRICT v0 FROM plataforma.nucleo_regla_versiones WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND version=4
+  AND ficha#>>'{aplicabilidad,binding_state}'='BOUND';
+ SELECT stage INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1
+ WHERE code='FORMALIZATION' AND effect_stage AND normative_basis='CURRENT';
+ SELECT * INTO STRICT step0 FROM public.lf_operation_step_contracts WHERE operation_code=op0
+  AND step_id='normative_readback' AND status='ACTIVE';
+ SELECT coalesce(max(step_order),0)+1 INTO ordinal0 FROM public.lf_operation_step_contracts WHERE operation_code=op0 AND step_id<>step_id0;
+ -- Context-only step declaration; no active step judge, operation admission,
+ -- effect reservation, writer invocation or production row.
+ INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,
+  contract_code,purpose,input_required,resolver_ref,output_payload,blocking_code,mini_judge_code,
+  required_evidence_keys,status,notes,created_by_execution_id)
+ VALUES(op0,step_id0,ordinal0,ordinal0,base0.contract_code||'-E9',
+  'Evaluate the pinned sandbox effect boundary and terminal evidence',step0.input_required,
+  step0.resolver_ref,step0.output_payload,'NORMATIVE_FACT_BINDING_INCOMPLETE',step0.mini_judge_code,
+  step0.required_evidence_keys,'ACTIVE','Context declaration only; no runtime or effect authority',actor0)
+ ON CONFLICT(operation_code,step_id) DO NOTHING;
+ IF NOT EXISTS(SELECT 1 FROM public.lf_operation_step_contracts s WHERE s.operation_code=op0 AND s.step_id=step_id0
+  AND s.contract_code=base0.contract_code||'-E9' AND s.step_order=ordinal0 AND s.execution_order=ordinal0
+  AND s.status='ACTIVE' AND s.input_required=step0.input_required AND s.output_payload=step0.output_payload
+  AND s.resolver_ref=step0.resolver_ref AND s.created_by_execution_id=actor0)
+ OR EXISTS(SELECT 1 FROM public.lf_operation_step_judge_bindings j WHERE j.operation_code=op0 AND j.step_id=step_id0
+  AND j.status='ACTIVE_ENFORCEMENT')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 step declaration drift';END IF;
+ INSERT INTO private.lf_operation_step_stages_v1(operation_code,step_id,stage)
+ VALUES(op0,step_id0,stage0) ON CONFLICT(operation_code,step_id) DO NOTHING;
+ IF private.lf_step_stage_v1(op0,step_id0) IS DISTINCT FROM stage0
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 stage declaration drift';END IF;
+ step_sha0:=private.lf_step_contract_set_v1(op0)->>step_id0;
+ producer_sha0:=encode(sha256(convert_to(pg_get_functiondef(to_regprocedure(step0.resolver_ref)),'UTF8')),'hex');
+ IF coalesce(step_sha0,'') !~ '^[0-9a-f]{64}$' OR coalesce(producer_sha0,'') !~ '^[0-9a-f]{64}$'
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 declaration producer identity unresolved';END IF;
+ events0:=prior0.allowed#>'{lifecycle,events}';
+ FOR action0 IN SELECT unnest(ARRAY['ENTER','COMPLETE']) LOOP
+  SELECT v.event_type,v.contract_sha256 INTO STRICT em0 FROM private.lf_harness_event_map_v1 em
+   JOIN public.v_lf_event_contract_provenance_effective_v4 v ON v.event_type=em.event_code AND v.provenance_valid
+   WHERE em.harness_event=action0;
+  -- D03 Auto-Bind starts at a qualified declaration, not a proposed rule.
+  -- Resolve the actual predecessor event and its producer from the catalog.
+  SELECT resolver_id INTO STRICT resolver_id0 FROM private.lf_evidence_resolver_registry_v1
+   WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+   AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+  SELECT e INTO STRICT predecessor_event0
+  FROM jsonb_array_elements(prior0.allowed#>'{lifecycle,events}') e
+  JOIN private.lf_harness_event_map_v1 pe ON pe.harness_event=e->>'harness_action' AND pe.event_code=e->>'event_code'
+  JOIN public.v_lf_event_contract_provenance_effective_v4 pv ON pv.event_type=pe.event_code
+   AND pv.provenance_valid AND pv.contract_sha256=e->>'event_contract_sha256'
+  WHERE e->>'harness_action'=CASE WHEN action0='ENTER' THEN 'PRODUCE' ELSE 'COMPLETE' END
+   AND e->>'step_id'=step0.step_id
+   AND e->>'step_contract_sha256'=private.lf_step_contract_set_v1(op0)->>step0.step_id
+   AND e->>'producer_ref'=step0.resolver_ref
+   AND e->>'producer_definition_sha256'=producer_sha0
+   AND jsonb_typeof(e->'normative_outputs')='array';
+  outputs0:='[]'::jsonb;applicability0:='{}'::jsonb;refs0:='{}'::jsonb;resolved0:='{}'::jsonb;
+  FOR group0 IN SELECT value FROM jsonb_array_elements(v0.ficha#>'{aplicabilidad,groups}') LOOP
+   fact0:=group0#>>'{required_facts,0}';
+   SELECT m INTO STRICT moment0 FROM jsonb_array_elements(group0->'moments') m
+    WHERE m#>>'{context,effect_scope}'='EFFECT' AND m#>>'{context,harness_action}'=action0
+     AND m#>>'{context,lifecycle_stage}'=stage0 AND m#>>'{context,event_contract_sha256}'=em0.contract_sha256
+     AND m#>>'{context,operation_code}'=op0;
+   SELECT count(*),min(d->'fact_resolver_refs'->>fact0),min(d->'fact_resolver_definition_sha256'->>fact0)
+    INTO predecessor_count0,predecessor_ref0,predecessor_digest0
+   FROM jsonb_array_elements(predecessor_event0->'normative_outputs') d
+   WHERE d->>'resolver_id'=resolver_id0 AND jsonb_typeof(d->'fact_resolver_refs'->fact0)='string';
+   candidate0:=predecessor_event0->'normative_applicability'->fact0;
+   IF moment0->>'disposition'='NOT_DUE' THEN
+    -- Preserve the actual published event's positive exclusion, not an
+    -- exclusion synthesized from the successor or from missing data.
+    IF predecessor_count0<>0 OR candidate0->>'disposition' IS DISTINCT FROM 'NOT_DUE'
+     OR jsonb_typeof(candidate0->'reason') IS DISTINCT FROM 'string'
+     OR nullif(btrim(candidate0->>'reason'),'') IS NULL
+    THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+    applicability0:=applicability0||jsonb_build_object(fact0,candidate0);CONTINUE;
+   END IF;
+   IF moment0->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE'
+    OR predecessor_count0<>1
+    OR (candidate0 IS NOT NULL AND candidate0->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE')
+    OR group0->'fact_resolver_refs'->>fact0 IS DISTINCT FROM predecessor_ref0
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   predecessor_parts0:=regexp_match(coalesce(predecessor_ref0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
+   IF predecessor_parts0 IS NULL OR predecessor_parts0[3] IS DISTINCT FROM fact0
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   SELECT count(*) INTO n FROM pg_proc p JOIN pg_namespace ns ON ns.oid=p.pronamespace
+    WHERE p.prokind='f' AND ns.nspname=predecessor_parts0[1] AND p.proname=predecessor_parts0[2]
+    AND encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')=
+     coalesce(predecessor_digest0,CASE WHEN p.oid=to_regprocedure(predecessor_event0->>'producer_ref')
+                                      THEN predecessor_event0->>'producer_definition_sha256' END);
+   IF n<>1 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   decl0:=coalesce(moment0->'fact_resolver_refs',group0->'fact_resolver_refs');
+   parts0:=regexp_match(coalesce(decl0->>fact0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
+   IF parts0 IS NULL OR parts0[3] IS DISTINCT FROM fact0
+    OR (decl0->>fact0 IS DISTINCT FROM predecessor_ref0 AND
+      (fact0<>'operation_effect_mode_contract_valid'
+       OR to_regprocedure('private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)') IS NULL
+       OR parts0[1]<>'private' OR parts0[2]<>'lf_harness_sandbox_contract_binding_v1'))
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   SELECT count(*),min(encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')) INTO n,digest0
+    FROM pg_proc p JOIN pg_namespace ns ON ns.oid=p.pronamespace WHERE p.prokind='f' AND ns.nspname=parts0[1] AND p.proname=parts0[2];
+   IF n<>1 OR digest0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   refs0:=refs0||decl0;resolved0:=resolved0||jsonb_build_object(fact0,digest0);
+  END LOOP;
+  IF (SELECT count(*) FROM jsonb_object_keys(refs0))+(SELECT count(*) FROM jsonb_object_keys(applicability0))<>7
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 declaration coverage incomplete';END IF;
+  -- Add only terminal obligations for which the existing material producer
+  -- has an exact readback predicate. The authoritative timing is from the
+  -- current rule's own singleton group, not inferred from absence.
+  terminal_producer0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
+  IF terminal_producer0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE';END IF;
+  terminal_digest0:=encode(sha256(convert_to(pg_get_functiondef(terminal_producer0),'UTF8')),'hex');
+  SELECT count(*),min(er.resolver_id) INTO native_issuer_count0,native_issuer_resolver0
+  FROM private.lf_evidence_resolver_registry_v1 er
+  JOIN public.lf_operation_contracts c ON c.allowed#>>'{native_provider_attestation,resolver_id}'=er.resolver_id
+  WHERE er.active AND er.provider='GOVERNED_EXTERNAL' AND er.trust_level='TRUSTED_PROVIDER_BOUND'
+   AND er.verification_method='NATIVE_PROVIDER_SESSION_ATTESTATION_V1'
+   AND c.status='ACTIVE_ENFORCEMENT'
+   AND c.allowed#>>'{native_provider_attestation,consumer_operation_scope}'='*'
+   AND c.allowed#>'{native_provider_attestation,independent_provider_readback_required}'='true'::jsonb
+   AND c.allowed#>'{native_provider_attestation,authenticated_issuer_required}'='true'::jsonb
+   AND c.allowed#>'{native_provider_attestation,signature_only_sufficient}'='false'::jsonb
+   AND c.contract_sha=private.lf_sha256_jsonb_v1(jsonb_build_object(
+    'operation_code',c.operation_code,'contract_code',c.contract_code,'contract_path',c.contract_path,
+    'allowed',c.allowed,'blocked',c.blocked,'required_before_write',c.required_before_write,
+    'required_after_write',c.required_after_write));
+  RAISE NOTICE 'HARNESS_NATIVE_ISSUER_DISCOVERY operation_scope=* qualified_issuers=% effect_authority=false',native_issuer_count0;
+  terminal_count0:=0;
+  FOR terminal_fact0 IN
+   SELECT DISTINCT q.fact,q.timing
+   FROM (VALUES ('sql_effect_cardinality_verified','después de invocar efecto'),
+                ('row_effect_readback_valid','después del último writer')) q(fact,timing)
+   JOIN plataforma.nucleo_hechos h ON h.codigo=q.fact AND h.tipo_dato='boolean'
+   JOIN plataforma.nucleo_regla_versiones v ON v.estado='PUBLICADA' AND v.vigente_hasta IS NULL
+      AND v.efecto='BLOQUEAR' AND v.ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+   CROSS JOIN LATERAL jsonb_array_elements(v.ficha#>'{aplicabilidad,groups}') g
+   WHERE g->'required_facts'=jsonb_build_array(q.fact)
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(g->'requirements') rr
+      WHERE rr->>'fact_code'=q.fact AND rr->>'value_type'='boolean' AND rr->>'when_due_semantic'=q.timing)
+   ORDER BY q.fact
+  LOOP
+   IF refs0 ? terminal_fact0.fact OR applicability0 ? terminal_fact0.fact
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=terminal_fact0.fact;END IF;
+   IF action0='COMPLETE' THEN
+    refs0:=refs0||jsonb_build_object(terminal_fact0.fact,
+     'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||terminal_fact0.fact);
+    resolved0:=resolved0||jsonb_build_object(terminal_fact0.fact,terminal_digest0);
+   ELSE
+    applicability0:=applicability0||jsonb_build_object(terminal_fact0.fact,jsonb_build_object(
+     'disposition','NOT_DUE','reason','Published timing: '||terminal_fact0.timing||'; ENTER precedes sandbox writer'));
+   END IF;
+   terminal_count0:=terminal_count0+1;
+  END LOOP;
+  IF terminal_count0<>2 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Terminal rule timing drift';END IF;
+  RAISE NOTICE 'D04_EFFECT_TERMINAL_DECLARATION action=% facts=% effect_authority=false',action0,terminal_count0;
+  -- Positive exclusion: only this audit-row INSERT, not the separate
+  -- governed migration/Train or an arbitrary code-writing operation.
+  policy0:=base0.allowed->'sandbox_construction';
+  IF jsonb_typeof(policy0->'targets') IS DISTINCT FROM 'array'
+   OR jsonb_array_length(policy0->'targets')<>1
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change exclusion target unresolved';END IF;
+  target0:=policy0#>'{targets,0}';action_policy0:=target0#>'{actions,REGISTER_RUN}';
+  IF target0->>'schema' IS DISTINCT FROM 'public'
+   OR target0->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+   OR target0->>'code' IS DISTINCT FROM 'REGISTER_RUN_LF'
+   OR jsonb_typeof(target0->'actions') IS DISTINCT FROM 'object'
+   OR (SELECT count(*) FROM jsonb_object_keys(target0->'actions'))<>1
+   OR action_policy0->>'effect' IS DISTINCT FROM 'MUTATION'
+   OR action_policy0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+   OR action_policy0->'max_rows' IS DISTINCT FROM '1'::jsonb
+   OR action_policy0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+   OR action_policy0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM op0
+   OR NOT base0.blocked @> '["BUSINESS_TABLE_EFFECT","DDL","UNREGISTERED_WRITER","UNAUTHORIZED_PUBLICATION"]'::jsonb
+   OR NOT EXISTS(SELECT 1 FROM pg_proc f WHERE f.oid=to_regprocedure(target0->>'invoker_ref')
+     AND encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex')=action_policy0->>'invoker_definition_sha256')
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change exclusion scope not verified';END IF;
+  policy_digest0:=private.lf_component_digest_v1(policy0);
+  -- The conditional tenant boundary is scoped to the exact fixed audit
+  -- marker, not inferred from RLS alone or from absence of tenant receipts.
+  IF action_policy0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+   OR action_policy0#>'{row_constraint,fixed_equals}' IS DISTINCT FROM jsonb_build_object(
+    'run_notes','SANDBOX_DOMAIN:'||(policy0->>'domain_code'),'execution_mode','DRY_RUN',
+    'operation_code',op0,'production_blocked',true)
+   OR (SELECT array_agg(x ORDER BY x) FROM jsonb_array_elements_text(action_policy0->'columns') x)
+      IS DISTINCT FROM ARRAY['created_by','execution_mode','operation_code','production_blocked','run_id','run_notes','run_status','updated_by_execution_id']::text[]
+   OR NOT base0.blocked @> '["BUSINESS_TABLE_EFFECT","CROSS_DOMAIN","UPDATE","DELETE"]'::jsonb
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Fixed non-tenant audit-marker scope not verified';END IF;
+  -- An explicit local technical authorization declaration cannot stand
+  -- in for a human approval or authorize a rule promotion.
+  IF EXISTS(SELECT 1 FROM private.lf_human_decision_classification_rules_v1 r
+    WHERE r.status='ACTIVE' AND r.producer_code IN (op0,'SANDBOX_CONSTRUCTION'))
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Technical boundary conflicts with active human-decision route';END IF;
+  -- Read the original requirement set from the canonical rule. The
+  -- reviewed scope and timing are semantic bounds, not invented facts.
+  IF NOT base0.required_before_write @> '["AUTHENTICATED_NATIVE_TRANSPORT","CANONICAL_DISPATCH_RECEIPT_AND_BINDING","LIVE_LEASE_AND_FENCE","EXACT_OPERATION_REVISION"]'::jsonb
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Scoped event prerequisite declaration missing';END IF;
+  exclusion_total0:=0;
+  FOR exclusion_spec0 IN SELECT * FROM (VALUES
+   ('ATOMIC_CHANGE_MANIFEST_EQUIVALENCE','Cambio de artefacto gobernado; antes de admitir cambio y al acreditar prueba exacta.','REGISTER_RUN inserts a single sandbox audit row; the separate migration/Train retains the governed artifact-change obligation.','{"change_manifest_pins_aligned":"al preparar cambio gobernado","caller_equivalence_or_delta_verified":"cambio de función con llamadores, antes de admitir el cambio","change_checks_exact_head":"al acreditar checks del cambio","ci_executed_revision_and_channel_exact":"al acreditar CI exacta","structured_edit_boundaries_and_parse_valid":"al modificar código estructurado","protected_self_change_trusted_base_valid":"cambio que gobierna su propio gate de autorización"}'::jsonb,6),
+   ('ATOMIC_QUEUE_ADMISSION_FAIRNESS','Diseño, admisión, claim o recuperación de cola durable.','E9 uses an existing authenticated dispatch and live lease/fence; the scoped writer reserves only its effect and does not admit, claim, reprioritize or recover a queue item. Queue obligations remain due in the queue operation.','{"queue_claim_atomic_valid":"al tomar un ítem","queue_capacity_backpressure_valid":"antes de insertar en cola acotada","queue_aging_calibrated":"al diseñar o revisar prioridad de cola","queue_expired_claim_and_exception_valid":"al recuperar claim vencido o aplicar excepción de intentos"}'::jsonb,4),
+   ('MIGRATION_REPLAY_SOURCE_PARITY','Preparación, aplicación, recuperación o cierre de migración.','REGISTER_RUN is the admitted sandbox audit row INSERT, not preparation, replay, recovery or close of a migration. The separate migration/Train retains replay and source-ledger obligations.','{"migration_isolated_replay_valid":"antes de admitir migración","migration_rollback_readback_valid":"al afirmar rollback o recuperación","migration_source_ledger_parity_valid":"al acreditar fuente, ledger y estado"}'::jsonb,3),
+   ('NO_ZIP_MIGRATIONS','Resolución de fuente de familia MIGRATION, incluida tarea programada. Una obligación compuesta conserva la alternativa ruta directa / excepción de archivo. Si no se usa archivo, sus controles de excepción no aplican; ello no exime de probar prioridad Supabase y rutas directas, ni permite fabricar hechos.','REGISTER_RUN has the exact registered SQL invoker and fixed sandbox target, not migration-source selection. Migration archive and direct-source obligations remain due in the separate migration operation.','{"migration_archive_exception_complete":"Si se usa archivo comprimido, acreditar la excepción documentada; si no se usa, conservar la rama directa del AST sin inventar evidencia de excepción.","migration_archive_last_resort":"Si se usa archivo comprimido, acreditar agotamiento de rutas directas pertinentes; no exigir esa excepción a la rama directa.","migration_archive_repeat_justified":"Si se usa archivo comprimido, acreditar que no hay repetición injustificada: primera descarga o repetición respaldada por evidencia nueva.","migration_archive_used":"al elegir ruta de fuente","migration_direct_route_priority":"al resolver fuente de migración","migration_supabase_first":"al iniciar resolución de migración"}'::jsonb,1)
+  ) AS q(rule,scope,reason,timing,group_count) ORDER BY rule LOOP
+   SELECT * INTO STRICT exclusion_rule0 FROM plataforma.nucleo_regla_versiones
+    WHERE regla=exclusion_spec0.rule AND estado='PUBLICADA' AND vigente_hasta IS NULL
+     AND efecto='BLOQUEAR' AND ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+     AND ficha#>>'{aplicabilidad,scope_semantic}'=exclusion_spec0.scope;
+   expected_timing0:=exclusion_spec0.timing;
+   SELECT jsonb_object_agg(req->>'fact_code',req->>'when_due_semantic') INTO observed_timing0
+    FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') g
+    CROSS JOIN LATERAL jsonb_array_elements(g->'requirements') req;
+   IF observed_timing0 IS DISTINCT FROM expected_timing0
+    OR jsonb_array_length(exclusion_rule0.ficha#>'{aplicabilidad,groups}')<>exclusion_spec0.group_count
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||': exclusion timing drift';END IF;
+   exclusion_count0:=0;
+   FOR exclusion_group0 IN SELECT value FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') LOOP
+    IF jsonb_array_length(exclusion_group0->'required_facts')<>jsonb_array_length(exclusion_group0->'requirements')
+     OR jsonb_array_length(exclusion_group0->'required_facts')=0
+    THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||': incomplete group';END IF;
+    FOR exclusion_fact0 IN SELECT value FROM jsonb_array_elements_text(exclusion_group0->'required_facts') LOOP
+     IF NOT expected_timing0 ? exclusion_fact0 OR refs0 ? exclusion_fact0 OR applicability0 ? exclusion_fact0
+     OR (SELECT count(*) FROM jsonb_array_elements(exclusion_group0->'requirements') req
+      WHERE req->>'fact_code'=exclusion_fact0 AND req->>'when_due_semantic'=expected_timing0->>exclusion_fact0
+       AND req->>'value_type'='boolean')<>1
+     THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||':'||exclusion_fact0;END IF;
+     applicability0:=applicability0||jsonb_build_object(exclusion_fact0,jsonb_build_object(
+      'disposition','NOT_DUE','reason',exclusion_spec0.reason,
+      'exclusion_basis',jsonb_build_object('rule',exclusion_rule0.regla,'version',exclusion_rule0.version,
+       'package_digest',plataforma.nucleo_hash_paquete_v1(exclusion_rule0.regla,exclusion_rule0.version),
+       'condition_path',exclusion_group0->'condition_path','policy_sha256',policy_digest0)));
+     exclusion_count0:=exclusion_count0+1;
+    END LOOP;
+   END LOOP;
+   IF exclusion_count0<>(SELECT count(*) FROM jsonb_object_keys(expected_timing0))
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_spec0.rule||': exclusion coverage drift';END IF;
+   exclusion_total0:=exclusion_total0+exclusion_count0;
+   RAISE NOTICE 'D04_POSITIVE_SCOPED_EXCLUSION rule=% action=% groups=% facts=% effect_authority=false',
+    exclusion_spec0.rule,action0,exclusion_spec0.group_count,exclusion_count0;
+  END LOOP;
+  IF exclusion_total0<>19 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Scoped exclusion coverage drift';END IF;
+
+  -- Catalog-wide reviewed batch. Pin the exact normative timing and scope
+  -- before declaring exclusions. Unresolved due facts never gain authority.
+  review_count0:=0;review_due0:=0;review_out0:=0;review_gap0:=0;review_bound0:=0;
+  FOR review0 IN SELECT value FROM jsonb_array_elements('[
+ {
+  "rule": "ATOMIC_VERSION_LOCK_ORDER",
+  "scope": "Escritura compartida, contador, límite o lock concurrente.",
+  "groups": 3,
+  "facts": {
+   "shared_write_version_or_lock_valid": {
+    "timing": "antes de escritura compartida",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "shared_limit_transaction_atomic": {
+    "timing": "al modificar contador o límite compartido",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer inserts one new audit row; max_rows is a fixed contract limit, not a mutable shared counter. Effect guard and fence obligations remain due.",
+    "producer": null
+   },
+   "lock_order_and_backoff_valid": {
+    "timing": "al adquirir múltiples locks o reintentar conflicto",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "AUTHORIZED_RESTRICTION_PROVENANCE",
+  "scope": "Incorporación, interpretación, exclusión y cambio de restricciones, incluida autoridad de operación técnica originada en chat.",
+  "groups": 5,
+  "facts": {
+   "restriction_approval_and_origin_valid": {
+    "timing": "Al incorporar restricción, acreditar fuente y aprobación sin convertir etiqueta o rol en autoridad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 consumes the admitted restriction set, not incorporation of a restriction.",
+    "producer": null
+   },
+   "restriction_scope_and_existing_controls_valid": {
+    "timing": "Al resolver alcance técnico, administrativo o delegado: transporte autenticado, rol efectivo, operación, capacidad, dominio, entorno, efecto, recibo y mínimo privilegio antes de aplicar; no exigir login individual si el contrato no exige identidad humana ni inferir credenciales de LF_GOVERNANCE o SUPER_ADMIN_GOVERNANCE.",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "applicability_exclusion_positive_authority": {
+    "timing": "Al excluir control o decisión humana, acreditar no aplicación positiva por contrato, nunca por ausencia de datos.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "restriction_decision_semantic_parity": {
+    "timing": "Al homologar o sustituir obligación, preservar autoridad fuente y distinguir origen conversacional, procedencia nativa y ejecutor técnico.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 does not homologate or replace restrictions; separate declaration/promotion retains this obligation.",
+    "producer": null
+   },
+   "human_decision_authority_receipt_valid": {
+    "timing": "Cuando contrato exige decisión humana, verificar recibo auténtico vinculado a sujeto, alcance y efecto, sin inferirlo de propietario, chat o rol; si no exige, acreditar no aplicación por contrato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Positive contract-level technical-decision boundary for one sandbox audit INSERT_NEW; verify the exact governed scope and authenticated dispatch, not an inferred human approval.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "BOUNDED_TIMEOUT_GUARANTEED_EXIT",
+  "scope": "Operación o espera sujeta a plazo, error o recuperación.",
+  "groups": 4,
+  "facts": {
+   "operation_timeout_configured": {
+    "timing": "antes de espera u operación",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "timeout_change_causally_supported": {
+    "timing": "al alterar timeout",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed audit-row action does not alter timeout configuration.",
+    "producer": null
+   },
+   "guaranteed_exit_and_abandonment_valid": {
+    "timing": "al diseñar salida o resolver estado abandonado",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Recovery/design boundary: E9 synchronous INSERT_NEW does not design a timeout exit or resolve abandoned execution. Failure is refused and recovery retains the obligation.",
+    "producer": null
+   },
+   "retryability_and_literal_failure_valid": {
+    "timing": "al clasificar fallo o reintentar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Recovery boundary: successful E9 ENTER/COMPLETE do not classify failure or authorize retries. Failed effects remain subject to recovery and literal error handling.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CANONICAL_OPERATION_CLOCK",
+  "scope": "Operación con vigencia, vencimiento o umbral temporal.",
+  "groups": 4,
+  "facts": {
+   "operation_clock_consistent": {
+    "timing": "al resolver vigencia de la operación",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "same_transaction_visibility_valid": {
+    "timing": "al publicar y resolver vigencia en transacción",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 does not publish normative versions; the migration retains publication visibility checks.",
+    "producer": null
+   },
+   "temporal_threshold_boundary_tested": {
+    "timing": "al probar umbral de tiempo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Temporal boundary testing belongs to separate validation, not this writer.",
+    "producer": null
+   },
+   "real_deadline_under_lock_verified": {
+    "timing": "al autorizar efecto con deadline bajo lock",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "CAPABILITY_PREFLIGHT_OBSERVED",
+  "scope": "Trabajo dependiente de herramienta, recurso o canal.",
+  "groups": 3,
+  "facts": {
+   "capability_target_and_action_resolved": {
+    "timing": "al descubrir acción y recurso",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "capability_preflight_observed": {
+    "timing": "antes de trabajo dependiente",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "capability_failure_causality_scoped": {
+    "timing": "ante fallo de capacidad",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Failure boundary: successful E9 ENTER/COMPLETE are not capability-failure classification. Failure refuses the typed writer and requires recovery.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CAUSAL_EXPERIMENT_BEFORE_REPAIR",
+  "scope": "Reparación cuando causa o solución requiere acreditación.",
+  "groups": 3,
+  "facts": {
+   "repair_hypothesis_and_first_cause_evidenced": {
+    "timing": "antes de reparar causa no demostrada",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.",
+    "producer": null
+   },
+   "repair_proposed_change_causally_supported": {
+    "timing": "antes de modificar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.",
+    "producer": null
+   },
+   "repair_causal_regression_readback": {
+    "timing": "después de corrección",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN records one audit run; it does not diagnose, propose or apply a repair. Governed repair remains a separate operation.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CONTENT_FINDING_NONBLOCKING_FLOW",
+  "scope": "Diagnóstico con defectos, bloqueos o trabajo independiente.",
+  "groups": 4,
+  "facts": {
+   "flow_error_vs_content_distinguished": {
+    "timing": "al clasificar hallazgo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed typed write does not classify findings in evaluated content; repair and evaluation retain that obligation.",
+    "producer": null
+   },
+   "eligible_independent_steps_continue": {
+    "timing": "cuando quedan unidades independientes elegibles",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The exact contract contains one REGISTER_RUN action, not a dispatcher selecting independent work units; continuation remains governed by the parent operation.",
+    "producer": null
+   },
+   "material_acceptance_gate_preserved": {
+    "timing": "al decidir promoción, efecto o aceptación",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact admitted dispatch, typed SQL boundary or current normative acceptance gate; not native model or human identity.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "local_blocker_effective_scope_valid": {
+    "timing": "al declarar o reconciliar bloqueo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The typed writer does not declare, reconcile or remove a blocker; D07 and the owning operation retain that authority.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CONTEXT_BUDGET_JIT",
+  "scope": "Resolución, distribución y reanudación de contexto de operación.",
+  "groups": 3,
+  "facts": {
+   "context_policy_pin_valid": {
+    "timing": "al resolver y fijar políticas",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The single typed REGISTER_RUN mutation consumes the sealed occurrence and fixed row descriptor; it does not compile, distribute, resume or hydrate a model context capsule. The governed context compiler retains its own budget and policy obligations.",
+    "producer": null
+   },
+   "context_budget_compliant": {
+    "timing": "antes de distribuir o reanudar contexto",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The single typed REGISTER_RUN mutation consumes the sealed occurrence and fixed row descriptor; it does not compile, distribute, resume or hydrate a model context capsule. The governed context compiler retains its own budget and policy obligations.",
+    "producer": null
+   },
+   "context_minimum_jit_valid": {
+    "timing": "al seleccionar material o resolver detalle",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The single typed REGISTER_RUN mutation consumes the sealed occurrence and fixed row descriptor; it does not compile, distribute, resume or hydrate a model context capsule. The governed context compiler retains its own budget and policy obligations.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "CONTINUOUS_EXECUTION_ENFORCEMENT",
+  "scope": "Ejecución autorizada y su continuidad, incluyendo retorno y tarea programada.",
+  "groups": 3,
+  "facts": {
+   "next_eligible_step_dispatched": {
+    "timing": "cuando existe siguiente paso elegible",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "authorized_executor_and_resume_bound": {
+    "timing": "al resolver ejecutor, espera externa o reanudación",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Technical continuation requires exact authenticated admitted caller, canonical dispatch, owner pin, claim readback, live lease and fence, same execution and exact effect guard. Native provider/session provenance remains independently mandatory.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "terminal_or_blocker_claim_valid": {
+    "timing": "al afirmar cierre o bloqueo terminal",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Parent closure boundary: E9 COMPLETE records a step effect, not parent terminal return or blocker claim. Closure retains the obligation.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "DATABASE_ACCESS_ISOLATION",
+  "scope": "Diseño, cambio o verificación de acceso a BD.",
+  "groups": 3,
+  "facts": {
+   "database_effective_grants_minimal": {
+    "timing": "al definir o usar permisos efectivos",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "database_tenant_boundary_verified": {
+    "timing": "si existe frontera multi-tenant",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Single-domain, fixed audit-marker INSERT_NEW only: the target policy has no tenant-data action, tenant-specific selector or business-data effect. The governed declaration explicitly excludes cross-domain and business effects; multi-tenant access controls remain due on tenant-data operations.",
+    "producer": null
+   },
+   "database_immutable_ledger_protected": {
+    "timing": "si el objeto es ledger declarado inmutable",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "DERIVED_RELATION_SINGLE_SOURCE",
+  "scope": "Diseño de relación, persistencia derivable o identidad repetida.",
+  "groups": 3,
+  "facts": {
+   "relation_canonical_source_unique": {
+    "timing": "al elegir fuente",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer uses the fixed registered audit relation, not a source-selection or relation-design operation.",
+    "producer": null
+   },
+   "relation_derived_not_duplicated": {
+    "timing": "al diseñar relación o persistencia auxiliar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed existing audit relation is not designed or supplemented by a new derived relation.",
+    "producer": null
+   },
+   "duplicate_identity_semantic_conflict_resolved": {
+    "timing": "ante identidad estable repetida",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "DURABLE_GIT_SUPABASE_PERSISTENCE",
+  "scope": "Persistencia o traspaso de artefacto y estado operativo.",
+  "groups": 3,
+  "facts": {
+   "durable_artifact_and_state_bound": {
+    "timing": "al persistir artefacto y estado",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "durable_readback_verified": {
+    "timing": "al afirmar cierre durable",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "durable_handoff_independent_local_storage": {
+    "timing": "al traspasar o recuperar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 persists its exact receipt; this one writer does not transfer or recover an artifact handoff.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "DURABLE_RECOVERY_SINGLE_WRITER",
+  "scope": "Tarea con efecto, claim, recuperación o cierre por fallo.",
+  "groups": 3,
+  "facts": {
+   "recovery_single_writer_idempotent": {
+    "timing": "antes de ejecutar efecto o reclamar",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "recovery_cursor_and_revision_valid": {
+    "timing": "al recuperar o elegir sucesora",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "recovery_timeout_terminal_valid": {
+    "timing": "ante timeout o abandono y al declarar salida",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Recovery boundary: successful E9 write/replay does not resolve timeout or abandon execution; fence rejects expired claims.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "EFFECTIVE_VERDICT_TRANSITIVE_INVALIDATION",
+  "scope": "Lectura de veredicto efectivo, cambio material o invalidación.",
+  "groups": 3,
+  "facts": {
+   "effective_verdict_current_evidence": {
+    "timing": "al usar veredicto",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "invalidation_material_graph_propagated": {
+    "timing": "ante cambio material de dependencia",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The audit-row action does not change the dependency graph of verdicts.",
+    "producer": null
+   },
+   "invalidated_history_preserved": {
+    "timing": "al invalidar o revalidar",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The audit-row action does not invalidate or rewrite verdict history.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "EKB_PREVENTION_CLOSURE",
+  "scope": "Inicio de ejecución y cierre de bloque con errores.",
+  "groups": 2,
+  "facts": {
+   "ekb_preflight_relevant_valid": {
+    "timing": "antes de ejecutar",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Resolve the occurrence-bound preventive controls from the existing context read log, active PRE_EKB_GATE policy, actual gate executions and independently verified control receipts.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "ekb_error_learning_receipt_valid": {
+    "timing": "al cerrar bloque con error nuevo o recurrente",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "EKB failure closure boundary: successful E9 ENTER/COMPLETE do not close a block with new or recurrent error. The owner retains learning obligation on failures.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "EVIDENCE_ENVELOPE_INTEGRITY",
+  "scope": "Acreditación, transporte o uso de evidencia.",
+  "groups": 5,
+  "facts": {
+   "evidence_canonical_digest_verified": {
+    "timing": "al verificar envelope",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "evidence_identity_and_status_coherent": {
+    "timing": "al usar evidencia para decisión",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "evidence_material_transport_verified": {
+    "timing": "al transferir o recibir artefacto",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "test_receipt_mode_and_failure_preserved": {
+    "timing": "al interpretar recibo de prueba",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The effect receipt is not a test receipt; test-receipt controls remain due in validation.",
+    "producer": null
+   },
+   "causal_lineage_and_execution_layers_proven": {
+    "timing": "al acreditar procedencia y ejecución",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "FROZEN_OBLIGATION_COVERAGE",
+  "scope": "Definición y evaluación del universo de controles.",
+  "groups": 3,
+  "facts": {
+   "coverage_universe_canonical_frozen": {
+    "timing": "antes de evaluar",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "coverage_mapping_and_residual_valid": {
+    "timing": "al reconciliar cobertura",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "coverage_exclusions_authorized": {
+    "timing": "al excluir requisito",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "GOVERNED_ACTIVATION_CUTOVER",
+  "scope": "Activación, binding o retiro de control reemplazado.",
+  "groups": 4,
+  "facts": {
+   "activation_scope_and_authority_valid": {
+    "timing": "antes de habilitar efecto",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   },
+   "activation_live_consumer_evidence_valid": {
+    "timing": "antes de activar consumidor",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   },
+   "cutover_predecessor_retirement_safe": {
+    "timing": "al retirar predecesor",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   },
+   "replacement_capability_preservation_real_e2e": {
+    "timing": "al acreditar reemplazo efectivo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN consumes an admitted contract; it does not activate, replace or retire a capability. The separate governed activation retains those prerequisites.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "GOVERNED_SINGLE_WRITE_ROUTE",
+  "scope": "Escritura gobernada, tarea/PR o migración y merge.",
+  "groups": 8,
+  "facts": {
+   "canonical_write_route_valid": {
+    "timing": "al resolver writer",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "migration_train_exclusive_valid": {
+    "timing": "antes de encolar Train",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer neither enqueues nor invokes Merge Train.",
+    "producer": null
+   },
+   "merge_tracking_exact_identity": {
+    "timing": "al seguir merge",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The writer has no merge-tracking action.",
+    "producer": null
+   },
+   "canonical_task_identity_owner_unique": {
+    "timing": "antes de crear tarea, issue o PR",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action records a sandbox run; it does not create a task, issue or PR.",
+    "producer": null
+   },
+   "canonical_write_effect_scope_attested": {
+    "timing": "antes de efecto de escritura",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "migration_naming_and_applied_recovery_valid": {
+    "timing": "al nombrar migración o recuperar aplicada",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The sandbox audit writer does not name or recover a migration.",
+    "producer": null
+   },
+   "mutation_target_explicit_and_read_only_preserved": {
+    "timing": "antes de mutar superficie",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "admitted_train_head_immutable": {
+    "timing": "desde admisión hasta merge",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The sandbox audit writer does not admit or merge a GitHub Train head.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "GROUNDED_JUDGMENT_EVIDENCE",
+  "scope": "Juicio o afirmación de comportamiento de prueba.",
+  "groups": 3,
+  "facts": {
+   "judgment_exact_subject_and_evidence_valid": {
+    "timing": "antes de emitir juicio",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.",
+    "producer": null
+   },
+   "judgment_provenance_quality_separate": {
+    "timing": "al interpretar procedencia y calidad",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.",
+    "producer": null
+   },
+   "test_claim_control_specific_valid": {
+    "timing": "al afirmar resultado de prueba",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The E9 writer calculates a runtime decision and persists an effect receipt; it does not issue a normative judge verdict or a claim about test behavior. Normative judgments and PG17 claims remain separate.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "INCREMENTAL_REUSE_FOCUSED_REPAIR",
+  "scope": "Reutilización, cambio incremental o reparación.",
+  "groups": 3,
+  "facts": {
+   "reuse_compatibility_valid": {
+    "timing": "al seleccionar material existente",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "repair_scope_impact_valid": {
+    "timing": "antes de reparar y reevaluar delta",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action does not repair an artifact or modify approval scope.",
+    "producer": null
+   },
+   "reused_approval_currentness_valid": {
+    "timing": "al reutilizar aprobación",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "INSTANCE_CONFIG_NO_HARDCODE",
+  "scope": "Diseño de componente común, parámetro o destino ambiental.",
+  "groups": 5,
+  "facts": {
+   "thresholds_from_canonical_config": {
+    "timing": "al resolver umbral o valor de instancia",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "engine_instance_neutral": {
+    "timing": "al construir motor compartido",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action does not build a shared engine.",
+    "producer": null
+   },
+   "instance_parity_test_valid": {
+    "timing": "al modificar motor compartido",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action does not modify or test a shared engine.",
+    "producer": null
+   },
+   "environment_destinations_canonical": {
+    "timing": "al resolver destino",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "shared_component_ownership_scope_valid": {
+    "timing": "al definir o cambiar componente común",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The action consumes the registered writer and does not define or change a shared component.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "ISOLATED_THREAD_TRANSPORT",
+  "scope": "Transporte entre hilos o pasos con riesgo de referencia mutable.",
+  "groups": 3,
+  "facts": {
+   "thread_queue_and_stop_valid": {
+    "timing": "al coordinar hilos o cerrar cola",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a synchronous typed SQL call, not a thread-queue coordinator or closer.",
+    "producer": null
+   },
+   "step_value_isolation_valid": {
+    "timing": "al transferir dato entre pasos",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "transport_no_loss_verified": {
+    "timing": "al acreditar conservación y aislamiento",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "LEAST_PRIVILEGE_EXECUTION_BOUNDARY",
+  "scope": "Selección de herramienta, comando o efecto autorizado.",
+  "groups": 3,
+  "facts": {
+   "execution_effect_authority_scoped": {
+    "timing": "antes de producir efecto",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "execution_environment_minimal_isolated": {
+    "timing": "antes de ejecutar comando o código",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Exact admitted dispatch, typed SQL boundary or current normative acceptance gate; not native model or human identity.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "secret_and_safety_boundary_preserved": {
+    "timing": "al usar o transportar credenciales y resultados",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Verify the sealed credential-free transport envelope and application role boundary, fixed SQL invoker and persisted reservation; do not infer native provenance.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "LIVE_RULE_REFERENCE_REPLACEMENT",
+  "scope": "Promoción, modificación, reemplazo o retiro de regla.",
+  "groups": 3,
+  "facts": {
+   "live_rule_dependencies_valid": {
+    "timing": "antes de promover o cambiar referencias",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.",
+    "producer": null
+   },
+   "replacement_coverage_and_trace_valid": {
+    "timing": "al sustituir identidad",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.",
+    "producer": null
+   },
+   "retirement_consumer_verified": {
+    "timing": "antes de retirar regla o control anterior",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered single-row writer neither promotes nor replaces nor retires rules; those controls remain in the separate normative migration.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "LOTIZATION_DURABLE_HANDOFF",
+  "scope": "Trabajo extenso, cierre de lote o recuperación de checkpoint.",
+  "groups": 3,
+  "facts": {
+   "lot_scope_and_evidence_valid": {
+    "timing": "al definir lote y comprobar evidencia",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.",
+    "producer": null
+   },
+   "lot_durable_cursor_current": {
+    "timing": "al guardar o recuperar checkpoint",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.",
+    "producer": null
+   },
+   "lot_dependency_and_rediscovery_valid": {
+    "timing": "antes de continuar lote dependiente o redescubrir",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "One fixed audit-row mutation is not a lot definition, lot handoff or checkpoint-recovery operation; execution and effect receipts remain required.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "NATIVE_EXECUTOR_PROVENANCE",
+  "scope": "Ejecución seleccionada como nativa; antes de ejecutar y al registrar recibo.",
+  "groups": 5,
+  "facts": {
+   "native_executor_mode": {
+    "timing": "al comprobar par nativo modo/proveedor",
+    "type": "text",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "native_executor_provider": {
+    "timing": "al comprobar par nativo modo/proveedor",
+    "type": "text",
+    "phase": "BOTH",
+    "reason": "Read the declared provider from the exact current execution and its operation revision; native authenticity remains a separate mandatory obligation.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "native_session_current": {
+    "timing": "al ejecutar o reanudar conversación propietaria",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1",
+    "requires_qualified_native_issuer": true,
+    "residual_evidence_required": "Native conversation owner and current session require exact independent evidence. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
+   },
+   "native_provenance_valid": {
+    "timing": "al acreditar procedencia real",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1",
+    "requires_qualified_native_issuer": true,
+    "residual_evidence_required": "OIDC authenticates transport, not model/provider provenance. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
+   },
+   "native_remote_fallback_used": {
+    "timing": "al seleccionar o sustituir ejecutor nativo",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1",
+    "requires_qualified_native_issuer": true,
+    "residual_evidence_required": "Declared mode cannot prove absence of remote fallback. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
+   },
+   "native_execution_bound": {
+    "timing": "al vincular ejecución y recibo a request/etapa",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "OPERATION_TERMINAL_READBACK",
+  "scope": "Transición de estado, promoción o afirmación de cierre.",
+  "groups": 3,
+  "facts": {
+   "operation_lifecycle_layers_valid": {
+    "timing": "al interpretar transición y estados",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "producer": "lf_execution_facts_v1"
+   },
+   "operation_terminal_readback_valid": {
+    "timing": "al declarar cierre",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 step completion is not operation closure; canonical terminal operation readback remains due at the closing stage.",
+    "producer": null
+   },
+   "operation_applicable_promotion_valid": {
+    "timing": "al promover cuando corresponda",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 runtime is not normative promotion; the migration retains promotion gates.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "OPTIMIZATION_GATES_PARITY",
+  "scope": "Cambio de runtime o activación de fast/batch/cache.",
+  "groups": 3,
+  "facts": {
+   "optimized_route_gate_parity": {
+    "timing": "antes de activar ruta optimizada",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.",
+    "producer": null
+   },
+   "optimization_measurement_real_comparable": {
+    "timing": "al afirmar mejora real",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.",
+    "producer": null
+   },
+   "optimization_reuse_currentness_valid": {
+    "timing": "al reutilizar cache o resultado",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered writer has one canonical route. Idempotent effect replay is not activation of a fast, batch or cache optimization; optimization controls remain due when runtime changes.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "ORDERED_IDEMPOTENT_CALLBACK",
+  "scope": "Callback, dispatch asíncrono o evento secuenciado.",
+  "groups": 5,
+  "facts": {
+   "callback_identity_and_timeout_valid": {
+    "timing": "al registrar callback o espera",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed synchronous SQL writer does not register or await a callback.",
+    "producer": null
+   },
+   "event_sequence_enforced": {
+    "timing": "al recibir evento secuenciado",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The fixed INSERT_NEW is not a sequenced callback event stream; reservation and occurrence checks remain required.",
+    "producer": null
+   },
+   "pending_events_drain_valid": {
+    "timing": "al completar precedente con eventos pendientes",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The exact E9 action does not drain a sequenced event queue.",
+    "producer": null
+   },
+   "async_dispatch_ack_correlated": {
+    "timing": "al acreditar dispatch",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "async_upstream_output_materialized": {
+    "timing": "antes de consumir salida upstream",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact admitted dispatch, typed SQL boundary or current normative acceptance gate; not native model or human identity.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "PARENT_CHILD_RETURN_JOIN",
+  "scope": "Invocación hija, retorno de control o cierre coordinado.",
+  "groups": 3,
+  "facts": {
+   "parent_child_binding_valid": {
+    "timing": "al invocar hijo y vincular contexto",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "child_return_and_receipt_valid": {
+    "timing": "al retornar hijo completado",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 completes the effect step, not the child operation or return to parent.",
+    "producer": null
+   },
+   "parent_join_closure_valid": {
+    "timing": "cuando se pretende cerrar padre con join",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "E9 does not evaluate or close a parent join.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "SCHEDULED_AUTOMATION_LIVENESS",
+  "scope": "Inicio, ejecución, suspensión o cierre de automatización autorizada.",
+  "groups": 5,
+  "facts": {
+   "schedule_preservation_authorized": {
+    "timing": "al mantener o suspender programación",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "safe_work_exhaustion_evidenced": {
+    "timing": "al pretender cierre o suspensión por agotamiento",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "run_material_work_attribution_valid": {
+    "timing": "al reportar trabajo de corrida",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "scheduled_start_checkpoint_bound": {
+    "timing": "antes de cambio material si contrato exige inicio durable",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   },
+   "scheduler_mutation_scope_authorized": {
+    "timing": "antes de cambiar scheduler",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a single sandbox audit row mutation, not a scheduler task start, scheduled checkpoint, productivity report, backlog exhaustion decision or scheduler state change; the scheduler contract keeps these obligations.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "SCHEMA_FIRST_DURABLE_READBACK",
+  "scope": "Inspección de objeto y verificación de efecto de BD.",
+  "groups": 3,
+  "facts": {
+   "schema_inspection_current": {
+    "timing": "antes de consultar objeto no revisado",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "query_result_not_hidden": {
+    "timing": "al interpretar consulta o error",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "row_effect_readback_valid": {
+    "timing": "después del último writer",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Published terminal/readback timing; ENTER precedes the effect.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "SOURCE_AUTHORITY_RESOLUTION",
+  "scope": "Resolución y uso de fuente operativa, soporte visual o artefacto existente. Los controles condicionales también requieren acreditar positivamente su no aplicación según la regla fuente; ausencia o falla de evidencia no equivale a exclusión.",
+  "groups": 7,
+  "facts": {
+   "source_authority_supabase": {
+    "timing": "antes de usar fuente como autoridad",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_canonical_resolution_valid": {
+    "timing": "al resolver fuente canónica",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_family_classified": {
+    "timing": "antes de hidratar fuente",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_fallback_controlled": {
+    "timing": "si se necesita fallback; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_repository_binding_valid": {
+    "timing": "si se usa GitHub como implementación; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_visual_support_valid": {
+    "timing": "si se usa soporte visual; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "source_existing_artifact_valid": {
+    "timing": "en EVALUATE_EXISTING o REMEDIATE_EXISTING; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "SQL_EFFECT_SINGLE_INVOCATION",
+  "scope": "Invocación de función SQL con efecto o mutación secuencial.",
+  "groups": 3,
+  "facts": {
+   "sql_effect_invocation_isolated": {
+    "timing": "antes de invocar función con efecto",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "sql_effect_cardinality_verified": {
+    "timing": "después de invocar efecto",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Published terminal/readback timing; ENTER precedes the effect.",
+    "producer": null
+   },
+   "sql_same_row_mutation_statement_valid": {
+    "timing": "al modificar misma fila secuencialmente",
+    "type": "boolean",
+    "phase": "POST",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   }
+  }
+ },
+ {
+  "rule": "STAGE_APPROPRIATE_GENERIC_CONTRACT",
+  "scope": "Construcción y consumo de contratos compartidos, admisión, prueba y efecto según etapa, clase, dominio y entorno.",
+  "groups": 3,
+  "facts": {
+   "generic_contract_authority_valid": {
+    "timing": "Al resolver operación, destino, invocador, acciones, límites y autoridad vigente antes del efecto; no inferir permiso por estado, RLS o lectura histórica; separar solo lectura de escritura.",
+    "type": "boolean",
+    "phase": "PRE",
+    "reason": "E9 material readback from the sealed effect identity, exact dispatch and contract, or independently verified terminal receipt; no caller fact and no authority grant.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "stage_evidence_applicable": {
+    "timing": "Al exigir evidencia de etapa y clase; admitir sandbox expresamente autorizado sin exigir producción ni candidato futuro; bloquear únicamente el efecto dependiente.",
+    "type": "boolean",
+    "phase": "BOTH",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
+   },
+   "cross_class_control_valid": {
+    "timing": "Al probar clases y dominios aplicables: admisión positiva por etapa y dominio, rechazo de ausencia o cruce de autoridad, frontera de producción preservada y reutilización de infraestructura, configuración y escritores existentes.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "Cross-class and domain testing belongs to separate validation; E9 must still pass scope and authority gates.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "UNBIASED_E2E_MUTATION_ORACLE",
+  "scope": "Diseño y ejecución de pruebas E2E, negativos o mutaciones exigibles.",
+  "groups": 6,
+  "facts": {
+   "e2e_input_unbiased_valid": {
+    "timing": "al preparar E2E",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "negative_asserts_exact_control": {
+    "timing": "al ejecutar negativo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "mutation_oracle_valid": {
+    "timing": "al afirmar resistencia al contraejemplo por mutación",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "negative_fixture_baseline_precondition_valid": {
+    "timing": "antes de negativo",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "oracle_independence_and_protection_as_required": {
+    "timing": "cuando contrato exige oráculo independiente u oculto",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   },
+   "test_assertions_null_and_cardinality_fail_closed": {
+    "timing": "al definir y ejecutar aserción",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "This event is the sandbox audit-row effect, not preparation or execution of a test oracle; PG17 and separate validation retain all test obligations.",
+    "producer": null
+   }
+  }
+ },
+ {
+  "rule": "ZERO_COST_ONLY",
+  "scope": "Antes de cada invocación de runtime operativo de perfiles: los seis hechos se evalúan en una sola obligación indivisible. No se admite invocación por cumplimiento parcial, evidencia ausente ni fallback pagado.",
+  "groups": 1,
+  "facts": {
+   "atestacion_requerida_disponible": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "bypass_generador": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "costo_cero_acreditado": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "evidencia_sustituta": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "openai_api_live": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   },
+   "runtime_real_autorizado": {
+    "timing": "Conjuntamente con los otros cinco hechos, antes de cada invocación de runtime operativo de perfiles; acreditar el valor seguro exigido por la condición original, sin diferir controles ni sustituir evidencia por no aplicabilidad.",
+    "type": "boolean",
+    "phase": "OUT",
+    "reason": "The registered SQL-only audit-row writer has an exact fixed target and no profile runtime invocation. The six indivisible facts remain due before any profile runtime invocation; ZERO_COST_ONLY remains required for the sandbox plan.",
+    "producer": null
+   }
+  }
+ }
+]'::jsonb) LOOP
+   SELECT * INTO STRICT exclusion_rule0 FROM plataforma.nucleo_regla_versiones
+    WHERE regla=review0->>'rule' AND estado='PUBLICADA' AND vigente_hasta IS NULL
+     AND efecto='BLOQUEAR' AND ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+     AND ficha#>>'{aplicabilidad,scope_semantic}'=review0->>'scope';
+   SELECT jsonb_object_agg(req->>'fact_code',jsonb_build_object('timing',req->>'when_due_semantic','type',req->>'value_type'))
+   INTO observed_timing0 FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') g
+   CROSS JOIN LATERAL jsonb_array_elements(g->'requirements') req;
+   SELECT jsonb_object_agg(key,jsonb_build_object('timing',value->>'timing','type',value->>'type'))
+   INTO expected_timing0 FROM jsonb_each(review0->'facts');
+   IF observed_timing0 IS DISTINCT FROM expected_timing0 OR
+      jsonb_array_length(exclusion_rule0.ficha#>'{aplicabilidad,groups}')<>(review0->>'groups')::int
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_rule0.regla||': E9 reviewed catalog drift';END IF;
+   review_count0:=review_count0+1;
+   FOR exclusion_group0 IN SELECT value FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') LOOP
+    IF jsonb_array_length(exclusion_group0->'required_facts')<>jsonb_array_length(exclusion_group0->'requirements')
+      OR jsonb_array_length(exclusion_group0->'required_facts')=0
+    THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_rule0.regla||': incomplete reviewed group';END IF;
+    FOR exclusion_fact0 IN SELECT value FROM jsonb_array_elements_text(exclusion_group0->'required_facts') LOOP
+     review_fact0:=review0#>ARRAY['facts',exclusion_fact0];
+     IF review_fact0 IS NULL OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h
+       WHERE h.codigo=exclusion_fact0 AND h.tipo_dato=review_fact0->>'type')
+     THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': reviewed fact type drift';END IF;
+     review_disposition0:=CASE WHEN review_fact0->>'phase'='OUT'
+       OR (review_fact0->>'phase'='PRE' AND action0='COMPLETE')
+       OR (review_fact0->>'phase'='POST' AND action0='ENTER') THEN 'NOT_DUE' ELSE 'APPLICABLE_DUE' END;
+     IF review_disposition0='NOT_DUE' THEN
+      IF refs0 ? exclusion_fact0 OR (applicability0 ? exclusion_fact0 AND
+          applicability0#>>ARRAY[exclusion_fact0,'disposition'] IS DISTINCT FROM 'NOT_DUE')
+      THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': conflicting reviewed exclusion';END IF;
+      applicability0:=applicability0||jsonb_build_object(exclusion_fact0,jsonb_build_object(
+       'disposition','NOT_DUE','reason',review_fact0->>'reason',
+       'exclusion_basis',jsonb_build_object('rule',exclusion_rule0.regla,'version',exclusion_rule0.version,
+        'package_digest',plataforma.nucleo_hash_paquete_v1(exclusion_rule0.regla,exclusion_rule0.version),
+        'condition_path',exclusion_group0->'condition_path','policy_sha256',policy_digest0)));
+      review_out0:=review_out0+1;
+     ELSE
+      IF applicability0 ? exclusion_fact0 AND
+        applicability0#>>ARRAY[exclusion_fact0,'disposition'] IS DISTINCT FROM 'APPLICABLE_DUE'
+      THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': conflicting reviewed obligation';END IF;
+      applicability0:=applicability0||jsonb_build_object(exclusion_fact0,jsonb_build_object(
+       'disposition','APPLICABLE_DUE','reason',review_fact0->>'reason')
+       ||CASE WHEN review_fact0 ? 'residual_evidence_required' THEN jsonb_build_object(
+        'residual_evidence_required',review_fact0->'residual_evidence_required') ELSE '{}'::jsonb END);
+      review_due0:=review_due0+1;
+      IF review_fact0->>'producer'='lf_execution_facts_v1' AND NOT refs0 ? exclusion_fact0 THEN
+       IF to_regprocedure(step0.resolver_ref) IS DISTINCT FROM to_regprocedure('public.lf_execution_facts_v1(text,text)')
+        OR position(quote_literal(exclusion_fact0) in pg_get_functiondef(to_regprocedure(step0.resolver_ref)))=0
+       THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': existing producer declaration drift';END IF;
+       refs0:=refs0||jsonb_build_object(exclusion_fact0,'supabase://public/lf_execution_facts_v1#resolved/'||exclusion_fact0);
+       resolved0:=resolved0||jsonb_build_object(exclusion_fact0,producer_sha0);
+      END IF;
+      IF review_fact0->>'producer'='lf_harness_prepare_fact_material_candidate_v1' AND NOT refs0 ? exclusion_fact0
+        AND (review_fact0->'requires_qualified_native_issuer' IS DISTINCT FROM 'true'::jsonb OR native_issuer_count0=1) THEN
+       IF position(quote_literal(exclusion_fact0) in pg_get_functiondef(terminal_producer0))=0
+       THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': material producer declaration drift';END IF;
+       refs0:=refs0||jsonb_build_object(exclusion_fact0,'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||exclusion_fact0);
+       resolved0:=resolved0||jsonb_build_object(exclusion_fact0,terminal_digest0);
+      END IF;
+      IF refs0 ? exclusion_fact0 THEN review_bound0:=review_bound0+1;
+      ELSE review_gap0:=review_gap0+1;END IF;
+     END IF;
+    END LOOP;
+   END LOOP;
+  END LOOP;
+  IF review_count0<>38 OR review_due0<>review_bound0+review_gap0
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Reviewed E9 catalog coverage drift';END IF;
+  RAISE NOTICE 'D04_E9_CATALOG_REVIEW action=% rules=% due=% excluded=% declared_provider=% unresolved_provider=% effect_authority=false',
+    action0,review_count0,review_due0,review_out0,review_bound0,review_gap0;
+
+
+
+  SELECT resolver_id INTO STRICT digest0 FROM private.lf_evidence_resolver_registry_v1
+   WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+   AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+  outputs0:=jsonb_build_array(jsonb_build_object('output_code','SANDBOX_'||action0||'_READBACK',
+   'resolver_id',digest0,'fact_resolver_refs',refs0,'fact_resolver_definition_sha256',resolved0)
+   ||CASE WHEN action0='COMPLETE' THEN jsonb_build_object('source_action','ENTER') ELSE '{}'::jsonb END);
+  events0:=events0||jsonb_build_array(jsonb_build_object('step_id',step_id0,'harness_action',action0,
+   'event_code',em0.event_type,'event_contract_sha256',em0.contract_sha256,'step_contract_sha256',step_sha0,
+   'producer_ref',step0.resolver_ref,'producer_definition_sha256',producer_sha0,
+   'normative_outputs',outputs0,'normative_applicability',applicability0));
+ END LOOP;
+ code0:=base0.contract_code||'-D04-E9';
+ decl0:=jsonb_build_object('operation_code',op0,'contract_code',code0,'contract_path',tr.target_path,
+  'allowed',base0.allowed||jsonb_build_object('effect_class','SANDBOX_SCOPED_WRITE','authority_ceiling','CONTEXT_DECLARATION_ONLY',
+   'prevention_preflight',jsonb_build_object('required_before_write',ekb_policy0,
+    'policy_source_readback_sha256',private.lf_sha256_jsonb_v1(ekb_sources0),
+    'policy_sha256',private.lf_sha256_jsonb_v1(ekb_policy0),
+    'source_contract_attested',false,'occurrence_receipt_required',true,
+    'effect_authority',false),
+   'shared_evidence_sources',jsonb_build_object('operation_code','*',
+    'EKB_PREVENTION_CLOSURE',jsonb_build_object('source_step_contract','PRE_EKB_GATE',
+     'context_reader','public.lf_harness_context_read_v1(text,text,text[],text[])',
+     'anchor','public.fn_lf_evidence_ledger_anchor_v1','material_resolver_definition_sha256',terminal_digest0,
+     'requires_executed_control_evidence',true,'source_authority_granted',false),
+    'NATIVE_EXECUTOR_PROVENANCE',jsonb_build_object('technical_execution_binding',true,
+     'material_resolver_definition_sha256',terminal_digest0,'requires_independent_native_attestation',true,
+     'native_runtime_attested',false,'source_authority_granted',false,
+     'assurance_boundary',jsonb_build_object(
+      'scope','ANY_AUTHORIZED_OPERATION',
+      'operational_execution',jsonb_build_object('assurance_level','OPERATIONAL_EXECUTION_BOUND',
+       'sources',jsonb_build_array('public.lf_execution_owner_declare_v1','public.lf_execution_facts_v1',
+        'private.lf_execution_pins_v1','private.lf_orchestrator_dispatch_receipts_v1'),
+       'facts',jsonb_build_array('native_execution_bound'),'provider_identity_proven',false),
+      'documentary_readback',jsonb_build_object('assurance_level','DOCUMENTARY_READBACK_CONSISTENT',
+       'validator','check_native_provenance_readback','provider_identity_proven',false),
+      'native_provider_session',jsonb_build_object('assurance_level','NATIVE_PROVIDER_SESSION_ATTESTED',
+       'facts',jsonb_build_array('native_provenance_valid','native_session_current','native_remote_fallback_used'),
+       'requires_exact_occurrence',true,'requires_authorized_issuer',true,
+       'judge_independence_is_separate',true,'effect_authority_granted',false)),
+     'issuer_discovery',jsonb_build_object('interface_status','CANDIDATE_NOT_HOMOLOGATED','provider','GOVERNED_EXTERNAL','verification_method','NATIVE_PROVIDER_SESSION_ATTESTATION_V1',
+      'qualified_issuer_count',native_issuer_count0,'resolver_id',CASE WHEN native_issuer_count0=1 THEN native_issuer_resolver0 END,
+      'issuer_registration_performed',false,'independent_provider_readback_required',true,'signature_only_sufficient',false))),
+   'technical_decision_boundary',jsonb_build_object('mode','TECHNICAL_CONTRACT_ONLY','human_decision_required',false,
+   'scope','SANDBOX_ONLY','target_code','REGISTER_RUN_LF','action','REGISTER_RUN',
+   'mutation_kind','INSERT_NEW','max_rows',1,'production_allowed',false,
+   'normative_approval_substitution_allowed',false,'policy_sha256',policy_digest0),
+   'tenant_boundary_model',jsonb_build_object('mode','SINGLE_DOMAIN_AUDIT_MARKER','domain_code',policy0->>'domain_code',
+    'target_code','REGISTER_RUN_LF','action','REGISTER_RUN','tenant_data_allowed',false,'policy_sha256',policy_digest0),
+   'lifecycle',jsonb_build_object('domain',prior0.allowed#>>'{lifecycle,domain}','version',(prior0.allowed#>>'{lifecycle,version}')::int+1,
+    'predecessor',jsonb_build_object('contract_code',prior0.contract_code,'contract_sha256',prior0.contract_sha,'version',prior0.allowed#>'{lifecycle,version}'),'events',events0)),
+  'blocked',base0.blocked,'required_before_write',base0.required_before_write,'required_after_write',base0.required_after_write);
+ digest0:=private.lf_sha256_jsonb_v1(decl0);
+ INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_path,contract_sha,allowed,blocked,
+  required_before_write,required_after_write,status,created_by_execution_id)
+ VALUES(op0,code0,tr.target_path,digest0,decl0->'allowed',decl0->'blocked',decl0->'required_before_write',
+  decl0->'required_after_write','CANDIDATO_READ_ONLY',actor0) ON CONFLICT(operation_code,contract_code) DO NOTHING;
+ IF NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=op0 AND c.contract_code=code0
+  AND c.contract_sha=digest0 AND c.allowed=decl0->'allowed' AND c.status='CANDIDATO_READ_ONLY'
+  AND c.allowed->'runtime_effect_enabled'='false'::jsonb AND c.allowed->'production_allowed'='false'::jsonb)
+ OR EXISTS(SELECT 1 FROM public.lf_operation_effect_guard WHERE execution_id=actor0)
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 candidate readback drift';END IF;
+ RAISE NOTICE 'D04_E9_DECLARATION_READBACK actions=2 groups=7 contract=% step=% effect_authority=false runtime_activation=false',digest0,step_sha0;
+END $d04_e9_declaration$;
+
+-- Reuse the D03 declaration-to-successor algorithm for the entire effective
+-- package, scoped to the same governed sandbox operation. An absent declaration
+-- cannot become NOT_DUE. No judgment is synthesized and no historical row edited.
+DO $d04_package$
+DECLARE
+ prior plataforma.nucleo_regla_versiones%ROWTYPE; stage0 record;
+ moments0 jsonb; moment0 jsonb; group0 jsonb; fact0 text;
+ refs0 jsonb; local_refs0 jsonb; groups0 jsonb; group_moments0 jsonb;
+ gaps0 jsonb; all_gaps0 jsonb:='[]'::jsonb;
+ ref0 text; digest0 text; parts0 text[]; resolver0 text; explicit0 jsonb;
+ n int; verified0 int; due0 int; not_due0 int; group_bad0 boolean;
+ disposition0 text; metadata0 jsonb; tests0 jsonb; proposal0 jsonb; issue0 text;
+ result0 jsonb; candidate0 int; package0 text; proposed0 int:=0; promoted0 int:=0;
+ inspected0 int:=0; pending_judgment0 jsonb:='[]'::jsonb;
+BEGIN
+ SELECT s.stage,s.nucleo_nodo INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1 s
+ WHERE s.code='FORMALIZATION' AND s.effect_stage AND s.normative_basis='CURRENT';
+ SELECT resolver_id INTO STRICT resolver0 FROM private.lf_evidence_resolver_registry_v1
+ WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+ AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+ SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_object(
+   'context',jsonb_build_object('selector_kind','SHARED_EVENT_ACTION_CONTRACT',
+    'domain',c.allowed#>>'{lifecycle,domain}','harness_action',em.harness_event,
+    'lifecycle_stage',st.stage,'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
+    'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||v.event_type,
+    'event_contract_sha256',v.contract_sha256,'effect_scope','EFFECT','operation_code',c.operation_code),
+   'outputs',ev->'normative_outputs','applicability',ev->'normative_applicability',
+   'producer_ref',ev->>'producer_ref','producer_digest',ev->>'producer_definition_sha256',
+   'exclusion_source',jsonb_build_object('contract_code',c.contract_code,'contract_sha256',c.contract_sha))),'[]'::jsonb)
+ INTO moments0
+ FROM public.lf_operation_contracts c
+ CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.allowed#>'{lifecycle,events}')='array'
+  THEN c.allowed#>'{lifecycle,events}' ELSE '[]'::jsonb END) q(ev)
+ JOIN public.lf_operation_step_contracts sc ON sc.operation_code=c.operation_code
+  AND sc.step_id=ev->>'step_id' AND sc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
+ JOIN private.lf_lifecycle_stages_v1 st ON st.stage=private.lf_step_stage_v1(c.operation_code,sc.step_id)
+ JOIN private.lf_harness_event_map_v1 em ON em.event_code=ev->>'event_code' AND em.harness_event=ev->>'harness_action'
+ JOIN public.v_lf_event_contract_provenance_effective_v4 v ON v.event_type=em.event_code
+  AND v.contract_sha256=ev->>'event_contract_sha256' AND v.provenance_valid
+ JOIN pg_proc p ON p.oid=to_regprocedure(ev->>'producer_ref') AND p.prokind='f'
+ WHERE c.operation_code='HARNESS_SANDBOX_AUDIT_LF'
+ AND c.allowed#>>'{lifecycle,domain}'='plataforma'
+ AND c.allowed->'sandbox_only'='true'::jsonb AND c.allowed->'production_allowed'='false'::jsonb
+ AND st.effect_stage AND st.stage=stage0.stage AND st.normative_basis='CURRENT'
+ AND ev->>'step_contract_sha256'=private.lf_step_contract_set_v1(c.operation_code)->>sc.step_id
+ AND ev->>'producer_definition_sha256'=encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')
+ AND jsonb_typeof(ev->'normative_outputs')='array'
+ AND em.harness_event IN ('ENTER','COMPLETE') AND c.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+ AND ((c.status='ACTIVE_ENFORCEMENT' AND c.allowed->'runtime_effect_enabled'='true'::jsonb)
+  OR (c.status='CANDIDATO_READ_ONLY' AND c.allowed->'runtime_effect_enabled'='false'::jsonb
+   AND c.allowed->>'authority_ceiling'='CONTEXT_DECLARATION_ONLY' AND c.contract_code LIKE '%-D04-E9'));
+ IF jsonb_array_length(moments0)<>2 OR (SELECT count(DISTINCT m#>>'{context,harness_action}')
+   FROM jsonb_array_elements(moments0) m)<>2
+  OR EXISTS(SELECT 1 FROM jsonb_array_elements(moments0) m
+   WHERE m#>>'{context,effect_scope}' IS DISTINCT FROM 'EFFECT'
+    OR m#>>'{context,lifecycle_stage}' IS DISTINCT FROM stage0.stage
+    OR m#>>'{context,operation_code}' IS DISTINCT FROM 'HARNESS_SANDBOX_AUDIT_LF')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='D04 exact EFFECT declaration set unresolved';END IF;
+ -- The existing historical v3 package remains intact. This discovery set
+ -- must not require D03 to materialize obligations for D04 or infer an
+ -- exclusion from missing declarations. Release still checks every effective
+ -- blocking rule and requires a competent judgment for each successor.
+ RAISE NOTICE 'D04_EFFECT_PACKAGE_SCOPE actions=2 effect_scope=EFFECT historical_rebind=false effect_authority=false';
+ FOR prior IN SELECT p.* FROM plataforma.nucleo_regla_versiones p
+ WHERE p.estado='PUBLICADA' AND p.vigente_hasta IS NULL AND p.efecto='BLOQUEAR'
+ AND p.regla<>'VERSIONED_CONTRACT_BOUNDARY' AND p.ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+ AND EXISTS(SELECT 1 FROM plataforma.nucleo_reglas_efectivas_v1(stage0.nucleo_nodo,transaction_timestamp()) e
+  WHERE e.regla=p.regla AND e.version=p.version) ORDER BY p.regla
+ LOOP
+  inspected0:=inspected0+1;groups0:='[]'::jsonb;gaps0:='[]'::jsonb;
+  IF (SELECT count(DISTINCT x#>>'{context,harness_action}') FROM jsonb_array_elements(moments0) x
+    WHERE x#>>'{context,effect_scope}'='EFFECT')<>2 THEN
+   gaps0:=gaps0||jsonb_build_array(jsonb_build_object('reason','EFFECT_EVENT_DECLARATIONS_MISSING'));
+  END IF;
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(moments0) x GROUP BY x->'context' HAVING count(*)<>1) THEN
+   gaps0:=gaps0||jsonb_build_array(jsonb_build_object('reason','AMBIGUOUS_EVENT_DECLARATION'));
+  END IF;
+  FOR group0 IN SELECT value FROM jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') LOOP
+   refs0:='{}'::jsonb;group_moments0:='[]'::jsonb;group_bad0:=false;
+   FOR moment0 IN SELECT value FROM jsonb_array_elements(moments0) ORDER BY value->'context' LOOP
+    due0:=0;not_due0:=0;local_refs0:='{}'::jsonb;
+    FOR fact0 IN SELECT value FROM jsonb_array_elements_text(group0->'required_facts') LOOP
+     SELECT count(*),min(d->'fact_resolver_refs'->>fact0),min(d->'fact_resolver_definition_sha256'->>fact0)
+      INTO n,ref0,digest0 FROM jsonb_array_elements(moment0->'outputs') d
+      WHERE d->>'resolver_id'=resolver0 AND jsonb_typeof(d->'fact_resolver_refs'->fact0)='string';
+     explicit0:=moment0->'applicability'->fact0;
+     IF n=0 AND explicit0->>'disposition'='NOT_DUE'
+       AND jsonb_typeof(explicit0->'reason')='string' AND nullif(btrim(explicit0->>'reason'),'') IS NOT NULL THEN
+      not_due0:=not_due0+1;CONTINUE;
+     END IF;
+     parts0:=regexp_match(coalesce(ref0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
+     verified0:=0;
+     IF n=1 AND parts0 IS NOT NULL AND parts0[3]=fact0 THEN
+      SELECT count(*) INTO verified0 FROM pg_proc f JOIN pg_namespace ns ON ns.oid=f.pronamespace
+       WHERE f.prokind='f' AND ns.nspname=parts0[1] AND f.proname=parts0[2]
+        AND encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex')=
+         coalesce(digest0,CASE WHEN f.oid=to_regprocedure(moment0->>'producer_ref') THEN moment0->>'producer_digest' END);
+     END IF;
+     IF n<>1 OR verified0<>1 OR (explicit0 IS NOT NULL AND explicit0->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE') THEN
+      group_bad0:=true;
+      gaps0:=gaps0||jsonb_build_array(jsonb_build_object('condition_path',group0->'condition_path',
+       'fact',fact0,'context',moment0->'context','declared_candidates',n,'verified_resolvers',verified0,
+       'reason',CASE WHEN n=0 THEN 'DECLARATION_OR_APPLICABILITY_MISSING' WHEN n<>1 THEN 'DECLARATION_AMBIGUOUS'
+        WHEN verified0<>1 THEN 'RESOLVER_DEFINITION_UNVERIFIED' ELSE 'CONFLICTING_APPLICABILITY_DECLARATION' END));
+     ELSE
+      local_refs0:=local_refs0||jsonb_build_object(fact0,ref0);
+      IF NOT refs0 ? fact0 THEN refs0:=refs0||jsonb_build_object(fact0,ref0); END IF;
+      due0:=due0+1;
+     END IF;
+    END LOOP;
+    disposition0:=CASE WHEN due0=jsonb_array_length(group0->'required_facts') THEN 'APPLICABLE_DUE'
+     WHEN not_due0=jsonb_array_length(group0->'required_facts') THEN 'NOT_DUE' END;
+    IF disposition0 IS NULL THEN group_bad0:=true;
+    ELSE
+     group_moments0:=group_moments0||jsonb_build_array(jsonb_build_object('context',moment0->'context','disposition',disposition0)
+      ||CASE WHEN disposition0='APPLICABLE_DUE' THEN jsonb_build_object('fact_resolver_refs',local_refs0)
+        ELSE jsonb_build_object('exclusion_source',moment0->'exclusion_source') END);
+    END IF;
+   END LOOP;
+   IF NOT group_bad0 AND jsonb_array_length(group_moments0)=jsonb_array_length(moments0)
+    AND ((SELECT count(*) FROM jsonb_object_keys(refs0))=jsonb_array_length(group0->'required_facts')
+     OR (refs0='{}'::jsonb AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(group_moments0) x
+       WHERE x->>'disposition' IS DISTINCT FROM 'NOT_DUE'))) THEN
+    groups0:=groups0||jsonb_build_array(group0||jsonb_build_object('moments',group_moments0,'fact_resolver_refs',refs0));
+   ELSE gaps0:=gaps0||jsonb_build_array(jsonb_build_object('condition_path',group0->'condition_path',
+    'reason','GROUP_POSITIVE_BINDING_INCOMPLETE','required_facts',group0->'required_facts'));END IF;
+  END LOOP;
+  IF jsonb_array_length(gaps0)>0 OR jsonb_array_length(groups0)<>jsonb_array_length(prior.ficha#>'{aplicabilidad,groups}') THEN
+   all_gaps0:=all_gaps0||jsonb_build_array(jsonb_build_object('rule',prior.regla,'version',prior.version,'gaps',gaps0));CONTINUE;
+  END IF;
+  metadata0:=(prior.ficha->'aplicabilidad')||jsonb_build_object('binding_state','BOUND','groups',groups0);
+  issue0:=plataforma.nucleo_aplicabilidad_metadata_problema_v1(prior.condicion,metadata0);
+  IF issue0 IS NOT NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=prior.regla||':'||issue0; END IF;
+  SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n)
+   INTO tests0 FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=prior.regla AND t.version=prior.version;
+  IF jsonb_typeof(tests0) IS DISTINCT FROM 'array' OR jsonb_array_length(tests0)=0 THEN
+   RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=prior.regla;END IF;
+  proposal0:=prior.ficha||jsonb_build_object('tipo','CAMBIO','origen',jsonb_build_object('tipo','MIGRACION',
+   'ref','lf_harness_d04_sandbox_effect_authority_v1','solicitante',prior.ficha->>'dueno'),'aplicabilidad',metadata0,'pruebas',tests0);
+  candidate0:=NULL;
+  SELECT version INTO candidate0 FROM plataforma.nucleo_regla_versiones
+   WHERE regla=prior.regla AND estado='CANDIDATA' AND ficha=proposal0-'pruebas';
+  IF candidate0 IS NULL THEN
+   result0:=plataforma.nucleo_regla_proponer_v1(proposal0,true);
+   IF result0->>'resultado' IS DISTINCT FROM 'CANDIDATA' THEN
+    RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text;END IF;
+   candidate0:=(result0->>'version')::int;
+  END IF;
+  proposed0:=proposed0+1;
+  package0:=plataforma.nucleo_hash_paquete_v1(prior.regla,candidate0);
+  IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=prior.regla AND j.version=candidate0
+   AND j.hash_evaluado=package0 AND j.veredicto='PASS') THEN
+   pending_judgment0:=pending_judgment0||jsonb_build_array(jsonb_build_object('rule',prior.regla,'version',candidate0,'package',package0));
+   CONTINUE;
+  END IF;
+  result0:=plataforma.nucleo_regla_promover_v1(prior.regla,NULL);
+  IF result0->>'resultado' IS DISTINCT FROM 'PROMOVIDA_AUTO' THEN
+   RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text;END IF;
+  promoted0:=promoted0+1;
+ END LOOP;
+ RAISE NOTICE 'D04_EFFECTIVE_PACKAGE_BINDING %',jsonb_build_object('inspected',inspected0,
+  'qualified_moments',jsonb_array_length(moments0),'proposed',proposed0,'promoted',promoted0,
+  'pending_judgments',pending_judgment0,'unresolved_rules',jsonb_array_length(all_gaps0),'effect_authority',false);
+ -- Report the first exact missing producer obligation without logging a huge
+ -- repeated cross product. The release gate reports every remaining rule.
+ IF jsonb_array_length(all_gaps0)>0 THEN
+  RAISE NOTICE 'D04_EFFECTIVE_PACKAGE_FIRST_GAP %',jsonb_build_object('rule',all_gaps0#>'{0,rule}',
+   'version',all_gaps0#>'{0,version}','gap',all_gaps0#>'{0,gaps,0}');
+  -- Preserve the complete unresolved fact/action set for the next admitted
+  -- repair, without leaking execution data or substituting a first-gap loop.
+  RAISE NOTICE 'D04_EFFECTIVE_PACKAGE_RESIDUAL %',(SELECT jsonb_agg(jsonb_build_object(
+   'rule',rr->>'rule','gaps',(SELECT jsonb_agg(DISTINCT jsonb_build_object(
+    'fact',gg->>'fact','action',gg#>>'{context,harness_action}','reason',gg->>'reason'))
+    FROM jsonb_array_elements(rr->'gaps') gg WHERE gg ? 'fact')))
+   FROM jsonb_array_elements(all_gaps0) rr);
+ END IF;
+END $d04_package$;
+
+-- A proposal cannot authorize itself. This publication gate is intentionally
+-- fail-closed until the exact producer declarations and a competent judgment
+-- exist. Never turn the current UNBOUND obligations into NOT_DUE to pass.
+DO $d04_release$
+DECLARE v plataforma.nucleo_regla_versiones%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
+ current0 record; stage0 record; group0 jsonb; context0 jsonb; selected0 jsonb;
+ proof0 jsonb; digest0 text; result0 jsonb; unresolved0 jsonb:='[]'::jsonb;
+ contract_count0 int; expected_rules0 int:=0; judged_rules0 int:=0;
+ release_actor0 text; release_allowed0 jsonb; release_code0 text; release_decl0 jsonb; release_sha0 text;
+BEGIN
+ SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones
+ WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND version=4;
+ IF v.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ SELECT s.stage,s.nucleo_nodo INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1 s
+ WHERE s.code='FORMALIZATION' AND s.effect_stage AND s.normative_basis='CURRENT';
+ SELECT count(*) INTO contract_count0 FROM public.lf_operation_contracts
+ WHERE operation_code='HARNESS_SANDBOX_AUDIT_LF' AND status='ACTIVE_ENFORCEMENT'
+  AND allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+  AND allowed->'sandbox_only'='true'::jsonb AND allowed->'production_allowed'='false'::jsonb
+  AND allowed->'runtime_effect_enabled'='true'::jsonb;
+ -- Resolve the immutable declaration first. Its SHA is referenced by
+ -- positive exclusions in the normative packages and must never change.
+ SELECT * INTO STRICT c FROM public.lf_operation_contracts WHERE operation_code='HARNESS_SANDBOX_AUDIT_LF'
+  AND contract_code LIKE '%-D04-E9' AND status='CANDIDATO_READ_ONLY'
+  AND allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+  AND allowed->'sandbox_only'='true'::jsonb AND allowed->'production_allowed'='false'::jsonb
+  AND allowed->'runtime_effect_enabled'='false'::jsonb;
+ IF c.contract_sha IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object(
+  'operation_code',c.operation_code,'contract_code',c.contract_code,'contract_path',c.contract_path,
+  'allowed',c.allowed,'blocked',c.blocked,'required_before_write',c.required_before_write,'required_after_write',c.required_after_write))
+ OR c.allowed#>'{prevention_preflight,occurrence_receipt_required}' IS DISTINCT FROM 'true'::jsonb
+ OR c.allowed#>'{prevention_preflight,policy_sha256}' IS DISTINCT FROM
+    to_jsonb(private.lf_sha256_jsonb_v1(c.allowed#>'{prevention_preflight,required_before_write}'))
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='D04 declaration or preventive policy integrity unresolved';END IF;
+ -- Check the complete applicable package, not only this one rule. Report all
+ -- unresolved entries so a subsequent governed repair can use exact evidence.
+ FOR current0 IN SELECT DISTINCT r.regla,r.version,p.ficha,p.condicion
+   FROM plataforma.nucleo_reglas_efectivas_v1(stage0.nucleo_nodo,transaction_timestamp()) r
+   JOIN plataforma.nucleo_regla_versiones p ON p.regla=r.regla AND p.version=r.version
+   WHERE p.efecto='BLOQUEAR' AND p.regla<>v.regla LOOP
+  expected_rules0:=expected_rules0+1;
+  IF current0.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
+  THEN
+   -- Carry the precise outstanding obligation into the admitted D07 incident.
+   -- A registry row or group name is not a competent fact producer.
+   SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'condition_path',g->'condition_path','required_facts',g->'required_facts',
+    'requirements',g->'requirements') ORDER BY g->'condition_path'),'[]'::jsonb)
+   INTO group0
+   FROM jsonb_array_elements(CASE WHEN jsonb_typeof(current0.ficha#>'{aplicabilidad,groups}')='array'
+    THEN current0.ficha#>'{aplicabilidad,groups}' ELSE '[]'::jsonb END) g;
+   unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object(
+    'rule',current0.regla,'version',current0.version,
+    'binding',current0.ficha#>>'{aplicabilidad,binding_state}','groups',group0));
+  ELSE
+   IF EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=current0.regla
+     AND j.version=current0.version AND j.hash_evaluado=plataforma.nucleo_hash_paquete_v1(current0.regla,current0.version)
+     AND j.veredicto='PASS') THEN judged_rules0:=judged_rules0+1;
+   ELSE unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object('rule',current0.regla,
+    'version',current0.version,'reason','Exact competent judgment missing'));END IF;
+   FOR context0 IN SELECT DISTINCT m->'context'
+     FROM jsonb_array_elements(v.ficha#>'{aplicabilidad,groups}') g
+     CROSS JOIN LATERAL jsonb_array_elements(g->'moments') m
+     WHERE m#>>'{context,effect_scope}'='EFFECT' LOOP
+    selected0:=plataforma.nucleo_aplicabilidad_grupos_v1(current0.condicion,current0.ficha->'aplicabilidad',
+     (context0-'selector_kind')||jsonb_build_object('operation_code','HARNESS_SANDBOX_AUDIT_LF',
+      'operation_revision_sha256',public.lf_operation_revision_sha256_v1('HARNESS_SANDBOX_AUDIT_LF')));
+    IF selected0->>'status' IS DISTINCT FROM 'SELECTED' THEN
+     unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object('rule',current0.regla,'version',current0.version,'context',context0,'status',selected0->>'status','reason',selected0->>'reason'));
+    END IF;
+   END LOOP;
+  END IF;
+ END LOOP;
+ IF jsonb_array_length(unresolved0)>0 OR expected_rules0<>42 OR judged_rules0<>expected_rules0
+   OR contract_count0>1 THEN
+  RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=jsonb_build_object(
+   'candidate_version',v.version,'unresolved_rules',unresolved0,'expected_other_rules',expected_rules0,
+   'exact_other_judgments',judged_rules0,'active_sandbox_contracts',contract_count0,
+   'effect_authority',false)::text;
+ END IF;
+ -- Reuse an actual competent judgment on exactly this candidate. No generic
+ -- PASS, copied score, or fabricated ledger claim can substitute.
+ digest0:=plataforma.nucleo_hash_paquete_v1(v.regla,v.version);
+ IF v.estado='CANDIDATA' THEN
+  IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=v.regla AND j.version=v.version
+   AND j.hash_evaluado=digest0 AND j.veredicto='PASS')
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Exact competent candidate judgment required'; END IF;
+  result0:=plataforma.nucleo_regla_promover_v1(v.regla,NULL);
+  IF result0->>'resultado' IS DISTINCT FROM 'PROMOVIDA_AUTO'
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text; END IF;
+ ELSIF v.estado IS DISTINCT FROM 'PUBLICADA' OR v.vigente_hasta IS NOT NULL
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones n WHERE n.regla=v.regla AND n.version=v.version
+    AND n.estado='PUBLICADA' AND n.vigente_hasta IS NULL AND n.ficha#>>'{aplicabilidad,binding_state}'='BOUND'
+    AND plataforma.nucleo_hash_paquete_v1(n.regla,n.version)=digest0)
+ OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=v.regla AND j.version=v.version
+    AND j.hash_evaluado=digest0 AND j.veredicto='PASS')
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED';END IF;
+ -- Never replace the source declaration: exclusions bind its exact digest.
+ -- Publish a separate operational successor only after all competent
+ -- judgments, and retain the actual per-occurrence PEP/ledger checks.
+ IF EXISTS(SELECT 1 FROM public.lf_operation_execution e WHERE e.operation_code=c.operation_code AND e.status='IN_PROGRESS')
+ OR jsonb_array_length(c.allowed#>'{sandbox_construction,targets}') IS DISTINCT FROM 1
+ OR c.allowed#>>'{sandbox_construction,targets,0,schema}' IS DISTINCT FROM 'public'
+ OR c.allowed#>>'{sandbox_construction,targets,0,relation}' IS DISTINCT FROM 'lf_sandbox_runs'
+ OR c.allowed#>>'{sandbox_construction,targets,0,invoker_ref}' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+ OR (SELECT count(*) FROM jsonb_object_keys(c.allowed#>'{sandbox_construction,targets,0,actions}'))<>1
+ OR c.allowed#>>'{sandbox_construction,targets,0,actions,REGISTER_RUN,mutation_kind}' IS DISTINCT FROM 'INSERT_NEW'
+ OR c.allowed#>'{sandbox_construction,targets,0,actions,REGISTER_RUN,max_rows}' IS DISTINCT FROM '1'::jsonb
+ OR c.allowed#>'{sandbox_construction,targets,0,actions,REGISTER_RUN,row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='D04 operational successor scope unresolved';END IF;
+ -- Actual release authority remains the admitted migration execution.
+ SELECT e.execution_id INTO STRICT release_actor0 FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+ AND e.target_code ~ '^[0-9]{14}_lf_harness_d04_sandbox_effect_authority_v1$'
+ AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+ AND e.manifest->>'producer'='lf-migration-merge-train'
+ AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+ IF public.lf_router_downstream_authority_validate_v1(release_actor0)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_TRAIN_AUTHORITY_REQUIRED';END IF;
+ release_code0:=c.contract_code||'-ACTIVE';
+ release_allowed0:=(c.allowed-'authority_ceiling')||jsonb_build_object('runtime_effect_enabled',true);
+ release_decl0:=jsonb_build_object('operation_code',c.operation_code,'contract_code',release_code0,
+  'contract_path',c.contract_path,'allowed',release_allowed0,'blocked',c.blocked,
+  'required_before_write',c.required_before_write,'required_after_write',c.required_after_write);
+ release_sha0:=private.lf_sha256_jsonb_v1(release_decl0);
+ INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_path,contract_sha,allowed,blocked,
+  required_before_write,required_after_write,status,created_by_execution_id)
+ VALUES(c.operation_code,release_code0,c.contract_path,release_sha0,release_allowed0,c.blocked,
+  c.required_before_write,c.required_after_write,'ACTIVE_ENFORCEMENT',release_actor0)
+ ON CONFLICT(operation_code,contract_code) DO NOTHING;
+ IF (SELECT count(*) FROM public.lf_operation_contracts x WHERE x.operation_code=c.operation_code
+   AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE')<>1
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts x WHERE x.operation_code=c.operation_code
+  AND x.contract_code=release_code0 AND x.contract_sha=release_sha0 AND x.allowed=release_allowed0
+  AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed->'production_allowed'='false'::jsonb)
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts x WHERE x.operation_code=c.operation_code
+  AND x.contract_code=c.contract_code AND x.contract_sha=c.contract_sha AND x.status='CANDIDATO_READ_ONLY')
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='D04 operational successor readback drift';END IF;
+ RAISE NOTICE 'D04_RELEASE_CONTRACT_READY exact_judgments=% active_contracts=1 occurrence_effect_authority=false',judged_rules0+1;
+END $d04_release$;
+
+COMMIT;
+;
+           IF evidence0<>1 THEN reason0:='PRODUCER_ACCREDITATION_RUNTIME_EVIDENCE_UNVERIFIED';END IF;
+          END IF;
+         END IF;
+        END IF;
+       END IF;
+       IF reason0 IS NOT NULL THEN
+        gaps0:=gaps0||jsonb_build_array(jsonb_build_object('reason',reason0,'fact',fact0,
+         'resolver_ref',ref0,'context',moment0->'context'));
+       END IF;
+      END LOOP;
+     END LOOP;
+    END LOOP;
+    IF due0=0 THEN gaps0:=gaps0||jsonb_build_array(jsonb_build_object('reason','PRODUCER_ACCREDITATION_NO_DUE_PRODUCER'));END IF;
+   END IF;
+   IF jsonb_array_length(gaps0)>0 THEN
+    v_bloqueos:=v_bloqueos||jsonb_build_object('dimension','PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION',
+      'detalle','Acreditacion operativa vigente requerida antes de publicar','gaps',gaps0);
+   END IF;
+  END;
+$guard_body$;
+  EXECUTE replace(definition0,anchor0,replacement0);
+ END IF;
+ -- AUTO and MANUAL both call this existing evaluator via promover. Also
+ -- protect direct publication against a historical favorable evaluation.
+ definition0:=pg_get_functiondef(to_regprocedure('plataforma.nucleo_version_publicar_v1(text,integer)'));
+ anchor0:='  v_hash := nucleo_hash_paquete_v1(p_regla, p_version);';
+ IF definition0 IS NULL THEN RAISE EXCEPTION 'PRODUCER_ACCREDITATION_PUBLISHER_MISSING';END IF;
+ IF position('PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION' IN definition0)=0 THEN
+  IF length(definition0)-length(replace(definition0,anchor0,''))<>length(anchor0)
+  THEN RAISE EXCEPTION 'PRODUCER_ACCREDITATION_PUBLISHER_DRIFT';END IF;
+  replacement0:=anchor0||$publisher_body$
+
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(nucleo_regla_evaluar_v1(p_regla,false)->'motivos','[]'::jsonb)) x
+    WHERE x->>'dimension'='PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION')
+  THEN RAISE EXCEPTION 'PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION';END IF;
+$publisher_body$;
+  EXECUTE replace(definition0,anchor0,replacement0);
+ END IF;
+ IF position('PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION' IN pg_get_functiondef(to_regprocedure('plataforma.nucleo_regla_evaluar_v1(text,boolean)')))=0
+ OR position('PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION' IN pg_get_functiondef(to_regprocedure('plataforma.nucleo_version_publicar_v1(text,integer)')))=0
+ OR position('nucleo_regla_evaluar_v1' IN pg_get_functiondef(to_regprocedure('plataforma.nucleo_regla_promover_v1(text,jsonb)')))=0
+ THEN RAISE EXCEPTION 'PRODUCER_ACCREDITATION_GUARD_READBACK_FAILED';END IF;
+END $producer_accreditation$;
+
+-- The catalog record documents the generic prevention. It does not constitute
+-- producer accreditation and is governed by the same migration transaction.
+DO $producer_accreditation_ekb$
+DECLARE code0 text:='PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION';
+ rule0 text:='No oficializar una regla sin productor operativo acreditado para todos sus hechos y momentos exigibles; verificar contrato, resolver registrado, fuente vigente y evidencia real sin simulacion y con alcance autorizado reutilizable.';
+BEGIN
+ INSERT INTO transversal.error_knowledge(codigo,categoria,titulo,descripcion,causa_raiz,patron,prevencion,validacion,severidad,estado,root_cause_family,detectability,source_context,source_ref)
+ VALUES(code0,'GOVERNANCE','Oficializacion sin productor operativo acreditado',
+  'Una obligacion publicada puede quedar sin productor capaz de resolver sus hechos exigibles.',
+  'Se separo la publicacion normativa de la acreditacion de productores sin exigir una compuerta previa.',
+  'NORMATIVE_PUBLICATION_WITHOUT_OPERATIONAL_PRODUCER',rule0,
+  'Evaluador y publicador comprueban contrato y Ledger exactos; negativos aislados de ausencia y alcance fijo.',
+  'HIGH','ACTIVO','R5_EROSION_PROCESO','LOUD_LATE','NORMATIVE_GOVERNANCE','plataforma.nucleo_regla_promover_v1')
+ ON CONFLICT(codigo) DO NOTHING;
+ INSERT INTO transversal.prevention_rules(regla_codigo,error_codigo,regla,justificacion,prioridad,activa,categoria,lifecycle_phase,consumer_role)
+ VALUES(code0,code0,rule0,'Publicacion y acreditacion operativa son condiciones distintas.',1,true,'GOVERNANCE','construction',ARRAY['Architect'])
+ ON CONFLICT(regla_codigo) DO NOTHING;
+ IF (SELECT count(*) FROM transversal.error_knowledge WHERE codigo=code0 AND prevencion=rule0 AND lower(estado)='activo')<>1
+ OR (SELECT count(*) FROM transversal.prevention_rules WHERE regla_codigo=code0 AND error_codigo=code0 AND regla=rule0 AND activa IS TRUE)<>1
+ THEN RAISE EXCEPTION 'PRODUCER_ACCREDITATION_EKB_READBACK_FAILED';END IF;
+END $producer_accreditation_ekb$;
+
 -- BEGIN D04 DECLARATIVE PROPOSAL
 DO $d04_proposal$
 DECLARE
