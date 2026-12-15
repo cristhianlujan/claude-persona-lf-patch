@@ -4962,6 +4962,9 @@ jobs:
           grep -F 'LF_HARNESS_D03_D04_PRODUCER_BINDING_PG17_PASS cases=11' /tmp/lf_harness_normative.log
           grep -F 'LF_D03_GENERIC_RELEASE_EXACT_PASS effect_authority=false' /tmp/lf_harness_normative.log
           grep -F 'LF_D03_GENERIC_MATERIALIZER_PASS cases=21' /tmp/lf_harness_normative.log
+          if test -f sandbox/lf_contract_gate_test/adaptive_harness/d03_ledger_invoker_candidate.sql; then
+            grep -F 'LF_D03_LEDGER_INVOKER_CANDIDATE_PASS cases=13 fixture_only=true effect_authority=false' /tmp/lf_harness_normative.log
+          fi
           if [ "${#b[@]}" -gt 0 ]; then grep -F 'LF_HARNESS_TRANSITION_RECEIPT_BINDING_PG17_PASS' /tmp/lf_harness_normative.log; fi
           if [[ "$GITHUB_HEAD_REF" == "lf/harness-d05-d12-incremental-governed-proof" || "$GITHUB_HEAD_REF" == "lf/harness-d03-authority-classification-alignment" ]]; then
             grep -F 'LF_HARNESS_D03_PROGRESSIVE_AUTHORITY_PG17_PASS cases=8' /tmp/lf_harness_normative.log
