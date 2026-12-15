@@ -1,0 +1,90 @@
+{
+  "schema": "SALY_BLIND_RASTER_RUBRIC_V1",
+  "scope": "synthetic raster-only candidate; no semantic or asset authorization",
+  "composition_target": {
+    "light": 0.8,
+    "ink": 0.15,
+    "focal": 0.05,
+    "focal_max": 0.1
+  },
+  "dark_surface_max": 0.0,
+  "palette": {
+    "light": [
+      "#DCE4E8",
+      "#E8F8ED",
+      "#EFF8FF",
+      "#F5E4B3",
+      "#F5EDFF",
+      "#F6F8FA",
+      "#FDF6E2",
+      "#FFFFFF"
+    ],
+    "ink": [
+      "#0F1E2E",
+      "#475569"
+    ],
+    "focal": [
+      "#00C853",
+      "#008200",
+      "#F26B52",
+      "#B8F227",
+      "#00A846",
+      "#F59E0B",
+      "#7C3AED",
+      "#0284C7"
+    ]
+  },
+  "raster_method": {
+    "dark_luminance_below": 0.1,
+    "dark_square_px": 24,
+    "unknown_solid_color_alarm_fraction": 0.01,
+    "limits": "Candidate raster alarms, not new normative thresholds. Exact RGB occupancy and OCR are partial evidence; cannot attest all surfaces, authorizations, semantic contrast or independence."
+  },
+  "channels": {
+    "MOBILE": {
+      "file": "SALY_MASTER_MOBILE_390x844.png",
+      "dimensions": [
+        390,
+        844
+      ],
+      "critical_phrases": [
+        "Hola Cristhian",
+        "Disponible para adelanto",
+        "Saly Rewards"
+      ]
+    },
+    "WEB_B2B": {
+      "file": "SALY_MASTER_WEB_B2B_1440x900.png",
+      "dimensions": [
+        1440,
+        900
+      ],
+      "critical_phrases": [
+        "Liquidez laboral integrada",
+        "Planilla conectada"
+      ]
+    },
+    "SLIDE": {
+      "file": "SALY_MASTER_SLIDE_1600x900.png",
+      "dimensions": [
+        1600,
+        900
+      ],
+      "critical_phrases": [
+        "Liquidez inmediata para tu equipo",
+        "flujo de caja"
+      ]
+    },
+    "SOCIAL": {
+      "file": "SALY_MASTER_SOCIAL_1080x1350.png",
+      "dimensions": [
+        1080,
+        1350
+      ],
+      "critical_phrases": [
+        "Tu sueldo trabajado disponible para avanzar hoy",
+        "Disponible para trabajadores con planilla conectada"
+      ]
+    }
+  }
+}

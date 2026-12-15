@@ -37,6 +37,42 @@ def fixtures(tmp):
     im.save(photo)
     os.environ.update(SALY_OUTPUT_DIR=str(tmp),SALY_LOGO_PATH=str(logo),SALY_PHOTO_PATH=str(photo),SALY_IDENTITY_LOCK_PATH=str(tmp/"unused-lock.json"),SALY_P5_SYNTHETIC_CI="1")
 
+def export_blind_evidence(outputs, payload):
+    """Export only verified synthetic raster bytes and the pinned objective rubric."""
+    pack_env=os.environ.get("P5_BLIND_PACK_DIR")
+    receipt_env=os.environ.get("P5_BLIND_PRODUCER_RECEIPT")
+    if not pack_env and not receipt_env:
+        return
+    require(pack_env and receipt_env and payload.get("asset_scope")=="SYNTHETIC_CI"
+            and payload.get("rollback")=="PASS" and payload.get("residual_rows")==0,
+            "BLIND_EXPORT_SCOPE")
+    import struct
+    pack=Path(pack_env); receipt=Path(receipt_env)
+    require(not pack.exists() and not receipt.exists(),"BLIND_EXPORT_PATH_EXISTS")
+    rubric=ROOT/"sandbox_runs/saly_v04_final/blind_rubric_v1.json"
+    specs=json.loads(rubric.read_text())["channels"]
+    rows={row["channel"]:row for row in payload["receipts"]}
+    require(len(rows)==len(payload["receipts"])==4 and set(rows)==set(specs),"BLIND_EXPORT_CHANNELS")
+    pack.mkdir(parents=True)
+    for name,(channel,_,_,_) in CHANNELS.items():
+        src=outputs[name]; raw=src.read_bytes()
+        require(src.name==specs[channel]["file"] and hashlib.sha256(raw).hexdigest()==rows[channel]["sha256"],
+                "BLIND_EXPORT_PNG_BINDING")
+        require(raw[:8]==b"\\x89PNG\\r\\n\\x1a\\n","BLIND_EXPORT_PNG_FORMAT")
+        pos=8; chunks=[]
+        while pos<len(raw):
+            require(pos+12<=len(raw),"BLIND_EXPORT_CHUNK")
+            length=struct.unpack(">I",raw[pos:pos+4])[0]
+            kind=raw[pos+4:pos+8]; chunks.append(kind)
+            require(kind in (b"IHDR",b"IDAT",b"IEND") and pos+12+length<=len(raw),"BLIND_EXPORT_METADATA_FORBIDDEN")
+            pos+=length+12
+        require(pos==len(raw) and chunks[0]==b"IHDR" and chunks[-1]==b"IEND"
+                and chunks.count(b"IEND")==1 and chunks.count(b"IHDR")==1,"BLIND_EXPORT_CHUNK")
+        (pack/src.name).write_bytes(raw)
+    (pack/"rubric.json").write_bytes(rubric.read_bytes())
+    receipt.parent.mkdir(parents=True,exist_ok=True)
+    receipt.write_text(json.dumps(payload,sort_keys=True,ensure_ascii=False,separators=(",",":"))+"\\n")
+
 def main():
     require(os.environ.get("P5_DISPOSABLE_DB")=="1","P5_DISPOSABLE_DB_REQUIRED")
     with tempfile.TemporaryDirectory(prefix="saly-p5-") as tmp:
@@ -150,6 +186,7 @@ def main():
             require(isinstance(head,str) and re.fullmatch(r"[0-9a-f]{40}",head)
                     and run_id>0 and run_attempt>0,"P5_CI_RECEIPT_IDENTITY_INVALID")
             payload.update(head_sha=head,run_id=run_id,run_attempt=run_attempt)
+        export_blind_evidence(OUTPUTS,payload)
         print("LF_HARNESS_RECORDER_RECEIPT="+json.dumps(payload,sort_keys=True,ensure_ascii=False,separators=(",",":")),flush=True)
 
 if __name__=="__main__":
