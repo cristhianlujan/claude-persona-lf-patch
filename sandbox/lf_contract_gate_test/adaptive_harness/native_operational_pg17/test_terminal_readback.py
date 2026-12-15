@@ -43,6 +43,28 @@ class NativePreAdmissionProof(unittest.TestCase):
     def test_exact_native_pre_admission_historical_lookup_failure(self):
         self.assertTrue(self.check(self.source,self.trace(prior=True)))
 
+    def chained_trace(self):
+        cause=("Traceback (most recent call last):\n"
+               +self.frame("previous_recovery_receipt",'prior=helper["read_recovery_archive"](downloaded.stdout,found[0],run,mandate)')
+               +'File "/fixture/native_response.py", line 92, in need\n    raise ValueError(code)\n'
+               +"ValueError: ARTIFACT_CARRIER_SCOPE_UNATTESTED\n\n"
+               +"The above exception was the direct cause of the following exception:\n\n")
+        return (cause+"Traceback (most recent call last):\n"
+                +self.frame("run","return _run(receiver,native_dispatch)")
+                +self.frame("_run","prior=previous_recovery_receipt(receiver,mandate)")
+                +self.frame("previous_recovery_receipt","raise RuntimeError(code) from exc")
+                +"RuntimeError: ARTIFACT_CARRIER_SCOPE_UNATTESTED\n"
+                +"##[error]Process completed with exit code 1.\n")
+
+    def test_chained_archive_rejection_is_pre_admission(self):
+        log="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in self.chained_trace().splitlines())
+        self.assertTrue(self.check(self.source,log))
+        self.assertFalse(self.check(self.source,self.chained_trace()+"NATIVE_PG17_ADMISSION_OPEN={}"))
+        self.assertFalse(self.check(self.source,self.chained_trace().replace(
+            "RuntimeError: ARTIFACT_CARRIER_SCOPE_UNATTESTED","RuntimeError: NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED")))
+        self.assertFalse(self.check(self.source,self.chained_trace().replace(
+            "raise RuntimeError(code) from exc","raise RuntimeError(other) from exc")))
+
     def test_timestamped_terminal_log(self):
         # Actions prefixes every traceback line with a timestamp.
         log="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in self.trace().splitlines())
