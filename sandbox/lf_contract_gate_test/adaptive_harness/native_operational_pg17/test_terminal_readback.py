@@ -533,8 +533,12 @@ class ExitGate(unittest.TestCase):
         long_task = [{
             "step_id": "bounded_pin_probe", "kind": "BUILD_CANDIDATE",
             "purpose": "Acreditar la procedencia de evidencia y preservar el alcance de la tarea. " * 47,
-            "criteria": ["Preserve the exact registered task"],
-            "source_paths": [path],
+            "criteria": ["Preserve the exact registered task", "Read all source references",
+                         "Preserve the complete instruction", "No effect authority"],
+            "source_paths": [path]+[
+                str((runtime / name).relative_to(root))
+                for name in ("schema.sql","lifecycle.sql","recorder.sql","catalog.sql",
+                             "runner.py","test_terminal_readback.py")],
             "allowed_paths": ["sandbox/lf_contract_gate_test/fixture_bounded_pin_candidate.json"],
         }]
         m["prepare_steps"](carrier, root, long_task)
@@ -543,7 +547,7 @@ class ExitGate(unittest.TestCase):
             "Consume el contrato del despacho reclamado y evalúa las fuentes exactas; no afirmes independencia ni autoridad de efecto.",
             "Recibo persistido, cursor canónico leído y siguiente despacho atendido.",
             policy=payload,
-            authorized_events=m["native_continuation_events"](payload, parent_required=False),
+            authorized_events=m["native_continuation_events"](payload, parent_required=True),
         )
         offer = m["admit_operation"](carrier, long_eid, "OP_POLICY_PROBE_BOUNDED_PIN",
                                      long_task, long_template, {}, scope)["offer"]
@@ -551,27 +555,39 @@ class ExitGate(unittest.TestCase):
         proof = sql(r"""BEGIN;
           SELECT public.lf_native_sandbox_claim_v1(:'eid',:'did'::bigint,:'offer',
             'native:policy-probe','github://sandbox/policy-probe/issues/comments/1',240) AS claimed \gset
+          SELECT (:'claimed'::jsonb)->>'contract_pin_sha256' AS pin,
+                 (:'claimed'::jsonb)->>'dispatch_claim_sha256' AS claim_sha,
+                 (:'claimed'::jsonb)#>>'{dispatch_claim,lease_fence}' AS fence \gset
+          """+m["NATIVE_CLAIM_CONTRACT_READBACK_SQL"]+r""" AS verified \gset
           SELECT jsonb_build_object(
             'claimed',(:'claimed'::jsonb)->>'state',
             'fence',(:'claimed'::jsonb)#>'{dispatch_claim,lease_fence}',
             'effect_authority',p.pin_payload->'effect_authority',
-            'instruction',p.pin_payload#>>'{contract,instruction}',
+            'instruction',(:'claimed'::jsonb)#>>'{contract,instruction}',
+            'readback',:'verified'::jsonb,
+            'claimed_contract',(:'claimed'::jsonb)->'contract',
+            'instruction_ref_verified',NOT (p.pin_payload->'contract' ? 'instruction')
+               AND p.pin_payload#>>'{contract,instruction_sha256}'=
+                   private.lf_canonical_sha256_v1((:'claimed'::jsonb)#>'{contract,instruction}'),
             'task',p.pin_payload#>'{contract,task}',
             'criteria',p.pin_payload#>'{contract,criteria}',
             'pin_bytes',octet_length(p.pin_payload::text),
-            'legacy_bytes',octet_length(jsonb_set(p.pin_payload,'{contract,instruction}',
-               to_jsonb((p.pin_payload#>>'{contract,instruction}')||' TAREA REGISTRADA: '||
-                        (p.pin_payload#>>'{contract,task,purpose}')))::text),
+            'legacy_bytes',octet_length((p.pin_payload||jsonb_build_object(
+               'contract',(:'claimed'::jsonb)->'contract'))::text),
             'pin_verified',p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
                 AND p.pin_sha256=(:'claimed'::jsonb)->>'contract_pin_sha256')
           FROM private.lf_execution_pins_v1 p WHERE p.execution_id=:'eid'
              AND p.pin_key='native-contract:'||:'did';
-          ROLLBACK;""", long_eid, did=str(offer["offer"]["dispatch_id"]), offer=offer["offer_sha256"])
+          ROLLBACK;""", long_eid, cursor=long_task[0]["step_id"], run_id=carrier.run,
+              did=str(offer["offer"]["dispatch_id"]), offer=offer["offer_sha256"])
         self.assertEqual(proof["claimed"], "CLAIMED", proof)
         self.assertGreater(proof["fence"], 0)
         self.assertTrue(proof["pin_verified"])
         self.assertFalse(proof["effect_authority"])
         self.assertEqual(proof["instruction"], long_template(policy)["instruction"])
+        self.assertTrue(proof["instruction_ref_verified"])
+        self.assertEqual(proof["readback"],{"valid":True,"contract":proof["claimed_contract"]})
+        self.assertEqual(len(long_task[0]["source_paths"]),7)
         self.assertEqual(proof["task"], long_task[0])
         self.assertEqual(proof["criteria"], long_task[0]["criteria"])
         self.assertLessEqual(proof["pin_bytes"], 24000)

@@ -171,6 +171,7 @@ BEGIN
  WHERE operation_code=e.operation_code AND status='ACTIVE_ENFORCEMENT' AND allowed ? 'native_continuation_template';
  IF cfg->>'schema_version' IS DISTINCT FROM 'LF_NATIVE_EVALUATION_CONTINUATION_V1'
  OR cfg->>'effect_authority' IS DISTINCT FROM 'false' OR cfg->>'terminal_response_allowed' IS DISTINCT FROM 'false'
+ OR jsonb_typeof(cfg->'instruction') IS DISTINCT FROM 'string' OR nullif(btrim(cfg->>'instruction'),'') IS NULL
  THEN RAISE EXCEPTION 'NATIVE_CONTINUATION_TEMPLATE_INVALID'; END IF;
  SELECT to_jsonb(x) INTO STRICT c FROM public.lf_operation_step_contracts x WHERE operation_code=e.operation_code AND step_id=d.cursor_step AND status='ACTIVE';
  SELECT to_jsonb(x) INTO STRICT j FROM public.lf_operation_judges x WHERE operation_code=e.operation_code AND judge_code=c->>'mini_judge_code' AND status='ACTIVE';
@@ -199,12 +200,17 @@ BEGIN
     ||(SELECT coalesce(jsonb_agg('pg17://'||(child_proof.pin_payload->>'child_execution_id')||'/receipt/'||x),'[]'::jsonb)
        FROM jsonb_array_elements_text(child_proof.pin_payload->'child_receipt_sha256s') x)));
  END IF;
- body:=jsonb_build_object('contract',ct,'dispatch_claim',claim,'dispatch_claim_sha256',private.lf_canonical_sha256_v1(claim),
+ -- The complete instruction is already registered in the exact native template.
+ -- Bind its digest in the execution pin; do not duplicate a large instruction.
+ body:=jsonb_build_object('contract',(ct-'instruction')||jsonb_build_object(
+  'instruction_sha256',private.lf_canonical_sha256_v1(ct->'instruction')),
+  'dispatch_claim',claim,'dispatch_claim_sha256',private.lf_canonical_sha256_v1(claim),
   'transition_receipt',chk,'effect_authority',false);
  h:=private.lf_canonical_sha256_v1(body);
  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
  VALUES(e.execution_id,'ARTIFACT','native-contract:'||d.dispatch_id,h,body,st);
- RETURN body||jsonb_build_object('contract_pin_sha256',h,'state','CLAIMED','lease',l);
+ -- Return the full existing consumer contract; the pin digest binds its projection.
+ RETURN body||jsonb_build_object('contract',ct,'contract_pin_sha256',h,'state','CLAIMED','lease',l);
 END $fn$;
 
 -- A sandbox specialization of the existing operation-neutral recorder.

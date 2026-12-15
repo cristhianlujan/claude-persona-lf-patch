@@ -4,6 +4,7 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/d11_cognitive_evaluation/trial_inputs.json": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-d11-cognitive-method-evaluation.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING"
   }
 }
