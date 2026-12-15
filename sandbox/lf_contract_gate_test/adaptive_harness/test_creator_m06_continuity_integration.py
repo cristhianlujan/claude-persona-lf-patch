@@ -141,6 +141,22 @@ class ResumePinnedOperation(unittest.TestCase):
         self.assertEqual(ci.resume_point(other, read_revision)["errors"], ["PINNED_REVISION_UNREADABLE"])
         lying = lambda rev: dict(READBACK["pinned_revision"], revision_sha256="f" * 64)
         self.assertEqual(ci.resume_point(READBACK, lying)["errors"], ["PINNED_REVISION_UNREADABLE"])
+        unchecked = lambda rev: dict(READBACK["pinned_revision"], content_matches_revision=None)
+        self.assertEqual(ci.resume_point(READBACK, unchecked)["errors"], ["PINNED_REVISION_UNREADABLE"])
+
+    def test_altered_steps_under_the_same_digest_are_refused(self):
+        def altered(rev):
+            out = copy.deepcopy(READBACK["pinned_revision"])
+            out["steps"] = [s for s in out["steps"] if s["step_id"] != "compatibility"]  # skip a step silently
+            return out
+        self.assertEqual(ci.resume_point(READBACK, altered)["errors"], ["PINNED_REVISION_UNREADABLE"])
+
+    def test_full_payload_is_hashed_against_the_pin(self):
+        payload = json.dumps({"steps": READBACK["pinned_revision"]["steps"]})
+        rb = dict(READBACK, pin=dict(READBACK["pin"], revision_sha256=hashlib.sha256(payload.encode()).hexdigest()))
+        self.assertEqual(ci.resume_point(rb, lambda rev: {"payload_text": payload})["resume_step"], "compatibility")
+        tampered = payload.replace('"compatibility"', '"rubric_x"')
+        self.assertEqual(ci.resume_point(rb, lambda rev: {"payload_text": tampered})["errors"], ["PINNED_REVISION_UNREADABLE"])
         rb = copy.deepcopy(READBACK)
         rb["recorded"].append({"step_id": "invented", "step_order": 99, "status": "STEP_CLEAN_PASS",
                                "execution_id": READBACK["execution_id"]})
@@ -175,17 +191,28 @@ def archive(n, used, prior=None, mandate="M"):
     return {"archive_digest": f"a{n}", "run_id": 100 + n, "proof": proof}
 
 
+SOURCE = (HERE / "native_operational_pg17" / "runner.py").read_text(encoding="utf-8")
+TRACE_TESTS = runpy.run_path(str(HERE / "native_operational_pg17" / "test_terminal_readback.py"))
+
+
+def pre_admission_log():
+    """A terminal log in the exact shape the existing verifier accepts (chained archive rejection)."""
+    case = TRACE_TESTS["NativePreAdmissionProof"]("test_chained_archive_rejection_is_pre_admission")
+    case.setUp()
+    return case.chained_trace()
+
+
 class BoundedRepairThroughD07(unittest.TestCase):
     def state(self, archives, policy=None, prior_runs=None, excluded=()):
         runs = [a["run_id"] for a in archives] if prior_runs is None else prior_runs
-        return ci.repair_state(archives, runs, list(excluded), policy,
-                               RUNNER["consolidate_recovery_archives"], bounded_recovery_settings)
+        return ci.repair_state(archives, runs, list(excluded), policy, RUNNER["consolidate_recovery_archives"],
+                               bounded_recovery_settings, RUNNER["native_setup_failure_before_admission"])
 
     def test_budget_is_cumulative_and_bounded(self):
         a1 = archive(1, 1)
         a2 = archive(2, 2, a1)
         self.assertEqual(ci.repair_state([a1, a2], [101, 102], [], None, RUNNER["consolidate_recovery_archives"],
-                                         bounded_recovery_settings),
+                                         bounded_recovery_settings, RUNNER["native_setup_failure_before_admission"]),
                          {"state": "REPAIR_ALLOWED", "errors": [], "attempts_used": 2, "remaining": 1})
         a3 = archive(3, 3, a2)
         self.assertEqual(self.state([a1, a2, a3])["state"], "BUDGET_EXHAUSTED")
@@ -194,12 +221,25 @@ class BoundedRepairThroughD07(unittest.TestCase):
     def test_history_must_be_complete_before_the_budget_is_read(self):
         a1 = archive(1, 1)
         a2 = archive(2, 2, a1)
-        self.assertEqual(ci.repair_state([], None, [], None, RUNNER["consolidate_recovery_archives"],
-                                         bounded_recovery_settings)["errors"], ["HISTORY_UNATTESTED"])
+        unattested = ci.repair_state([], None, [], None, RUNNER["consolidate_recovery_archives"],
+                                     bounded_recovery_settings, RUNNER["native_setup_failure_before_admission"])
+        self.assertEqual(unattested["errors"], ["HISTORY_UNATTESTED"])
         self.assertEqual(self.state([], prior_runs=[101, 102])["errors"], ["HISTORY_INCOMPLETE:101", "HISTORY_INCOMPLETE:102"])
         self.assertEqual(self.state([a1], prior_runs=[101, 102])["errors"], ["HISTORY_INCOMPLETE:102"])
-        self.assertEqual(self.state([a1], prior_runs=[101, 102], excluded=[102])["state"], "REPAIR_ALLOWED")
         self.assertEqual(self.state([a1, a2], prior_runs=[102])["errors"], ["HISTORY_FOREIGN_ARCHIVE:101"])
+
+    def test_exclusion_needs_the_existing_pre_admission_proof(self):
+        a1 = archive(1, 1)
+        proven = {"run_id": 102, "source": SOURCE, "log": pre_admission_log()}
+        self.assertEqual(self.state([a1], prior_runs=[101, 102], excluded=[proven])["state"], "REPAIR_ALLOWED")
+        bare = {"run_id": 102}
+        self.assertEqual(self.state([a1], prior_runs=[101, 102], excluded=[bare])["errors"],
+                         ["EXCLUSION_UNPROVEN:102", "HISTORY_INCOMPLETE:102"])
+        admitted = dict(proven, log=proven["log"] + "NATIVE_PG17_ADMISSION_OPEN={}")
+        self.assertIn("EXCLUSION_UNPROVEN:102", self.state([a1], prior_runs=[101, 102], excluded=[admitted])["errors"])
+        # Excluding every prior run without proof cannot reopen the initial budget.
+        everything = [{"run_id": 101}, {"run_id": 102}]
+        self.assertEqual(self.state([], prior_runs=[101, 102], excluded=everything)["state"], "BLOCKED")
 
     def test_budget_cannot_be_reset_or_exceeded(self):
         a1 = archive(1, 1)

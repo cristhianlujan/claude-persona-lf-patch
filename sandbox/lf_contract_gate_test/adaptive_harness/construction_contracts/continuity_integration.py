@@ -74,6 +74,41 @@ def validate_manifest(manifest: dict, exists: Callable[[dict], bool], program_ne
 
 # --- 2. Resume the exact pinned operation without rerunning clean work ----------------
 
+def steps_projection_sha256(steps: list[dict]) -> str:
+    ordered = sorted(steps, key=lambda s: s["execution_order"])
+    return hashlib.sha256(",".join(f'{s["execution_order"]}:{s["step_id"]}:{s["step_order"]}'
+                                   for s in ordered).encode()).hexdigest()
+
+
+def verified_revision_steps(revision: dict | None, rev: str) -> list[dict] | None:
+    """Content-verified steps of a pinned revision, or None.
+
+    Either the reader returns the persisted payload text, hashed here against the pin
+    (the same rule as the revision history CHECK), or the readback carries the result of
+    that canonical CHECK and the steps projection digest computed in the same statement,
+    which must match the steps returned.
+    """
+    if not isinstance(revision, dict):
+        return None
+    text = revision.get("payload_text")
+    if isinstance(text, str):
+        if hashlib.sha256(text.encode("utf-8")).hexdigest() != rev:
+            return None
+        try:
+            steps = json.loads(text).get("steps")
+        except (ValueError, AttributeError):
+            return None
+        return steps if isinstance(steps, list) and steps else None
+    steps = revision.get("steps")
+    if (revision.get("revision_sha256") != rev or revision.get("content_matches_revision") is not True
+            or not isinstance(steps, list) or not steps):
+        return None
+    try:
+        return steps if steps_projection_sha256(steps) == revision.get("steps_projection_sha256") else None
+    except (KeyError, TypeError):
+        return None
+
+
 def resume_point(readback: dict, read_revision: Callable[[str], dict | None]) -> dict:
     """read_revision(revision_sha256) is the authorized readback of the persisted revision
     ({revision_sha256, steps}); recorder rows must belong to the pinned execution.
@@ -86,10 +121,9 @@ def resume_point(readback: dict, read_revision: Callable[[str], dict | None]) ->
     rev = pin.get("revision_sha256")
     if not rev or not execution or pin.get("execution_id") != execution:
         return {"state": "BLOCKED", "errors": ["PIN_MISSING"]}
-    revision = read_revision(rev)
-    if not isinstance(revision, dict) or revision.get("revision_sha256") != rev or not revision.get("steps"):
+    steps = verified_revision_steps(read_revision(rev), rev)
+    if steps is None:
         return {"state": "BLOCKED", "errors": ["PINNED_REVISION_UNREADABLE"]}
-    steps = revision["steps"]
     order = sorted(steps, key=lambda s: s["execution_order"])
     known = {s["step_id"]: s for s in steps}
     errors, seen = [], set()
@@ -122,23 +156,34 @@ def resume_point(readback: dict, read_revision: Callable[[str], dict | None]) ->
 
 # --- 3. Bounded repair through the existing D07 engine --------------------------------
 
-def repair_state(archives: list[dict], prior_runs: list[int] | None, excluded_runs: list[int],
-                 policy: dict | None, consolidate: Callable, settings: Callable) -> dict:
+def repair_state(archives: list[dict], prior_runs: list[int] | None, excluded: list[dict],
+                 policy: dict | None, consolidate: Callable, settings: Callable,
+                 verify_pre_admission: Callable[[str, str], bool]) -> dict:
     """Use the existing archive chain and budget; never reset or extend them.
 
     prior_runs is the existing discovery of this PR's earlier runs
-    (runner.prior_runs_of_current_pr); excluded_runs are those the existing verifier
-    proved failed before admission. Every other prior run must contribute its archive,
-    so an incomplete history cannot reopen the initial budget.
+    (runner.prior_runs_of_current_pr). A run without archive is excluded only when the
+    existing verifier (runner.native_setup_failure_before_admission) accepts its exact
+    source and terminal log; every other prior run must contribute its archive, so an
+    incomplete history cannot reopen the initial budget.
     """
     if prior_runs is None:
         return {"state": "BLOCKED", "errors": ["HISTORY_UNATTESTED"]}
+    proven = set()
+    errors = []
+    for item in excluded:
+        run = item.get("run_id")
+        ok = (run in prior_runs and isinstance(item.get("source"), str) and isinstance(item.get("log"), str)
+              and verify_pre_admission(item["source"], item["log"]))
+        if ok:
+            proven.add(run)
+        else:
+            errors.append(f"EXCLUSION_UNPROVEN:{run}")
     archived = {a.get("run_id") for a in archives}
-    missing = sorted(set(prior_runs) - set(excluded_runs) - archived)
-    foreign = sorted(archived - set(prior_runs))
-    if missing or foreign:
-        return {"state": "BLOCKED", "errors": [f"HISTORY_INCOMPLETE:{r}" for r in missing]
-                + [f"HISTORY_FOREIGN_ARCHIVE:{r}" for r in foreign]}
+    errors += [f"HISTORY_INCOMPLETE:{r}" for r in sorted(set(prior_runs) - proven - archived)]
+    errors += [f"HISTORY_FOREIGN_ARCHIVE:{r}" for r in sorted(archived - set(prior_runs))]
+    if errors:
+        return {"state": "BLOCKED", "errors": errors}
     try:
         last = consolidate(archives)
     except RuntimeError as exc:

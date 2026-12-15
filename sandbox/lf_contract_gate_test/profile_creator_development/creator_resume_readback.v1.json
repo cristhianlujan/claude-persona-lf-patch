@@ -202,243 +202,206 @@
    {
     "execution_order": 0,
     "step_id": "init_execution",
-    "step_order": 0,
-    "status": "ACTIVE"
+    "step_order": 0
    },
    {
     "execution_order": 10,
     "step_id": "router",
-    "step_order": 1,
-    "status": "ACTIVE"
+    "step_order": 1
    },
    {
     "execution_order": 20,
     "step_id": "operational_source",
-    "step_order": 2,
-    "status": "ACTIVE"
+    "step_order": 2
    },
    {
     "execution_order": 30,
     "step_id": "creator_asset",
-    "step_order": 7,
-    "status": "ACTIVE"
+    "step_order": 7
    },
    {
     "execution_order": 40,
     "step_id": "repo_matrix_read",
-    "step_order": 3,
-    "status": "ACTIVE"
+    "step_order": 3
    },
    {
     "execution_order": 50,
     "step_id": "contract_read",
-    "step_order": 4,
-    "status": "ACTIVE"
+    "step_order": 4
    },
    {
     "execution_order": 60,
     "step_id": "repo_inventory_full",
-    "step_order": 5,
-    "status": "ACTIVE"
+    "step_order": 5
    },
    {
     "execution_order": 70,
     "step_id": "destination_validate",
-    "step_order": 6,
-    "status": "ACTIVE"
+    "step_order": 6
    },
    {
     "execution_order": 80,
     "step_id": "intake",
-    "step_order": 8,
-    "status": "ACTIVE"
+    "step_order": 8
    },
    {
     "execution_order": 90,
     "step_id": "duplicate_check",
-    "step_order": 9,
-    "status": "ACTIVE"
+    "step_order": 9
    },
    {
     "execution_order": 100,
     "step_id": "classification",
-    "step_order": 10,
-    "status": "ACTIVE"
+    "step_order": 10
    },
    {
     "execution_order": 110,
     "step_id": "generic_vs_specific",
-    "step_order": 11,
-    "status": "ACTIVE"
+    "step_order": 11
    },
    {
     "execution_order": 120,
     "step_id": "research_pack",
-    "step_order": 12,
-    "status": "ACTIVE"
+    "step_order": 12
    },
    {
     "execution_order": 130,
     "step_id": "research_to_rules_matrix",
-    "step_order": 13,
-    "status": "ACTIVE"
+    "step_order": 13
    },
    {
     "execution_order": 140,
     "step_id": "decision_matrix",
-    "step_order": 14,
-    "status": "ACTIVE"
+    "step_order": 14
    },
    {
     "execution_order": 150,
     "step_id": "canonical_design",
-    "step_order": 15,
-    "status": "ACTIVE"
+    "step_order": 15
    },
    {
     "execution_order": 160,
     "step_id": "operational_evidence_pack_check",
-    "step_order": 16,
-    "status": "ACTIVE"
+    "step_order": 16
    },
    {
     "execution_order": 170,
     "step_id": "step_depth_validation",
-    "step_order": 31,
-    "status": "ACTIVE"
+    "step_order": 31
    },
    {
     "execution_order": 180,
     "step_id": "pack_internal_depth_validation",
-    "step_order": 32,
-    "status": "ACTIVE"
+    "step_order": 32
    },
    {
     "execution_order": 190,
     "step_id": "examples_depth_validation",
-    "step_order": 33,
-    "status": "ACTIVE"
+    "step_order": 33
    },
    {
     "execution_order": 200,
     "step_id": "evals_depth_validation",
-    "step_order": 34,
-    "status": "ACTIVE"
+    "step_order": 34
    },
    {
     "execution_order": 210,
     "step_id": "judge_depth_validation",
-    "step_order": 35,
-    "status": "ACTIVE"
+    "step_order": 35
    },
    {
     "execution_order": 220,
     "step_id": "schema_depth_validation",
-    "step_order": 36,
-    "status": "ACTIVE"
+    "step_order": 36
    },
    {
     "execution_order": 230,
     "step_id": "output_modes_validation",
-    "step_order": 37,
-    "status": "ACTIVE"
+    "step_order": 37
    },
    {
     "execution_order": 240,
     "step_id": "blocking_overrides_validation",
-    "step_order": 38,
-    "status": "ACTIVE"
+    "step_order": 38
    },
    {
     "execution_order": 250,
     "step_id": "completeness",
-    "step_order": 17,
-    "status": "ACTIVE"
+    "step_order": 17
    },
    {
     "execution_order": 260,
     "step_id": "compatibility",
-    "step_order": 18,
-    "status": "ACTIVE"
+    "step_order": 18
    },
    {
     "execution_order": 270,
     "step_id": "rubric",
-    "step_order": 19,
-    "status": "ACTIVE"
+    "step_order": 19
    },
    {
     "execution_order": 280,
     "step_id": "sandbox",
-    "step_order": 20,
-    "status": "ACTIVE"
+    "step_order": 20
    },
    {
     "execution_order": 290,
     "step_id": "manifest",
-    "step_order": 21,
-    "status": "ACTIVE"
+    "step_order": 21
    },
    {
     "execution_order": 300,
     "step_id": "rule_trace",
-    "step_order": 22,
-    "status": "ACTIVE"
+    "step_order": 22
    },
    {
     "execution_order": 310,
     "step_id": "partial_scope_guard",
-    "step_order": 23,
-    "status": "ACTIVE"
+    "step_order": 23
    },
    {
     "execution_order": 315,
     "step_id": "pre_destination_resolution_gate",
-    "step_order": 39,
-    "status": "ACTIVE"
+    "step_order": 39
    },
    {
     "execution_order": 320,
     "step_id": "pre_write_execution_binding_gate",
-    "step_order": 30,
-    "status": "ACTIVE"
+    "step_order": 30
    },
    {
     "execution_order": 330,
     "step_id": "github_write",
-    "step_order": 24,
-    "status": "ACTIVE"
+    "step_order": 24
    },
    {
     "execution_order": 340,
     "step_id": "github_readback",
-    "step_order": 25,
-    "status": "ACTIVE"
+    "step_order": 25
    },
    {
     "execution_order": 350,
     "step_id": "evidence_log",
-    "step_order": 26,
-    "status": "ACTIVE"
+    "step_order": 26
    },
    {
     "execution_order": 360,
     "step_id": "contract_judge",
-    "step_order": 27,
-    "status": "ACTIVE"
+    "step_order": 27
    },
    {
     "execution_order": 370,
     "step_id": "close",
-    "step_order": 28,
-    "status": "ACTIVE"
+    "step_order": 28
    },
    {
     "execution_order": 380,
     "step_id": "report_output",
-    "step_order": 29,
-    "status": "ACTIVE"
+    "step_order": 29
    }
-  ]
+  ],
+  "content_matches_revision": true,
+  "steps_projection_sha256": "370aa4404761e4cde6891da86e228ebbe9ce9ff1bc5ebed31b3281fdb3cb3cc4",
+  "canonical_check": "same read-only statement: revision_sha256 = encode(sha256(convert_to(revision_payload::text,'UTF8')),'hex') (the table's CHECK) and the steps projection digest computed from that row"
  }
 }
