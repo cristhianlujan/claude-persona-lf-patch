@@ -588,6 +588,11 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  lock_proof0 jsonb; effect_plan0 jsonb; identity_oid0 regprocedure; writer_oid0 regprocedure; relation_oid0 oid;
  current_lock0 public.lf_operation_execution%ROWTYPE;
  reserve_oid0 regprocedure; apply_oid0 regprocedure; dispatch_row0 private.lf_orchestrator_dispatch_receipts_v1%ROWTYPE; dispatch_guard0 jsonb; lock_def0 text; apply_def0 text;
+ package_pin0 private.lf_execution_pins_v1; package_now0 jsonb; package_at0 jsonb;
+ effect_pin0 private.lf_execution_pins_v1; scope_exec0 public.lf_operation_execution%ROWTYPE;
+ coverage_rule0 record; coverage_group0 jsonb; coverage_selected0 jsonb; coverage_context0 jsonb;
+ coverage_refs0 jsonb; coverage_ok0 boolean; coverage_exclusions_ok0 boolean; coverage_count0 int; coverage_node0 text;
+ acl_ok0 boolean; transition_oid0 regprocedure; scope_contract0 public.lf_operation_contracts%ROWTYPE;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -870,7 +875,7 @@ BEGIN
          THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
          vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
         END IF;
-       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified','lock_order_and_backoff_valid','recovery_single_writer_idempotent','operation_timeout_configured','sql_effect_invocation_isolated','parent_child_binding_valid','async_dispatch_ack_correlated','step_value_isolation_valid','transport_no_loss_verified','database_immutable_ledger_protected','causal_lineage_and_execution_layers_proven') THEN
+       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified','lock_order_and_backoff_valid','recovery_single_writer_idempotent','operation_timeout_configured','sql_effect_invocation_isolated','parent_child_binding_valid','async_dispatch_ack_correlated','step_value_isolation_valid','transport_no_loss_verified','database_immutable_ledger_protected','causal_lineage_and_execution_layers_proven','restriction_scope_and_existing_controls_valid','database_effective_grants_minimal','operation_clock_consistent','coverage_universe_canonical_frozen','coverage_mapping_and_residual_valid','coverage_exclusions_authorized','applicability_exclusion_positive_authority','durable_artifact_and_state_bound','evidence_material_transport_verified','reuse_compatibility_valid','reused_approval_currentness_valid','execution_effect_authority_scoped','query_result_not_hidden','source_authority_supabase','sql_same_row_mutation_statement_valid','stage_evidence_applicable') THEN
         -- Reuse the earlier authenticated effect proof; each new fact retains
         -- its own observable predicate. No runtime permission is granted here.
         resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
@@ -1032,6 +1037,142 @@ BEGIN
           value0:=p_event='COMPLETE' AND effect_auth0.decision='ALLOW' AND effect_auth0.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
            AND terminal0->>'dispatch_receipt_id'=effect_identity0->>'dispatch_receipt_id' AND terminal0->>'request_sha256'=effect_identity0->>'request_sha256'
            AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0) AND jsonb_typeof(terminal_ledger0)='object';
+         WHEN 'restriction_scope_and_existing_controls_valid','database_effective_grants_minimal','execution_effect_authority_scoped' THEN
+          -- Scope, transport, role privileges and actual operation bindings
+          -- are separate checks. In particular the service role's ability
+          -- to bypass the typed writer is NOT a minimum-privilege success.
+          SELECT * INTO STRICT scope_exec0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+          SELECT * INTO STRICT scope_contract0 FROM public.lf_operation_contracts c WHERE c.operation_code=scope_exec0.operation_code
+           AND c.contract_sha=effect_identity0->>'contract_sha256' AND c.status='ACTIVE_ENFORCEMENT';
+          SELECT * INTO STRICT dispatch_row0 FROM private.lf_orchestrator_dispatch_receipts_v1 x
+           WHERE x.receipt_id::text=effect_identity0->>'dispatch_receipt_id' AND x.consumer_execution_id=p_execution_id;
+          dispatch_guard0:=public.fn_lf_capability_orchestrator_entry_guard_v1(p_execution_id,'SANDBOX_CONSTRUCTION',
+           dispatch_row0.plan_digest,dispatch_row0.receipt_id);
+          effect_pin0:=private.lf_execution_pin_current_v1(p_execution_id,'EFFECT_SCOPE');
+          transition_oid0:=to_regprocedure('public.lf_execution_transition_decide_v1(text,text,text,jsonb,jsonb,jsonb)');
+          apply_oid0:=to_regprocedure('private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text)');
+          acl_ok0:=transition_oid0 IS NOT NULL AND apply_oid0 IS NOT NULL AND writer_oid0 IS NOT NULL AND relation_oid0 IS NOT NULL
+           AND (SELECT count(*) FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role'))=3
+           AND has_function_privilege('service_role',transition_oid0,'EXECUTE')
+           AND NOT EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon','authenticated')
+            AND has_function_privilege(r.oid,transition_oid0,'EXECUTE'))
+           AND NOT EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role')
+            AND (has_function_privilege(r.oid,apply_oid0,'EXECUTE') OR has_function_privilege(r.oid,writer_oid0,'EXECUTE')
+             OR has_table_privilege(r.oid,relation_oid0,'INSERT') OR has_table_privilege(r.oid,relation_oid0,'UPDATE')
+             OR has_table_privilege(r.oid,relation_oid0,'DELETE') OR has_table_privilege(r.oid,relation_oid0,'TRUNCATE')));
+          IF kv.key='database_effective_grants_minimal' THEN
+           value0:=acl_ok0;
+          ELSE
+           value0:=p_event='ENTER' AND pr.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
+            AND pr.decision_material#>>'{transport,authenticated_caller,repository}'=scope_exec0.manifest->>'caller_repository'
+            AND pr.decision_material#>>'{transport,authenticated_caller,workflow_ref}'=scope_exec0.manifest->>'caller_workflow_ref'
+            AND pr.decision_material#>>'{transport,authenticated_caller,workflow_sha}'=scope_exec0.manifest->>'caller_workflow_sha'
+            AND dispatch_guard0->'ready'='true'::jsonb AND dispatch_guard0->>'decision'='ORCHESTRATOR_ENTRY_ACCEPTED'
+            AND dispatch_guard0->>'receipt_id'=effect_identity0->>'dispatch_receipt_id'
+            AND dispatch_row0.dispatch_scope->'sandbox_construction'=dispatch_pin0
+            AND effect_pin0.seq IS NOT NULL AND effect_pin0.pin_sha256=private.lf_sha256_jsonb_v1(private.lf_effect_scope_v1(scope_exec0))
+            AND scope_contract0.allowed->'sandbox_only'='true'::jsonb
+            AND scope_contract0.allowed->'production_allowed'='false'::jsonb
+            AND scope_contract0.allowed->'runtime_effect_enabled'='true'::jsonb
+            AND scope_contract0.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+            AND scope_contract0.blocked @> '["BUSINESS_TABLE_EFFECT","CROSS_DOMAIN","UNREGISTERED_WRITER"]'::jsonb
+            AND scope_contract0.required_before_write @> '["AUTHENTICATED_NATIVE_TRANSPORT","CANONICAL_DISPATCH_RECEIPT_AND_BINDING","APPLICABLE_NUCLEUS_EFFECT_DECISION","LIVE_LEASE_AND_FENCE"]'::jsonb
+            AND effect_plan0->>'scope'='SANDBOX_ONLY' AND effect_plan0->>'cost_policy'='ZERO_COST_ONLY'
+            AND effect_plan0#>'{row_equals,production_blocked}'='true'::jsonb AND effect_plan0->'limit'='1'::jsonb
+            AND acl_ok0;
+          END IF;
+         WHEN 'operation_clock_consistent','coverage_universe_canonical_frozen' THEN
+          package_pin0:=private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL');
+          package_now0:=private.lf_rule_package_v1(transaction_timestamp());
+          IF package_pin0.seq IS NOT NULL AND package_pin0.pin_payload->>'at' IS NOT NULL THEN
+           package_at0:=private.lf_rule_package_v1((package_pin0.pin_payload->>'at')::timestamptz);
+           value0:=package_pin0.pin_sha256=package_at0->>'hash'
+            AND package_pin0.pin_sha256=package_now0->>'hash'
+            AND package_at0->'rules'=package_now0->'rules'
+            AND (package_pin0.pin_payload->>'rule_count')::int=(SELECT count(*) FROM jsonb_object_keys(package_now0->'rules'));
+           IF kv.key='coverage_universe_canonical_frozen' THEN value0:=value0 AND p_event='ENTER';END IF;
+          END IF;
+         WHEN 'coverage_mapping_and_residual_valid','coverage_exclusions_authorized','applicability_exclusion_positive_authority','stage_evidence_applicable' THEN
+          -- Compute the actual effective blocking package and the exact due
+          -- resolver set. No value is inferred from the existence of a name.
+          -- The existing metadata validator checks the cited exclusion source.
+          SELECT st.nucleo_nodo INTO STRICT coverage_node0 FROM private.lf_lifecycle_stages_v1 st
+           WHERE st.stage=ctx#>>'{stage,lifecycle_stage}' AND st.effect_stage AND st.normative_basis='CURRENT';
+          coverage_context0:=o||jsonb_build_object('operation_code',ctx->>'operation_code','lifecycle_stage',ctx#>>'{stage,lifecycle_stage}');
+          coverage_refs0:='{}'::jsonb;coverage_ok0:=true;coverage_exclusions_ok0:=true;coverage_count0:=0;
+          FOR coverage_rule0 IN SELECT DISTINCT r.regla,r.version,v.condicion,v.ficha
+           FROM plataforma.nucleo_reglas_efectivas_v1(coverage_node0,transaction_timestamp()) r
+           JOIN plataforma.nucleo_regla_versiones v ON v.regla=r.regla AND v.version=r.version
+           WHERE v.efecto='BLOQUEAR' LOOP
+           coverage_count0:=coverage_count0+1;
+           IF coverage_rule0.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND' OR plataforma.nucleo_aplicabilidad_metadata_problema_v1(coverage_rule0.condicion,coverage_rule0.ficha->'aplicabilidad') IS NOT NULL THEN coverage_ok0:=false;coverage_exclusions_ok0:=false;EXIT;END IF;
+           coverage_selected0:=plataforma.nucleo_aplicabilidad_grupos_v1(coverage_rule0.condicion,coverage_rule0.ficha->'aplicabilidad',coverage_context0);
+           IF coverage_selected0->>'status' IS DISTINCT FROM 'SELECTED'
+            OR jsonb_typeof(coverage_selected0->'groups') IS DISTINCT FROM 'array' THEN
+            coverage_ok0:=false;coverage_exclusions_ok0:=false;EXIT;
+           END IF;
+           FOR coverage_group0 IN SELECT value FROM jsonb_array_elements(coverage_selected0->'groups') LOOP
+            IF coverage_group0->>'disposition'='APPLICABLE_DUE' THEN
+             IF EXISTS(SELECT 1 FROM jsonb_each(coverage_group0->'fact_resolver_refs') x
+              WHERE (coverage_refs0 ? x.key AND coverage_refs0->x.key IS DISTINCT FROM x.value)
+               OR d#>ARRAY['fact_resolver_refs',x.key] IS DISTINCT FROM x.value) THEN coverage_ok0:=false;EXIT;END IF;
+             coverage_refs0:=coverage_refs0||(coverage_group0->'fact_resolver_refs');
+            ELSIF coverage_group0->>'disposition' IS DISTINCT FROM 'NOT_DUE' THEN
+             coverage_ok0:=false;coverage_exclusions_ok0:=false;EXIT;
+            END IF;
+           END LOOP;
+           EXIT WHEN NOT coverage_ok0;
+          END LOOP;
+          value0:=coverage_count0>0 AND coverage_ok0 AND coverage_exclusions_ok0 AND coverage_refs0=d->'fact_resolver_refs';
+         WHEN 'durable_artifact_and_state_bound' THEN
+          value0:=p_event='COMPLETE' AND jsonb_typeof(terminal_ledger0)='object'
+           AND EXISTS(SELECT 1 FROM public.lf_operation_effect_guard g
+            WHERE g.execution_id=p_execution_id AND g.effect_scope=effect_identity0->>'effect_scope'
+             AND g.state='SUCCEEDED' AND g.receipt=terminal0)
+           AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0)
+           AND terminal0->>'request_sha256'=effect_identity0->>'request_sha256';
+         WHEN 'evidence_material_transport_verified','query_result_not_hidden' THEN
+          value0:=pr.decision_material->'occurrence'=pr.occurrence
+           AND pr.receipt_sha256=private.lf_sha256_jsonb_v1(pr.decision_material)
+           AND effect_auth0.decision_material#>>'{transport,sandbox_effect_identity_sha256}'=private.lf_sha256_jsonb_v1(effect_identity0)
+           AND effect_plan0->>'state'='READY_FOR_NATIVE_INVOKER'
+           AND (p_event='ENTER' OR (p_event='COMPLETE' AND jsonb_typeof(terminal_ledger0)='object'
+            AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0)));
+         WHEN 'reuse_compatibility_valid' THEN
+          continuity0:=public.lf_execution_continuation_decide_v1(p_execution_id);
+          value0:=continuity0->>'execution_id'=p_execution_id AND continuity0->>'decision'='SAME_EXECUTION'
+           AND b->>'operation_revision_sha256'=o->>'operation_revision_sha256'
+           AND b->>'step_contract_sha256'=o->>'step_contract_sha256'
+           AND writer_oid0 IS NOT NULL AND effect_identity0->>'writer_sha256'=encode(sha256(convert_to(pg_get_functiondef(writer_oid0),'UTF8')),'hex');
+         WHEN 'reused_approval_currentness_valid' THEN
+          value0:=p_event='COMPLETE' AND effect_auth0.decision='ALLOW'
+           AND effect_auth0.normative_status='CALCULATED_COMPLIANT'
+           AND effect_auth0.decision_material->>'sandbox_effect_rule_digest'=rule_digest0
+           AND effect_auth0.receipt_sha256=private.lf_sha256_jsonb_v1(effect_auth0.decision_material)
+           AND effect_auth0.occurrence->>'operation_revision_sha256'=o->>'operation_revision_sha256'
+           AND effect_auth0.occurrence->>'step_contract_sha256'=o->>'step_contract_sha256'
+           AND jsonb_typeof(terminal_ledger0)='object';
+         WHEN 'source_authority_supabase' THEN
+          value0:=EXISTS(SELECT 1 FROM public.lf_operation_contracts c
+            WHERE c.operation_code=ctx->>'operation_code' AND c.contract_sha=effect_identity0->>'contract_sha256'
+             AND c.status='ACTIVE_ENFORCEMENT'
+             AND c.contract_sha=private.lf_sha256_jsonb_v1(jsonb_build_object('operation_code',c.operation_code,
+              'contract_code',c.contract_code,'contract_path',c.contract_path,'allowed',c.allowed,'blocked',c.blocked,
+              'required_before_write',c.required_before_write,'required_after_write',c.required_after_write))
+             AND private.lf_component_digest_v1(c.allowed->'sandbox_construction')=effect_identity0->>'policy_sha256')
+            AND EXISTS(SELECT 1 FROM private.lf_evidence_resolver_registry_v1 er WHERE er.active
+             AND er.resolver_id=d->>'resolver_id' AND er.provider='SUPABASE'
+             AND er.verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST' AND er.trust_level='TRUSTED_PROVIDER_BOUND');
+         WHEN 'sql_same_row_mutation_statement_valid' THEN
+          apply_oid0:=to_regprocedure('private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text)');
+          apply_def0:=lower(pg_get_functiondef(apply_oid0));
+          value0:=p_event='COMPLETE' AND apply_oid0 IS NOT NULL
+           AND position('reservation:=public.fn_lf_operation_reserve_effect_v1(' in apply_def0)>0
+           AND position('result:=private.lf_sandbox_run_record_v2(' in apply_def0)>position('reservation:=public.fn_lf_operation_reserve_effect_v1(' in apply_def0)
+           AND position('completion:=public.fn_lf_operation_mark_effect_succeeded_v1(' in apply_def0)>position('result:=private.lf_sandbox_run_record_v2(' in apply_def0)
+           AND EXISTS(SELECT 1 FROM public.lf_operation_effect_guard g WHERE g.execution_id=p_execution_id
+            AND g.effect_scope=effect_identity0->>'effect_scope' AND g.state='SUCCEEDED' AND g.receipt=terminal0)
+           AND terminal0->'affected_rows'='1'::jsonb AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0);
         END CASE;
         IF value0 IS DISTINCT FROM true THEN reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;END IF;
         vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',value0));
@@ -1702,15 +1843,15 @@ BEGIN
     "timing": "Al resolver alcance técnico, administrativo o delegado: transporte autenticado, rol efectivo, operación, capacidad, dominio, entorno, efecto, recibo y mínimo privilegio antes de aplicar; no exigir login individual si el contrato no exige identidad humana ni inferir credenciales de LF_GOVERNANCE o SUPER_ADMIN_GOVERNANCE.",
     "type": "boolean",
     "phase": "PRE",
-    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "applicability_exclusion_positive_authority": {
     "timing": "Al excluir control o decisión humana, acreditar no aplicación positiva por contrato, nunca por ausencia de datos.",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "restriction_decision_semantic_parity": {
     "timing": "Al homologar o sustituir obligación, preservar autoridad fuente y distinguir origen conversacional, procedencia nativa y ejecutor técnico.",
@@ -1724,7 +1865,8 @@ BEGIN
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "No exact human decision receipt or positively authorized no-human-decision contract has been established for this occurrence."
    }
   }
  },
@@ -1752,14 +1894,16 @@ BEGIN
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
    },
    "retryability_and_literal_failure_valid": {
     "timing": "al clasificar fallo o reintentar",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
    }
   }
  },
@@ -1772,8 +1916,8 @@ BEGIN
     "timing": "al resolver vigencia de la operación",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "same_transaction_visibility_valid": {
     "timing": "al publicar y resolver vigencia en transacción",
@@ -1822,7 +1966,8 @@ BEGIN
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
    }
   }
  },
@@ -1878,7 +2023,8 @@ BEGIN
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
    },
    "local_blocker_effective_scope_valid": {
     "timing": "al declarar o reconciliar bloqueo",
@@ -1934,14 +2080,16 @@ BEGIN
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "A fenced claim and OIDC workflow transport are not an authenticated native owner/resume receipt."
    },
    "terminal_or_blocker_claim_valid": {
     "timing": "al afirmar cierre o bloqueo terminal",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "A step effect receipt is not a terminal parent-operation return or an independently verified blocker."
    }
   }
  },
@@ -1954,15 +2102,16 @@ BEGIN
     "timing": "al definir o usar permisos efectivos",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "database_tenant_boundary_verified": {
     "timing": "si existe frontera multi-tenant",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "RLS presence or a fixed domain is insufficient to prove an applicable tenant boundary."
    },
    "database_immutable_ledger_protected": {
     "timing": "si el objeto es ledger declarado inmutable",
@@ -2010,8 +2159,8 @@ BEGIN
     "timing": "al persistir artefacto y estado",
     "type": "boolean",
     "phase": "POST",
-    "reason": "Published terminal/readback timing; ENTER precedes the effect.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "durable_readback_verified": {
     "timing": "al afirmar cierre durable",
@@ -2053,7 +2202,8 @@ BEGIN
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
    }
   }
  },
@@ -2095,14 +2245,16 @@ BEGIN
     "type": "boolean",
     "phase": "PRE",
     "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "The current producer set has no exact per-execution preflight readback for applicable EKB controls."
    },
    "ekb_error_learning_receipt_valid": {
     "timing": "al cerrar bloque con error nuevo o recurrente",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "A failure requires its own learning receipt, not the sandbox success receipt."
    }
   }
  },
@@ -2129,8 +2281,8 @@ BEGIN
     "timing": "al transferir o recibir artefacto",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "test_receipt_mode_and_failure_preserved": {
     "timing": "al interpretar recibo de prueba",
@@ -2157,22 +2309,22 @@ BEGIN
     "timing": "antes de evaluar",
     "type": "boolean",
     "phase": "PRE",
-    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "coverage_mapping_and_residual_valid": {
     "timing": "al reconciliar cobertura",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "coverage_exclusions_authorized": {
     "timing": "al excluir requisito",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },
@@ -2311,8 +2463,8 @@ BEGIN
     "timing": "al seleccionar material existente",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "repair_scope_impact_valid": {
     "timing": "antes de reparar y reevaluar delta",
@@ -2324,9 +2476,9 @@ BEGIN
    "reused_approval_currentness_valid": {
     "timing": "al reutilizar aprobación",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "phase": "POST",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },
@@ -2409,22 +2561,24 @@ BEGIN
     "timing": "antes de producir efecto",
     "type": "boolean",
     "phase": "PRE",
-    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "execution_environment_minimal_isolated": {
     "timing": "antes de ejecutar comando o código",
     "type": "boolean",
     "phase": "PRE",
     "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
    },
    "secret_and_safety_boundary_preserved": {
     "timing": "al usar o transportar credenciales y resultados",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
    }
   }
  },
@@ -2501,35 +2655,40 @@ BEGIN
     "type": "text",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "No authenticated native provider receipt bound to this execution and request has been established."
    },
    "native_session_current": {
     "timing": "al ejecutar o reanudar conversación propietaria",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "Native conversation owner and current session require exact independent evidence."
    },
    "native_provenance_valid": {
     "timing": "al acreditar procedencia real",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "OIDC authenticates transport, not model/provider provenance."
    },
    "native_remote_fallback_used": {
     "timing": "al seleccionar o sustituir ejecutor nativo",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "Declared mode cannot prove absence of remote fallback."
    },
    "native_execution_bound": {
     "timing": "al vincular ejecución y recibo a request/etapa",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "No qualified native receipt bound to the occurrence has been established."
    }
   }
  },
@@ -2627,7 +2786,8 @@ BEGIN
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
    }
   }
  },
@@ -2717,8 +2877,8 @@ BEGIN
     "timing": "al interpretar consulta o error",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "row_effect_readback_valid": {
     "timing": "después del último writer",
@@ -2738,50 +2898,56 @@ BEGIN
     "timing": "antes de usar fuente como autoridad",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "source_canonical_resolution_valid": {
     "timing": "al resolver fuente canónica",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "Canonical source resolution must be independently read back; a target contract is not ACT-0001 source resolution."
    },
    "source_family_classified": {
     "timing": "antes de hidratar fuente",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "An exact operational source-family classification is required."
    },
    "source_fallback_controlled": {
     "timing": "si se necesita fallback; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "The source rule requires a positive conditional check within the control, not omission."
    },
    "source_repository_binding_valid": {
     "timing": "si se usa GitHub como implementación; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "The source rule requires positive repository binding or positive non-applicability from its source contract."
    },
    "source_visual_support_valid": {
     "timing": "si se usa soporte visual; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "The source rule requires positive support-family binding or positive non-applicability from its source contract."
    },
    "source_existing_artifact_valid": {
     "timing": "en EVALUATE_EXISTING o REMEDIATE_EXISTING; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "producer": null,
+    "residual_evidence_required": "The source rule requires positive existing-artifact binding or positive non-applicability from its source contract."
    }
   }
  },
@@ -2807,9 +2973,9 @@ BEGIN
    "sql_same_row_mutation_statement_valid": {
     "timing": "al modificar misma fila secuencialmente",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "phase": "POST",
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },
@@ -2829,8 +2995,8 @@ BEGIN
     "timing": "Al exigir evidencia de etapa y clase; admitir sandbox expresamente autorizado sin exigir producción ni candidato futuro; bloquear únicamente el efecto dependiente.",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Evaluate the exact canonical E9 readback; missing, contradictory or unverified evidence remains a refusal and cannot authorize an effect.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "cross_class_control_valid": {
     "timing": "Al probar clases y dominios aplicables: admisión positiva por etapa y dominio, rechazo de ausencia o cruce de autoridad, frontera de producción preservada y reutilización de infraestructura, configuración y escritores existentes.",
@@ -2980,7 +3146,9 @@ BEGIN
         applicability0#>>ARRAY[exclusion_fact0,'disposition'] IS DISTINCT FROM 'APPLICABLE_DUE'
       THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': conflicting reviewed obligation';END IF;
       applicability0:=applicability0||jsonb_build_object(exclusion_fact0,jsonb_build_object(
-       'disposition','APPLICABLE_DUE','reason',review_fact0->>'reason'));
+       'disposition','APPLICABLE_DUE','reason',review_fact0->>'reason')
+       ||CASE WHEN review_fact0 ? 'residual_evidence_required' THEN jsonb_build_object(
+        'residual_evidence_required',review_fact0->'residual_evidence_required') ELSE '{}'::jsonb END);
       review_due0:=review_due0+1;
       IF review_fact0->>'producer'='lf_execution_facts_v1' AND NOT refs0 ? exclusion_fact0 THEN
        IF to_regprocedure(step0.resolver_ref) IS DISTINCT FROM to_regprocedure('public.lf_execution_facts_v1(text,text)')
@@ -3206,6 +3374,13 @@ BEGIN
  IF jsonb_array_length(all_gaps0)>0 THEN
   RAISE NOTICE 'D04_EFFECTIVE_PACKAGE_FIRST_GAP %',jsonb_build_object('rule',all_gaps0#>'{0,rule}',
    'version',all_gaps0#>'{0,version}','gap',all_gaps0#>'{0,gaps,0}');
+  -- Preserve the complete unresolved fact/action set for the next admitted
+  -- repair, without leaking execution data or substituting a first-gap loop.
+  RAISE NOTICE 'D04_EFFECTIVE_PACKAGE_RESIDUAL %',(SELECT jsonb_agg(jsonb_build_object(
+   'rule',rr->>'rule','gaps',(SELECT jsonb_agg(DISTINCT jsonb_build_object(
+    'fact',gg->>'fact','action',gg#>>'{context,harness_action}','reason',gg->>'reason'))
+    FROM jsonb_array_elements(rr->'gaps') gg WHERE gg ? 'fact')))
+   FROM jsonb_array_elements(all_gaps0) rr);
  END IF;
 END $d04_package$;
 
