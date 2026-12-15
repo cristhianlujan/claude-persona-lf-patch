@@ -114,7 +114,37 @@ export async function run(db, fixture) {
     assert.deepEqual(await pins(d03.execution),beforePins);
     assert.equal(await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[subject]),originalDefinition);
     passed('d03_existing_occurrence_identity_preserved');
-    assert.equal(cases.length,6);
+
+    // 7: a separately qualified, incompatible contract on the same component.
+    // This major is an isolated fixture, not a production V2 API. Reuse the
+    // actual static adapter and existing base implementation as its distinct
+    // behavior (no minor-only field). The real registry requires live contract
+    // equality at qualification time; change only that fixture projection.
+    const contractDef=await value("SELECT pg_get_functiondef('private.lf_fact_producer_contract_v1(text)'::regprocedure) value");
+    const oldContract="'interface_major',1";
+    assert.equal(contractDef.split(oldContract).length,2);
+    await db.exec(contractDef.replace(oldContract, "'interface_major',2"));
+    const major=(await query("INSERT INTO private.lf_component_revisions_v1(component_type,component_code,contract,implementation) VALUES('FACT_PRODUCER',$1,private.lf_fact_producer_contract_v1($1),$2::jsonb) RETURNING revision_sha256,contract_sha256,contract,implementation",[subject,JSON.stringify(base.implementation)]))[0];
+    assert.notEqual(major.revision_sha256,base.revision_sha256);
+    assert.equal(major.contract.interface_major,2);
+    const mq=await fixture.prepareMajor(major,minor.revision_sha256);
+    const majorId=await value("SELECT private.lf_fact_producer_activate_v1($1,$2,$3::uuid,$4) value",[subject,major.revision_sha256,mq.qualification,mq.train]);
+    await db.exec('SAVEPOINT major_compatible_attempt');
+    try {
+      await assert.rejects(query("INSERT INTO private.lf_component_succession_v1 VALUES($1::bigint,$2::bigint,'COMPATIBLE')",[minorId,majorId]),/LF_COMPONENT_SUCCESSION_INCOMPATIBLE/);
+    } finally {
+      await db.exec('ROLLBACK TO SAVEPOINT major_compatible_attempt');
+      await db.exec('RELEASE SAVEPOINT major_compatible_attempt');
+    }
+    await query("INSERT INTO private.lf_component_succession_v1 VALUES($1::bigint,$2::bigint,'INCOMPATIBLE')",[minorId,majorId]);
+    const pinned=async id=>value("SELECT private.lf_component_resolve_pins_v1('FACT_PRODUCER',$1::jsonb,jsonb_build_object($2::text,$3::bigint)) value",[JSON.stringify({execution_id:knownExecution,stage}),subject,id]);
+    assert.equal(String(await value("SELECT private.lf_component_successor_activation_v1($1::bigint) value",[baseId])),String(minorId));
+    assert.equal(String(await value("SELECT private.lf_component_successor_activation_v1($1::bigint) value",[majorId])),String(majorId));
+    assert.deepEqual(await pinned(baseId),upgraded);
+    assert.deepEqual(await pinned(majorId),before);
+    assert.deepEqual(await pins(d03.execution),beforePins);
+    passed('major_incompatible_line_coexists');
+    assert.equal(cases.length,7);
     console.log('LF_FACT_PRODUCER_SUCCESSION_PG17_PASS '+JSON.stringify(cases));
     return cases;
   } finally {
