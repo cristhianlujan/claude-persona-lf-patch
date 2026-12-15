@@ -217,6 +217,17 @@ BEGIN
   OR position('native_decl_pin0.pin_sha256 IS DISTINCT FROM o->>''operation_revision_sha256''' in definition0)=0
   OR position('native_runtime_attested'',false' in definition0)=0
  THEN RAISE EXCEPTION 'D04_NATIVE_DECLARED_PROVIDER_SOURCE_DRIFT';END IF;
+ -- Negative source contract: native provenance must not be inferred from
+ -- OIDC, technical continuity, source digest or an unsigned declaration.
+ IF position('FACT_MATERIAL_NATIVE_COMPETENT_ISSUER_UNRESOLVED' in definition0)=0
+ OR position('FACT_MATERIAL_NATIVE_ISSUER_RECEIPT_UNRESOLVED' in definition0)=0
+ OR position('FACT_MATERIAL_NATIVE_ISSUER_EVIDENCE_UNVERIFIED' in definition0)=0
+ OR position('GOVERNED_EXTERNAL' in definition0)=0
+ OR position('vendor_model_provenance_verified' in definition0)=0
+ OR position('writer_identity_verified' in definition0)=0
+ OR position('signature_only_sufficient' in definition0)=0
+ THEN RAISE EXCEPTION 'D04_NATIVE_COMPETENT_ISSUER_SOURCE_DRIFT';END IF;
+ RAISE NOTICE 'D04_NATIVE_COMPETENT_ISSUER_SOURCE_BOUND fixture_only=true issuer_receipt_seeded=false effect_authority=false';
  RAISE NOTICE 'D04_NATIVE_DECLARED_PROVIDER_SOURCE_BOUND fixture_only=true native_runtime_attested=false effect_authority=false';
  RAISE NOTICE 'D04_EFFECT_PRODUCER_NEGATIVE_PASS no_effect_preserved=true effect_authority=false actions=ENTER,COMPLETE';
 END $effect_producer$;

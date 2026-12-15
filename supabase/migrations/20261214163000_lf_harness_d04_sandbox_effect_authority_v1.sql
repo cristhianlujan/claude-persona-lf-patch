@@ -759,6 +759,8 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  ekb_packet0 jsonb; ekb_codes0 text[]; ekb_check0 jsonb; ekb_rule0 jsonb;
  ekb_checks0 jsonb:='[]'::jsonb; ekb_row0 record; ekb_ref0 text[];
  ekb_evidence0 jsonb; ekb_step0 text; ekb_attempt0 int; ekb_sha0 text;
+ native_attestation0 jsonb; native_source0 jsonb; native_issuer0 text; native_source_resolver0 text;
+ native_issuer_contract0 text; native_source_receipt0 record; native_source_count0 int;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -842,7 +844,9 @@ BEGIN
       -- Evaluate the existing effect-mode proof first, then reuse its exact
       -- terminal receipt, row and ledger for declared post-writer facts.
       FOR kv IN SELECT key,value FROM jsonb_each(d->'fact_resolver_refs')
-       ORDER BY CASE WHEN key='operation_effect_mode_contract_valid' THEN 0 WHEN key='authorized_executor_and_resume_bound' THEN 1 ELSE 2 END,key LOOP
+       ORDER BY CASE WHEN key='operation_effect_mode_contract_valid' THEN 0
+       WHEN key='authorized_executor_and_resume_bound' THEN 1
+       WHEN key='native_execution_bound' THEN 2 WHEN key='native_executor_provider' THEN 3 ELSE 4 END,key LOOP
        IF jsonb_typeof(kv.value) IS DISTINCT FROM 'string' OR nullif(btrim(kv.value#>>'{}'),'') IS NULL THEN
         reason0:='FACT_MATERIAL_MAPPING_INVALID';EXIT;
        ELSIF kv.key='native_execution_bound' THEN
@@ -869,6 +873,129 @@ BEGIN
          'operation_revision_sha256',o->>'operation_revision_sha256','prepared_receipt_sha256',p_prepared_sha,
          'authenticated_continuation_readback',continuity_proof0,
          'native_runtime_attested',false,'effect_authority',false));
+       ELSIF kv.key IN ('native_provenance_valid','native_session_current','native_remote_fallback_used') THEN
+        -- Native authority is a separately governed issuer, not the OIDC
+        -- bridge or a self-asserted boolean on a generic Supabase receipt.
+        -- Discover the issuer by capability contract and registry. Never
+        -- create or activate a trusted issuer from this consuming migration.
+        resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
+        IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||kv.key
+         OR resolver_oid0 IS NULL
+         OR d#>>ARRAY['fact_resolver_definition_sha256',kv.key] IS DISTINCT FROM
+          encode(sha256(convert_to(pg_get_functiondef(resolver_oid0),'UTF8')),'hex')
+         OR vals#>'{native_execution_bound,value}' IS DISTINCT FROM 'true'::jsonb
+         OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
+        THEN reason0:='FACT_MATERIAL_NATIVE_ATTESTATION_BINDING_UNRESOLVED';EXIT;END IF;
+        SELECT count(*),min(er.resolver_id),min(c.operation_code),min(c.contract_sha)
+        INTO native_source_count0,native_source_resolver0,native_issuer0,native_issuer_contract0
+        FROM private.lf_evidence_resolver_registry_v1 er
+        JOIN public.lf_operation_contracts c ON c.allowed#>>'{native_provider_attestation,resolver_id}'=er.resolver_id
+        WHERE er.active AND er.provider='GOVERNED_EXTERNAL'
+         AND er.trust_level='TRUSTED_PROVIDER_BOUND'
+         AND er.verification_method='NATIVE_PROVIDER_SESSION_ATTESTATION_V1'
+         AND c.status='ACTIVE_ENFORCEMENT'
+         AND c.allowed#>>'{native_provider_attestation,consumer_operation_scope}'='*'
+         AND c.allowed#>'{native_provider_attestation,independent_provider_readback_required}'='true'::jsonb
+         AND c.allowed#>'{native_provider_attestation,authenticated_issuer_required}'='true'::jsonb
+         AND c.allowed#>'{native_provider_attestation,signature_only_sufficient}'='false'::jsonb
+         AND c.contract_sha=private.lf_sha256_jsonb_v1(jsonb_build_object(
+          'operation_code',c.operation_code,'contract_code',c.contract_code,'contract_path',c.contract_path,
+          'allowed',c.allowed,'blocked',c.blocked,'required_before_write',c.required_before_write,
+          'required_after_write',c.required_after_write));
+        IF native_source_count0<>1
+        THEN reason0:='FACT_MATERIAL_NATIVE_COMPETENT_ISSUER_UNRESOLVED';EXIT;END IF;
+        -- Bind the independently admitted issuer execution, not a receipt
+        -- claiming that the current technical caller is the native vendor.
+        SELECT count(*) INTO native_source_count0
+        FROM private.lf_evidence_ledger_v1 l
+        JOIN public.lf_operation_execution issuer ON issuer.execution_id=l.execution_id
+        JOIN public.lf_operation_execution consumer ON consumer.execution_id=p_execution_id
+        JOIN private.lf_orchestrator_dispatch_receipts_v1 ds ON ds.consumer_execution_id=issuer.execution_id
+          AND ds.orchestrator_execution_id=consumer.manifest->>'orchestrator_execution_id'
+          AND ds.plan_digest=consumer.manifest->>'plan_digest'
+          AND ds.capability_code=issuer.manifest->>'capability_code'
+        JOIN private.lf_evidence_resolver_registry_v1 er ON er.resolver_id=l.resolver_id AND er.active
+        WHERE l.resolver_id=native_source_resolver0 AND l.provider=er.provider
+         AND l.verification_method=er.verification_method
+         AND l.verification_state='VERIFIED'
+         AND l.receipt_kind='LF_NATIVE_PROVIDER_ATTESTATION_V1'
+         AND l.subject_type='NATIVE_PROVIDER_SESSION'
+         AND issuer.operation_code=native_issuer0 AND issuer.status='COMPLETED'
+         AND issuer.execution_id<>p_execution_id AND l.created_by_execution_id NOT IN (issuer.execution_id,p_execution_id)
+         AND issuer.manifest->>'orchestrator_execution_id'=consumer.manifest->>'orchestrator_execution_id'
+         AND issuer.manifest->>'plan_digest'=consumer.manifest->>'plan_digest'
+         AND ds.issued_by_execution_id=ds.orchestrator_execution_id
+         AND ds.dispatch_scope#>>'{native_provider_attestation,issuer_contract_sha256}'=native_issuer_contract0
+         AND ds.dispatch_scope#>'{native_provider_attestation,occurrence}'=o
+         AND l.authority_ref=o->>'authority_receipt_ref'
+         AND l.source_head_sha=pr.decision_material#>>'{transport,authenticated_caller,workflow_sha}'
+         AND l.receipt_payload#>'{native_provider_attestation,occurrence}'=o;
+        IF native_source_count0<>1
+        THEN reason0:='FACT_MATERIAL_NATIVE_ISSUER_RECEIPT_UNRESOLVED';EXIT;END IF;
+        SELECT l.receipt_id,l.receipt_sha256,l.subject_sha256,l.subject_ref,l.provider_ref,
+         l.verification_payload,l.receipt_payload,l.verified_at,l.created_by_execution_id,issuer.execution_id AS issuer_execution_id,
+         ds.receipt_sha256 AS issuer_dispatch_sha256
+        INTO STRICT native_source_receipt0
+        FROM private.lf_evidence_ledger_v1 l
+        JOIN public.lf_operation_execution issuer ON issuer.execution_id=l.execution_id
+        JOIN public.lf_operation_execution consumer ON consumer.execution_id=p_execution_id
+        JOIN private.lf_orchestrator_dispatch_receipts_v1 ds ON ds.consumer_execution_id=issuer.execution_id
+          AND ds.orchestrator_execution_id=consumer.manifest->>'orchestrator_execution_id'
+          AND ds.plan_digest=consumer.manifest->>'plan_digest'
+          AND ds.capability_code=issuer.manifest->>'capability_code'
+        JOIN private.lf_evidence_resolver_registry_v1 er ON er.resolver_id=l.resolver_id AND er.active
+        WHERE l.resolver_id=native_source_resolver0 AND l.provider=er.provider
+         AND l.verification_method=er.verification_method AND l.verification_state='VERIFIED'
+         AND l.receipt_kind='LF_NATIVE_PROVIDER_ATTESTATION_V1' AND l.subject_type='NATIVE_PROVIDER_SESSION'
+         AND issuer.operation_code=native_issuer0 AND issuer.status='COMPLETED'
+         AND issuer.execution_id<>p_execution_id AND l.created_by_execution_id NOT IN (issuer.execution_id,p_execution_id)
+         AND issuer.manifest->>'orchestrator_execution_id'=consumer.manifest->>'orchestrator_execution_id'
+         AND issuer.manifest->>'plan_digest'=consumer.manifest->>'plan_digest'
+         AND ds.issued_by_execution_id=ds.orchestrator_execution_id
+         AND ds.dispatch_scope#>>'{native_provider_attestation,issuer_contract_sha256}'=native_issuer_contract0
+         AND ds.dispatch_scope#>'{native_provider_attestation,occurrence}'=o
+         AND l.authority_ref=o->>'authority_receipt_ref'
+         AND l.source_head_sha=pr.decision_material#>>'{transport,authenticated_caller,workflow_sha}'
+         AND l.receipt_payload#>'{native_provider_attestation,occurrence}'=o;
+        native_attestation0:=native_source_receipt0.receipt_payload->'native_provider_attestation';
+        SELECT * INTO STRICT native_decl_execution0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+        IF jsonb_typeof(native_attestation0) IS DISTINCT FROM 'object'
+         OR native_source_receipt0.subject_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(native_attestation0)
+         OR native_source_receipt0.verification_payload->'provider_readback_verified' IS DISTINCT FROM 'true'::jsonb
+         OR native_source_receipt0.verification_payload->'digest_recomputed' IS DISTINCT FROM 'true'::jsonb
+         OR native_source_receipt0.verification_payload->'vendor_model_provenance_verified' IS DISTINCT FROM 'true'::jsonb
+         OR native_source_receipt0.verification_payload->'writer_identity_verified' IS DISTINCT FROM 'true'::jsonb
+         OR native_attestation0->>'schema_version' IS DISTINCT FROM 'LF_NATIVE_PROVIDER_ATTESTATION_V1'
+         OR native_attestation0->>'issuer_contract_sha256' IS DISTINCT FROM native_issuer_contract0
+         OR native_attestation0->>'issuer_execution_id' IS DISTINCT FROM native_source_receipt0.issuer_execution_id
+         OR native_attestation0->>'consumer_execution_id' IS DISTINCT FROM p_execution_id
+         OR native_attestation0->>'prepared_receipt_sha256' IS DISTINCT FROM p_prepared_sha
+         OR native_attestation0->>'dispatch_receipt_sha256' IS DISTINCT FROM continuity_proof0->>'dispatch_receipt_sha256'
+         OR native_attestation0->>'phase' IS DISTINCT FROM p_event
+         OR native_attestation0->'executor_mode' IS DISTINCT FROM native_decl_execution0.manifest->'executor_mode'
+         OR native_attestation0->'executor_provider' IS DISTINCT FROM native_decl_execution0.manifest->'executor_provider'
+         OR nullif(btrim(native_attestation0->>'provider_response_id'),'') IS NULL
+         OR nullif(btrim(native_attestation0->>'model'),'') IS NULL
+         OR nullif(btrim(native_attestation0->>'adapter'),'') IS NULL
+         OR coalesce(native_attestation0->>'session_sha256','') !~ '^[0-9a-f]{64}$'
+         OR native_attestation0->>'owner_lane_sha256' IS DISTINCT FROM continuity_proof0->>'owner_pin_sha256'
+         OR native_attestation0->'lease_fence' IS DISTINCT FROM continuity_proof0->'lease_fence'
+         OR jsonb_typeof(native_attestation0->'native_session_current') IS DISTINCT FROM 'boolean'
+         OR jsonb_typeof(native_attestation0->'native_remote_fallback_used') IS DISTINCT FROM 'boolean'
+         OR native_source_receipt0.verified_at IS NULL OR native_source_receipt0.verified_at<pr.recorded_at
+         OR native_source_receipt0.verified_at>=native_decl_execution0.lease_expires_at
+        THEN reason0:='FACT_MATERIAL_NATIVE_ISSUER_EVIDENCE_UNVERIFIED';EXIT;END IF;
+        -- The issuer is a mandatory independent source. Observed negative
+        -- values are passed to the original blocking rule without coercion.
+        native_source0:=jsonb_build_object('resolver_id',native_source_resolver0,
+         'issuer_contract_sha256',native_issuer_contract0,'issuer_execution_id',native_source_receipt0.issuer_execution_id,
+         'issuer_dispatch_sha256',native_source_receipt0.issuer_dispatch_sha256,
+         'receipt_id',native_source_receipt0.receipt_id,'receipt_sha256',native_source_receipt0.receipt_sha256,
+         'subject_sha256',native_source_receipt0.subject_sha256,'prepared_receipt_sha256',p_prepared_sha,
+         'native_runtime_attested',true,'effect_authority',false);
+        vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',
+         CASE WHEN kv.key='native_provenance_valid' THEN 'true'::jsonb ELSE native_attestation0->kv.key END));
+        source_refs0:=source_refs0||jsonb_build_object(kv.key,native_source0);
        ELSIF kv.key='native_executor_provider' THEN
         -- Consumer-neutral readback of the DECLARED mode/provider pair only.
         -- The separate native provenance/session/fallback/execution obligations
@@ -2405,6 +2532,7 @@ DECLARE
  exclusion_spec0 record; expected_timing0 jsonb; observed_timing0 jsonb; exclusion_total0 int;
  review0 jsonb; review_fact0 jsonb; review_disposition0 text;
  review_count0 int;review_due0 int;review_out0 int;review_gap0 int;review_bound0 int;
+ native_issuer_count0 int; native_issuer_resolver0 text;
  ekb_policy0 jsonb; ekb_sources0 jsonb; ekb_variants0 int; ekb_policy_count0 int;
 BEGIN
  SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
@@ -2565,6 +2693,21 @@ BEGIN
   terminal_producer0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
   IF terminal_producer0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE';END IF;
   terminal_digest0:=encode(sha256(convert_to(pg_get_functiondef(terminal_producer0),'UTF8')),'hex');
+  SELECT count(*),min(er.resolver_id) INTO native_issuer_count0,native_issuer_resolver0
+  FROM private.lf_evidence_resolver_registry_v1 er
+  JOIN public.lf_operation_contracts c ON c.allowed#>>'{native_provider_attestation,resolver_id}'=er.resolver_id
+  WHERE er.active AND er.provider='GOVERNED_EXTERNAL' AND er.trust_level='TRUSTED_PROVIDER_BOUND'
+   AND er.verification_method='NATIVE_PROVIDER_SESSION_ATTESTATION_V1'
+   AND c.status='ACTIVE_ENFORCEMENT'
+   AND c.allowed#>>'{native_provider_attestation,consumer_operation_scope}'='*'
+   AND c.allowed#>'{native_provider_attestation,independent_provider_readback_required}'='true'::jsonb
+   AND c.allowed#>'{native_provider_attestation,authenticated_issuer_required}'='true'::jsonb
+   AND c.allowed#>'{native_provider_attestation,signature_only_sufficient}'='false'::jsonb
+   AND c.contract_sha=private.lf_sha256_jsonb_v1(jsonb_build_object(
+    'operation_code',c.operation_code,'contract_code',c.contract_code,'contract_path',c.contract_path,
+    'allowed',c.allowed,'blocked',c.blocked,'required_before_write',c.required_before_write,
+    'required_after_write',c.required_after_write));
+  RAISE NOTICE 'HARNESS_NATIVE_ISSUER_DISCOVERY operation_scope=* qualified_issuers=% effect_authority=false',native_issuer_count0;
   terminal_count0:=0;
   FOR terminal_fact0 IN
    SELECT DISTINCT q.fact,q.timing
@@ -3533,24 +3676,27 @@ BEGIN
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "Native conversation owner and current session require exact independent evidence."
+    "producer": "lf_harness_prepare_fact_material_candidate_v1",
+    "requires_qualified_native_issuer": true,
+    "residual_evidence_required": "Native conversation owner and current session require exact independent evidence. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
    },
    "native_provenance_valid": {
     "timing": "al acreditar procedencia real",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "OIDC authenticates transport, not model/provider provenance."
+    "producer": "lf_harness_prepare_fact_material_candidate_v1",
+    "requires_qualified_native_issuer": true,
+    "residual_evidence_required": "OIDC authenticates transport, not model/provider provenance. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
    },
    "native_remote_fallback_used": {
     "timing": "al seleccionar o sustituir ejecutor nativo",
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "Declared mode cannot prove absence of remote fallback."
+    "producer": "lf_harness_prepare_fact_material_candidate_v1",
+    "requires_qualified_native_issuer": true,
+    "residual_evidence_required": "Declared mode cannot prove absence of remote fallback. Require the independently authorized issuer and exact occurrence-bound Ledger receipt."
    },
    "native_execution_bound": {
     "timing": "al vincular ejecución y recibo a request/etapa",
@@ -4019,7 +4165,8 @@ BEGIN
        refs0:=refs0||jsonb_build_object(exclusion_fact0,'supabase://public/lf_execution_facts_v1#resolved/'||exclusion_fact0);
        resolved0:=resolved0||jsonb_build_object(exclusion_fact0,producer_sha0);
       END IF;
-      IF review_fact0->>'producer'='lf_harness_prepare_fact_material_candidate_v1' AND NOT refs0 ? exclusion_fact0 THEN
+      IF review_fact0->>'producer'='lf_harness_prepare_fact_material_candidate_v1' AND NOT refs0 ? exclusion_fact0
+        AND (review_fact0->'requires_qualified_native_issuer' IS DISTINCT FROM 'true'::jsonb OR native_issuer_count0=1) THEN
        IF position(quote_literal(exclusion_fact0) in pg_get_functiondef(terminal_producer0))=0
        THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=exclusion_fact0||': material producer declaration drift';END IF;
        refs0:=refs0||jsonb_build_object(exclusion_fact0,'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||exclusion_fact0);
@@ -4064,7 +4211,10 @@ BEGIN
      'requires_executed_control_evidence',true,'source_authority_granted',false),
     'NATIVE_EXECUTOR_PROVENANCE',jsonb_build_object('technical_execution_binding',true,
      'material_resolver_definition_sha256',terminal_digest0,'requires_independent_native_attestation',true,
-     'native_runtime_attested',false,'source_authority_granted',false)),
+     'native_runtime_attested',false,'source_authority_granted',false,
+     'issuer_discovery',jsonb_build_object('provider','GOVERNED_EXTERNAL','verification_method','NATIVE_PROVIDER_SESSION_ATTESTATION_V1',
+      'qualified_issuer_count',native_issuer_count0,'resolver_id',CASE WHEN native_issuer_count0=1 THEN native_issuer_resolver0 END,
+      'issuer_registration_performed',false,'independent_provider_readback_required',true,'signature_only_sufficient',false))),
    'technical_decision_boundary',jsonb_build_object('mode','TECHNICAL_CONTRACT_ONLY','human_decision_required',false,
    'scope','SANDBOX_ONLY','target_code','REGISTER_RUN_LF','action','REGISTER_RUN',
    'mutation_kind','INSERT_NEW','max_rows',1,'production_allowed',false,

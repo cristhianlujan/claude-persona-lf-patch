@@ -995,6 +995,18 @@ END $d04_predecessor$;
                     ddl = ddl.replace(fragment, "")
             psql(container, ddl)
         print("HARNESS_SHARED_EVIDENCE_BOOTSTRAP operation_scope=* gate_schema=present receipt_seeded=false native_runtime_attested=false", flush=True)
+        # Only published trusted resolver rows were hydrated above. No fixture
+        # can register a native provider or manufacture its receipt.
+        native_issuers = psql(container, """
+            SELECT count(*) FROM private.lf_evidence_resolver_registry_v1
+             WHERE active AND provider='GOVERNED_EXTERNAL'
+               AND verification_method='NATIVE_PROVIDER_SESSION_ATTESTATION_V1'
+               AND trust_level='TRUSTED_PROVIDER_BOUND';
+        """).stdout.strip()
+        if not native_issuers.isdigit():
+            raise RuntimeError("HARNESS_NATIVE_ISSUER_READBACK_UNRESOLVED")
+        print("HARNESS_NATIVE_ISSUER_BOOTSTRAP operation_scope=* registered_resolvers="
+              + native_issuers + " receipt_seeded=false effect_authority=false", flush=True)
     print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true catalog_tables="
           + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
 
