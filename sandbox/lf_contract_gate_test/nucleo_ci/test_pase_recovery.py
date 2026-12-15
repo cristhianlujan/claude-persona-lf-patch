@@ -237,6 +237,130 @@ class PaseRecovery(unittest.TestCase):
             m["select_repair_candidate"](incident,graph,port)
         self.assertEqual(port.tested,1)
 
+    def test_program_budget_in_external_pase_port(self):
+        """Distinct admitted operations and fresh DBs; GitHub terminal exit is a fixture.
+        Actual PASE external repair, reservation and revalidation use the same ledger.
+        """
+        import base64
+        consumer=p.load_consumer()
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        nonce=uuid.uuid4().hex
+        plan_bytes=json.dumps({"stages":[{"id":"origin","depends_on":[],"acceptance":["Observe real SQL replay"]},
+            {"id":"external","depends_on":["origin"]}]}).encode()
+        plan_sha=hashlib.sha256(plan_bytes).hexdigest()
+        identity={"repository":"fixture/recovery","branch":"fixture-origin-"+nonce,
+                  "pr_number":uuid.uuid4().int%1000000+1,"tracking_issue":uuid.uuid4().int%1000000+1}
+        base_run=uuid.uuid4().int%1000000000+1
+        logical="supabase/migrations/"+time.strftime("%Y%m%d%H%M%S",time.gmtime())+"_lf_recovery_probe.sql"
+        step={"step_id":"repair_migration","kind":"BUILD_CANDIDATE","purpose":"Qualify external source repair",
+              "criteria":["Observe real SQL replay"],"source_paths":[logical],"allowed_paths":[logical],
+              "governed_source_operation":"ACTUALIZACION_DB_LF"}
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        api=runpy.run_path(str(p.RUNTIME/"program_continuity.py"))
+        helper=runpy.run_path(str(p.RUNTIME/"native_response.py"))
+        sha=lambda value:hashlib.sha256(value.encode()).hexdigest()
+        def template(policy):
+            return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT","source","readback",
+                       policy=policy,authorized_events=())
+        def plan_gh(url,*args):
+            self.assertEqual(url,"repos/"+identity["repository"]+"/contents/plan.json?ref="+head)
+            return {"type":"file","encoding":"base64","content":base64.b64encode(plan_bytes).decode()}
+        cfg={"scope":scope,"steps":[step],"program":{"plan_path":"plan.json","plan_ref":head,
+              "plan_sha256":plan_sha,"stage_id":"origin","closes_stage":True}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); path=root/logical; path.parent.mkdir(parents=True)
+            output=root/"out";output.mkdir()
+            first,db1=self.carrier(root,str(base_run),head,identity)
+            first.gh=plan_gh
+            origin_mandate=m["direct_mandate_identity"](first,cfg)
+            program=api["verify_program_stage"](first,cfg,origin_mandate)
+            origin_eid="fixture-"+uuid.uuid4().hex
+            origin_init=m["admit_operation"](first,origin_eid,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},scope,origin_mandate,program=program)
+            origin_init.update(direct_mandate=origin_mandate,prior_recovery=None,mandate_role="child",
+                               local_parent_execution_id=origin_eid)
+            factory=p.Factory(first,origin_eid,origin_init,step,consumer,replay.psql,output,root)
+            def repair(container,port,source,expected):
+                path.write_text(source)
+                result,record=replay.replay_governed_migration(container,path,source,admitted=port,source_root=root)
+                self.assertNotEqual(result.returncode,0)
+                self.assertEqual(record["state"],expected,record)
+                self.assertEqual(path.read_text(),source)
+                return record
+            one=repair(db1,factory,"SELECT wrong_a FROM (VALUES (7)) AS declared(required_a);\n","REVALIDATED")
+            two=repair(db1,factory,"SELECT wrong_b FROM (VALUES (8)) AS declared(required_b);\n","REVALIDATED")
+            self.assertEqual(one["reservation"]["attempts_used"],1)
+            self.assertEqual(two["reservation"]["attempts_used"],2)
+            proof=factory.receipt()["recovery_continuity"]
+            self.assertEqual(proof["attempts_used"],2)
+            pin=proof["program_binding"]
+            # Fixture terminal transport for the real exported origin ledger.
+            receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":origin_eid,
+                "head_sha":head,"run_id":first.run,"effect_authority":False,"recovery_continuity":proof,
+                "exit_gate":{"state":"TERMINAL_READBACK_VERIFIED","execution_id":origin_eid,
+                    "open_dispatches":0,"lease_held":False,"effect_authority":False}}
+            receipt_sha=sha(m["compact"](receipt)+"\n")
+            exit_material={"action":"CONTINUE_CANONICAL_NEXT_CONTRACT","execution_id":origin_eid,
+                "head_sha":head,"run_id":first.run,"receipt_sha256":receipt_sha,
+                "local_mandate":origin_mandate,"global_completion_attested":False,"effect_authority":False,
+                "program":{**{k:pin[k] for k in ("program_sha256","plan_path","plan_ref","plan_sha256","stage_id")},
+                           "stage_closed":True}}
+            body=api["EXIT_PREFIX"]+m["compact"](exit_material)
+            receipt["continuation_handoff"]={"state":"DELIVERED_NOT_CONSUMED","comment_id":1,
+                "body_sha256":sha(body),"material":exit_material}
+            run,art,raw=self.archive(receipt,"native",first)
+            run["conclusion"]="success"
+            target_identity={**identity,"branch":"fixture-external-"+nonce,"pr_number":identity["pr_number"]+1}
+            second,db2=self.carrier(root,str(base_run+1),head,target_identity)
+            rows=[{"id":1,"user":{"login":"github-actions[bot]"},"body":body,
+                   "issue_url":f"https://api.github.com/repos/{second.repo}/issues/{second.issue}"}]
+            def target_gh(url,*args):
+                if url.endswith("/issues/comments/1"): return rows[0]
+                if url==f"repos/{second.repo}/issues/{second.issue}/comments":
+                    item={"id":len(rows)+1,"user":{"login":"github-actions[bot]"},"body":args[-1][5:],
+                          "issue_url":rows[0]["issue_url"]}
+                    rows.append(item);return item
+                return plan_gh(url,*args)
+            second.gh=target_gh;second.comments=lambda:list(rows)
+            target_cfg={**cfg,"program":{**cfg["program"],"stage_id":"external","closes_stage":False},
+                        "predecessors":[{"exit_comment_id":1,"receipt_sha256":receipt_sha}]}
+            target_mandate=m["direct_mandate_identity"](second,target_cfg)
+            program2=api["verify_program_stage"](second,target_cfg,target_mandate)
+            prior=helper["read_program_recovery_archive"](raw,art,run,exit_material,
+                program2["predecessors"][0],m["admitted_program_binding"](program2),target_mandate)
+            self.assertNotEqual(origin_mandate,target_mandate)
+            self.assertEqual(prior["proof"],proof)
+            eid="fixture-"+uuid.uuid4().hex
+            init=m["admit_operation"](second,eid,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},scope,target_mandate,program=program2)
+            init.update(direct_mandate=target_mandate,prior_recovery=prior,mandate_role="child",
+                        local_parent_execution_id=eid)
+            m["bind_prior_recovery"](second,eid,target_mandate,prior)
+            claimed=api["claim_program_stage"](second,program2)
+            self.assertEqual(claimed["admission_comment_id"],2)
+            self.assertEqual(api["claim_program_stage"](second,program2)["admission_comment_id"],2)
+            self.assertEqual(len(rows),2)
+            self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),2)
+            port=p.Factory(second,eid,init,step,consumer,replay.psql,output,root)
+            three=repair(db2,port,"SELECT wrong_c FROM (VALUES (9)) AS declared(required_c);\n","REVALIDATED")
+            self.assertEqual(three["reservation"]["attempts_used"],3)
+            self.assertTrue(port.adapter.continued)
+            self.assertEqual(three["revalidation"]["outcome"],"PASS")
+            fourth=repair(db2,port,"SELECT wrong_d FROM (VALUES (10)) AS declared(required_d);\n","BUDGET_EXHAUSTED")
+            self.assertEqual(fourth["budget"]["remaining"],0)
+            self.assertNotIn("reservation",fourth)
+            self.assertIsNone(port.adapter.applied)
+            self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),3)
+            final=port.receipt()["recovery_continuity"]
+            self.assertEqual(final["attempts_used"],3)
+            self.assertEqual(final["ledger_readback"]["inherited_attempts_used"],2)
+            self.assertEqual(final["prior_archive_digest"],art["digest"])
+            self.assertFalse(final["historical_approvals_transfer"])
+            # Actual read-only PASE event cannot skip program admission.
+            with self.assertRaisesRegex(RuntimeError,"PASE_PROGRAM_SUCCESSOR_ADMISSION_ROUTE_REQUIRED"):
+                p.open_carrier(second,target_cfg,consumer)
+            print("LF_PROGRAM_D07_EXTERNAL_PASE_PG17=2_INHERITED; THIRD_REVALIDATED; FOURTH_REFUSED; UNIQUE_ADMISSION_FIXTURE; NO_GLOBAL_CLOSURE",flush=True)
+
     def test_pase_material_repair_and_cross_channel_budget(self):
         consumer=p.load_consumer()
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()

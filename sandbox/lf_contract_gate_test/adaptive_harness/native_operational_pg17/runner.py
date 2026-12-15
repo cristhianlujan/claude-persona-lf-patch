@@ -764,7 +764,7 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
              ORDER BY p.seq DESC LIMIT 1),'{}'::jsonb);""",eid,"")
             last=local.get("incident") if not local.get("resolved") else None
-            if not local and previous:
+            if not local and previous and not previous.get("program_transfer"):
                 last=previous["proof"]["last_failures"].get("external:"+init.get("mandate_role","child"))
             return {"verified":True,"mandate":mandate_sha,
                     "attempts_used":rb["attempts_used"]+rb["inherited_attempts_used"],"last_failure":last}
@@ -1886,7 +1886,9 @@ def native_setup_failure_before_admission(source,log):
                 ("prior=previous_recovery_receipt(receiver,mandate)",
                  "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"),
                 ("program=verify_program_stage(program_api,receiver,config,mandate)",
-                 "verify_program_stage","NATIVE_PROGRAM_STAGE_REJECTED"))
+                 "verify_program_stage","NATIVE_PROGRAM_STAGE_REJECTED"),
+                ("prior=verify_program_recovery(receiver,program,mandate)",
+                 "verify_program_recovery","NATIVE_PROGRAM_STAGE_REJECTED"))
         for statement,callee,code in checks:
             line=frame("_run",statement)
             if line is None or line>=min(admissions):
@@ -1897,7 +1899,7 @@ def native_setup_failure_before_admission(source,log):
                 continue
             if callee=="require_current":
                 return bool(frame(callee,"raise RuntimeError(code)"))
-            if callee=="verify_program_stage":
+            if callee in ("verify_program_stage","verify_program_recovery"):
                 # Read-only pre-admission rejection: no consumption was recorded.
                 return bool(frame(callee,'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
                             and frame("require","raise RuntimeError(code)"))
@@ -2067,6 +2069,17 @@ def program_prior_recovery(receiver,program,mandate):
     require(receiver.gh(f"{root}/runs/{run_id}")==source
             and api["read_exit"](receiver,item)==material,code)
     return prior
+
+
+def verify_program_recovery(receiver,program,mandate):
+    """Read-only predecessor/attempt lineage check; preserve D07 pre-entry proof."""
+    try:
+        seed=program_prior_recovery(receiver,program,mandate)
+        return previous_recovery_receipt(receiver,mandate,seed)
+    except RuntimeError as exc:
+        reason=str(exc)
+    print("NATIVE_PROGRAM_STAGE_REJECTED="+compact({"reason":reason,"effect_authority":False}),flush=True)
+    require(False,"NATIVE_PROGRAM_STAGE_REJECTED")
 
 
 def bind_prior_recovery(receiver,eid,mandate,prior):
@@ -2545,12 +2558,7 @@ def _run(receiver,native_dispatch):
     policy=modular_policy_source(receiver,eid,config["scope"])["policy_payload"]
     if consumer["bounded_recovery_settings"](policy)["enabled"]:
         if program is not None and program["predecessors"]:
-            try:
-                seed=program_prior_recovery(receiver,program,mandate)
-                prior=previous_recovery_receipt(receiver,mandate,seed)
-            except RuntimeError as exc:
-                print("NATIVE_PROGRAM_STAGE_REJECTED="+compact({"reason":str(exc),"effect_authority":False}),flush=True)
-                raise RuntimeError("NATIVE_PROGRAM_STAGE_REJECTED") from exc
+            prior=verify_program_recovery(receiver,program,mandate)
         else:
             prior=previous_recovery_receipt(receiver,mandate)
     else:

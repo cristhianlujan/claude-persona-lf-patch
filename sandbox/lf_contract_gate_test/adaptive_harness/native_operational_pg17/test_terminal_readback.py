@@ -62,6 +62,17 @@ class NativePreAdmissionProof(unittest.TestCase):
         self.assertFalse(self.check(self.source,self.program_trace().replace(
             "RuntimeError: NATIVE_PROGRAM_STAGE_REJECTED","RuntimeError: PROGRAM_PREDECESSOR_REQUIRED")))
 
+    def test_program_recovery_rejection_is_pre_admission(self):
+        log=("Traceback (most recent call last):\n"
+             +self.frame("run","return _run(receiver,native_dispatch)")
+             +self.frame("_run","prior=verify_program_recovery(receiver,program,mandate)")
+             +self.frame("verify_program_recovery",'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
+             +self.frame("require","raise RuntimeError(code)")
+             +"RuntimeError: NATIVE_PROGRAM_STAGE_REJECTED\n")
+        self.assertTrue(self.check(self.source,log))
+        self.assertFalse(self.check(self.source,log+"NATIVE_PG17_ADMISSION_OPEN={}"))
+        self.assertFalse(self.check(self.source,log.replace("in verify_program_recovery","in foreign")))
+
     def test_missing_archive_is_not_proof(self):
         self.assertFalse(self.check(self.source,"missing receipt"))
 

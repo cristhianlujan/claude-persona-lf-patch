@@ -224,6 +224,8 @@ def load_consumer():
 def open_carrier(receiver,config,consumer):
     """Use the exact owner event, registered policy and existing admission."""
     m["require_current"](receiver,"NATIVE_HEAD_CHANGED")
+    require("program" not in config and "predecessors" not in config,
+            "PASE_PROGRAM_SUCCESSOR_ADMISSION_ROUTE_REQUIRED")
     require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
             and "parent_steps" not in config and len(config.get("steps",[]))==1,
             "NATIVE_OPERATION_CONFIG_INVALID")
