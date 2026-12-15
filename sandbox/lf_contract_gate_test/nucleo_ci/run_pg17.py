@@ -113,6 +113,8 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
     def inspect(incident,key):
         base={"key":key,"state":"UNKNOWN","dependencies":[],"dependencies_complete":False,
               "evidence_ref":incident["evidence_ref"],"root_cause_verified":False}
+        if incident["artifact_sha256"]!=artifact:
+            return {**base,"reason":"observation belongs to another source artifact"}
         if key=="incident":
             return {**base,"state":"FAILED","dependencies":["source:"+str(c["line"]) for c in candidates],
                     "dependencies_complete":len(candidates)==1,"observations":incident["observations"]}
@@ -124,8 +126,6 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
                     "dependencies":["catalog:"+r for r in refs],"localization":item,
                     "dependencies_complete":False}
         ref=key.partition(":")[2]
-        if incident["artifact_sha256"]!=artifact:
-            return {**base,"reason":"observation belongs to another source artifact"}
         if ref not in evidence:
             return {**base,"source_ref":"pg17://catalog/"+ref,
                     "reason":"catalog evidence not yet acquired"}
