@@ -1,0 +1,387 @@
+{
+  "$description": "SALY v0.4.6 P4. DTCG color and dimension syntax; approved direction, candidate implementation.",
+  "color": {
+    "core": {
+      "canvas": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "alpha": 1,
+          "hex": "#FFFFFF"
+        }
+      },
+      "surface": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.96470588,
+            0.97254902,
+            0.98039216
+          ],
+          "alpha": 1,
+          "hex": "#F6F8FA"
+        }
+      },
+      "border": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.8627451,
+            0.89411765,
+            0.90980392
+          ],
+          "alpha": 1,
+          "hex": "#DCE4E8"
+        }
+      },
+      "ink": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.05882353,
+            0.11764706,
+            0.18039216
+          ],
+          "alpha": 1,
+          "hex": "#0F1E2E"
+        }
+      },
+      "secondary": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.27843137,
+            0.33333333,
+            0.41176471
+          ],
+          "alpha": 1,
+          "hex": "#475569"
+        }
+      },
+      "anchor": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0,
+            0.78431373,
+            0.3254902
+          ],
+          "alpha": 1,
+          "hex": "#00C853"
+        }
+      },
+      "cta": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0,
+            0.50980392,
+            0.0
+          ],
+          "alpha": 1,
+          "hex": "#008200"
+        }
+      },
+      "on_cta": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "alpha": 1,
+          "hex": "#FFFFFF"
+        }
+      }
+    },
+    "campaign": {
+      "coral_humano": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.94901961,
+            0.41960784,
+            0.32156863
+          ],
+          "alpha": 1,
+          "hex": "#F26B52"
+        }
+      },
+      "lima_electrico": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.72156863,
+            0.94901961,
+            0.15294118
+          ],
+          "alpha": 1,
+          "hex": "#B8F227"
+        }
+      }
+    },
+    "ecosystem": {
+      "saly_plus": {
+        "surface": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.90980392,
+              0.97254902,
+              0.92941176
+            ],
+            "alpha": 1,
+            "hex": "#E8F8ED"
+          }
+        },
+        "icon": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.0,
+              0.65882353,
+              0.2745098
+            ],
+            "alpha": 1,
+            "hex": "#00A846"
+          }
+        }
+      },
+      "saly_rewards": {
+        "surface": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.99215686,
+              0.96470588,
+              0.88627451
+            ],
+            "alpha": 1,
+            "hex": "#FDF6E2"
+          }
+        },
+        "icon": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.96078431,
+              0.61960784,
+              0.04313725
+            ],
+            "alpha": 1,
+            "hex": "#F59E0B"
+          }
+        },
+        "border": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.96078431,
+              0.89411765,
+              0.70196078
+            ],
+            "alpha": 1,
+            "hex": "#F5E4B3"
+          }
+        }
+      },
+      "beneficios": {
+        "surface": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.96078431,
+              0.92941176,
+              1.0
+            ],
+            "alpha": 1,
+            "hex": "#F5EDFF"
+          }
+        },
+        "icon": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.48627451,
+              0.22745098,
+              0.92941176
+            ],
+            "alpha": 1,
+            "hex": "#7C3AED"
+          }
+        }
+      },
+      "info": {
+        "surface": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.9372549,
+              0.97254902,
+              1.0
+            ],
+            "alpha": 1,
+            "hex": "#EFF8FF"
+          }
+        },
+        "icon": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.00784314,
+              0.51764706,
+              0.78039216
+            ],
+            "alpha": 1,
+            "hex": "#0284C7"
+          }
+        }
+      }
+    }
+  },
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "$value": "Inter"
+    },
+    "weight": {
+      "400": {
+        "$type": "fontWeight",
+        "$value": 400
+      },
+      "500": {
+        "$type": "fontWeight",
+        "$value": 500
+      },
+      "600": {
+        "$type": "fontWeight",
+        "$value": 600
+      },
+      "700": {
+        "$type": "fontWeight",
+        "$value": 700
+      }
+    }
+  },
+  "space": {
+    "base": {
+      "$type": "dimension",
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      }
+    }
+  },
+  "radius": {
+    "8": {
+      "$type": "dimension",
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      }
+    },
+    "12": {
+      "$type": "dimension",
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "14": {
+      "$type": "dimension",
+      "$value": {
+        "value": 14,
+        "unit": "px"
+      }
+    },
+    "9999": {
+      "$type": "dimension",
+      "$value": {
+        "value": 9999,
+        "unit": "px"
+      }
+    }
+  },
+  "$extensions": {
+    "saly.governance": {
+      "dark_surface_max": 0.0,
+      "numeric_variant": "tabular-nums",
+      "composition_target": {
+        "light": 0.8,
+        "ink": 0.15,
+        "focal": 0.05,
+        "focal_max": 0.1
+      },
+      "campaign_secondary_max": 1,
+      "app_ecosystem_exception": true,
+      "logo_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+      "status": "OWNER_APPROVED_DIRECTION_SANDBOX_CANDIDATE",
+      "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+    },
+    "saly.composition": {
+      "schema": "saly.channel_composition.v1",
+      "version": "0.4.7",
+      "parent": "0.4.6",
+      "scope": "CANDIDATE_NON_EFFECT",
+      "effect_authority": false,
+      "recipes": {
+        "SOCIAL": {
+          "variant": "01_editorial",
+          "arc_policy": "NO_LARGE_ARC",
+          "dimensions": [
+            1080,
+            1350
+          ]
+        },
+        "WEB_B2B": {
+          "variant": "02_bento",
+          "arc_policy": "NO_LARGE_ARC",
+          "dimensions": [
+            1440,
+            900
+          ]
+        },
+        "SLIDE": {
+          "variant": "03_lineal",
+          "arc_policy": "NO_LARGE_ARC",
+          "dimensions": [
+            1600,
+            900
+          ]
+        },
+        "MOBILE": {
+          "variant": "FROZEN_BASELINE",
+          "arc_policy": "FROZEN_MOBILE_GREETING_ONLY",
+          "dimensions": [
+            390,
+            844
+          ]
+        }
+      }
+    }
+  }
+}

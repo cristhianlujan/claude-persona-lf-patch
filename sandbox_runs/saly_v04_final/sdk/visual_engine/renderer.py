@@ -120,6 +120,75 @@ def ensure_assets() -> None:
     assert lock['dark_surface_area_max'] == 0.0
 
 
+PRIVATE_CANDIDATE_SCOPE = 'PRIVATE_CANDIDATE_EXTERNAL'
+PRIVATE_CANDIDATE_POLICY = 'PRIVATE_CANDIDATE_HASH_VERIFIED_ASSET'
+
+
+def verify_private_candidate(spec):
+    """Explicit non-effect candidate input; never replaces ensure_assets or DB admission."""
+    import re
+    from supabase_manifest_resolver import palette
+    def require(condition, code):
+        if not condition:
+            raise ValueError(code)
+    require(isinstance(spec, dict) and set(spec) == {
+        'inventory_path', 'inventory_sha256', 'manifest_path', 'manifest_sha256'},
+        'PRIVATE_CANDIDATE_EXPLICIT_BINDING_REQUIRED')
+    require(os.environ.get('SALY_P5_SYNTHETIC_CI') != '1', 'PRIVATE_CANDIDATE_SYNTHETIC_FORBIDDEN')
+    inventory_path = Path(spec['inventory_path']).resolve(strict=True)
+    manifest_path = Path(spec['manifest_path']).resolve(strict=True)
+    source_root = Path(__file__).resolve().parents[4]
+    for path in (LOGO, PHOTO, inventory_path, P):
+        require(not path.is_relative_to(source_root) and not any((parent / '.git').exists() for parent in (path, *path.parents)),
+                'PRIVATE_CANDIDATE_GIT_PATH_FORBIDDEN')
+    raw = inventory_path.read_bytes()
+    manifest_raw = manifest_path.read_bytes()
+    require(re.fullmatch(r'[0-9a-f]{64}', spec['inventory_sha256']) is not None
+            and sha256(raw).hexdigest() == spec['inventory_sha256'], 'PRIVATE_CANDIDATE_INVENTORY_HASH_MISMATCH')
+    require(re.fullmatch(r'[0-9a-f]{64}', spec['manifest_sha256']) is not None
+            and sha256(manifest_raw).hexdigest() == spec['manifest_sha256'], 'PRIVATE_CANDIDATE_MANIFEST_HASH_MISMATCH')
+    inventory = json.loads(raw)
+    storage = inventory['storage']; old = inventory['photography']['historical']
+    new = inventory['photography']['successor']; logo = inventory['primary_png']
+    require(inventory['schema_version'] == 'saly.private_asset_inventory.v1'
+            and inventory['brand'] == 'SALY' and inventory['scope'] == 'PRIVATE_STORAGE_NON_EFFECT'
+            and inventory['validation']['effect_authority'] is False
+            and inventory['dark_surface_area_max'] == 0.0
+            and storage['provider'] == 'GOOGLE_DRIVE' and storage['sharing'] == 'PRIVATE'
+            and storage['normative_authority'] == 'SUPABASE_AND_GOVERNED_REGISTRY_UNCHANGED',
+            'PRIVATE_CANDIDATE_SCOPE_INVALID')
+    require(logo['approval_status'] == 'APPROVED_EXISTING' and logo['sha256'] == OFFICIAL_HASH
+            and old['sha256'] == PHOTO_HASH and new['status'] == 'CANDIDATE_REPLACEMENT_NOT_OFFICIAL'
+            and new['drive_hash_verified'] is True and new['sha256'] != PHOTO_HASH,
+            'PRIVATE_CANDIDATE_PROVENANCE_INVALID')
+    for path, asset in ((LOGO, logo), (PHOTO, new)):
+        require(isinstance(asset['drive_file_id'], str) and bool(asset['drive_file_id'].strip())
+                and path.name == asset['file'] and path.is_file()
+                and path.stat().st_size == asset['size_bytes']
+                and sha256(path.read_bytes()).hexdigest() == asset['sha256'], 'PRIVATE_CANDIDATE_ASSET_HASH_MISMATCH')
+        with Image.open(path) as image:
+            require(image.format == 'PNG' and ('dimensions' not in asset or list(image.size) == asset['dimensions']),
+                    'PRIVATE_CANDIDATE_ASSET_FORMAT_MISMATCH')
+            image.verify()
+    manifest = json.loads(manifest_raw)
+    colors = palette({'manifest': manifest})
+    governance = manifest['$extensions']['saly.governance']
+    require(governance['dark_surface_max'] == 0.0 and governance['logo_sha256'] == OFFICIAL_HASH
+            and governance['composition_target'] == {'light': .8, 'ink': .15, 'focal': .05, 'focal_max': .1}
+            and colors['brand'] == inventory['anchor']['hex'] == '#00C853'
+            and colors['cta'] == inventory['cta']['hex'] == '#008200'
+            and colors['rewards_bg'] == '#FDF6E2', 'PRIVATE_CANDIDATE_GOVERNANCE_MISMATCH')
+    from supabase_manifest_resolver import composition
+    selected = composition(manifest)
+    binding = {'asset_scope': PRIVATE_CANDIDATE_SCOPE, 'inventory_sha256': spec['inventory_sha256'],
+               'manifest_file_sha256': spec['manifest_sha256'], 'logo_sha256': OFFICIAL_HASH,
+               'photo_sha256': new['sha256'], 'historical_photo_sha256': PHOTO_HASH,
+               'photo_official': False, 'effect_authority': False, 'db_resolution_attested': False}
+    if selected is not None:
+        binding["composition"] = selected
+    return binding, colors
+
+
 BASE_CSS = f'''
 :root {{
   --white:{PALETTE['white']};
@@ -330,7 +399,14 @@ body{{width:1600px;height:900px}} .canvas{{padding:34px 44px}} .grid{{display:gr
 </div></div></body></html>'''
 
 
-def render_html(name: str, html: str, size: tuple[int, int], out_path: Path) -> dict:
+def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, resolution=None, synthetic=False, private_candidate=None) -> dict:
+    binding = None
+    if private_candidate is not None:
+        if resolution is not None or synthetic:
+            raise ValueError('PRIVATE_CANDIDATE_MIXED_SCOPE_FORBIDDEN')
+        binding, colors = verify_private_candidate(private_candidate)
+        if html != manifest_html(name, colors, binding.get("composition")):
+            raise ValueError('PRIVATE_CANDIDATE_TEMPLATE_MISMATCH')
     html_path = HTML_OUT[name]
     html_path.write_text(html, encoding='utf-8')
     with sync_playwright() as p:
@@ -352,7 +428,9 @@ def render_html(name: str, html: str, size: tuple[int, int], out_path: Path) -> 
         'html': html_path.name,
         'png_sha256': sha256(out_path.read_bytes()).hexdigest(),
         'html_sha256': sha256(html_path.read_bytes()).hexdigest(),
-        'logo_hash_verified': True,
+        'logo_hash_verified': not synthetic,
+        'asset_scope': 'SYNTHETIC_CI' if synthetic else 'OFFICIAL_EXTERNAL',
+        'resolution_binding': None if resolution is None else {k:resolution[k] for k in ('standard_version_id','manifest_sha256','context_id','mode','channel')},
         'policy': 'OFFICIAL_HASH_VERIFIED_ASSET',
         'dark_surface_area_max': 0.0,
         'actual_dark_surface_area': 0.0,
@@ -360,9 +438,74 @@ def render_html(name: str, html: str, size: tuple[int, int], out_path: Path) -> 
         'audit': audit,
         'pass': bool(overflow_ok and not audit['clipped_text'] and not audit['dark_surfaces'])
     }
+    if binding is not None:
+        if verify_private_candidate(private_candidate)[0] != binding:
+            raise ValueError('PRIVATE_CANDIDATE_BINDING_CHANGED')
+        receipt.update(asset_scope=PRIVATE_CANDIDATE_SCOPE, policy=PRIVATE_CANDIDATE_POLICY,
+                       private_candidate_binding=binding, photo_official=False, effect_authority=False)
     RECEIPTS[name].write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding='utf-8')
     return receipt
 
+
+def render_resolved(name, resolution, *, synthetic=False):
+    import re
+    from supabase_manifest_resolver import palette
+    if {"mobile":"MOBILE","web":"WEB_B2B","slide":"SLIDE","social":"SOCIAL"}.get(name)!=resolution["channel"]:
+        raise ValueError("P5_CHANNEL_MISMATCH")
+    if synthetic:
+        if resolution["mode"]!="EXPLORE" or os.environ.get("SALY_P5_SYNTHETIC_CI")!="1":
+            raise ValueError("P5_SYNTHETIC_SCOPE_REQUIRED")
+        if not LOGO.is_file() or not PHOTO.is_file():
+            raise ValueError("P5_SYNTHETIC_ASSETS_MISSING")
+    else:
+        ensure_assets()
+    colors=palette(resolution)
+    P.mkdir(parents=True,exist_ok=True)
+    from supabase_manifest_resolver import composition
+    selected = composition(resolution["manifest"])
+    if selected is not None and resolution["mode"] != "EXPLORE":
+        raise ValueError("SALY_COMPOSITION_CANDIDATE_ONLY")
+    return render_html(name,manifest_html(name,colors,selected),CHANNELS[name],OUTPUTS[name],resolution=resolution,synthetic=synthetic)
+
+
+
+
+def apply_composition(name, html, colors, selected):
+    if selected is None or name == "mobile":
+        return html
+    import re
+    channel = {"web":"WEB_B2B", "slide":"SLIDE", "social":"SOCIAL"}[name]
+    variant = selected["recipes"][channel]["variant"]
+    stripped, count = re.subn(r'<svg class="arc"[^>]*>.*?</svg>', '', html, flags=re.S)
+    if count != 1 or '</style><body>' not in stripped:
+        raise ValueError("SALY_COMPOSITION_TEMPLATE_DRIFT")
+    common = '<style id="comparison-common">.photo-stage{background:#FFFFFF;border:0;border-radius:0}.copyCol .highlight-coral{color:#008200!important}.badge.commission{color:#0F1E2E!important}</style>'
+    css = {'01_editorial': '.photo-stage{border:0;border-radius:0;background:#FFFFFF}.photo-stage .person{max-width:92%}', '02_bento': '.photo-stage{border:1.5px solid #DCE4E8;border-radius:20px;background:#F6F8FA}.photo-stage .person{max-width:92%}', '03_lineal': '.photo-stage{border:0;border-radius:0;background:#FFFFFF}.copyCol .h1,.hero .h1{position:relative;padding-left:19px}.copyCol .h1::before,.hero .h1::before{content:"";position:absolute;left:0;top:0.13em;width:4px;height:0.9em;background:#00C853}.copyCol .h1::before{background:#F26B52}'}[variant]
+    extra = '.photoCol{align-content:center}.photoCol .photo-stage{height:auto;aspect-ratio:2/3;align-self:center}' if name == 'social' else ''
+    mapping = {"#FFFFFF":colors["white"], "#008200":colors["cta"], "#0F1E2E":colors["ink"], "#DCE4E8":colors["line"], "#F6F8FA":colors["tech"], "#00C853":colors["brand"], "#F26B52":colors["coral"]}
+    style = common + '<style id="comparison-variant">' + css + extra + '</style>'
+    style = re.sub(r'#[0-9a-fA-F]{6}(?![0-9a-fA-F])', lambda m: mapping.get(m[0].upper(),m[0]), style)
+    return stripped.replace('</style><body>', '</style>'+style+'<body>', 1)
+
+
+def manifest_html(name, colors, selected=None):
+    import re
+    mapping={v.upper():colors[k] for k,v in PALETTE.items()}
+    mapping.update({"#E8F8ED":colors["plus_bg"],"#00A846":colors["plus_fg"]})
+    html={"mobile":lambda:html_mobile(LOGO_URL),"web":lambda:html_web(LOGO_URL,PHOTO_URL),"slide":lambda:html_slide(LOGO_URL,PHOTO_URL),"social":lambda:html_social(LOGO_URL,PHOTO_URL)}[name]()
+    html = re.sub(r"#[0-9a-fA-F]{6}(?![0-9a-fA-F])",lambda m:mapping.get(m[0].upper(),m[0]),html)
+    return apply_composition(name, html, colors, selected)
+
+
+def render_private_candidate(spec):
+    binding, colors = verify_private_candidate(spec)
+    P.mkdir(parents=True, exist_ok=True)
+    receipts = {name: render_html(name, manifest_html(name, colors, binding.get("composition")), CHANNELS[name], OUTPUTS[name],
+                                  private_candidate=spec) for name in CHANNELS}
+    (P / 'render_manifest.json').write_text(json.dumps({'policy': PRIVATE_CANDIDATE_POLICY,
+        'private_candidate_binding': binding, 'channels': receipts}, ensure_ascii=False, indent=2), encoding='utf-8')
+    make_contact_sheet([OUTPUTS[name] for name in CHANNELS], CONTACT)
+    return receipts
 
 def make_contact_sheet(paths, out):
     sheet=Image.new('RGB',(1800,1540),'#F6F8FA');d=ImageDraw.Draw(sheet)
