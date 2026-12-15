@@ -122,6 +122,72 @@ class PaseRecovery(unittest.TestCase):
         self.assertFalse(check(source,history+"\nLF_RECOVERY_INCIDENT={}",run))
         self.assertFalse(check(source,history.replace("ARTIFACT_CARRIER_SCOPE_UNATTESTED","UNKNOWN"),run))
 
+    def test_ranked_investigation_recalibrates_without_repair_charge(self):
+        # Port doubles exercise orchestration independently of PG17. The
+        # separate PG17 test below verifies the actual source-falsifier path.
+        class Port:
+            investigation_limit=3
+            def __init__(self):
+                self.executed=[]
+                self.confirmed=False
+            def inspect(self,inc,key):
+                return {"key":key,"state":"FAILED" if key=="incident" or self.confirmed else "UNKNOWN",
+                    "dependencies":["leaf"] if key=="incident" else [],
+                    "dependencies_complete":key=="incident" or self.confirmed,
+                    "root_cause_verified":key=="leaf" and self.confirmed,
+                    "source_ref":"fixture://source/"+key,"evidence_ref":"fixture://observation/"+key,
+                    **({"falsifier_ref":"fixture://probe-confirmed"} if self.confirmed else {})}
+            def evidence_candidates(self,inc,graph):
+                def candidate(ref,kind,cost):
+                    return {"probe_ref":ref,"basis_ref":"fixture://basis/"+ref,"node":"leaf",
+                        "evidence_class":kind,"cost_rank":cost,"available":True,
+                        "material":True,"read_only":True}
+                return [candidate("history","HISTORY",0),candidate("declared","DECLARED",0),
+                        candidate("direct","DIRECT",9)]
+            def experiment(self,inc,probe):
+                self.executed.append(probe["probe_ref"])
+                self.confirmed=probe["probe_ref"]=="declared"
+                return {"verified":True,"probe_ref":probe["probe_ref"],
+                    "evidence_ref":"fixture://result/"+probe["probe_ref"],"read_only":True,
+                    "production_write":False,"paid_model_api_calls":0}
+            def attempts_readback(self,mandate):
+                return {"verified":False,"mandate":mandate}
+            def record(self,record):
+                self.recorded=record
+        port=Port()
+        result=m["resolve_incident"]({"mandate":"fixture-mandate"}, {}, port)
+        self.assertEqual(port.executed,["direct","declared"])
+        self.assertTrue(result["causal_graph"]["root_cause_verified"])
+        self.assertFalse(result["investigation"][0]["new_causal_evidence"])
+        self.assertTrue(result["investigation"][1]["new_causal_evidence"])
+        self.assertEqual(result["state"],"NEEDS_MORE_EVIDENCE")
+        self.assertNotIn("budget",result)
+        self.assertFalse(result["effect_authority"])
+
+    def test_ranked_investigation_exhausts_unique_safe_probes(self):
+        class Port:
+            investigation_limit=3
+            def __init__(self): self.executed=[]
+            def inspect(self,inc,key):
+                return {"key":key,"state":"UNKNOWN","dependencies":[],
+                    "dependencies_complete":False,"root_cause_verified":False,
+                    "evidence_ref":"fixture://observation"}
+            def evidence_candidates(self,inc,graph):
+                return [{"probe_ref":ref,"basis_ref":"fixture://basis","node":"incident",
+                    "evidence_class":"DIRECT","cost_rank":cost,"available":True,
+                    "material":True,"read_only":safe}
+                    for ref,cost,safe in [("first",0,True),("second",1,True),("unsafe",0,False)]]
+            def experiment(self,inc,probe):
+                self.executed.append(probe["probe_ref"])
+                return {"verified":True,"probe_ref":probe["probe_ref"],
+                    "evidence_ref":"fixture://result/"+probe["probe_ref"],"read_only":True,
+                    "production_write":False,"paid_model_api_calls":0}
+        port=Port()
+        graph,trace=m["investigate_frontier"]({},port)
+        self.assertEqual(port.executed,["first","second"])
+        self.assertEqual(len(trace),2)
+        self.assertFalse(graph["root_cause_verified"])
+
     def test_pase_material_repair_and_cross_channel_budget(self):
         consumer=p.load_consumer()
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
@@ -154,6 +220,9 @@ class PaseRecovery(unittest.TestCase):
                 result,record=replay.replay_governed_migration(container,path,source,admitted=factory,source_root=root)
                 self.assertNotEqual(result.returncode,0)
                 self.assertEqual(record["state"],"REVALIDATED")
+                self.assertEqual(len(record["investigation"]),1)
+                self.assertEqual(record["investigation"][0]["evidence_class"],"DIRECT")
+                self.assertTrue(record["investigation"][0]["new_causal_evidence"])
                 self.assertEqual(record["revalidation"]["outcome"],"PASS")
                 self.assertTrue(factory.adapter.continued)
                 self.assertEqual(path.read_text(),source)
