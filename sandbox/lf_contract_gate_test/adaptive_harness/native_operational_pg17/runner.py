@@ -987,10 +987,17 @@ def claim_notice(receiver, public, posted, code, canonical_body, *, rejected_id=
     material={"code":code,"binding":public["binding"],"request_comment_id":posted["id"],
               "response_comment_id":rejected_id,"retry_remaining":retry_remaining,
               "effect_authority":False}
+    evaluation=public["binding"]["phase"]=="EVALUATE"
     if retry_remaining:
-        material["response_body"]=canonical_body
-        material["instruction"]="Send the exact native_response.py response_body as the authenticated owner; never hand-build hashes."
-    body="LF_NATIVE_CLAIM_TRANSPORT_V1\n"+compact(material)
+        if evaluation:
+            material["material_max_chars"]=receiver.MATERIAL_MAX_CHARS
+            material["response_max_chars"]=receiver.RESPONSE_MAX_CHARS
+            material["instruction"]="Use native_response.py build and format_response on the exact live request and actual evaluation; never hash raw material bytes."
+        else:
+            material["response_body"]=canonical_body
+            material["instruction"]="Send the exact native_response.py response_body as the authenticated owner; never hand-build hashes."
+    prefix="LF_NATIVE_EVALUATION_TRANSPORT_V1\n" if evaluation else "LF_NATIVE_CLAIM_TRANSPORT_V1\n"
+    body=prefix+compact(material)
     receipt=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments",
                         "--method","POST","-f","body="+body)
     require(receipt.get("body")==body and receipt.get("user",{}).get("login")=="github-actions[bot]",
@@ -1004,17 +1011,20 @@ def collect_claim_responses(receiver, public, posted, owner, canonical, canonica
     binding=public["binding"]
     matches=[]
     for c in sorted(comments,key=lambda item:item.get("id",0)):
-        code=helper["inspect_claim_response"](c,binding,posted["id"],owner,canonical,receiver)
+        code=(helper["inspect_evaluation_response"](c,binding,posted["id"],owner,receiver)
+              if canonical is None else helper["inspect_claim_response"](c,binding,posted["id"],owner,canonical,receiver))
         if code is None:
             continue
         cid=c["id"]
         if code=="ACCEPTED":
-            matches.append((c,canonical))
+            answer=canonical if canonical is not None else receiver.response_material(c,binding,posted["id"],owner)
+            require(answer is not None,"NATIVE_EVALUATION_RESPONSE_READBACK_UNVERIFIED")
+            matches.append((c,answer))
             continue
         if cid in state["rejected_ids"]:
             continue
         state["rejected_ids"].add(cid)
-        if code=="CLAIM_RESPONSE_REJECTED_AUTHOR_MISMATCH":
+        if code in {"CLAIM_RESPONSE_REJECTED_AUTHOR_MISMATCH","EVALUATION_RESPONSE_REJECTED_AUTHOR_MISMATCH"}:
             # An untrusted author must not exhaust the owner's retry allowance.
             print("NATIVE_CLAIM_TRANSPORT="+compact({"code":code,"binding":binding,
                   "request_comment_id":posted["id"],"response_comment_id":cid,
@@ -1024,7 +1034,8 @@ def collect_claim_responses(receiver, public, posted, owner, canonical, canonica
         remaining=max(0,2-state["owner_rejections"])
         claim_notice(receiver,public,posted,code,canonical_body,rejected_id=cid,
                      retry_remaining=remaining)
-        require(remaining>0,"NATIVE_CLAIM_RESPONSE_RETRY_EXHAUSTED:"+code)
+        exhausted="NATIVE_EVALUATION_RESPONSE_RETRY_EXHAUSTED" if canonical is None else "NATIVE_CLAIM_RESPONSE_RETRY_EXHAUSTED"
+        require(remaining>0,exhausted+":"+code)
     return matches
 
 
@@ -1113,24 +1124,20 @@ def exchange(receiver,cp):
     posted=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments","--method","POST","-f","body="+body)
     require(posted.get("body")==body and posted.get("user",{}).get("login")=="github-actions[bot]","NATIVE_PUBLICATION_UNVERIFIED")
     print("NATIVE_OPERATIONAL_PUBLISHED="+compact({"binding":binding,"request_comment_id":posted["id"]}),flush=True)
-    helper=None
+    helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+    canonical=None; canonical_body=None
+    state={"owner_rejections":0,"rejected_ids":set()}
     if binding["phase"]=="CLAIM":
-        helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
         canonical=helper["build"](public,posted["id"],public["reply_format"],receiver)
         canonical_body=helper["format_response"](canonical)
-        state={"owner_rejections":0,"rejected_ids":set()}
         claim_notice(receiver,public,posted,"CLAIM_RESPONSE_CANONICAL_READY",canonical_body)
+    else:
+        claim_notice(receiver,public,posted,"EVALUATION_RESPONSE_CANONICAL_REQUIRED",None)
     deadline=time.monotonic()+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
     while time.monotonic()<deadline:
         require_current(receiver,"NATIVE_HEAD_CHANGED")
         comments=poll_native_comments(receiver,deadline)
-        if helper is not None:
-            matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
-        else:
-            matches=[]
-            for c in comments:
-                a=receiver.response_material(c,binding,posted["id"],owner)
-                if a is not None: matches.append((c,a))
+        matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
         require(len(matches)<=1,"NATIVE_RESPONSE_AMBIGUOUS")
         if matches:
             c,a=matches[0]
@@ -1141,8 +1148,9 @@ def exchange(receiver,cp):
                     "request_comment_id":posted["id"],"response_comment_id":c["id"],
                     "owner_id":owner,"material_sha256":a["material_sha256"]}
         time.sleep(2)
-    if helper is not None and state["owner_rejections"]:
-        raise RuntimeError("NATIVE_CLAIM_RESPONSE_RETRY_TIMEOUT_NONTERMINAL")
+    if state["owner_rejections"]:
+        raise RuntimeError("NATIVE_CLAIM_RESPONSE_RETRY_TIMEOUT_NONTERMINAL" if canonical is not None
+                           else "NATIVE_EVALUATION_RESPONSE_RETRY_TIMEOUT_NONTERMINAL")
     raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
 
 def verify_candidate(receiver,contract,answer):
@@ -1233,6 +1241,145 @@ def terminal_readback(final, history, steps, eid, offer):
             "repair_contracts_consumed":len(repairs),"scope":"LOCAL_PINNED_OPERATION_ONLY",
             "parent_completion_attested":False,"terminal_response_allowed":False,
             "next_action":"RECOVER_CANONICAL_PARENT_CONTRACT"}
+
+def verify_program_stage(program_api, receiver, config, mandate):
+    """Pre-admission, read-only. Any rejection (deterministic PROGRAM_* or a
+    transport failure) surfaces as one runner-local terminal code so D07 can
+    prove it happened before admission, without inventing a receipt."""
+    reason=None
+    try:
+        return program_api["verify_program_stage"](receiver,config,mandate)
+    except RuntimeError as exc:
+        reason=str(exc)
+    print("NATIVE_PROGRAM_STAGE_REJECTED="+compact({"reason":reason,"effect_authority":False}),flush=True)
+    require(False,"NATIVE_PROGRAM_STAGE_REJECTED")
+
+
+def claim_program_stage(program_api, receiver, program):
+    if program is None:
+        return None
+    program=program_api["claim_program_stage"](receiver,program)
+    if program["admission_comment_id"] is not None:
+        print("LF_NATIVE_PROGRAM_STAGE_ADMITTED="+compact(program_api["public_view"](program)),flush=True)
+    return program
+
+
+def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate, program=None):
+    """Deliver the existing exit obligation to the owning native session.
+    A local result cannot attest the original owner plan. No new dispatch,
+    lease, parent, or authority is fabricated after local completion.
+    """
+    gate=receipt.get("exit_gate") or {}
+    require(receipt.get("state")=="LOCAL_PG17_NATIVE_OPERATION_COMPLETED"
+            and receipt.get("execution_id")==gate.get("execution_id")
+            and receipt.get("head_sha")==receiver.head
+            and str(receipt.get("run_id"))==str(receiver.run)
+            and receipt.get("effect_authority") is False
+            and gate.get("state")=="TERMINAL_READBACK_VERIFIED"
+            and gate.get("terminal_response_allowed") is False
+            and gate.get("effect_authority") is False
+            and gate.get("open_dispatches")==0 and gate.get("lease_held") is False
+            and gate.get("scope") in {"LOCAL_PINNED_OPERATION_ONLY","PINNED_SANDBOX_MANDATE_ONLY"}
+            and ((gate["scope"]=="LOCAL_PINNED_OPERATION_ONLY"
+                  and gate.get("parent_completion_attested") is False
+                  and gate.get("next_action")=="RECOVER_CANONICAL_PARENT_CONTRACT")
+                 or (gate["scope"]=="PINNED_SANDBOX_MANDATE_ONLY"
+                     and gate.get("parent_completion_attested") is True
+                     and gate.get("next_action")=="RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT")),
+            "NATIVE_EXIT_CONTINUATION_RECEIPT_INVALID")
+    require(isinstance(local_mandate,dict)
+            and all(local_mandate.get(k)==v for k,v in {
+                "repository":receiver.repo,"branch":receiver.branch,
+                "pr_number":receiver.pr_number,"tracking_issue":receiver.issue,
+                "scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT"}.items())
+            and re.fullmatch(r"[0-9a-f]{64}",local_mandate.get("mandate_sha256") or ""),
+            "NATIVE_EXIT_CONTINUATION_SCOPE_INVALID")
+    proof=receipt.get("recovery_continuity")
+    if proof is not None:
+        require(proof.get("mandate")==local_mandate,"NATIVE_EXIT_CONTINUATION_SCOPE_INVALID")
+    # The published artifact contains the handoff, but its receipt digest is
+    # of the exact pre-handoff local receipt. Verify both without mutating it.
+    archived="continuation_handoff" in receipt
+    archived_handoff=receipt.get("continuation_handoff")
+    require(not archived or isinstance(archived_handoff,dict),
+            "NATIVE_EXIT_CONTINUATION_RECEIPT_INVALID")
+    require(receipt_path.read_bytes()==(compact(receipt)+"\n").encode("utf-8"),
+            "NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT")
+    original={k:v for k,v in receipt.items() if k!="continuation_handoff"}
+    raw=(compact(original)+"\n").encode("utf-8")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    owner=receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
+    issue=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
+    require(issue.get("number")==receiver.issue and issue.get("state")=="open"
+            and issue.get("pull_request") is None and issue.get("user",{}).get("id")==owner,
+            "NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED")
+    # Compact immutable local receipt identity, not a claimed global cursor.
+    material={"action":"CONTINUE_CANONICAL_NEXT_CONTRACT",
+              "next_action":gate["next_action"],"scope":gate["scope"],
+              "local_mandate":local_mandate,"execution_id":receipt["execution_id"],
+              "head_sha":receiver.head,"run_id":str(receiver.run),
+              "receipt_sha256":hashlib.sha256(raw).hexdigest(),
+              "contracts_consumed":gate["contracts_consumed"],
+              "parent_completion_attested":gate["parent_completion_attested"],
+              "global_completion_attested":False,"terminal_response_allowed":False,
+              "user_action_required":False,"effect_authority":False,
+              "instruction":"Reconcile this exact receipt with the original owner mandate; "
+                "recover its authoritative plan/cursor, consume the next eligible contract through "
+                "its existing admission/dispatch route, and verify readback. "
+                "Do not reopen local work, infer global completion or wait for another owner prompt."}
+    if program is not None:
+        # Verified staged-program binding lets exactly one successor carrier
+        # consume this exit (program_continuity.py). Identity only, no authority.
+        require(isinstance(program,dict) and re.fullmatch(r"[0-9a-f]{64}",program.get("program_sha256") or "")
+                and isinstance(program.get("stage_id"),str),"NATIVE_EXIT_CONTINUATION_SCOPE_INVALID")
+        material["program"]={k:program[k] for k in ("program_sha256","plan_path","plan_ref",
+            "plan_sha256","stage_id","admission_comment_id")}
+        # Published only after verified local terminal readback, so a declared
+        # stage closure is closed; otherwise the exit admits only continuation.
+        material["program"]["stage_closed"]=program.get("closes_stage") is True
+    body="LF_NATIVE_EXIT_CONTINUATION_V1\n"+compact(material)
+    def exact():
+        return [c for c in receiver.comments() if c.get("body")==body
+                and c.get("user",{}).get("login")=="github-actions[bot]"]
+    matches=exact()
+    require(len(matches)<=1,"NATIVE_EXIT_CONTINUATION_AMBIGUOUS")
+    # An existing archive is evidence to reconcile, never authority to post
+    # a replacement when its authenticated delivery cannot be found.
+    require(not archived or len(matches)==1,
+            "NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED")
+    if not matches:
+        try:
+            posted=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments",
+                               "--method","POST","-f","body="+body)
+        except (RuntimeError,subprocess.TimeoutExpired):
+            # Ambiguous writes are read back, never repeated blindly.
+            matches=exact()
+            require(len(matches)==1,"NATIVE_EXIT_CONTINUATION_TRANSPORT_UNVERIFIED")
+            posted=matches[0]
+    else:
+        posted=matches[0]
+    require(type(posted.get("id")) is int and posted["id"]>0
+            and posted.get("body")==body
+            and posted.get("user",{}).get("login")=="github-actions[bot]",
+            "NATIVE_EXIT_CONTINUATION_TRANSPORT_UNVERIFIED")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    matches=exact()
+    require(len(matches)==1 and matches[0].get("id")==posted["id"],
+            "NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED")
+    # Local completion remains intact. Delivery is not successor consumption.
+    handoff={"state":"DELIVERED_NOT_CONSUMED",
+        "comment_id":posted["id"],"body_sha256":hashlib.sha256(body.encode()).hexdigest(),
+        "material":material}
+    if archived:
+        require(archived_handoff==handoff,"NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT")
+    else:
+        receipt["continuation_handoff"]=handoff
+        receipt_path.write_text(compact(receipt)+"\n",encoding="utf-8")
+    require(receipt_path.read_bytes()==(compact(receipt)+"\n").encode("utf-8"),
+            "NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT")
+    print("LF_NATIVE_EXIT_CONTINUATION="+compact(handoff),flush=True)
+    return handoff
+
 
 def failure_checkpoint(receiver,eid,history,offer,reason):
     # The DB is disposable: an observed cursor is evidence, not a promise of resumability.
@@ -1452,6 +1599,11 @@ def direct_mandate_identity(receiver,config):
               "pr_number":receiver.pr_number,"tracking_issue":receiver.issue,
               "scope":config["scope"],"steps":config["steps"],
               "parent_steps":config.get("parent_steps")}
+    # Optional staged-program binding is part of the owner mandate only when
+    # declared, so legacy mandate digests are unchanged.
+    for key in ("program","predecessors"):
+        if key in config:
+            material[key]=config[key]
     require(config["scope"]=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
     return {**{k:material[k] for k in ("repository","branch","pr_number","tracking_issue","scope")},
             "mandate_sha256":hashlib.sha256(compact(material).encode()).hexdigest()}
@@ -1689,7 +1841,9 @@ def native_setup_failure_before_admission(source,log):
         checks=(("require_current(receiver,\"NATIVE_OPERATION_CONFIG_INVALID\")",
                  "require_current","NATIVE_OPERATION_CONFIG_INVALID"),
                 ("prior=previous_recovery_receipt(receiver,mandate)",
-                 "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"))
+                 "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"),
+                ("program=verify_program_stage(program_api,receiver,config,mandate)",
+                 "verify_program_stage","NATIVE_PROGRAM_STAGE_REJECTED"))
         for statement,callee,code in checks:
             line=frame("_run",statement)
             if line is None or line>=min(admissions):
@@ -1700,6 +1854,10 @@ def native_setup_failure_before_admission(source,log):
                 continue
             if callee=="require_current":
                 return bool(frame(callee,"raise RuntimeError(code)"))
+            if callee=="verify_program_stage":
+                # Read-only pre-admission rejection: no consumption was recorded.
+                return bool(frame(callee,'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
+                            and frame("require","raise RuntimeError(code)"))
             matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in previous_recovery_receipt\s*\n',log)
             if len(matches)!=1:
                 return False
@@ -1734,6 +1892,14 @@ def verified_native_bootstrap_failure(receiver,run,job):
     return True
 
 
+def prior_runs_of_current_pr(runs,pr_created_at,current_run):
+    """A reused branch keeps earlier PRs' runs, and GitHub may list the newer
+    open PR on them. A run created before this PR existed cannot be one of its
+    attempts; it is excluded instead of being read as a foreign archive."""
+    return [r for r in runs if type(r.get("id")) is int and r["id"]<int(current_run)
+            and isinstance(r.get("created_at"),str) and r["created_at"]>=pr_created_at]
+
+
 def previous_recovery_receipt(receiver,mandate):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
@@ -1752,8 +1918,10 @@ def previous_recovery_receipt(receiver,mandate):
         return rows
     q=urllib.parse.urlencode({"branch":receiver.branch,"event":"pull_request","per_page":100})
     runs=all_rows(f"{root}/runs?{q}","workflow_runs")
-    older=sorted((r for r in runs if type(r.get("id")) is int and r["id"]<int(receiver.run)
-                  and recovery_channel(r) is not None),key=lambda r:r["id"])
+    pr=receiver.gh(f"repos/{receiver.repo}/pulls/{receiver.pr_number}")
+    require(pr.get("number")==receiver.pr_number and isinstance(pr.get("created_at"),str),code)
+    older=sorted((r for r in prior_runs_of_current_pr(runs,pr["created_at"],receiver.run)
+                  if recovery_channel(r) is not None),key=lambda r:r["id"])
     archives=[]
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
     for run in older:
@@ -2025,13 +2193,18 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     return rb if details else rb["attempts_used"]+inherited
 
 
-def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None):
+def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
+                      before_dispatch=None):
     history=[]
     offer=init["offer"]
     inherited=init.get("prior_recovery")
     if inherited:
         bind_prior_recovery(receiver,eid,init["direct_mandate"],inherited)
     try:
+        # Post-admission hooks (e.g. staged-program successor claim) run inside
+        # the existing checkpoint boundary, so a failure leaves a recovery receipt.
+        if before_dispatch is not None:
+            before_dispatch()
         while offer["state"]=="OPEN":
             o=offer["offer"]; did=o["dispatch_id"]; cursor=o["cursor_step"]
             binding={"execution_id":eid,"dispatch_id":did,"cursor_step":cursor,"head_sha":receiver.head,
@@ -2225,6 +2398,17 @@ def _run(receiver,native_dispatch):
     require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
     require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
     mandate=direct_mandate_identity(receiver,config)
+    local_mandate=mandate
+    # Generic staged-program successor admission (no-op without "program").
+    # Read-only verification now; consumption is recorded only once the local
+    # operation is admitted and open (claim_program_stage).
+    program_api=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))
+    program=verify_program_stage(program_api,receiver,config,mandate)
+    if program is not None:
+        print("LF_NATIVE_PROGRAM_STAGE_VERIFIED="+compact(program_api["public_view"](program)),flush=True)
+    program_box=[program]
+    def claim_hook():
+        program_box[0]=claim_program_stage(program_api,receiver,program_box[0])
     prepare_steps(receiver,root,steps)
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
@@ -2261,7 +2445,9 @@ def _run(receiver,native_dispatch):
         init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate)
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
-        consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
+        result=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,
+                                 before_dispatch=claim_hook)
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program_box[0])
         return 0
 
     # Both operations and their exact relationship are pinned from the owner
@@ -2293,7 +2479,8 @@ def _run(receiver,native_dispatch):
       SELECT private.lf_native_sandbox_offer_v1(:'eid');
       ROLLBACK;""",parent,"")
     require(drift.get("code")=="NATIVE_PARENT_BINDING_INVALID","NATIVE_PARENT_DRIFT_NOT_REFUSED")
-    child=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
+    child=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,
+                            before_dispatch=claim_hook)
     parent_offer=None
     parent_started=False
     result=None
@@ -2317,12 +2504,16 @@ def _run(receiver,native_dispatch):
             "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT"})
         receipt_path.write_text(compact(result)+"\n")
         print("NATIVE_PG17_PARENT_TERMINAL="+compact(result["exit_gate"]),flush=True)
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program_box[0])
         return 0
     except Exception as exc:
         if str(exc)=="SUPERSEDED_BY_MERGE":
             raise
         # Do not replace the child's verified receipt with an apparent overall
         # completion if parent activation or execution fails.
+        if result is not None and result.get("exit_gate",{}).get("parent_completion_attested") is True:
+            # Local parent is verified; do not overwrite it with a false execution failure.
+            raise
         if not parent_started or result is not None:
             c=failure_checkpoint(receiver,parent,result["history"] if result else [],parent_offer,str(exc))
             c["child_receipt"]=child

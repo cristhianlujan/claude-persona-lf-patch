@@ -54,6 +54,7 @@ class PaseRecovery(unittest.TestCase):
         run={"id":int(receiver.run),"head_sha":receiver.head,"status":"completed","run_attempt":1,
             "event":"pull_request","head_repository":{"full_name":receiver.repo},
             "head_branch":receiver.branch,"pull_requests":[{"number":receiver.pr_number}],
+            "created_at":"2026-01-01T00:00:00Z",
             "path":next(k for k,v in m["RECOVERY_WORKFLOWS"].items() if v==channel)}
         artifact={"id":uuid.uuid4().int,"digest":"sha256:"+hashlib.sha256(raw).hexdigest(),
             "expired":False,"name":"lf-native-issue-receiver-receipt",
@@ -295,6 +296,9 @@ class PaseRecovery(unittest.TestCase):
             root_api="repos/"+second.repo+"/actions"
             def page(key,rows): return [{"total_count":len(rows),key:rows}]
             def gh(url,*args):
+                if url=="repos/"+second.repo+"/pulls/"+str(second.pr_number):
+                    # Both runs belong to this PR: it predates them.
+                    return {"number":second.pr_number,"created_at":"2000-01-01T00:00:00Z"}
                 if url==root_api+"/runs/"+second.run:return current
                 if url.startswith(root_api+"/runs?"):return page("workflow_runs",[current,run1])
                 if url==root_api+"/runs/"+first.run:return run1
