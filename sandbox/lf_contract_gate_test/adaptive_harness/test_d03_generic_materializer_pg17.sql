@@ -1,6 +1,6 @@
 -- Runs after the existing D03 regression within the same rolled-back PG17 transaction.
 -- All identities and provider/orchestrator authority are explicit fixtures.
-\ir d03_generic_materializer_candidate.sql
+-- Exact release installed before legacy regression.
 DO $generic$
 DECLARE e text:='EXEC-GENERIC-'||gen_random_uuid()::text;
  le text:='EXEC-LEDGER-'||gen_random_uuid()::text; orch text:='EXEC-ORCH-'||gen_random_uuid()::text;

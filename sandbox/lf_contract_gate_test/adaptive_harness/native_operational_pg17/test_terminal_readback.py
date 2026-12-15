@@ -6,6 +6,10 @@ from pathlib import Path
 
 m=runpy.run_path(str(Path(__file__).with_name("runner.py")))
 check=m["terminal_readback"]
+# Staged-program successor admission runs in this same CI step.
+_program_tests=runpy.run_path(str(Path(__file__).with_name("test_program_continuity.py")))
+ProgramAdmission=_program_tests["ProgramAdmission"]
+ProgramRunnerBinding=_program_tests["RunnerBinding"]
 checkpoint=m["failure_checkpoint"]
 
 class NativePreAdmissionProof(unittest.TestCase):
@@ -43,6 +47,20 @@ class NativePreAdmissionProof(unittest.TestCase):
         # Actions prefixes every traceback line with a timestamp.
         log="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in self.trace().splitlines())
         self.assertTrue(self.check(self.source,log))
+
+    def program_trace(self):
+        return ("Traceback (most recent call last):\n"
+                +self.frame("run","return _run(receiver,native_dispatch)")
+                +self.frame("_run","program=verify_program_stage(program_api,receiver,config,mandate)")
+                +self.frame("verify_program_stage",'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
+                +self.frame("require","raise RuntimeError(code)")
+                +"RuntimeError: NATIVE_PROGRAM_STAGE_REJECTED\n")
+
+    def test_program_stage_rejection_is_pre_admission(self):
+        self.assertTrue(self.check(self.source,self.program_trace()))
+        self.assertFalse(self.check(self.source,self.program_trace()+"NATIVE_PG17_ADMISSION_OPEN={}"))
+        self.assertFalse(self.check(self.source,self.program_trace().replace(
+            "RuntimeError: NATIVE_PROGRAM_STAGE_REJECTED","RuntimeError: PROGRAM_PREDECESSOR_REQUIRED")))
 
     def test_missing_archive_is_not_proof(self):
         self.assertFalse(self.check(self.source,"missing receipt"))
@@ -240,6 +258,48 @@ class ClaimTransport(unittest.TestCase):
         self.assertEqual(self.scan([self.comment(11,owner=self.owner+1)]),[])
         self.assertEqual(self.state["owner_rejections"],0)
         self.assertEqual(len(self.scan([self.comment(12)])),1)
+
+
+    def evaluation(self):
+        self.binding={"phase":"EVALUATE","dispatch_id":7}
+        self.public.update(binding=self.binding,phase="EVALUATE")
+        return self.helper["build"](self.public,10,{"verdict":"PASS","findings":[]},self.receiver)
+
+    def scan_evaluation(self,comments):
+        from unittest.mock import patch
+        f=m["collect_claim_responses"]
+        with patch.dict(f.__globals__,{"require_current":lambda *a:None}):
+            return f(self.receiver,self.public,self.posted,self.owner,None,None,self.helper,self.state,comments)
+
+    def test_evaluation_raw_hash_rejected_then_canonical_retry(self):
+        import hashlib
+        correct=self.evaluation()
+        bad=dict(correct,material_sha256=hashlib.sha256(correct["material"].encode()).hexdigest())
+        self.assertEqual(self.scan_evaluation([self.comment(11,bad)]),[])
+        notice=self.receiver.notices[-1]
+        self.assertEqual(notice["code"],"EVALUATION_RESPONSE_REJECTED_HASH_MISMATCH")
+        self.assertEqual(notice["retry_remaining"],1)
+        self.assertEqual(notice["material_max_chars"],self.receiver.MATERIAL_MAX_CHARS)
+        self.assertNotIn("response_body",notice)
+        self.assertFalse(notice["effect_authority"])
+        self.assertEqual(self.scan_evaluation([self.comment(11,bad),self.comment(12,correct)])[0][1],correct)
+        self.assertEqual(len(self.receiver.notices),1)
+
+    def test_evaluation_material_limit_and_bounded_retry(self):
+        correct=self.evaluation()
+        payload="x"*(self.receiver.MATERIAL_MAX_CHARS+1)
+        bad=dict(correct,material=payload,material_sha256=self.receiver.digest(payload))
+        self.assertEqual(self.scan_evaluation([self.comment(11,bad)]),[])
+        self.assertEqual(self.receiver.notices[-1]["code"],"EVALUATION_RESPONSE_REJECTED_MATERIAL_INVALID")
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EVALUATION_RESPONSE_RETRY_EXHAUSTED"):
+            self.scan_evaluation([self.comment(11,bad),self.comment(12,bad)])
+        self.assertEqual(self.receiver.notices[-1]["retry_remaining"],0)
+
+    def test_evaluation_foreign_author_cannot_exhaust_retry(self):
+        correct=self.evaluation()
+        self.assertEqual(self.scan_evaluation([self.comment(11,correct,owner=self.owner+1)]),[])
+        self.assertEqual(self.state["owner_rejections"],0)
+        self.assertEqual(self.scan_evaluation([self.comment(12,correct)])[0][1],correct)
 
 
 class ExitGate(unittest.TestCase):
@@ -1128,6 +1188,126 @@ class ParentActivation(unittest.TestCase):
         self.bound["offer"]={}; self.reject()
     def test_exact_replay(self):
         self.bound["state"]="REPLAY_BOUND"; self.assertEqual(self.check()["state"],"OPEN")
+
+
+
+class MandateExitDelivery(unittest.TestCase):
+    """Behavioral transport/receipt test; no fabricated global successor."""
+    def setUp(self):
+        import tempfile
+        from types import SimpleNamespace
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path=Path(self.tmp.name)/"receipt.json"
+        self.mandate={"repository":"fixture/repo","branch":"fixture","pr_number":1,
+                      "tracking_issue":2,"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+                      "mandate_sha256":"a"*64}
+        self.receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":"local",
+                      "head_sha":"b"*40,"run_id":"fixture-run","effect_authority":False,
+                      "exit_gate":{"state":"TERMINAL_READBACK_VERIFIED","execution_id":"local",
+                        "scope":"LOCAL_PINNED_OPERATION_ONLY","terminal_response_allowed":False,
+                        "effect_authority":False,"parent_completion_attested":False,
+                        "next_action":"RECOVER_CANONICAL_PARENT_CONTRACT",
+                        "open_dispatches":0,"lease_held":False,"contracts_consumed":2}}
+        self.rows=[]; self.posts=0; self.ambiguous=False; self.drop=False
+        self.receiver=SimpleNamespace(repo="fixture/repo",branch="fixture",pr_number=1,
+            issue=2,head="b"*40,run="fixture-run",head_current=lambda:True,
+            comments=lambda:list(self.rows),gh=self.gh)
+        self.save()
+    def save(self):
+        self.path.write_text(m["compact"](self.receipt)+"\n",encoding="utf-8")
+    def gh(self,path,*args):
+        if path=="repos/fixture/repo":
+            return {"owner":{"id":7}}
+        if path=="repos/fixture/repo/issues/2":
+            return {"number":2,"state":"open","user":{"id":7}}
+        if path=="repos/fixture/repo/issues/2/comments":
+            self.posts+=1
+            row={"id":9,"body":args[-1][5:],"user":{"login":"github-actions[bot]"}}
+            if not self.drop:
+                self.rows.append(row)
+            if self.ambiguous:
+                raise RuntimeError("fixture ambiguous POST")
+            return row
+        raise AssertionError(path)
+    def deliver(self):
+        return m["publish_exit_continuation"](self.receiver,self.receipt,self.path,self.mandate)
+    def test_local_terminal_handoff_is_delivered_and_read_back(self):
+        import json, hashlib
+        digest=hashlib.sha256(self.path.read_bytes()).hexdigest()
+        h=self.deliver()
+        self.assertEqual(self.posts,1)
+        self.assertEqual(h["state"],"DELIVERED_NOT_CONSUMED")
+        self.assertEqual(h["material"]["receipt_sha256"],digest)
+        self.assertFalse(h["material"]["terminal_response_allowed"])
+        self.assertFalse(h["material"]["global_completion_attested"])
+        self.assertFalse(h["material"]["user_action_required"])
+        self.assertEqual(json.loads(self.path.read_text())["continuation_handoff"],h)
+    def test_parent_terminal_does_not_close_global_mandate(self):
+        self.receipt["exit_gate"].update(scope="PINNED_SANDBOX_MANDATE_ONLY",
+            parent_completion_attested=True,next_action="RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT")
+        self.save()
+        h=self.deliver()
+        self.assertTrue(h["material"]["parent_completion_attested"])
+        self.assertFalse(h["material"]["global_completion_attested"])
+    def test_ambiguous_post_reconciles_without_second_post(self):
+        self.ambiguous=True
+        self.assertEqual(self.deliver()["comment_id"],9)
+        self.assertEqual(self.posts,1)
+    def test_exact_existing_handoff_reused(self):
+        original=copy.deepcopy(self.receipt)
+        self.deliver()
+        self.receipt=original; self.save()
+        self.assertEqual(self.deliver()["comment_id"],9)
+        self.assertEqual(self.posts,1)
+    def test_persisted_archive_replay_preserves_exact_receipt_and_comment(self):
+        first=copy.deepcopy(self.deliver())
+        archived=self.path.read_bytes()
+        self.assertEqual(self.deliver(),first)
+        self.assertEqual(self.path.read_bytes(),archived)
+        self.assertEqual(self.posts,1)
+    def test_persisted_archive_with_tampered_handoff_is_rejected(self):
+        self.deliver()
+        self.receipt["continuation_handoff"]["comment_id"]=12345
+        self.save()
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT"):
+            self.deliver()
+        self.assertEqual(self.posts,1)
+    def test_persisted_archive_without_original_delivery_cannot_repost(self):
+        self.deliver()
+        self.rows.clear()
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED"):
+            self.deliver()
+        self.assertEqual(self.posts,1)
+    def test_persisted_archive_with_changed_local_identity_cannot_repost(self):
+        self.deliver()
+        self.receipt["exit_gate"]["contracts_consumed"]+=1
+        self.save()
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED"):
+            self.deliver()
+        self.assertEqual(self.posts,1)
+    def test_missing_transport_readback_cannot_claim_delivery(self):
+        self.drop=True
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED"):
+            self.deliver()
+        self.assertNotIn("continuation_handoff",self.receipt)
+        self.assertEqual(self.receipt["state"],"LOCAL_PG17_NATIVE_OPERATION_COMPLETED")
+    def test_foreign_mandate_rejected(self):
+        self.mandate["pr_number"]=999
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_SCOPE_INVALID"):
+            self.deliver()
+        self.assertEqual(self.posts,0)
+    def test_local_receipt_drift_rejected(self):
+        self.path.write_text("{}")
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT"):
+            self.deliver()
+        self.assertEqual(self.posts,0)
+    def test_premature_global_close_rejected(self):
+        self.receipt["exit_gate"]["terminal_response_allowed"]=True
+        self.save()
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_RECEIPT_INVALID"):
+            self.deliver()
+        self.assertEqual(self.posts,0)
 
 
 class SuccessorReadback(unittest.TestCase):
