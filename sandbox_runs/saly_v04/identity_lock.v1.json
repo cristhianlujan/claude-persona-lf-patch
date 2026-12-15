@@ -1,0 +1,104 @@
+{
+  "schema_version": "identity_lock.v1",
+  "brand": "SALY",
+  "status": "OFFICIAL_REGISTRY_READBACK_VERIFIED",
+  "source_authority": "Supabase saly.brand_assets and saly.identity_versions only; current approved registry snapshot, not new approval.",
+  "anchor": {
+    "hex": "#00C853",
+    "usage": "BRAND_ONLY_NOT_WHITE_TEXT_CTA"
+  },
+  "cta": {
+    "hex": "#008200",
+    "usage": "CTA_BACKGROUND_FOR_WHITE_TEXT"
+  },
+  "primary_png": {
+    "format": "PNG",
+    "file": "01_SALY_PRINCIPAL_TRANSPARENTE.png",
+    "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+    "source": "Approved primary asset in saly.brand_assets, bytes verified."
+  },
+  "master_svg": null,
+  "scope": "CANDIDATE_STRICT_IDENTITY_QA_NO_PRODUCTION",
+  "verified_on": "2026-12-14",
+  "revision": "v1.2-SSOT",
+  "policy": "OFFICIAL_HASH_VERIFIED_ASSET",
+  "official_assets": [
+    {
+      "code": "logo.primary.transparent",
+      "file": "01_SALY_PRINCIPAL_TRANSPARENTE.png",
+      "format": "PNG",
+      "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+      "approval_status": "APPROVED",
+      "source": "saly.brand_assets current approved logo registry",
+      "bytes_verified_this_lot": true
+    },
+    {
+      "code": "logo.inverse.navy",
+      "file": "02_SALY_INVERSO_FONDO_NAVY.png",
+      "format": "PNG",
+      "sha256": "94c4423a20c74e6100fcef8899b5403ba6dfa16bb423e948346d3a59d3eb1cc1",
+      "approval_status": "APPROVED",
+      "source": "saly.brand_assets current approved logo registry",
+      "bytes_verified_this_lot": false
+    },
+    {
+      "code": "logo.monochrome.navy.transparent",
+      "file": "03_SALY_MONOCROMO_NAVY_TRANSPARENTE.png",
+      "format": "PNG",
+      "sha256": "2ffcdc9d53d57b814f7871238deffcf721d2a293600300d30ae4509585fa9c18",
+      "approval_status": "APPROVED",
+      "source": "saly.brand_assets current approved logo registry",
+      "bytes_verified_this_lot": false
+    },
+    {
+      "code": "logo.monochrome.white.navy",
+      "file": "04_SALY_MONOCROMO_BLANCO_FONDO_NAVY.png",
+      "format": "PNG",
+      "sha256": "8b7b9b7b065f6453047a288b6dd31bf507c80b7244191c8311618090b2bcf3d8",
+      "approval_status": "APPROVED",
+      "source": "saly.brand_assets current approved logo registry",
+      "bytes_verified_this_lot": false
+    },
+    {
+      "code": "logo.monochrome.green.transparent",
+      "file": "05_SALY_MONOCROMO_VERDE_TRANSPARENTE.png",
+      "format": "PNG",
+      "sha256": "a30cbddc4e6304ae00f3572d5807f5c45ca9427abc4fa59c646212c2901e565f",
+      "approval_status": "APPROVED",
+      "source": "saly.brand_assets current approved logo registry",
+      "bytes_verified_this_lot": false
+    },
+    {
+      "code": "logo.icon.square.navy",
+      "file": "06_SALY_ICONO_CUADRADO_NAVY.png",
+      "format": "PNG",
+      "sha256": "2a30146443d4fbcb9ad84a69f77731fb21cfe012c5f05a8046cef8464d9c608e",
+      "approval_status": "APPROVED",
+      "source": "saly.brand_assets current approved logo registry",
+      "bytes_verified_this_lot": false
+    },
+    {
+      "code": "logo.signature.descriptor",
+      "file": "07_SALY_FIRMA_CON_DESCRIPTOR.png",
+      "format": "PNG",
+      "sha256": "340c3fa384053be4fcba012f349fc5fc4969b85f213bed4e52fcc4316f418304",
+      "approval_status": "APPROVED",
+      "source": "saly.brand_assets current approved logo registry",
+      "bytes_verified_this_lot": false
+    },
+    {
+      "code": "logo.avatar.white",
+      "file": "08_SALY_AVATAR_BLANCO.png",
+      "format": "PNG",
+      "sha256": "ce66973e631ca47c7af27b874cfb55356b695c2fb04b95a1f9877e7b6cb94a7c",
+      "approval_status": "APPROVED",
+      "source": "saly.brand_assets current approved logo registry",
+      "bytes_verified_this_lot": false
+    }
+  ],
+  "information": [
+    "INFO: VECTOR_MASTER_NOT_IN_SUPABASE_REGISTRY"
+  ],
+  "authority": "SUPABASE",
+  "storage_mirror_non_authoritative": "GOOGLE_DRIVE"
+}

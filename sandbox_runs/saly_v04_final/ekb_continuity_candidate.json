@@ -1,0 +1,32 @@
+{
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "status": "EKB_CANDIDATE_NOT_REGISTERED_IN_CANONICAL_DB",
+  "incidents": [
+    {
+      "code": "GIT_LOCAL_DNS_TRANSPORT_FALLBACK",
+      "symptom": "Local Git DNS failure reported by sandbox",
+      "root_cause": "Local transport unavailable; remote connector remained operational. DNS infrastructure cause not independently isolated.",
+      "recovery": "Use authorized Git Data API; read exact head/tree, create text-only tree and commit, verify all file bytes and manifest digests, update ref with expected head and no force, requery branch and PR.",
+      "evidence": "https://github.com/cristhianlujan/claude-persona-lf-patch/commit/7fc2f9d0b34c5e642cb9dfc47d3c815a5d6e9566",
+      "validation": "Six files remotely read back; five declared SHA-256 digests matched; no private image bytes."
+    },
+    {
+      "code": "GIT_PR_READBACK_TRANSIENT_STALE",
+      "symptom": "First PR metadata read after successful update_ref returned prior SHA",
+      "root_cause": "Transient inconsistent remote observations; caching/propagation mechanism not independently proven.",
+      "recovery": "Do not repeat push. Read direct Git ref and REST PR head, then compare against expected commit. Escalate only if bounded requery still disagrees.",
+      "evidence": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5951",
+      "validation": "Direct branch ref and REST PR head agreed with intended commit after requery."
+    },
+    {
+      "code": "CI_CHANGESET_COVERAGE_INCOMPLETE",
+      "symptom": "FAIL_CI_PLAN_APPLICABILITY_UNRESOLVED:CLASSIFICATION_REQUIRED",
+      "root_cause": "Six P4 paths absent from the existing single-solution manifest.",
+      "recovery": "Compare actual PR diff with manifest before push; classify exact new paths with existing applicable family, preserve controls and re-run PASE.",
+      "evidence": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49426704116",
+      "validation": "Pending PASE on corrected head."
+    }
+  ],
+  "no_private_bytes": true,
+  "no_db_effect": true
+}
