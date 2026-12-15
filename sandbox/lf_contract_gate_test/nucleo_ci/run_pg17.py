@@ -773,6 +773,30 @@ END $d04_predecessor$;
                 + inactive_json + "::jsonb));").stdout.strip() != "t":
             raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:inactive_contract_readback")
         print("D04_INACTIVE_CONTRACT_SOURCE_PARITY fixture_only=true effect_authority=false", flush=True)
+        # Replay only actual catalog policy rows. These are declarations, not
+        # occurrence receipts or executed prevention checks.
+        ekb_policy_rows = effect_projection["pre_ekb_policy_readback"]["rows"]
+        ekb_code = "CONTRACT-PRE-EKB-GATE-LF-v0.1"
+        if (not ekb_policy_rows
+                or len({row["operation_code"] for row in ekb_policy_rows}) != len(ekb_policy_rows)
+                or any(row["contract_code"] != ekb_code or row["status"] != "ACTIVE_ENFORCEMENT"
+                       or row["contract_path"] != "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE"
+                       or set(row) != set(inactive) for row in ekb_policy_rows)):
+            raise RuntimeError("NORMATIVE_REPLAY_EKB_POLICY_SOURCE_UNRESOLVED")
+        ekb_json = sql_literal(json.dumps(ekb_policy_rows))
+        psql(container, "INSERT INTO public.lf_operation_contracts SELECT * FROM "
+             "jsonb_populate_recordset(NULL::public.lf_operation_contracts," + ekb_json + "::jsonb) "
+             "ON CONFLICT(operation_code,contract_code) DO NOTHING;")
+        ekb_projected = ("SELECT * FROM jsonb_populate_recordset(NULL::public.lf_operation_contracts,"
+                         + ekb_json + "::jsonb)")
+        ekb_live = ("SELECT * FROM public.lf_operation_contracts WHERE contract_code="
+                    + sql_literal(ekb_code) + " AND status='ACTIVE_ENFORCEMENT'")
+        if psql(container, "SELECT NOT EXISTS((" + ekb_live + " EXCEPT ALL " + ekb_projected
+                + ") UNION ALL (" + ekb_projected + " EXCEPT ALL " + ekb_live
+                + "));").stdout.strip() != "t":
+            raise RuntimeError("NORMATIVE_REPLAY_EKB_POLICY_SOURCE_DRIFT")
+        print("D04_EKB_POLICY_SOURCE_PARITY rows=" + str(len(ekb_policy_rows))
+              + " fixture_only=true occurrence_receipt=false effect_authority=false", flush=True)
         effect_tables = effect_projection["tables"]
         allowed_effect_types = allowed_types | {"uuid"}
         created = set()

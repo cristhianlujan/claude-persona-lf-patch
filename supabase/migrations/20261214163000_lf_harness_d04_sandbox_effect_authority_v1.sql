@@ -2106,6 +2106,7 @@ DECLARE
  exclusion_spec0 record; expected_timing0 jsonb; observed_timing0 jsonb; exclusion_total0 int;
  review0 jsonb; review_fact0 jsonb; review_disposition0 text;
  review_count0 int;review_due0 int;review_out0 int;review_gap0 int;review_bound0 int;
+ ekb_policy0 jsonb; ekb_sources0 jsonb; ekb_variants0 int; ekb_policy_count0 int;
 BEGIN
  SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
@@ -2129,6 +2130,33 @@ BEGIN
  OR EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=op0 AND c.status='ACTIVE_ENFORCEMENT'
   AND c.allowed ? 'sandbox_construction')
  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Inactive predecessor or sandbox declaration preimage unresolved';END IF;
+ -- Inherit the shared preventive policy, not a receipt from another operation.
+ -- The live catalog still has legacy contract_sha placeholders: pin the
+ -- exact policy readback as source material, never as an attested contract.
+ SELECT count(*),count(DISTINCT c.required_before_write),
+  jsonb_agg(DISTINCT c.required_before_write)->0,
+  jsonb_agg(jsonb_build_object('operation_code',c.operation_code,'contract_code',c.contract_code,
+   'contract_path',c.contract_path,'contract_sha',c.contract_sha,'status',c.status,
+   'required_before_write',c.required_before_write) ORDER BY c.operation_code)
+ INTO ekb_policy_count0,ekb_variants0,ekb_policy0,ekb_sources0
+ FROM public.lf_operation_contracts c
+ WHERE c.contract_code='CONTRACT-PRE-EKB-GATE-LF-v0.1' AND c.status='ACTIVE_ENFORCEMENT';
+ IF ekb_policy_count0=0 OR ekb_variants0<>1
+  OR EXISTS(SELECT 1 FROM jsonb_array_elements(ekb_sources0) s
+   WHERE s->>'contract_path' IS DISTINCT FROM 'supabase://public.lf_operation_step_contracts/PRE_EKB_GATE')
+  OR jsonb_typeof(ekb_policy0) IS DISTINCT FROM 'object'
+  OR ekb_policy0->'pre_ekb_gate_required' IS DISTINCT FROM 'true'::jsonb
+  OR ekb_policy0->'must_read_before_any_mutation' IS DISTINCT FROM 'true'::jsonb
+  OR jsonb_typeof(ekb_policy0->'minimum_error_codes') IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Shared preventive EKB policy source unresolved';END IF;
+ IF jsonb_array_length(ekb_policy0->'minimum_error_codes')=0
+  OR EXISTS(SELECT 1 FROM jsonb_array_elements(ekb_policy0->'minimum_error_codes') c
+   WHERE jsonb_typeof(c) IS DISTINCT FROM 'string' OR nullif(btrim(c#>>'{}'),'') IS NULL)
+  OR (SELECT count(DISTINCT c) FROM jsonb_array_elements_text(ekb_policy0->'minimum_error_codes') c)
+       <>jsonb_array_length(ekb_policy0->'minimum_error_codes')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Shared preventive EKB minimum controls invalid';END IF;
+ RAISE NOTICE 'D04_EKB_SHARED_POLICY_READBACK sources=% minimum_controls=% occurrence_receipt=false effect_authority=false',
+  ekb_policy_count0,jsonb_array_length(ekb_policy0->'minimum_error_codes');
  SELECT * INTO STRICT v0 FROM plataforma.nucleo_regla_versiones WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND version=4
   AND ficha#>>'{aplicabilidad,binding_state}'='BOUND';
  SELECT stage INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1
@@ -2794,7 +2822,7 @@ BEGIN
     "phase": "PRE",
     "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
     "producer": null,
-    "residual_evidence_required": "The current producer set has no exact per-execution preflight readback for applicable EKB controls."
+    "residual_evidence_required": "Shared minimum policy inherited in the candidate; exact occurrence-bound EKB applicability and independently executed prevention checks still require a competent producer receipt."
    },
    "ekb_error_learning_receipt_valid": {
     "timing": "al cerrar bloque con error nuevo o recurrente",
@@ -3727,6 +3755,11 @@ BEGIN
  code0:=base0.contract_code||'-D04-E9';
  decl0:=jsonb_build_object('operation_code',op0,'contract_code',code0,'contract_path',tr.target_path,
   'allowed',base0.allowed||jsonb_build_object('effect_class','SANDBOX_SCOPED_WRITE','authority_ceiling','CONTEXT_DECLARATION_ONLY',
+   'prevention_preflight',jsonb_build_object('required_before_write',ekb_policy0,
+    'policy_source_readback_sha256',private.lf_sha256_jsonb_v1(ekb_sources0),
+    'policy_sha256',private.lf_sha256_jsonb_v1(ekb_policy0),
+    'source_contract_attested',false,'occurrence_receipt_required',true,
+    'effect_authority',false),
    'technical_decision_boundary',jsonb_build_object('mode','TECHNICAL_CONTRACT_ONLY','human_decision_required',false,
    'scope','SANDBOX_ONLY','target_code','REGISTER_RUN_LF','action','REGISTER_RUN',
    'mutation_kind','INSERT_NEW','max_rows',1,'production_allowed',false,

@@ -815,5 +815,554 @@
         "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
       }
     ]
+  },
+  "pre_ekb_policy_readback": {
+    "purpose": "Current shared preventive policy declaration rows from Supabase read-only catalog; no execution or EKB check receipts.",
+    "rows": [
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "ANALISIS_RIESGO_CONTENIDO_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "ESCRITURA_BASE_CONOCIMIENTO_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "EXTRACCION_DOCUMENTOS_REGULATORIOS_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "EXTRACCION_FUENTES_DIGITALES_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "EXTRACCION_NOTICIAS_FINANCIERAS_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "HOMOLOGACION_FUENTES_DIGITALES_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-11-20T16:20:59.310083+00:00",
+        "updated_at": "2026-11-20T16:20:59.310083+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "LF_ROUTE_SANDBOX_EKB",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "EXEC-BOOTSTRAP-LF-ROUTE-SANDBOX-EKB-20261120-001",
+        "updated_by_execution_id": null
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "ORQUESTACION_PIPELINE_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      }
+    ]
   }
 }
