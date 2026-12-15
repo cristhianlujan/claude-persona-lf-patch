@@ -2482,8 +2482,11 @@ BEGIN
           IF qualified0<>1 THEN reason0:='PRODUCER_ACCREDITATION_CONTRACT_UNVERIFIED';
           ELSE
            -- Reuse the existing append-only verified RESOLVER_RECEIPT path.
-           -- The accreditation subject is the exact rule package, fact,
-           -- moment, source definition and producer contract, not a score.
+           -- Accreditation belongs to the exact producer definition and
+           -- contract, fact and shared event context, not to a rule version.
+           -- A new consumer may reuse the proof; a new event contract,
+           -- phase, producer revision or scope requires new evidence.
+           -- Runtime occurrence receipts remain separately mandatory.
            SELECT count(*) INTO evidence0
            FROM public.lf_operation_contracts c
            JOIN private.lf_evidence_resolver_registry_v1 er
@@ -2507,19 +2510,21 @@ BEGIN
             AND l.verification_payload @> '{"provider_readback_verified":true,"digest_recomputed":true,"real_execution_verified":true,"mock_free_verified":true,"authorized_consumer_scope_verified":true,"positive_and_negative_cases_verified":true}'::jsonb
             AND jsonb_typeof(l.receipt_payload->'producer_accreditation')='object'
             AND l.subject_sha256=private.lf_sha256_jsonb_v1(l.receipt_payload->'producer_accreditation')
-            AND l.receipt_payload#>'{producer_accreditation,rule_version}'=to_jsonb(v_ver)
-            AND l.receipt_payload#>>'{producer_accreditation,rule_code}'=p_regla
-            AND l.receipt_payload#>>'{producer_accreditation,package_sha256}'=v_hash
             AND l.receipt_payload#>>'{producer_accreditation,fact_code}'=fact0
             AND l.receipt_payload#>>'{producer_accreditation,fact_resolver_ref}'=ref0
-            AND l.receipt_payload#>'{producer_accreditation,context}'=moment0->'context'
+            AND l.receipt_payload#>>'{producer_accreditation,consumer_operation_scope}'='*'
+            AND jsonb_typeof(l.receipt_payload#>'{producer_accreditation,context}')='object'
+            AND NOT (l.receipt_payload#>'{producer_accreditation,context}') ? 'operation_code'
+            AND l.receipt_payload#>'{producer_accreditation,context}'=(moment0->'context')-'operation_code'
             AND l.receipt_payload#>>'{producer_accreditation,definition_sha256}'=digest0
             AND l.receipt_payload#>>'{producer_accreditation,producer_contract_sha256}'=c.contract_sha
             AND l.receipt_payload#>>'{producer_accreditation,producer_execution_id}'=l.execution_id
             AND l.receipt_payload#>>'{producer_accreditation,source_head_sha}'=l.source_head_sha
             AND l.receipt_payload#>>'{producer_accreditation,provider_ref}'=l.provider_ref
             AND coalesce(l.receipt_payload#>>'{producer_accreditation,output_sha256}','') ~ '^[0-9a-f]{64}$';
-           IF evidence0<>1 THEN reason0:='PRODUCER_ACCREDITATION_RUNTIME_EVIDENCE_UNVERIFIED';END IF;
+           -- Multiple independent, valid readbacks of the same immutable
+           -- producer are not an ambiguity. No valid readback is a blocker.
+           IF evidence0=0 THEN reason0:='PRODUCER_ACCREDITATION_RUNTIME_EVIDENCE_UNVERIFIED';END IF;
           END IF;
          END IF;
         END IF;

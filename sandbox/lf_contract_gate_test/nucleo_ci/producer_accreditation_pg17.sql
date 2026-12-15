@@ -60,6 +60,21 @@ BEGIN
    WHERE x->>'dimension'='PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION'
      AND gap->>'reason'='PRODUCER_ACCREDITATION_SCOPE_UNVERIFIED' AND gap->>'resolver_ref'=ref0)
  THEN RAISE EXCEPTION 'PRODUCER_ACCREDITATION_FIXED_SCOPE_NOT_BLOCKED';END IF;
+ -- A wildcard declaration alone must not turn a source reference into
+ -- operational accreditation. No positive proof is inserted by this test.
+ allowed0:=jsonb_set(allowed0,'{producer_accreditation,consumer_operation_scope}','"*"'::jsonb);
+ sha0:=private.lf_sha256_jsonb_v1(jsonb_build_object('operation_code',c0.operation_code,
+   'contract_code',code0,'contract_path',c0.contract_path,'allowed',allowed0,'blocked',c0.blocked,
+   'required_before_write',c0.required_before_write,'required_after_write',c0.required_after_write));
+ UPDATE public.lf_operation_contracts SET allowed=allowed0,contract_sha=sha0
+ WHERE operation_code=c0.operation_code AND contract_code=code0;
+ result0:=plataforma.nucleo_regla_promover_v1(rule0,NULL);
+ IF result0->>'resultado' IS DISTINCT FROM 'BLOQUEADA'
+ OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(result0->'motivos') x
+   CROSS JOIN LATERAL jsonb_array_elements(coalesce(x->'gaps','[]'::jsonb)) gap
+   WHERE x->>'dimension'='PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION'
+     AND gap->>'reason'='PRODUCER_ACCREDITATION_RUNTIME_EVIDENCE_UNVERIFIED' AND gap->>'resolver_ref'=ref0)
+ THEN RAISE EXCEPTION 'PRODUCER_ACCREDITATION_DECLARATION_ONLY_NOT_BLOCKED';END IF;
  IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones v
   WHERE v.regla=rule0 AND v.version=ver0 AND v.estado='CANDIDATA')
  OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones v WHERE v.regla=rule0 AND to_jsonb(v)=old0)

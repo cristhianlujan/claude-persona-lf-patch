@@ -70,8 +70,11 @@ export async function dispatchNativeV1(request, authority, provider) {
     return blocked("NATIVE_DISPATCH_SIGNED_ATTESTATION_REQUIRED");
   const receipt=await verifyNativeReceiptEd25519V1(
     output.signed_native_receipt_jws,
-    {...request,nonce:authority.native_challenge_nonce},
-    authority.native_receipt_trust);
+    {...request,nonce:authority.native_challenge_nonce,provider_receipt_ref:output.provider_receipt_ref},
+    {...authority.native_receipt_trust,
+      native_provider_readback:authority.native_provider_readback,
+      native_dispatch_readback:authority.native_dispatch_readback,
+      native_transport_identity:authority});
   if(receipt.signature_valid!==true)
     return blocked("NATIVE_DISPATCH_SIGNED_ATTESTATION_INVALID");
   // A valid attester signature is not evidence of a vendor model call.
@@ -80,6 +83,8 @@ export async function dispatchNativeV1(request, authority, provider) {
   return Object.freeze({status:"PROVIDER_RECEIPT_READY_NOT_RECORDED",
     execution_id:request.execution_id,phase:request.phase,
     provider_receipt_ref:output.provider_receipt_ref,
+    native_facts:receipt.facts,
+    effect_authority:false,
     next_action:request.phase==="STEP70"?
       "OFFICIAL_NATIVE_BRIDGE_STEP70":"CONTINUE_CANONICAL_PROFILE_RUN",
     canonical_write_performed:false,profile_run_closed:false});
