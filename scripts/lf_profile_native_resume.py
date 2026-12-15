@@ -1959,8 +1959,48 @@ def run_skill_creation_dispatch(request, first_reply, *, native_dispatch=None):
     return 1
 
 
+def github_actions_verified_json_archive(raw, metadata, *, member):
+    """Recompute provider archive digest before decoding a single JSON member.
+    No extraction to disk, external URLs, new authority or fixture promotion.
+    """
+    import io
+    import zipfile
+    if (not isinstance(raw, bytes) or not 0 < len(raw) <= 8 * 1024 * 1024
+            or not isinstance(metadata, dict)
+            or not isinstance(member, str)
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+[.]json", member)):
+        raise ValueError("CI_RECEIPT_ARCHIVE_INPUT_INVALID")
+    if metadata.get("digest") != "sha256:" + hashlib.sha256(raw).hexdigest():
+        raise ValueError("CI_RECEIPT_ARCHIVE_DIGEST_MISMATCH")
+    def unique_object(pairs):
+        out = {}
+        for key, value in pairs:
+            if key in out:
+                raise ValueError("CI_RECEIPT_JSON_DUPLICATE_KEY")
+            out[key] = value
+        return out
+    def reject_constant(value):
+        raise ValueError("CI_RECEIPT_JSON_NONFINITE")
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            entries = archive.infolist()
+            if (len(entries) != 1 or entries[0].filename != member
+                    or entries[0].is_dir() or entries[0].flag_bits & 1
+                    or not 0 < entries[0].file_size <= 4 * 1024 * 1024):
+                raise ValueError("CI_RECEIPT_ARCHIVE_MEMBER_INVALID")
+            payload = json.loads(archive.read(entries[0]).decode("utf-8"),
+                                 object_pairs_hook=unique_object,
+                                 parse_constant=reject_constant)
+    except (zipfile.BadZipFile, UnicodeError, RuntimeError, NotImplementedError) as exc:
+        raise ValueError("CI_RECEIPT_ARCHIVE_DECODE_INVALID") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("CI_RECEIPT_ARCHIVE_JSON_INVALID")
+    return payload
+
+
 def github_actions_read_receipt(api, read_job_log, *, repository, run_id, head_sha, job_name, marker,
-                                artifact_name=None, read_artifact=None):
+                                artifact_name=None, read_artifact=None,
+                                read_archive=None, artifact_member=None):
     """Read all jobs of the exact run/attempt, without granting effect authority.
     api is the existing authenticated GitHub transport; no fixed run/PR/SHA.
     """
@@ -1997,11 +2037,16 @@ def github_actions_read_receipt(api, read_job_log, *, repository, run_id, head_s
             or job.get("conclusion")!="success"):
         raise ValueError("CI_RECEIPT_JOB_NOT_VERIFIED")
     artifact_ref=None
+    archive_verified=False
+    if read_archive is not None or artifact_member is not None:
+        if (artifact_name is None or not callable(read_archive)
+                or not isinstance(artifact_member, str) or read_artifact is not None):
+            raise ValueError("CI_RECEIPT_ARCHIVE_ROUTE_INVALID")
     if artifact_name is not None:
         # Active workflow: completed jobs can have published artifacts before
         # their aggregate run log is available. Resolve exactly one indexed
         # artifact from this run; no polling cycle on our own workflow.
-        if (not callable(read_artifact) or not isinstance(artifact_name,str)
+        if (not (callable(read_artifact) or callable(read_archive)) or not isinstance(artifact_name,str)
                 or not artifact_name.endswith("-"+head_sha)):
             raise ValueError("CI_RECEIPT_ARTIFACT_IDENTITY_INVALID")
         query=urllib.parse.urlencode({"name":artifact_name,"per_page":100})
@@ -2016,9 +2061,14 @@ def github_actions_read_receipt(api, read_job_log, *, repository, run_id, head_s
         if len(matches)!=1:
             raise ValueError("CI_RECEIPT_ARTIFACT_NOT_UNIQUE")
         artifact=matches[0]
-        # The caller uses the existing authenticated artifact downloader,
-        # which verifies archive digest. Bind content to exact run attempt.
-        payload=read_artifact(artifact)
+        # The raw archive route verifies the bytes independently. The legacy
+        # decoded callback remains supported, but cannot claim byte verification.
+        if read_archive is not None:
+            payload=github_actions_verified_json_archive(read_archive(artifact), artifact,
+                                                          member=artifact_member)
+            archive_verified=True
+        else:
+            payload=read_artifact(artifact)
         if (not isinstance(payload,dict) or payload.get("head_sha")!=head_sha
                 or payload.get("run_id")!=run_id or payload.get("run_attempt")!=attempt):
             raise ValueError("CI_RECEIPT_ARTIFACT_CONTENT_MISMATCH")
@@ -2042,6 +2092,7 @@ def github_actions_read_receipt(api, read_job_log, *, repository, run_id, head_s
             "job_name":job_name,"pages":len(pages),"jobs_read":len(jobs),
             "marker":marker,"payload":payload,"artifact":artifact_ref,
             "source":"EXACT_SHA_ARTIFACT" if artifact_ref else "TERMINAL_JOB_LOG",
+            **({"archive_bytes_verified":True,"archive_member":artifact_member} if archive_verified else {}),
             "job_started_at":job.get("started_at"),"job_completed_at":job.get("completed_at"),
             "payload_sha256":hashlib.sha256(json.dumps(payload,sort_keys=True,ensure_ascii=False,
                 separators=(",",":")).encode()).hexdigest(),
