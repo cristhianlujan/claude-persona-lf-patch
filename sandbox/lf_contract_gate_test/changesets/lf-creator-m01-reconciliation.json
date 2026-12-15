@@ -2,6 +2,7 @@
   "solution_ref": "lf-creator-m01-reconciliation",
   "paths": {
     "docs/lf_creator_m01_reconciliation.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_creator_m01_reconciliation.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-creator-m01-reconciliation.json": "CHANGESET_MANIFEST"
   }
 }
