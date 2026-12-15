@@ -593,6 +593,7 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  coverage_rule0 record; coverage_group0 jsonb; coverage_selected0 jsonb; coverage_context0 jsonb;
  coverage_refs0 jsonb; coverage_ok0 boolean; coverage_exclusions_ok0 boolean; coverage_count0 int; coverage_node0 text;
  acl_ok0 boolean; transition_oid0 regprocedure; scope_contract0 public.lf_operation_contracts%ROWTYPE;
+ source_policy0 jsonb; source_policy_sha0 text; source_policy_version0 text; source_registry0 jsonb; source_revision0 private.lf_execution_pins_v1; source_material0 jsonb; source_ref0 jsonb; source_route0 jsonb; caller_transport0 jsonb;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -875,7 +876,7 @@ BEGIN
          THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
          vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
         END IF;
-       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified','lock_order_and_backoff_valid','recovery_single_writer_idempotent','operation_timeout_configured','sql_effect_invocation_isolated','parent_child_binding_valid','async_dispatch_ack_correlated','step_value_isolation_valid','transport_no_loss_verified','database_immutable_ledger_protected','causal_lineage_and_execution_layers_proven','restriction_scope_and_existing_controls_valid','database_effective_grants_minimal','operation_clock_consistent','coverage_universe_canonical_frozen','coverage_mapping_and_residual_valid','coverage_exclusions_authorized','applicability_exclusion_positive_authority','durable_artifact_and_state_bound','evidence_material_transport_verified','reuse_compatibility_valid','reused_approval_currentness_valid','execution_effect_authority_scoped','query_result_not_hidden','source_authority_supabase','sql_same_row_mutation_statement_valid','stage_evidence_applicable','async_upstream_output_materialized','execution_environment_minimal_isolated','material_acceptance_gate_preserved','human_decision_authority_receipt_valid') THEN
+       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified','lock_order_and_backoff_valid','recovery_single_writer_idempotent','operation_timeout_configured','sql_effect_invocation_isolated','parent_child_binding_valid','async_dispatch_ack_correlated','step_value_isolation_valid','transport_no_loss_verified','database_immutable_ledger_protected','causal_lineage_and_execution_layers_proven','restriction_scope_and_existing_controls_valid','database_effective_grants_minimal','operation_clock_consistent','coverage_universe_canonical_frozen','coverage_mapping_and_residual_valid','coverage_exclusions_authorized','applicability_exclusion_positive_authority','durable_artifact_and_state_bound','evidence_material_transport_verified','reuse_compatibility_valid','reused_approval_currentness_valid','execution_effect_authority_scoped','query_result_not_hidden','source_authority_supabase','sql_same_row_mutation_statement_valid','stage_evidence_applicable','async_upstream_output_materialized','execution_environment_minimal_isolated','material_acceptance_gate_preserved','human_decision_authority_receipt_valid','secret_and_safety_boundary_preserved','source_canonical_resolution_valid','source_family_classified','source_fallback_controlled','source_repository_binding_valid','source_visual_support_valid','source_existing_artifact_valid') THEN
         -- Reuse the earlier authenticated effect proof; each new fact retains
         -- its own observable predicate. No runtime permission is granted here.
         resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
@@ -1244,17 +1245,147 @@ BEGIN
            AND effect_auth0.occurrence->>'operation_revision_sha256'=o->>'operation_revision_sha256'
            AND effect_auth0.occurrence->>'step_contract_sha256'=o->>'step_contract_sha256'
            AND jsonb_typeof(terminal_ledger0)='object';
-         WHEN 'source_authority_supabase' THEN
-          value0:=EXISTS(SELECT 1 FROM public.lf_operation_contracts c
-            WHERE c.operation_code=ctx->>'operation_code' AND c.contract_sha=effect_identity0->>'contract_sha256'
-             AND c.status='ACTIVE_ENFORCEMENT'
-             AND c.contract_sha=private.lf_sha256_jsonb_v1(jsonb_build_object('operation_code',c.operation_code,
-              'contract_code',c.contract_code,'contract_path',c.contract_path,'allowed',c.allowed,'blocked',c.blocked,
-              'required_before_write',c.required_before_write,'required_after_write',c.required_after_write))
-             AND private.lf_component_digest_v1(c.allowed->'sandbox_construction')=effect_identity0->>'policy_sha256')
-            AND EXISTS(SELECT 1 FROM private.lf_evidence_resolver_registry_v1 er WHERE er.active
+         WHEN 'secret_and_safety_boundary_preserved' THEN
+          -- Validate the actual sealed transport and typed writer boundary.
+          -- No native model, human identity or upstream secret-handling claim
+          -- is inferred from the OIDC token or workflow identifier.
+          caller_transport0:=pr.decision_material#>'{transport,authenticated_caller}';
+          SELECT * INTO STRICT scope_exec0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+          SELECT * INTO STRICT scope_contract0 FROM public.lf_operation_contracts c
+           WHERE c.operation_code=scope_exec0.operation_code AND c.contract_sha=effect_identity0->>'contract_sha256'
+            AND c.status='ACTIVE_ENFORCEMENT';
+          apply_oid0:=to_regprocedure('private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text)');
+          transition_oid0:=to_regprocedure('public.lf_execution_transition_decide_v1(text,text,text,jsonb,jsonb,jsonb)');
+          apply_def0:=lower(pg_get_functiondef(apply_oid0));
+          value0:=jsonb_typeof(caller_transport0)='object'
+           AND caller_transport0 ?& ARRAY['method','repository','workflow_ref','workflow_sha','run_id']
+           AND (caller_transport0-ARRAY['method','repository','workflow_ref','workflow_sha','run_id'])='{}'::jsonb
+           AND caller_transport0->>'method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+           AND caller_transport0->>'repository'=scope_exec0.manifest->>'caller_repository'
+           AND caller_transport0->>'workflow_ref'=scope_exec0.manifest->>'caller_workflow_ref'
+           AND caller_transport0->>'workflow_sha'=scope_exec0.manifest->>'caller_workflow_sha'
+           AND caller_transport0->>'workflow_sha' ~ '^[0-9a-f]{40}$'
+           AND caller_transport0->>'run_id' ~ '^[0-9]{1,30}$'
+           AND o->>'authority_receipt_ref'='github-oidc://'||(caller_transport0->>'repository')||'/actions/runs/'||(caller_transport0->>'run_id')
+           AND pr.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
+           AND effect_plan0->>'scope'='SANDBOX_ONLY' AND effect_plan0->>'cost_policy'='ZERO_COST_ONLY'
+           AND effect_plan0->>'target_relation'='lf_sandbox_runs' AND effect_plan0->'limit'='1'::jsonb
+           AND scope_contract0.allowed->'production_allowed'='false'::jsonb
+           AND scope_contract0.blocked @> '["BUSINESS_TABLE_EFFECT","CROSS_DOMAIN","UNREGISTERED_WRITER","UNAUTHORIZED_PUBLICATION"]'::jsonb
+           AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=apply_oid0 AND p.prosecdef
+            AND p.proconfig @> ARRAY['search_path=pg_catalog, pg_temp'])
+           AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=writer_oid0 AND NOT p.prosecdef)
+           AND NOT EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon','authenticated')
+            AND (has_function_privilege(r.oid,apply_oid0,'EXECUTE') OR has_function_privilege(r.oid,writer_oid0,'EXECUTE')
+             OR has_function_privilege(r.oid,transition_oid0,'EXECUTE')
+             OR has_any_column_privilege(r.oid,relation_oid0,'INSERT') OR has_any_column_privilege(r.oid,relation_oid0,'UPDATE')
+             OR has_table_privilege(r.oid,relation_oid0,'DELETE') OR has_table_privilege(r.oid,relation_oid0,'TRUNCATE')))
+           AND NOT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL
+             aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+             WHERE p.oid IN (apply_oid0,writer_oid0,transition_oid0) AND a.grantee=0 AND a.privilege_type='EXECUTE')
+           AND NOT EXISTS(SELECT 1 FROM pg_class c CROSS JOIN LATERAL
+             aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a
+             WHERE c.oid=relation_oid0 AND a.grantee=0 AND a.privilege_type IN ('INSERT','UPDATE','DELETE','TRUNCATE'))
+           AND NOT EXISTS(SELECT 1 FROM pg_attribute c CROSS JOIN LATERAL aclexplode(c.attacl) a
+             WHERE c.attrelid=relation_oid0 AND c.attnum>0 AND NOT c.attisdropped AND a.grantee=0
+              AND a.privilege_type IN ('INSERT','UPDATE'))
+           AND position('reservation:=public.fn_lf_operation_reserve_effect_v1(' in apply_def0)>0
+           AND position('g.state=''reserved''' in apply_def0)>position('reservation:=public.fn_lf_operation_reserve_effect_v1(' in apply_def0)
+           AND position('result:=private.lf_sandbox_run_record_v2(' in apply_def0)>position('g.state=''reserved''' in apply_def0)
+           AND (p_event='ENTER' OR (p_event='COMPLETE' AND jsonb_typeof(terminal_ledger0)='object'
+            AND terminal0->'production_effect_authorized'='false'::jsonb
+            AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0)));
+         WHEN 'source_authority_supabase','source_canonical_resolution_valid','source_family_classified',
+              'source_fallback_controlled','source_repository_binding_valid','source_visual_support_valid','source_existing_artifact_valid' THEN
+          -- Resolve the exact E9 source route in the canonical catalog.
+          -- The SQL reader does not hydrate GitHub, Drive or an artifact
+          -- from a caller. It resolves the official policy and canonical
+          -- operation family BEFORE reading the exact pinned material.
+          -- No assertion about earlier native-chat source use is made.
+          SELECT count(*) INTO n FROM public.v_lf_fuente_operativa a
+           WHERE a.codigo_activo='ACT-0001' AND a.estado_operativo='ACTIVO';
+          IF n<>1 THEN reason0:='FACT_MATERIAL_CANONICAL_SOURCE_UNRESOLVED';EXIT;END IF;
+          SELECT p.policy_payload,p.policy_sha,p.policy_version INTO STRICT source_policy0,source_policy_sha0,source_policy_version0
+           FROM public.lf_policy_versions p JOIN public.v_lf_fuente_operativa a
+             ON a.codigo_activo=p.policy_code AND a.version_normalizada=p.policy_version AND a.estado_operativo='ACTIVO'
+           WHERE p.policy_code='POL-LF-SOURCE-RESOLUTION' AND p.status='ACTIVE' AND p.superseded_at IS NULL
+             AND p.effective_at<=pr.recorded_at;
+          IF source_policy_sha0 IS DISTINCT FROM private.lf_sha256_jsonb_v1(source_policy0)
+           OR source_policy0->>'authority' IS DISTINCT FROM 'SUPABASE'
+           OR source_policy0->>'scope' IS DISTINCT FROM 'TRANSVERSAL_LF_GOVERNANCE'
+           OR source_policy0->'resolution_order' IS DISTINCT FROM '["ACT-0001","public.v_lf_fuente_operativa","CANONICAL_ID","REGISTERED_ALIAS","CANONICAL_BINDING","SOURCE_ARTIFACT","CONTROLLED_FALLBACK"]'::jsonb
+           OR source_policy0#>>'{operational_authority_contract,operational_source}' IS DISTINCT FROM 'public.v_lf_fuente_operativa'
+           OR source_policy0#>'{operational_authority_contract,github,authority}' IS DISTINCT FROM 'false'::jsonb
+           OR source_policy0#>'{operational_authority_contract,github,requires_supabase_binding}' IS DISTINCT FROM 'true'::jsonb
+           OR source_policy0#>'{operational_authority_contract,google_drive,hydrate_for_operational_decision}' IS DISTINCT FROM 'false'::jsonb
+           OR source_policy0#>'{operational_authority_contract,google_docs_sheets,hydrate_for_operational_decision}' IS DISTINCT FROM 'false'::jsonb
+          THEN reason0:='FACT_MATERIAL_SOURCE_POLICY_DRIFT';EXIT;END IF;
+          SELECT to_jsonb(r)-ARRAY['status','lifecycle_state_code','version','notes','created_at','updated_at','created_by_execution_id','updated_by_execution_id']
+           INTO STRICT source_registry0 FROM public.lf_operation_registry r WHERE r.operation_code=ctx->>'operation_code';
+          IF source_registry0->>'source_model' IS DISTINCT FROM 'SUPABASE_STRUCTURED_OPERATION'
+           OR source_registry0->>'operation_family' IS DISTINCT FROM 'HARNESS'
+           OR source_registry0->>'operation_domain' IS DISTINCT FROM 'SANDBOX'
+           OR source_registry0->>'operation_type' IS DISTINCT FROM 'AUDIT'
+           OR source_registry0->>'applies_to_asset_type' IS DISTINCT FROM 'CAPABILITY'
+          THEN reason0:='FACT_MATERIAL_SOURCE_FAMILY_UNRESOLVED';EXIT;END IF;
+          source_revision0:=private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION');
+          source_ref0:=private.lf_operation_revision_material_ref_v1(ctx->>'operation_code',source_revision0.pin_sha256,
+            'PINNED',source_revision0.pin_payload->>'source');
+          IF source_ref0->>'state' IS DISTINCT FROM 'PRESENT'
+           OR source_revision0.pin_sha256 IS DISTINCT FROM o->>'operation_revision_sha256'
+           OR source_revision0.pin_sha256 IS DISTINCT FROM b->>'operation_revision_sha256'
+           OR source_revision0.pin_sha256 IS DISTINCT FROM public.lf_operation_revision_sha256_v1(ctx->>'operation_code')
+          THEN reason0:='FACT_MATERIAL_PINNED_SOURCE_UNRESOLVED';EXIT;END IF;
+          IF source_ref0->>'source_kind'='ARCHIVED_EXACT' THEN
+           SELECT r.contract INTO STRICT source_material0 FROM private.lf_component_revisions_v1 r
+            WHERE r.component_type='OPERATION' AND r.component_code=ctx->>'operation_code'
+             AND r.contract_sha256=source_revision0.pin_sha256
+             AND r.implementation='{"schema_version":"LF_OPERATION_REVISION_MATERIAL_V1"}'::jsonb
+             AND r.revision_sha256=private.lf_component_revision_digest_v1(r.component_type,r.component_code,r.contract,r.implementation);
+          ELSIF source_ref0->>'source_kind'='LIVE_EXACT' THEN
+           source_material0:=private.lf_operation_revision_material_v1(ctx->>'operation_code');
+          ELSE reason0:='FACT_MATERIAL_PINNED_SOURCE_UNRESOLVED';EXIT;END IF;
+          IF private.lf_sha256_jsonb_v1(source_material0) IS DISTINCT FROM source_revision0.pin_sha256
+           OR source_material0->'registry' IS DISTINCT FROM source_registry0
+           OR jsonb_typeof(source_material0->'contracts') IS DISTINCT FROM 'array'
+           OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(source_material0->'contracts') c
+             WHERE c->>'contract_sha'=effect_identity0->>'contract_sha256'
+              AND c->>'status'='ACTIVE_ENFORCEMENT'
+              AND private.lf_component_digest_v1(c#>'{allowed,sandbox_construction}')=effect_identity0->>'policy_sha256')
+          THEN reason0:='FACT_MATERIAL_PINNED_SOURCE_DRIFT';EXIT;END IF;
+          SELECT * INTO STRICT scope_contract0 FROM public.lf_operation_contracts c
+           WHERE c.operation_code=ctx->>'operation_code' AND c.contract_sha=effect_identity0->>'contract_sha256'
+            AND c.status='ACTIVE_ENFORCEMENT';
+          SELECT * INTO STRICT scope_exec0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+          -- The source used here is the pinned Supabase registry/contract,
+          -- not a GitHub read or an existing visual asset. A different
+          -- target family, operation mode, or action cannot use this path.
+          source_route0:=jsonb_build_object('policy_version',source_policy_version0,'policy_sha256',source_policy_sha0,
+           'source_family',source_registry0->>'source_model','source_ref',source_ref0->>'material_ref',
+           'operation_revision_sha256',source_revision0.pin_sha256,'contract_sha256',scope_contract0.contract_sha,
+           'resolution_mode','EXACT_PINNED_SUPABASE_READBACK','fallback_used',false,
+           'external_hydration_used',false,'visual_support_used',false,'existing_artifact_mode',false);
+          value0:=scope_contract0.contract_sha=private.lf_sha256_jsonb_v1(jsonb_build_object('operation_code',scope_contract0.operation_code,
+            'contract_code',scope_contract0.contract_code,'contract_path',scope_contract0.contract_path,'allowed',scope_contract0.allowed,
+            'blocked',scope_contract0.blocked,'required_before_write',scope_contract0.required_before_write,'required_after_write',scope_contract0.required_after_write))
+           AND private.lf_component_digest_v1(scope_contract0.allowed->'sandbox_construction')=effect_identity0->>'policy_sha256'
+           AND scope_contract0.allowed->'sandbox_only'='true'::jsonb AND scope_contract0.allowed->'production_allowed'='false'::jsonb
+           AND scope_contract0.blocked @> '["BUSINESS_TABLE_EFFECT","CROSS_DOMAIN","REUSE_EXISTING_ROW","DDL"]'::jsonb
+           AND effect_plan0->>'target_code'='REGISTER_RUN_LF' AND effect_plan0->>'action'='REGISTER_RUN'
+           AND effect_plan0->>'target_relation'='lf_sandbox_runs' AND effect_plan0->'limit'='1'::jsonb
+           AND scope_contract0.allowed#>>'{sandbox_construction,targets,0,actions,REGISTER_RUN,mutation_kind}'='INSERT_NEW'
+           AND effect_plan0->>'scope'='SANDBOX_ONLY' AND effect_plan0->>'cost_policy'='ZERO_COST_ONLY'
+           AND EXISTS(SELECT 1 FROM private.lf_evidence_resolver_registry_v1 er WHERE er.active
              AND er.resolver_id=d->>'resolver_id' AND er.provider='SUPABASE'
              AND er.verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST' AND er.trust_level='TRUSTED_PROVIDER_BOUND');
+          IF kv.key='source_repository_binding_valid' THEN
+           -- The repository identifies technical implementation only. No
+           -- external contents are consumed by this SQL source resolution.
+           value0:=value0 AND source_registry0->>'source_repo'=scope_exec0.manifest->>'caller_repository'
+            AND source_registry0->>'source_repo'=pr.decision_material#>>'{transport,authenticated_caller,repository}'
+            AND jsonb_typeof(source_registry0->'source_paths')='array'
+            AND jsonb_array_length(source_registry0->'source_paths')>0;
+          END IF;
          WHEN 'sql_same_row_mutation_statement_valid' THEN
           apply_oid0:=to_regprocedure('private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text)');
           apply_def0:=lower(pg_get_functiondef(apply_oid0));
@@ -1270,7 +1401,9 @@ BEGIN
         vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',value0));
         source_refs0:=source_refs0||jsonb_build_object(kv.key,source_refs0->'operation_effect_mode_contract_valid'
          ||CASE WHEN kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified')
-          THEN jsonb_build_object('lock_readback_sha256',private.lf_sha256_jsonb_v1(lock_proof0)) ELSE '{}'::jsonb END);
+          THEN jsonb_build_object('lock_readback_sha256',private.lf_sha256_jsonb_v1(lock_proof0))
+          WHEN kv.key IN ('source_authority_supabase','source_canonical_resolution_valid','source_family_classified','source_fallback_controlled','source_repository_binding_valid','source_visual_support_valid','source_existing_artifact_valid')
+          THEN jsonb_build_object('source_resolution_readback',source_route0) ELSE '{}'::jsonb END);
        ELSIF kv.key IN ('sql_effect_cardinality_verified','row_effect_readback_valid') THEN
         -- These facts are due only after the writer. The effect-mode branch
         -- has already authenticated ENTER and re-read the SUCCEEDED guard,
@@ -2690,9 +2823,8 @@ BEGIN
     "timing": "al usar o transportar credenciales y resultados",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "Requires its own exact occurrence-qualified producer or authoritative positive scope proof; not inferred from the successful sandbox writer."
+    "reason": "Verify the sealed credential-free transport envelope and application role boundary, fixed SQL invoker and persisted reservation; do not infer native provenance.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },
@@ -3018,49 +3150,43 @@ BEGIN
     "timing": "al resolver fuente canónica",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "Canonical source resolution must be independently read back; a target contract is not ACT-0001 source resolution."
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "source_family_classified": {
     "timing": "antes de hidratar fuente",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "An exact operational source-family classification is required."
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "source_fallback_controlled": {
     "timing": "si se necesita fallback; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "The source rule requires a positive conditional check within the control, not omission."
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "source_repository_binding_valid": {
     "timing": "si se usa GitHub como implementación; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "The source rule requires positive repository binding or positive non-applicability from its source contract."
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "source_visual_support_valid": {
     "timing": "si se usa soporte visual; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "The source rule requires positive support-family binding or positive non-applicability from its source contract."
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "source_existing_artifact_valid": {
     "timing": "en EVALUATE_EXISTING o REMEDIATE_EXISTING; si no corresponde, acreditar positivamente la no aplicación dentro del mismo control según el contrato de fuente, no omitirlo por ausencia de dato.",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "The source rule requires positive existing-artifact binding or positive non-applicability from its source contract."
+    "reason": "Resolve the actual E9 source through active canonical policy, classified operation registry and exact admitted PINNED revision; no external hydration or fallback in the typed SQL path. Keep conditional source controls due.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },

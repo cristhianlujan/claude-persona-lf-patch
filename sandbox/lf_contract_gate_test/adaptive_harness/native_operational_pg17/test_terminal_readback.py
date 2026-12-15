@@ -1109,6 +1109,11 @@ class GovernedMaterialization(unittest.TestCase):
         self.assertIn("'normative_approval_substitution_allowed',false",migration)
         self.assertIn("Technical boundary conflicts with active human-decision route",migration)
         self.assertIn("Fixed non-tenant audit-marker scope not verified",migration)
+        self.assertIn("FACT_MATERIAL_SOURCE_POLICY_DRIFT",migration)
+        self.assertIn("FACT_MATERIAL_PINNED_SOURCE_DRIFT",migration)
+        self.assertIn("source_resolution_readback",migration)
+        self.assertIn("'EXACT_PINNED_SUPABASE_READBACK'",migration)
+        self.assertIn("caller_transport0-ARRAY['method','repository','workflow_ref','workflow_sha','run_id']",migration)
         apply=migration.split("CREATE OR REPLACE FUNCTION private.lf_sandbox_construction_apply_v2(",1)[1].split("END $apply$;",1)[0]
         self.assertIn("SECURITY DEFINER SET search_path=pg_catalog,pg_temp",apply)
         self.assertLess(apply.index("reservation:=public.fn_lf_operation_reserve_effect_v1("),
