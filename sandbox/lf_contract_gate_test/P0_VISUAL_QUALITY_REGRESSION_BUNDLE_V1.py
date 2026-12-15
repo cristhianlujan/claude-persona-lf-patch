@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import argparse
 import importlib.metadata as md
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -117,6 +119,57 @@ def attest_visual_dependencies() -> None:
     print("PASS_P0_VISUAL_TEST_DEPENDENCIES=GOVERNED_EXACT " + json.dumps(actual, sort_keys=True))
 
 
+def _file_digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def execution_context() -> dict:
+    return {
+        "head_sha": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip(),
+        "run_id": os.environ.get("GITHUB_RUN_ID"),
+        "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+        "job": os.environ.get("GITHUB_JOB"),
+    }
+
+
+def validate_required_execution_evidence(required, evidence_path: Path) -> bool:
+    """Validate observed local commands against the current producer declaration.
+
+    This is local isolated execution evidence, not an OIDC admission, native
+    normative decision, independent judgment or durable Ledger receipt.
+    """
+    try:
+        packet = json.loads(evidence_path.read_text(encoding="utf-8"))
+        declarations = dict(VISUAL_COMMANDS)
+        if (packet["schema_version"] != "lf-local-executed-checks/v1"
+                or packet["context"] != execution_context()
+                or packet["effect_authority"] is not False
+                or len(declarations) != len(VISUAL_COMMANDS)
+                or not required or len(required) != len(set(required))
+                or not isinstance(packet["observed"], list)):
+            return False
+        rows = {}
+        for row in packet["observed"]:
+            label = row["check_id"]
+            if label in rows or label not in declarations:
+                return False
+            args = declarations[label]
+            script = Path(_command(label, args)[1])
+            log = evidence_path.parent / (label + ".log")
+            if (row["declared_args"] != list(args)
+                    or type(row["exit_code"]) is not int or row["exit_code"] != 0
+                    or row["source_sha256"] != _file_digest(script)
+                    or log.is_symlink() or not log.is_file()
+                    or row["output_sha256"] != _file_digest(log)):
+                return False
+            rows[label] = row
+        return set(required) <= rows.keys()
+    except (KeyError, TypeError, ValueError, AttributeError, OSError,
+            subprocess.SubprocessError, SystemExit):
+        return False
+
+
 def run_bundle() -> None:
     self_test()
     attest_visual_dependencies()
@@ -126,26 +179,42 @@ def run_bundle() -> None:
     if env.get("P0_CI_ENGINEERING_REGRESSION") is not None:
         raise SystemExit("FAIL_P0_CI_ENGINEERING_REGRESSION_OVERRIDE_FORBIDDEN")
 
-    for label, relative_args in VISUAL_COMMANDS:
-        command = _command(label, relative_args)
-        completed = subprocess.run(
-            command,
-            cwd=REPO_ROOT,
-            text=True,
-            capture_output=True,
-            check=False,
-            env=env,
-        )
-        output = (completed.stdout or "") + (("\nSTDERR:\n" + completed.stderr) if completed.stderr else "")
-        (evidence_dir / f"{label}.log").write_text(output, encoding="utf-8")
-        if completed.stdout:
-            print(completed.stdout.rstrip())
-        if completed.returncode != 0:
-            if completed.stderr:
-                print(completed.stderr.rstrip(), file=sys.stderr)
-            raise SystemExit(
-                f"P0_VISUAL_QUALITY_REGRESSION_FAILED[{label}]: {' '.join(command)}"
+    # Each invocation gets fresh evidence; never infer PASS from historical logs.
+    with tempfile.TemporaryDirectory(prefix="lf-visual-bundle-") as directory:
+        evidence_path = Path(directory) / "executed.json"
+        packet = {"schema_version": "lf-local-executed-checks/v1",
+                  "context": execution_context(), "effect_authority": False,
+                  "observed": []}
+        for label, relative_args in VISUAL_COMMANDS:
+            command = _command(label, relative_args)
+            script = Path(command[1])
+            source_digest = _file_digest(script)
+            evidence_path.write_text(json.dumps(packet, sort_keys=True), encoding="utf-8")
+            if label == "v3-premerge-compliance":
+                command += ["--bundle-evidence", str(evidence_path)]
+            completed = subprocess.run(
+                command, cwd=REPO_ROOT, text=True, capture_output=True,
+                check=False, env=env,
             )
+            output = (completed.stdout or "") + (("\nSTDERR:\n" + completed.stderr) if completed.stderr else "")
+            log = evidence_path.parent / f"{label}.log"
+            log.write_text(output, encoding="utf-8")
+            (evidence_dir / f"{label}.log").write_text(output, encoding="utf-8")
+            if completed.stdout:
+                print(completed.stdout.rstrip())
+            if completed.returncode != 0:
+                if completed.stderr:
+                    print(completed.stderr.rstrip(), file=sys.stderr)
+                raise SystemExit(
+                    f"P0_VISUAL_QUALITY_REGRESSION_FAILED[{label}]: {' '.join(command)}"
+                )
+            if _file_digest(script) != source_digest:
+                raise SystemExit(f"FAIL_VISUAL_BUNDLE_SOURCE_DRIFT:{label}")
+            packet["observed"].append({
+                "check_id": label, "declared_args": list(relative_args),
+                "exit_code": completed.returncode, "source_sha256": source_digest,
+                "output_sha256": _file_digest(log),
+            })
 
     snapshot_dir = evidence_dir / "runtime-snapshot"
     snapshot_dir.mkdir(parents=True, exist_ok=True)
