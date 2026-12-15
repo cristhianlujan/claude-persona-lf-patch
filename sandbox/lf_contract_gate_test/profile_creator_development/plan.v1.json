@@ -28,7 +28,16 @@
     "receiver": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
     "max_steps_per_isolated_run": 8,
     "identity": "Recover exact mandate and existing execution from competent authorities before admission. Native PG17 run IDs and local receipts are not a persistent parent across runs.",
-    "continuation": "Read canonical cursor, pinned step contracts and receipts; do not infer completion from CI or a Git commit. Reconcile completed child receipts against the original authorized plan before choosing the next eligible operation."
+    "continuation": "Read canonical cursor, pinned step contracts and receipts; do not infer completion from CI or a Git commit. Reconcile completed child receipts against the original authorized plan before choosing the next eligible operation.",
+    "transport_preflight": {
+      "state": "ADMISSION_OBSERVED_CONSUMPTION_PENDING",
+      "incident_pattern": "NATIVE_RESPONSE_TIMEOUT_NONTERMINAL",
+      "observed_cause": "The authenticated carrier emitted a CLAIM; no corresponding response was recorded before the receiver deadline.",
+      "prevention": "Keep the active agent on the admitted dispatch until its real CLAIM and EVALUATE receipts are read back. Use the existing canonical response generator or exact carrier-issued claim body. Never replay an expired offer or treat an isolated destroyed database as a durable execution.",
+      "recovery": "Retain original configuration identity, reconcile prior archive through the existing carrier, obtain a fresh eligible admission and observe the successor cursor.",
+      "evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49458032532/job/152247874636",
+      "learning_state": "CANDIDATE_NOT_REGISTERED_IN_CANONICAL_EKB"
+    }
   },
   "stages": [
     {
