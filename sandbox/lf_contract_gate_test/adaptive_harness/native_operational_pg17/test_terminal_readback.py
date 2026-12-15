@@ -564,6 +564,11 @@ class ExitGate(unittest.TestCase):
           SELECT (:'claimed'::jsonb)#>>'{dispatch_claim,lease_fence}' AS fence \gset
           SELECT repeat('0',64) AS pin \gset
           """+m["NATIVE_CLAIM_CONTRACT_READBACK_SQL"]+r""" AS wrong_pin \gset
+          SELECT (:'claimed'::jsonb)->>'contract_pin_sha256' AS pin \gset
+          UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,
+              '{native_continuation_template,instruction}',to_jsonb('drift fixture'::text))
+            WHERE operation_code='OP_POLICY_PROBE_BOUNDED_PIN' AND allowed ? 'native_continuation_template';
+          """+m["NATIVE_CLAIM_CONTRACT_READBACK_SQL"]+r""" AS wrong_instruction \gset
           SELECT jsonb_build_object(
             'claimed',(:'claimed'::jsonb)->>'state',
             'fence',(:'claimed'::jsonb)#>'{dispatch_claim,lease_fence}',
@@ -572,6 +577,7 @@ class ExitGate(unittest.TestCase):
             'readback',:'verified'::jsonb,
             'wrong_fence',:'wrong_fence'::jsonb,
             'wrong_pin',:'wrong_pin'::jsonb,
+            'wrong_instruction',:'wrong_instruction'::jsonb,
             'claimed_contract',(:'claimed'::jsonb)->'contract',
             'instruction_ref_verified',NOT (p.pin_payload->'contract' ? 'instruction')
                AND p.pin_payload#>>'{contract,instruction_sha256}'=
@@ -596,6 +602,7 @@ class ExitGate(unittest.TestCase):
         self.assertEqual(proof["readback"],{"valid":True,"contract":proof["claimed_contract"]})
         self.assertEqual(proof["wrong_fence"],{})
         self.assertEqual(proof["wrong_pin"],{})
+        self.assertEqual(proof["wrong_instruction"],{})
         self.assertEqual(len(long_task[0]["source_paths"]),7)
         self.assertEqual(proof["task"], long_task[0])
         self.assertEqual(proof["criteria"], long_task[0]["criteria"])
