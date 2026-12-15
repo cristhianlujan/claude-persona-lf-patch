@@ -2122,4 +2122,130 @@ class RecoveryLedgerPG17(unittest.TestCase):
         self.assertFalse(final_proof["historical_approvals_transfer"])
         print("LF_D07_PG17_DIRECT_MANDATE_CONTINUITY=1,2,2; ARCHIVE_DIGEST_VERIFIED",flush=True)
 
+class D11LearningReceiverIntake(unittest.TestCase):
+    """Exercise the incumbent CLI with actual L04 bytes, not a receiver mock."""
+    def test_l04_material_to_existing_quality_pack(self):
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        import tempfile
+
+        root=Path(__file__).resolve().parents[4]
+        base="sandbox/lf_contract_gate_test/transversal_assets/learning_engine/"
+        paths=[base+"KNOWLEDGE_CONSOLIDATION_CANDIDATE.md",
+               base+"consolidation_trial_actual.json"]
+        receiver="profiles/quality_pack/validators/run_handoff_intake.py"
+        source_contract="skills/learning_engine/contracts/main_contract.md"
+        handoff="skills/learning_engine/handoffs/to_quality_pack.handoff.json"
+        schema="skills/learning_engine/schemas/output.schema.json"
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+
+        def source(rel):
+            content=subprocess.check_output(["git","show",f"{head}:{rel}"],cwd=root)
+            self.assertEqual((root/rel).read_bytes(),content,rel)
+            return content
+
+        sources={rel:source(rel) for rel in paths+[receiver,source_contract,handoff,schema]}
+        digests={rel:hashlib.sha256(data).hexdigest() for rel,data in sources.items()}
+        files={rel:sources[rel].decode("utf-8") for rel in paths}
+        cases=json.loads(files[paths[1]])["cases"]
+        self.assertEqual(len(cases),7)
+        self.assertEqual(len({c["id"] for c in cases}),7)
+        self.assertTrue(all(c["official_write"] is False and c["effect_authority"] is False
+                            and c["independent_review"]=="NOT_EXECUTED" for c in cases))
+        # Content-addressed local identity only: no invented official Card ID.
+        artifact_id="sha256:"+hashlib.sha256(json.dumps(
+            {p:digests[p] for p in paths},sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        refs=[f"git:{head}:{p}:sha256:{digests[p]}" for p in paths]
+        target=json.loads(sources[handoff])["to"]
+        # Explicit sandbox projection; not an incumbent production output,
+        # not a Card, not an operational ACT-0046 or ACT-0045 invocation.
+        envelope={
+            "upstream_worker":"skills/learning_engine",
+            "upstream_output":{
+                "deliverable_created":True,"artifact_id":artifact_id,
+                "files_created":paths,"evidence_map":refs,
+                "candidate_artifact":{"artifact_id":artifact_id,
+                    "artifact_type":"SANDBOX_KNOWLEDGE_CONSOLIDATION",
+                    "content":{"source_sha256":{p:digests[p] for p in paths},
+                               "case_count":len(cases)},"files":files},
+                "handoff_target":target,
+                "proposed_next_action":"Review delivered bytes; do not recreate or write knowledge.",
+            },
+            "worker_contract_ref":source_contract,
+            "expected_output_format":"SANDBOX_KNOWLEDGE_CONSOLIDATION",
+            "acceptance_criteria":["Exact delivered artifact, identity and all components"],
+            "blocking_criteria":["Missing evidence, artifact, identity or component"],
+            "case_context":"Actual L04 author candidate; isolated deterministic intake only",
+            "lf_governance_constraints":["ZERO_COST_ONLY","NO_EFFECT","No official Card or writer",
+                                         "No operational ACT-0046 admission or semantic claim"],
+            "declared_worker_score":None,"declared_worker_evidence":refs,
+        }
+        # Existing production envelope does not represent this reference-only path.
+        self.assertNotIn("REUSE",json.loads(sources[schema])["properties"]["status"]["enum"])
+        self.assertNotIn("learning_candidate_id",envelope["upstream_output"])
+
+        def invoke(label,data,expected,code=None,gate=None):
+            before=json.dumps(data,ensure_ascii=False,sort_keys=True).encode()
+            with tempfile.TemporaryDirectory() as tmp:
+                fixture=Path(tmp)/"intake.json"
+                fixture.write_bytes(before)
+                proc=subprocess.run([sys.executable,str(root/receiver),str(fixture)],
+                    cwd=root,capture_output=True,text=True,encoding="utf-8",timeout=30)
+                self.assertEqual(proc.returncode,0,proc.stderr)
+                self.assertEqual(fixture.read_bytes(),before)
+                actual=json.loads(proc.stdout)
+            self.assertEqual(actual["intake_status"],expected)
+            self.assertEqual(actual["semantic_quality_review_status"],"NOT_EXECUTED")
+            self.assertIsNone(actual["quality_pack_verdict"])
+            if code: self.assertIn(code,actual["blocking_codes"])
+            if gate: self.assertEqual(actual["next_gate"],gate)
+            return {"case":label,"input_sha256":hashlib.sha256(before).hexdigest(),"actual":actual}
+
+        results=[invoke("actual_l04",envelope,"QUALITY_INTAKE_READY",
+                        gate="SEMANTIC_QUALITY_REVIEW")]
+        for key,label,expected,code in [
+            ("candidate_artifact","missing_artifact","RETURN_TO_WORKER_FOR_SELF_REPAIR",
+             "CREATED_ARTIFACT_NOT_DELIVERED"),
+            ("evidence_map","missing_evidence","RETURN_TO_WORKER_FOR_SELF_REPAIR",
+             "UPSTREAM_EVIDENCE_NOT_DELIVERED")]:
+            bad=copy.deepcopy(envelope); del bad["upstream_output"][key]
+            results.append(invoke(label,bad,expected,code))
+        bad=copy.deepcopy(envelope)
+        bad["upstream_output"]["candidate_artifact"]["artifact_id"]="mismatched-test-identity"
+        results.append(invoke("wrong_identity",bad,"RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                              "CREATED_ARTIFACT_ID_MISMATCH"))
+        bad=copy.deepcopy(envelope)
+        del bad["upstream_output"]["candidate_artifact"]["files"][paths[1]]
+        results.append(invoke("missing_component",bad,"RETURN_TO_WORKER_FOR_SELF_REPAIR",
+                              "CREATED_ARTIFACT_COMPONENT_NOT_DELIVERED"))
+        bad=copy.deepcopy(envelope); del bad["worker_contract_ref"]
+        results.append(invoke("missing_context",bad,"RETURN_TO_ORCHESTRATOR",
+                              "QUALITY_INTAKE_CONTEXT_INCOMPLETE"))
+        known=next(c for c in cases if c["disposition"]=="REUSE")
+        self.assertTrue(known["existing_identity"])
+        bad=copy.deepcopy(envelope)
+        bad["upstream_output"]={"deliverable_created":False,
+            "evidence_map":refs,"existing_identity":known["existing_identity"],
+            "knowledge":known["knowledge"],"disposition":"REUSE"}
+        results.append(invoke("known_reference_no_card",bad,"RETURN_TO_ORCHESTRATOR",
+                              "QUALITY_INTAKE_NO_CREATED_DELIVERABLE_CLAIM"))
+        # Run preserved receiver regressions via its own CLI as well.
+        legacy=subprocess.run([sys.executable,str(root/receiver),"--self-test"],
+                              cwd=root,capture_output=True,text=True,encoding="utf-8",timeout=30)
+        self.assertEqual(legacy.returncode,0,legacy.stderr)
+        legacy_result=json.loads(legacy.stdout)
+        self.assertEqual(legacy_result["status"],"PASS")
+        print("LF_D11_L05_RECEIVER_INTAKE="+json.dumps({
+            "head":head,"receiver":receiver,"source_sha256":digests,
+            "artifact_id":artifact_id,"cases":results,
+            "legacy_cases":legacy_result["cases"],
+            "operational_handoff_claim":False,"independence_attested":False,
+            "effect_authority":False,"official_card_created":False,
+            "next_gate":"SEMANTIC_QUALITY_REVIEW",
+            "known_reference_route":"UNRESOLVED_INCUMBENT_COMPATIBILITY",
+        },ensure_ascii=False,sort_keys=True),flush=True)
+
+
 if __name__=="__main__": unittest.main()
