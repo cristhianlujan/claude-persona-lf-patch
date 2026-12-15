@@ -1105,6 +1105,10 @@ class GovernedMaterialization(unittest.TestCase):
         self.assertIn("SANDBOX_PRE_RESERVATION_AUTHORITY_NOT_CONNECTED",migration)
         self.assertIn("fn_lf_evidence_ledger_anchor_v1",migration)
         self.assertIn("REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.lf_sandbox_runs FROM anon, authenticated, PUBLIC",migration)
+        self.assertIn("'technical_decision_boundary'",migration)
+        self.assertIn("'normative_approval_substitution_allowed',false",migration)
+        self.assertIn("Technical boundary conflicts with active human-decision route",migration)
+        self.assertIn("Fixed non-tenant audit-marker scope not verified",migration)
         apply=migration.split("CREATE OR REPLACE FUNCTION private.lf_sandbox_construction_apply_v2(",1)[1].split("END $apply$;",1)[0]
         self.assertIn("SECURITY DEFINER SET search_path=pg_catalog,pg_temp",apply)
         self.assertLess(apply.index("reservation:=public.fn_lf_operation_reserve_effect_v1("),

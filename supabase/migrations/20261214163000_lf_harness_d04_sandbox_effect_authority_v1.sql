@@ -875,7 +875,7 @@ BEGIN
          THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
          vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
         END IF;
-       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified','lock_order_and_backoff_valid','recovery_single_writer_idempotent','operation_timeout_configured','sql_effect_invocation_isolated','parent_child_binding_valid','async_dispatch_ack_correlated','step_value_isolation_valid','transport_no_loss_verified','database_immutable_ledger_protected','causal_lineage_and_execution_layers_proven','restriction_scope_and_existing_controls_valid','database_effective_grants_minimal','operation_clock_consistent','coverage_universe_canonical_frozen','coverage_mapping_and_residual_valid','coverage_exclusions_authorized','applicability_exclusion_positive_authority','durable_artifact_and_state_bound','evidence_material_transport_verified','reuse_compatibility_valid','reused_approval_currentness_valid','execution_effect_authority_scoped','query_result_not_hidden','source_authority_supabase','sql_same_row_mutation_statement_valid','stage_evidence_applicable','async_upstream_output_materialized','execution_environment_minimal_isolated','material_acceptance_gate_preserved') THEN
+       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified','lock_order_and_backoff_valid','recovery_single_writer_idempotent','operation_timeout_configured','sql_effect_invocation_isolated','parent_child_binding_valid','async_dispatch_ack_correlated','step_value_isolation_valid','transport_no_loss_verified','database_immutable_ledger_protected','causal_lineage_and_execution_layers_proven','restriction_scope_and_existing_controls_valid','database_effective_grants_minimal','operation_clock_consistent','coverage_universe_canonical_frozen','coverage_mapping_and_residual_valid','coverage_exclusions_authorized','applicability_exclusion_positive_authority','durable_artifact_and_state_bound','evidence_material_transport_verified','reuse_compatibility_valid','reused_approval_currentness_valid','execution_effect_authority_scoped','query_result_not_hidden','source_authority_supabase','sql_same_row_mutation_statement_valid','stage_evidence_applicable','async_upstream_output_materialized','execution_environment_minimal_isolated','material_acceptance_gate_preserved','human_decision_authority_receipt_valid') THEN
         -- Reuse the earlier authenticated effect proof; each new fact retains
         -- its own observable predicate. No runtime permission is granted here.
         resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
@@ -1138,6 +1138,41 @@ BEGIN
            AND (p_event='ENTER' OR (p_event='COMPLETE' AND effect_auth0.decision='ALLOW'
             AND effect_auth0.normative_status='CALCULATED_COMPLIANT' AND effect_auth0.decision_material->'effect_authority'='true'::jsonb
             AND jsonb_typeof(terminal_ledger0)='object' AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0)));
+         WHEN 'human_decision_authority_receipt_valid' THEN
+          -- The human-decision obligation remains due. Its positive
+          -- conditional outcome is sourced from the governed, exact
+          -- technical contract, not from an OIDC role or a missing receipt.
+          SELECT * INTO STRICT scope_contract0 FROM public.lf_operation_contracts c
+           WHERE c.operation_code=ctx->>'operation_code' AND c.contract_sha=effect_identity0->>'contract_sha256'
+            AND c.status='ACTIVE_ENFORCEMENT';
+          SELECT * INTO STRICT dispatch_row0 FROM private.lf_orchestrator_dispatch_receipts_v1 x
+           WHERE x.receipt_id::text=effect_identity0->>'dispatch_receipt_id'
+            AND x.consumer_execution_id=p_execution_id AND x.capability_code='SANDBOX_CONSTRUCTION';
+          dispatch_guard0:=public.fn_lf_capability_orchestrator_entry_guard_v1(p_execution_id,'SANDBOX_CONSTRUCTION',
+            dispatch_row0.plan_digest,dispatch_row0.receipt_id);
+          value0:=scope_contract0.allowed->'technical_decision_boundary'=
+            jsonb_build_object('mode','TECHNICAL_CONTRACT_ONLY','human_decision_required',false,
+             'scope','SANDBOX_ONLY','target_code','REGISTER_RUN_LF','action','REGISTER_RUN',
+             'mutation_kind','INSERT_NEW','max_rows',1,'production_allowed',false,
+             'normative_approval_substitution_allowed',false,'policy_sha256',effect_identity0->>'policy_sha256')
+           AND scope_contract0.contract_sha=private.lf_sha256_jsonb_v1(jsonb_build_object(
+            'operation_code',scope_contract0.operation_code,'contract_code',scope_contract0.contract_code,
+            'contract_path',scope_contract0.contract_path,'allowed',scope_contract0.allowed,'blocked',scope_contract0.blocked,
+            'required_before_write',scope_contract0.required_before_write,'required_after_write',scope_contract0.required_after_write))
+           AND private.lf_component_digest_v1(scope_contract0.allowed->'sandbox_construction')=effect_identity0->>'policy_sha256'
+           AND scope_contract0.allowed->'sandbox_only'='true'::jsonb AND scope_contract0.allowed->'production_allowed'='false'::jsonb
+           AND scope_contract0.required_before_write @> '["AUTHENTICATED_NATIVE_TRANSPORT","CANONICAL_DISPATCH_RECEIPT_AND_BINDING","APPLICABLE_NUCLEUS_EFFECT_DECISION"]'::jsonb
+           AND scope_contract0.blocked @> '["BUSINESS_TABLE_EFFECT","CROSS_DOMAIN","UNAUTHORIZED_PUBLICATION"]'::jsonb
+           AND dispatch_guard0->'ready'='true'::jsonb AND dispatch_guard0->>'decision'='ORCHESTRATOR_ENTRY_ACCEPTED'
+           AND dispatch_row0.dispatch_scope->'sandbox_construction'=dispatch_pin0
+           AND effect_plan0->>'scope'='SANDBOX_ONLY' AND effect_plan0->>'cost_policy'='ZERO_COST_ONLY'
+           AND effect_plan0->>'target_code'='REGISTER_RUN_LF' AND effect_plan0->>'action'='REGISTER_RUN'
+           AND effect_plan0->'limit'='1'::jsonb AND effect_plan0#>'{row_equals,production_blocked}'='true'::jsonb
+           AND NOT EXISTS(SELECT 1 FROM private.lf_human_decision_classification_rules_v1 r
+            WHERE r.status='ACTIVE' AND r.producer_code IN (ctx->>'operation_code','SANDBOX_CONSTRUCTION'))
+           AND pr.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
+           AND (p_event='ENTER' OR (p_event='COMPLETE' AND effect_auth0.decision_material->'effect_authority'='true'::jsonb
+            AND jsonb_typeof(terminal_ledger0)='object'));
          WHEN 'operation_clock_consistent','coverage_universe_canonical_frozen' THEN
           package_pin0:=private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL');
           package_now0:=private.lf_rule_package_v1(transaction_timestamp());
@@ -1820,6 +1855,21 @@ BEGIN
      AND encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex')=action_policy0->>'invoker_definition_sha256')
   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change exclusion scope not verified';END IF;
   policy_digest0:=private.lf_component_digest_v1(policy0);
+  -- The conditional tenant boundary is scoped to the exact fixed audit
+  -- marker, not inferred from RLS alone or from absence of tenant receipts.
+  IF action_policy0#>>'{row_constraint,key}' IS DISTINCT FROM 'run_id'
+   OR action_policy0#>'{row_constraint,fixed_equals}' IS DISTINCT FROM jsonb_build_object(
+    'run_notes','SANDBOX_DOMAIN:'||(policy0->>'domain_code'),'execution_mode','DRY_RUN',
+    'operation_code',op0,'production_blocked',true)
+   OR (SELECT array_agg(x ORDER BY x) FROM jsonb_array_elements_text(action_policy0->'columns') x)
+      IS DISTINCT FROM ARRAY['created_by','execution_mode','operation_code','production_blocked','run_id','run_notes','run_status','updated_by_execution_id']::text[]
+   OR NOT base0.blocked @> '["BUSINESS_TABLE_EFFECT","CROSS_DOMAIN","UPDATE","DELETE"]'::jsonb
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Fixed non-tenant audit-marker scope not verified';END IF;
+  -- An explicit local technical authorization declaration cannot stand
+  -- in for a human approval or authorize a rule promotion.
+  IF EXISTS(SELECT 1 FROM private.lf_human_decision_classification_rules_v1 r
+    WHERE r.status='ACTIVE' AND r.producer_code IN (op0,'SANDBOX_CONSTRUCTION'))
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Technical boundary conflicts with active human-decision route';END IF;
   -- Read the original requirement set from the canonical rule. The
   -- reviewed scope and timing are semantic bounds, not invented facts.
   IF NOT base0.required_before_write @> '["AUTHENTICATED_NATIVE_TRANSPORT","CANONICAL_DISPATCH_RECEIPT_AND_BINDING","LIVE_LEASE_AND_FENCE","EXACT_OPERATION_REVISION"]'::jsonb
@@ -1938,9 +1988,8 @@ BEGIN
     "timing": "Cuando contrato exige decisión humana, verificar recibo auténtico vinculado a sujeto, alcance y efecto, sin inferirlo de propietario, chat o rol; si no exige, acreditar no aplicación por contrato.",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "No exact human decision receipt or positively authorized no-human-decision contract has been established for this occurrence."
+    "reason": "Positive contract-level technical-decision boundary for one sandbox audit INSERT_NEW; verify the exact governed scope and authenticated dispatch, not an inferred human approval.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },
@@ -2177,10 +2226,9 @@ BEGIN
    "database_tenant_boundary_verified": {
     "timing": "si existe frontera multi-tenant",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "RLS presence or a fixed domain is insufficient to prove an applicable tenant boundary."
+    "phase": "OUT",
+    "reason": "Single-domain, fixed audit-marker INSERT_NEW only: the target policy has no tenant-data action, tenant-specific selector or business-data effect. The governed declaration explicitly excludes cross-domain and business effects; multi-tenant access controls remain due on tenant-data operations.",
+    "producer": null
    },
    "database_immutable_ledger_protected": {
     "timing": "si el objeto es ledger declarado inmutable",
@@ -3255,6 +3303,12 @@ BEGIN
  code0:=base0.contract_code||'-D04-E9';
  decl0:=jsonb_build_object('operation_code',op0,'contract_code',code0,'contract_path',tr.target_path,
   'allowed',base0.allowed||jsonb_build_object('effect_class','SANDBOX_SCOPED_WRITE','authority_ceiling','CONTEXT_DECLARATION_ONLY',
+   'technical_decision_boundary',jsonb_build_object('mode','TECHNICAL_CONTRACT_ONLY','human_decision_required',false,
+   'scope','SANDBOX_ONLY','target_code','REGISTER_RUN_LF','action','REGISTER_RUN',
+   'mutation_kind','INSERT_NEW','max_rows',1,'production_allowed',false,
+   'normative_approval_substitution_allowed',false,'policy_sha256',policy_digest0),
+   'tenant_boundary_model',jsonb_build_object('mode','SINGLE_DOMAIN_AUDIT_MARKER','domain_code',policy0->>'domain_code',
+    'target_code','REGISTER_RUN_LF','action','REGISTER_RUN','tenant_data_allowed',false,'policy_sha256',policy_digest0),
    'lifecycle',jsonb_build_object('domain',prior0.allowed#>>'{lifecycle,domain}','version',(prior0.allowed#>>'{lifecycle,version}')::int+1,
     'predecessor',jsonb_build_object('contract_code',prior0.contract_code,'contract_sha256',prior0.contract_sha,'version',prior0.allowed#>'{lifecycle,version}'),'events',events0)),
   'blocked',base0.blocked,'required_before_write',base0.required_before_write,'required_after_write',base0.required_after_write);
