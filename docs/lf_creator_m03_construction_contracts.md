@@ -48,7 +48,7 @@ A consumer binds by interface identity plus a compatibility assessment, not by a
 1. `assess` returns COMPATIBLE, ADAPTATION_REQUIRED (missing or retyped fields) or INTERFACE_MISMATCH.
 2. On ADAPTATION_REQUIRED the consumer reads the provider documentation through an injected reader and verifies the sha256 of the content it read. Mappings and conversions come only from that verified content, never from offer metadata or from the consumer.
 3. Each conversion must be executable (generic converter table) and is proven on the examples in the documentation. `adapt` re-assesses the adapted contract and records lineage: previous contract sha256, provider contract sha256, documentation reference and sha256, and each change.
-4. A conversion counts for compatibility only when it is bound to this provider's documentation sha256; a self-declared conversion is not compatibility.
+4. `assess` itself re-reads and verifies the documentation before honouring any rename or conversion the consumer carries; without verifiable documentation they are ignored. A self-declared conversion, even with the correct documentation sha256, is not compatibility.
 5. The adapted contract is rediscovered through the same selector with the provider's new contract digest (tested): the stale digest finds nothing, the adapted one finds the provider.
 6. Rejection (ADAPTATION_UNSUPPORTED) happens only when the documentation does not support the change: unreadable, unbound, tampered or foreign documentation, a field removed without documented replacement, an undocumented conversion, a conversion that fails its documented examples, or an adapted contract that is still incompatible.
 
@@ -56,7 +56,7 @@ The module is generic and has no Creator-specific data. Registering the 11 inter
 
 ## Adversarial review (GPT, 2026-12-15 15:58 Lima)
 
-Four blockers on 16e631b, all fixed: unauthenticated documentation (B01), self-declared conversions accepted (B02), inputs not bound to their producers and duplicate outputs (B03), and discovery shown only as declared needs (B04).
+Four blockers on 16e631b, all fixed in 9909e64: unauthenticated documentation (B01), self-declared conversions accepted (B02), inputs not bound to their producers and duplicate outputs (B03), and discovery shown only as declared needs (B04). Second pass on 9909e64: B02 residual (a conversion carrying the correct documentation sha256 was still trusted by `assess`), fixed by verifying the documentation inside `assess`.
 
 ## Ceiling
 

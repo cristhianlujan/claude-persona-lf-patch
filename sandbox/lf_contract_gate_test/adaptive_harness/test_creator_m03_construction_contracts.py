@@ -150,7 +150,8 @@ class ContractAdaptation(unittest.TestCase):
         self.assertEqual(ca.assess(consumer(), o)["state"], ca.ADAPTATION_REQUIRED)
         r = ca.adapt(consumer(), o, self.read)
         self.assertEqual(r["state"], ca.ADAPTED)
-        self.assertEqual(ca.assess(r["contract"], o)["state"], ca.COMPATIBLE)
+        self.assertEqual(ca.assess(r["contract"], o, self.read)["state"], ca.COMPATIBLE)
+        self.assertEqual(ca.assess(r["contract"], o)["state"], ca.ADAPTATION_REQUIRED)
         lin = r["contract"]["lineage"]
         self.assertEqual(lin["documentation_sha256"], o["documentation"]["sha256"])
         self.assertEqual(lin["previous_contract_sha256"], ca.digest(consumer()))
@@ -195,6 +196,18 @@ class ContractAdaptation(unittest.TestCase):
         c["conversions"]["tokens"] = ["string", "integer"]
         self.assertEqual(ca.assess(c, offer(CHANGED))["state"], ca.ADAPTATION_REQUIRED)
 
+    def test_self_declared_with_correct_sha_is_not_compatibility(self):
+        body = dict(DOC_BODY, type_conversions={}, field_mappings={})
+        _, read = library(body)
+        o = offer(CHANGED, content=doc_bytes(body))
+        c = dict(consumer(), field_map={"text": "output_text"},
+                 conversions={"tokens": {"pair": ["string", "integer"], "documentation_sha256": o["documentation"]["sha256"]}})
+        self.assertEqual(ca.assess(c, o, read)["state"], ca.ADAPTATION_REQUIRED)
+        self.assertEqual(ca.assess(c, o)["state"], ca.ADAPTATION_REQUIRED)
+        r = ca.adapt(c, o, read)
+        self.assertEqual(r["state"], ca.ADAPTATION_UNSUPPORTED)
+        self.assertIn("FIELD_REMOVED_WITHOUT_DOCUMENTED_REPLACEMENT:text", r["reasons"])
+
     def test_interface_mismatch_is_not_adapted(self):
         r = ca.adapt(consumer(), offer({"text": "string"}, code="LF_EVENT_LOG_V1"), self.read)
         self.assertEqual(r["state"], ca.INTERFACE_MISMATCH)
@@ -238,6 +251,7 @@ class DiscoveryThroughExistingSelector(unittest.TestCase):
         self.assertEqual(stale["candidates"], [])
         adapted = ca.adapt(old, changed_offer, library(DOC_BODY)[1])
         self.assertEqual(adapted["state"], ca.ADAPTED)
+        self.assertEqual(ca.assess(adapted["contract"], changed_offer, library(DOC_BODY)[1])["state"], ca.COMPATIBLE)
         rebound = discover_interface({"interface_code": need["interface_code"],
                                       "contract_sha256": adapted["contract"]["lineage"]["provider_contract_sha256"]},
                                      CTX, records)

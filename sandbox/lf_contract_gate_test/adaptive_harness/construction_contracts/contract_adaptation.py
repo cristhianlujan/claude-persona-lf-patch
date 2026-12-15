@@ -33,34 +33,6 @@ def digest(obj) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
 
-def _consumer_view(consumer: dict) -> dict:
-    mapping = consumer.get("field_map") or {}
-    return {f: (mapping.get(f, f), t) for f, t in consumer["required_fields"].items()}
-
-
-def _conversion_ok(consumer: dict, need: str, pair: list, offer: dict) -> bool:
-    """A conversion counts only if it is executable and bound to this provider's documentation."""
-    conv = (consumer.get("conversions") or {}).get(need)
-    doc_sha = (offer.get("documentation") or {}).get("sha256")
-    return (isinstance(conv, dict) and conv.get("pair") == pair and tuple(pair) in CONVERTERS
-            and doc_sha and conv.get("documentation_sha256") == doc_sha)
-
-
-def assess(consumer: dict, offer: dict) -> dict:
-    if consumer["interface_code"] != offer["interface_code"]:
-        return {"state": INTERFACE_MISMATCH}
-    fields = offer["contract"]["fields"]
-    missing, retyped = [], []
-    for need, (src, typ) in sorted(_consumer_view(consumer).items()):
-        if src not in fields:
-            missing.append(need)
-        elif fields[src] != typ and not _conversion_ok(consumer, need, [fields[src], typ], offer):
-            retyped.append(need)
-    if not missing and not retyped:
-        return {"state": COMPATIBLE}
-    return {"state": ADAPTATION_REQUIRED, "missing": missing, "retyped": retyped}
-
-
 def _verified_documentation(offer: dict, read_documentation: Callable[[str], bytes]):
     doc = offer.get("documentation") or {}
     ref, expected = doc.get("ref"), doc.get("sha256")
@@ -81,9 +53,54 @@ def _verified_documentation(offer: dict, read_documentation: Callable[[str], byt
     return body, None
 
 
+def _proven(body: dict, src: str, pair: list) -> bool:
+    """A conversion is documented in verified content, executable and passes its examples."""
+    fn = CONVERTERS.get(tuple(pair))
+    cases = (body.get("examples") or {}).get(src) or []
+    if pair not in ((body.get("type_conversions") or {}).get(src) or []) or fn is None or not cases:
+        return False
+    try:
+        return all(fn(i) == o for i, o in cases)
+    except (TypeError, ValueError):
+        return False
+
+
+def assess(consumer: dict, offer: dict, read_documentation: Callable[[str], bytes] | None = None) -> dict:
+    """Compatibility of a consumer contract with a provider offer.
+
+    Field renames and type conversions the consumer carries count only when the
+    provider documentation, read and digest-verified here, supports them.
+    Without a verifiable documentation they are ignored (never self-certified).
+    """
+    if consumer["interface_code"] != offer["interface_code"]:
+        return {"state": INTERFACE_MISMATCH}
+    body = None
+    if read_documentation is not None and (consumer.get("field_map") or consumer.get("conversions")):
+        body, _ = _verified_documentation(offer, read_documentation)
+    renames = (body or {}).get("field_mappings") or {}
+    fields = offer["contract"]["fields"]
+    missing, retyped = [], []
+    for need, typ in sorted(consumer["required_fields"].items()):
+        src = (consumer.get("field_map") or {}).get(need, need)
+        if src != need and renames.get(need) != src:
+            src = need  # undocumented rename: not trusted
+        if src not in fields:
+            missing.append(need)
+        elif fields[src] != typ:
+            conv = (consumer.get("conversions") or {}).get(need)
+            pair = [fields[src], typ]
+            if not (body and isinstance(conv, dict) and conv.get("pair") == pair
+                    and conv.get("documentation_sha256") == offer["documentation"]["sha256"]
+                    and _proven(body, src, pair)):
+                retyped.append(need)
+    if not missing and not retyped:
+        return {"state": COMPATIBLE}
+    return {"state": ADAPTATION_REQUIRED, "missing": missing, "retyped": retyped}
+
+
 def adapt(consumer: dict, offer: dict, read_documentation: Callable[[str], bytes]) -> dict:
     """Adapt the consumer contract from verified provider documentation, or explain why not."""
-    first = assess(consumer, offer)
+    first = assess(consumer, offer, read_documentation)
     if first["state"] != ADAPTATION_REQUIRED:
         return {"state": first["state"], "contract": consumer}
     body, error = _verified_documentation(offer, read_documentation)
@@ -91,44 +108,40 @@ def adapt(consumer: dict, offer: dict, read_documentation: Callable[[str], bytes
         return {"state": ADAPTATION_UNSUPPORTED, "reasons": [error]}
     doc_sha = offer["documentation"]["sha256"]
     renamed = body.get("field_mappings") or {}
-    converts = body.get("type_conversions") or {}
-    examples = body.get("examples") or {}
     fields = offer["contract"]["fields"]
-    view = _consumer_view(consumer)
-    field_map = dict(consumer.get("field_map") or {})
-    conversions = dict(consumer.get("conversions") or {})
+    view = {f: (f, t) for f, t in consumer["required_fields"].items()}
+    field_map = {k: v for k, v in (consumer.get("field_map") or {}).items() if renamed.get(k) == v}
+    conversions = {}
     changes, reasons = [], []
     for need in first["missing"]:
         src = view[need][0]
         new = renamed.get(src)
+        if field_map.get(need) == new and new in fields:
+            continue
         if isinstance(new, str) and new in fields:
             field_map[need] = new
             changes.append({"field": need, "from": src, "to": new})
         else:
             reasons.append(f"FIELD_REMOVED_WITHOUT_DOCUMENTED_REPLACEMENT:{need}")
-    for need in sorted(set(first["retyped"]) | {n for n in first["missing"] if n in field_map}):
-        src, typ = field_map.get(need, need), view[need][1]
+    for need, typ in sorted(consumer["required_fields"].items()):
+        src = field_map.get(need, need)
         if src not in fields or fields[src] == typ:
             continue
         pair = [fields[src], typ]
-        fn = CONVERTERS.get(tuple(pair))
-        cases = examples.get(src) or []
-        if pair not in (converts.get(src) or []) or fn is None or not cases:
+        documented = pair in ((body.get("type_conversions") or {}).get(src) or []) \
+            and tuple(pair) in CONVERTERS and (body.get("examples") or {}).get(src)
+        if not documented:
             reasons.append(f"TYPE_CHANGE_WITHOUT_DOCUMENTED_CONVERSION:{need}")
             continue
-        try:
-            proven = all(fn(i) == o for i, o in cases)
-        except (TypeError, ValueError):
-            proven = False
-        if not proven:
+        if not _proven(body, src, pair):
             reasons.append(f"CONVERSION_FAILS_DOCUMENTED_EXAMPLES:{need}")
             continue
         conversions[need] = {"pair": pair, "documentation_sha256": doc_sha}
-        changes.append({"field": need, "convert": pair, "examples": len(cases)})
+        changes.append({"field": need, "convert": pair, "examples": len(body["examples"][src])})
     if reasons:
         return {"state": ADAPTATION_UNSUPPORTED, "reasons": reasons}
     adapted = dict(consumer, field_map=field_map, conversions=conversions)
-    if assess(adapted, offer)["state"] != COMPATIBLE:
+    if assess(adapted, offer, read_documentation)["state"] != COMPATIBLE:
         return {"state": ADAPTATION_UNSUPPORTED, "reasons": ["ADAPTED_CONTRACT_STILL_INCOMPATIBLE"]}
     adapted["lineage"] = {
         "previous_contract_sha256": digest(consumer),
