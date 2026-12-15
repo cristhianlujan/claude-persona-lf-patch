@@ -1645,7 +1645,7 @@ INSERT INTO transversal.decision_log VALUES
                     raise RuntimeError("D04_SOURCE_ONLY_TRIAL_BOUNDARY")
                 probe = psql(name, prefix + moment_tests.replace("BEGIN;", "", 1), check=False)
                 print(probe.stdout + probe.stderr, flush=True)
-                if probe.returncode or "D04_EFFECT_PRODUCER_NEGATIVE_PASS" not in probe.stderr or "D04_MOMENT_RESOLVER_PARITY cases=6" not in probe.stderr or "D04_OPERATION_SCOPED_MOMENT_PARITY" not in probe.stderr:
+                if probe.returncode or "D04_EFFECT_PRODUCER_NEGATIVE_PASS" not in probe.stderr or "D04_MOMENT_RESOLVER_PARITY cases=6" not in probe.stderr or "D04_OPERATION_SCOPED_MOMENT_PARITY" not in probe.stderr or "D04_ALL_EXCLUDED_SELECTOR_PARITY" not in probe.stderr:
                     raise RuntimeError("D04_SOURCE_ONLY_PRODUCER_TRIAL_FAILED")
             replay,recovery = replay_governed_migration(
                 name,path,migration_sql,admitted=admitted_recovery)

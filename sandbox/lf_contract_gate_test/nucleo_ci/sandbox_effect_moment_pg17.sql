@@ -71,6 +71,34 @@ BEGIN
  OR result0->'effect_authority' IS DISTINCT FROM 'false'::jsonb
  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE: explicit scoped exclusion invalid';END IF;
  RAISE NOTICE 'D04_OPERATION_SCOPED_MOMENT_PARITY effect_scope=EXACT_OPERATION foreign=UNDETERMINED explicit_exclusion=NOT_DUE historical=PRESERVED effect_authority=false';
+ -- The nonexistent source is deliberately a shape-only fixture. It must
+ -- never satisfy the publication validator or grant effect authority.
+ grp:=jsonb_build_object('condition_path','[]'::jsonb,'required_facts',jsonb_build_array(fact0),
+  'fact_resolver_refs','{}'::jsonb,'moments',jsonb_build_array(
+   jsonb_build_object('context',event0||jsonb_build_object('effect_scope','EFFECT','operation_code','HARNESS_SANDBOX_AUDIT_LF'),
+    'disposition','NOT_DUE','exclusion_source',jsonb_build_object('contract_code','ISOLATED_NONEXISTENT_CONTRACT','contract_sha256',digest0)),
+   jsonb_build_object('context',event0||jsonb_build_object('effect_scope','EFFECT','operation_code','HARNESS_SANDBOX_AUDIT_LF','harness_action','COMPLETE'),
+    'disposition','NOT_DUE','exclusion_source',jsonb_build_object('contract_code','ISOLATED_NONEXISTENT_CONTRACT','contract_sha256',digest0))));
+ meta:=jsonb_set(meta,'{groups,0}',grp);
+ eff0:=eff0||jsonb_build_object('operation_code','HARNESS_SANDBOX_AUDIT_LF');
+ result0:=plataforma.nucleo_aplicabilidad_grupos_v1(ast,meta,eff0);
+ IF result0->>'status' IS DISTINCT FROM 'SELECTED' OR result0#>>'{groups,0,disposition}' IS DISTINCT FROM 'NOT_DUE'
+ OR result0#>'{groups,0,fact_resolver_refs}' IS DISTINCT FROM '{}'::jsonb
+ OR result0->'effect_authority' IS DISTINCT FROM 'false'::jsonb
+ OR plataforma.nucleo_aplicabilidad_grupos_v1(ast,meta,eff0||jsonb_build_object('harness_action','COMPLETE')) IS DISTINCT FROM result0
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE: exclusion-only selector shape';END IF;
+ IF plataforma.nucleo_aplicabilidad_metadata_problema_v1(ast,meta) IS DISTINCT FROM 'FACT_RESOLVER_EXCLUSION_SOURCE_UNVERIFIED'
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE: unverified exclusion accepted for publication';END IF;
+ IF plataforma.nucleo_aplicabilidad_grupos_v1(ast,meta,eff0||jsonb_build_object('operation_code','FOREIGN_ISOLATED_MOMENT_TEST'))->>'status'
+   IS DISTINCT FROM 'UNDETERMINED'
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE: exclusion leaked to foreign operation';END IF;
+ bad0:=jsonb_set(meta,'{groups,0,moments,1,disposition}','"APPLICABLE_DUE"'::jsonb);
+ IF plataforma.nucleo_aplicabilidad_grupos_v1(ast,bad0,eff0)->>'reason' IS DISTINCT FROM 'FACT_RESOLVER_BINDING_INVALID'
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE: due moment missing resolver';END IF;
+ bad0:=meta#-'{groups,0,moments,1,exclusion_source}';
+ IF plataforma.nucleo_aplicabilidad_grupos_v1(ast,bad0,eff0)->>'reason' IS DISTINCT FROM 'FACT_RESOLVER_BINDING_INVALID'
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE: missing exclusion source accepted';END IF;
+ RAISE NOTICE 'D04_ALL_EXCLUDED_SELECTOR_PARITY empty_resolver=NOT_DUE source_unverified=REJECTED foreign=UNDETERMINED due_missing=REJECTED effect_authority=false';
 END $moment$;
 -- No runtime claims or fake effect receipts are inserted. The real producer
 -- must refuse malformed or missing prepared material and retain its ACL.

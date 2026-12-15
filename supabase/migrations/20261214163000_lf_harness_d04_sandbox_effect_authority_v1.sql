@@ -45,6 +45,68 @@ BEGIN
   THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Applicability validator preimage unresolved';END IF;
   EXECUTE replace(definition0,anchor0,replacement0);
  END IF;
+
+ -- Exclusion-only metadata must re-read the exact qualified event and the
+ -- published obligation. A shape-only selector never authorizes publication.
+ definition0:=pg_get_functiondef('plataforma.nucleo_aplicabilidad_metadata_problema_v1(jsonb,jsonb)'::regprocedure);
+ anchor0:=$anchor$   r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,m,ctx);$anchor$;
+ replacement0:=$extension$   IF g->'fact_resolver_refs'='{}'::jsonb THEN
+    IF (SELECT count(*) FROM public.lf_operation_contracts oc
+     CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(oc.allowed#>'{lifecycle,events}')='array'
+      THEN oc.allowed#>'{lifecycle,events}' ELSE '[]'::jsonb END) q(ev)
+     JOIN public.lf_operation_step_contracts sc ON sc.operation_code=oc.operation_code
+      AND sc.step_id=ev->>'step_id' AND sc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
+     JOIN private.lf_lifecycle_stages_v1 st ON st.stage=private.lf_step_stage_v1(oc.operation_code,sc.step_id)
+     JOIN private.lf_harness_event_map_v1 em ON em.harness_event=ev->>'harness_action' AND em.event_code=ev->>'event_code'
+     JOIN public.v_lf_event_contract_provenance_effective_v4 ec ON ec.event_type=em.event_code
+      AND ec.provenance_valid AND ec.contract_sha256=ev->>'event_contract_sha256'
+     JOIN pg_proc f ON f.oid=to_regprocedure(ev->>'producer_ref') AND f.prokind='f'
+     WHERE oc.operation_code=ctx->>'operation_code'
+      AND oc.contract_code=moment0#>>'{exclusion_source,contract_code}'
+      AND oc.contract_sha=moment0#>>'{exclusion_source,contract_sha256}'
+      AND oc.contract_sha=private.lf_sha256_jsonb_v1(jsonb_build_object(
+       'operation_code',oc.operation_code,'contract_code',oc.contract_code,'contract_path',oc.contract_path,
+       'allowed',oc.allowed,'blocked',oc.blocked,'required_before_write',oc.required_before_write,'required_after_write',oc.required_after_write))
+      AND oc.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE' AND oc.allowed->'sandbox_only'='true'::jsonb
+      AND oc.allowed->'production_allowed'='false'::jsonb
+      AND ((oc.status='CANDIDATO_READ_ONLY' AND oc.allowed->>'authority_ceiling'='CONTEXT_DECLARATION_ONLY'
+       AND oc.allowed->'runtime_effect_enabled'='false'::jsonb) OR
+       (oc.status='ACTIVE_ENFORCEMENT' AND oc.allowed->'runtime_effect_enabled'='true'::jsonb))
+      AND oc.allowed#>>'{lifecycle,domain}'=ctx->>'domain'
+      AND st.effect_stage AND st.normative_basis='CURRENT' AND st.stage=ctx->>'lifecycle_stage'
+      AND em.harness_event=ctx->>'harness_action' AND ec.contract_sha256=ctx->>'event_contract_sha256'
+      AND 'supabase://private/lf_event_type_contracts_v2/'||ec.event_type=ctx->>'event_contract_ref'
+      AND ev->>'step_contract_sha256'=private.lf_step_contract_set_v1(oc.operation_code)->>sc.step_id
+      AND ev->>'producer_definition_sha256'=encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex')
+      AND jsonb_typeof(g->'required_facts')='array'
+      AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(g->'required_facts') k(fact)
+       WHERE NOT EXISTS(
+        SELECT 1 FROM plataforma.nucleo_regla_versiones prior
+        CROSS JOIN LATERAL jsonb_array_elements(prior.ficha#>'{aplicabilidad,groups}') pg
+        WHERE prior.regla=ev#>>ARRAY['normative_applicability',k.fact,'exclusion_basis','rule']
+         AND prior.version::text=ev#>>ARRAY['normative_applicability',k.fact,'exclusion_basis','version']
+         AND prior.estado='PUBLICADA' AND prior.condicion=c
+         AND plataforma.nucleo_hash_paquete_v1(prior.regla,prior.version)=
+          ev#>>ARRAY['normative_applicability',k.fact,'exclusion_basis','package_digest']
+         AND pg->'condition_path'=g->'condition_path' AND pg->'required_facts'=g->'required_facts'
+         AND pg->'requirements'=g->'requirements'
+         AND ev#>ARRAY['normative_applicability',k.fact,'exclusion_basis','condition_path']=g->'condition_path'
+         AND ev#>>ARRAY['normative_applicability',k.fact,'exclusion_basis','policy_sha256']=
+          private.lf_component_digest_v1(oc.allowed->'sandbox_construction')
+         AND ev#>>ARRAY['normative_applicability',k.fact,'disposition']='NOT_DUE'
+         AND jsonb_typeof(ev#>ARRAY['normative_applicability',k.fact,'reason'])='string'
+         AND nullif(btrim(ev#>>ARRAY['normative_applicability',k.fact,'reason']),'') IS NOT NULL)
+       OR EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(ev->'normative_outputs')='array'
+          THEN ev->'normative_outputs' ELSE '[]'::jsonb END) d
+         WHERE d->'fact_resolver_refs' ? k.fact)))<>1
+    THEN RETURN 'FACT_RESOLVER_EXCLUSION_SOURCE_UNVERIFIED';END IF;
+   END IF;
+$extension$||anchor0;
+ IF position('FACT_RESOLVER_EXCLUSION_SOURCE_UNVERIFIED' in definition0)=0 THEN
+  IF (length(definition0)-length(replace(definition0,anchor0,'')))/length(anchor0)<>1
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Exclusion validator preimage unresolved';END IF;
+  EXECUTE replace(definition0,anchor0,replacement0);
+ END IF;
 END $d04_scope$;
 
 -- Context-specific resolver mapping is additive; v2/v3 metadata and the
@@ -57,6 +119,7 @@ CREATE OR REPLACE FUNCTION plataforma.nucleo_aplicabilidad_grupos_v1(p_condicion
 AS $function$
 DECLARE g jsonb;m jsonb;paths jsonb;sub jsonb;hechos jsonb;bindings jsonb;
         ctx jsonb;matches int;disposition text;selected_bindings jsonb;moment_bindings jsonb;outcome jsonb:='[]'::jsonb;
+        excluded_only boolean;
         required_keys text[]:=ARRAY['operation_code','operation_revision_sha256','lifecycle_stage','event_contract_ref','effect_scope'];
 BEGIN
  IF jsonb_typeof(p_metadata) IS DISTINCT FROM 'object'
@@ -83,13 +146,32 @@ BEGIN
   SELECT coalesce(jsonb_agg(DISTINCT value),'[]'::jsonb) INTO hechos
   FROM jsonb_path_query(sub,'$.**.hecho') x(value);
   bindings:=g->'fact_resolver_refs';
+  IF jsonb_typeof(g->'moments') IS DISTINCT FROM 'array' OR jsonb_array_length(g->'moments')=0 THEN
+  RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENTS_MISSING');END IF;
+  -- A complete, exact D04 exclusion pair needs no fictitious resolver.
+  -- Publication verifies the declaration; selector shape is not authority.
+  excluded_only:=coalesce(p_metadata->>'binding_state'='BOUND' AND bindings='{}'::jsonb
+   AND jsonb_typeof(g->'required_facts')='array'
+   AND jsonb_array_length(g->'required_facts')=jsonb_array_length(hechos)
+   AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(hechos) h WHERE NOT g->'required_facts' ? h)
+   AND jsonb_array_length(g->'moments')=2
+   AND (SELECT count(DISTINCT x#>>'{context,harness_action}') FROM jsonb_array_elements(g->'moments') x)=2
+   AND (SELECT count(DISTINCT x->'exclusion_source') FROM jsonb_array_elements(g->'moments') x)=1
+   AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(g->'moments') x
+    WHERE x->>'disposition' IS DISTINCT FROM 'NOT_DUE' OR x ? 'fact_resolver_refs'
+     OR x#>>'{context,selector_kind}' IS DISTINCT FROM 'SHARED_EVENT_ACTION_CONTRACT'
+     OR x#>>'{context,operation_code}' IS DISTINCT FROM 'HARNESS_SANDBOX_AUDIT_LF'
+     OR x#>>'{context,effect_scope}' IS DISTINCT FROM 'EFFECT'
+     OR x#>>'{context,lifecycle_stage}' IS DISTINCT FROM 'E9'
+     OR coalesce(x#>>'{context,harness_action}','') NOT IN ('ENTER','COMPLETE')
+     OR jsonb_typeof(x->'exclusion_source') IS DISTINCT FROM 'object'
+     OR nullif(btrim(x#>>'{exclusion_source,contract_code}'),'') IS NULL
+     OR coalesce(x#>>'{exclusion_source,contract_sha256}','') !~ '^[0-9a-f]{64}$'),false);
   IF jsonb_typeof(bindings) IS DISTINCT FROM 'object' OR
-    EXISTS(SELECT 1 FROM jsonb_array_elements_text(hechos) h WHERE NOT bindings ? h) OR
+    (NOT excluded_only AND EXISTS(SELECT 1 FROM jsonb_array_elements_text(hechos) h WHERE NOT bindings ? h)) OR
     EXISTS(SELECT 1 FROM jsonb_each(bindings) x WHERE NOT hechos ? x.key
        OR jsonb_typeof(x.value) IS DISTINCT FROM 'string' OR btrim(x.value#>>'{}')='')
   THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','FACT_RESOLVER_BINDING_INVALID');END IF;
-  IF jsonb_typeof(g->'moments') IS DISTINCT FROM 'array' OR jsonb_array_length(g->'moments')=0 THEN
-  RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENTS_MISSING');END IF;
   matches:=0;disposition:='UNDETERMINED';selected_bindings:=bindings;
   FOR m IN SELECT value FROM jsonb_array_elements(g->'moments') LOOP
    ctx:=m->'context';
@@ -1416,7 +1498,8 @@ BEGIN
     'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||v.event_type,
     'event_contract_sha256',v.contract_sha256,'effect_scope','EFFECT','operation_code',c.operation_code),
    'outputs',ev->'normative_outputs','applicability',ev->'normative_applicability',
-   'producer_ref',ev->>'producer_ref','producer_digest',ev->>'producer_definition_sha256')),'[]'::jsonb)
+   'producer_ref',ev->>'producer_ref','producer_digest',ev->>'producer_definition_sha256',
+   'exclusion_source',jsonb_build_object('contract_code',c.contract_code,'contract_sha256',c.contract_sha))),'[]'::jsonb)
  INTO moments0
  FROM public.lf_operation_contracts c
  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.allowed#>'{lifecycle,events}')='array'
@@ -1503,11 +1586,14 @@ BEGIN
     IF disposition0 IS NULL THEN group_bad0:=true;
     ELSE
      group_moments0:=group_moments0||jsonb_build_array(jsonb_build_object('context',moment0->'context','disposition',disposition0)
-      ||CASE WHEN disposition0='APPLICABLE_DUE' THEN jsonb_build_object('fact_resolver_refs',local_refs0) ELSE '{}'::jsonb END);
+      ||CASE WHEN disposition0='APPLICABLE_DUE' THEN jsonb_build_object('fact_resolver_refs',local_refs0)
+        ELSE jsonb_build_object('exclusion_source',moment0->'exclusion_source') END);
     END IF;
    END LOOP;
-   IF NOT group_bad0 AND jsonb_array_length(group_moments0)>0
-    AND (SELECT count(*) FROM jsonb_object_keys(refs0))=jsonb_array_length(group0->'required_facts') THEN
+   IF NOT group_bad0 AND jsonb_array_length(group_moments0)=jsonb_array_length(moments0)
+    AND ((SELECT count(*) FROM jsonb_object_keys(refs0))=jsonb_array_length(group0->'required_facts')
+     OR (refs0='{}'::jsonb AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(group_moments0) x
+       WHERE x->>'disposition' IS DISTINCT FROM 'NOT_DUE'))) THEN
     groups0:=groups0||jsonb_build_array(group0||jsonb_build_object('moments',group_moments0,'fact_resolver_refs',refs0));
    ELSE gaps0:=gaps0||jsonb_build_array(jsonb_build_object('condition_path',group0->'condition_path',
     'reason','GROUP_POSITIVE_BINDING_INCOMPLETE','required_facts',group0->'required_facts'));END IF;
