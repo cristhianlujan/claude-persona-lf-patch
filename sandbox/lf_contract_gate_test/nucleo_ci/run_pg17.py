@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import pathlib
 import re
 import runpy
@@ -63,6 +64,60 @@ def run_cmd(args, *, data=None, check=True):
 def psql(container, data, *, check=True):
     return run_cmd(["docker", "exec", "-i", container, "psql", "-X", "-U", "postgres", "-d", "postgres",
                     "-v", "ON_ERROR_STOP=1", "-At"], data=data, check=check)
+
+def export_normative_candidate_readback(container, migration_sql, path, destination):
+    """Exact isolated proposal readback for competent review; never a judgment."""
+    anchor = "END $d04_native_exception_readback$;"
+    if migration_sql.count(anchor) != 1:
+        raise RuntimeError("NORMATIVE_CANDIDATE_REVIEW_BOUNDARY")
+    prefix = migration_sql.split(anchor, 1)[0] + anchor
+    if prefix.count("BEGIN;") != 1 or "COMMIT;" in prefix:
+        raise RuntimeError("NORMATIVE_CANDIDATE_REVIEW_TRANSACTION")
+    # The query reads only the proposed normative package, not execution
+    # manifests, credentials or private runtime data. The candidate digest
+    # is computed by the canonical function, never provided by the caller.
+    query = """
+SELECT jsonb_build_object(
+  'schema_version','LF_NORMATIVE_CANDIDATE_REVIEW_READBACK_V1',
+  'scope','ISOLATED_PG17_ROLLBACK_ONLY',
+  'competent_judgment',false,
+  'effect_authority',false,
+  'packages',coalesce(jsonb_agg(jsonb_build_object(
+    'rule',v.regla,'version',v.version,'package_sha256',
+    plataforma.nucleo_hash_paquete_v1(v.regla,v.version),
+    'ficha',v.ficha,'condition',v.condicion,'effect',v.efecto,
+    'tests',(SELECT coalesce(jsonb_agg(jsonb_build_object(
+      'n',t.n,'case',t.casuistica,'input',t.entrada,'expected',t.esperado)
+      ORDER BY t.n),'[]'::jsonb) FROM plataforma.nucleo_regla_pruebas t
+      WHERE t.regla=v.regla AND t.version=v.version),
+    'evaluation',plataforma.nucleo_regla_evaluar_v1(v.regla,false)
+  ) ORDER BY v.regla,v.version),'[]'::jsonb))
+FROM plataforma.nucleo_regla_versiones v WHERE v.estado='CANDIDATA';
+ROLLBACK;
+"""
+    probe = psql(container, prefix + "\\n" + query, check=False)
+    if probe.returncode:
+        print(probe.stdout + probe.stderr, flush=True)
+        raise RuntimeError("NORMATIVE_CANDIDATE_REVIEW_READBACK_FAILED")
+    lines = [line for line in probe.stdout.splitlines()
+             if line.startswith("{") and "LF_NORMATIVE_CANDIDATE_REVIEW_READBACK_V1" in line]
+    if len(lines) != 1:
+        raise RuntimeError("NORMATIVE_CANDIDATE_REVIEW_READBACK_AMBIGUOUS")
+    packet = json.loads(lines[0])
+    packages = packet["packages"]
+    if (not packages or len({(p["rule"],p["version"]) for p in packages}) != len(packages)
+            or not all(re.fullmatch(r"[0-9a-f]{64}", p["package_sha256"]) for p in packages)):
+        raise RuntimeError("NORMATIVE_CANDIDATE_REVIEW_PACKAGE_INVALID")
+    packet.update(source_head=git("rev-parse","HEAD").strip(),
+                  migration_path=path.relative_to(ROOT).as_posix(),
+                  migration_sha256=hashlib.sha256(migration_sql.encode("utf-8")).hexdigest())
+    destination = pathlib.Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(packet, ensure_ascii=False, sort_keys=True,
+                                       separators=(",",":"))+"\\n", encoding="utf-8")
+    print("LF_NORMATIVE_CANDIDATE_REVIEW_READBACK count="+str(len(packages))
+          +" artifact_sha256="+hashlib.sha256(destination.read_bytes()).hexdigest()
+          +" competent_judgment=false effect_authority=false", flush=True)
 
 def trace_terminal_replay_failure(container, path, result, *, admitted=None,
                                   source_root=ROOT, sql_runner=psql):
@@ -1952,6 +2007,9 @@ INSERT INTO transversal.decision_log VALUES
                 print(probe.stdout + probe.stderr, flush=True)
                 if probe.returncode or "PRODUCER_ACCREDITATION_NEGATIVE_PASS missing=BLOCKED fixed_scope=BLOCKED direct_publish=BLOCKED" not in probe.stderr:
                     raise RuntimeError("PRODUCER_ACCREDITATION_TRIAL_FAILED")
+            review_destination = os.environ.get("LF_NORMATIVE_CANDIDATE_REVIEW_READBACK")
+            if sandbox_effect_replay and review_destination and "END $d04_native_exception_readback$;" in migration_sql:
+                export_normative_candidate_readback(name, migration_sql, path, review_destination)
             replay,recovery = replay_governed_migration(
                 name,path,migration_sql,admitted=admitted_recovery)
             if replay.returncode:

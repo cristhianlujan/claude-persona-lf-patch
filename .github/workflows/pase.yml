@@ -300,6 +300,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
           LF_RECOVERY_RECEIPT: ${{ runner.temp }}/lf-pase-recovery/native-issue-dispatch-receipt.json
+          LF_NORMATIVE_CANDIDATE_REVIEW_READBACK: ${{ runner.temp }}/lf-pase-recovery/normative-candidate-review.json
           LF_NUCLEO_BASE_SHA: ${{ steps.pase_plan.outputs.resolved_base_sha }}
           LF_NUCLEO_HEAD_SHA: ${{ steps.pase_plan.outputs.resolved_head_sha }}
         run: |
@@ -313,6 +314,15 @@ jobs:
           name: lf-native-issue-receiver-receipt
           path: ${{ runner.temp }}/lf-pase-recovery/native-issue-dispatch-receipt.json
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Persist exact isolated normative candidate review readback
+        if: always() && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
+        uses: actions/upload-artifact@v4
+        with:
+          name: lf-normative-candidate-review-readback
+          path: ${{ runner.temp }}/lf-pase-recovery/normative-candidate-review.json
+          if-no-files-found: ignore
           retention-days: 30
 
       - name: Persist isolated recovery candidate source
