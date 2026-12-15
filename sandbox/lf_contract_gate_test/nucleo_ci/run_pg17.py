@@ -204,6 +204,25 @@ def replay_governed_migration(container,path,migration_sql,*,admitted=None,
         print(result.stdout + result.stderr,flush=True)
         if migration_sql!=path.read_text(encoding="utf-8"):
             raise RuntimeError("NATIVE_SOURCE_WORKTREE_MISMATCH")
+        # Verify the actual failed D04 release transaction did not leak an
+        # activated effect contract or a published successor. Do not convert
+        # rollback evidence into a successful replay.
+        if path.name.endswith("_lf_harness_d04_sandbox_effect_authority_v1.sql"):
+            rollback = sql_runner(container, """
+                SELECT jsonb_build_object(
+                  'active_effect_contracts',(SELECT count(*) FROM public.lf_operation_contracts
+                    WHERE operation_code='HARNESS_SANDBOX_AUDIT_LF' AND status='ACTIVE_ENFORCEMENT'
+                      AND allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'),
+                  'current_bound_successor',(SELECT count(*) FROM plataforma.nucleo_regla_versiones
+                    WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND version=4 AND estado='PUBLICADA'
+                      AND vigente_hasta IS NULL));
+            """,check=False)
+            if rollback.returncode:
+                raise RuntimeError("D04_RELEASE_ROLLBACK_READBACK_FAILED")
+            observed = json.loads(rollback.stdout)
+            if observed != {"active_effect_contracts": 0, "current_bound_successor": 0}:
+                raise RuntimeError("D04_RELEASE_ROLLBACK_EFFECT_DRIFT")
+            print("D04_RELEASE_ROLLBACK_READBACK active_contracts=0 published_successor=0 effect_authority=false",flush=True)
         context=admitted(container,path,result) if callable(admitted) else admitted
         recovery=trace_terminal_replay_failure(container,path,result,admitted=context,
                                                source_root=source_root,sql_runner=sql_runner)

@@ -3967,7 +3967,8 @@ DO $d04_release$
 DECLARE v plataforma.nucleo_regla_versiones%ROWTYPE; c public.lf_operation_contracts%ROWTYPE;
  current0 record; stage0 record; group0 jsonb; context0 jsonb; selected0 jsonb;
  proof0 jsonb; digest0 text; result0 jsonb; unresolved0 jsonb:='[]'::jsonb;
- contract_count0 int;
+ contract_count0 int; expected_rules0 int:=0; judged_rules0 int:=0;
+ release_actor0 text; release_allowed0 jsonb; release_code0 text; release_decl0 jsonb; release_sha0 text;
 BEGIN
  SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones
  WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND version=4;
@@ -3980,12 +3981,27 @@ BEGIN
   AND allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
   AND allowed->'sandbox_only'='true'::jsonb AND allowed->'production_allowed'='false'::jsonb
   AND allowed->'runtime_effect_enabled'='true'::jsonb;
+ -- Resolve the immutable declaration first. Its SHA is referenced by
+ -- positive exclusions in the normative packages and must never change.
+ SELECT * INTO STRICT c FROM public.lf_operation_contracts WHERE operation_code='HARNESS_SANDBOX_AUDIT_LF'
+  AND contract_code LIKE '%-D04-E9' AND status='CANDIDATO_READ_ONLY'
+  AND allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+  AND allowed->'sandbox_only'='true'::jsonb AND allowed->'production_allowed'='false'::jsonb
+  AND allowed->'runtime_effect_enabled'='false'::jsonb;
+ IF c.contract_sha IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object(
+  'operation_code',c.operation_code,'contract_code',c.contract_code,'contract_path',c.contract_path,
+  'allowed',c.allowed,'blocked',c.blocked,'required_before_write',c.required_before_write,'required_after_write',c.required_after_write))
+ OR c.allowed#>'{prevention_preflight,occurrence_receipt_required}' IS DISTINCT FROM 'true'::jsonb
+ OR c.allowed#>'{prevention_preflight,policy_sha256}' IS DISTINCT FROM
+    to_jsonb(private.lf_sha256_jsonb_v1(c.allowed#>'{prevention_preflight,required_before_write}'))
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='D04 declaration or preventive policy integrity unresolved';END IF;
  -- Check the complete applicable package, not only this one rule. Report all
  -- unresolved entries so a subsequent governed repair can use exact evidence.
  FOR current0 IN SELECT DISTINCT r.regla,r.version,p.ficha,p.condicion
    FROM plataforma.nucleo_reglas_efectivas_v1(stage0.nucleo_nodo,transaction_timestamp()) r
    JOIN plataforma.nucleo_regla_versiones p ON p.regla=r.regla AND p.version=r.version
    WHERE p.efecto='BLOQUEAR' AND p.regla<>v.regla LOOP
+  expected_rules0:=expected_rules0+1;
   IF current0.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
   THEN
    -- Carry the precise outstanding obligation into the admitted D07 incident.
@@ -4000,6 +4016,11 @@ BEGIN
     'rule',current0.regla,'version',current0.version,
     'binding',current0.ficha#>>'{aplicabilidad,binding_state}','groups',group0));
   ELSE
+   IF EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=current0.regla
+     AND j.version=current0.version AND j.hash_evaluado=plataforma.nucleo_hash_paquete_v1(current0.regla,current0.version)
+     AND j.veredicto='PASS') THEN judged_rules0:=judged_rules0+1;
+   ELSE unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object('rule',current0.regla,
+    'version',current0.version,'reason','Exact competent judgment missing'));END IF;
    FOR context0 IN SELECT DISTINCT m->'context'
      FROM jsonb_array_elements(v.ficha#>'{aplicabilidad,groups}') g
      CROSS JOIN LATERAL jsonb_array_elements(g->'moments') m
@@ -4013,9 +4034,11 @@ BEGIN
    END LOOP;
   END IF;
  END LOOP;
- IF jsonb_array_length(unresolved0)>0 OR contract_count0<>1 THEN
+ IF jsonb_array_length(unresolved0)>0 OR expected_rules0<>42 OR judged_rules0<>expected_rules0
+   OR contract_count0>1 THEN
   RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=jsonb_build_object(
-   'candidate_version',v.version,'unresolved_rules',unresolved0,'active_sandbox_contracts',contract_count0,
+   'candidate_version',v.version,'unresolved_rules',unresolved0,'expected_other_rules',expected_rules0,
+   'exact_other_judgments',judged_rules0,'active_sandbox_contracts',contract_count0,
    'effect_authority',false)::text;
  END IF;
  -- Reuse an actual competent judgment on exactly this candidate. No generic
@@ -4030,6 +4053,57 @@ BEGIN
   THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text; END IF;
  ELSIF v.estado IS DISTINCT FROM 'PUBLICADA' OR v.vigente_hasta IS NOT NULL
  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones n WHERE n.regla=v.regla AND n.version=v.version
+    AND n.estado='PUBLICADA' AND n.vigente_hasta IS NULL AND n.ficha#>>'{aplicabilidad,binding_state}'='BOUND'
+    AND plataforma.nucleo_hash_paquete_v1(n.regla,n.version)=digest0)
+ OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=v.regla AND j.version=v.version
+    AND j.hash_evaluado=digest0 AND j.veredicto='PASS')
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED';END IF;
+ -- Never replace the source declaration: exclusions bind its exact digest.
+ -- Publish a separate operational successor only after all competent
+ -- judgments, and retain the actual per-occurrence PEP/ledger checks.
+ IF EXISTS(SELECT 1 FROM public.lf_operation_execution e WHERE e.operation_code=c.operation_code AND e.status='IN_PROGRESS')
+ OR jsonb_array_length(c.allowed#>'{sandbox_construction,targets}') IS DISTINCT FROM 1
+ OR c.allowed#>>'{sandbox_construction,targets,0,schema}' IS DISTINCT FROM 'public'
+ OR c.allowed#>>'{sandbox_construction,targets,0,relation}' IS DISTINCT FROM 'lf_sandbox_runs'
+ OR c.allowed#>>'{sandbox_construction,targets,0,invoker_ref}' IS DISTINCT FROM 'private.lf_sandbox_run_record_v2(text,jsonb,jsonb)'
+ OR (SELECT count(*) FROM jsonb_object_keys(c.allowed#>'{sandbox_construction,targets,0,actions}'))<>1
+ OR c.allowed#>>'{sandbox_construction,targets,0,actions,REGISTER_RUN,mutation_kind}' IS DISTINCT FROM 'INSERT_NEW'
+ OR c.allowed#>'{sandbox_construction,targets,0,actions,REGISTER_RUN,max_rows}' IS DISTINCT FROM '1'::jsonb
+ OR c.allowed#>'{sandbox_construction,targets,0,actions,REGISTER_RUN,row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='D04 operational successor scope unresolved';END IF;
+ -- Actual release authority remains the admitted migration execution.
+ SELECT e.execution_id INTO STRICT release_actor0 FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+ AND e.target_code ~ '^[0-9]{14}_lf_harness_d04_sandbox_effect_authority_v1
+
+COMMIT;
+
+ AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+ AND e.manifest->>'producer'='lf-migration-merge-train'
+ AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+ IF public.lf_router_downstream_authority_validate_v1(release_actor0)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_TRAIN_AUTHORITY_REQUIRED';END IF;
+ release_code0:=c.contract_code||'-ACTIVE';
+ release_allowed0:=(c.allowed-'authority_ceiling')||jsonb_build_object('runtime_effect_enabled',true);
+ release_decl0:=jsonb_build_object('operation_code',c.operation_code,'contract_code',release_code0,
+  'contract_path',c.contract_path,'allowed',release_allowed0,'blocked',c.blocked,
+  'required_before_write',c.required_before_write,'required_after_write',c.required_after_write);
+ release_sha0:=private.lf_sha256_jsonb_v1(release_decl0);
+ INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_path,contract_sha,allowed,blocked,
+  required_before_write,required_after_write,status,created_by_execution_id)
+ VALUES(c.operation_code,release_code0,c.contract_path,release_sha0,release_allowed0,c.blocked,
+  c.required_before_write,c.required_after_write,'ACTIVE_ENFORCEMENT',release_actor0)
+ ON CONFLICT(operation_code,contract_code) DO NOTHING;
+ IF (SELECT count(*) FROM public.lf_operation_contracts x WHERE x.operation_code=c.operation_code
+   AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE')<>1
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts x WHERE x.operation_code=c.operation_code
+  AND x.contract_code=release_code0 AND x.contract_sha=release_sha0 AND x.allowed=release_allowed0
+  AND x.status='ACTIVE_ENFORCEMENT' AND x.allowed->'production_allowed'='false'::jsonb)
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts x WHERE x.operation_code=c.operation_code
+  AND x.contract_code=c.contract_code AND x.contract_sha=c.contract_sha AND x.status='CANDIDATO_READ_ONLY')
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='D04 operational successor readback drift';END IF;
+ RAISE NOTICE 'D04_RELEASE_CONTRACT_READY exact_judgments=% active_contracts=1 occurrence_effect_authority=false',judged_rules0+1;
 END $d04_release$;
 
 COMMIT;
