@@ -180,12 +180,16 @@ def verify_private_candidate(spec):
             and colors['rewards_bg'] == '#FDF6E2', 'PRIVATE_CANDIDATE_GOVERNANCE_MISMATCH')
     from supabase_manifest_resolver import composition
     selected = composition(manifest)
+    from supabase_manifest_resolver import operational_ui
+    ui = operational_ui(manifest)
     binding = {'asset_scope': PRIVATE_CANDIDATE_SCOPE, 'inventory_sha256': spec['inventory_sha256'],
                'manifest_file_sha256': spec['manifest_sha256'], 'logo_sha256': OFFICIAL_HASH,
                'photo_sha256': new['sha256'], 'historical_photo_sha256': PHOTO_HASH,
                'photo_official': False, 'effect_authority': False, 'db_resolution_attested': False}
     if selected is not None:
         binding["composition"] = selected
+    if ui is not None:
+        binding["operational_ui"] = ui
     return binding, colors
 
 
@@ -401,12 +405,17 @@ body{{width:1600px;height:900px}} .canvas{{padding:34px 44px}} .grid{{display:gr
 
 def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, resolution=None, synthetic=False, private_candidate=None) -> dict:
     binding = None
+    ui = None
     if private_candidate is not None:
         if resolution is not None or synthetic:
             raise ValueError('PRIVATE_CANDIDATE_MIXED_SCOPE_FORBIDDEN')
         binding, colors = verify_private_candidate(private_candidate)
-        if html != manifest_html(name, colors, binding.get("composition")):
+        ui = binding.get("operational_ui")
+        if html != manifest_html(name, colors, binding.get("composition"), binding.get("operational_ui")):
             raise ValueError('PRIVATE_CANDIDATE_TEMPLATE_MISMATCH')
+    if resolution is not None:
+        from supabase_manifest_resolver import operational_ui
+        ui = operational_ui(resolution["manifest"])
     html_path = HTML_OUT[name]
     html_path.write_text(html, encoding='utf-8')
     with sync_playwright() as p:
@@ -416,8 +425,8 @@ def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, 
         page.set_content(html, wait_until='load')
         page.evaluate('document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()')
         page.locator('img').evaluate_all('(imgs)=>Promise.all(imgs.map(i=>i.decode ? i.decode().catch(()=>null) : Promise.resolve(null)))')
-        audit = page.evaluate(AUDIT_JS)
-        overflow_ok = page.evaluate('document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth')
+        audit = page.evaluate(audit_script(name, ui))
+        overflow_ok = page.evaluate(overflow_script(name, ui))
         page.screenshot(path=str(out_path))
         browser.close()
     receipt = {
@@ -465,7 +474,9 @@ def render_resolved(name, resolution, *, synthetic=False):
     selected = composition(resolution["manifest"])
     if selected is not None and resolution["mode"] != "EXPLORE":
         raise ValueError("SALY_COMPOSITION_CANDIDATE_ONLY")
-    return render_html(name,manifest_html(name,colors,selected),CHANNELS[name],OUTPUTS[name],resolution=resolution,synthetic=synthetic)
+    from supabase_manifest_resolver import operational_ui
+    ui = operational_ui(resolution["manifest"])
+    return render_html(name,manifest_html(name,colors,selected,ui),CHANNELS[name],OUTPUTS[name],resolution=resolution,synthetic=synthetic)
 
 
 
@@ -488,30 +499,97 @@ def apply_composition(name, html, colors, selected):
     return stripped.replace('</style><body>', '</style>'+style+'<body>', 1)
 
 
-def manifest_html(name, colors, selected=None):
+
+def audit_script(name, ui):
+    if ui is None or name not in ("mobile", "web"):
+        return AUDIT_JS
+    return AUDIT_JS.replace('(r.bottom > window.innerHeight + 1) || ', '').replace('(r.top < -1) || ', '')
+
+
+def overflow_script(name, ui):
+    if ui is not None and name in ("mobile", "web"):
+        return 'document.documentElement.scrollWidth <= window.innerWidth'
+    return 'document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth'
+
+
+def apply_operational_ui(name, html, colors, ui):
+    # Non-effect successor; no change to prior templates.
+    import re
+    # Normalize computed typography and component radius to existing DTCG leaves.
+    html = re.sub(r'font-weight:\s*(?:800|850|900)(?![0-9])', 'font-weight:'+str(ui['font_weight_max']), html)
+    html = re.sub(r'(border-radius|--radius|--radiusMd|--radiusSm):\s*(?:16|20|26)px', lambda m: m[1]+':'+str(ui['card_radius_px'])+'px', html)
+    html = re.sub(r'border-radius:\s*999px', 'border-radius:9999px', html)
+    if name not in ('mobile','web'):
+        return html
+    def one(a,b):
+        nonlocal html
+        if html.count(a)!=1:
+            raise ValueError('SALY_UI_TEMPLATE_DRIFT')
+        html=html.replace(a,b,1)
+    one('<meta charset="utf-8">','<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">')
+    # Demo-only navigation: real keyboard-operable fragment links, no transactions.
+    if name=='mobile':
+        one('<section class="greeting">','<section class="greeting" id="inicio" tabindex="-1">')
+        one('<section class="ecosystem">','<section class="ecosystem" id="explorar" tabindex="-1">')
+        one('<a class="cta" href="#">Solicitar adelanto</a>','<a class="cta" href="#demo-advance">Solicitar adelanto</a>')
+        one('<strong class="link">Cómo se calcula ›</strong>','<a class="link" href="#demo-calc">Cómo se calcula ›</a>')
+        one('<span aria-label="Notificaciones">','<a class="icon-link" href="#demo-notifications" aria-label="Notificaciones">')
+        one('</svg></span></header>','</svg></a></header>')
+        nav_pattern=r'<div class="navItem( active| )?">(.*?)<span>(Inicio|Historial|Explorar|Perfil)</span></div>'
+        ids={'Inicio':'inicio','Historial':'historial','Explorar':'explorar','Perfil':'perfil'}
+        def nav(m):
+            return '<a class="navItem'+(' active' if m[1]==' active' else '')+'" href="#'+ids[m[3]]+'">'+m[2]+'<span>'+m[3]+'</span></a>'
+        html,n=re.subn(nav_pattern,nav,html,flags=re.S)
+        if n!=4:raise ValueError('SALY_UI_NAV_DRIFT')
+        panels=[('demo-advance','Adelanto — demostración','No se realiza ninguna solicitud ni desembolso.'),('demo-calc','Cálculo — demostración','El importe mostrado es ilustrativo; no hay cálculo conectado.'),('demo-notifications','Notificaciones — demostración','Sin conexión a notificaciones reales.'),('historial','Historial — demostración','No se consultan movimientos reales.'),('perfil','Perfil — demostración','No se consultan ni modifican datos personales.')]
+        content=''.join(f'<section class="demo-panel" id="{i}" tabindex="-1"><h2>{t}</h2><p>{d}</p><a href="#inicio">Volver al inicio</a></section>' for i,t,d in panels)
+        one('<nav class="nav">','<nav class="nav" aria-label="Navegación principal">')
+        nav_state = "<script>(()=>{const links=[...document.querySelectorAll('.nav a')];const update=()=>{const target=location.hash||'#inicio';for(const link of links){const current=link.getAttribute('href')===target;link.classList.toggle('active',current);if(current)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current')}};addEventListener('hashchange',update);update()})();</script>"
+        one('</nav></div></body>','</nav><aside class="demo-panels" aria-label="Destinos de demostración">'+content+'</aside></div>'+nav_state+'</body>')
+        css='''
+        body{width:100%;height:auto;min-height:100dvh}.canvas{height:auto;min-height:100dvh;overflow:visible;padding:16px 18px;gap:16px;max-width:540px;margin:auto}.head .logo{width:142px;margin-left:0}.head{gap:8px}.icon-link{display:grid;place-items:center;width:44px;height:44px;flex:none;color:var(--ink)}.greeting{overflow:visible}.greeting svg{right:0;top:0;max-width:40%}.amount{font-size:clamp(34px,11vw,46px)}.summary{grid-template-columns:repeat(3,minmax(0,1fr))}.summary .link{display:flex;align-items:center;min-height:44px;overflow-wrap:anywhere}.ecoCard{min-width:0}.ecoCard p{font-size:12px}.nav{position:relative;height:auto;min-height:68px;left:auto;right:auto;bottom:auto;margin:0 -18px}.navItem{min-height:56px;text-decoration:none}.demo-panels{display:grid;gap:12px}.demo-panel{display:none;padding:16px;border:1px solid var(--line);border-radius:14px;gap:8px;scroll-margin-top:16px}.demo-panel:target{display:grid}.demo-panel h2{font-size:18px}.demo-panel a{min-height:44px;display:flex;align-items:center;color:var(--cta)}.demo-panels:not(:has(.demo-panel:target)){display:none}.notice{margin-top:0}.greeting p,.summary strong,.ecoCard h3{overflow-wrap:anywhere}
+        @media(max-width:360px){.summary{grid-template-columns:1fr;gap:8px}.summary div+div{border-left:0;border-top:1px solid var(--line);padding-top:8px}.ecoGrid{grid-template-columns:1fr}.ecoCard{min-height:0}.navItem{font-size:12px}.canvas{padding-inline:16px}.nav{margin-inline:-16px}}
+        '''
+    else:
+        one('<div class="h1 watch-text">Liquidez laboral','<h1 class="h1 watch-text">Liquidez laboral')
+        one('para tu equipo.</div>','para tu equipo.</h1>')
+        one('<a class="cta" href="#">Solicitar demo</a>','<a class="cta" href="#demo-contact">Solicitar demo</a>')
+        one('</div></div></body>','</div></div><section id="demo-contact" class="demo-contact" tabindex="-1"><h2>Solicitud de demo — vista de prueba</h2><p>No se envía información ni se contacta a ninguna empresa.</p><a href="#">Volver al inicio</a></section></body>')
+        css='''
+        body{width:100%;height:auto;min-height:100dvh}.canvas{height:auto;min-height:100dvh;overflow:visible;padding:clamp(16px,3vw,42px);max-width:1600px;margin:auto}.shell{height:auto;grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr)}.left,.right,.flows,.metricRow{min-width:0}.left{grid-template-rows:auto auto auto auto}.head{flex-wrap:wrap}.tagRow{min-width:0}.tag{height:auto;min-height:34px;white-space:normal;padding-block:5px}.hero .h1{font-size:clamp(30px,3.5vw,50px);overflow-wrap:anywhere}.metricRow{grid-template-columns:repeat(3,minmax(0,1fr))}.metric .value{overflow-wrap:anywhere}.flows{grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr)}.right{grid-template-rows:minmax(350px,1fr) auto}.photo-stage.tallStage{min-height:0;height:auto}.photo-stage .person{height:90%;max-width:92%}.footerCard{flex-wrap:wrap}.footerCard .cta{flex:none}.demo-contact{display:none;padding:24px;max-width:900px;margin:auto}.demo-contact:target{display:grid;gap:12px}.demo-contact a{display:flex;align-items:center;min-height:44px;color:var(--cta)}
+        @media(max-width:900px){.shell{grid-template-columns:1fr}.right{grid-template-rows:auto auto}.photo-stage.tallStage{width:100%;height:auto;aspect-ratio:3/2;max-height:520px}.hero .h1{font-size:clamp(30px,5vw,44px)}}
+        @media(max-width:580px){.metricRow,.flows{grid-template-columns:1fr}.hero .body{font-size:16px}.footerCard{display:grid}.footerCard .cta{width:100%}.photo-stage.tallStage{aspect-ratio:2/3;max-height:440px}.head .logo{width:128px}.tagRow{gap:6px}.tag{font-size:12px}.metric{padding:14px}}
+        '''
+    css += ':where(a,button):focus-visible{outline:'+str(ui['focus_ring_px'])+'px solid '+colors['ink']+';outline-offset:2px} [tabindex="-1"]:focus{outline:3px solid '+colors['ink']+';outline-offset:2px} a{scroll-margin:8px} .cta{min-height:'+str(ui['min_target_px'])+'px}'
+    one('<body>','<style id="saly-operational-ui">'+css+'</style><body>')
+    return html
+
+
+def manifest_html(name, colors, selected=None, ui=None):
     import re
     mapping={v.upper():colors[k] for k,v in PALETTE.items()}
     mapping.update({"#E8F8ED":colors["plus_bg"],"#00A846":colors["plus_fg"]})
     html={"mobile":lambda:html_mobile(LOGO_URL),"web":lambda:html_web(LOGO_URL,PHOTO_URL),"slide":lambda:html_slide(LOGO_URL,PHOTO_URL),"social":lambda:html_social(LOGO_URL,PHOTO_URL)}[name]()
     html = re.sub(r"#[0-9a-fA-F]{6}(?![0-9a-fA-F])",lambda m:mapping.get(m[0].upper(),m[0]),html)
-    return apply_composition(name, html, colors, selected)
+    html = apply_composition(name, html, colors, selected)
+    return apply_operational_ui(name, html, colors, ui) if ui is not None else html
 
 
 def render_private_candidate(spec):
     binding, colors = verify_private_candidate(spec)
     P.mkdir(parents=True, exist_ok=True)
-    receipts = {name: render_html(name, manifest_html(name, colors, binding.get("composition")), CHANNELS[name], OUTPUTS[name],
+    receipts = {name: render_html(name, manifest_html(name, colors, binding.get("composition"), binding.get("operational_ui")), CHANNELS[name], OUTPUTS[name],
                                   private_candidate=spec) for name in CHANNELS}
     (P / 'render_manifest.json').write_text(json.dumps({'policy': PRIVATE_CANDIDATE_POLICY,
         'private_candidate_binding': binding, 'channels': receipts}, ensure_ascii=False, indent=2), encoding='utf-8')
-    make_contact_sheet([OUTPUTS[name] for name in CHANNELS], CONTACT)
+    make_contact_sheet([OUTPUTS[name] for name in CHANNELS], CONTACT, version='v0.4.8' if binding.get('operational_ui') else None)
     return receipts
 
-def make_contact_sheet(paths, out):
+def make_contact_sheet(paths, out, *, version=None):
     sheet=Image.new('RGB',(1800,1540),'#F6F8FA');d=ImageDraw.Draw(sheet)
     f=font('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',32)
     small=font('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',22)
-    d.text((38,25),'SALY · v0.4.6 | Dirección maestra',font=f,fill='#0F1E2E')
+    d.text((38,25),f'SALY · {version} | Candidato de componentes' if version else 'SALY · v0.4.6 | Dirección maestra',font=f,fill='#0F1E2E')
     d.text((38,70),'App real + comunicación · renders HTML/CSS/SVG',font=small,fill='#475569')
     boxes=[(32,130,385,1375),(440,130,1328,650),(440,830,1328,650),(32,870,385,610)]
     # mobile and social share left column, no overlaps; landscape channels on right

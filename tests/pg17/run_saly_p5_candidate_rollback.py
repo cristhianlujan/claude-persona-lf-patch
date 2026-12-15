@@ -45,9 +45,9 @@ def main():
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:
             os.environ.setdefault("SALY_CHROMIUM_PATH",pw.chromium.executable_path)
-        from supabase_manifest_resolver import resolve,receipt_binding
+        from supabase_manifest_resolver import resolve,receipt_binding,operational_ui
         from renderer import render_resolved,OUTPUTS,HTML_OUT
-        from qa_checks import run_qa
+        from qa_checks import run_qa,run_operational_browser_checks
         with psycopg.connect(os.environ["P5_PG17_DSN"],autocommit=True) as conn, conn.cursor() as cur:
             cur.execute("SELECT current_setting('server_version_num')::int,current_database(),to_regnamespace('saly'),to_regnamespace('visual'),to_regnamespace('extensions')")
             version,db,*schemas=cur.fetchone()
@@ -94,6 +94,41 @@ def main():
                 require({k:v for k,v in new_manifest["$extensions"].items() if k!="saly.composition"}==manifest["$extensions"] and all(new_manifest[k]==v for k,v in manifest.items() if k!="$extensions"),"SALY_PARENT_TOKEN_DRIFT")
                 cur.execute("SELECT manifest_sha256,manifest_json,state FROM visual.standard_versions WHERE id=%s",(vid,))
                 require(cur.fetchone()==(digest,manifest,"CANDIDATE"),"SALY_PARENT_MUTATED")
+                # Third revision is a disposable fixture only; no migration or live registration.
+                ui_manifest=json.loads((SDK.parent.parent/"saly_design_tokens_v048.w3c.json").read_text())
+                ui_contract=operational_ui(ui_manifest)
+                require(ui_contract is not None,"SALY_UI_CONTRACT_REQUIRED")
+                require({k:v for k,v in ui_manifest.items() if k!="$extensions"}=={k:v for k,v in new_manifest.items() if k!="$extensions"} and {k:v for k,v in ui_manifest["$extensions"].items() if k!="saly.operational_ui"}==new_manifest["$extensions"],"SALY_UI_PARENT_DRIFT")
+                cur.execute("INSERT INTO visual.standard_versions(standard_id,brand_code,kind,version,parent_version_id,manifest_json,state) VALUES (%s,'SALY','BRAND',%s,%s,%s,'CANDIDATE') RETURNING id",(sid,ui_contract["version"],new_vid,Jsonb(ui_manifest)))
+                ui_vid=cur.fetchone()[0]
+                cur.execute("SELECT manifest_sha256,encode(extensions.digest(manifest_json::text,'sha256'),'hex'),parent_version_id FROM visual.standard_versions WHERE id=%s",(ui_vid,))
+                ui_digest,ui_expected,ui_parent=cur.fetchone()
+                require(ui_digest==ui_expected and ui_digest!=new_digest and ui_parent==new_vid,"SALY_UI_HASH_OR_PARENT_DRIFT")
+                cur.execute("INSERT INTO saly.creative_context_sets(project_id,code,version_label,mode,state,provenance) VALUES (%s,'SALY_P4_CANDIDATE_CTX',%s,'EXPLORE','DRAFT',%s) RETURNING id",(pid,ui_contract["version"],json.dumps({"standard_version_id":ui_vid,"manifest_sha256":ui_digest,"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT"})))
+                ui_ctx=cur.fetchone()[0]
+                cur.execute("INSERT INTO saly.creative_context_tokens(context_set_id,identity_version_id,role,value_sha256) SELECT %s,identity_version_id,role,value_sha256 FROM saly.creative_context_tokens WHERE context_set_id=%s AND role='OFFICIAL'",(ui_ctx,new_ctx))
+                require(cur.rowcount==2,"SALY_UI_ANCHOR_COUNT_DRIFT")
+                import copy
+                ui_negatives=[]
+                for key,value in (("effect_authority",True),("navigation","REAL"),("parent","0.4.6"),("min_width_css_px",375),("font_weight_max",850)):
+                    invalid=copy.deepcopy(ui_manifest)
+                    invalid["$extensions"]["saly.operational_ui"][key]=value
+                    try:
+                        operational_ui(invalid)
+                    except ValueError as exc:
+                        require(str(exc)=="SALY_UI_CONTRACT_INVALID","SALY_UI_NEGATIVE_ERROR_DRIFT")
+                        ui_negatives.append(key)
+                    else:
+                        raise RuntimeError("SALY_UI_NEGATIVE_ACCEPTED:"+key)
+                invalid=copy.deepcopy(ui_manifest)
+                del invalid["$extensions"]["saly.composition"]
+                try:
+                    operational_ui(invalid)
+                except ValueError as exc:
+                    require(str(exc)=="SALY_UI_PARENT_REQUIRED","SALY_UI_PARENT_NEGATIVE_DRIFT")
+                    ui_negatives.append("missing_parent")
+                else:
+                    raise RuntimeError("SALY_UI_PARENT_NEGATIVE_ACCEPTED")
                 cur.execute("SAVEPOINT sealed_negative")
                 try:
                     cur.execute("UPDATE saly.creative_context_sets SET sealed_at=now() WHERE state='SEALED'")
@@ -103,8 +138,8 @@ def main():
                 else:
                     raise RuntimeError("P5_SEALED_MUTATION_ACCEPTED")
                 cur.execute("RELEASE SAVEPOINT sealed_negative")
-                parent_rows=[]
-                for revision,vid,ctx,digest,receipt_rows in (("0.4.6",vid,ctx,digest,parent_rows),("0.4.7",new_vid,new_ctx,new_digest,rows)):
+                parent_rows=[]; ui_rows=[]; ui_checks=[]
+                for revision,vid,ctx,digest,receipt_rows in (("0.4.6",vid,ctx,digest,parent_rows),("0.4.7",new_vid,new_ctx,new_digest,rows),(ui_contract["version"],ui_vid,ui_ctx,ui_digest,ui_rows)):
                     for name,(channel,audience,device,target) in CHANNELS.items():
                         args=dict(channel=channel,audience=audience,device=device,target=target)
                         try:
@@ -119,6 +154,10 @@ def main():
                         qa=run_qa(resolution=resolution,channel=name,synthetic=True)
                         require(qa["passed"]==1 and len(qa["channels"])==1 and qa["channels"][0]["status"]=="PASS","P5_REAL_QA_FAILED:"+name)
                         require(qa["channels"][0]["png_sha256"]==render["png_sha256"],"P5_OUTPUT_DIGEST_DRIFT")
+                        if revision==ui_contract["version"]:
+                            browser_checks=run_operational_browser_checks(name,resolution["manifest"])
+                            require(browser_checks["passed"],"SALY_UI_BROWSER_CHECK_FAILED:"+name+":"+json.dumps(browser_checks,ensure_ascii=False))
+                            ui_checks.append({"channel":channel,"viewports":len(browser_checks["viewport_checks"]),"keyboard":len(browser_checks["keyboard_checks"])})
                         b=receipt_binding(resolution)
                         cur.execute("""INSERT INTO visual.generation_receipts(brand_code,request_ref,mode,state,version_refs,dependency_digest,input_source_refs,input_digest,engine_ref,output_refs,output_digest,qa_status)
                         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'PASS') RETURNING id""",
@@ -129,6 +168,8 @@ def main():
                 require(len(parent_rows)==len(rows)==4,"SALY_COMPOSITION_RECEIPTS_MISSING")
                 require(parent_rows[0]["channel"]==rows[0]["channel"]=="MOBILE" and parent_rows[0]["sha256"]==rows[0]["sha256"],"SALY_MOBILE_BASELINE_DRIFT")
                 require(all(a["channel"]==b["channel"] and a["sha256"]!=b["sha256"] for a,b in zip(parent_rows[1:],rows[1:])),"SALY_COMPOSITION_NOT_RENDERED")
+                require(len(ui_rows)==4 and len(ui_checks)==4 and sum(x["viewports"] for x in ui_checks)==10 and sum(x["keyboard"] for x in ui_checks)==8 and len(ui_negatives)==6,"SALY_UI_RECEIPT_OR_BROWSER_COUNT_DRIFT")
+                require(ui_rows[0]["sha256"]!=rows[0]["sha256"],"SALY_UI_MOBILE_NOT_RENDERED")
                 require(history(cur)==before,"P5_HISTORICAL_MUTATION")
                 cur.execute("SELECT count(*) FROM visual.standard_activations")
                 require(cur.fetchone()[0]==0,"P5_ACTIVATION_FORBIDDEN")
@@ -140,6 +181,7 @@ def main():
         # The existing Harness reader supplies the outer CI receipt envelope.
         payload={"status":"PASS","pg17":version,"sealed":6,"links":272,"orders":27,"receipts":rows,
                  "parent_version":"0.4.6","composition_version":"0.4.7","parent_receipts":parent_rows,
+                 "operational_version":ui_contract["version"],"operational_receipts":ui_rows,"operational_browser_checks":ui_checks,"operational_negative_tests":ui_negatives,"browser_zoom_attested":False,
                  "rollback":"PASS","residual_rows":0,"harness":"NOT_ACCREDITED","asset_scope":"SYNTHETIC_CI",
                  "fixture_only":True,"effect_authority":False}
         if os.environ.get("GITHUB_ACTIONS")=="true":

@@ -1,0 +1,12 @@
+{
+  "solution_ref": "saly-v048-operational-ui-candidate",
+  "paths": {
+    "sandbox_runs/saly_v04_final/sdk/visual_engine/renderer.py": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/sdk/visual_engine/qa_checks.py": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/sdk/visual_engine/supabase_manifest_resolver.py": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/operational_ui_v048_readback.json": "RUNTIME_TESTING",
+    "tests/pg17/run_saly_p5_candidate_rollback.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-v048-operational-ui-candidate.json": "CHANGESET_MANIFEST"
+  }
+}
