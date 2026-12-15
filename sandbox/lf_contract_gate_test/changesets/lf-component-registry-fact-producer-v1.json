@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-component-registry-fact-producer-v1",
+  "paths": {
+    "supabase/migrations/20261215223000_lf_component_fact_producer_base_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-component-registry-fact-producer-v1.json": "CHANGESET_MANIFEST"
+  }
+}

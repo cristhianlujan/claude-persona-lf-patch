@@ -1,0 +1,104 @@
+-- L08.2 step 1: register the base producer without changing its installed code.
+-- Qualification and activation are distinct existing Train actions; no synthetic receipts.
+BEGIN;
+ALTER TABLE public.lf_qualification_receipts DROP CONSTRAINT lf_qualification_receipts_subject_type_check,
+ ADD CONSTRAINT lf_qualification_receipts_subject_type_check CHECK (subject_type IN ('OPERATION','STRATEGY','CONTROL_SYSTEM','PERFIL','EVALUATOR','CAPABILITY','FACT_PRODUCER'));
+ALTER TABLE public.lf_test_requirement_bindings DROP CONSTRAINT lf_test_requirement_bindings_subject_type_check,
+ ADD CONSTRAINT lf_test_requirement_bindings_subject_type_check CHECK (subject_type IN ('OPERATION','STRATEGY','PERFIL','EVALUATOR','CAPABILITY','FACT_PRODUCER'));
+
+CREATE FUNCTION private.lf_fact_producer_contract_v1(p_code text) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $fn$
+ SELECT CASE WHEN p_code='public.lf_execution_facts_v1(text,text)'
+ AND to_regprocedure(p_code) IS NOT NULL THEN
+ jsonb_build_object('schema','LF_FACT_PRODUCER_CONTRACT_V1','interface_major',1,
+ 'input',jsonb_build_object('execution_id','text','stage','nullable text'),
+ 'output',jsonb_build_object('schema_version','LF_EXECUTION_FACTS_V1','resolved','object','unknown','null','additive_fields',true),
+ 'authority','READ_ONLY_NO_EFFECT','consumers',jsonb_build_array(jsonb_build_object('consumer_ref','D03_FACT_MATERIALIZER')))
+ END
+$fn$;
+
+CREATE FUNCTION private.lf_fact_producer_scope_v1(p_code text) RETURNS text
+LANGUAGE sql STABLE SET search_path=pg_catalog,private AS $fn$
+ SELECT CASE WHEN private.lf_fact_producer_contract_v1(p_code) IS NOT NULL THEN 'HARNESS_FACT_PRODUCTION' END
+$fn$;
+
+CREATE FUNCTION private.lf_fact_producer_implementation_valid_v1(p_implementation jsonb) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $fn$
+ SELECT coalesce(jsonb_typeof(p_implementation)='object'
+ AND p_implementation-ARRAY['entrypoint','definition_sha256']='{}'::jsonb
+ AND p_implementation->>'entrypoint'='public.lf_execution_facts_v1(text,text)'
+ AND p_implementation->>'definition_sha256'=encode(sha256(convert_to(pg_get_functiondef(to_regprocedure('public.lf_execution_facts_v1(text,text)')),'UTF8')),'hex'),false)
+$fn$;
+
+CREATE FUNCTION private.lf_fact_producer_apply_v1(p_payload jsonb,p_code text,p_implementation jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog,private AS $fn$
+BEGIN
+ IF private.lf_fact_producer_contract_v1(p_code) IS NULL
+ OR private.lf_fact_producer_implementation_valid_v1(p_implementation) IS NOT TRUE
+ OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
+ OR p_payload-ARRAY['execution_id','stage']<>'{}'::jsonb
+ OR jsonb_typeof(p_payload->'execution_id') IS DISTINCT FROM 'string'
+ OR nullif(btrim(p_payload->>'execution_id'),'') IS NULL
+ OR (p_payload ? 'stage' AND jsonb_typeof(p_payload->'stage') NOT IN ('string','null'))
+ THEN RETURN NULL; END IF;
+ RETURN public.lf_execution_facts_v1(p_payload->>'execution_id',p_payload->>'stage');
+END $fn$;
+
+-- Extend existing static dispatch; fail on missing/ambiguous preimages.
+-- Keep all other code, owner, ACL and existing OPERATION handling unchanged.
+DO $dispatch$
+DECLARE r record; def0 text; changed0 text;
+BEGIN
+ FOR r IN SELECT * FROM (VALUES
+ ('private.lf_component_type_bound_v1(text)', $old$  RAISE EXCEPTION 'LF_COMPONENT_DISPATCH_UNBOUND:%', p_type;$old$,
+ $new$  IF p_type='FACT_PRODUCER'
+ AND t.contract_resolver='private.lf_fact_producer_contract_v1(text)'::regprocedure
+ AND t.implementation_validator='private.lf_fact_producer_implementation_valid_v1(jsonb)'::regprocedure
+ AND t.consumer_scope_resolver='private.lf_fact_producer_scope_v1(text)'::regprocedure
+ AND t.pin_adapter='private.lf_fact_producer_apply_v1(jsonb,text,jsonb)'::regprocedure THEN RETURN true; END IF;
+  RAISE EXCEPTION 'LF_COMPONENT_DISPATCH_UNBOUND:%', p_type;$new$),
+ ('private.lf_component_contract_v1(text,text)', $old$WHEN 'EVALUATOR' THEN RETURN private.lf_evaluator_contract_v1(p_code);$old$,
+ $new$WHEN 'EVALUATOR' THEN RETURN private.lf_evaluator_contract_v1(p_code);
+    WHEN 'FACT_PRODUCER' THEN RETURN private.lf_fact_producer_contract_v1(p_code);$new$),
+ ('private.lf_component_scope_v1(text,text)', $old$WHEN 'EVALUATOR' THEN RETURN private.lf_evaluator_scope_v1(p_code);$old$,
+ $new$WHEN 'EVALUATOR' THEN RETURN private.lf_evaluator_scope_v1(p_code);
+    WHEN 'FACT_PRODUCER' THEN RETURN private.lf_fact_producer_scope_v1(p_code);$new$),
+ ('private.lf_component_revision_admit_v1()', $old$WHEN 'EVALUATOR' THEN ok := private.lf_evaluator_implementation_valid_v1(NEW.implementation);$old$,
+ $new$WHEN 'EVALUATOR' THEN ok := private.lf_evaluator_implementation_valid_v1(NEW.implementation);
+    WHEN 'FACT_PRODUCER' THEN ok := private.lf_fact_producer_implementation_valid_v1(NEW.implementation);$new$),
+ ('private.lf_component_resolve_pins_v1(text,jsonb,jsonb)', $old$WHEN 'EVALUATOR' THEN p_payload:=private.lf_evaluator_apply_v1(p_payload,pinned.component_code,implementation);$old$,
+ $new$WHEN 'EVALUATOR' THEN p_payload:=private.lf_evaluator_apply_v1(p_payload,pinned.component_code,implementation);
+ WHEN 'FACT_PRODUCER' THEN p_payload:=private.lf_fact_producer_apply_v1(p_payload,pinned.component_code,implementation);$new$)
+ ) AS x(signature,old_text,new_text)
+ LOOP
+  def0:=pg_get_functiondef(to_regprocedure(r.signature));
+  IF def0 IS NULL OR (length(def0)-length(replace(def0,r.old_text,'')))/length(r.old_text)<>1
+  THEN RAISE EXCEPTION 'FACT_PRODUCER_DISPATCH_PREIMAGE_MISMATCH:%',r.signature; END IF;
+  changed0:=replace(def0,r.old_text,r.new_text);
+  EXECUTE changed0;
+ END LOOP;
+END $dispatch$;
+
+INSERT INTO private.lf_component_types_v1
+ (component_type,qualification_subject_type,contract_resolver,implementation_validator,consumer_scope_resolver,pin_adapter,execution_supported)
+ VALUES ('FACT_PRODUCER','FACT_PRODUCER','private.lf_fact_producer_contract_v1(text)'::regprocedure,
+ 'private.lf_fact_producer_implementation_valid_v1(jsonb)'::regprocedure,'private.lf_fact_producer_scope_v1(text)'::regprocedure,
+ 'private.lf_fact_producer_apply_v1(jsonb,text,jsonb)'::regprocedure,true);
+
+INSERT INTO private.lf_component_revisions_v1(component_type,component_code,contract,implementation)
+ SELECT 'FACT_PRODUCER',p.code,private.lf_fact_producer_contract_v1(p.code),
+ jsonb_build_object('entrypoint',p.code,'definition_sha256',encode(sha256(convert_to(pg_get_functiondef(to_regprocedure(p.code)),'UTF8')),'hex'))
+ FROM (VALUES ('public.lf_execution_facts_v1(text,text)')) p(code);
+
+-- Existing activation entrypoint, with no authority bypass. The caller must
+-- supply the exact revision's accredited receipt and ACTIVATE Train execution.
+CREATE FUNCTION private.lf_fact_producer_activate_v1(p_code text,p_revision text,p_qualification uuid,p_train text) RETURNS bigint
+LANGUAGE sql SET search_path=pg_catalog,private AS $fn$
+ SELECT private.lf_component_activate_v1('FACT_PRODUCER',p_code,p_revision,p_qualification,p_train)
+$fn$;
+
+REVOKE ALL ON FUNCTION private.lf_fact_producer_contract_v1(text),
+ private.lf_fact_producer_scope_v1(text),private.lf_fact_producer_implementation_valid_v1(jsonb),
+ private.lf_fact_producer_apply_v1(jsonb,text,jsonb),private.lf_fact_producer_activate_v1(text,text,uuid,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+COMMIT;
