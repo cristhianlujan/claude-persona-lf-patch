@@ -10,7 +10,10 @@ exit. This module lets the next carrier consume exactly that delivery:
 * the predecessor delivery must be the authenticated bot comment on the same
   tracking issue, bound to the same program and to the declared receipt digest;
 * the predecessor stage must be a dependency of the current stage, or the same
-  stage (continuation of an unfinished stage);
+  stage (continuation of an unfinished stage). Advancing to another stage
+  requires that the predecessor carrier was declared ``closes_stage`` and its
+  local terminal readback was verified; a partial exit only admits a
+  continuation of its own stage;
 * consumption is recorded once with ``LF_NATIVE_SUCCESSOR_ADMISSION_V1``. GitHub
   comment ids are monotonic, so the earliest admission citing a predecessor
   wins and any other consumer fails closed. Re-running the same consumer is
@@ -51,8 +54,8 @@ def program_spec(config):
         require("predecessors" not in config, "PROGRAM_PREDECESSOR_WITHOUT_PROGRAM")
         return None
     p = config["program"]
-    require(isinstance(p, dict) and set(p) == {"plan_path", "plan_ref", "plan_sha256", "stage_id"},
-            "PROGRAM_SPEC_INVALID")
+    require(isinstance(p, dict) and set(p) - {"closes_stage"} == {"plan_path", "plan_ref", "plan_sha256", "stage_id"}
+            and isinstance(p.get("closes_stage", False), bool), "PROGRAM_SPEC_INVALID")
     path = p["plan_path"]
     require(isinstance(path, str) and PATH.fullmatch(path) and ".." not in path.split("/")
             and not path.startswith("/"), "PROGRAM_SPEC_INVALID")
@@ -68,7 +71,8 @@ def program_spec(config):
                 and isinstance(item["receipt_sha256"], str) and HEX64.fullmatch(item["receipt_sha256"])
                 and item["exit_comment_id"] not in seen, "PROGRAM_PREDECESSOR_INVALID")
         seen.add(item["exit_comment_id"])
-    return {**p, "predecessors": sorted(preds, key=lambda x: x["exit_comment_id"])}
+    return {**p, "closes_stage": p.get("closes_stage", False),
+            "predecessors": sorted(preds, key=lambda x: x["exit_comment_id"])}
 
 
 def load_plan(receiver, spec):
@@ -138,6 +142,8 @@ def verify_predecessors(receiver, spec, stages, identity):
                 "PROGRAM_PREDECESSOR_FOREIGN_PROGRAM")
         prev = prog.get("stage_id")
         require(prev == spec["stage_id"] or prev in stage["depends_on"], "PROGRAM_STAGE_NOT_ELIGIBLE")
+        # A different stage only advances from a verified stage closure.
+        require(prev == spec["stage_id"] or prog.get("stage_closed") is True, "PROGRAM_PREDECESSOR_STAGE_NOT_CLOSED")
         verified.append({"exit_comment_id": item["exit_comment_id"], "receipt_sha256": item["receipt_sha256"],
                          "stage_id": prev, "local_mandate": material.get("local_mandate")})
     covered = {v["stage_id"] for v in verified}
@@ -162,11 +168,22 @@ def _admissions(receiver):
     return sorted(out, key=lambda x: x[0]["id"])
 
 
-def _owner(admissions, exit_id):
+def _owners(admissions):
+    """All-or-nothing ownership: in id order, an admission wins only if every
+    exit it cites is still unowned; a losing admission owns nothing."""
+    owners = {}
     for c, material in admissions:
-        if exit_id in (material.get("predecessor_exit_comment_ids") or []):
-            return c
-    return None
+        ids = material.get("predecessor_exit_comment_ids")
+        if not isinstance(ids, list) or not ids:
+            continue
+        if all(i not in owners for i in ids):
+            for i in ids:
+                owners[i] = c
+    return owners
+
+
+def _owner(admissions, exit_id):
+    return _owners(admissions).get(exit_id)
 
 
 def claim_predecessors(receiver, identity, spec, verified):
@@ -210,8 +227,8 @@ def claim_predecessors(receiver, identity, spec, verified):
             "body_sha256": hashlib.sha256(body.encode()).hexdigest(), "material": material}
 
 
-def admit_program_stage(receiver, config):
-    """Entry point used by the runner before the local operation is admitted.
+def verify_program_stage(receiver, config):
+    """Read-only check before local setup. No consumption is recorded here.
 
     Returns None when the owner event declares no program (legacy carriers).
     """
@@ -221,9 +238,31 @@ def admit_program_stage(receiver, config):
     stages = load_plan(receiver, spec)
     identity = program_identity(receiver, spec)
     verified = verify_predecessors(receiver, spec, stages, identity)
-    admission = claim_predecessors(receiver, identity, spec, verified) if verified else None
     return {"program_sha256": identity["program_sha256"], "plan_path": spec["plan_path"],
             "plan_ref": spec["plan_ref"], "plan_sha256": spec["plan_sha256"],
-            "stage_id": spec["stage_id"], "predecessors": verified,
-            "admission_comment_id": admission["comment_id"] if admission else None,
-            "entry_stage": not verified}
+            "stage_id": spec["stage_id"], "closes_stage": spec["closes_stage"],
+            "predecessors": verified, "admission_comment_id": None, "entry_stage": not verified,
+            "_spec": spec, "_identity": identity}
+
+
+def claim_program_stage(receiver, program):
+    """Record consumption only after the local operation is admitted and open.
+    A later local failure keeps the reservation with this same consumer, which
+    can re-run idempotently; no other carrier can take it over."""
+    if program is None or not program["predecessors"]:
+        return program
+    # Re-verify at claim time: the exits must be unchanged since setup.
+    verified = verify_predecessors(receiver, program["_spec"],
+                                   load_plan(receiver, program["_spec"]), program["_identity"])
+    require(verified == program["predecessors"], "PROGRAM_PREDECESSOR_CHANGED")
+    admission = claim_predecessors(receiver, program["_identity"], program["_spec"], verified)
+    return {**program, "admission_comment_id": admission["comment_id"]}
+
+
+def public_view(program):
+    return {k: v for k, v in program.items() if not k.startswith("_")}
+
+
+def admit_program_stage(receiver, config):
+    """Verify and claim in one call (used by tests and non-runner callers)."""
+    return claim_program_stage(receiver, verify_program_stage(receiver, config))

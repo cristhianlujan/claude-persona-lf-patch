@@ -56,11 +56,12 @@ def identity():
     return pc["program_identity"](rec, spec)["program_sha256"]
 
 
-def exit_body(stage, receipt="d" * 64, program_sha=None, **over):
+def exit_body(stage, receipt="d" * 64, program_sha=None, closed=True, **over):
     material = {"action": "CONTINUE_CANONICAL_NEXT_CONTRACT", "receipt_sha256": receipt,
                 "effect_authority": False, "global_completion_attested": False,
                 "local_mandate": {"pr_number": 9},
-                "program": {"program_sha256": program_sha or identity(), "stage_id": stage}}
+                "program": {"program_sha256": program_sha or identity(), "stage_id": stage,
+                            "stage_closed": closed}}
     material.update(over)
     return pc["EXIT_PREFIX"] + pc["compact"](material)
 
@@ -192,6 +193,38 @@ class ProgramAdmission(unittest.TestCase):
                                        {"exit_comment_id": e2, "receipt_sha256": "2" * 64}]))
         self.assertEqual(len(out["predecessors"]), 2)
 
+    def test_partial_exit_cannot_advance_stage(self):
+        e = self.gh.add(exit_body("S0", closed=False))
+        with self.assertRaisesRegex(RuntimeError, "PROGRAM_PREDECESSOR_STAGE_NOT_CLOSED"):
+            self.admit(config("S1", [{"exit_comment_id": e, "receipt_sha256": "d" * 64}]))
+        self.assertEqual(self.gh.posts, 0)
+
+    def test_partial_exit_admits_same_stage_continuation(self):
+        e = self.gh.add(exit_body("S1", closed=False))
+        out = self.admit(config("S1", [{"exit_comment_id": e, "receipt_sha256": "d" * 64}]))
+        self.assertIsNotNone(out["admission_comment_id"])
+
+    def test_verification_records_nothing_before_local_admission(self):
+        e = self.gh.add(exit_body("S0"))
+        v = pc["verify_program_stage"](self.gh.receiver, config(
+            "S1", [{"exit_comment_id": e, "receipt_sha256": "d" * 64}]))
+        self.assertIsNone(v["admission_comment_id"])
+        self.assertEqual(self.gh.posts, 0)
+        self.assertNotIn("_spec", pc["public_view"](v))
+        out = pc["claim_program_stage"](self.gh.receiver, v)
+        self.assertEqual(self.gh.posts, 1)
+        self.assertIsNotNone(out["admission_comment_id"])
+
+    def test_losing_joint_claim_consumes_nothing(self):
+        x = self.gh.add(exit_body("S1", receipt="1" * 64))
+        y = self.gh.add(exit_body("S2", receipt="2" * 64))
+        # A earlier admission owns X; B's later joint claim on X+Y loses entirely.
+        self.gh.add(pc["ADMISSION_PREFIX"] + pc["compact"]({"predecessor_exit_comment_ids": [x]}))
+        self.gh.add(pc["ADMISSION_PREFIX"] + pc["compact"]({"predecessor_exit_comment_ids": [x, y]}))
+        owners = pc["_owners"](pc["_admissions"](self.gh.receiver))
+        self.assertIn(x, owners)
+        self.assertNotIn(y, owners)
+
     def test_plan_digest_mismatch_blocks(self):
         with self.assertRaisesRegex(RuntimeError, "PROGRAM_PLAN_DIGEST_MISMATCH"):
             self.admit(config("S0", sha="0" * 64))
@@ -254,9 +287,11 @@ class RunnerBinding(unittest.TestCase):
         mandate = {"repository": "fixture/repo", "branch": "b", "pr_number": 1, "tracking_issue": 2,
                    "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT", "mandate_sha256": "a" * 64}
         program = {"program_sha256": identity(), "plan_path": "plan.json", "plan_ref": REF,
-                   "plan_sha256": PLAN_SHA, "stage_id": "S0", "admission_comment_id": None}
+                   "plan_sha256": PLAN_SHA, "stage_id": "S0", "admission_comment_id": None,
+                   "closes_stage": True}
         h = runner["publish_exit_continuation"](rec, receipt, path, mandate, program)
         self.assertEqual(h["material"]["program"]["stage_id"], "S0")
+        self.assertTrue(h["material"]["program"]["stage_closed"])
         # The successor can consume exactly this delivery.
         gh2 = FakeGitHub()
         gh2.rows = [dict(rows[0], issue_url="https://api.github.com/repos/fixture/repo/issues/2")]

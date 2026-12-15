@@ -1242,6 +1242,15 @@ def terminal_readback(final, history, steps, eid, offer):
             "parent_completion_attested":False,"terminal_response_allowed":False,
             "next_action":"RECOVER_CANONICAL_PARENT_CONTRACT"}
 
+def claim_program_stage(program_api, receiver, program):
+    if program is None:
+        return None
+    program=program_api["claim_program_stage"](receiver,program)
+    if program["admission_comment_id"] is not None:
+        print("LF_NATIVE_PROGRAM_STAGE_ADMITTED="+compact(program_api["public_view"](program)),flush=True)
+    return program
+
+
 def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate, program=None):
     """Deliver the existing exit obligation to the owning native session.
     A local result cannot attest the original owner plan. No new dispatch,
@@ -1312,6 +1321,9 @@ def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate, pr
                 and isinstance(program.get("stage_id"),str),"NATIVE_EXIT_CONTINUATION_SCOPE_INVALID")
         material["program"]={k:program[k] for k in ("program_sha256","plan_path","plan_ref",
             "plan_sha256","stage_id","admission_comment_id")}
+        # Published only after verified local terminal readback, so a declared
+        # stage closure is closed; otherwise the exit admits only continuation.
+        material["program"]["stage_closed"]=program.get("closes_stage") is True
     body="LF_NATIVE_EXIT_CONTINUATION_V1\n"+compact(material)
     def exact():
         return [c for c in receiver.comments() if c.get("body")==body
@@ -2354,9 +2366,12 @@ def _run(receiver,native_dispatch):
     mandate=direct_mandate_identity(receiver,config)
     local_mandate=mandate
     # Generic staged-program successor admission (no-op without "program").
-    program=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))["admit_program_stage"](receiver,config)
+    # Read-only verification now; consumption is recorded only once the local
+    # operation is admitted and open (claim_program_stage).
+    program_api=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))
+    program=program_api["verify_program_stage"](receiver,config)
     if program is not None:
-        print("LF_NATIVE_PROGRAM_STAGE_ADMITTED="+compact(program),flush=True)
+        print("LF_NATIVE_PROGRAM_STAGE_VERIFIED="+compact(program_api["public_view"](program)),flush=True)
     prepare_steps(receiver,root,steps)
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
@@ -2393,6 +2408,7 @@ def _run(receiver,native_dispatch):
         init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate)
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
+        program=claim_program_stage(program_api,receiver,program)
         result=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
         publish_exit_continuation(receiver,result,receipt_path,local_mandate,program)
         return 0
@@ -2414,6 +2430,7 @@ def _run(receiver,native_dispatch):
     init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"],mandate)
     init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=parent)
     require(init["offer"]["state"]=="OPEN","NATIVE_CHILD_OPEN_FAILED")
+    program=claim_program_stage(program_api,receiver,program)
     pre=receiver.sql("""SELECT jsonb_build_object('offer',private.lf_native_sandbox_offer_v1(:'eid'),
       'binding',public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child'));""",parent,"",child=eid)
     require(pre["offer"]["code"]=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED"
