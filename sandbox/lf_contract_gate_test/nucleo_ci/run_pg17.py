@@ -977,8 +977,22 @@ END $d04_predecessor$;
             # in this disposable source projection.
             ddl = gate_def[0]
             for target in ("lf_ops.errores_catalogo(error_id)", "lf_ops.errores_ocurrencias(occurrence_id)"):
-                if relation_missing(target.split("(")[0]):
-                    ddl = ddl.replace(" references " + target, "")
+                relation, column = target[:-1].split("(")
+                # A same-named legacy projection can lack the exact referenced
+                # key. Only the disposable source projection may omit that FK.
+                target_key = psql(container, """
+                    SELECT EXISTS(
+                      SELECT 1 FROM pg_constraint c JOIN pg_attribute a
+                        ON a.attrelid=c.conrelid AND c.conkey=ARRAY[a.attnum]
+                      WHERE c.conrelid=to_regclass(""" + sql_literal(relation) + """)
+                        AND a.attname=""" + sql_literal(column) + """
+                        AND NOT a.attisdropped AND c.contype IN ('p','u'));
+                """).stdout.strip()
+                if target_key != "t":
+                    fragment = " references " + target
+                    if ddl.count(fragment) != 1:
+                        raise RuntimeError("HARNESS_EKB_GATE_FK_SOURCE_DRIFT")
+                    ddl = ddl.replace(fragment, "")
             psql(container, ddl)
         print("HARNESS_SHARED_EVIDENCE_BOOTSTRAP operation_scope=* gate_schema=present receipt_seeded=false native_runtime_attested=false", flush=True)
     print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true catalog_tables="
