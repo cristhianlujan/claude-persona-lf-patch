@@ -1,0 +1,245 @@
+{
+  "schema_version": "saly.private_candidate_readback.v1",
+  "scope": "PRIVATE_CANDIDATE_EXTERNAL",
+  "baseline_revision": "ee4d025d18e8428c3a1e05f644b364b8699ef4c4",
+  "binding": {
+    "asset_scope": "PRIVATE_CANDIDATE_EXTERNAL",
+    "inventory_sha256": "88332d68a490776e32d6bd9ed25a6ce72a0dccd4f65d293dffc70e7b180cfda7",
+    "manifest_file_sha256": "905ee28be9824b0e9a4f3d549ebd570dd0df77249027f1409440b59b2951cf43",
+    "logo_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+    "photo_sha256": "10d5336843bb6f89f99962117b2d416895d9d5d8cde824e888218f673d8f4581",
+    "historical_photo_sha256": "9d0a2325a5a16f4a319136215d7b476811e40946c66ee938a889b82b67d65d62",
+    "photo_official": false,
+    "effect_authority": false,
+    "db_resolution_attested": false
+  },
+  "status": "PASS_LOCAL_CANDIDATE_ONLY",
+  "source_file_sha256": {
+    "sandbox_runs/saly_v04_final/sdk/visual_engine/renderer.py": "755f5e78d8458618f86fbff80a3d9e320c1873cc8704c29d55fae7339fe9853e",
+    "sandbox_runs/saly_v04_final/sdk/visual_engine/qa_checks.py": "695b002bfa52183b3f2a7b11c80b544eff9ee85f95d3a523032b6c92d650b21e",
+    "sandbox_runs/saly_v04_final/sdk/visual_engine/run_private_candidate.py": "f8b835676e2733f578e5f906a35e8f4bfcb5d8facb74cdaa0432124b8c694a5f"
+  },
+  "channels": [
+    {
+      "channel": "mobile",
+      "dimensions": [
+        390,
+        844
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true,
+        "resolution_bound": true,
+        "private_candidate_bound": true,
+        "manifest_template_replay": true,
+        "live_overflow": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [],
+      "clipped_text": [],
+      "raster_replay": {
+        "changed_pixels": 0,
+        "max_channel_delta": 0,
+        "pixel_identical": true,
+        "limit_fraction": 0.0001,
+        "limit_channel_delta": 1
+      },
+      "png_sha256": "bcda324da7391518bc6d1b1353624bad6716541c0ad564762acb7e4fcb2a390c",
+      "html_sha256": "900dfe93ecc212072b72ad21b9c8ac38a00887ee91d4d54abef66de8a3e76e7d",
+      "status": "PASS"
+    },
+    {
+      "channel": "web",
+      "dimensions": [
+        1440,
+        900
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true,
+        "resolution_bound": true,
+        "private_candidate_bound": true,
+        "manifest_template_replay": true,
+        "live_overflow": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [
+        1
+      ],
+      "clipped_text": [],
+      "raster_replay": {
+        "changed_pixels": 0,
+        "max_channel_delta": 0,
+        "pixel_identical": true,
+        "limit_fraction": 0.0001,
+        "limit_channel_delta": 1
+      },
+      "png_sha256": "16fb3c374b9285f6977e73de59a29f0ad36c398bce4d8e48cf3d172b455e9477",
+      "html_sha256": "83c852430242037f745d1aaadc3e78c767f31bec2dc2d05ab18f4d232b622727",
+      "status": "PASS"
+    },
+    {
+      "channel": "slide",
+      "dimensions": [
+        1600,
+        900
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true,
+        "resolution_bound": true,
+        "private_candidate_bound": true,
+        "manifest_template_replay": true,
+        "live_overflow": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [
+        1
+      ],
+      "clipped_text": [],
+      "raster_replay": {
+        "changed_pixels": 0,
+        "max_channel_delta": 0,
+        "pixel_identical": true,
+        "limit_fraction": 0.0001,
+        "limit_channel_delta": 1
+      },
+      "png_sha256": "46acc3a01122897d72f1661d96b2a1acb3894098304bcdf3b4a65abf93f10038",
+      "html_sha256": "69d6ad316e11a762c1a8595a436a6735119fcf72a7c2f64972a86fc83b70461e",
+      "status": "PASS"
+    },
+    {
+      "channel": "social",
+      "dimensions": [
+        1080,
+        1350
+      ],
+      "checks": {
+        "dimensions": true,
+        "official_logo": true,
+        "photo_asset": true,
+        "photo_bottom": true,
+        "no_text_clipping": true,
+        "allowed_backgrounds": true,
+        "zero_dark_surface": true,
+        "overflow_ok": true,
+        "png_readback": true,
+        "resolution_bound": true,
+        "private_candidate_bound": true,
+        "manifest_template_replay": true,
+        "live_overflow": true
+      },
+      "dark_surface_area": 0.0,
+      "photo_bottom_gap_px": [
+        1
+      ],
+      "clipped_text": [],
+      "raster_replay": {
+        "changed_pixels": 0,
+        "max_channel_delta": 0,
+        "pixel_identical": true,
+        "limit_fraction": 0.0001,
+        "limit_channel_delta": 1
+      },
+      "png_sha256": "d784d0e67013575d939fcff567b0df61016e4610bf3185758608c0af5f84949c",
+      "html_sha256": "f202fd6bb6cb4e645aa905039016c4e86de312522574e0df3826bcc163d13222",
+      "status": "PASS"
+    }
+  ],
+  "negative_tests": [
+    {
+      "test": "historical_guard_rejects_successor",
+      "expected": "PHOTO_HASH_MISMATCH",
+      "observed": "PHOTO_HASH_MISMATCH",
+      "status": "PASS"
+    },
+    {
+      "test": "inventory_digest_tampered",
+      "expected": "PRIVATE_CANDIDATE_INVENTORY_HASH_MISMATCH",
+      "observed": "PRIVATE_CANDIDATE_INVENTORY_HASH_MISMATCH",
+      "status": "PASS"
+    },
+    {
+      "test": "manifest_digest_tampered",
+      "expected": "PRIVATE_CANDIDATE_MANIFEST_HASH_MISMATCH",
+      "observed": "PRIVATE_CANDIDATE_MANIFEST_HASH_MISMATCH",
+      "status": "PASS"
+    },
+    {
+      "test": "successor_official_claim",
+      "expected": "PRIVATE_CANDIDATE_PROVENANCE_INVALID",
+      "observed": "PRIVATE_CANDIDATE_PROVENANCE_INVALID",
+      "status": "PASS"
+    },
+    {
+      "test": "production_authority_claim",
+      "expected": "PRIVATE_CANDIDATE_SCOPE_INVALID",
+      "observed": "PRIVATE_CANDIDATE_SCOPE_INVALID",
+      "status": "PASS"
+    },
+    {
+      "test": "changed_photo_sha",
+      "expected": "PRIVATE_CANDIDATE_ASSET_HASH_MISMATCH",
+      "observed": "PRIVATE_CANDIDATE_ASSET_HASH_MISMATCH",
+      "status": "PASS"
+    },
+    {
+      "test": "mixed_db_resolution",
+      "expected": "PRIVATE_CANDIDATE_MIXED_SCOPE_FORBIDDEN",
+      "observed": "PRIVATE_CANDIDATE_MIXED_SCOPE_FORBIDDEN",
+      "status": "PASS"
+    },
+    {
+      "test": "mixed_synthetic_scope",
+      "expected": "PRIVATE_CANDIDATE_MIXED_SCOPE_FORBIDDEN",
+      "observed": "PRIVATE_CANDIDATE_MIXED_SCOPE_FORBIDDEN",
+      "status": "PASS"
+    },
+    {
+      "test": "ci_private_asset_forbidden",
+      "expected": "PRIVATE_CANDIDATE_SYNTHETIC_FORBIDDEN",
+      "observed": "PRIVATE_CANDIDATE_SYNTHETIC_FORBIDDEN",
+      "status": "PASS"
+    }
+  ],
+  "passed": 4,
+  "negative_passed": 9,
+  "scope_limits": {
+    "official_photo_approval": false,
+    "effect_authority": false,
+    "db_resolution_attested": false,
+    "native_execution_attested": false,
+    "production_writes": 0,
+    "ci_accreditation_of_this_revision": "NOT_YET_VERIFIED",
+    "human_visual_judgment": "PENDING",
+    "binary_payloads_in_git": 0
+  },
+  "reproduction": "Use run_private_candidate.py with external Drive assets and explicit inventory and manifest SHA256 pins. The original v0.4.6 PHOTO_HASH guard remains unchanged.",
+  "private_artifacts": {
+    "storage": "GOOGLE_DRIVE_PRIVATE",
+    "qa_report_sha256": "59e0a4bf62f8a72327dc9d37aa966bc27a384025bee4c28957a2f71243c1c0c8",
+    "render_bundle_sha256": "6704a9cc9b66421195c10b18bf2ed329707622033fee9c36dc33852deefce4c2",
+    "contact_sheet_sha256": "e631cb132b8a4af15805a810350e85e2895fe0081f44f78cc8bd24af60892405"
+  }
+}
