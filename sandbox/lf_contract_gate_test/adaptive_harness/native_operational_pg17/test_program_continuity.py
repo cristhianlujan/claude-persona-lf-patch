@@ -284,6 +284,25 @@ class RunnerBinding(unittest.TestCase):
         b = runner["direct_mandate_identity"](self.receiver(), config("S0"))["mandate_sha256"]
         self.assertNotEqual(a, b)
 
+    def test_failed_post_admission_claim_leaves_recovery_checkpoint(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "receipt.json"
+
+        def sql(*a, **k):
+            raise RuntimeError("fixture: no db")
+        rec = SimpleNamespace(head="b" * 40, run="r", sql=sql)
+
+        def hook():
+            raise RuntimeError("PROGRAM_PREDECESSOR_ALREADY_CONSUMED")
+        with self.assertRaisesRegex(RuntimeError, "PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
+            runner["consume_operation"](rec, None, {}, "owner", "eid", [], {"offer": {"state": "OPEN"}},
+                                        path, before_dispatch=hook)
+        checkpoint = json.loads(path.read_text())
+        self.assertEqual(checkpoint["state"], "NATIVE_OPERATION_NOT_COMPLETED")
+        self.assertEqual(checkpoint["reason"], "PROGRAM_PREDECESSOR_ALREADY_CONSUMED")
+        self.assertFalse(checkpoint["effect_authority"])
+
     def test_exit_carries_program_for_successor(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

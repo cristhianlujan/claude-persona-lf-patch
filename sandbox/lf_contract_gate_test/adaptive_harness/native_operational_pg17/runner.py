@@ -2183,13 +2183,18 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     return rb if details else rb["attempts_used"]+inherited
 
 
-def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None):
+def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
+                      before_dispatch=None):
     history=[]
     offer=init["offer"]
     inherited=init.get("prior_recovery")
     if inherited:
         bind_prior_recovery(receiver,eid,init["direct_mandate"],inherited)
     try:
+        # Post-admission hooks (e.g. staged-program successor claim) run inside
+        # the existing checkpoint boundary, so a failure leaves a recovery receipt.
+        if before_dispatch is not None:
+            before_dispatch()
         while offer["state"]=="OPEN":
             o=offer["offer"]; did=o["dispatch_id"]; cursor=o["cursor_step"]
             binding={"execution_id":eid,"dispatch_id":did,"cursor_step":cursor,"head_sha":receiver.head,
@@ -2391,6 +2396,9 @@ def _run(receiver,native_dispatch):
     program=verify_program_stage(program_api,receiver,config,mandate)
     if program is not None:
         print("LF_NATIVE_PROGRAM_STAGE_VERIFIED="+compact(program_api["public_view"](program)),flush=True)
+    program_box=[program]
+    def claim_hook():
+        program_box[0]=claim_program_stage(program_api,receiver,program_box[0])
     prepare_steps(receiver,root,steps)
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
@@ -2427,9 +2435,9 @@ def _run(receiver,native_dispatch):
         init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate)
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
-        program=claim_program_stage(program_api,receiver,program)
-        result=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
-        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program)
+        result=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,
+                                 before_dispatch=claim_hook)
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program_box[0])
         return 0
 
     # Both operations and their exact relationship are pinned from the owner
@@ -2449,7 +2457,6 @@ def _run(receiver,native_dispatch):
     init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"],mandate)
     init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=parent)
     require(init["offer"]["state"]=="OPEN","NATIVE_CHILD_OPEN_FAILED")
-    program=claim_program_stage(program_api,receiver,program)
     pre=receiver.sql("""SELECT jsonb_build_object('offer',private.lf_native_sandbox_offer_v1(:'eid'),
       'binding',public.lf_native_sandbox_bind_child_terminal_v1(:'eid',:'child'));""",parent,"",child=eid)
     require(pre["offer"]["code"]=="NATIVE_PARENT_CHILD_TERMINAL_REQUIRED"
@@ -2462,7 +2469,8 @@ def _run(receiver,native_dispatch):
       SELECT private.lf_native_sandbox_offer_v1(:'eid');
       ROLLBACK;""",parent,"")
     require(drift.get("code")=="NATIVE_PARENT_BINDING_INVALID","NATIVE_PARENT_DRIFT_NOT_REFUSED")
-    child=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
+    child=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,
+                            before_dispatch=claim_hook)
     parent_offer=None
     parent_started=False
     result=None
@@ -2486,7 +2494,7 @@ def _run(receiver,native_dispatch):
             "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT"})
         receipt_path.write_text(compact(result)+"\n")
         print("NATIVE_PG17_PARENT_TERMINAL="+compact(result["exit_gate"]),flush=True)
-        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program)
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate,program_box[0])
         return 0
     except Exception as exc:
         if str(exc)=="SUPERSEDED_BY_MERGE":
