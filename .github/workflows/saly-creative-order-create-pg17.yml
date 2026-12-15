@@ -5194,6 +5194,9 @@ jobs:
           print("SALY_P5_HARNESS_RECEIPT_VERIFIED "+json.dumps({"state":consumed["state"],"source_ref":consumed["source_ref"],
               "payload_sha256":consumed["payload_sha256"],"head_sha":head,"effect_authority":False},sort_keys=True))
           PY
+      - name: Verify declared P5 producer binding candidate
+        if: needs.visual-evidence-gate-qualification.result == 'success'
+        run: python3 tests/pg17/test_saly_p5_binding_candidate.py /tmp/saly-p5-receipt/readback.json
       - uses: actions/upload-artifact@v4
         with:
           name: saly-p5-harness-readback-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}

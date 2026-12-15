@@ -8,6 +8,8 @@
     "sandbox/lf_contract_gate_test/P0_VISUAL_QUALITY_REGRESSION_BUNDLE_V1.py": "RUNTIME_TESTING",
     "sandbox/story_creator_p0_visual/v1.1/scripts/audit_p0_handoff_v3_compliance.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/visual_evidence_gate/test_legacy_p0_visual_coverage_v1.py": "RUNTIME_TESTING",
-    "sandbox/story_creator_p0_visual/v1.1/manifest.visual-fidelity-v3.json": "RUNTIME_TESTING"
+    "sandbox/story_creator_p0_visual/v1.1/manifest.visual-fidelity-v3.json": "RUNTIME_TESTING",
+    "tests/pg17/test_saly_p5_binding_candidate.json": "RUNTIME_TESTING",
+    "tests/pg17/test_saly_p5_binding_candidate.py": "RUNTIME_TESTING"
   }
 }
