@@ -101,4 +101,66 @@ REVOKE ALL ON FUNCTION private.lf_fact_producer_contract_v1(text),
  private.lf_fact_producer_scope_v1(text),private.lf_fact_producer_implementation_valid_v1(jsonb),
  private.lf_fact_producer_apply_v1(jsonb,text,jsonb),private.lf_fact_producer_activate_v1(text,text,uuid,text)
  FROM PUBLIC,anon,authenticated,service_role;
+
+-- L08.2 step 2: additive coverage, distinct executable identity.
+-- The original public producer and its historical fingerprint remain intact.
+CREATE FUNCTION private.lf_execution_facts_minor_v1(p_execution_id text,p_stage text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog,private AS $minor$
+DECLARE f jsonb;
+BEGIN
+ f:=public.lf_execution_facts_v1(p_execution_id,p_stage);
+ IF f->>'outcome' IS DISTINCT FROM 'RESOLVED' THEN RETURN f; END IF;
+ f:=jsonb_set(f,'{resolved,canonical_terminal_readback_present}',
+   coalesce(f#>'{continuity_readback,terminal,canonical_terminal_readback}','null'::jsonb),true);
+ RETURN jsonb_set(f,'{resolved_count}',to_jsonb((SELECT count(*) FROM jsonb_each(f->'resolved') x WHERE x.value<>'null'::jsonb)));
+END $minor$;
+
+CREATE OR REPLACE FUNCTION private.lf_fact_producer_implementation_valid_v1(p_implementation jsonb) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $fn$
+ SELECT coalesce(jsonb_typeof(p_implementation)='object'
+ AND p_implementation-ARRAY['entrypoint','definition_sha256']='{}'::jsonb
+ AND p_implementation->>'entrypoint' IN ('public.lf_execution_facts_v1(text,text)','private.lf_execution_facts_minor_v1(text,text)')
+ AND p_implementation->>'definition_sha256'=encode(sha256(convert_to(pg_get_functiondef(to_regprocedure(p_implementation->>'entrypoint')),'UTF8')),'hex'),false)
+$fn$;
+
+CREATE OR REPLACE FUNCTION private.lf_fact_producer_apply_v1(p_payload jsonb,p_code text,p_implementation jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog,private AS $fn$
+BEGIN
+ IF private.lf_fact_producer_contract_v1(p_code) IS NULL
+ OR private.lf_fact_producer_implementation_valid_v1(p_implementation) IS NOT TRUE
+ OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
+ OR p_payload-ARRAY['execution_id','stage']<>'{}'::jsonb
+ OR jsonb_typeof(p_payload->'execution_id') IS DISTINCT FROM 'string'
+ OR nullif(btrim(p_payload->>'execution_id'),'') IS NULL
+ OR (p_payload ? 'stage' AND jsonb_typeof(p_payload->'stage') NOT IN ('string','null'))
+ THEN RETURN NULL; END IF;
+ CASE p_implementation->>'entrypoint'
+ WHEN 'public.lf_execution_facts_v1(text,text)' THEN
+  RETURN public.lf_execution_facts_v1(p_payload->>'execution_id',p_payload->>'stage');
+ WHEN 'private.lf_execution_facts_minor_v1(text,text)' THEN
+  RETURN private.lf_execution_facts_minor_v1(p_payload->>'execution_id',p_payload->>'stage');
+ ELSE RETURN NULL;
+ END CASE;
+END $fn$;
+
+INSERT INTO private.lf_component_revisions_v1(component_type,component_code,contract,implementation)
+ SELECT 'FACT_PRODUCER',p.code,private.lf_fact_producer_contract_v1(p.code),
+ jsonb_build_object('entrypoint',p.entrypoint,'definition_sha256',encode(sha256(convert_to(pg_get_functiondef(to_regprocedure(p.entrypoint)),'UTF8')),'hex'))
+ FROM (VALUES ('public.lf_execution_facts_v1(text,text)','private.lf_execution_facts_minor_v1(text,text)')) p(code,entrypoint);
+
+-- Publish the compatible edge atomically with the existing governed activation.
+-- L09's trigger requires pair-specific positive/negative qualification evidence.
+CREATE FUNCTION private.lf_fact_producer_activate_successor_v1(p_code text,p_revision text,p_qualification uuid,p_train text,p_predecessor bigint) RETURNS bigint
+LANGUAGE plpgsql SET search_path=pg_catalog,private AS $fn$
+DECLARE a bigint;
+BEGIN
+ a:=private.lf_fact_producer_activate_v1(p_code,p_revision,p_qualification,p_train);
+ INSERT INTO private.lf_component_succession_v1(predecessor_activation_id,successor_activation_id,disposition)
+ VALUES(p_predecessor,a,'COMPATIBLE');
+ RETURN a;
+END $fn$;
+REVOKE ALL ON FUNCTION private.lf_execution_facts_minor_v1(text,text),
+ private.lf_fact_producer_activate_successor_v1(text,text,uuid,text,bigint)
+ FROM PUBLIC,anon,authenticated,service_role;
+
 COMMIT;
