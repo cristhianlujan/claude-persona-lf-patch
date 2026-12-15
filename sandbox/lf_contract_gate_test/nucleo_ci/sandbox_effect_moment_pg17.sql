@@ -128,6 +128,14 @@ BEGIN
   OR r->'effect_authority' IS DISTINCT FROM 'false'::jsonb
   OR r->'sandbox_completion_readback_verified' IS NOT DISTINCT FROM 'true'::jsonb
  THEN RAISE EXCEPTION 'D04_COMPLETE_UNAUTHORIZED_ACCEPTED';END IF;
+ -- An absent occurrence is not proof of a declared native provider.
+ -- Source-only inspection must retain separate native authenticity obligations.
+ IF position('FACT_MATERIAL_NATIVE_DECLARATION_UNRESOLVED' in definition0)=0
+  OR position('FACT_MATERIAL_NATIVE_DECLARATION_RESOLVER_UNVERIFIED' in definition0)=0
+  OR position('native_decl_pin0.pin_sha256 IS DISTINCT FROM o->>''operation_revision_sha256''' in definition0)=0
+  OR position('native_runtime_attested'',false' in definition0)=0
+ THEN RAISE EXCEPTION 'D04_NATIVE_DECLARED_PROVIDER_SOURCE_DRIFT';END IF;
+ RAISE NOTICE 'D04_NATIVE_DECLARED_PROVIDER_SOURCE_BOUND fixture_only=true native_runtime_attested=false effect_authority=false';
  RAISE NOTICE 'D04_EFFECT_PRODUCER_NEGATIVE_PASS no_effect_preserved=true effect_authority=false actions=ENTER,COMPLETE';
 END $effect_producer$;
 ROLLBACK;

@@ -743,6 +743,7 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  acl_ok0 boolean; transition_oid0 regprocedure; scope_contract0 public.lf_operation_contracts%ROWTYPE;
  owner_pin0 private.lf_execution_pins_v1; continuation_readback0 jsonb; continuity_proof0 jsonb; admission_caller0 jsonb;
  source_policy0 jsonb; source_policy_sha0 text; source_policy_version0 text; source_registry0 jsonb; source_revision0 private.lf_execution_pins_v1; source_material0 jsonb; source_ref0 jsonb; source_route0 jsonb; caller_transport0 jsonb;
+ native_decl_execution0 public.lf_operation_execution%ROWTYPE; native_decl_pin0 private.lf_execution_pins_v1;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -829,6 +830,44 @@ BEGIN
        ORDER BY CASE WHEN key='operation_effect_mode_contract_valid' THEN 0 ELSE 1 END,key LOOP
        IF jsonb_typeof(kv.value) IS DISTINCT FROM 'string' OR nullif(btrim(kv.value#>>'{}'),'') IS NULL THEN
         reason0:='FACT_MATERIAL_MAPPING_INVALID';EXIT;
+       ELSIF kv.key='native_executor_provider' THEN
+        -- Consumer-neutral readback of the DECLARED mode/provider pair only.
+        -- The separate native provenance/session/fallback/execution obligations
+        -- are not inferred from the manifest, an OIDC claim or this result.
+        resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
+        IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/native_executor_provider'
+         OR resolver_oid0 IS NULL
+         OR d#>>'{fact_resolver_definition_sha256,native_executor_provider}' IS DISTINCT FROM
+            encode(sha256(convert_to(pg_get_functiondef(resolver_oid0),'UTF8')),'hex')
+         OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='text')
+        THEN reason0:='FACT_MATERIAL_NATIVE_DECLARATION_RESOLVER_UNVERIFIED';EXIT;END IF;
+        SELECT * INTO native_decl_execution0 FROM public.lf_operation_execution
+         WHERE execution_id=p_execution_id;
+        native_decl_pin0:=private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION');
+        IF native_decl_execution0.execution_id IS DISTINCT FROM p_execution_id
+         OR native_decl_execution0.operation_code IS DISTINCT FROM ctx->>'operation_code'
+         OR native_decl_execution0.status IS DISTINCT FROM 'IN_PROGRESS'
+         OR native_decl_pin0.seq IS NULL
+         OR native_decl_pin0.pin_sha256 IS DISTINCT FROM o->>'operation_revision_sha256'
+         OR native_decl_pin0.pin_sha256 IS DISTINCT FROM b->>'operation_revision_sha256'
+         OR native_decl_pin0.pin_sha256 IS DISTINCT FROM public.lf_operation_revision_sha256_v1(native_decl_execution0.operation_code)
+         OR jsonb_typeof(native_decl_execution0.manifest->'executor_mode') IS DISTINCT FROM 'string'
+         OR jsonb_typeof(native_decl_execution0.manifest->'executor_provider') IS DISTINCT FROM 'string'
+         OR nullif(btrim(native_decl_execution0.manifest->>'executor_provider'),'') IS NULL
+         OR rb#>'{resolved,native_executor_mode}' IS DISTINCT FROM native_decl_execution0.manifest->'executor_mode'
+        THEN reason0:='FACT_MATERIAL_NATIVE_DECLARATION_UNRESOLVED';EXIT;END IF;
+        -- Report the observed pair even when inconsistent; the existing rule,
+        -- not the producer, judges whether the declared pairing is permitted.
+        vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,
+         'value',native_decl_execution0.manifest->'executor_provider'));
+        source_refs0:=source_refs0||jsonb_build_object(kv.key,jsonb_build_object(
+         'execution_id',p_execution_id,'operation_code',native_decl_execution0.operation_code,
+         'operation_revision_sha256',native_decl_pin0.pin_sha256,
+         'prepared_receipt_sha256',p_prepared_sha,
+         'declared_mode',native_decl_execution0.manifest->'executor_mode',
+         'declared_provider',native_decl_execution0.manifest->'executor_provider',
+         'manifest_sha256',private.lf_sha256_jsonb_v1(native_decl_execution0.manifest),
+         'native_runtime_attested',false,'effect_authority',false));
        ELSIF kv.key='contract_input_shape_valid' THEN
         -- Only the provider's three logical inputs are supported here.
         -- The live step declaration must match; no inference from field names.
@@ -3160,9 +3199,8 @@ BEGIN
     "timing": "al comprobar par nativo modo/proveedor",
     "type": "text",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "No authenticated native provider receipt bound to this execution and request has been established."
+    "reason": "Read the declared provider from the exact current execution and its operation revision; native authenticity remains a separate mandatory obligation.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "native_session_current": {
     "timing": "al ejecutar o reanudar conversación propietaria",
