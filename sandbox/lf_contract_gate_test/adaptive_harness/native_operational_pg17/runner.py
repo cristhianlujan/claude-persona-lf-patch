@@ -1028,6 +1028,27 @@ def collect_claim_responses(receiver, public, posted, owner, canonical, canonica
     return matches
 
 
+def poll_native_comments(receiver, deadline):
+    """Retry only transient, read-only polling failures; never replay a POST."""
+    delays=(1,2)
+    for attempt in range(len(delays)+1):
+        if time.monotonic()>=deadline:
+            raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
+        require_current(receiver,"NATIVE_HEAD_CHANGED")
+        try:
+            return receiver.comments()
+        except RuntimeError as exc:
+            if str(exc) not in {
+                "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:502",
+                "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503",
+                "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:504",
+            } or attempt>=len(delays) or time.monotonic()+delays[attempt]>=deadline:
+                raise
+            print("NATIVE_COMMENT_READ_TRANSIENT_RETRY="+compact({
+                "code":str(exc),"retry":attempt+1,"effect_authority":False}),flush=True)
+            time.sleep(delays[attempt])
+
+
 def exchange(receiver,cp):
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
             and cp.get("effect_authority") is False,"NATIVE_HANDOFF_INVALID")
@@ -1102,7 +1123,7 @@ def exchange(receiver,cp):
     deadline=time.monotonic()+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
     while time.monotonic()<deadline:
         require_current(receiver,"NATIVE_HEAD_CHANGED")
-        comments=receiver.comments()
+        comments=poll_native_comments(receiver,deadline)
         if helper is not None:
             matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
         else:
