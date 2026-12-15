@@ -5,7 +5,7 @@ from io import BytesIO
 from pathlib import Path
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
-from renderer import P, LOGO, PHOTO, IDENTITY, CHANNELS, OUTPUTS, HTML_OUT, RECEIPTS, AUDIT_JS, LOGO_URL, PHOTO_URL, PHOTO_HASH, CHROMIUM, setup_local_assets, ensure_assets
+from renderer import P, LOGO, PHOTO, IDENTITY, CHANNELS, OUTPUTS, HTML_OUT, RECEIPTS, AUDIT_JS, LOGO_URL, PHOTO_URL, PHOTO_HASH, CHROMIUM, setup_local_assets, ensure_assets, verify_private_candidate, manifest_html, PRIVATE_CANDIDATE_SCOPE, PRIVATE_CANDIDATE_POLICY
 
 
 def sha(path: Path) -> str:
@@ -13,8 +13,16 @@ def sha(path: Path) -> str:
 
 
 
-def run_qa(*, resolution=None, channel=None, synthetic=False):
-    if synthetic:
+def run_qa(*, resolution=None, channel=None, synthetic=False, private_candidate=None):
+    binding = None
+    if private_candidate is not None:
+        if resolution is not None or synthetic:
+            raise ValueError('PRIVATE_CANDIDATE_MIXED_SCOPE_FORBIDDEN')
+        binding, colors = verify_private_candidate(private_candidate)
+        lock = {'policy': PRIVATE_CANDIDATE_POLICY}
+        expected_logo = binding['logo_sha256']
+        expected_photo = binding['photo_sha256']
+    elif synthetic:
         import os
         if os.environ.get("SALY_P5_SYNTHETIC_CI")!="1" or resolution is None or resolution["mode"]!="EXPLORE":
             raise ValueError("P5_SYNTHETIC_SCOPE_REQUIRED")
@@ -41,6 +49,7 @@ def run_qa(*, resolution=None, channel=None, synthetic=False):
     if resolution is not None:
         from supabase_manifest_resolver import palette
         colors=palette(resolution)
+    if resolution is not None or binding is not None:
         allowed_bgs={"rgb("+", ".join(str(int(colors[k][i:i+2],16)) for i in (1,3,5))+")" for k in ("white","tech","plus_bg","rewards_bg","benefits_bg")}
     rows = []
     with sync_playwright() as p:
@@ -86,6 +95,16 @@ def run_qa(*, resolution=None, channel=None, synthetic=False):
                 'png_readback': sha(OUTPUTS[name]) == receipt['png_sha256'] and sha(HTML_OUT[name]) == receipt['html_sha256'] and raster_ok,
                 'resolution_bound': resolution is None or (receipt.get('resolution_binding') == {k:resolution[k] for k in ('standard_version_id','manifest_sha256','context_id','mode','channel')} and receipt.get('asset_scope')==('SYNTHETIC_CI' if synthetic else 'OFFICIAL_EXTERNAL')),
             }
+            if binding is not None:
+                checks['private_candidate_bound'] = (receipt.get('private_candidate_binding') == binding
+                    and receipt.get('asset_scope') == PRIVATE_CANDIDATE_SCOPE
+                    and receipt.get('policy') == PRIVATE_CANDIDATE_POLICY
+                    and receipt.get('photo_official') is False and receipt.get('effect_authority') is False
+                    and receipt.get('resolution_binding') is None
+                    and verify_private_candidate(private_candidate)[0] == binding)
+                checks['manifest_template_replay'] = HTML_OUT[name].read_text(encoding='utf-8') == manifest_html(name, colors)
+                checks['live_overflow'] = page.evaluate('document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth')
+                checks['photo_bottom'] = checks['photo_bottom'] and all(abs(x['bottom_gap']) <= 1 for x in audit['photos'])
             rows.append({
                 'channel': name,
                 'png': OUTPUTS[name].name,
@@ -112,6 +131,9 @@ def run_qa(*, resolution=None, channel=None, synthetic=False):
         'summary': {'pass': sum(1 for x in rows if x['status'] == 'PASS'), 'fail': sum(1 for x in rows if x['status'] != 'PASS')},
         'scope': 'Local candidate QA with DOM audit, bottom-anchor verification, clipping checks and hash-bound raster replay with explicitly bounded 8-bit antialias tolerance.'
     }
+    if binding is not None:
+        report.update(private_candidate_binding=binding, asset_scope=PRIVATE_CANDIDATE_SCOPE,
+                      photo_official=False, effect_authority=False, db_resolution_attested=False)
     (P / 'qa_report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return report
