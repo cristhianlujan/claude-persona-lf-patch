@@ -278,7 +278,7 @@ def replay_paths(relevant):
         paths[base[0].name] = base[0]
     return [paths[name] for name in sorted(paths)]
 
-def hydrate_normative_producer_replay_dependencies(container):
+def hydrate_normative_producer_replay_dependencies(container, *, materializer_predecessor=None):
     """Provision exact published schema/source slices for cross-module replay.
     Disposable PG17 only. No fabricated producer facts, judgments or receipts.
     Missing/ambiguous sources fail closed; the migration runs unchanged.
@@ -504,6 +504,19 @@ def hydrate_normative_producer_replay_dependencies(container):
     if not view_rows:
         raise RuntimeError("NORMATIVE_REPLAY_EVENT_PROVENANCE_EMPTY")
     exact_rows(view_name, view_rows, list(view_rows[0]))
+    # Successor migrations declare the exact published predecessor source.
+    # Hydrate its DDL/ACL only, not historical rule promotion or authority DML.
+    if materializer_predecessor is not None:
+        predecessor = source(materializer_predecessor)
+        signature = "private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)"
+        if function_missing(signature):
+            psql(container, segment(predecessor,
+                "CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(",
+                "CREATE OR REPLACE FUNCTION private.lf_harness_normative_reference_snapshot_v1("))
+        if function_missing(signature):
+            raise RuntimeError("NORMATIVE_REPLAY_MATERIALIZER_PREDECESSOR_MISSING")
+        print("NORMATIVE_REPLAY_MATERIALIZER_PREDECESSOR_PRESENT source=" +
+              materializer_predecessor + " fixture_only=true effect_authority=false", flush=True)
     print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true catalog_tables="
           + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
 
@@ -1353,7 +1366,23 @@ INSERT INTO transversal.decision_log VALUES
             # source projection as well as the actual Núcleo catalog. Do not
             # drop it from replay or synthesize a successful normative receipt.
             migration_sql = path.read_text(encoding="utf-8")
-            if ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_sql
+            # Resolve declared DDL predecessor by unique source suffix and
+            # chronological order. No PR/hash, runtime writes or fake receipt.
+            marker = "-- LF_NORMATIVE_REPLAY_DDL_PREDECESSOR:"
+            declarations = [line for line in migration_sql.splitlines()
+                            if line.startswith(marker)]
+            if declarations:
+                if len(declarations) != 1:
+                    raise RuntimeError("NORMATIVE_REPLAY_PREDECESSOR_DECLARATION_NOT_UNIQUE")
+                match = re.fullmatch(re.escape(marker) + r" (lf_[a-z0-9_]+)", declarations[0])
+                if not match:
+                    raise RuntimeError("NORMATIVE_REPLAY_PREDECESSOR_DECLARATION_INVALID")
+                predecessor = match.group(1)
+                sources = list(MIG.glob("*_" + predecessor + ".sql"))
+                if len(sources) != 1 or sources[0].name >= path.name:
+                    raise RuntimeError("NORMATIVE_REPLAY_PREDECESSOR_SOURCE_UNRESOLVED")
+                hydrate_normative_producer_replay_dependencies(name, materializer_predecessor=predecessor)
+            elif ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_sql
                     and "private.lf_evidence_resolver_registry_v1" in migration_sql
                     and "plataforma.nucleo_regla_versiones" in migration_sql):
                 hydrate_normative_producer_replay_dependencies(name)
