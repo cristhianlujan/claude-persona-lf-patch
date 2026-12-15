@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-harness-d03-readonly-stage-binding-v1",
+  "paths": {
+    "supabase/migrations/20261214045500_lf_harness_d03_readonly_stage_binding_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_operation_declaration_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/d03_stage_context_readback_fixture.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-d03-readonly-stage-binding-v1.json": "CHANGESET_MANIFEST"
+  }
+}

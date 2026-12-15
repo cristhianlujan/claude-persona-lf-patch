@@ -327,6 +327,37 @@ class NativeEvaluationContinuation(unittest.TestCase):
         x["native_result"]["verdict"] = "BLOCKED"
         self.assertEqual(judge()["next_contract"]["action"], "RESOLVE_MISSING_EVIDENCE")
 
+    def test_learning_preparation_follows_verified_specialist_failure(self):
+        from native_evaluation_consumer import accept_specialized_judgment_readback
+        x=judgment_fixture()
+        x["native_result"]["results"][0].update(verdict="FAIL", impact="material",
+            repair="focused repair",location="fixture:field",severity="material",probable_cause="verified gap")
+        x["native_result"]["verdict"]="FAIL"
+        j=accept_judgment(pinned_composition_inputs=x["pinned_composition_inputs"],
+            frozen_subject=x["trusted_output"],trusted_provenance=x["trusted_provenance"],
+            trusted_evidence=x["trusted_evidence"],native_response={k:x["native_result"][k]
+                for k in ("independent_review_claimed","verdict","results")})
+        r=j["receipt_candidate"]
+        rb={"state":"VERIFIED_LEDGER_READBACK","verified":True,"persisted":True,"effect_authority":False,
+            "receipt_ref":"fixture:verified-receipt","receipt_sha256":"a"*64,"composition_sha256":"b"*64,
+            "subject_type":"FIXTURE","subject_ref":"fixture:subject","source_head_sha":"c"*40,
+            "candidate_sha256":digest(r),"execution_id":r["execution_id"]}
+        def consume(receipt=r, readback=rb):
+            return accept_specialized_judgment_readback(receipt_candidate=receipt,trusted_receipt_readback=readback)
+        out=consume()
+        self.assertEqual(out["next_contract"]["action"],"RESOLVE_REPAIR_AUTHORITY")
+        l=out["learning_preparation"]
+        self.assertEqual(l["state"],"LEARNING_TASK_PREPARED")
+        self.assertEqual(l["task"]["phase"],"PROPOSE_GOVERNED_LEARNING")
+        self.assertEqual(l["task"]["input"]["evidence_ref"],rb["receipt_ref"])
+        self.assertFalse(l["official_write"]);self.assertFalse(l["activation"]);self.assertFalse(l["blocks_repair"])
+        self.assertEqual(l["occurrence_key"],consume()["learning_preparation"]["occurrence_key"])
+        self.assertNotIn("learning_preparation",consume(readback=dict(rb,verified=False)))
+        self.assertNotIn("learning_preparation",consume(readback=dict(rb,execution_id="foreign")))
+        clean=dict(r,verdict="PASS")
+        self.assertNotIn("learning_preparation",consume(receipt=clean,readback=dict(rb,candidate_sha256=digest(clean))))
+
+
 class NativeAuditSelection(unittest.TestCase):
     def test_mandatory_budget_and_unresolved_policy(self):
         from native_evaluation_consumer import resolve_judge_audit
@@ -489,6 +520,17 @@ class NativeAuditDurableBinding(unittest.TestCase):
         for required in ("LOTE COMPLETO", "CI EN CURSO", "ALCANCE:", "SIGUIENTE CONTRATO",
                          "Nunca PENDIENTE", "sin progreso material verificable"):
             self.assertIn(required,p["next_contract"]["instruction"])
+        # The same operational contract must carry the published generic anti-stop rules.
+        for required in ("NO_LOGS_WHILE_IN_PROGRESS", "NO_YIELD_ON_RUNNING_CI_OR_OPEN_CLAIM",
+                         "WORK_WHILE_CI_RUNS", "NO_PENDING_CLOSURE_AND_AUTO_MERGE",
+                         "HTTP 404 prematuro no acredita bloqueo", "SUSPENDED_WAITING_DEPENDENCY",
+                         "sin trabajo independiente elegible sigue consultando",
+                         "BLOCKED_* acreditado", "mandato padre incompleto",
+                         "preflight de cola acreditados", "sin merge directo",
+                         "skipped no habilita merge"):
+            self.assertIn(required, p["next_contract"]["instruction"])
+        self.assertFalse(p["next_contract"]["effect_authority"])
+        self.assertTrue(p["next_contract"]["continue_independent_work"])
         self.assertFalse(p["persisted"])
         a=p["arguments"]
         self.assertEqual(a["p_subject_sha256"],digest(r))
@@ -562,6 +604,15 @@ class NativeAuditDurableBinding(unittest.TestCase):
                 self.assertFalse(out["effect_authority"])
                 self.assertIsNone(out["false_pass"])
                 self.assertIsNone(out["false_fail"])
+                if original=="FAIL" and review=="PASS":
+                    recovery=out["next_contract"]["recovery_context"]
+                    self.assertEqual(recovery["action"],"RESOLVE_CAUSE_REUSE_AND_RESUBMIT")
+                    self.assertEqual(recovery["audit_receipt_ref"],out["review_receipt_ref"])
+                    self.assertEqual(recovery["original_receipt_ref"],out["original_receipt_ref"])
+                    self.assertTrue(recovery["requires_current_refusal"])
+                    self.assertFalse(recovery["effect_authority"])
+                else:
+                    self.assertNotIn("recovery_context",out["next_contract"])
         for field, value, code in (("independence_state","UNPROVEN","AUDIT_REVIEW_PROVENANCE_UNATTESTED"),
                 ("audit_decision_sha256","9"*64,"AUDIT_REVIEW_PROVENANCE_UNATTESTED"),
                 ("receipt_digests_recomputed",False,"AUDIT_REVIEW_COMPLETION_UNATTESTED")):

@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-harness-pase-recovery-continuity",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    ".github/workflows/pase.yml": "WORKFLOW",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-pase-recovery-continuity.json": "CHANGESET_MANIFEST"
+  }
+}

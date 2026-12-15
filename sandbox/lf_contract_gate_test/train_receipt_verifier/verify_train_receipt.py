@@ -320,6 +320,60 @@ def verify_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
             "reasons": [], "notes": ["Train receipt, steps, ledger readback and merged PR agree."]}
 
 
+
+def verify_delivery_publication(*, trusted_contract, github_pull, main_readback,
+                                migration_snapshot=None):
+    """Check the applicable publication outcome, not overall effect authority.
+
+    The caller MUST resolve and authenticate the current/pinned contract and
+    repository/DB readbacks via their existing authorities. This function
+    verifies consistency; it does not attest inputs, write, or grant permission.
+    A declaration that lacks applicability cannot default to source-only.
+    """
+    try:
+        required = trusted_contract["publication_requirement"]
+        if (trusted_contract.get("verified") is not True
+                or trusted_contract.get("pin_verified") is not True
+                or not SHA256.fullmatch(str(trusted_contract.get("contract_sha256","")))
+                or not trusted_contract.get("execution_id")
+                or required not in ("SOURCE_PUBLICATION", "MIGRATION_APPLY_AND_READBACK")):
+            raise ReceiptError("DELIVERY_PUBLICATION_REQUIREMENT_UNRESOLVED")
+        repo, pr, head = (trusted_contract[k] for k in ("repository","pr","head_sha"))
+        if (not isinstance(pr,int) or pr<=0 or not SHA1.fullmatch(str(head))
+                or github_pull.get("number")!=pr or github_pull.get("state")!="closed"
+                or github_pull.get("merged") is not True
+                or github_pull.get("head",{}).get("sha")!=head
+                or github_pull.get("base",{}).get("repo",{}).get("full_name")!=repo):
+            raise ReceiptError("DELIVERY_SOURCE_PUBLICATION_IDENTITY_MISMATCH")
+        merge_sha=github_pull.get("merge_commit_sha")
+        if (not SHA1.fullmatch(str(merge_sha or "")) or main_readback.get("verified") is not True
+                or main_readback.get("repository")!=repo
+                or main_readback.get("merge_sha")!=merge_sha
+                or main_readback.get("exact_source_verified") is not True
+                or main_readback.get("head_sha")!=head
+                or main_readback.get("base_ref")!=github_pull.get("base",{}).get("ref")):
+            raise ReceiptError("DELIVERY_MAIN_READBACK_REQUIRED")
+        if required=="MIGRATION_APPLY_AND_READBACK":
+            if not isinstance(migration_snapshot,dict):
+                raise ReceiptError("DELIVERY_REQUIRED_DB_APPLY_READBACK_MISSING")
+            checked=verify_snapshot(migration_snapshot)
+            r=migration_snapshot["event"]["payload"]["receipt"]
+            if (checked["result"]!="PASS" or r["repository"]!=repo or r["pr"]!=pr
+                    or r["heads"]["final_head"]!=head or r["merge"]["merge_sha"]!=merge_sha
+                    or r["migration"]["source_sha256"]!=trusted_contract.get("migration_source_sha256")
+                    or r["migration"]["path"]!=trusted_contract.get("migration_path")):
+                raise ReceiptError("DELIVERY_REQUIRED_DB_APPLY_READBACK_MISMATCH")
+        return {"state":"PUBLICATION_REQUIREMENT_VERIFIED","requirement":required,
+                "execution_id":trusted_contract["execution_id"],
+                "contract_sha256":trusted_contract["contract_sha256"],
+                "effect_authority":False,"overall_closed":False,
+                "next_action":"VERIFY_REMAINING_APPLICABLE_OPERATIONAL_OUTCOMES"}
+    except (KeyError,TypeError,AttributeError,ValueError) as exc:
+        reason=str(exc) if isinstance(exc,ReceiptError) else "DELIVERY_READBACK_INVALID"
+        return {"state":"DELIVERY_PUBLICATION_INCOMPLETE","reason":reason,
+                "effect_authority":False,"overall_closed":False,
+                "next_action":"RESOLVE_AND_EXECUTE_MISSING_GOVERNED_PUBLICATION_REQUIREMENT"}
+
 def github_get(repository: str, pr: int, token: str) -> dict[str, Any]:
     request = urllib.request.Request(
         f"https://api.github.com/repos/{repository}/pulls/{pr}",
