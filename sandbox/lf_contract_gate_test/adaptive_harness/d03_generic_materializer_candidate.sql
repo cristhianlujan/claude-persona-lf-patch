@@ -76,6 +76,14 @@ BEGIN
     ELSIF (SELECT count(*) FROM private.lf_evidence_resolver_registry_v1 x WHERE x.active
        AND x.trust_level='TRUSTED_PROVIDER_BOUND' AND x.resolver_id=d->>'resolver_id')<>1
     THEN reason0:='FACT_MATERIAL_RESOLVER_UNAVAILABLE';
+    ELSIF NOT EXISTS(
+      SELECT 1 FROM private.lf_evidence_resolver_registry_v1 x
+      WHERE x.resolver_id=d->>'resolver_id' AND x.active AND x.trust_level='TRUSTED_PROVIDER_BOUND'
+       AND nullif(btrim(x.provider),'') IS NOT NULL AND nullif(btrim(x.verification_method),'') IS NOT NULL
+       AND (SELECT count(*) FROM private.lf_evidence_resolver_registry_v1 y
+          WHERE y.active AND y.trust_level='TRUSTED_PROVIDER_BOUND'
+            AND y.provider=x.provider AND y.verification_method=x.verification_method)=1)
+    THEN reason0:='FACT_MATERIAL_RESOLVER_AMBIGUOUS';
     ELSIF d ? 'material_source' THEN
      -- Generic path: consume a distinct, already VERIFIED producer readback.
      -- This function does not contact providers, dispatch, or persist receipts.
@@ -112,7 +120,33 @@ BEGIN
        ELSE
         SELECT * INTO STRICT source_row0 FROM private.lf_evidence_ledger_v1 WHERE receipt_id=source_id0;
         rb:=source_row0.receipt_payload->'producer_readback';
-        IF jsonb_typeof(rb) IS DISTINCT FROM 'object'
+        -- Recompute the canonical Ledger envelope and composition, not
+        -- merely the hash shape. The append-only writer remains authoritative.
+        IF source_row0.receipt_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(
+          jsonb_build_object('schema_version','LF_EVIDENCE_LEDGER_RECEIPT_V1',
+            'execution_id',source_row0.execution_id,'capability_code',source_row0.capability_code,
+            'gate_code',source_row0.gate_code,'receipt_kind',source_row0.receipt_kind,
+            'subject_type',source_row0.subject_type,'subject_ref',source_row0.subject_ref,
+            'subject_sha256',source_row0.subject_sha256,'source_head_sha',source_row0.source_head_sha,
+            'authority_ref',source_row0.authority_ref,'resolver_id',source_row0.resolver_id,
+            'provider',source_row0.provider,'provider_ref',source_row0.provider_ref,
+            'verification_method',source_row0.verification_method,'verification_state',source_row0.verification_state,
+            'verification_payload',source_row0.verification_payload,'receipt_payload',source_row0.receipt_payload,
+            'created_by_execution_id',source_row0.created_by_execution_id))
+          OR source_row0.receipt_payload->>'composition_sha256' IS DISTINCT FROM private.lf_sha256_jsonb_v1(
+          jsonb_build_object('schema_version','LF_EVIDENCE_COMPOSITION_V1',
+            'orchestrator_execution_id',source_row0.receipt_payload->>'orchestrator_execution_id',
+            'plan_digest',source_row0.receipt_payload->>'plan_digest',
+            'ledger_execution_id',source_row0.created_by_execution_id,
+            'producer_execution_id',source_row0.execution_id,'producer_capability_code',source_row0.capability_code,
+            'gate_code',source_row0.gate_code,'receipt_kind',source_row0.receipt_kind,
+            'subject_type',source_row0.subject_type,'subject_ref',source_row0.subject_ref,
+            'subject_sha256',source_row0.subject_sha256,'source_head_sha',source_row0.source_head_sha,
+            'authority_ref',source_row0.authority_ref,'resolver_id',source_row0.resolver_id,
+            'provider',source_row0.provider,'provider_ref',source_row0.provider_ref,
+            'verification_method',source_row0.verification_method))
+        THEN reason0:='FACT_MATERIAL_LEDGER_DIGEST_MISMATCH';
+        ELSIF jsonb_typeof(rb) IS DISTINCT FROM 'object'
           OR rb->>'schema_version' IS DISTINCT FROM 'LF_DECLARED_PRODUCER_READBACK_V1'
           OR rb->'occurrence' IS DISTINCT FROM o
           OR rb->>'producer_revision' IS DISTINCT FROM b->>'operation_revision_sha256'

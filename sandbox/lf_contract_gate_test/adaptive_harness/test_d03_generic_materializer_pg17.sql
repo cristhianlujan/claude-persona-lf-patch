@@ -63,6 +63,25 @@ BEGIN
    'generic provider material '||result0::text);n:=n+1;
   PERFORM pg_temp.ok(result0=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0),
    'deterministic replay');n:=n+1;
+  -- Resolver ambiguity must be refused even for a previously anchored receipt.
+  INSERT INTO private.lf_evidence_resolver_registry_v1 VALUES
+   ('FIXTURE_DUPLICATE_RESOLVER',true,'TRUSTED_PROVIDER_BOUND',provider0.provider,provider0.verification_method);
+  proof:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0);
+  PERFORM pg_temp.ok(proof->>'reason'='FACT_MATERIAL_RESOLVER_AMBIGUOUS','ambiguous provider method refused '||proof::text);n:=n+1;
+  DELETE FROM private.lf_evidence_resolver_registry_v1 WHERE resolver_id='FIXTURE_DUPLICATE_RESOLVER';
+  UPDATE private.lf_evidence_resolver_registry_v1 SET active=false WHERE resolver_id=provider0.resolver_id;
+  proof:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0);
+  PERFORM pg_temp.ok(proof->>'reason'='FACT_MATERIAL_RESOLVER_UNAVAILABLE','inactive resolver refused');n:=n+1;
+  UPDATE private.lf_evidence_resolver_registry_v1 SET active=true WHERE resolver_id=provider0.resolver_id;
+  -- The same source cannot be claimed by a different output declaration.
+  UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',
+    jsonb_build_array(jsonb_set(d,'{normative_outputs,0,material_source,receipt_kind}','"NORMATIVE_FACT_MATERIAL"')))
+    WHERE contract_code='CONTRACT-OP';
+  proof:=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0);
+  PERFORM pg_temp.ok(proof->>'reason'='FACT_MATERIAL_OCCURRENCE_DRIFT','changed source declaration refuses old seal');n:=n+1;
+  UPDATE public.lf_operation_contracts SET allowed=jsonb_set(allowed,'{lifecycle,events}',jsonb_build_array(d)) WHERE contract_code='CONTRACT-OP';
+  PERFORM pg_temp.ok(result0=private.lf_harness_prepare_fact_material_candidate_v1(e,'init_execution','ADMIT',prep->>'receipt_sha256',code0),
+    'original seal and registry restored');n:=n+1;
   -- A distinct normative receipt uses the existing binder, never the source
   -- receipt itself as the normative output.
   receipt0:=public.fn_lf_evidence_ledger_anchor_v1(e,cap,'ADMIT','NORMATIVE_FACT_MATERIAL',subject0,prep#>>'{occurrence,event_id}',
