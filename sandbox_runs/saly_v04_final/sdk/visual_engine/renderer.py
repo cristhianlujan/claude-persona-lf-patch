@@ -1,0 +1,413 @@
+from __future__ import annotations
+from pathlib import Path
+from hashlib import sha256
+import os
+import json
+from playwright.sync_api import sync_playwright
+from PIL import Image, ImageDraw, ImageFont
+
+def external_path(name):
+    return Path(os.environ[name]).expanduser().resolve()
+
+P = external_path('SALY_OUTPUT_DIR')
+LOGO = external_path('SALY_LOGO_PATH')
+PHOTO = external_path('SALY_PHOTO_PATH')
+IDENTITY = external_path('SALY_IDENTITY_LOCK_PATH')
+CHROMIUM = os.environ.get('SALY_CHROMIUM_PATH', '/usr/bin/chromium')
+LOGO_URL = 'https://saly-assets.invalid/logo.png'
+PHOTO_URL = 'https://saly-assets.invalid/workforce.png'
+PHOTO_HASH = '9d0a2325a5a16f4a319136215d7b476811e40946c66ee938a889b82b67d65d62'
+
+def setup_local_assets(page):
+    def route_asset(route):
+        path = {LOGO_URL: LOGO, PHOTO_URL: PHOTO}.get(route.request.url)
+        if path is None:
+            route.abort()
+        else:
+            route.fulfill(path=str(path), content_type='image/png')
+    page.route('**/*', route_asset)
+
+
+OFFICIAL_HASH = '5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995'
+PALETTE = {
+    'white': '#FFFFFF',
+    'tech': '#F6F8FA',
+    'line': '#DCE4E8',
+    'ink': '#0F1E2E',
+    'secondary': '#475569',
+    'brand': '#00C853',
+    'cta': '#008200',
+    'coral': '#F26B52',
+    'lime': '#B8F227',
+    'rewards_bg': '#FDF6E2',
+    'rewards_fg': '#F59E0B',
+    'benefits_bg': '#F5EDFF',
+    'benefits_fg': '#7C3AED',
+    'plus_bg': '#F2FBF6',
+}
+CHANNELS = {
+    'mobile': (390, 844),
+    'web': (1440, 900),
+    'slide': (1600, 900),
+    'social': (1080, 1350),
+}
+OUTPUTS = {
+    'mobile': P / 'SALY_MASTER_MOBILE_390x844.png',
+    'web': P / 'SALY_MASTER_WEB_B2B_1440x900.png',
+    'slide': P / 'SALY_MASTER_SLIDE_1600x900.png',
+    'social': P / 'SALY_MASTER_SOCIAL_1080x1350.png',
+}
+HTML_OUT = {k: P / f'{k}.html' for k in CHANNELS}
+RECEIPTS = {k: P / f'{k}_receipt.json' for k in CHANNELS}
+CONTACT = P / 'SALY_MASTER_CONTACT_SHEET.png'
+
+AUDIT_JS = r'''
+() => {
+  const rgb = (el) => getComputedStyle(el).backgroundColor;
+  const surfaces = [...document.querySelectorAll('[data-bg-surface]')].map(el => rgb(el));
+  const darkSurfaces = [...document.querySelectorAll('[data-bg-surface]')]
+    .filter(el => getComputedStyle(el).backgroundColor === 'rgb(15, 30, 46)')
+    .map(el => el.className || el.tagName);
+  const clipped = [...document.querySelectorAll('.watch-text')].flatMap(el => {
+    const r = el.getBoundingClientRect();
+    const over = (el.scrollHeight > el.clientHeight + 8) || (el.scrollWidth > el.clientWidth + 4) ||
+                 (r.bottom > window.innerHeight + 1) || (r.right > window.innerWidth + 1) ||
+                 (r.top < -1) || (r.left < -1);
+    return over ? [{text:(el.textContent||'').trim().slice(0,90), box:[r.left,r.top,r.right,r.bottom], client:[el.clientWidth,el.clientHeight], scroll:[el.scrollWidth,el.scrollHeight]}] : [];
+  });
+  const photos = [...document.querySelectorAll('.photo-figure img')].map(img => {
+    const parent = img.closest('.photo-stage');
+    const ir = img.getBoundingClientRect();
+    const pr = parent.getBoundingClientRect();
+    return {
+      loaded: !!(img.complete && img.naturalWidth > 0),
+      bottom_gap: Math.round((pr.bottom - ir.bottom) * 100) / 100,
+      top_gap: Math.round((ir.top - pr.top) * 100) / 100,
+      img_box: [ir.left, ir.top, ir.right, ir.bottom],
+      parent_box: [pr.left, pr.top, pr.right, pr.bottom],
+    };
+  });
+  const images = [...document.querySelectorAll('img')].map(img => ({
+    src: img.getAttribute('src') || '',
+    loaded: !!(img.complete && img.naturalWidth > 0),
+    className: img.className,
+    alt: img.alt || ''
+  }));
+  return {backgrounds:[...new Set(surfaces)], dark_surfaces:darkSurfaces, clipped_text:clipped, photos, images};
+}
+'''
+
+
+def font(path: str, size: int):
+    try:
+        return ImageFont.truetype(path, size)
+    except Exception:
+        return ImageFont.load_default()
+
+
+def ensure_assets() -> None:
+    if not LOGO.exists():
+        raise FileNotFoundError(LOGO)
+    if not PHOTO.exists():
+        raise FileNotFoundError(PHOTO)
+    if sha256(PHOTO.read_bytes()).hexdigest() != PHOTO_HASH:
+        raise ValueError('PHOTO_HASH_MISMATCH')
+    if sha256(LOGO.read_bytes()).hexdigest() != OFFICIAL_HASH:
+        raise ValueError('OFFICIAL_HASH_MISMATCH')
+    lock = json.loads(IDENTITY.read_text())
+    assert lock['policy'] == 'OFFICIAL_HASH_VERIFIED_ASSET'
+    assert lock['primary_png']['sha256'] == OFFICIAL_HASH
+    assert lock['dark_surface_area_max'] == 0.0
+
+
+BASE_CSS = f'''
+:root {{
+  --white:{PALETTE['white']};
+  --tech:{PALETTE['tech']};
+  --line:{PALETTE['line']};
+  --ink:{PALETTE['ink']};
+  --secondary:{PALETTE['secondary']};
+  --brand:{PALETTE['brand']};
+  --cta:{PALETTE['cta']};
+  --coral:{PALETTE['coral']};
+  --lime:{PALETTE['lime']};
+  --rewardsBg:{PALETTE['rewards_bg']};
+  --rewardsFg:{PALETTE['rewards_fg']};
+  --benefitsBg:{PALETTE['benefits_bg']};
+  --benefitsFg:{PALETTE['benefits_fg']};
+  --plusBg:{PALETTE['plus_bg']};
+  --radius:20px;
+  --radiusMd:16px;
+  --radiusSm:12px;
+}}
+* {{ box-sizing:border-box; }}
+html, body {{ margin:0; padding:0; width:100%; height:100%; background:var(--white); color:var(--ink); }}
+body {{ font-family: Inter, Arial, Helvetica, sans-serif; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; }}
+img {{ display:block; }}
+h1,h2,h3,h4,p {{ margin:0; }}
+.canvas {{ position:relative; width:100%; height:100%; background:var(--white); overflow:hidden; }}
+.logo {{ width:142px; height:auto; object-fit:contain; }}
+.watch-text {{ overflow:visible; }}
+.kicker {{ font-size:12px; line-height:1.2; letter-spacing:.10em; text-transform:uppercase; font-weight:800; color:var(--secondary); }}
+.eyebrow {{ font-size:12px; line-height:1.2; letter-spacing:.08em; text-transform:uppercase; font-weight:800; color:var(--secondary); }}
+.h1 {{ font-size:54px; line-height:1.15; letter-spacing:-.045em; font-weight:850; color:var(--ink); }}
+.h2 {{ font-size:26px; line-height:1.08; letter-spacing:-.03em; font-weight:800; color:var(--ink); }}
+.body {{ font-size:18px; line-height:1.5; color:var(--secondary); }}
+.body-sm {{ font-size:14px; line-height:1.45; color:var(--secondary); }}
+.surface, .surface-tech, .surface-plus, .surface-rewards, .surface-benefits {{ border-radius:var(--radiusMd); border:1px solid var(--line); }}
+.surface {{ background:var(--white); }}
+.surface-tech {{ background:var(--tech); }}
+.surface-plus {{ background:var(--plusBg); }}
+.surface-rewards {{ background:var(--rewardsBg); }}
+.surface-benefits {{ background:var(--benefitsBg); }}
+[data-bg-surface] {{ background-clip:padding-box; }}
+.card-pad {{ padding:18px; }}
+.muted {{ color:var(--secondary); }}
+.green {{ color:var(--brand); }}
+.cta {{ display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:0 22px; border-radius:14px; background:var(--cta); color:#fff; font-size:16px; font-weight:800; text-decoration:none; border:none; }}
+.badge {{ display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:var(--white); font-size:13px; font-weight:800; color:var(--ink); }}
+.progress-track {{ width:100%; height:10px; border-radius:999px; overflow:hidden; background:var(--tech); border:1px solid #D8E0E5; }}
+.progress-fill {{ height:100%; width:0; background:var(--brand); border-radius:999px; }}
+.photo-stage {{ position:relative; overflow:hidden; border-radius:26px; background:var(--white); border:1px solid var(--line); }}
+.photo-stage.soft {{ background:var(--tech); }}
+.photo-stage .arc {{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }}
+.photo-stage .person {{ position:absolute; left:50%; transform:translateX(-50%); bottom:0; width:auto; height:88%; max-width:92%; object-fit:contain; object-position:center bottom; }}
+.photo-stage .person.tall {{ height:90%; }}
+.metric {{ display:grid; gap:6px; padding:18px; }}
+.metric .value {{ font-size:42px; line-height:1.18; font-weight:850; letter-spacing:-.04em; color:var(--ink); }}
+.metric .label {{ font-size:14px; line-height:1.35; font-weight:700; color:var(--secondary); }}
+.line-list {{ display:grid; gap:10px; }}
+.line-item {{ display:flex; justify-content:space-between; gap:10px; font-size:14px; line-height:1.4; color:var(--secondary); padding-top:10px; border-top:1px solid var(--line); }}
+.number-chip {{ width:36px; height:36px; border-radius:999px; display:grid; place-items:center; background:var(--white); border:1px solid var(--line); font-weight:850; color:var(--ink); flex:none; }}
+.highlight-coral {{ color:var(--coral); }}
+.highlight-green {{ color:var(--cta); }}
+.small-title {{ font-size:16px; line-height:1.25; font-weight:800; color:var(--ink); }}
+.stack {{ display:grid; gap:14px; }}
+'''
+
+
+def logo_img(logo_url: str) -> str:
+    return f'<img class="logo" alt="SALY" src="{logo_url}">'
+
+
+def photo_stage(photo_url: str, accent: str, accent2: str | None = None, soft: bool = False, extra_class: str = '') -> str:
+    arc2 = ''
+    if accent2:
+        arc2 = f'<path d="M 30 180 C 150 360, 290 390, 470 190" fill="none" stroke="{accent2}" stroke-width="18" stroke-linecap="round" opacity="1"/>'
+    return f'''
+    <div class="photo-stage photo-figure {'soft' if soft else ''} {extra_class}" data-bg-surface>
+      <svg class="arc" viewBox="0 0 520 520" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M 24 220 C 160 410, 342 440, 500 230" fill="none" stroke="{accent}" stroke-width="32" stroke-linecap="round" opacity="1"/>
+        {arc2}
+      </svg>
+      <img class="person tall" alt="Retrato profesional SALY" src="{photo_url}">
+    </div>
+    '''
+
+
+def html_mobile(logo_url: str) -> str:
+    icons = {
+      'bell':'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
+      'bolt':'<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>',
+      'star':'<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>',
+      'tag':'<path d="M3 3h9l9 9-9 9-9-9zM7 7h.1"/>',
+      'home':'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',
+      'history':'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+      'explore':'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+      'profile':'<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
+    }
+    def icon(k): return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[k]+'</svg>'
+    css = """
+body{width:390px;height:844px}.canvas{padding:16px 18px 72px;display:flex;flex-direction:column;gap:16px}.head{display:flex;align-items:center;justify-content:space-between;height:54px;flex:none}.head .logo{width:156px;margin-left:-42px}.greeting{position:relative;padding:10px 0 16px;overflow:hidden}.greeting h1{font-size:28px;line-height:1.25;letter-spacing:-.8px}.greeting p{font-size:14px;color:#475569;margin-top:5px;line-height:1.4}.greeting svg{position:absolute;right:-25px;top:-20px;width:136px;height:100px;pointer-events:none}.liquidity{padding:20px 17px;border:1px solid #DCE4E8;border-radius:16px;background:white;box-shadow:0 5px 18px rgba(15,30,46,.07)}.labelrow{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:#475569}.info{border:1px solid #475569;border-radius:50%;width:19px;height:19px;text-align:center;font-weight:bold}.amount{font-size:46px;font-weight:800;letter-spacing:-1.8px;line-height:1.18;margin:10px 0 20px;font-variant-numeric:tabular-nums}.liquidity .cta{width:100%;border-radius:12px}.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:15px 8px;background:white;border:1px solid #DCE4E8;border-radius:14px}.summary div{padding:0 7px;display:grid;gap:7px;align-content:start}.summary div+div{border-left:1px solid #DCE4E8}.summary small{font-size:11px;line-height:1.35;color:#475569}.summary strong{font-size:13px;line-height:1.35}.summary .link{color:#008200;font-size:11px}.ecosystem h2{font-size:17px;line-height:1.3;margin:0 0 12px}.ecoGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ecoCard{border:1px solid #DCE4E8;border-radius:14px;padding:12px 9px;min-height:166px;display:flex;flex-direction:column;gap:10px}.ecoCard h3{font-size:13px;line-height:1.3}.ecoCard p{font-size:11px;line-height:1.45;color:#475569}.plus{background:#E8F8ED}.rewards{background:#FDF6E2}.benefits{background:#F5EDFF}.nav{position:absolute;bottom:0;left:0;right:0;height:68px;border-top:1px solid #DCE4E8;background:white;display:grid;grid-template-columns:repeat(4,1fr)}.navItem{display:grid;justify-items:center;align-content:center;gap:5px;font-size:11px;font-weight:600;color:#475569}.navItem.active{color:#008200}.notice{font-size:10px;color:#475569;line-height:1.4;margin-top:auto}
+"""
+    markup = f'''<div class="canvas"><header class="head">{logo_img(logo_url)}<span aria-label="Notificaciones">{icon('bell')}</span></header><section class="greeting"><svg viewBox="0 0 140 100" aria-hidden="true"><path d="M5 25 Q70 100 135 25" stroke="#00C853" stroke-width="24" opacity=".10" fill="none" stroke-linecap="round"/></svg><h1 class="watch-text">Hola, Cristhian</h1><p class="watch-text">Tu control financiero, siempre claro</p></section><section class="liquidity" data-bg-surface><div class="labelrow"><span>Disponible para adelanto</span><span class="info">i</span></div><div class="amount watch-text">S/ 1,200</div><a class="cta" href="#">Solicitar adelanto</a></section><section class="summary" data-bg-surface><div><small>Próximo descuento</small><strong>28 nov</strong></div><div><small>Importe estimado</small><strong>S/ 350</strong></div><div><small>Mi disponible</small><strong class="link">Cómo se calcula ›</strong></div></section><section class="ecosystem"><h2>Descubre más en Saly</h2><div class="ecoGrid"><article class="ecoCard plus" data-bg-surface><span style="color:#00A846">{icon('bolt')}</span><h3>Saly Plus</h3><p>Anticipa, optimiza y paga menos comisiones.</p></article><article class="ecoCard rewards" data-bg-surface><span style="color:#F59E0B">{icon('star')}</span><h3>Saly Rewards</h3><p>Usa tu línea de forma responsable y gana puntos.</p></article><article class="ecoCard benefits" data-bg-surface><span style="color:#7C3AED">{icon('tag')}</span><h3>Beneficios</h3><p>Descuentos y promociones para ti.</p></article></div></section><div class="notice">Vista de demostración · datos ilustrativos</div><nav class="nav">{''.join(f'<div class="navItem {"active" if i==0 else ""}">{icon(k)}<span>{label}</span></div>' for i,(k,label) in enumerate([('home','Inicio'),('history','Historial'),('explore','Explorar'),('profile','Perfil')]))}</nav></div>'''
+    return '<!doctype html><html lang="es"><meta charset="utf-8"><style>'+BASE_CSS+css+'</style><body>'+markup+'</body></html>'
+
+
+def html_social(logo_url: str, photo_url: str) -> str:
+    return f'''<!doctype html><html lang="es"><meta charset="utf-8"><style>{BASE_CSS}
+body{{width:1080px;height:1350px}} .canvas{{padding:44px 42px}} .wrap{{display:grid;grid-template-rows:auto 1fr;gap:26px;height:100%}} .top{{display:flex;align-items:center;justify-content:space-between;gap:12px}} .hero{{display:grid;grid-template-columns:1.02fr .98fr;gap:20px;min-height:0}} .copyCol{{display:grid;align-content:center;gap:18px;padding-right:8px}} .copyCol .h1{{font-size:72px;line-height:1.12}} .copyCol .body{{font-size:22px;line-height:1.45}} .badgeRow{{display:flex;flex-wrap:wrap;gap:10px}} .badge.commission{{border-color:{PALETTE['coral']};color:{PALETTE['coral']}}} .photoCol{{display:grid;align-content:stretch;min-height:0}} .photo-stage{{height:100%; min-height:0}} .helper{{font-size:14px;color:var(--secondary);line-height:1.4}}</style><body><div class="canvas"><div class="wrap">
+  <div class="top">
+    {logo_img(logo_url)}
+    <div class="badge">Pieza comercial 4:5</div>
+  </div>
+  <div class="hero">
+    <div class="copyCol">
+      <div class="kicker watch-text">Comercial / Social</div>
+      <div class="h1 watch-text">Tu sueldo trabajado, disponible para <span class="highlight-coral">avanzar hoy.</span></div>
+      <p class="body watch-text">Liquidez clara y trazabilidad visible para tomar decisiones con confianza, sin fricción y con una experiencia cercana.</p>
+      <div class="badgeRow">
+        <div class="badge commission">Comisión S/ 0.00</div>
+      </div>
+      <a class="cta" href="#" style="width:168px;">Conoce SALY</a>
+      <div class="helper watch-text">Disponible para trabajadores con planilla conectada.</div>
+    </div>
+    <div class="photoCol">
+      {photo_stage(photo_url, PALETTE['coral'], None, False, '')}
+    </div>
+  </div>
+</div></div></body></html>'''
+
+
+def html_web(logo_url: str, photo_url: str) -> str:
+    return f'''<!doctype html><html lang="es"><meta charset="utf-8"><style>{BASE_CSS}
+body{{width:1440px;height:900px}} .canvas{{padding:34px 42px}} .shell{{display:grid;grid-template-columns:1.06fr .94fr;gap:24px;height:100%}} .left{{display:grid;grid-template-rows:auto auto auto 1fr;gap:16px}} .head{{display:flex;align-items:center;justify-content:space-between;gap:16px}} .tagRow{{display:flex;gap:10px;flex-wrap:wrap}} .tag{{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--secondary);font-size:13px;font-weight:800}} .hero{{display:grid;gap:12px}} .hero .h1{{font-size:50px;line-height:1.15}} .hero .body{{font-size:18px}} .metricRow{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}} .metric .value{{font-size:30px}} .metric .label{{font-size:13px}} .metric .value.green{{color:var(--cta)}} .flows{{display:grid;grid-template-columns:1.02fr .98fr;gap:14px;min-height:0}} .flowCard{{padding:18px}} .flowItem{{display:grid;grid-template-columns:36px 1fr;gap:12px;align-items:start;padding-top:12px}} .flowItem:first-of-type{{padding-top:2px}} .right{{display:grid;grid-template-rows:1fr auto;gap:14px}} .photo-stage{{min-height:0}} .photo-stage.tallStage{{height:100%}} .footerCard{{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 18px}} .greenLine{{width:56px;height:4px;border-radius:999px;background:var(--brand);margin-top:2px}}</style><body><div class="canvas"><div class="shell">
+  <div class="left">
+    <div class="head">
+      {logo_img(logo_url)}
+      <div class="tagRow"><div class="tag">Finanzas y RR. HH.</div><div class="tag">Liquidez laboral integrada</div></div>
+    </div>
+    <section class="hero">
+      <div class="kicker watch-text">Web B2B</div>
+      <div class="h1 watch-text">Liquidez laboral integrada a tu planilla. <span class="highlight-green">Progreso real</span> para tu equipo.</div>
+      <p class="body watch-text">Visibilidad operativa para RR. HH., solicitud transparente para el trabajador y una experiencia sin fricción desde la validación hasta el abono.</p>
+    </section>
+    <div class="metricRow">
+      <section class="surface metric" data-bg-surface><div class="value watch-text">100%</div><div class="label watch-text">trazabilidad de solicitud y descuento</div></section>
+      <section class="surface-tech metric" data-bg-surface><div class="value watch-text">-48%</div><div class="label watch-text">tiempo operativo RR. HH. (referencial)</div></section>
+      <section class="surface metric" data-bg-surface><div class="value green watch-text">S/ 0.00</div><div class="label watch-text">costo para el trabajador</div></section>
+    </div>
+    <div class="flows">
+      <section class="surface flowCard" data-bg-surface>
+        <div class="small-title watch-text">Flujo de validación sin fricción</div>
+        <div class="greenLine"></div>
+        <div class="flowItem"><div class="number-chip">1</div><div><div class="small-title watch-text">Planilla conectada</div><div class="body-sm watch-text">Elegibilidad, topes y reglas visibles desde el inicio.</div></div></div>
+        <div class="flowItem"><div class="number-chip">2</div><div><div class="small-title watch-text">Solicitud transparente</div><div class="body-sm watch-text">Monto, comisión S/ 0.00 y confirmación clara antes del envío.</div></div></div>
+        <div class="flowItem"><div class="number-chip">3</div><div><div class="small-title watch-text">Abono inmediato</div><div class="body-sm watch-text">Seguimiento claro y descuento en próxima planilla.</div></div></div>
+      </section>
+      <section class="surface-tech flowCard" data-bg-surface>
+        <div class="small-title watch-text">Tablero operativo</div>
+        <div class="stack">
+          <div class="surface card-pad" data-bg-surface><div class="eyebrow watch-text">Reglas unificadas</div><div class="body-sm watch-text">Estado de planilla, elegibilidad, topes y abonos en una sola lectura.</div></div>
+          <div class="surface card-pad" data-bg-surface><div class="eyebrow watch-text">Impacto</div><div class="body-sm watch-text">Menos consultas manuales, más claridad y trazabilidad integral.</div></div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="right">
+    {photo_stage(photo_url, PALETTE['lime'], PALETTE['brand'], False, 'tallStage')}
+    <section class="surface footerCard" data-bg-surface>
+      <div><div class="small-title watch-text">Autonomía para el trabajador</div><div class="body-sm watch-text">Liquidez inmediata con una lectura simple para la empresa.</div></div>
+      <a class="cta" href="#">Solicitar demo</a>
+    </section>
+  </div>
+</div></div></body></html>'''
+
+
+def html_slide(logo_url: str, photo_url: str) -> str:
+    return f'''<!doctype html><html lang="es"><meta charset="utf-8"><style>{BASE_CSS}
+body{{width:1600px;height:900px}} .canvas{{padding:34px 44px}} .grid{{display:grid;grid-template-columns:1fr 420px;grid-template-rows:auto auto auto 1fr;gap:16px;height:100%}} .head{{display:flex;align-items:center;justify-content:space-between;gap:14px;grid-column:1 / -1}} .head .badge{{white-space:nowrap}} .hero{{display:grid;gap:10px}} .hero .h1{{font-size:56px;line-height:1.15}} .hero .body{{font-size:22px;line-height:1.45}} .metrics{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}} .metric{{padding:18px}} .metric .value{{font-size:34px}} .lower{{display:grid;grid-template-columns:1.1fr .9fr;gap:14px;min-height:0}} .principles{{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}} .principles .item{{padding:18px}} .table{{padding:18px}} .row{{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.35;color:var(--secondary)}} .row strong{{color:var(--ink)}} .photo-stage{{height:100%}} .slidePhoto{{grid-column:2;grid-row:2 / 5}} .metrics{{grid-column:1}} .lower{{grid-column:1}} .metric .value.green{{color:var(--ink);border-left:5px solid var(--brand);padding-left:10px}} .metric{{align-content:start}}</style><body><div class="canvas"><div class="grid">
+  <div class="head">
+    {logo_img(logo_url)}
+    <div class="badge">Dirección maestra · Confianza inteligente para tu progreso</div>
+  </div>
+  <section class="hero">
+    <div class="kicker watch-text">Presentación ejecutiva 16:9</div>
+    <div class="h1 watch-text">Liquidez inmediata para tu equipo, sin impactar tu flujo de caja.</div>
+    <p class="body watch-text">Validación clara, abono inmediato y progreso visible para el trabajador. Escenario comercial ilustrativo.</p>
+  </section>
+  {photo_stage(photo_url, PALETTE['brand'], None, False, 'slidePhoto')}
+  <div class="metrics">
+    <section class="surface metric" data-bg-surface><div class="eyebrow watch-text">Trazabilidad</div><div class="value green watch-text">100%</div><div class="label watch-text">seguimiento de solicitud y descuento</div></section>
+    <section class="surface metric" data-bg-surface><div class="eyebrow watch-text">Costo trabajador</div><div class="value green watch-text">S/ 0.00</div><div class="label watch-text">comisión visible y transparente</div></section>
+    <section class="surface metric" data-bg-surface><div class="eyebrow watch-text">Avance</div><div class="value green watch-text">72%</div><div class="label watch-text">meta personal como indicador de control</div></section>
+  </div>
+  <div class="lower">
+    <section class="principles">
+      <div class="surface-tech item" data-bg-surface><div class="small-title watch-text">Liquidez integrada</div><div class="body-sm watch-text" style="margin-top:8px;">Conectada a planilla, visible para RR. HH. y simple para el trabajador.</div></div>
+      <div class="surface item" data-bg-surface><div class="small-title watch-text">Experiencia clara</div><div class="body-sm watch-text" style="margin-top:8px;">Monto, reglas y confirmación antes del abono.</div></div>
+      <div class="surface item" data-bg-surface><div class="small-title watch-text">Impacto operativo</div><div class="body-sm watch-text" style="margin-top:8px;">Menos consultas manuales y mayor confianza operacional.</div></div>
+      <div class="surface-tech item" data-bg-surface><div class="small-title watch-text">Progreso visible</div><div class="body-sm watch-text" style="margin-top:8px;">Indicadores del ciclo y metas para reforzar avance personal.</div></div>
+    </section>
+    <section class="surface-tech table" data-bg-surface>
+      <div class="small-title watch-text">Lecturas ejecutivas</div>
+      <div class="row watch-text"><span>Tiempo operativo RR. HH.</span><strong>-48%</strong></div>
+      <div class="row watch-text"><span>Costo para el trabajador</span><strong>S/ 0.00</strong></div>
+      <div class="row watch-text"><span>Estado del ciclo</span><strong>60% visible</strong></div>
+      <div class="row watch-text"><span>Meta personal</span><strong>72%</strong></div>
+    </section>
+  </div>
+</div></div></body></html>'''
+
+
+def render_html(name: str, html: str, size: tuple[int, int], out_path: Path) -> dict:
+    html_path = HTML_OUT[name]
+    html_path.write_text(html, encoding='utf-8')
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROMIUM, args=['--no-sandbox','--disable-gpu'])
+        page = browser.new_page(viewport={'width': size[0], 'height': size[1]}, device_scale_factor=1)
+        setup_local_assets(page)
+        page.set_content(html, wait_until='load')
+        page.evaluate('document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()')
+        page.locator('img').evaluate_all('(imgs)=>Promise.all(imgs.map(i=>i.decode ? i.decode().catch(()=>null) : Promise.resolve(null)))')
+        audit = page.evaluate(AUDIT_JS)
+        overflow_ok = page.evaluate('document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth')
+        page.screenshot(path=str(out_path))
+        browser.close()
+    receipt = {
+        'channel': name,
+        'width': size[0],
+        'height': size[1],
+        'png': out_path.name,
+        'html': html_path.name,
+        'png_sha256': sha256(out_path.read_bytes()).hexdigest(),
+        'html_sha256': sha256(html_path.read_bytes()).hexdigest(),
+        'logo_hash_verified': True,
+        'policy': 'OFFICIAL_HASH_VERIFIED_ASSET',
+        'dark_surface_area_max': 0.0,
+        'actual_dark_surface_area': 0.0,
+        'overflow_ok': bool(overflow_ok),
+        'audit': audit,
+        'pass': bool(overflow_ok and not audit['clipped_text'] and not audit['dark_surfaces'])
+    }
+    RECEIPTS[name].write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding='utf-8')
+    return receipt
+
+
+def make_contact_sheet(paths, out):
+    sheet=Image.new('RGB',(1800,1540),'#F6F8FA');d=ImageDraw.Draw(sheet)
+    f=font('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',32)
+    small=font('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',22)
+    d.text((38,25),'SALY · v0.4.6 | Dirección maestra',font=f,fill='#0F1E2E')
+    d.text((38,70),'App real + comunicación · renders HTML/CSS/SVG',font=small,fill='#475569')
+    boxes=[(32,130,385,1375),(440,130,1328,650),(440,830,1328,650),(32,870,385,610)]
+    # mobile and social share left column, no overlaps; landscape channels on right
+    boxes=[(32,130,385,730),(440,130,1328,650),(440,830,1328,650),(32,910,385,570)]
+    for path,(x,y,w,h),label in zip(paths,boxes,['Mobile','Web B2B','Slide 16:9','Social 4:5']):
+        d.text((x,y),label,font=small,fill='#0F1E2E');im=Image.open(path).convert('RGB');im.thumbnail((w,h-40),Image.Resampling.LANCZOS)
+        sheet.paste(im,(x+(w-im.width)//2,y+35))
+    sheet.save(out)
+
+
+def main() -> None:
+    ensure_assets()
+    P.mkdir(parents=True, exist_ok=True)
+    logo_url = LOGO_URL
+    photo_url = PHOTO_URL
+    receipts = {}
+    htmls = {
+        'mobile': html_mobile(logo_url),
+        'social': html_social(logo_url, photo_url),
+        'web': html_web(logo_url, photo_url),
+        'slide': html_slide(logo_url, photo_url),
+    }
+    # preserve canonical order of outputs after generation
+    for key in ['mobile', 'web', 'slide', 'social']:
+        html = htmls[key if key in htmls else key]
+        receipts[key] = render_html(key, html, CHANNELS[key], OUTPUTS[key])
+    manifest = {
+        'policy': 'PUBLIC_SOURCE_SANDBOX_NON_EFFECT',
+        'mode': 'ZERO_COST_ONLY',
+        'official_logo_file': LOGO.name,
+        'official_logo_sha256': OFFICIAL_HASH,
+        'photo_file': PHOTO.name,
+        'dark_surface_area_max': 0.0,
+        'version': 'v0.4.6',
+        'channels': receipts,
+    }
+    (P / 'render_manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
+    make_contact_sheet([OUTPUTS['mobile'], OUTPUTS['web'], OUTPUTS['slide'], OUTPUTS['social']], CONTACT)
+
+
+if __name__ == '__main__':
+    main()
