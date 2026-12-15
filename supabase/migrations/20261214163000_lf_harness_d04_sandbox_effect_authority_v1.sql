@@ -535,7 +535,10 @@ BEGIN
       OR jsonb_typeof(rb->'resolved') IS DISTINCT FROM 'object'
      THEN reason0:='FACT_MATERIAL_READBACK_UNAVAILABLE';
      ELSE
-      FOR kv IN SELECT key,value FROM jsonb_each(d->'fact_resolver_refs') LOOP
+      -- Evaluate the existing effect-mode proof first, then reuse its exact
+      -- terminal receipt, row and ledger for declared post-writer facts.
+      FOR kv IN SELECT key,value FROM jsonb_each(d->'fact_resolver_refs')
+       ORDER BY CASE WHEN key='operation_effect_mode_contract_valid' THEN 0 ELSE 1 END,key LOOP
        IF jsonb_typeof(kv.value) IS DISTINCT FROM 'string' OR nullif(btrim(kv.value#>>'{}'),'') IS NULL THEN
         reason0:='FACT_MATERIAL_MAPPING_INVALID';EXIT;
        ELSIF kv.key='contract_input_shape_valid' THEN
@@ -734,6 +737,31 @@ BEGIN
          THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
          vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
         END IF;
+       ELSIF kv.key IN ('sql_effect_cardinality_verified','row_effect_readback_valid') THEN
+        -- These facts are due only after the writer. The effect-mode branch
+        -- has already authenticated ENTER and re-read the SUCCEEDED guard,
+        -- exact sandbox row and VERIFIED Ledger; reuse those local values.
+        resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
+        IF p_event<>'COMPLETE' OR o->>'effect_scope'<>'EFFECT'
+         OR vals#>'{operation_effect_mode_contract_valid,value}' IS DISTINCT FROM 'true'::jsonb
+         OR jsonb_typeof(terminal0) IS DISTINCT FROM 'object'
+         OR jsonb_typeof(row0) IS DISTINCT FROM 'object'
+         OR jsonb_typeof(terminal_ledger0) IS DISTINCT FROM 'object'
+         OR jsonb_typeof(source_refs0#>'{operation_effect_mode_contract_valid,terminal_ledger}') IS DISTINCT FROM 'object'
+         OR kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||kv.key
+         OR resolver_oid0 IS NULL OR d#>>ARRAY['fact_resolver_definition_sha256',kv.key] IS DISTINCT FROM
+          encode(sha256(convert_to(pg_get_functiondef(resolver_oid0),'UTF8')),'hex')
+        THEN reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;END IF;
+        IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
+        THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT;END IF;
+        value0:=CASE kv.key
+         WHEN 'sql_effect_cardinality_verified' THEN terminal0->'affected_rows'=effect_identity0#>'{plan,limit}'
+           AND terminal0->'affected_rows'='1'::jsonb
+         WHEN 'row_effect_readback_valid' THEN (row0 @> (terminal0->'row_equals'))
+           AND private.lf_component_digest_v1(row0)=terminal0->>'row_sha256' END;
+        IF value0 IS DISTINCT FROM true THEN reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;END IF;
+        vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',value0));
+        source_refs0:=source_refs0||jsonb_build_object(kv.key,source_refs0->'operation_effect_mode_contract_valid');
        ELSIF kv.key='contract_version_compatibility_valid' THEN
         resolver_oid0:=to_regprocedure('private.lf_harness_contract_version_transition_v1(jsonb,jsonb,jsonb)');
         IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_contract_version_transition_v1#resolved/'||kv.key
@@ -1087,6 +1115,7 @@ DECLARE
  digest0 text; parts0 text[]; n int; ordinal0 int; candidate0 jsonb;
  predecessor_event0 jsonb; predecessor_ref0 text; predecessor_digest0 text;
  predecessor_parts0 text[]; predecessor_count0 int; resolver_id0 text;
+ terminal_fact0 record; terminal_producer0 regprocedure; terminal_digest0 text; terminal_count0 int;
 BEGIN
  SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
@@ -1212,6 +1241,40 @@ BEGIN
   END LOOP;
   IF (SELECT count(*) FROM jsonb_object_keys(refs0))+(SELECT count(*) FROM jsonb_object_keys(applicability0))<>7
   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 declaration coverage incomplete';END IF;
+  -- Add only terminal obligations for which the existing material producer
+  -- has an exact readback predicate. The authoritative timing is from the
+  -- current rule's own singleton group, not inferred from absence.
+  terminal_producer0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
+  IF terminal_producer0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE';END IF;
+  terminal_digest0:=encode(sha256(convert_to(pg_get_functiondef(terminal_producer0),'UTF8')),'hex');
+  terminal_count0:=0;
+  FOR terminal_fact0 IN
+   SELECT DISTINCT q.fact,q.timing
+   FROM (VALUES ('sql_effect_cardinality_verified','después de invocar efecto'),
+                ('row_effect_readback_valid','después del último writer')) q(fact,timing)
+   JOIN plataforma.nucleo_hechos h ON h.codigo=q.fact AND h.tipo_dato='boolean'
+   JOIN plataforma.nucleo_regla_versiones v ON v.estado='PUBLICADA' AND v.vigente_hasta IS NULL
+      AND v.efecto='BLOQUEAR' AND v.ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+   CROSS JOIN LATERAL jsonb_array_elements(v.ficha#>'{aplicabilidad,groups}') g
+   WHERE g->'required_facts'=jsonb_build_array(q.fact)
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(g->'requirements') rr
+      WHERE rr->>'fact_code'=q.fact AND rr->>'value_type'='boolean' AND rr->>'when_due_semantic'=q.timing)
+   ORDER BY q.fact
+  LOOP
+   IF refs0 ? terminal_fact0.fact OR applicability0 ? terminal_fact0.fact
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=terminal_fact0.fact;END IF;
+   IF action0='COMPLETE' THEN
+    refs0:=refs0||jsonb_build_object(terminal_fact0.fact,
+     'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||terminal_fact0.fact);
+    resolved0:=resolved0||jsonb_build_object(terminal_fact0.fact,terminal_digest0);
+   ELSE
+    applicability0:=applicability0||jsonb_build_object(terminal_fact0.fact,jsonb_build_object(
+     'disposition','NOT_DUE','reason','Published timing: '||terminal_fact0.timing||'; ENTER precedes sandbox writer'));
+   END IF;
+   terminal_count0:=terminal_count0+1;
+  END LOOP;
+  IF terminal_count0<>2 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Terminal rule timing drift';END IF;
+  RAISE NOTICE 'D04_EFFECT_TERMINAL_DECLARATION action=% facts=% effect_authority=false',action0,terminal_count0;
   SELECT resolver_id INTO STRICT digest0 FROM private.lf_evidence_resolver_registry_v1
    WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
    AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
