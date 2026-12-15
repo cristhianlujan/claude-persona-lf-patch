@@ -1060,6 +1060,13 @@ def poll_native_comments(receiver, deadline):
             time.sleep(delays[attempt])
 
 
+class NativeClaimQualificationPending(RuntimeError):
+    """Explicit CI qualification stop, never a live response or completion."""
+    def __init__(self, evidence):
+        super().__init__("NATIVE_CLAIM_QUALIFICATION_PENDING")
+        self.evidence=evidence
+
+
 def exchange(receiver,cp):
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
             and cp.get("effect_authority") is False,"NATIVE_HANDOFF_INVALID")
@@ -1130,7 +1137,26 @@ def exchange(receiver,cp):
     if binding["phase"]=="CLAIM":
         canonical=helper["build"](public,posted["id"],public["reply_format"],receiver)
         canonical_body=helper["format_response"](canonical)
-        claim_notice(receiver,public,posted,"CLAIM_RESPONSE_CANONICAL_READY",canonical_body)
+        notice=claim_notice(receiver,public,posted,"CLAIM_RESPONSE_CANONICAL_READY",canonical_body)
+        if os.environ.get("LF_NATIVE_CLAIM_QUALIFICATION")=="true":
+            # Exact publication and notice readback, plus the still-open offer.
+            # No owner response is synthesized and no lease is taken.
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            comments=receiver.comments()
+            for expected in (posted,notice):
+                matches=[c for c in comments if c.get("id")==expected["id"]]
+                require(len(matches)==1 and matches[0].get("body")==expected["body"]
+                        and matches[0].get("user",{}).get("login")=="github-actions[bot]",
+                        "NATIVE_CLAIM_QUALIFICATION_PUBLICATION_UNVERIFIED")
+            current=receiver.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",
+                                 binding["execution_id"],binding["cursor_step"])
+            require(current==offer and current["offer"].get("status")=="QUEUED",
+                    "NATIVE_CLAIM_QUALIFICATION_OFFER_CHANGED")
+            raise NativeClaimQualificationPending({
+                "binding":binding,"request_comment_id":posted["id"],
+                "notice_comment_id":notice["id"],"response_comment_id":None,
+                "canonical_response_sha256":hashlib.sha256(canonical_body.encode()).hexdigest(),
+                "offer":current,"effect_authority":False})
     else:
         claim_notice(receiver,public,posted,"EVALUATION_RESPONSE_CANONICAL_REQUIRED",None)
     deadline=time.monotonic()+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
@@ -2528,6 +2554,16 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         if str(exc)=="SUPERSEDED_BY_MERGE":
             raise
         checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
+        if isinstance(exc,NativeClaimQualificationPending):
+            gate=checkpoint["exit_gate"]
+            state=(gate.get("canonical_readback") or {}).get("execution") or {}
+            require(state.get("status")=="IN_PROGRESS" and state.get("lease",{}).get("held") is False
+                    and state.get("cursor_step")==exc.evidence["binding"]["cursor_step"]
+                    and not history,"NATIVE_CLAIM_QUALIFICATION_STATE_UNVERIFIED")
+            gate.update(state="NONTERMINAL_CLAIM_PUBLISHED",qualification_only=True,
+                        durable_resume_attested=False,
+                        next_action="REENTER_AUTHORIZED_NATIVE_CARRIER_AND_CONSUME_FRESH_CLAIM")
+            checkpoint["claim_qualification"]=exc.evidence
         for h in history:
             evidence=(h.get("recovery_block") or {}).get("recovery_evidence")
             if evidence and callable(consumer.get("prepare_learning")) and h.get("native_response_ref"):
@@ -2729,6 +2765,20 @@ def _run(receiver,native_dispatch):
 def run(receiver,native_dispatch):
     try:
         return _run(receiver,native_dispatch)
+    except NativeClaimQualificationPending as exc:
+        require(os.environ.get("LF_NATIVE_CLAIM_QUALIFICATION")=="true",
+                "NATIVE_CLAIM_QUALIFICATION_NOT_AUTHORIZED")
+        path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
+        receipt=json.loads(path.read_text())
+        require(receipt.get("state")=="NATIVE_OPERATION_NOT_COMPLETED"
+                and receipt.get("claim_qualification")==exc.evidence
+                and receipt.get("exit_gate",{}).get("state")=="NONTERMINAL_CLAIM_PUBLISHED"
+                and receipt["exit_gate"].get("qualification_only") is True
+                and receipt["exit_gate"].get("terminal_response_allowed") is False
+                and receipt["exit_gate"].get("durable_resume_attested") is False,
+                "NATIVE_CLAIM_QUALIFICATION_RECEIPT_UNVERIFIED")
+        print("LF_NATIVE_CLAIM_QUALIFICATION_PASS="+compact(receipt["exit_gate"]),flush=True)
+        return 0
     except RuntimeError as exc:
         if str(exc)!="SUPERSEDED_BY_MERGE":
             raise
