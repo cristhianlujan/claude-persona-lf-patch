@@ -1983,6 +1983,17 @@ def previous_recovery_receipt(receiver,mandate,initial=None):
             if channel=="native" and any(j.get("name")=="LF Harness isolated active native issue receiver"
                     and j.get("conclusion")=="skipped" for j in jobs):
                 break
+            # Ordinary PASE may wait for this native carrier's admission.
+            # The ordinary regression and governed replay are mutually
+            # exclusive in PASE. An observed ordinary execution or explicitly
+            # skipped replay proves this run is not a recovery archive carrier.
+            # Do not wait for it, or both workflows can wait on one another.
+            if channel=="pase" and any(j.get("name")=="PASE" and any(
+                    (s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")=="skipped")
+                    or (s.get("name")=="Run LF/SALY nucleus regression on isolated PG17"
+                        and (s.get("status")=="in_progress" or s.get("conclusion") in ("success","failure")))
+                    for s in j.get("steps",[])) for j in jobs):
+                break
             if run.get("status")=="completed":
                 break
             require_current(receiver,"NATIVE_HEAD_CHANGED")

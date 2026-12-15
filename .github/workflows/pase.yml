@@ -290,6 +290,22 @@ jobs:
           set -euo pipefail
           python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"
 
+      - name: Read authenticated native EVALUATE successor admission
+        if: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.author_association == 'OWNER' && !contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->') && !contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') && contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG') && github.run_attempt == 1 }}
+        timeout-minutes: 12
+        shell: bash
+        env:
+          SUPABASE_ENV: sandbox
+          LF_COST_MODE: ZERO_COST_ONLY
+          LF_PROFILE_EDGE_URL: http://127.0.0.1:1
+          LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
+          TRACKING_ISSUE: ${{ vars.TRACKING_ISSUE }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/program_continuity.py
+
       - name: Persist admitted PASE recovery continuity
         if: always() && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
         uses: actions/upload-artifact@v4
