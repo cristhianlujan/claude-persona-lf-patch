@@ -2721,6 +2721,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Materialize transport candidate only in isolated operational checkout
         if: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG') }}
         run: |
