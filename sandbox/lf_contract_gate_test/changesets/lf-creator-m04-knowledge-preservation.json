@@ -10,6 +10,8 @@
     "sandbox/lf_contract_gate_test/profile_creator_development/creator_preservation_inventory.v1.json": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/adaptive_harness/construction_contracts/preservation_inventory.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/test_creator_m04_knowledge_preservation.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-creator-m04-knowledge-preservation.json": "CHANGESET_MANIFEST"
   }
 }

@@ -45,6 +45,7 @@ Structural PASS is not semantic approval. M05 must derive judge criteria from ap
 - On main, `skills/profile_creator/validators` has one failing test (test_s26_schema_authority_derivation_v1, ui_architect expects UPDATE_REQUIRED), independent of this change; no workflow runs that suite.
 
 - The two native PASS verdicts on head 07dc5cb did not catch B01/B02; the review did. Coverage checked only against the presented inventory is a recurring pattern to avoid.
+- Editing the PR's native operation config between pushes changes the mandate; the next run then rejects the earlier run's archive (ARTIFACT_CARRIER_SCOPE_UNATTESTED). That fail-closed is correct (the repair budget cannot be reset by editing criteria), but the chained form of that rejection ("raise ... from exc") was not recognized as a pre-admission failure, so a single such run blocked every later run of the PR. The runner now recognizes it from the final traceback only; admission markers still disqualify it (test_chained_archive_rejection_is_pre_admission).
 
 ## Ceiling
 
