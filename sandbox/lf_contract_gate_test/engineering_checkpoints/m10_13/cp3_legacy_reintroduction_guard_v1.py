@@ -29,6 +29,20 @@ CURRENT_SHARED_CALLERS = frozenset({
     "programacion.fn_input_governance_shadow_receipt_emit_v1",
     "public.lf_record_independent_review_step_v3",
 })
+# Scoped candidate admission of the existing sandbox writer. This is a source
+# edge decision only: runtime admission, verified ENTER, reservation, exact
+# row readback, SUCCEEDED and independent Ledger dispatch remain mandatory.
+# No caller, provider or effect is authorized by a CI string alone.
+SANDBOX_LEDGER_CALLER = "private.lf_sandbox_construction_apply_v2"
+SANDBOX_LEDGER_SIGNATURE = "CREATE OR REPLACE FUNCTION private.lf_sandbox_construction_apply_v2( p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb, p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text )"
+SANDBOX_LEDGER_CALL = "ledger0:=public.fn_lf_evidence_ledger_anchor_v1(p_execution_id,'SANDBOX_CONSTRUCTION', 'SANDBOX_SCOPED_WRITE','LF_SANDBOX_EFFECT_RECEIPT_V2','EFFECT_RECEIPT',subject0,subject_sha0, auth0.decision_material#>>'{transport,authenticated_caller,workflow_sha}', auth0.decision_material#>>'{transport,authority_receipt_ref}',resolver0,'SUPABASE',subject0, 'SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED', jsonb_build_object('provider_readback_verified',true,'digest_recomputed',true, 'sandbox_row_sha256',receipt->>'row_sha256','terminal_receipt_sha256',subject_sha0), jsonb_build_object('terminal_receipt',receipt,'authorization_receipt_sha256',auth0.receipt_sha256, 'production_effect_authorized',false),ledger_dispatch0.consumer_execution_id);"
+
+def sandbox_ledger_edge_allowed(caller: str, ddl: str, count: int) -> bool:
+    compact = re.sub(r"\s+", " ", ddl).strip()
+    return (caller == SANDBOX_LEDGER_CALLER and count == 1
+            and compact.startswith(SANDBOX_LEDGER_SIGNATURE)
+            and compact.count(SANDBOX_LEDGER_CALL) == 1)
+
 CREATE = re.compile(
     r"\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+"
     r'((?:"?[a-z_][a-z_0-9]*"?\s*\.\s*)?"?[a-z_][a-z_0-9]*"?)\s*\(',
@@ -111,7 +125,7 @@ def frozen_calls(ddl: str, targets: set[str]) -> dict[str, int]:
 
 
 def scan(path: str, before: str, after: str, targets: set[str]) -> list[str]:
-    """Flag new operational edges; allow current 4 ledger callers only."""
+    """Flag new operational edges; preserve four current callers and one exact sandbox edge."""
     findings = []
     if path.startswith("supabase/migrations/") and path.endswith(".sql"):
         old = {}
@@ -122,6 +136,8 @@ def scan(path: str, before: str, after: str, targets: set[str]) -> list[str]:
             for target, n in frozen_calls(ddl, targets).items():
                 canonical_caller = caller if "." in caller else "public." + caller
                 if target == CURRENT_SHARED and canonical_caller in CURRENT_SHARED_CALLERS:
+                    continue
+                if target == CURRENT_SHARED and sandbox_ledger_edge_allowed(canonical_caller, ddl, n):
                     continue
                 if n > old.get((caller, target), 0):
                     findings.append(f"NEW_SQL_EDGE:{caller}->{target}")
@@ -194,8 +210,29 @@ def self_test() -> int:
     assert not scan(p, "", ddl("fn_ig_graph_receipt_emit_per_run_v1", anchor), targets)
     assert scan("supabase/functions/new/index.ts", "", "await db.rpc('fn_input_governance_semantic_probe_v2_cached_v1')", targets)
     assert not scan("supabase/functions/new/index.ts", "", "await db.rpc('fn_input_governance_semantic_probe_v2')", targets)
+    # The exact sandbox edge is source-only; it is not a runtime PASS.
+    sandbox_ddl = """CREATE OR REPLACE FUNCTION private.lf_sandbox_construction_apply_v2(
+  p_execution_id text,p_dispatch_receipt_id uuid,p_request jsonb,p_payload jsonb,
+  p_lease_owner text,p_lease_fence bigint,p_actor_execution_id text
+)
+RETURNS jsonb LANGUAGE plpgsql AS $sandbox$ BEGIN ledger0:=public.fn_lf_evidence_ledger_anchor_v1(p_execution_id,'SANDBOX_CONSTRUCTION',
+   'SANDBOX_SCOPED_WRITE','LF_SANDBOX_EFFECT_RECEIPT_V2','EFFECT_RECEIPT',subject0,subject_sha0,
+   auth0.decision_material#>>'{transport,authenticated_caller,workflow_sha}',
+   auth0.decision_material#>>'{transport,authority_receipt_ref}',resolver0,'SUPABASE',subject0,
+   'SUPABASE_SQL_READBACK_PLUS_DB_DIGEST','VERIFIED',
+   jsonb_build_object('provider_readback_verified',true,'digest_recomputed',true,
+    'sandbox_row_sha256',receipt->>'row_sha256','terminal_receipt_sha256',subject_sha0),
+   jsonb_build_object('terminal_receipt',receipt,'authorization_receipt_sha256',auth0.receipt_sha256,
+    'production_effect_authorized',false),ledger_dispatch0.consumer_execution_id); RETURN ledger0; END $sandbox$;"""
+    assert not scan(p, "", sandbox_ddl, targets)
+    assert scan(p, "", sandbox_ddl.replace("SANDBOX_SCOPED_WRITE", "PRODUCTION_WRITE"), targets)
+    assert scan(p, "", sandbox_ddl.replace("SANDBOX_SCOPED_WRITE", "SANDBOX_ SCOPED_WRITE"), targets)
+    assert scan(p, "", sandbox_ddl.replace(SANDBOX_LEDGER_CALLER, "private.unknown_sandbox_writer"), targets)
+    assert scan(p, "", sandbox_ddl.replace("RETURN ledger0;", SANDBOX_LEDGER_CALL + " RETURN ledger0;"), targets)
+    # Keep dynamic-function rejection independent of scoped caller admission.
+    assert scan(p, "", sandbox_ddl + "\nDO $probe$ BEGIN EXECUTE 'CREATE FUNCTION public.probe() RETURNS int LANGUAGE sql AS ''SELECT 1'''; END $probe$;", targets)
     assert len(targets) == 26
-    print("PASS_CP3_GUARD_SELF_TEST 11/11")
+    print("PASS_CP3_GUARD_SELF_TEST 17/17")
     return 0
 
 
