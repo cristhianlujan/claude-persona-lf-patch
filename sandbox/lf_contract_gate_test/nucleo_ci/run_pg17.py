@@ -587,6 +587,31 @@ END $d04_predecessor$;
         binding_end = "-- Exact bridge material for the existing pre-reservation seam"
         if function_missing("private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)"):
             psql(container, segment(governed_source, binding_start, binding_end))
+        # D04 uses the published D03 producer definitions in the exact catalog
+        # before constructing event declarations; absence is a replay dependency,
+        # not an absent live producer. Preserve the original definitions and ACLs.
+        for signature, first, end in (
+            ("private.lf_harness_contract_input_shape_v1(jsonb,jsonb,jsonb)", "lf_harness_contract_input_shape_v1", "$shape$;"),
+            ("private.lf_harness_no_effect_mode_contract_v1(jsonb,jsonb,boolean,text)", "lf_harness_no_effect_mode_contract_v1", "$mode$;"),
+            ("private.lf_harness_contract_version_transition_v1(jsonb,jsonb,jsonb)", "lf_harness_contract_version_transition_v1", "$version$;"),
+            ("private.lf_harness_required_output_v1(jsonb,jsonb)", "lf_harness_required_output_v1", "$output$;"),
+            ("private.lf_harness_contract_boundary_readback_v1(text,text,text,text)", "lf_harness_contract_boundary_readback_v1", "$boundary$;"),
+        ):
+            anchor = "CREATE OR REPLACE FUNCTION private." + first + "("
+            revoke = "REVOKE ALL ON FUNCTION " + signature
+            if predecessor_source.count(anchor) != 1 or predecessor_source.count(revoke) != 1:
+                raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:" + signature)
+            begin = predecessor_source.index(anchor)
+            finish = predecessor_source.index(end, begin) + len(end)
+            acl_begin = predecessor_source.index(revoke, finish)
+            acl_end = predecessor_source.index(";", acl_begin) + 1
+            if predecessor_source[finish:acl_begin].strip():
+                raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:" + signature)
+            if function_missing(signature):
+                psql(container, predecessor_source[begin:finish] + "\n" + predecessor_source[acl_begin:acl_end])
+            if function_missing(signature):
+                raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:" + signature)
+        print("D04_PUBLISHED_RESOLVER_HYDRATION_PASS count=5 fixture_only=true effect_authority=false", flush=True)
         # Reuse the published existing material producer before replacing it;
         # the migration creates no new routine or grants.
         if function_missing("private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)"):
