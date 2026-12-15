@@ -37,8 +37,9 @@ def format_response(envelope):
     return PREFIX + json.dumps(envelope, ensure_ascii=False, separators=(",", ":"))
 
 
-def inspect_claim_response(comment, binding, request_id, owner_id, canonical, receiver):
-    """Classify only responses correlated to this request; never grant authority."""
+def inspect_correlated_response(comment, binding, request_id, owner_id, canonical, receiver):
+    """Classify a correlated response using the existing receiver authority."""
+    phase = "CLAIM" if canonical is not None else "EVALUATION"
     raw = comment.get("body", "")
     cid = comment.get("id")
     if (type(cid) is not int or cid <= request_id or not isinstance(raw, str)
@@ -54,17 +55,26 @@ def inspect_claim_response(comment, binding, request_id, owner_id, canonical, re
     if not isinstance(answer, dict) or answer.get("request_comment_id") != request_id:
         return None
     if comment.get("user", {}).get("id") != owner_id or comment.get("author_association") != "OWNER":
-        return "CLAIM_RESPONSE_REJECTED_AUTHOR_MISMATCH"
+        return phase + "_RESPONSE_REJECTED_AUTHOR_MISMATCH"
     if answer.get("binding") != binding:
-        return "CLAIM_RESPONSE_REJECTED_BINDING_MISMATCH"
+        return phase + "_RESPONSE_REJECTED_BINDING_MISMATCH"
     payload = answer.get("material")
     if not isinstance(payload, str) or not 1 <= len(payload) <= receiver.MATERIAL_MAX_CHARS:
-        return "CLAIM_RESPONSE_REJECTED_MATERIAL_INVALID"
+        return phase + "_RESPONSE_REJECTED_MATERIAL_INVALID"
     if receiver.digest(payload) != answer.get("material_sha256"):
-        return "CLAIM_RESPONSE_REJECTED_HASH_MISMATCH"
-    if answer != canonical or receiver.response_material(comment, binding, request_id, owner_id) != canonical:
-        return "CLAIM_RESPONSE_REJECTED_NONCANONICAL"
+        return phase + "_RESPONSE_REJECTED_HASH_MISMATCH"
+    if ((canonical is not None and answer != canonical)
+            or receiver.response_material(comment, binding, request_id, owner_id) != answer):
+        return phase + "_RESPONSE_REJECTED_NONCANONICAL"
     return "ACCEPTED"
+
+
+def inspect_claim_response(comment, binding, request_id, owner_id, canonical, receiver):
+    return inspect_correlated_response(comment, binding, request_id, owner_id, canonical, receiver)
+
+
+def inspect_evaluation_response(comment, binding, request_id, owner_id, receiver):
+    return inspect_correlated_response(comment, binding, request_id, owner_id, None, receiver)
 
 
 # The existing Actions artifact is the transport. It is not an execution
