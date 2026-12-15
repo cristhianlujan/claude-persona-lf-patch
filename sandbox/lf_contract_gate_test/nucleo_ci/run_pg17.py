@@ -915,6 +915,55 @@ END $d04_predecessor$;
                 + ",'EXECUTE');").stdout.strip() != "t":
             raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:sandbox_writer_acl")
         print("D04_EXISTING_WRITER_SOURCE_PARITY fixture_only=true effect_authority=false", flush=True)
+        # Reuse the actual published context reader and its dependencies.
+        # Catalog/fixture hydration is limited to the disposable PG17 DB.
+        context_src = source("lf_harness_adaptive_context_v1")
+        shadow_src = source("lf_operation_step_attempts_shadow_v1")
+        artifact_src = source("lf_harness_self_reference_normalization_v1")
+        native_schema = (HERE.parent / "adaptive_harness/native_operational_pg17/schema.sql").read_text(encoding="utf-8")
+        for relation in ("lf_operation_steps", "lf_operation_execution_steps", "lf_operation_step_judge_bindings"):
+            if relation_missing("public." + relation):
+                pattern = r'CREATE TABLE "public"\."' + relation + r'" \([\s\S]*?\n\);'
+                definitions = re.findall(pattern, native_schema)
+                if len(definitions) != 1:
+                    raise RuntimeError("HARNESS_CONTEXT_SCHEMA_SOURCE_UNRESOLVED:" + relation)
+                psql(container, definitions[0])
+        context_relations = ("private.lf_harness_step_edges_v1",
+                             "private.lf_harness_normalization_keys_v1",
+                             "private.lf_harness_shadow_scope_v1")
+        if all(relation_missing(x) for x in context_relations):
+            psql(container, segment(shadow_src, "CREATE TABLE private.lf_harness_step_edges_v1 (",
+                                    "CREATE TABLE private.lf_harness_evidence_integrity_patterns_v1 ("))
+            # Apply the published scope schema evolution without seeding a consumer.
+            pilot_src = source("lf_harness_reuse_pilot_v1")
+            pilot_changes = re.findall(r"ALTER TABLE private\.lf_harness_shadow_scope_v1[\s\S]*?;", pilot_src)
+            if len(pilot_changes) != 4:
+                raise RuntimeError("HARNESS_CONTEXT_SCOPE_SCHEMA_SOURCE_DRIFT")
+            psql(container, "\n".join(pilot_changes))
+            scope_src = source("lf_harness_governed_reuse_scope_v1")
+            psql(container, segment(scope_src, "ALTER TABLE private.lf_harness_shadow_scope_v1",
+                                    "CREATE FUNCTION private.lf_harness_reuse_scope_allowed_v1("))
+        elif any(relation_missing(x) for x in context_relations):
+            raise RuntimeError("HARNESS_CONTEXT_PARTIAL_SCHEMA")
+        if function_missing("private.lf_canonical_sha256_v1(jsonb)"):
+            psql(container, segment(shadow_src, "CREATE FUNCTION private.lf_jcs_number_v1(",
+                                    "-- 2. Append-only guard"))
+        if function_missing("private.lf_harness_artifact_v1(jsonb,text,integer)"):
+            psql(container, segment(artifact_src, "CREATE FUNCTION private.lf_harness_artifact_v1(",
+                                    "CREATE FUNCTION private.lf_harness_artifact_bind_v1("))
+        if relation_missing("private.lf_harness_context_reads_v1"):
+            psql(container, segment(context_src, "CREATE TABLE private.lf_harness_context_reads_v1 (",
+                                    "-- Shared resolution:"))
+        context_signatures = ("private.lf_harness_context_target_v1(text,text)",
+                              "private.lf_harness_context_sources_v1(text,integer,integer)",
+                              "public.lf_harness_context_index_v1(text,text)",
+                              "public.lf_harness_context_read_v1(text,text,text[],text[])")
+        if all(function_missing(x) for x in context_signatures):
+            psql(container, segment(context_src, "CREATE FUNCTION private.lf_harness_context_target_v1(",
+                                    "COMMENT ON FUNCTION public.lf_harness_context_index_v1("))
+        elif any(function_missing(x) for x in context_signatures):
+            raise RuntimeError("HARNESS_CONTEXT_PARTIAL_ROUTINES")
+        print("HARNESS_GENERIC_CONTEXT_BOOTSTRAP_PARITY routines=4 fixture_only=true effect_authority=false", flush=True)
     print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true catalog_tables="
           + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
 
@@ -1800,7 +1849,11 @@ INSERT INTO transversal.decision_log VALUES
                 moment_tests = (HERE / "sandbox_effect_moment_pg17.sql").read_text(encoding="utf-8")
                 if prefix.count("BEGIN;") != 1 or moment_tests.count("BEGIN;") != 1 or not moment_tests.rstrip().endswith("ROLLBACK;"):
                     raise RuntimeError("D04_SOURCE_ONLY_TRIAL_BOUNDARY")
-                probe = psql(name, prefix + moment_tests.replace("BEGIN;", "", 1), check=False)
+                context_tests = (HERE / "harness_generic_context_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, prefix + context_tests + moment_tests.replace("BEGIN;", "", 1), check=False)
+                if "HARNESS_GENERIC_CONTEXT_PASS consumers=2" not in probe.stderr:
+                    print(probe.stdout + probe.stderr, flush=True)
+                    raise RuntimeError("HARNESS_GENERIC_CONTEXT_TRIAL_FAILED")
                 print(probe.stdout + probe.stderr, flush=True)
                 if probe.returncode or "D04_EFFECT_PRODUCER_NEGATIVE_PASS" not in probe.stderr or "D04_MOMENT_RESOLVER_PARITY cases=6" not in probe.stderr or "D04_OPERATION_SCOPED_MOMENT_PARITY" not in probe.stderr or "D04_ALL_EXCLUDED_SELECTOR_PARITY" not in probe.stderr or "D04_NATIVE_DECLARED_PROVIDER_SOURCE_BOUND" not in probe.stderr:
                     raise RuntimeError("D04_SOURCE_ONLY_PRODUCER_TRIAL_FAILED")

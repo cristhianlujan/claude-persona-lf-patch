@@ -1981,6 +1981,139 @@ REVOKE ALL ON FUNCTION private.lf_sandbox_run_record_v2(text,jsonb,jsonb) FROM a
 
 -- D04 declarative successor. Build from the exact current package and its
 -- declared semantic timing. This does not certify a producer or a writer.
+-- BEGIN SHARED CONTEXT GENERALIZATION
+-- Same-execution context only: operation identity comes from the persisted
+-- execution, not a caller-supplied operation, and the registered scope must
+-- be enabled. No reuse grant, provider attestation or effect authority.
+DO $shared_context_preimage$
+BEGIN
+ IF to_regprocedure('private.lf_harness_context_target_v1(text,text)') IS NULL
+ OR to_regprocedure('private.lf_harness_context_sources_v1(text,integer,integer)') IS NULL
+ OR to_regprocedure('public.lf_harness_context_index_v1(text,text)') IS NULL
+ OR to_regprocedure('public.lf_harness_context_read_v1(text,text,text[],text[])') IS NULL
+ THEN RAISE EXCEPTION 'HARNESS_CONTEXT_PREFLIGHT_DEPENDENCY_MISSING';END IF;
+END $shared_context_preimage$;
+CREATE OR REPLACE FUNCTION private.lf_harness_context_target_v1(p_execution_id text, p_for_step_id text)
+RETURNS TABLE (ok boolean, code text, normalization_version integer, dependency_version integer, for_order integer)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE v_exec public.lf_operation_execution%ROWTYPE; v_scope private.lf_harness_shadow_scope_v1%ROWTYPE; v_order integer; v_clean text;
+BEGIN
+ SELECT * INTO v_exec FROM public.lf_operation_execution WHERE execution_id = p_execution_id;
+ IF NOT FOUND THEN RETURN QUERY SELECT false, 'EXECUTION_NOT_FOUND', NULL::integer, NULL::integer, NULL::integer; RETURN; END IF;
+ IF v_exec.status <> 'IN_PROGRESS' THEN RETURN QUERY SELECT false, 'EXECUTION_NOT_IN_PROGRESS', NULL::integer, NULL::integer, NULL::integer; RETURN; END IF;
+ SELECT * INTO v_scope FROM private.lf_harness_shadow_scope_v1 WHERE operation_code = v_exec.operation_code;
+ IF NOT FOUND THEN RETURN QUERY SELECT false, 'HARNESS_SCOPE_MISSING', NULL::integer, NULL::integer, NULL::integer; RETURN; END IF;
+ IF v_scope.enabled IS DISTINCT FROM true THEN
+  RETURN QUERY SELECT false, 'HARNESS_SCOPE_DISABLED', NULL::integer, NULL::integer, NULL::integer; RETURN;
+ END IF;
+ IF v_scope.normalization_version IS NULL OR v_scope.normalization_version<=0
+  OR v_scope.dependency_version IS NULL OR v_scope.dependency_version<=0
+  OR NOT EXISTS (SELECT 1 FROM private.lf_harness_normalization_keys_v1 k WHERE k.normalization_version=v_scope.normalization_version)
+ THEN RETURN QUERY SELECT false, 'HARNESS_SCOPE_CONFIG_INVALID', NULL::integer, NULL::integer, NULL::integer; RETURN; END IF;
+ SELECT CASE WHEN count(*)=1 THEN min(s.execution_order) END INTO v_order FROM public.lf_operation_steps s
+  WHERE s.operation_code = v_exec.operation_code AND s.step_id = p_for_step_id AND s.active IS TRUE AND s.execution_order IS NOT NULL
+   AND (SELECT count(*) FROM public.lf_operation_step_contracts c
+    WHERE c.operation_code=s.operation_code AND c.step_id=s.step_id
+     AND c.step_order=s.step_order AND c.execution_order=s.execution_order
+     AND c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO'))=1;
+ IF v_order IS NULL THEN RETURN QUERY SELECT false, 'STEP_NOT_ACTIVE', NULL::integer, NULL::integer, NULL::integer; RETURN; END IF;
+ IF (SELECT count(*) FROM public.lf_operation_step_judge_bindings b
+   WHERE b.operation_code=v_exec.operation_code AND b.step_id=p_for_step_id AND b.status='ACTIVE_ENFORCEMENT')>1
+ THEN RETURN QUERY SELECT false, 'HARNESS_STEP_JUDGE_AMBIGUOUS', NULL::integer, NULL::integer, NULL::integer; RETURN; END IF;
+ SELECT b.clean_result_value INTO v_clean FROM public.lf_operation_step_judge_bindings b
+  WHERE b.operation_code = v_exec.operation_code AND b.step_id = p_for_step_id AND b.status = 'ACTIVE_ENFORCEMENT';
+ IF EXISTS (SELECT 1 FROM public.lf_operation_execution_steps r WHERE r.execution_id = p_execution_id AND r.step_id = p_for_step_id AND r.status = v_clean) THEN
+  RETURN QUERY SELECT false, 'STEP_ALREADY_CLEAN', NULL::integer, NULL::integer, NULL::integer; RETURN; END IF;
+ RETURN QUERY SELECT true, 'OK', v_scope.normalization_version, v_scope.dependency_version, v_order;
+END $fn$;
+
+-- Earlier clean steps of the same execution and current step contract; preserve evidence normalization.
+CREATE OR REPLACE FUNCTION private.lf_harness_context_sources_v1(p_execution_id text, p_for_order integer, p_norm integer)
+RETURNS TABLE (step_id text, execution_order integer, content jsonb, artifact_sha256 text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+ SELECT st.step_id, st.execution_order,
+  r.evidence_payload - coalesce((SELECT array_agg(k.key_name) FROM private.lf_harness_normalization_keys_v1 k
+    WHERE k.normalization_version = p_norm AND k.reason IN ('JUDGE_ENVELOPE','RECORDER_ENVELOPE')), ARRAY[]::text[]),
+  private.lf_canonical_sha256_v1(private.lf_harness_artifact_v1(r.evidence_payload, p_execution_id, p_norm))
+ FROM public.lf_operation_steps st
+ JOIN public.lf_operation_execution e ON e.execution_id = p_execution_id AND e.operation_code = st.operation_code
+ JOIN public.lf_operation_step_judge_bindings b ON b.operation_code = st.operation_code AND b.step_id = st.step_id AND b.status = 'ACTIVE_ENFORCEMENT'
+ JOIN LATERAL (SELECT x.* FROM public.lf_operation_execution_steps x WHERE x.execution_id = p_execution_id AND x.step_id = st.step_id
+   AND x.step_order=st.step_order ORDER BY x.observed_at DESC NULLS LAST LIMIT 1) r ON r.status = b.clean_result_value
+ WHERE st.active IS TRUE AND st.execution_order IS NOT NULL AND st.execution_order < p_for_order
+  AND b.step_order=st.step_order AND jsonb_typeof(r.evidence_payload)='object'
+  AND (SELECT count(*) FROM public.lf_operation_step_contracts c WHERE c.operation_code=st.operation_code
+   AND c.step_id=st.step_id AND c.step_order=st.step_order AND c.execution_order=st.execution_order
+   AND c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO'))=1
+  AND (SELECT count(*) FROM public.lf_operation_step_judge_bindings j WHERE j.operation_code=st.operation_code
+   AND j.step_id=st.step_id AND j.status='ACTIVE_ENFORCEMENT')=1
+$fn$;
+
+-- 2. Index first.
+CREATE OR REPLACE FUNCTION public.lf_harness_context_index_v1(p_execution_id text, p_for_step_id text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE t record;
+BEGIN
+ SELECT * INTO t FROM private.lf_harness_context_target_v1(p_execution_id, p_for_step_id);
+ IF NOT t.ok THEN RETURN jsonb_build_object('schema_version','LF_HARNESS_CONTEXT_INDEX_V1','status','BLOCKED','code',t.code); END IF;
+ RETURN jsonb_build_object('schema_version','LF_HARNESS_CONTEXT_INDEX_V1','status','OK','execution_id',p_execution_id,'for_step_id',p_for_step_id,
+  'entries',coalesce((SELECT jsonb_agg(jsonb_build_object('step_id',s.step_id,'execution_order',s.execution_order,
+     'artifact_sha256',s.artifact_sha256,'bytes',octet_length(s.content::text),
+     'keys',(SELECT coalesce(jsonb_agg(jsonb_build_object('key',k.key,'type',jsonb_typeof(k.value),'bytes',octet_length(k.value::text)) ORDER BY k.key),'[]'::jsonb)
+             FROM jsonb_each(s.content) k)) ORDER BY s.execution_order)
+    FROM private.lf_harness_context_sources_v1(p_execution_id, t.for_order, t.normalization_version) s),'[]'::jsonb),
+  -- Declared inputs of this step (dependency table): a starting point, never a limit on what may be read.
+  'suggested_reads',coalesce((SELECT jsonb_agg(DISTINCT e.depends_on_step_id) FROM private.lf_harness_step_edges_v1 e
+    WHERE e.operation_code = (SELECT x.operation_code FROM public.lf_operation_execution x WHERE x.execution_id=p_execution_id) AND e.dependency_version = t.dependency_version AND e.step_id = p_for_step_id
+      AND e.input_kind = 'STEP'),'[]'::jsonb),
+  'all_prior_declared',EXISTS (SELECT 1 FROM private.lf_harness_step_edges_v1 e WHERE e.operation_code = (SELECT x.operation_code FROM public.lf_operation_execution x WHERE x.execution_id=p_execution_id)
+      AND e.dependency_version = t.dependency_version AND e.step_id = p_for_step_id AND e.input_kind = 'ALL_PRIOR'),
+  'reads_logged',(SELECT coalesce(jsonb_agg(DISTINCT r.source_step_id),'[]'::jsonb) FROM private.lf_harness_context_reads_v1 r
+    WHERE r.execution_id = p_execution_id AND r.for_step_id = p_for_step_id));
+END $fn$;
+
+-- 3. On-demand read, logged in the same call.
+CREATE OR REPLACE FUNCTION public.lf_harness_context_read_v1(p_execution_id text, p_for_step_id text, p_source_step_ids text[], p_keys text[] DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE t record; v_out jsonb := '[]'::jsonb; s record; v_content jsonb; v_missing text[];
+BEGIN
+ SELECT * INTO t FROM private.lf_harness_context_target_v1(p_execution_id, p_for_step_id);
+ IF NOT t.ok THEN RETURN jsonb_build_object('schema_version','LF_HARNESS_CONTEXT_READ_V1','status','BLOCKED','code',t.code); END IF;
+ IF p_source_step_ids IS NULL OR cardinality(p_source_step_ids) = 0 OR array_position(p_source_step_ids,NULL::text) IS NOT NULL THEN
+  RETURN jsonb_build_object('schema_version','LF_HARNESS_CONTEXT_READ_V1','status','BLOCKED','code','SOURCE_STEPS_REQUIRED'); END IF;
+ SELECT array_agg(x) INTO v_missing FROM unnest(p_source_step_ids) x
+  WHERE NOT EXISTS (SELECT 1 FROM private.lf_harness_context_sources_v1(p_execution_id, t.for_order, t.normalization_version) src WHERE src.step_id = x);
+ IF v_missing IS NOT NULL THEN
+  -- Only earlier clean builds of this same execution can be read.
+  RETURN jsonb_build_object('schema_version','LF_HARNESS_CONTEXT_READ_V1','status','BLOCKED','code','SOURCE_NOT_READABLE','steps',to_jsonb(v_missing)); END IF;
+ FOR s IN SELECT * FROM private.lf_harness_context_sources_v1(p_execution_id, t.for_order, t.normalization_version) x
+   WHERE x.step_id = ANY (p_source_step_ids) ORDER BY x.execution_order LOOP
+  v_content := CASE WHEN p_keys IS NULL THEN s.content
+   ELSE (SELECT coalesce(jsonb_object_agg(k.key, k.value), '{}'::jsonb) FROM jsonb_each(s.content) k WHERE k.key = ANY (p_keys)) END;
+  INSERT INTO private.lf_harness_context_reads_v1(execution_id, for_step_id, source_step_id, keys, artifact_sha256, bytes)
+  VALUES (p_execution_id, p_for_step_id, s.step_id, p_keys, s.artifact_sha256, octet_length(v_content::text));
+  v_out := v_out || jsonb_build_object('step_id', s.step_id, 'artifact_sha256', s.artifact_sha256, 'content', v_content);
+ END LOOP;
+ RETURN jsonb_build_object('schema_version','LF_HARNESS_CONTEXT_READ_V1','status','OK','execution_id',p_execution_id,
+  'for_step_id',p_for_step_id,'reads',v_out);
+END $fn$;
+
+
+-- Preserve the existing append-only log and service-role-only public RPC ACL.
+DO $shared_context_acl$
+BEGIN
+ IF has_function_privilege('anon','public.lf_harness_context_read_v1(text,text,text[],text[])','EXECUTE')
+ OR has_function_privilege('authenticated','public.lf_harness_context_index_v1(text,text)','EXECUTE')
+ OR NOT has_function_privilege('service_role','public.lf_harness_context_read_v1(text,text,text[],text[])','EXECUTE')
+ OR NOT has_function_privilege('service_role','public.lf_harness_context_index_v1(text,text)','EXECUTE')
+ OR has_table_privilege('service_role','private.lf_harness_context_reads_v1','INSERT')
+ OR has_table_privilege('service_role','private.lf_harness_context_reads_v1','UPDATE')
+ OR has_table_privilege('service_role','private.lf_harness_context_reads_v1','DELETE')
+ OR has_table_privilege('service_role','private.lf_harness_context_reads_v1','TRUNCATE')
+ THEN RAISE EXCEPTION 'HARNESS_CONTEXT_POSTFLIGHT_FAILED'; END IF;
+END $shared_context_acl$;
+-- END SHARED CONTEXT GENERALIZATION
+
 -- BEGIN D04 DECLARATIVE PROPOSAL
 DO $d04_proposal$
 DECLARE
