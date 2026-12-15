@@ -38,5 +38,13 @@ class CreatorDevelopmentPlanTests(unittest.TestCase):
             for source in step["source_paths"]:
                 self.assertTrue((ROOT / source).is_file(), source)
 
+    def test_transport_checkpoint_does_not_claim_durable_resume(self):
+        plan = json.loads(PLAN.read_text(encoding="utf-8"))
+        checkpoint = plan["native_carrier"]["transport_preflight"]
+        self.assertEqual(checkpoint["state"], "ADMISSION_OBSERVED_CONSUMPTION_PENDING")
+        self.assertEqual(checkpoint["learning_state"], "CANDIDATE_NOT_REGISTERED_IN_CANONICAL_EKB")
+        self.assertIn("expired offer", checkpoint["prevention"])
+        self.assertIn("fresh eligible admission", checkpoint["recovery"])
+
 if __name__ == "__main__":
     unittest.main()
