@@ -872,10 +872,14 @@ BEGIN
          'request_sha256',o->>'request_sha256','step_id',p_step_id,
          'operation_revision_sha256',o->>'operation_revision_sha256','prepared_receipt_sha256',p_prepared_sha,
          'authenticated_continuation_readback',continuity_proof0,
+         'assurance_level','OPERATIONAL_EXECUTION_BOUND',
          'native_runtime_attested',false,'effect_authority',false));
        ELSIF kv.key IN ('native_provenance_valid','native_session_current','native_remote_fallback_used') THEN
-        -- Native authority is a separately governed issuer, not the OIDC
-        -- bridge or a self-asserted boolean on a generic Supabase receipt.
+        -- Existing owner, admission, OIDC, dispatch and documentary readback
+        -- are reused; they are not native provider/session attestation.
+        -- The following issuer interface is a candidate, not a registered
+        -- authority or a new requirement for every operation. Only an actual
+        -- authorized issuer contract and exact occurrence receipt can bind it.
         -- Discover the issuer by capability contract and registry. Never
         -- create or activate a trusted issuer from this consuming migration.
         resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
@@ -992,6 +996,7 @@ BEGIN
          'issuer_dispatch_sha256',native_source_receipt0.issuer_dispatch_sha256,
          'receipt_id',native_source_receipt0.receipt_id,'receipt_sha256',native_source_receipt0.receipt_sha256,
          'subject_sha256',native_source_receipt0.subject_sha256,'prepared_receipt_sha256',p_prepared_sha,
+         'assurance_level','NATIVE_PROVIDER_SESSION_ATTESTED',
          'native_runtime_attested',true,'effect_authority',false);
         vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',
          CASE WHEN kv.key='native_provenance_valid' THEN 'true'::jsonb ELSE native_attestation0->kv.key END));
@@ -4212,7 +4217,19 @@ BEGIN
     'NATIVE_EXECUTOR_PROVENANCE',jsonb_build_object('technical_execution_binding',true,
      'material_resolver_definition_sha256',terminal_digest0,'requires_independent_native_attestation',true,
      'native_runtime_attested',false,'source_authority_granted',false,
-     'issuer_discovery',jsonb_build_object('provider','GOVERNED_EXTERNAL','verification_method','NATIVE_PROVIDER_SESSION_ATTESTATION_V1',
+     'assurance_boundary',jsonb_build_object(
+      'scope','ANY_AUTHORIZED_OPERATION',
+      'operational_execution',jsonb_build_object('assurance_level','OPERATIONAL_EXECUTION_BOUND',
+       'sources',jsonb_build_array('public.lf_execution_owner_declare_v1','public.lf_execution_facts_v1',
+        'private.lf_execution_pins_v1','private.lf_orchestrator_dispatch_receipts_v1'),
+       'facts',jsonb_build_array('native_execution_bound'),'provider_identity_proven',false),
+      'documentary_readback',jsonb_build_object('assurance_level','DOCUMENTARY_READBACK_CONSISTENT',
+       'validator','check_native_provenance_readback','provider_identity_proven',false),
+      'native_provider_session',jsonb_build_object('assurance_level','NATIVE_PROVIDER_SESSION_ATTESTED',
+       'facts',jsonb_build_array('native_provenance_valid','native_session_current','native_remote_fallback_used'),
+       'requires_exact_occurrence',true,'requires_authorized_issuer',true,
+       'judge_independence_is_separate',true,'effect_authority_granted',false)),
+     'issuer_discovery',jsonb_build_object('interface_status','CANDIDATE_NOT_HOMOLOGATED','provider','GOVERNED_EXTERNAL','verification_method','NATIVE_PROVIDER_SESSION_ATTESTATION_V1',
       'qualified_issuer_count',native_issuer_count0,'resolver_id',CASE WHEN native_issuer_count0=1 THEN native_issuer_resolver0 END,
       'issuer_registration_performed',false,'independent_provider_readback_required',true,'signature_only_sufficient',false))),
    'technical_decision_boundary',jsonb_build_object('mode','TECHNICAL_CONTRACT_ONLY','human_decision_required',false,

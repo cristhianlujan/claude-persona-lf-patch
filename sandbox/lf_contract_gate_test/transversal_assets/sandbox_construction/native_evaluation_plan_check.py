@@ -289,6 +289,16 @@ def check_native_provenance_readback(*, trusted_scope, trusted_provenance,
     scope. Match the separately reread provenance to that entire scope, then
     reuse the original plan/output and record-separation checks. Missing
     canonical material blocks; a documentary match is not native attestation.
+
+    Shared assurance vocabulary (independent of operation or consumer):
+    OPERATIONAL_EXECUTION_BOUND = admitted execution, owner lane, dispatch and
+    current lease/request/revision; OIDC authenticates the transport only.
+    DOCUMENTARY_READBACK_CONSISTENT = this validator's exact pinned material
+    and scope match; neither provider identity nor host/session is attested.
+    NATIVE_PROVIDER_SESSION_ATTESTED = separate authorized issuer evidence for
+    real provider/model/adapter, current owning conversation and fallback at
+    the exact occurrence. This validator NEVER produces that level. Judge
+    independence and effect authority are separate decisions.
     """
     try:
         fields = ("execution_id", "operation_code", "step_id", "event_id",
@@ -308,6 +318,10 @@ def check_native_provenance_readback(*, trusted_scope, trusted_provenance,
             output_sha256=trusted_scope["output_sha256"],
             independence_required=independence_required)
         return {"state": "READBACK_CONSISTENT", "scope": trusted_scope,
+                "assurance_level": "DOCUMENTARY_READBACK_CONSISTENT",
+                "vendor_model_provenance_verified": False,
+                "native_session_attested": False,
+                "native_remote_fallback_attested": False,
                 "independence_claim_in_readback": independence,
                 "native_execution_attested": False, "effect_authority": False,
                 "qualification_authority": False}

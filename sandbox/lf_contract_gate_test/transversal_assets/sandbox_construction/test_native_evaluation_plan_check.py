@@ -243,6 +243,10 @@ class SharedNativeProvenance(unittest.TestCase):
                 out = check_native_provenance_readback(
                     trusted_scope=scope, trusted_provenance=evidence)
                 self.assertEqual(out["state"], "READBACK_CONSISTENT")
+                self.assertEqual(out["assurance_level"], "DOCUMENTARY_READBACK_CONSISTENT")
+                self.assertFalse(out["vendor_model_provenance_verified"])
+                self.assertFalse(out["native_session_attested"])
+                self.assertFalse(out["native_remote_fallback_attested"])
                 self.assertFalse(out["native_execution_attested"])
                 self.assertFalse(out["effect_authority"])
                 self.assertFalse(out["qualification_authority"])
