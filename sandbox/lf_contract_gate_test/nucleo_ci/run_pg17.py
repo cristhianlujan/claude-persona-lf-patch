@@ -964,6 +964,23 @@ END $d04_predecessor$;
         elif any(function_missing(x) for x in context_signatures):
             raise RuntimeError("HARNESS_CONTEXT_PARTIAL_ROUTINES")
         print("HARNESS_GENERIC_CONTEXT_BOOTSTRAP_PARITY routines=4 fixture_only=true effect_authority=false", flush=True)
+        # The real gate execution table must be discovered from the published
+        # source, not populated with successful synthetic preflight receipts.
+        gate_source = source("lf_gate_check_observability_v1")
+        gate_def = re.findall(r"(?is)create table if not exists public\.lf_operation_gate_check_results\s*\([\s\S]*?\n\);", gate_source)
+        if len(gate_def) != 1:
+            raise RuntimeError("HARNESS_EKB_GATE_SCHEMA_SOURCE_UNRESOLVED")
+        if relation_missing("public.lf_operation_gate_check_results"):
+            # The replay may not carry the unrelated operational error catalog.
+            # Preserve all check columns, identity, uniqueness and check
+            # constraints; omit only the two absent foreign error relations
+            # in this disposable source projection.
+            ddl = gate_def[0]
+            for target in ("lf_ops.errores_catalogo(error_id)", "lf_ops.errores_ocurrencias(occurrence_id)"):
+                if relation_missing(target.split("(")[0]):
+                    ddl = ddl.replace(" references " + target, "")
+            psql(container, ddl)
+        print("HARNESS_SHARED_EVIDENCE_BOOTSTRAP operation_scope=* gate_schema=present receipt_seeded=false native_runtime_attested=false", flush=True)
     print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true catalog_tables="
           + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
 

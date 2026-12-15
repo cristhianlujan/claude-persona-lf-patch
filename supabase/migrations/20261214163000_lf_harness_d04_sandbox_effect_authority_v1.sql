@@ -378,6 +378,7 @@ DECLARE e public.lf_operation_execution%ROWTYPE; st private.lf_lifecycle_stages_
  effect_authority0 boolean:=false;
  completion_verified0 boolean:=false; completion_proof0 jsonb; completion_material0 jsonb;
  completion_rederived0 jsonb; completion_ref0 text[]; completion_count0 int:=0;
+ shared_material0 jsonb; shared_rederived0 jsonb;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
  IF NOT FOUND THEN RETURN jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_DECISION_V1',
@@ -557,6 +558,16 @@ BEGIN
       producer_receipts:=producer_receipts||jsonb_build_array(producer_proof);
       IF producer_proof->>'state' IS DISTINCT FROM 'PRODUCER_MATERIAL_BOUND' THEN
        reason0:=coalesce(producer_proof->>'reason','FACT_PRODUCER_MATERIAL_UNVERIFIED');EXIT;
+      END IF;
+      SELECT l.receipt_payload->'normative_fact_material' INTO shared_material0
+       FROM private.lf_evidence_ledger_v1 l WHERE l.receipt_id=parts[1]::uuid AND l.receipt_sha256=parts[2];
+      IF (shared_material0->'facts') ?| ARRAY['ekb_preflight_relevant_valid','native_execution_bound'] THEN
+       shared_rederived0:=private.lf_harness_prepare_fact_material_candidate_v1(
+        p_execution_id,p_step_id,p_event,src.receipt_sha256,shared_material0->>'output_code');
+       IF shared_rederived0->>'state' IS DISTINCT FROM 'MATERIAL_PREPARED'
+        OR shared_rederived0->'material' IS DISTINCT FROM shared_material0
+        OR shared_rederived0->>'subject_sha256' IS DISTINCT FROM producer_proof->>'subject_sha256'
+       THEN reason0:='FACT_PRODUCER_MATERIAL_READBACK_MISMATCH';EXIT;END IF;
       END IF;
      END IF;
      ids:=ids||jsonb_build_array(parts[1]);
@@ -744,6 +755,10 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  owner_pin0 private.lf_execution_pins_v1; continuation_readback0 jsonb; continuity_proof0 jsonb; admission_caller0 jsonb;
  source_policy0 jsonb; source_policy_sha0 text; source_policy_version0 text; source_registry0 jsonb; source_revision0 private.lf_execution_pins_v1; source_material0 jsonb; source_ref0 jsonb; source_route0 jsonb; caller_transport0 jsonb;
  native_decl_execution0 public.lf_operation_execution%ROWTYPE; native_decl_pin0 private.lf_execution_pins_v1;
+ ekb_scope0 jsonb; ekb_policy0 jsonb; ekb_context0 record; ekb_source0 record;
+ ekb_packet0 jsonb; ekb_codes0 text[]; ekb_check0 jsonb; ekb_rule0 jsonb;
+ ekb_checks0 jsonb:='[]'::jsonb; ekb_row0 record; ekb_ref0 text[];
+ ekb_evidence0 jsonb; ekb_step0 text; ekb_attempt0 int; ekb_sha0 text;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -827,9 +842,33 @@ BEGIN
       -- Evaluate the existing effect-mode proof first, then reuse its exact
       -- terminal receipt, row and ledger for declared post-writer facts.
       FOR kv IN SELECT key,value FROM jsonb_each(d->'fact_resolver_refs')
-       ORDER BY CASE WHEN key='operation_effect_mode_contract_valid' THEN 0 ELSE 1 END,key LOOP
+       ORDER BY CASE WHEN key='operation_effect_mode_contract_valid' THEN 0 WHEN key='authorized_executor_and_resume_bound' THEN 1 ELSE 2 END,key LOOP
        IF jsonb_typeof(kv.value) IS DISTINCT FROM 'string' OR nullif(btrim(kv.value#>>'{}'),'') IS NULL THEN
         reason0:='FACT_MATERIAL_MAPPING_INVALID';EXIT;
+       ELSIF kv.key='native_execution_bound' THEN
+        -- Existing admitted technical carrier, exact occurrence/request and
+        -- dispatch. This is not a vendor or current conversation attestation.
+        resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
+        IF kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||kv.key
+         OR d#>>ARRAY['fact_resolver_definition_sha256',kv.key] IS DISTINCT FROM
+          encode(sha256(convert_to(pg_get_functiondef(resolver_oid0),'UTF8')),'hex')
+         OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
+         OR vals#>'{authorized_executor_and_resume_bound,value}' IS DISTINCT FROM 'true'::jsonb
+         OR continuity_proof0->'technical_executor_only' IS DISTINCT FROM 'true'::jsonb
+         OR continuity_proof0->'native_provenance_attested' IS DISTINCT FROM 'false'::jsonb
+         OR coalesce(continuity_proof0->>'dispatch_receipt_sha256','') !~ '^[0-9a-f]{64}$'
+         OR o->>'request_sha256' IS DISTINCT FROM pr.decision_material#>>'{transport,request_sha256}'
+         OR pr.decision_material#>'{transport,execution_context_bound}' IS DISTINCT FROM 'true'::jsonb
+         OR pr.execution_id IS DISTINCT FROM p_execution_id OR pr.step_id IS DISTINCT FROM p_step_id
+         OR pr.event IS DISTINCT FROM p_event
+        THEN reason0:='FACT_MATERIAL_NATIVE_EXECUTION_BINDING_UNRESOLVED';EXIT;END IF;
+        vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',true));
+        source_refs0:=source_refs0||jsonb_build_object(kv.key,jsonb_build_object(
+         'execution_id',p_execution_id,'operation_code',ctx->>'operation_code','event_id',o->>'event_id',
+         'request_sha256',o->>'request_sha256','step_id',p_step_id,
+         'operation_revision_sha256',o->>'operation_revision_sha256','prepared_receipt_sha256',p_prepared_sha,
+         'authenticated_continuation_readback',continuity_proof0,
+         'native_runtime_attested',false,'effect_authority',false));
        ELSIF kv.key='native_executor_provider' THEN
         -- Consumer-neutral readback of the DECLARED mode/provider pair only.
         -- The separate native provenance/session/fallback/execution obligations
@@ -868,6 +907,133 @@ BEGIN
          'declared_provider',native_decl_execution0.manifest->'executor_provider',
          'manifest_sha256',private.lf_sha256_jsonb_v1(native_decl_execution0.manifest),
          'native_runtime_attested',false,'effect_authority',false));
+       ELSIF kv.key='ekb_preflight_relevant_valid' THEN
+        -- Shared source readback, not a synthetic preflight. The context
+        -- artifact supplies applicability; the exact gate executions and
+        -- independently anchored control evidence supply execution proof.
+        resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
+        IF p_event<>'ENTER'
+         OR kv.value#>>'{}' IS DISTINCT FROM 'supabase://private/lf_harness_prepare_fact_material_candidate_v1#resolved/'||kv.key
+         OR d#>>ARRAY['fact_resolver_definition_sha256',kv.key] IS DISTINCT FROM
+          encode(sha256(convert_to(pg_get_functiondef(resolver_oid0),'UTF8')),'hex')
+         OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=kv.key AND h.tipo_dato='boolean')
+        THEN reason0:='FACT_MATERIAL_EKB_RESOLVER_UNVERIFIED';EXIT;END IF;
+        ekb_scope0:=jsonb_build_object('execution_id',p_execution_id,'operation_code',ctx->>'operation_code',
+         'step_id',p_step_id,'event_id',o->>'event_id','operation_revision_sha256',o->>'operation_revision_sha256',
+         'request_sha256',o->>'request_sha256');
+        SELECT count(*),jsonb_agg(to_jsonb(c))->0 INTO n,ekb_policy0
+         FROM public.lf_operation_contracts c WHERE c.operation_code=ctx->>'operation_code'
+         AND c.status='ACTIVE_ENFORCEMENT' AND jsonb_typeof(c.required_before_write)='object'
+         AND c.required_before_write->'pre_ekb_gate_required'='true'::jsonb
+         AND c.required_before_write->'must_read_before_any_mutation'='true'::jsonb
+         AND c.contract_path='supabase://public.lf_operation_step_contracts/PRE_EKB_GATE';
+        IF n<>1 OR jsonb_typeof(ekb_policy0#>'{required_before_write,minimum_error_codes}') IS DISTINCT FROM 'array'
+         OR jsonb_array_length(ekb_policy0#>'{required_before_write,minimum_error_codes}')=0
+        THEN reason0:='FACT_MATERIAL_EKB_ACTIVE_POLICY_UNRESOLVED';EXIT;END IF;
+        ekb_sha0:=private.lf_sha256_jsonb_v1(ekb_policy0->'required_before_write');
+        SELECT count(*),min(sc.step_id) INTO n,ekb_step0 FROM public.lf_operation_step_contracts sc
+         WHERE sc.operation_code=ctx->>'operation_code' AND sc.contract_code=ekb_policy0->>'contract_code'
+         AND sc.step_id='PRE_EKB_GATE' AND sc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO');
+        IF n<>1 THEN reason0:='FACT_MATERIAL_EKB_GATE_UNRESOLVED';EXIT;END IF;
+        SELECT * INTO ekb_context0 FROM private.lf_harness_context_target_v1(p_execution_id,p_step_id);
+        IF ekb_context0.ok IS DISTINCT FROM true THEN reason0:='FACT_MATERIAL_EKB_CONTEXT_UNRESOLVED';EXIT;END IF;
+        SELECT * INTO ekb_source0 FROM private.lf_harness_context_sources_v1(
+         p_execution_id,ekb_context0.for_order,ekb_context0.normalization_version) x WHERE x.step_id=ekb_step0;
+        IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM private.lf_harness_context_reads_v1 x
+         WHERE x.execution_id=p_execution_id AND x.for_step_id=p_step_id AND x.source_step_id=ekb_step0
+          AND x.artifact_sha256=ekb_source0.artifact_sha256 AND (x.keys IS NULL OR 'ekb_preflight'=ANY(x.keys)))
+        THEN reason0:='FACT_MATERIAL_EKB_CONTEXT_READ_REQUIRED';EXIT;END IF;
+        ekb_packet0:=ekb_source0.content->'ekb_preflight';
+        IF jsonb_typeof(ekb_packet0) IS DISTINCT FROM 'object'
+         OR ekb_packet0->>'source' IS DISTINCT FROM 'public.lf_error_knowledge'
+         OR ekb_packet0->>'policy_sha256' IS DISTINCT FROM ekb_sha0
+         OR (ekb_packet0->'scope' IS DISTINCT FROM ekb_scope0 AND
+          ekb_packet0->'scope' IS DISTINCT FROM (ekb_scope0-'event_id'))
+         OR jsonb_typeof(ekb_packet0->'matched_error_codes') IS DISTINCT FROM 'array'
+         OR jsonb_typeof(ekb_packet0->'matched_prevention_rules') IS DISTINCT FROM 'array'
+        THEN reason0:='FACT_MATERIAL_EKB_PACKET_UNRESOLVED';EXIT;END IF;
+        SELECT array_agg(code ORDER BY code) INTO ekb_codes0
+         FROM jsonb_array_elements_text(ekb_packet0->'matched_error_codes') x(code);
+        IF cardinality(ekb_codes0) IS NULL OR cardinality(ekb_codes0)=0
+         OR cardinality(ekb_codes0)<>(SELECT count(DISTINCT x) FROM unnest(ekb_codes0) x)
+         OR NOT ekb_packet0->'matched_error_codes' @> ekb_policy0#>'{required_before_write,minimum_error_codes}'
+         OR jsonb_array_length(ekb_packet0->'matched_prevention_rules')<>cardinality(ekb_codes0)
+        THEN reason0:='FACT_MATERIAL_EKB_COVERAGE_UNRESOLVED';EXIT;END IF;
+        IF to_regclass('public.lf_operation_gate_check_results') IS NULL OR to_regclass('public.lf_error_knowledge') IS NULL
+        THEN reason0:='FACT_MATERIAL_EKB_SOURCE_SCHEMA_UNRESOLVED';EXIT;END IF;
+        SELECT max(g.attempt_no) INTO ekb_attempt0 FROM public.lf_operation_gate_check_results g
+         WHERE g.execution_id=p_execution_id AND g.operation_code=ctx->>'operation_code'
+          AND g.step_id=p_step_id AND g.gate_id='PRE_EKB_GATE';
+        IF ekb_attempt0 IS NULL OR
+         (SELECT count(*) FROM public.lf_operation_gate_check_results g
+           WHERE g.execution_id=p_execution_id AND g.step_id=p_step_id AND g.gate_id='PRE_EKB_GATE'
+            AND g.attempt_no=ekb_attempt0)<>cardinality(ekb_codes0)
+        THEN reason0:='FACT_MATERIAL_EKB_CHECK_READBACK_MISSING';EXIT;END IF;
+        ekb_checks0:='[]'::jsonb;
+        FOR ekb_row0 IN SELECT g.* FROM public.lf_operation_gate_check_results g
+         WHERE g.execution_id=p_execution_id AND g.step_id=p_step_id AND g.gate_id='PRE_EKB_GATE'
+          AND g.attempt_no=ekb_attempt0 ORDER BY g.check_id LOOP
+         ekb_check0:=ekb_row0.actual->'prevention_check';
+         SELECT count(*),jsonb_agg(x.value)->0 INTO n,ekb_rule0
+          FROM jsonb_array_elements(ekb_packet0->'matched_prevention_rules') x
+          WHERE x.value->>'code'=ekb_row0.check_id;
+         IF n<>1 OR NOT (ekb_row0.check_id=ANY(ekb_codes0))
+          OR ekb_row0.operation_code IS DISTINCT FROM ctx->>'operation_code'
+          OR ekb_row0.actual->'scope' IS DISTINCT FROM ekb_scope0
+          OR ekb_row0.check_status IS DISTINCT FROM 'PASS' OR ekb_row0.rc IS DISTINCT FROM 0
+          OR ekb_row0.source_commit IS DISTINCT FROM pr.decision_material#>>'{transport,authenticated_caller,workflow_sha}'
+          OR ekb_row0.run_id IS DISTINCT FROM pr.decision_material#>>'{transport,authenticated_caller,run_id}'
+          OR ekb_row0.observed_at<pr.recorded_at
+          OR NOT EXISTS(SELECT 1 FROM public.lf_error_knowledge k WHERE k.codigo=ekb_row0.check_id
+           AND lower(k.estado)='activo' AND nullif(btrim(k.prevencion),'') IS NOT NULL
+           AND ekb_rule0->>'rule'=k.prevencion
+           AND ekb_rule0->>'source_ref'='supabase://public/lf_error_knowledge/'||k.codigo)
+         THEN reason0:='FACT_MATERIAL_EKB_CONTROL_READBACK_MISMATCH';EXIT;END IF;
+         ekb_ref0:=regexp_match(ekb_row0.evidence_ref,
+          '^supabase://private/lf_evidence_ledger_v1/([0-9a-f-]{36})#([0-9a-f]{64})$');
+         IF ekb_ref0 IS NULL OR ekb_check0->>'code' IS DISTINCT FROM ekb_row0.check_id
+          OR ekb_check0->>'status' IS DISTINCT FROM 'PASS'
+          OR ekb_check0->'executed' IS DISTINCT FROM 'true'::jsonb
+          OR ekb_check0->'exit_code' IS DISTINCT FROM '0'::jsonb
+          OR coalesce(ekb_check0->>'result','') NOT IN ('PASS','SUCCESS')
+          OR nullif(btrim(ekb_check0->>'test_id'),'') IS NULL
+          OR ekb_check0->>'source_ref' IS DISTINCT FROM ekb_row0.evidence_ref
+          OR coalesce(ekb_check0->>'evidence_sha256','') !~ '^[0-9a-f]{64}$'
+         THEN reason0:='FACT_MATERIAL_EKB_EXECUTION_EVIDENCE_MISSING';EXIT;END IF;
+         SELECT count(*),jsonb_agg(jsonb_build_object('receipt_id',l.receipt_id,'receipt_sha256',l.receipt_sha256,
+           'subject_sha256',l.subject_sha256))->0 INTO n,ekb_evidence0
+          FROM private.lf_evidence_ledger_v1 l JOIN private.lf_evidence_resolver_registry_v1 er
+           ON er.resolver_id=l.resolver_id AND er.active AND er.trust_level='TRUSTED_PROVIDER_BOUND'
+            AND er.provider=l.provider AND er.verification_method=l.verification_method
+          WHERE l.receipt_id::text=ekb_ref0[1] AND l.receipt_sha256=ekb_ref0[2]
+           AND l.execution_id=p_execution_id AND l.verification_state='VERIFIED'
+           AND l.gate_code='PRE_EKB_GATE' AND l.subject_type='PREVENTION_CHECK_EVIDENCE'
+           AND l.source_head_sha=ekb_row0.source_commit AND l.authority_ref=o->>'authority_receipt_ref'
+           AND l.created_by_execution_id<>ekb_row0.created_by_execution_id
+           AND l.verification_payload->'provider_readback_verified'='true'::jsonb
+           AND l.verification_payload->'digest_recomputed'='true'::jsonb
+           AND l.subject_sha256=ekb_check0->>'evidence_sha256'
+           AND l.subject_sha256=private.lf_sha256_jsonb_v1(l.receipt_payload->'prevention_check_evidence')
+           AND l.receipt_payload#>'{prevention_check_evidence,scope}'=ekb_scope0
+           AND l.receipt_payload#>>'{prevention_check_evidence,code}'=ekb_row0.check_id
+           AND l.receipt_payload#>>'{prevention_check_evidence,test_id}'=ekb_check0->>'test_id'
+           AND l.receipt_payload#>'{prevention_check_evidence,executed}'='true'::jsonb
+           AND l.receipt_payload#>'{prevention_check_evidence,exit_code}'='0'::jsonb
+           AND l.receipt_payload#>>'{prevention_check_evidence,result}'=ekb_check0->>'result';
+         IF n<>1 THEN reason0:='FACT_MATERIAL_EKB_CONTROL_LEDGER_UNVERIFIED';EXIT;END IF;
+         ekb_checks0:=ekb_checks0||jsonb_build_array(ekb_evidence0||
+          jsonb_build_object('code',ekb_row0.check_id,'gate_check_result_id',ekb_row0.id,
+           'batch_sha256',ekb_row0.batch_sha256));
+        END LOOP;
+        IF reason0 IS NOT NULL THEN EXIT;END IF;
+        IF jsonb_array_length(ekb_checks0)<>cardinality(ekb_codes0)
+        THEN reason0:='FACT_MATERIAL_EKB_COVERAGE_UNRESOLVED';EXIT;END IF;
+        vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',true));
+        source_refs0:=source_refs0||jsonb_build_object(kv.key,jsonb_build_object(
+         'scope',ekb_scope0,'prepared_receipt_sha256',p_prepared_sha,'policy_sha256',ekb_sha0,
+         'source_step_id',ekb_step0,'context_artifact_sha256',ekb_source0.artifact_sha256,
+         'packet_sha256',private.lf_sha256_jsonb_v1(ekb_packet0),'control_receipts',ekb_checks0,
+         'effect_authority',false));
        ELSIF kv.key='contract_input_shape_valid' THEN
         -- Only the provider's three logical inputs are supported here.
         -- The live step declaration must match; no inference from field names.
@@ -2953,9 +3119,8 @@ BEGIN
     "timing": "antes de ejecutar",
     "type": "boolean",
     "phase": "PRE",
-    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
-    "producer": null,
-    "residual_evidence_required": "Shared minimum policy inherited in the candidate; exact occurrence-bound EKB applicability and independently executed prevention checks still require a competent producer receipt."
+    "reason": "Resolve the occurrence-bound preventive controls from the existing context read log, active PRE_EKB_GATE policy, actual gate executions and independently verified control receipts.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "ekb_error_learning_receipt_valid": {
     "timing": "al cerrar bloque con error nuevo o recurrente",
@@ -3392,8 +3557,7 @@ BEGIN
     "type": "boolean",
     "phase": "BOTH",
     "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null,
-    "residual_evidence_required": "No qualified native receipt bound to the occurrence has been established."
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },
@@ -3893,6 +4057,14 @@ BEGIN
     'policy_sha256',private.lf_sha256_jsonb_v1(ekb_policy0),
     'source_contract_attested',false,'occurrence_receipt_required',true,
     'effect_authority',false),
+   'shared_evidence_sources',jsonb_build_object('operation_code','*',
+    'EKB_PREVENTION_CLOSURE',jsonb_build_object('source_step_contract','PRE_EKB_GATE',
+     'context_reader','public.lf_harness_context_read_v1(text,text,text[],text[])',
+     'anchor','public.fn_lf_evidence_ledger_anchor_v1','material_resolver_definition_sha256',terminal_digest0,
+     'requires_executed_control_evidence',true,'source_authority_granted',false),
+    'NATIVE_EXECUTOR_PROVENANCE',jsonb_build_object('technical_execution_binding',true,
+     'material_resolver_definition_sha256',terminal_digest0,'requires_independent_native_attestation',true,
+     'native_runtime_attested',false,'source_authority_granted',false)),
    'technical_decision_boundary',jsonb_build_object('mode','TECHNICAL_CONTRACT_ONLY','human_decision_required',false,
    'scope','SANDBOX_ONLY','target_code','REGISTER_RUN_LF','action','REGISTER_RUN',
    'mutation_kind','INSERT_NEW','max_rows',1,'production_allowed',false,
