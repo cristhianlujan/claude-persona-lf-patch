@@ -623,6 +623,46 @@ END $d04_predecessor$;
         # Reconstruct the typed effect frontier from schema-only catalog readback.
         # The snapshot must never seed a dispatch, reserve an effect, or assert authority.
         effect_projection = json.loads((HERE / "sandbox_effect_schema_readback.json").read_text(encoding="utf-8"))
+        # D03's older bootstrap projection is deliberately retained for D03
+        # replay. D04 starts at the subsequently published D03 contract, not
+        # at the one-event bootstrap. Use the existing isolated readback only.
+        published = effect_projection["published_predecessor_readback"]
+        if (ROOT / published["source_path"] != predecessor_path
+                or git("hash-object", str(predecessor_path)).strip() != published["source_blob_sha"]):
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:published_predecessor")
+        history = published["rows"]
+        if (len(history) != 2 or history[0]["status"] != "SUPERSEDED"
+                or history[1]["status"] != "ACTIVE"
+                or any(row["allowed"].get("runtime_effect_enabled") is not False
+                       or row["allowed"].get("production_allowed") is not False
+                       or row["allowed"].get("sandbox_only") is not True for row in history)
+                or history[1]["allowed"]["lifecycle"]["predecessor"]["contract_sha256"] != history[0]["contract_sha"]
+                or history[1]["contract_path"] != published["source_path"]
+                or {ev["harness_action"] for ev in history[1]["allowed"]["lifecycle"]["events"]} != {"PRODUCE", "COMPLETE"}):
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:published_predecessor_shape")
+        for row in history:
+            decl = {key: row[key] for key in ("operation_code", "contract_code", "contract_path", "allowed",
+                                               "blocked", "required_before_write", "required_after_write")}
+            if psql(container, "SELECT private.lf_sha256_jsonb_v1(" + sql_literal(json.dumps(decl))
+                    + "::jsonb)=" + sql_literal(row["contract_sha"]) + ";").stdout.strip() != "t":
+                raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:published_predecessor_digest")
+        # Replace only the exact bootstrap preimage in the disposable DB.
+        historical = history[0]
+        if psql(container, "SELECT count(*)=1 FROM public.lf_operation_contracts WHERE operation_code="
+                + sql_literal(historical["operation_code"]) + " AND contract_code="
+                + sql_literal(historical["contract_code"]) + " AND contract_sha="
+                + sql_literal(historical["contract_sha"]) + " AND status='ACTIVE';").stdout.strip() != "t":
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:bootstrap_preimage")
+        psql(container, "UPDATE public.lf_operation_contracts SET status='SUPERSEDED', updated_at="
+             + sql_literal(historical["updated_at"]) + "::timestamptz, updated_by_execution_id="
+             + sql_literal(historical["updated_by_execution_id"]) + " WHERE operation_code="
+             + sql_literal(historical["operation_code"]) + " AND contract_code="
+             + sql_literal(historical["contract_code"]) + " AND contract_sha=" + sql_literal(historical["contract_sha"]) + ";")
+        psql(container, "INSERT INTO public.lf_operation_contracts SELECT * FROM "
+             "jsonb_populate_record(NULL::public.lf_operation_contracts,"
+             + sql_literal(json.dumps(history[1])) + "::jsonb);")
+        exact_rows("public.lf_operation_contracts", history, list(history[0]))
+        print("D04_PUBLISHED_PREDECESSOR_EVENT_PARITY actions=2 fixture_only=true effect_authority=false", flush=True)
         # Project the actual inactive contract only, with exact source parity.
         # The historical D03 reader remains the only active lifecycle contract.
         inactive = effect_projection["inactive_contract_readback"]["row"]

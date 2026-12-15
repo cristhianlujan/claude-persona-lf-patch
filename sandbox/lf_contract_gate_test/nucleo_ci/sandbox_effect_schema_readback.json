@@ -469,5 +469,175 @@
       "created_by_execution_id": "EXEC-BOOTSTRAP-HARNESS_SANDBOX_AUDIT_LF-R49200595075",
       "updated_by_execution_id": null
     }
+  },
+  "published_predecessor_readback": {
+    "source_path": "supabase/migrations/20261214053500_lf_harness_normative_producer_materialization_v1.sql",
+    "source_blob_sha": "f229e5ea3fb9ce642346f5ab549d7cb8f1ddd80d",
+    "rows": [
+      {
+        "status": "SUPERSEDED",
+        "allowed": {
+          "lifecycle": {
+            "domain": "plataforma",
+            "events": [
+              {
+                "step_id": "normative_readback",
+                "event_code": "STEP_EVIDENCE",
+                "producer_ref": "public.lf_execution_facts_v1(text,text)",
+                "harness_action": "PRODUCE",
+                "normative_outputs": [
+                  {
+                    "output_code": "PIN_PRESERVED",
+                    "resolver_id": "LF_SUPABASE_READBACK_V1",
+                    "fact_resolver_refs": {
+                      "execution_pinned_required_contract_preserved": "supabase://public/lf_execution_facts_v1#resolved/execution_pinned_required_contract_preserved"
+                    }
+                  }
+                ],
+                "step_contract_sha256": "3674526878d04750f3a52e33208af3eedd2019fde6be9a9ff3e7c4b1015b51b5",
+                "event_contract_sha256": "8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde",
+                "producer_definition_sha256": "84bb02cb2ece8da259bd7018474b74010bde1006b3b42e24c11dd2bf7503d52b"
+              }
+            ],
+            "version": 1
+          },
+          "sandbox_only": true,
+          "authority_ceiling": "CONTEXT_DECLARATION_ONLY",
+          "production_allowed": false,
+          "runtime_effect_enabled": false
+        },
+        "blocked": [
+          "ALL_MUTATION",
+          "RUNTIME_ADMISSION",
+          "EFFECT_AUTHORIZATION",
+          "PRODUCTION"
+        ],
+        "created_at": "2026-12-14T05:04:45.533801+00:00",
+        "updated_at": "2026-12-14T11:29:11.504093+00:00",
+        "contract_sha": "8f28318e1c727d6d020bea09f6fbb04948bd0e9685feb4a0871f72709b95e16c",
+        "contract_code": "CONTRACT-HARNESS-SANDBOX-AUDIT-D03-READBACK-v0.1",
+        "contract_path": "supabase/migrations/20261214045500_lf_harness_d03_readonly_stage_binding_v1.sql",
+        "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+        "required_after_write": [],
+        "required_before_write": [],
+        "created_by_execution_id": "EXEC-BOOTSTRAP-D03-STAGE-R49216631204",
+        "updated_by_execution_id": "EXEC-DB-TRAIN-PR5933-20261214053500-R49275790032"
+      },
+      {
+        "status": "ACTIVE",
+        "allowed": {
+          "lifecycle": {
+            "domain": "plataforma",
+            "events": [
+              {
+                "step_id": "normative_readback",
+                "event_code": "STEP_EVIDENCE",
+                "producer_ref": "public.lf_execution_facts_v1(text,text)",
+                "harness_action": "PRODUCE",
+                "normative_outputs": [
+                  {
+                    "output_code": "PIN_PRESERVED",
+                    "resolver_id": "LF_SUPABASE_READBACK_V1",
+                    "fact_resolver_refs": {
+                      "contract_input_shape_valid": "supabase://private/lf_harness_contract_input_shape_v1#resolved/contract_input_shape_valid",
+                      "contract_version_compatibility_valid": "supabase://private/lf_harness_contract_version_transition_v1#resolved/contract_version_compatibility_valid",
+                      "operation_effect_mode_contract_valid": "supabase://private/lf_harness_no_effect_mode_contract_v1#resolved/operation_effect_mode_contract_valid",
+                      "execution_pinned_required_contract_preserved": "supabase://public/lf_execution_facts_v1#resolved/execution_pinned_required_contract_preserved"
+                    },
+                    "fact_resolver_definition_sha256": {
+                      "contract_input_shape_valid": "e9ed764919912ebc8c162ae250005658c625ba0589e825900e130a7873c27a31",
+                      "contract_version_compatibility_valid": "52eeeeba7db266a3c828c6d17e60d97e2c59a8f54f78c0dfcc32b4185cb89946",
+                      "operation_effect_mode_contract_valid": "f654c298eeca2e4f9ddc83033c1b8ff0dbdb5c4c37659c6731e38417da744b48"
+                    }
+                  }
+                ],
+                "step_contract_sha256": "3674526878d04750f3a52e33208af3eedd2019fde6be9a9ff3e7c4b1015b51b5",
+                "event_contract_sha256": "8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde",
+                "normative_applicability": {
+                  "contract_required_output_valid": {
+                    "reason": "Requires completed predecessor output and calculation",
+                    "disposition": "NOT_DUE"
+                  },
+                  "contract_structured_output_quality_separated": {
+                    "reason": "Requires completed predecessor output and calculation",
+                    "disposition": "NOT_DUE"
+                  },
+                  "contract_canonical_vocabulary_and_binding_valid": {
+                    "reason": "Requires completed predecessor output and calculation",
+                    "disposition": "NOT_DUE"
+                  }
+                },
+                "producer_definition_sha256": "84bb02cb2ece8da259bd7018474b74010bde1006b3b42e24c11dd2bf7503d52b"
+              },
+              {
+                "step_id": "normative_readback",
+                "event_code": "STEP_EVIDENCE",
+                "producer_ref": "public.lf_execution_facts_v1(text,text)",
+                "harness_action": "COMPLETE",
+                "normative_outputs": [
+                  {
+                    "output_code": "CONTRACT_COMPLETION_READBACK",
+                    "resolver_id": "LF_SUPABASE_READBACK_V1",
+                    "source_action": "PRODUCE",
+                    "fact_resolver_refs": {
+                      "contract_required_output_valid": "supabase://private/lf_harness_required_output_v1#resolved/contract_required_output_valid",
+                      "operation_effect_mode_contract_valid": "supabase://private/lf_harness_no_effect_mode_contract_v1#resolved/operation_effect_mode_contract_valid",
+                      "contract_structured_output_quality_separated": "supabase://private/lf_harness_contract_boundary_readback_v1#resolved/contract_structured_output_quality_separated",
+                      "execution_pinned_required_contract_preserved": "supabase://public/lf_execution_facts_v1#resolved/execution_pinned_required_contract_preserved",
+                      "contract_canonical_vocabulary_and_binding_valid": "supabase://private/lf_harness_contract_boundary_readback_v1#resolved/contract_canonical_vocabulary_and_binding_valid"
+                    },
+                    "fact_resolver_definition_sha256": {
+                      "contract_required_output_valid": "76cb90fa1c954763a94d1542b237e6e6cadd11b7989cb4fc926aae550d04df3a",
+                      "operation_effect_mode_contract_valid": "f654c298eeca2e4f9ddc83033c1b8ff0dbdb5c4c37659c6731e38417da744b48",
+                      "contract_structured_output_quality_separated": "c820b93ab3dfb6ddc1f0ccc053e10645c04ab276531e601a1573250e05e7a6be",
+                      "contract_canonical_vocabulary_and_binding_valid": "c820b93ab3dfb6ddc1f0ccc053e10645c04ab276531e601a1573250e05e7a6be"
+                    }
+                  }
+                ],
+                "step_contract_sha256": "3674526878d04750f3a52e33208af3eedd2019fde6be9a9ff3e7c4b1015b51b5",
+                "event_contract_sha256": "8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde",
+                "normative_applicability": {
+                  "contract_input_shape_valid": {
+                    "reason": "Typed inputs are assessed before producing output",
+                    "disposition": "NOT_DUE"
+                  },
+                  "contract_version_compatibility_valid": {
+                    "reason": "Typed inputs are assessed before producing output",
+                    "disposition": "NOT_DUE"
+                  }
+                },
+                "producer_definition_sha256": "84bb02cb2ece8da259bd7018474b74010bde1006b3b42e24c11dd2bf7503d52b"
+              }
+            ],
+            "version": 2,
+            "predecessor": {
+              "version": 1,
+              "contract_code": "CONTRACT-HARNESS-SANDBOX-AUDIT-D03-READBACK-v0.1",
+              "contract_sha256": "8f28318e1c727d6d020bea09f6fbb04948bd0e9685feb4a0871f72709b95e16c"
+            }
+          },
+          "sandbox_only": true,
+          "authority_ceiling": "CONTEXT_DECLARATION_ONLY",
+          "production_allowed": false,
+          "runtime_effect_enabled": false
+        },
+        "blocked": [
+          "ALL_MUTATION",
+          "RUNTIME_ADMISSION",
+          "EFFECT_AUTHORIZATION",
+          "PRODUCTION"
+        ],
+        "created_at": "2026-12-14T11:29:11.504093+00:00",
+        "updated_at": "2026-12-14T11:29:11.504093+00:00",
+        "contract_sha": "3564522c3e1e729179ebef4f5fabd58d6e6beffff1da90dd724d6008eeffc650",
+        "contract_code": "CONTRACT-HARNESS-SANDBOX-AUDIT-D03-READBACK-v0.1-r2",
+        "contract_path": "supabase/migrations/20261214053500_lf_harness_normative_producer_materialization_v1.sql",
+        "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+        "required_after_write": [],
+        "required_before_write": [],
+        "created_by_execution_id": "EXEC-DB-TRAIN-PR5933-20261214053500-R49275790032",
+        "updated_by_execution_id": null
+      }
+    ]
   }
 }
