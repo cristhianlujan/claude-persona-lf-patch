@@ -1849,8 +1849,7 @@ INSERT INTO transversal.decision_log VALUES
                 moment_tests = (HERE / "sandbox_effect_moment_pg17.sql").read_text(encoding="utf-8")
                 if prefix.count("BEGIN;") != 1 or moment_tests.count("BEGIN;") != 1 or not moment_tests.rstrip().endswith("ROLLBACK;"):
                     raise RuntimeError("D04_SOURCE_ONLY_TRIAL_BOUNDARY")
-                context_tests = (HERE / "harness_generic_context_pg17.sql").read_text(encoding="utf-8")
-                probe = psql(name, prefix + context_tests + moment_tests.replace("BEGIN;", "", 1), check=False)
+                probe = psql(name, prefix + moment_tests.replace("BEGIN;", "", 1), check=False)
                 if "HARNESS_GENERIC_CONTEXT_PASS consumers=2" not in probe.stderr:
                     print(probe.stdout + probe.stderr, flush=True)
                     raise RuntimeError("HARNESS_GENERIC_CONTEXT_TRIAL_FAILED")
