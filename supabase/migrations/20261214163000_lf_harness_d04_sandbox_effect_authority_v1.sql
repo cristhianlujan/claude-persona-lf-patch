@@ -1073,6 +1073,138 @@ BEGIN
 END $d04_proposal$;
 -- END D04 DECLARATIVE PROPOSAL
 
+-- Materialize the E9 declaration frontier, not an effect admission. This
+-- transaction remains subject to the complete package/judgment release gate.
+DO $d04_e9_declaration$
+DECLARE
+ base0 public.lf_operation_contracts%ROWTYPE; prior0 public.lf_operation_contracts%ROWTYPE;
+ step0 public.lf_operation_step_contracts%ROWTYPE; tr public.lf_operation_execution%ROWTYPE;
+ v0 plataforma.nucleo_regla_versiones%ROWTYPE; st0 record; em0 record;
+ op0 text:='HARNESS_SANDBOX_AUDIT_LF'; step_id0 text:='sandbox_register_run';
+ code0 text; step_sha0 text; producer_sha0 text; actor0 text; stage0 text;
+ decl0 jsonb; events0 jsonb; action0 text; moment0 jsonb; group0 jsonb;
+ fact0 text; refs0 jsonb; resolved0 jsonb; outputs0 jsonb; applicability0 jsonb;
+ digest0 text; parts0 text[]; n int; ordinal0 int; candidate0 jsonb;
+BEGIN
+ SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+ AND e.target_code ~ '^[0-9]{14}_lf_harness_d04_sandbox_effect_authority_v1$'
+ AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+ AND e.manifest->>'producer'='lf-migration-merge-train'
+ AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+ actor0:=tr.execution_id;
+ SELECT * INTO STRICT base0 FROM public.lf_operation_contracts WHERE operation_code=op0
+  AND status='CANDIDATO_READ_ONLY' AND allowed ? 'sandbox_construction' AND NOT allowed ? 'lifecycle';
+ SELECT * INTO STRICT prior0 FROM public.lf_operation_contracts WHERE operation_code=op0
+  AND status='ACTIVE' AND allowed ? 'lifecycle';
+ IF base0.contract_sha IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object(
+  'operation_code',base0.operation_code,'contract_code',base0.contract_code,'contract_path',base0.contract_path,
+  'allowed',base0.allowed,'blocked',base0.blocked,'required_before_write',base0.required_before_write,'required_after_write',base0.required_after_write))
+ OR base0.allowed->'sandbox_only' IS DISTINCT FROM 'true'::jsonb
+ OR base0.allowed->'production_allowed' IS DISTINCT FROM 'false'::jsonb
+ OR base0.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'false'::jsonb
+ OR prior0.allowed->'runtime_effect_enabled' IS DISTINCT FROM 'false'::jsonb
+ OR EXISTS(SELECT 1 FROM public.lf_operation_execution e WHERE e.operation_code=op0 AND e.status='IN_PROGRESS')
+ OR EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=op0 AND c.status='ACTIVE_ENFORCEMENT'
+  AND c.allowed ? 'sandbox_construction')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Inactive predecessor or sandbox declaration preimage unresolved';END IF;
+ SELECT * INTO STRICT v0 FROM plataforma.nucleo_regla_versiones WHERE regla='VERSIONED_CONTRACT_BOUNDARY' AND version=4
+  AND ficha#>>'{aplicabilidad,binding_state}'='BOUND';
+ SELECT stage INTO STRICT stage0 FROM private.lf_lifecycle_stages_v1
+ WHERE code='FORMALIZATION' AND effect_stage AND normative_basis='CURRENT';
+ SELECT * INTO STRICT step0 FROM public.lf_operation_step_contracts WHERE operation_code=op0
+  AND step_id='normative_readback' AND status='ACTIVE';
+ SELECT coalesce(max(step_order),0)+1 INTO ordinal0 FROM public.lf_operation_step_contracts WHERE operation_code=op0 AND step_id<>step_id0;
+ -- Context-only step declaration; no active step judge, operation admission,
+ -- effect reservation, writer invocation or production row.
+ INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,
+  contract_code,purpose,input_required,resolver_ref,output_payload,blocking_code,mini_judge_code,
+  required_evidence_keys,status,notes,created_by_execution_id)
+ VALUES(op0,step_id0,ordinal0,ordinal0,base0.contract_code||'-E9',
+  'Evaluate the pinned sandbox effect boundary and terminal evidence',step0.input_required,
+  step0.resolver_ref,step0.output_payload,'NORMATIVE_FACT_BINDING_INCOMPLETE',step0.mini_judge_code,
+  step0.required_evidence_keys,'ACTIVE','Context declaration only; no runtime or effect authority',actor0)
+ ON CONFLICT(operation_code,step_id) DO NOTHING;
+ IF NOT EXISTS(SELECT 1 FROM public.lf_operation_step_contracts s WHERE s.operation_code=op0 AND s.step_id=step_id0
+  AND s.contract_code=base0.contract_code||'-E9' AND s.step_order=ordinal0 AND s.execution_order=ordinal0
+  AND s.status='ACTIVE' AND s.input_required=step0.input_required AND s.output_payload=step0.output_payload
+  AND s.resolver_ref=step0.resolver_ref AND s.created_by_execution_id=actor0)
+ OR EXISTS(SELECT 1 FROM public.lf_operation_step_judge_bindings j WHERE j.operation_code=op0 AND j.step_id=step_id0
+  AND j.status='ACTIVE_ENFORCEMENT')
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 step declaration drift';END IF;
+ INSERT INTO private.lf_operation_step_stages_v1(operation_code,step_id,stage)
+ VALUES(op0,step_id0,stage0) ON CONFLICT(operation_code,step_id) DO NOTHING;
+ IF private.lf_step_stage_v1(op0,step_id0) IS DISTINCT FROM stage0
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 stage declaration drift';END IF;
+ step_sha0:=private.lf_step_contract_set_v1(op0)->>step_id0;
+ producer_sha0:=encode(sha256(convert_to(pg_get_functiondef(to_regprocedure(step0.resolver_ref)),'UTF8')),'hex');
+ IF coalesce(step_sha0,'') !~ '^[0-9a-f]{64}$' OR coalesce(producer_sha0,'') !~ '^[0-9a-f]{64}$'
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 declaration producer identity unresolved';END IF;
+ events0:=prior0.allowed#>'{lifecycle,events}';
+ FOR action0 IN SELECT unnest(ARRAY['ENTER','COMPLETE']) LOOP
+  SELECT v.event_type,v.contract_sha256 INTO STRICT em0 FROM private.lf_harness_event_map_v1 em
+   JOIN public.v_lf_event_contract_provenance_effective_v4 v ON v.event_type=em.event_code AND v.provenance_valid
+   WHERE em.harness_event=action0;
+  outputs0:='[]'::jsonb;applicability0:='{}'::jsonb;refs0:='{}'::jsonb;resolved0:='{}'::jsonb;
+  FOR group0 IN SELECT value FROM jsonb_array_elements(v0.ficha#>'{aplicabilidad,groups}') LOOP
+   fact0:=group0#>>'{required_facts,0}';
+   SELECT m INTO STRICT moment0 FROM jsonb_array_elements(group0->'moments') m
+    WHERE m#>>'{context,effect_scope}'='EFFECT' AND m#>>'{context,harness_action}'=action0
+     AND m#>>'{context,lifecycle_stage}'=stage0 AND m#>>'{context,event_contract_sha256}'=em0.contract_sha256;
+   IF moment0->>'disposition'='NOT_DUE' THEN
+    -- Reuse the exact predecessor declaration's reason, not an inferred
+    -- absence. The v4 candidate already preserves its timing semantics.
+    SELECT jsonb_build_object('disposition',m->>'disposition','reason',
+     'Preserved exact published v3 predecessor moment: '||private.lf_sha256_jsonb_v1(m)) INTO STRICT candidate0
+    FROM jsonb_array_elements(group0->'moments') m
+    WHERE m#>>'{context,effect_scope}'='NO_EFFECT'
+     AND m#>>'{context,harness_action}'=CASE WHEN action0='ENTER' THEN 'PRODUCE' ELSE 'COMPLETE' END;
+    IF candidate0->>'disposition' IS DISTINCT FROM 'NOT_DUE'
+    THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+    applicability0:=applicability0||jsonb_build_object(fact0,candidate0);CONTINUE;
+   END IF;
+   IF moment0->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE'
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   decl0:=coalesce(moment0->'fact_resolver_refs',group0->'fact_resolver_refs');
+   parts0:=regexp_match(coalesce(decl0->>fact0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
+   IF parts0 IS NULL OR parts0[3] IS DISTINCT FROM fact0 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   SELECT count(*),min(encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')) INTO n,digest0
+    FROM pg_proc p JOIN pg_namespace ns ON ns.oid=p.pronamespace WHERE p.prokind='f' AND ns.nspname=parts0[1] AND p.proname=parts0[2];
+   IF n<>1 OR digest0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   refs0:=refs0||decl0;resolved0:=resolved0||jsonb_build_object(fact0,digest0);
+  END LOOP;
+  IF (SELECT count(*) FROM jsonb_object_keys(refs0))+(SELECT count(*) FROM jsonb_object_keys(applicability0))<>7
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 declaration coverage incomplete';END IF;
+  SELECT resolver_id INTO STRICT digest0 FROM private.lf_evidence_resolver_registry_v1
+   WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+   AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+  outputs0:=jsonb_build_array(jsonb_build_object('output_code','SANDBOX_'||action0||'_READBACK',
+   'resolver_id',digest0,'fact_resolver_refs',refs0,'fact_resolver_definition_sha256',resolved0)
+   ||CASE WHEN action0='COMPLETE' THEN jsonb_build_object('source_action','ENTER') ELSE '{}'::jsonb END);
+  events0:=events0||jsonb_build_array(jsonb_build_object('step_id',step_id0,'harness_action',action0,
+   'event_code',em0.event_type,'event_contract_sha256',em0.contract_sha256,'step_contract_sha256',step_sha0,
+   'producer_ref',step0.resolver_ref,'producer_definition_sha256',producer_sha0,
+   'normative_outputs',outputs0,'normative_applicability',applicability0));
+ END LOOP;
+ code0:=base0.contract_code||'-D04-E9';
+ decl0:=jsonb_build_object('operation_code',op0,'contract_code',code0,'contract_path',tr.target_path,
+  'allowed',base0.allowed||jsonb_build_object('effect_class','SANDBOX_SCOPED_WRITE','authority_ceiling','CONTEXT_DECLARATION_ONLY',
+   'lifecycle',jsonb_build_object('domain',prior0.allowed#>>'{lifecycle,domain}','version',(prior0.allowed#>>'{lifecycle,version}')::int+1,
+    'predecessor',jsonb_build_object('contract_code',prior0.contract_code,'contract_sha256',prior0.contract_sha,'version',prior0.allowed#>'{lifecycle,version}'),'events',events0)),
+  'blocked',base0.blocked,'required_before_write',base0.required_before_write,'required_after_write',base0.required_after_write);
+ digest0:=private.lf_sha256_jsonb_v1(decl0);
+ INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_path,contract_sha,allowed,blocked,
+  required_before_write,required_after_write,status,created_by_execution_id)
+ VALUES(op0,code0,tr.target_path,digest0,decl0->'allowed',decl0->'blocked',decl0->'required_before_write',
+  decl0->'required_after_write','CANDIDATO_READ_ONLY',actor0) ON CONFLICT(operation_code,contract_code) DO NOTHING;
+ IF NOT EXISTS(SELECT 1 FROM public.lf_operation_contracts c WHERE c.operation_code=op0 AND c.contract_code=code0
+  AND c.contract_sha=digest0 AND c.allowed=decl0->'allowed' AND c.status='CANDIDATO_READ_ONLY'
+  AND c.allowed->'runtime_effect_enabled'='false'::jsonb AND c.allowed->'production_allowed'='false'::jsonb)
+ OR EXISTS(SELECT 1 FROM public.lf_operation_effect_guard WHERE execution_id=actor0)
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 candidate readback drift';END IF;
+ RAISE NOTICE 'D04_E9_DECLARATION_READBACK actions=2 groups=7 contract=% step=% effect_authority=false runtime_activation=false',digest0,step_sha0;
+END $d04_e9_declaration$;
+
 -- Reuse the D03 declaration-to-successor algorithm for the entire effective
 -- package, scoped to the same governed sandbox operation. An absent declaration
 -- cannot become NOT_DUE. No judgment is synthesized and no historical row edited.
@@ -1113,7 +1245,9 @@ BEGIN
   AND v.contract_sha256=ev->>'event_contract_sha256' AND v.provenance_valid
  JOIN pg_proc p ON p.oid=to_regprocedure(ev->>'producer_ref') AND p.prokind='f'
  WHERE c.operation_code='HARNESS_SANDBOX_AUDIT_LF'
- AND c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
+ AND (c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO') OR (c.status='CANDIDATO_READ_ONLY'
+  AND c.allowed->'runtime_effect_enabled'='false'::jsonb AND c.allowed->>'authority_ceiling'='CONTEXT_DECLARATION_ONLY'
+  AND st.effect_stage AND c.contract_code LIKE '%-D04-E9'))
  AND c.allowed#>>'{lifecycle,domain}'='plataforma'
  AND c.allowed->'sandbox_only'='true'::jsonb AND c.allowed->'production_allowed'='false'::jsonb
  AND st.normative_basis IN ('PINNED','CURRENT')
@@ -1121,9 +1255,10 @@ BEGIN
  AND ev->>'producer_definition_sha256'=encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')
  AND jsonb_typeof(ev->'normative_outputs')='array'
  AND (NOT st.effect_stage OR (st.stage=stage0.stage AND st.normative_basis='CURRENT'
-  AND em.harness_event IN ('ENTER','COMPLETE') AND c.status='ACTIVE_ENFORCEMENT'
-  AND c.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
-  AND c.allowed->'runtime_effect_enabled'='true'::jsonb));
+  AND em.harness_event IN ('ENTER','COMPLETE') AND c.allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+  AND ((c.status='ACTIVE_ENFORCEMENT' AND c.allowed->'runtime_effect_enabled'='true'::jsonb)
+   OR (c.status='CANDIDATO_READ_ONLY' AND c.allowed->'runtime_effect_enabled'='false'::jsonb
+    AND c.allowed->>'authority_ceiling'='CONTEXT_DECLARATION_ONLY' AND c.contract_code LIKE '%-D04-E9'))));
  FOR prior IN SELECT p.* FROM plataforma.nucleo_regla_versiones p
  WHERE p.estado='PUBLICADA' AND p.vigente_hasta IS NULL AND p.efecto='BLOQUEAR'
  AND p.regla<>'VERSIONED_CONTRACT_BOUNDARY' AND p.ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'

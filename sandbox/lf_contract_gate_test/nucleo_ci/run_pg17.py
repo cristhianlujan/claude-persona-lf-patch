@@ -562,6 +562,34 @@ END $d04_predecessor$;
         # Reconstruct the typed effect frontier from schema-only catalog readback.
         # The snapshot must never seed a dispatch, reserve an effect, or assert authority.
         effect_projection = json.loads((HERE / "sandbox_effect_schema_readback.json").read_text(encoding="utf-8"))
+        # Project the actual inactive contract only, with exact source parity.
+        # The historical D03 reader remains the only active lifecycle contract.
+        inactive = effect_projection["inactive_contract_readback"]["row"]
+        inactive_path = ROOT / inactive["contract_path"]
+        expected_path = HERE.parent / "adaptive_harness/harness_sandbox_audit_contract_candidate.json"
+        if inactive_path != expected_path or not inactive_path.is_file():
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:inactive_contract")
+        source_contract = json.loads(inactive_path.read_text(encoding="utf-8"))
+        if (inactive["status"] != "CANDIDATO_READ_ONLY"
+                or any(inactive["allowed"].get(k) is not v for k, v in
+                       {"sandbox_only": True, "production_allowed": False, "runtime_effect_enabled": False}.items())
+                or set(source_contract) != {"operation_code", "contract_code", "contract_path", "allowed",
+                                            "blocked", "required_before_write", "required_after_write"}
+                or any(inactive[k] != v for k, v in source_contract.items())):
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:inactive_contract")
+        inactive_json = sql_literal(json.dumps(inactive))
+        contract_json = sql_literal(json.dumps(source_contract))
+        if psql(container, "SELECT private.lf_sha256_jsonb_v1(" + contract_json + "::jsonb)="
+                + sql_literal(inactive["contract_sha"]) + ";").stdout.strip() != "t":
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:inactive_contract_digest")
+        psql(container, "INSERT INTO public.lf_operation_contracts SELECT * FROM "
+             "jsonb_populate_record(NULL::public.lf_operation_contracts," + inactive_json + "::jsonb) "
+             "ON CONFLICT(operation_code,contract_code) DO NOTHING;")
+        if psql(container, "SELECT count(*)=1 FROM public.lf_operation_contracts c "
+                "WHERE to_jsonb(c)=to_jsonb(jsonb_populate_record(NULL::public.lf_operation_contracts,"
+                + inactive_json + "::jsonb));").stdout.strip() != "t":
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:inactive_contract_readback")
+        print("D04_INACTIVE_CONTRACT_SOURCE_PARITY fixture_only=true effect_authority=false", flush=True)
         effect_tables = effect_projection["tables"]
         allowed_effect_types = allowed_types | {"uuid"}
         created = set()

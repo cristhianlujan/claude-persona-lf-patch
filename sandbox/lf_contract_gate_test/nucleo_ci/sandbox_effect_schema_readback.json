@@ -388,5 +388,86 @@
         }
       ]
     }
-  ]
+  ],
+  "inactive_contract_readback": {
+    "source": "Supabase read-only catalog; historical inactive declaration, no execution or effect authority",
+    "row": {
+      "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+      "contract_code": "CONTRACT-HARNESS-SANDBOX-AUDIT-LF-v0.1",
+      "contract_path": "sandbox/lf_contract_gate_test/adaptive_harness/harness_sandbox_audit_contract_candidate.json",
+      "contract_sha": "da6fffe60c2a6c337ab1eebaaf83775a66242403d627b4795f77b2db4c9ca79c",
+      "required_before_write": [
+        "AUTHENTICATED_NATIVE_TRANSPORT",
+        "EXACT_OPERATION_REVISION",
+        "CANONICAL_DISPATCH_RECEIPT_AND_BINDING",
+        "APPLICABLE_NUCLEUS_EFFECT_DECISION",
+        "LIVE_LEASE_AND_FENCE",
+        "PINNED_PAYLOAD_SHA256",
+        "INSERT_TARGET_ABSENT"
+      ],
+      "allowed": {
+        "sandbox_only": true,
+        "production_allowed": false,
+        "sandbox_construction": {
+          "targets": [
+            {
+              "code": "REGISTER_RUN_LF",
+              "schema": "public",
+              "actions": {
+                "REGISTER_RUN": {
+                  "effect": "MUTATION",
+                  "columns": [
+                    "created_by",
+                    "execution_mode",
+                    "operation_code",
+                    "production_blocked",
+                    "run_id",
+                    "run_notes",
+                    "run_status",
+                    "updated_by_execution_id"
+                  ],
+                  "max_rows": 1,
+                  "mutation_kind": "INSERT_NEW",
+                  "row_constraint": {
+                    "key": "run_id",
+                    "fixed_equals": {
+                      "run_notes": "SANDBOX_DOMAIN:LF",
+                      "execution_mode": "DRY_RUN",
+                      "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+                      "production_blocked": true
+                    }
+                  },
+                  "invoker_definition_sha256": "00891d6640d440487801ac668861feca6b3380e0dbb88883684ce59ebb123a5a"
+                }
+              },
+              "relation": "lf_sandbox_runs",
+              "invoker_ref": "private.lf_sandbox_run_record_v2(text,jsonb,jsonb)"
+            }
+          ],
+          "domain_code": "LF"
+        },
+        "runtime_effect_enabled": false
+      },
+      "blocked": [
+        "BUSINESS_TABLE_EFFECT",
+        "CROSS_DOMAIN",
+        "UPDATE",
+        "DELETE",
+        "DDL",
+        "UNREGISTERED_WRITER",
+        "UNAUTHORIZED_PUBLICATION",
+        "REUSE_EXISTING_ROW"
+      ],
+      "required_after_write": [
+        "EXACT_ONE_ROW_READBACK",
+        "CANONICAL_EFFECT_RECEIPT",
+        "NO_BUSINESS_EFFECT"
+      ],
+      "status": "CANDIDATO_READ_ONLY",
+      "created_at": "2026-12-14 02:46:30.414427+00",
+      "updated_at": "2026-12-14 02:46:30.414427+00",
+      "created_by_execution_id": "EXEC-BOOTSTRAP-HARNESS_SANDBOX_AUDIT_LF-R49200595075",
+      "updated_by_execution_id": null
+    }
+  }
 }
