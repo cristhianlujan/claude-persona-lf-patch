@@ -67,6 +67,61 @@ class NativePreAdmissionProof(unittest.TestCase):
         self.assertFalse(self.check(source,self.trace()))
 
 
+class TransientNativeCommentRead(unittest.TestCase):
+    def scan(self, outcomes, deadline=100, clocks=None, guard=None):
+        from unittest.mock import Mock, patch
+        f=m["poll_native_comments"]
+        receiver=Mock()
+        receiver.comments.side_effect=outcomes
+        clock=Mock()
+        clock.monotonic.side_effect=clocks if clocks is not None else lambda: 0
+        guard=guard or Mock()
+        with patch.dict(f.__globals__,{"require_current":guard,"time":clock}):
+            try:
+                return f(receiver,deadline),receiver,clock,guard
+            finally:
+                self.receiver=receiver
+                self.clock=clock
+                self.guard=guard
+
+    def test_503_recovers_same_poll_without_post(self):
+        result,receiver,clock,guard=self.scan([
+            RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503"),[{"id":1}]])
+        self.assertEqual(result,[{"id":1}])
+        self.assertEqual(receiver.comments.call_count,2)
+        self.assertEqual(guard.call_count,2)
+        clock.sleep.assert_called_once_with(1)
+        receiver.gh.assert_not_called()
+
+    def test_transient_attempt_limit(self):
+        with self.assertRaisesRegex(RuntimeError,"TRANSPORT_FAILED:503"):
+            self.scan([RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503")]*3)
+        self.assertEqual(self.receiver.comments.call_count,3)
+        self.assertEqual(self.clock.sleep.call_count,2)
+
+    def test_auth_and_rate_limit_are_not_retried(self):
+        for code in ("401","403","404","429","COMMAND_FAILED"):
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(RuntimeError,"TRANSPORT_FAILED:"+code):
+                    self.scan([RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"+code)])
+                self.assertEqual(self.receiver.comments.call_count,1)
+                self.clock.sleep.assert_not_called()
+
+    def test_retry_cannot_extend_deadline(self):
+        with self.assertRaisesRegex(RuntimeError,"TRANSPORT_FAILED:503"):
+            self.scan([RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503")],
+                      deadline=2,clocks=[0,1])
+        self.assertEqual(self.receiver.comments.call_count,1)
+        self.clock.sleep.assert_not_called()
+
+    def test_changed_head_refuses_retry(self):
+        from unittest.mock import Mock
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_HEAD_CHANGED"):
+            self.scan([RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503")],
+                      guard=Mock(side_effect=[None,RuntimeError("NATIVE_HEAD_CHANGED")]))
+        self.assertEqual(self.receiver.comments.call_count,1)
+
+
 class ClaimTransport(unittest.TestCase):
     def setUp(self):
         import hashlib
