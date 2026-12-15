@@ -205,7 +205,7 @@ export async function run(pgliteDist, fixturePath) {
     await query(`INSERT INTO lf_test_suite_cases VALUES
       ($1,'complete-context',1,'CANDIDATO','{"qualification_role":"POSITIVE"}'),
       ($1,'false-positive',2,'CANDIDATO','{"qualification_role":"NEGATIVE"}')`, [evaluatorSuite]);
-    const packageProof = async (revision, contract, skip = []) => {
+    const packageProof = async (revision, contract, skip = [], predecessor = null) => {
       const proofHash = 'e'.repeat(64);
       const ref = 'fixture://authorized-ci-run';
       const runId = await value(`INSERT INTO lf_test_suite_runs(suite_run_id,suite_code,status,metadata,manifest,
@@ -217,9 +217,10 @@ export async function run(pgliteDist, fixturePath) {
       await query("INSERT INTO lf_test_artifacts VALUES ($1,'CI_RUN',$2,$3)", [runId,proofHash,ref]);
       await query(`INSERT INTO lf_test_runs SELECT $1::uuid,suite_code,test_code,'PASS',$2,
         jsonb_build_object('subject_code',$3::text,'revision_sha256',$4::text,'contract_sha256',$5::text,
-          'suite_revision_sha256',lf_test_suite_revision_sha256_v1(suite_code)),
+          'suite_revision_sha256',lf_test_suite_revision_sha256_v1(suite_code),
+          'predecessor_revision_sha256',$9::text,'compatibility',CASE WHEN $9::text IS NOT NULL THEN 'COMPATIBLE' END),
         jsonb_build_object('external_ci_evidence_sha256',$6::text)
-        FROM lf_test_suite_cases WHERE suite_code=$7 AND NOT test_code=ANY($8)`, [runId,head,subject,revision,contract,proofHash,evaluatorSuite,skip]);
+        FROM lf_test_suite_cases WHERE suite_code=$7 AND NOT test_code=ANY($8)`, [runId,head,subject,revision,contract,proofHash,evaluatorSuite,skip,predecessor]);
       return runId;
     };
     const qualifyCandidate = await train('QUALIFY', candidate.revision_sha256);
@@ -471,6 +472,56 @@ export async function run(pgliteDist, fixturePath) {
     assert.equal(await value("SELECT has_function_privilege('service_role','private.lf_component_revoke_v1(text,text,text,uuid,text)','EXECUTE') value"), false);
     assert.equal(await value("SELECT has_table_privilege('service_role','private.lf_component_activations_v1','INSERT') value"), false);
     await assert.rejects(query('DELETE FROM private.lf_component_activations_v1'), /LF_COMPONENT_HISTORY_IMMUTABLE/);
+    // L09 uses the same isolated carrier, real registry triggers and qualification path.
+    const evolutionFiles=(await readdir(migrationsDir)).filter(f=>/^\d{14}_lf_component_revision_succession_v1\.sql$/.test(f));
+    if (evolutionFiles.length) {
+      assert.equal(evolutionFiles.length,1);
+      const originalRevisions=await value("SELECT jsonb_agg(to_jsonb(r) ORDER BY revision_sha256) value FROM private.lf_component_revisions_v1 r");
+      await db.exec(await readFile(new URL(evolutionFiles[0],migrationsDir),'utf8'));
+      assert.deepEqual(await value("SELECT jsonb_agg(to_jsonb(r) ORDER BY revision_sha256) value FROM private.lf_component_revisions_v1 r"),originalRevisions);
+      const a1=await value("SELECT max(activation_id) value FROM private.lf_component_activations_v1 WHERE revision_sha256=$1",[candidate.revision_sha256]);
+      const payload=await value("SELECT public.lf_creator_current_revision_material_v1()->'revision_payload'->'judges' value");
+      const resolveMethod=async (id,basePayload=payload)=> {
+        const resolved=await value("SELECT private.lf_component_resolve_pins_v1('EVALUATOR',$1::jsonb,jsonb_build_object($2::text,$3::bigint)) value",[JSON.stringify(basePayload),subject,id]);
+        return resolved?.find(j=>j.judge_code===j18)?.pass_if?.native_evaluation_method?.version ?? null;
+      };
+      const makeRevision=async(version)=>value(`INSERT INTO private.lf_component_revisions_v1(component_type,component_code,contract,implementation)
+        VALUES('EVALUATOR',$1,private.lf_component_contract_v1('EVALUATOR',$1),jsonb_set($2::jsonb,'{version}',to_jsonb($3::text)))
+        RETURNING revision_sha256 value`,[subject,JSON.stringify(candidate.implementation),version]);
+      const publish=async (revision,predecessor=null)=>{
+        const contract=await value("SELECT contract_sha256 value FROM private.lf_component_revisions_v1 WHERE revision_sha256=$1",[revision]);
+        const qualification=await qualify(revision,[await packageProof(revision,contract,[],predecessor)],await train('QUALIFY',revision));
+        const activation=await activate(revision,qualification,await train('ACTIVATE',revision));
+        return {activation,qualification};
+      };
+      const link=(a,b,d)=>query("INSERT INTO private.lf_component_succession_v1 VALUES($1,$2,$3)",[a,b,d]);
+      const minor=await makeRevision('L09_FIXTURE_V1_1');
+      const a11=await publish(minor,candidate.revision_sha256);
+      assert.equal(await resolveMethod(a1),'J18_CONTEXTUAL_REVIEW_V3_1');
+      await link(a1,a11.activation,'COMPATIBLE');
+      assert.equal(await resolveMethod(a1),'L09_FIXTURE_V1_1');
+      const minor2=await makeRevision('L09_FIXTURE_V1_2');
+      const a12=await publish(minor2,minor);
+      await link(a11.activation,a12.activation,'COMPATIBLE');
+      assert.equal(await resolveMethod(a1),'L09_FIXTURE_V1_2');
+      const unknown=await makeRevision('L09_FIXTURE_UNKNOWN');
+      const au=await publish(unknown);
+      await assert.rejects(link(a12.activation,au.activation,'COMPATIBLE'),/LF_COMPONENT_SUCCESSION_UNDETERMINED/);
+      assert.equal(await resolveMethod(a1),'L09_FIXTURE_V1_2');
+      await query("UPDATE public.lf_operation_judges SET pass_if=jsonb_set(pass_if,'{pass_minimum}',(pass_if->'pass_minimum')||'\"l09_major_fixture\"'::jsonb) WHERE operation_code=$1 AND judge_code=$2",[creator,j18]);
+      const major=await makeRevision('L09_FIXTURE_V2');
+      const a2=await publish(major,minor2);
+      await assert.rejects(link(a12.activation,a2.activation,'COMPATIBLE'),/LF_COMPONENT_SUCCESSION_INCOMPATIBLE/);
+      await link(a12.activation,a2.activation,'INCOMPATIBLE');
+      assert.equal(await resolveMethod(a1),'L09_FIXTURE_V1_2');
+      const majorPayload=await value("SELECT public.lf_creator_current_revision_material_v1()->'revision_payload'->'judges' value");
+      assert.equal(await resolveMethod(a2.activation,majorPayload),'L09_FIXTURE_V2');
+      await assert.rejects(query("DELETE FROM private.lf_component_succession_v1"),/LF_COMPONENT_HISTORY_IMMUTABLE/);
+      assert.equal(await value("SELECT has_table_privilege('service_role','private.lf_component_succession_v1','INSERT') value"),false);
+      await revoke(minor2,a12.qualification,await train('REVOKE',minor2));
+      assert.equal(await resolveMethod(a1),'L09_FIXTURE_V1_1');
+      console.log('LF_COMPONENT_SUCCESSION_PG17_PASS minor_chain major_coexistence undetermined incompatible immutable revoked_fallback fixture_only=true');
+    }
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
     return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
   } finally {
