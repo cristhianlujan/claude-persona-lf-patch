@@ -1,0 +1,555 @@
+{
+ "schema_version": "LF_OPERATION_STEP_CONTRACT_SNAPSHOT_V1",
+ "operation_code": "CREACION_PERFIL_LF",
+ "operation_version": "v0.2",
+ "source": "public.v_lf_operation_steps_with_contracts (read-only, active=true)",
+ "observed_at": "2026-12-15T20:55:00Z",
+ "note": "Transcribed readback for analysis only; Supabase remains the authority. input_artifact = input_required[2]; the first two inputs are always profile_request_packet and operation_steps.",
+ "steps": [
+  {
+   "execution_order": null,
+   "step_id": "init_execution",
+   "required": true,
+   "resolver_ref": "public.lf_operation_execution",
+   "input_artifact": null,
+   "evidence_keys": [
+    "execution_row_created",
+    "execution_id",
+    "operation_code",
+    "target_type",
+    "status",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_S0A_INIT_EXECUTION_V1"
+  },
+  {
+   "execution_order": 10,
+   "step_id": "router",
+   "required": true,
+   "resolver_ref": "public.v_lf_fuente_operativa.ACT-0001 + public.lf_operation_step_contracts/CREACION_PERFIL_LF/router",
+   "input_artifact": "router_read",
+   "evidence_keys": [
+    "router_read",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_ROUTER_V1"
+  },
+  {
+   "execution_order": 20,
+   "step_id": "operational_source",
+   "required": true,
+   "resolver_ref": "public.v_lf_fuente_operativa",
+   "input_artifact": "source_read",
+   "evidence_keys": [
+    "source_read",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_OPERATIONAL_SOURCE_V1"
+  },
+  {
+   "execution_order": 30,
+   "step_id": "creator_asset",
+   "required": true,
+   "resolver_ref": "public.v_lf_fuente_operativa.ACT-0045",
+   "input_artifact": "act0045_checked",
+   "evidence_keys": [
+    "act0045_checked",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CREATOR_ASSET_V1"
+  },
+  {
+   "execution_order": 40,
+   "step_id": "repo_matrix_read",
+   "required": true,
+   "resolver_ref": "public.v_lf_artifact_destination_registry",
+   "input_artifact": "matriz_repos_lf_yaml_read",
+   "evidence_keys": [
+    "matriz_repos_lf_yaml_read",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_REPO_MATRIX_READ_V1"
+  },
+  {
+   "execution_order": 50,
+   "step_id": "contract_read",
+   "required": true,
+   "resolver_ref": "GITHUB_API_LF_READER",
+   "input_artifact": "contrato_perfil_lf_yaml_read",
+   "evidence_keys": [
+    "contrato_perfil_lf_yaml_read",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CONTRACT_READ_V1"
+  },
+  {
+   "execution_order": 60,
+   "step_id": "repo_inventory_full",
+   "required": true,
+   "resolver_ref": "GITHUB_API_LF_READER",
+   "input_artifact": "repo_inventory_operational_report",
+   "evidence_keys": [
+    "repo_inventory_operational_report",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_REPO_INVENTORY_FULL_V1"
+  },
+  {
+   "execution_order": 70,
+   "step_id": "destination_validate",
+   "required": true,
+   "resolver_ref": "public.v_lf_artifact_destination_registry",
+   "input_artifact": "repo_path_file_validated",
+   "evidence_keys": [
+    "repo",
+    "branch",
+    "base_folder",
+    "package_root",
+    "artifact_type",
+    "destination_source"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_DESTINATION_VALIDATE_V1"
+  },
+  {
+   "execution_order": 80,
+   "step_id": "intake",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "intake_minimo",
+   "evidence_keys": [
+    "intake_minimo",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_INTAKE_V1"
+  },
+  {
+   "execution_order": 90,
+   "step_id": "duplicate_check",
+   "required": true,
+   "resolver_ref": "v_lf_fuente_operativa + lf_activos",
+   "input_artifact": "duplicate_checked",
+   "evidence_keys": [
+    "duplicate_checked",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_DUPLICATE_CHECK_V1"
+  },
+  {
+   "execution_order": 100,
+   "step_id": "classification",
+   "required": true,
+   "resolver_ref": "GPT_RUNTIME_WITH_SUPABASE_CONTEXT",
+   "input_artifact": "perfil_lf_classified",
+   "evidence_keys": [
+    "perfil_lf_classified",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CLASSIFICATION_V1"
+  },
+  {
+   "execution_order": 110,
+   "step_id": "generic_vs_specific",
+   "required": true,
+   "resolver_ref": "GPT_RUNTIME_WITH_SUPABASE_CONTEXT",
+   "input_artifact": "naming_validated",
+   "evidence_keys": [
+    "naming_validated",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_GENERIC_VS_SPECIFIC_V1"
+  },
+  {
+   "execution_order": 120,
+   "step_id": "research_pack",
+   "required": true,
+   "resolver_ref": "GPT_RUNTIME_WITH_SUPABASE_CONTEXT",
+   "input_artifact": "internal_public_trusted_sources",
+   "evidence_keys": [
+    "internal_public_trusted_sources",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_RESEARCH_PACK_V1"
+  },
+  {
+   "execution_order": 130,
+   "step_id": "research_to_rules_matrix",
+   "required": true,
+   "resolver_ref": "GPT_RUNTIME_WITH_SUPABASE_CONTEXT",
+   "input_artifact": "research_to_rules_matrix_present",
+   "evidence_keys": [
+    "research_to_rules_matrix_present",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_RESEARCH_TO_RULES_MATRIX_V1"
+  },
+  {
+   "execution_order": 140,
+   "step_id": "decision_matrix",
+   "required": true,
+   "resolver_ref": "GPT_RUNTIME_WITH_SUPABASE_CONTEXT",
+   "input_artifact": "decision_matrix_present",
+   "evidence_keys": [
+    "decision_matrix_present",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_DECISION_MATRIX_V1"
+  },
+  {
+   "execution_order": 150,
+   "step_id": "canonical_design",
+   "required": true,
+   "resolver_ref": "GPT_RUNTIME_WITH_SUPABASE_CONTEXT",
+   "input_artifact": "design_complete",
+   "evidence_keys": [
+    "design_complete",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CANONICAL_DESIGN_V1"
+  },
+  {
+   "execution_order": 160,
+   "step_id": "operational_evidence_pack_check",
+   "required": true,
+   "resolver_ref": "public.v_lf_artifact_pack_template_registry",
+   "input_artifact": "examples_fixtures_evals_judges_self_repair_or_explicit_na",
+   "evidence_keys": [
+    "required_files",
+    "selected_optional_files",
+    "optional_files_skipped",
+    "examples_status",
+    "fixtures_status",
+    "evals_status",
+    "judges_status",
+    "schemas_status"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_OPERATIONAL_EVIDENCE_PACK_CHECK_V1"
+  },
+  {
+   "execution_order": 170,
+   "step_id": "step_depth_validation",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "step_has_depth_evidence_payload",
+   "evidence_keys": [
+    "step_has_depth_evidence_payload",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_STEP_DEPTH_VALIDATION_V1"
+  },
+  {
+   "execution_order": 180,
+   "step_id": "pack_internal_depth_validation",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "pack_items_have_depth_matrix",
+   "evidence_keys": [
+    "pack_items_have_depth_matrix",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_PACK_INTERNAL_DEPTH_VALIDATION_V1"
+  },
+  {
+   "execution_order": 190,
+   "step_id": "examples_depth_validation",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "examples_are_robust_and_testable",
+   "evidence_keys": [
+    "examples_are_robust_and_testable",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_EXAMPLES_DEPTH_VALIDATION_V1"
+  },
+  {
+   "execution_order": 200,
+   "step_id": "evals_depth_validation",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "evals_are_executable_with_expected_result",
+   "evidence_keys": [
+    "evals_are_executable_with_expected_result",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1"
+  },
+  {
+   "execution_order": 210,
+   "step_id": "judge_depth_validation",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "judges_have_fail_if_thresholds_and_overrides",
+   "evidence_keys": [
+    "judges_have_fail_if_thresholds_and_overrides",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_JUDGE_DEPTH_VALIDATION_V1"
+  },
+  {
+   "execution_order": 220,
+   "step_id": "schema_depth_validation",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "schemas_require_non_generic_evidence",
+   "evidence_keys": [
+    "schemas_require_non_generic_evidence",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_SCHEMA_DEPTH_VALIDATION_V1"
+  },
+  {
+   "execution_order": 230,
+   "step_id": "output_modes_validation",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "closed_output_modes_and_templates_present",
+   "evidence_keys": [
+    "closed_output_modes_and_templates_present",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_OUTPUT_MODES_VALIDATION_V1"
+  },
+  {
+   "execution_order": 240,
+   "step_id": "blocking_overrides_validation",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "blocking_overrides_prevent_weak_depth_close",
+   "evidence_keys": [
+    "blocking_overrides_prevent_weak_depth_close",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_BLOCKING_OVERRIDES_VALIDATION_V1"
+  },
+  {
+   "execution_order": 250,
+   "step_id": "completeness",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "output_completeness",
+   "evidence_keys": [
+    "output_completeness",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_COMPLETENESS_V1"
+  },
+  {
+   "execution_order": 260,
+   "step_id": "compatibility",
+   "required": true,
+   "resolver_ref": "GPT_RUNTIME_WITH_SUPABASE_CONTEXT",
+   "input_artifact": "compatibility_checked",
+   "evidence_keys": [
+    "compatibility_checked",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_COMPATIBILITY_V1"
+  },
+  {
+   "execution_order": 270,
+   "step_id": "rubric",
+   "required": true,
+   "resolver_ref": "GPT_RUNTIME_WITH_SUPABASE_CONTEXT",
+   "input_artifact": "rubric_result",
+   "evidence_keys": [
+    "rubric_result",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_RUBRIC_V1"
+  },
+  {
+   "execution_order": 280,
+   "step_id": "sandbox",
+   "required": true,
+   "resolver_ref": "GPT_RUNTIME_WITH_SUPABASE_CONTEXT",
+   "input_artifact": "sandbox_result",
+   "evidence_keys": [
+    "sandbox_result",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_SANDBOX_V1"
+  },
+  {
+   "execution_order": 290,
+   "step_id": "manifest",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "manifest_present",
+   "evidence_keys": [
+    "manifest_present",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_MANIFEST_V1"
+  },
+  {
+   "execution_order": 300,
+   "step_id": "rule_trace",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "trace_present",
+   "evidence_keys": [
+    "trace_present",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_RULE_TRACE_V1"
+  },
+  {
+   "execution_order": 310,
+   "step_id": "partial_scope_guard",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "no_partial_scope_bypass_or_blocked_scope_bypass_attempt",
+   "evidence_keys": [
+    "no_partial_scope_bypass_or_blocked_scope_bypass_attempt",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_PARTIAL_SCOPE_GUARD_V1"
+  },
+  {
+   "execution_order": 315,
+   "step_id": "pre_destination_resolution_gate",
+   "required": true,
+   "resolver_ref": "public.v_lf_artifact_destination_registry + public.v_lf_artifact_pack_template_registry",
+   "input_artifact": "required_destination_roles_resolved_or_blocked_before_write",
+   "evidence_keys": [
+    "required_destination_roles",
+    "configured_destination_roles",
+    "missing_required_roles",
+    "write_plan"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_PRE_DESTINATION_RESOLUTION_GATE_V1"
+  },
+  {
+   "execution_order": 320,
+   "step_id": "pre_write_execution_binding_gate",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "execution_bound_to_target_before_change",
+   "evidence_keys": [
+    "packet_id",
+    "candidate_hash",
+    "estado_recibido",
+    "write_plan_hash",
+    "files_ready",
+    "pre_write_gate_passed",
+    "no_blockers"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_PRE_WRITE_EXECUTION_BINDING_GATE_V1"
+  },
+  {
+   "execution_order": 330,
+   "step_id": "github_write",
+   "required": true,
+   "resolver_ref": "run-github-write-perfil-lf",
+   "input_artifact": "file_commit_sha",
+   "evidence_keys": [
+    "repo",
+    "branch",
+    "written_files",
+    "commit_sha",
+    "partial_write_detected"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_GITHUB_WRITE_V1"
+  },
+  {
+   "execution_order": 340,
+   "step_id": "github_readback",
+   "required": true,
+   "resolver_ref": "run-github-readback-perfil-lf",
+   "input_artifact": "file_readback_sha",
+   "evidence_keys": [
+    "repo",
+    "branch",
+    "readback_files",
+    "sha_match_status",
+    "files_count"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_GITHUB_READBACK_V1"
+  },
+  {
+   "execution_order": 350,
+   "step_id": "evidence_log",
+   "required": false,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "lf_eventos_if_available_and_no_scope_bypass",
+   "evidence_keys": [
+    "lf_eventos_if_available_and_no_scope_bypass",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_EVIDENCE_LOG_V1"
+  },
+  {
+   "execution_order": 360,
+   "step_id": "contract_judge",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "judge_pass_and_no_scope_bypass",
+   "evidence_keys": [
+    "required_steps_clean_pass",
+    "missing_contracts",
+    "missing_judges",
+    "generic_critical_contracts",
+    "judge_result"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CONTRACT_JUDGE_V1"
+  },
+  {
+   "execution_order": 370,
+   "step_id": "close",
+   "required": true,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "no_blocking_observations_and_no_scope_bypass",
+   "evidence_keys": [
+    "resultado",
+    "evidencia_minima",
+    "siguiente_gate",
+    "no_officialization_claim",
+    "open_blockers"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CLOSE_V1"
+  },
+  {
+   "execution_order": 380,
+   "step_id": "report_output",
+   "required": false,
+   "resolver_ref": "public.lf_operation_step_judge_bindings + public.lf_operation_judges",
+   "input_artifact": "act0046_report_or_execution_summary_with_scope_bypass_status",
+   "evidence_keys": [
+    "act0046_report_or_execution_summary_with_scope_bypass_status",
+    "step_result",
+    "blocking_codes"
+   ],
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_REPORT_OUTPUT_V1"
+  }
+ ]
+}
