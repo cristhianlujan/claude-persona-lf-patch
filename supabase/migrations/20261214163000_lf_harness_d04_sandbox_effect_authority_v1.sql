@@ -1148,6 +1148,8 @@ DECLARE
  predecessor_event0 jsonb; predecessor_ref0 text; predecessor_digest0 text;
  predecessor_parts0 text[]; predecessor_count0 int; resolver_id0 text;
  terminal_fact0 record; terminal_producer0 regprocedure; terminal_digest0 text; terminal_count0 int;
+ exclusion_rule0 plataforma.nucleo_regla_versiones%ROWTYPE; exclusion_group0 jsonb; exclusion_fact0 text;
+ policy0 jsonb; target0 jsonb; action_policy0 jsonb; policy_digest0 text; exclusion_count0 int;
 BEGIN
  SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
@@ -1308,6 +1310,55 @@ BEGIN
   END LOOP;
   IF terminal_count0<>2 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Terminal rule timing drift';END IF;
   RAISE NOTICE 'D04_EFFECT_TERMINAL_DECLARATION action=% facts=% effect_authority=false',action0,terminal_count0;
+  -- Positive exclusion: only this audit-row INSERT, not the separate
+  -- governed migration/Train or an arbitrary code-writing operation.
+  policy0:=base0.allowed->'sandbox_construction';
+  IF jsonb_typeof(policy0->'targets') IS DISTINCT FROM 'array'
+   OR jsonb_array_length(policy0->'targets')<>1
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change exclusion target unresolved';END IF;
+  target0:=policy0#>'{targets,0}';action_policy0:=target0#>'{actions,REGISTER_RUN}';
+  IF target0->>'schema' IS DISTINCT FROM 'public'
+   OR target0->>'relation' IS DISTINCT FROM 'lf_sandbox_runs'
+   OR target0->>'code' IS DISTINCT FROM 'REGISTER_RUN_LF'
+   OR jsonb_typeof(target0->'actions') IS DISTINCT FROM 'object'
+   OR (SELECT count(*) FROM jsonb_object_keys(target0->'actions'))<>1
+   OR action_policy0->>'effect' IS DISTINCT FROM 'MUTATION'
+   OR action_policy0->>'mutation_kind' IS DISTINCT FROM 'INSERT_NEW'
+   OR action_policy0->'max_rows' IS DISTINCT FROM '1'::jsonb
+   OR action_policy0#>'{row_constraint,fixed_equals,production_blocked}' IS DISTINCT FROM 'true'::jsonb
+   OR action_policy0#>>'{row_constraint,fixed_equals,operation_code}' IS DISTINCT FROM op0
+   OR NOT base0.blocked @> '["BUSINESS_TABLE_EFFECT","DDL","UNREGISTERED_WRITER","UNAUTHORIZED_PUBLICATION"]'::jsonb
+   OR NOT EXISTS(SELECT 1 FROM pg_proc f WHERE f.oid=to_regprocedure(target0->>'invoker_ref')
+     AND encode(sha256(convert_to(pg_get_functiondef(f.oid),'UTF8')),'hex')=action_policy0->>'invoker_definition_sha256')
+  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change exclusion scope not verified';END IF;
+  policy_digest0:=private.lf_component_digest_v1(policy0);
+  SELECT * INTO STRICT exclusion_rule0 FROM plataforma.nucleo_regla_versiones
+   WHERE regla='ATOMIC_CHANGE_MANIFEST_EQUIVALENCE' AND estado='PUBLICADA' AND vigente_hasta IS NULL
+    AND efecto='BLOQUEAR' AND ficha#>>'{aplicabilidad,binding_state}'='UNBOUND'
+    AND ficha#>>'{aplicabilidad,scope_semantic}'='Cambio de artefacto gobernado; antes de admitir cambio y al acreditar prueba exacta.';
+  exclusion_count0:=0;
+  FOR exclusion_group0 IN SELECT value FROM jsonb_array_elements(exclusion_rule0.ficha#>'{aplicabilidad,groups}') LOOP
+   IF jsonb_array_length(exclusion_group0->'required_facts')<>1
+    OR jsonb_array_length(exclusion_group0->'requirements')<>1
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change obligation drift';END IF;
+   exclusion_fact0:=exclusion_group0#>>'{required_facts,0}';
+   IF exclusion_fact0 NOT IN ('change_manifest_pins_aligned','caller_equivalence_or_delta_verified',
+    'change_checks_exact_head','ci_executed_revision_and_channel_exact',
+    'structured_edit_boundaries_and_parse_valid','protected_self_change_trusted_base_valid')
+    OR exclusion_group0#>>'{requirements,0,fact_code}' IS DISTINCT FROM exclusion_fact0
+    OR refs0 ? exclusion_fact0 OR applicability0 ? exclusion_fact0
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change obligation drift';END IF;
+   applicability0:=applicability0||jsonb_build_object(exclusion_fact0,jsonb_build_object(
+    'disposition','NOT_DUE',
+    'reason','REGISTER_RUN inserts a single sandbox audit row; the separate migration/Train retains the governed artifact-change obligation.',
+    'exclusion_basis',jsonb_build_object('rule',exclusion_rule0.regla,'version',exclusion_rule0.version,
+     'package_digest',plataforma.nucleo_hash_paquete_v1(exclusion_rule0.regla,exclusion_rule0.version),
+     'condition_path',exclusion_group0->'condition_path','policy_sha256',policy_digest0)));
+   exclusion_count0:=exclusion_count0+1;
+  END LOOP;
+  IF exclusion_count0<>6 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='Artifact-change exclusion coverage drift';END IF;
+  RAISE NOTICE 'D04_POSITIVE_ARTIFACT_CHANGE_EXCLUSION action=% groups=% scope=SANDBOX_REGISTER_RUN effect_authority=false',action0,exclusion_count0;
+
   SELECT resolver_id INTO STRICT digest0 FROM private.lf_evidence_resolver_registry_v1
    WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
    AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
