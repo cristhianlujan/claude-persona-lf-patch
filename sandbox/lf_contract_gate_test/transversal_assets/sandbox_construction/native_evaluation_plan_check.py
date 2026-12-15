@@ -246,6 +246,78 @@ def check_pre_stop_analysis(ctx, output, available):
     # impediment remain the selected specialist's judgment and official receipt.
 
 
+def validate_native_provenance_binding(*, trusted_provenance, execution_id,
+                                       plan_sha256, output_sha256,
+                                       independence_required=False):
+    """Consumer-neutral validation of already retrieved native evidence.
+
+    A consumer must resolve the exact operation's pinned plan, execution and
+    immutable output from its governing authorities. This does not authenticate
+    a model, attest a current conversation, issue a receipt or grant any effect.
+    Both provider modes use the same evidence-binding checks.
+    """
+    require(text(execution_id) and sha(plan_sha256) and sha(output_sha256)
+            and type(independence_required) is bool, "NATIVE_PROVENANCE_CONTEXT_INVALID")
+    providers = ("GPT_NATIVE", "CLAUDE_NATIVE")
+    require(isinstance(trusted_provenance, dict) and
+            trusted_provenance["producer_provider"] in providers and
+            trusted_provenance["judge_provider"] in providers and
+            all(text(trusted_provenance[k]) for k in
+                ("producer_record_ref", "judge_record_ref")) and
+            trusted_provenance["producer_record_ref"] != trusted_provenance["judge_record_ref"] and
+            type(trusted_provenance["producer_sequence"]) is int and
+            type(trusted_provenance["judge_sequence"]) is int and
+            0 <= trusted_provenance["producer_sequence"] < trusted_provenance["judge_sequence"] and
+            trusted_provenance["execution_id"] == execution_id and
+            trusted_provenance["plan_sha256"] == plan_sha256 and
+            trusted_provenance["output_sha256"] == output_sha256 and
+            type(trusted_provenance["independence_attested"]) is bool,
+            "NATIVE_PROVENANCE_INVALID")
+    independence = trusted_provenance["independence_attested"]
+    if independence:
+        require(text(trusted_provenance.get("independence_evidence_ref")),
+                "INDEPENDENCE_UNATTESTED")
+    require(not independence_required or independence, "INDEPENDENCE_REQUIRED")
+    return independence
+
+
+def check_native_provenance_readback(*, trusted_scope, trusted_provenance,
+                                    independence_required=False):
+    """Reusable readback consistency check for consumers beyond the judge.
+
+    Exact operation, request, step and event remain in the caller's pinned
+    scope. Match the separately reread provenance to that entire scope, then
+    reuse the original plan/output and record-separation checks. Missing
+    canonical material blocks; a documentary match is not native attestation.
+    """
+    try:
+        fields = ("execution_id", "operation_code", "step_id", "event_id",
+                  "operation_revision_sha256", "request_sha256",
+                  "plan_sha256", "output_sha256")
+        require(isinstance(trusted_scope, dict) and set(trusted_scope) == set(fields)
+                and all(text(trusted_scope[k]) for k in fields)
+                and all(sha(trusted_scope[k]) for k in fields[4:]),
+                "NATIVE_PROVENANCE_CONTEXT_INVALID")
+        require(isinstance(trusted_provenance, dict)
+                and trusted_provenance.get("scope") == trusted_scope,
+                "NATIVE_PROVENANCE_SCOPE_MISMATCH")
+        independence = validate_native_provenance_binding(
+            trusted_provenance=trusted_provenance,
+            execution_id=trusted_scope["execution_id"],
+            plan_sha256=trusted_scope["plan_sha256"],
+            output_sha256=trusted_scope["output_sha256"],
+            independence_required=independence_required)
+        return {"state": "READBACK_CONSISTENT", "scope": trusted_scope,
+                "independence_claim_in_readback": independence,
+                "native_execution_attested": False, "effect_authority": False,
+                "qualification_authority": False}
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        return {"state": "BLOCKED", "code": str(exc) if isinstance(exc, ValueError)
+                and re.fullmatch(r"[A-Z_]+", str(exc)) else "MALFORMED_INPUT",
+                "native_execution_attested": False, "effect_authority": False,
+                "qualification_authority": False}
+
+
 def check_judgment(*, pinned_composition_inputs, trusted_output, trusted_provenance,
                    trusted_evidence, native_result, independence_required=False):
     """Check a native judgment against a reread exact plan and trusted evidence.
@@ -275,26 +347,10 @@ def check_judgment(*, pinned_composition_inputs, trusted_output, trusted_provena
                 sha(trusted_output["output_sha256"]) and
                 digest(trusted_output["output"]) == trusted_output["output_sha256"],
                 "FROZEN_OUTPUT_MISMATCH")
-        providers = ("GPT_NATIVE", "CLAUDE_NATIVE")
-        require(isinstance(trusted_provenance, dict) and
-                trusted_provenance["producer_provider"] in providers and
-                trusted_provenance["judge_provider"] in providers and
-                all(text(trusted_provenance[k]) for k in
-                    ("producer_record_ref", "judge_record_ref")) and
-                trusted_provenance["producer_record_ref"] != trusted_provenance["judge_record_ref"] and
-                type(trusted_provenance["producer_sequence"]) is int and
-                type(trusted_provenance["judge_sequence"]) is int and
-                0 <= trusted_provenance["producer_sequence"] < trusted_provenance["judge_sequence"] and
-                trusted_provenance["execution_id"] == ctx["execution_id"] and
-                trusted_provenance["plan_sha256"] == plan_sha and
-                trusted_provenance["output_sha256"] == trusted_output["output_sha256"] and
-                type(trusted_provenance["independence_attested"]) is bool,
-                "NATIVE_PROVENANCE_INVALID")
-        independence = trusted_provenance["independence_attested"]
-        if independence:
-            require(text(trusted_provenance.get("independence_evidence_ref")),
-                    "INDEPENDENCE_UNATTESTED")
-        require(not independence_required or independence, "INDEPENDENCE_REQUIRED")
+        independence = validate_native_provenance_binding(
+            trusted_provenance=trusted_provenance, execution_id=ctx["execution_id"],
+            plan_sha256=plan_sha, output_sha256=trusted_output["output_sha256"],
+            independence_required=independence_required)
         require(isinstance(native_result, dict) and
                 native_result["execution_id"] == ctx["execution_id"] and
                 native_result["plan_sha256"] == plan_sha and

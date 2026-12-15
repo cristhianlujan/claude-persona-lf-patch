@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 from pathlib import Path
@@ -148,6 +149,85 @@ def main() -> int:
     p["execution_binding"]["server_trust_context_valid"] = False
     x = mod.evaluate_learning_preflight(p, "demo", current_revision=HEAD)
     checks["untrusted_binding_blocks"] = "SERVER_TRUST_CONTEXT_NOT_VALID" in x["blocking_codes"]
+
+    # Exercise two unrelated operation scopes. These fixtures prove reuse of
+    # the checker, not existence of a canonical preventive receipt.
+    for operation, eid, codes in (
+        ("SANDBOX_EXAMPLE", "EXEC-FIXTURE-SANDBOX", ["DB-EXAMPLE"]),
+        ("OTHER_EXAMPLE", "EXEC-FIXTURE-OTHER", ["CI-EXAMPLE", "GOV-EXAMPLE"]),
+    ):
+        scope = {
+            "execution_id": eid, "operation_code": operation,
+            "step_id": "preflight", "event_id": "fixture-event",
+            "operation_revision_sha256": "c" * 64, "request_sha256": "d" * 64,
+        }
+        material = payload()["ekb_preflight"]
+        material["scope"] = scope
+        material["matched_error_codes"] = codes
+        material["matched_prevention_rules"] = [
+            {"code": c, "rule": "prevent " + c, "source_ref": "fixture:ekb/" + c}
+            for c in codes
+        ]
+        material["prevention_checks"] = [
+            {"code": c, "status": "PASS", "executed": True, "exit_code": 0,
+             "result": "PASS", "test_id": "fixture:" + c,
+             "evidence_sha256": EVIDENCE, "source_ref": "fixture:check/" + c}
+            for c in codes
+        ]
+        authorities = {
+            "trusted_scope": copy.deepcopy(scope),
+            "trusted_contract": {
+                "scope": copy.deepcopy(scope), "status": "ACTIVE",
+                "required_before_write": {
+                    "pre_ekb_gate_required": True, "minimum_error_codes": codes.copy(),
+                },
+            },
+            "trusted_readback": {
+                "scope": copy.deepcopy(scope), "source": "public.lf_error_knowledge",
+                "matched_prevention_rules": copy.deepcopy(material["matched_prevention_rules"]),
+            },
+            "trusted_check_readback": {
+                "scope": copy.deepcopy(scope),
+                "prevention_checks": copy.deepcopy(material["prevention_checks"]),
+            },
+        }
+        out = mod.evaluate_operation_preflight(material, **authorities)
+        checks[operation + "_generic_coverage"] = (
+            out["status"] == "PASS" and out["readback_binding_consistent"]
+            and out["metrics"]["learning_coverage_pct"] == 100.0
+            and not out["write_preflight_authorized"] and not out["effect_authority"]
+            and not out["source_authority_verified"] and not out["reusable_for_new_run"]
+        )
+        for label, key, value in (
+            ("foreign_execution", "execution_id", "EXEC-FOREIGN"),
+            ("foreign_operation", "operation_code", "FOREIGN"),
+            ("stale_revision", "operation_revision_sha256", "e" * 64),
+            ("foreign_event", "event_id", "other-event"),
+            ("foreign_request", "request_sha256", "f" * 64),
+        ):
+            other = copy.deepcopy(material)
+            other["scope"][key] = value
+            out = mod.evaluate_operation_preflight(other, **authorities)
+            checks[operation + "_" + label] = (
+                out["status"] == "BLOCKED" and "EKB_OPERATION_SCOPE_MISMATCH" in out["blocking_codes"]
+            )
+        other = copy.deepcopy(material)
+        other["prevention_checks"][0]["evidence_sha256"] = "f" * 64
+        out = mod.evaluate_operation_preflight(other, **authorities)
+        checks[operation + "_modified_check"] = (
+            "EKB_OPERATION_CHECK_READBACK_MISMATCH" in out["blocking_codes"]
+        )
+        other = copy.deepcopy(material)
+        other["matched_error_codes"].pop()
+        out = mod.evaluate_operation_preflight(other, **authorities)
+        checks[operation + "_omitted_control"] = (
+            "EKB_OPERATION_APPLICABILITY_READBACK_MISMATCH" in out["blocking_codes"]
+        )
+        no_authority = dict(authorities, trusted_contract=None)
+        out = mod.evaluate_operation_preflight(material, **no_authority)
+        checks[operation + "_missing_contract"] = (
+            out["status"] == "BLOCKED" and not out["effect_authority"]
+        )
 
     ok = all(checks.values())
     print(json.dumps({

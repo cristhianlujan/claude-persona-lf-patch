@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "capability_selector"))
 from test_interface_catalog_v1 import provider, NEED, CTX
-from native_evaluation_plan_check import check_composition, check_judgment, digest
+from native_evaluation_plan_check import check_composition, check_judgment, check_native_provenance_readback, digest
 
 def fixture(n=3, mode="CURRENT", version="1.0.0"):
     row = provider("EVALUATION_TEST_PROVIDER", version=version, mode=mode)
@@ -215,6 +215,61 @@ class Judgment(unittest.TestCase):
         x = judgment_fixture()
         x["native_result"]["results"][0]["verdict"] = "NOT_APPLICABLE"
         self.assert_block(x, "RESULT_EVIDENCE_OR_METHOD_INVALID")
+
+class SharedNativeProvenance(unittest.TestCase):
+    def test_operation_neutral_binding_and_replay_denial(self):
+        for operation, mode in (("SANDBOX_EXAMPLE", "GPT_NATIVE"),
+                                ("OTHER_EXAMPLE", "CLAUDE_NATIVE")):
+            with self.subTest(operation=operation):
+                scope = {
+                    "execution_id": "EXEC-" + operation, "operation_code": operation,
+                    "step_id": "preflight", "event_id": "fixture",
+                    "operation_revision_sha256": digest({"op": operation}),
+                    "request_sha256": digest({"request": operation}),
+                    "plan_sha256": digest({"plan": operation}),
+                    "output_sha256": digest({"output": operation}),
+                }
+                evidence = {
+                    "scope": copy.deepcopy(scope),
+                    "execution_id": scope["execution_id"],
+                    "plan_sha256": scope["plan_sha256"],
+                    "output_sha256": scope["output_sha256"],
+                    "producer_provider": mode, "judge_provider": mode,
+                    "producer_record_ref": "fixture:producer",
+                    "judge_record_ref": "fixture:judge",
+                    "producer_sequence": 1, "judge_sequence": 2,
+                    "independence_attested": False,
+                }
+                out = check_native_provenance_readback(
+                    trusted_scope=scope, trusted_provenance=evidence)
+                self.assertEqual(out["state"], "READBACK_CONSISTENT")
+                self.assertFalse(out["native_execution_attested"])
+                self.assertFalse(out["effect_authority"])
+                self.assertFalse(out["qualification_authority"])
+                for key in scope:
+                    foreign = copy.deepcopy(scope)
+                    foreign[key] = digest({"foreign": key}) if key.endswith("sha256") else "FOREIGN"
+                    out = check_native_provenance_readback(
+                        trusted_scope=foreign, trusted_provenance=evidence)
+                    self.assertEqual(out["state"], "BLOCKED", key)
+                    self.assertFalse(out["effect_authority"])
+                for key, value in (("execution_id", "OTHER"),
+                                   ("plan_sha256", digest("other")),
+                                   ("output_sha256", digest("other")),
+                                   ("producer_provider", "REMOTE"),
+                                   ("judge_sequence", 1),
+                                   ("judge_record_ref", "fixture:producer")):
+                    invalid = copy.deepcopy(evidence)
+                    invalid[key] = value
+                    out = check_native_provenance_readback(
+                        trusted_scope=scope, trusted_provenance=invalid)
+                    self.assertEqual(out["state"], "BLOCKED", key)
+                self.assertEqual(check_native_provenance_readback(
+                    trusted_scope=scope, trusted_provenance=evidence,
+                    independence_required=True)["code"], "INDEPENDENCE_REQUIRED")
+                self.assertEqual(check_native_provenance_readback(
+                    trusted_scope=scope, trusted_provenance=None)["state"], "BLOCKED")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,44 +37,22 @@ def _repo_head(repo_root: Path) -> str | None:
     return head if result.returncode == 0 and SHA40_RE.fullmatch(head) else None
 
 
-def evaluate_learning_preflight(
-    payload: Any,
-    profile_slug: str,
-    *,
-    repo_root: Path | None = None,
-    current_revision: str | None = None,
-    assessment_only: bool = False,
-) -> dict[str, Any]:
+def evaluate_prevention_coverage(ekb: Any, *, required_codes: frozenset[str]) -> dict[str, Any]:
+    """Consumer-neutral coverage checks. Required codes come from the bound contract.
+    This function checks material shape and coverage, never authenticates a source,
+    executes a prevention, or grants effect authority.
+    """
     blockers: list[str] = []
     matched: list[str] = []
     checks: list[dict[str, Any]] = []
     executed_count = 0
     na_count = 0
+    if not isinstance(required_codes, frozenset) or not all(
+        isinstance(code, str) and bool(code.strip()) for code in required_codes
+    ):
+        _block("EKB_REQUIRED_CODES_INVALID", blockers)
+        required_codes = frozenset()
 
-    if not PROFILE_SLUG_RE.fullmatch(profile_slug):
-        _block("PROFILE_TARGET_INVALID", blockers)
-    if not isinstance(payload, dict):
-        _block("LEARNING_PREFLIGHT_PAYLOAD_INVALID", blockers)
-        payload = {}
-
-    if payload.get("schema") != PREFLIGHT_SCHEMA:
-        _block("LEARNING_PREFLIGHT_SCHEMA_INVALID", blockers)
-    if payload.get("profile_slug") != profile_slug:
-        _block("LEARNING_PREFLIGHT_PROFILE_MISMATCH", blockers)
-
-    if current_revision is None and repo_root is not None:
-        current_revision = _repo_head(repo_root.resolve())
-    if not isinstance(current_revision, str) or not SHA40_RE.fullmatch(current_revision):
-        _block("CURRENT_REVISION_UNAVAILABLE", blockers)
-        current_revision = ""
-
-    repository = payload.get("repository")
-    if not isinstance(repository, str) or not repository.strip():
-        _block("REPOSITORY_IDENTITY_MISSING", blockers)
-    if payload.get("current_main_sha") != current_revision:
-        _block("STALE_MAIN_REVISION", blockers)
-
-    ekb = payload.get("ekb_preflight")
     if not isinstance(ekb, dict):
         _block("EKB_PREFLIGHT_MISSING", blockers)
         ekb = {}
@@ -90,7 +68,7 @@ def evaluate_learning_preflight(
         matched = list(raw_codes)
         if len(set(matched)) != len(matched):
             _block("EKB_MATCHED_CODES_DUPLICATED", blockers)
-        missing_min = sorted(MINIMUM_CODES.difference(matched))
+        missing_min = sorted(required_codes.difference(matched))
         if missing_min:
             _block("EKB_MINIMUM_CONTROLS_MISSING", blockers)
 
@@ -174,6 +152,155 @@ def evaluate_learning_preflight(
         else:
             _block(f"EKB_PREVENTION_STATUS_INVALID:{code}", blockers)
 
+    covered = sum(1 for code in matched if code in check_map and code in rule_map)
+    return {
+        "status": "PASS" if not blockers else "BLOCKED",
+        "blocking_codes": sorted(blockers),
+        "matched_error_codes": matched,
+        "metrics": {
+            "matched_error_count": len(matched),
+            "matched_prevention_rule_count": len(rule_map),
+            "prevention_check_count": len(check_map),
+            "executed_prevention_count": executed_count,
+            "not_applicable_count": na_count,
+            "learning_coverage_pct": round(covered * 100 / len(matched), 1) if matched else 0.0,
+            "blocking_count": len(blockers),
+        },
+        "source_authority_verified": False,
+        "effect_authority": False,
+    }
+
+
+def evaluate_operation_preflight(
+    ekb: Any, *, trusted_scope: Any, trusted_contract: Any,
+    trusted_readback: Any, trusted_check_readback: Any,
+) -> dict[str, Any]:
+    """Reuse the prevention checks for any operation with an admitted scope.
+
+    The Harness supplies canonical, independently read scope/contract/EKB/check
+    material. The checker cannot retrieve or authenticate those authorities
+    itself. Inputs are NOT an authorization API or a persistent receipt.
+    """
+    blockers: list[str] = []
+    scope_keys = (
+        "execution_id", "operation_code", "step_id", "event_id",
+        "operation_revision_sha256", "request_sha256",
+    )
+    if not isinstance(trusted_scope, dict) or set(trusted_scope) != set(scope_keys) or not all(
+        isinstance(trusted_scope[k], str) and trusted_scope[k].strip() for k in scope_keys
+    ) or not all(SHA256_RE.fullmatch(trusted_scope[k]) for k in
+                 ("operation_revision_sha256", "request_sha256")):
+        _block("EKB_OPERATION_SCOPE_INVALID", blockers)
+        trusted_scope = None
+    if not isinstance(ekb, dict):
+        ekb = {}
+    if trusted_scope is None or ekb.get("scope") != trusted_scope:
+        _block("EKB_OPERATION_SCOPE_MISMATCH", blockers)
+
+    required_codes = frozenset()
+    if (not isinstance(trusted_contract, dict) or trusted_scope is None
+        or trusted_contract.get("scope") != trusted_scope
+        or trusted_contract.get("status") not in {"ACTIVE", "ACTIVE_ENFORCEMENT", "ACTIVO"}
+        or not isinstance(trusted_contract.get("required_before_write"), dict)):
+        _block("EKB_OPERATION_CONTRACT_UNRESOLVED", blockers)
+    else:
+        required = trusted_contract["required_before_write"]
+        codes = required.get("minimum_error_codes")
+        if (required.get("pre_ekb_gate_required") is not True
+            or not isinstance(codes, list) or not codes
+            or not all(isinstance(c, str) and c.strip() for c in codes)
+            or len(set(codes)) != len(codes)):
+            _block("EKB_OPERATION_REQUIRED_CONTROLS_UNRESOLVED", blockers)
+        else:
+            required_codes = frozenset(codes)
+
+    # The authoritative applicability set must be read back for this exact
+    # occurrence. A caller cannot shrink it to the minimum control set.
+    rows = {}
+    if (not isinstance(trusted_readback, dict) or trusted_scope is None
+        or trusted_readback.get("scope") != trusted_scope
+        or trusted_readback.get("source") != "public.lf_error_knowledge"
+        or not isinstance(trusted_readback.get("matched_prevention_rules"), list)):
+        _block("EKB_OPERATION_READBACK_UNRESOLVED", blockers)
+    else:
+        for row in trusted_readback["matched_prevention_rules"]:
+            if (not isinstance(row, dict) or not isinstance(row.get("code"), str)
+                or not row["code"].strip() or row["code"] in rows
+                or not isinstance(row.get("rule"), str) or not row["rule"].strip()
+                or not isinstance(row.get("source_ref"), str) or not row["source_ref"].strip()):
+                _block("EKB_OPERATION_READBACK_INVALID", blockers)
+                continue
+            rows[row["code"]] = row
+        raw_rules = ekb.get("matched_prevention_rules")
+        if not isinstance(raw_rules, list) or len(raw_rules) != len(rows) or any(
+            not isinstance(r, dict) or not isinstance(r.get("code"), str)
+            or rows.get(r["code"]) != r for r in raw_rules
+        ):
+            _block("EKB_OPERATION_PREVENTION_READBACK_MISMATCH", blockers)
+        matched = ekb.get("matched_error_codes")
+        if not isinstance(matched, list) or not all(isinstance(c, str) for c in matched) or set(matched) != set(rows):
+            _block("EKB_OPERATION_APPLICABILITY_READBACK_MISMATCH", blockers)
+
+    # Each observation is compared to separately reread check material rather
+    # than trusting a PASS, a digest, or an applicability claim from the model.
+    if (not isinstance(trusted_check_readback, dict) or trusted_scope is None
+        or trusted_check_readback.get("scope") != trusted_scope
+        or not isinstance(trusted_check_readback.get("prevention_checks"), list)
+        or ekb.get("prevention_checks") != trusted_check_readback["prevention_checks"]):
+        _block("EKB_OPERATION_CHECK_READBACK_MISMATCH", blockers)
+
+    coverage = evaluate_prevention_coverage(ekb, required_codes=required_codes)
+    for code in coverage["blocking_codes"]:
+        _block(code, blockers)
+    return {
+        **coverage,
+        "status": "PASS" if not blockers else "BLOCKED",
+        "blocking_codes": sorted(blockers),
+        "metrics": {**coverage["metrics"], "blocking_count": len(blockers)},
+        "scope": trusted_scope,
+        "readback_binding_consistent": not blockers,
+        "reusable_for_new_run": False,
+        "write_preflight_authorized": False,
+    }
+
+
+def evaluate_learning_preflight(
+    payload: Any,
+    profile_slug: str,
+    *,
+    repo_root: Path | None = None,
+    current_revision: str | None = None,
+    assessment_only: bool = False,
+) -> dict[str, Any]:
+    blockers: list[str] = []
+    if not PROFILE_SLUG_RE.fullmatch(profile_slug):
+        _block("PROFILE_TARGET_INVALID", blockers)
+    if not isinstance(payload, dict):
+        _block("LEARNING_PREFLIGHT_PAYLOAD_INVALID", blockers)
+        payload = {}
+
+    if payload.get("schema") != PREFLIGHT_SCHEMA:
+        _block("LEARNING_PREFLIGHT_SCHEMA_INVALID", blockers)
+    if payload.get("profile_slug") != profile_slug:
+        _block("LEARNING_PREFLIGHT_PROFILE_MISMATCH", blockers)
+
+    if current_revision is None and repo_root is not None:
+        current_revision = _repo_head(repo_root.resolve())
+    if not isinstance(current_revision, str) or not SHA40_RE.fullmatch(current_revision):
+        _block("CURRENT_REVISION_UNAVAILABLE", blockers)
+        current_revision = ""
+
+    repository = payload.get("repository")
+    if not isinstance(repository, str) or not repository.strip():
+        _block("REPOSITORY_IDENTITY_MISSING", blockers)
+    if payload.get("current_main_sha") != current_revision:
+        _block("STALE_MAIN_REVISION", blockers)
+
+    coverage = evaluate_prevention_coverage(payload.get("ekb_preflight"), required_codes=frozenset(MINIMUM_CODES))
+    for code in coverage["blocking_codes"]:
+        _block(code, blockers)
+    matched = coverage["matched_error_codes"]
+
     # Read-only evolution diagnosis must run BEFORE deciding whether a write exists.
     # Write authorization retains the original strict binding checks below.
     if not assessment_only:
@@ -248,17 +375,7 @@ def evaluate_learning_preflight(
         if scope.get("production_change") is not False:
             _block("PRODUCTION_BOUNDARY_MISSING", blockers)
 
-    covered = sum(1 for code in matched if code in check_map and code in rule_map)
-    coverage = round(covered * 100 / len(matched), 1) if matched else 0.0
-    metrics = {
-        "matched_error_count": len(matched),
-        "matched_prevention_rule_count": len(rule_map),
-        "prevention_check_count": len(check_map),
-        "executed_prevention_count": executed_count,
-        "not_applicable_count": na_count,
-        "learning_coverage_pct": coverage,
-        "blocking_count": len(blockers),
-    }
+    metrics = {**coverage["metrics"], "blocking_count": len(blockers)}
     passed = not blockers
     return {
         "schema": "S26_PROFILE_UPDATE_LEARNING_PREFLIGHT_EVALUATION_V1",

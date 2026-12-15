@@ -523,6 +523,16 @@ def hydrate_normative_producer_replay_dependencies(container, sandbox_effect=Fal
                     "cross_profile_replay_blocks",
                     "untrusted_binding_blocks")):
             raise RuntimeError("D04_EXISTING_EKB_RECEIPT_NEGATIVE_FAILED")
+        # Reuse existing validators for unrelated consumers; do not qualify
+        # fixture evidence as an actual EKB preflight or provider receipt.
+        if matrix_result["count"] < 29:
+            raise RuntimeError("D04_SHARED_EKB_MATRIX_COVERAGE_INCOMPLETE")
+        native_matrix = ROOT / "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_native_evaluation_plan_check.py"
+        native_trial = run_cmd(["python3", str(native_matrix)])
+        print(native_trial.stdout + native_trial.stderr, flush=True)
+        print("D04_SHARED_VALIDATOR_QUALIFICATION"
+              + " ekb_cases=" + str(matrix_result["count"])
+              + " native_binding_matrix=PASS fixture_only=true effect_authority=false", flush=True)
         # Existing host probe explicitly separates CI channel provenance
         # from native runtime attestation. Never promote it to model identity.
         native_probe = runpy.run_path(str(ROOT / "sandbox/creative_factory/f3_host/auth_exec01_probe_v1.py"))
