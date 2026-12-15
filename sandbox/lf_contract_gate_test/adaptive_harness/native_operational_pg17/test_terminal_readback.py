@@ -1200,6 +1200,32 @@ class MandateExitDelivery(unittest.TestCase):
         self.receipt=original; self.save()
         self.assertEqual(self.deliver()["comment_id"],9)
         self.assertEqual(self.posts,1)
+    def test_persisted_archive_replay_preserves_exact_receipt_and_comment(self):
+        first=copy.deepcopy(self.deliver())
+        archived=self.path.read_bytes()
+        self.assertEqual(self.deliver(),first)
+        self.assertEqual(self.path.read_bytes(),archived)
+        self.assertEqual(self.posts,1)
+    def test_persisted_archive_with_tampered_handoff_is_rejected(self):
+        self.deliver()
+        self.receipt["continuation_handoff"]["comment_id"]=12345
+        self.save()
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT"):
+            self.deliver()
+        self.assertEqual(self.posts,1)
+    def test_persisted_archive_without_original_delivery_cannot_repost(self):
+        self.deliver()
+        self.rows.clear()
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED"):
+            self.deliver()
+        self.assertEqual(self.posts,1)
+    def test_persisted_archive_with_changed_local_identity_cannot_repost(self):
+        self.deliver()
+        self.receipt["exit_gate"]["contracts_consumed"]+=1
+        self.save()
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED"):
+            self.deliver()
+        self.assertEqual(self.posts,1)
     def test_missing_transport_readback_cannot_claim_delivery(self):
         self.drop=True
         with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED"):

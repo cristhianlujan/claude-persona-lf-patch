@@ -1267,8 +1267,16 @@ def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate):
     proof=receipt.get("recovery_continuity")
     if proof is not None:
         require(proof.get("mandate")==local_mandate,"NATIVE_EXIT_CONTINUATION_SCOPE_INVALID")
-    raw=(compact(receipt)+"\n").encode("utf-8")
-    require(receipt_path.read_bytes()==raw,"NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT")
+    # The published artifact contains the handoff, but its receipt digest is
+    # of the exact pre-handoff local receipt. Verify both without mutating it.
+    archived="continuation_handoff" in receipt
+    archived_handoff=receipt.get("continuation_handoff")
+    require(not archived or isinstance(archived_handoff,dict),
+            "NATIVE_EXIT_CONTINUATION_RECEIPT_INVALID")
+    require(receipt_path.read_bytes()==(compact(receipt)+"\n").encode("utf-8"),
+            "NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT")
+    original={k:v for k,v in receipt.items() if k!="continuation_handoff"}
+    raw=(compact(original)+"\n").encode("utf-8")
     require_current(receiver,"NATIVE_HEAD_CHANGED")
     owner=receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
     issue=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
@@ -1295,6 +1303,10 @@ def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate):
                 and c.get("user",{}).get("login")=="github-actions[bot]"]
     matches=exact()
     require(len(matches)<=1,"NATIVE_EXIT_CONTINUATION_AMBIGUOUS")
+    # An existing archive is evidence to reconcile, never authority to post
+    # a replacement when its authenticated delivery cannot be found.
+    require(not archived or len(matches)==1,
+            "NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED")
     if not matches:
         try:
             posted=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments",
@@ -1315,12 +1327,18 @@ def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate):
     require(len(matches)==1 and matches[0].get("id")==posted["id"],
             "NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED")
     # Local completion remains intact. Delivery is not successor consumption.
-    receipt["continuation_handoff"]={"state":"DELIVERED_NOT_CONSUMED",
+    handoff={"state":"DELIVERED_NOT_CONSUMED",
         "comment_id":posted["id"],"body_sha256":hashlib.sha256(body.encode()).hexdigest(),
         "material":material}
-    receipt_path.write_text(compact(receipt)+"\n",encoding="utf-8")
-    print("LF_NATIVE_EXIT_CONTINUATION="+compact(receipt["continuation_handoff"]),flush=True)
-    return receipt["continuation_handoff"]
+    if archived:
+        require(archived_handoff==handoff,"NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT")
+    else:
+        receipt["continuation_handoff"]=handoff
+        receipt_path.write_text(compact(receipt)+"\n",encoding="utf-8")
+    require(receipt_path.read_bytes()==(compact(receipt)+"\n").encode("utf-8"),
+            "NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT")
+    print("LF_NATIVE_EXIT_CONTINUATION="+compact(handoff),flush=True)
+    return handoff
 
 
 def failure_checkpoint(receiver,eid,history,offer,reason):
