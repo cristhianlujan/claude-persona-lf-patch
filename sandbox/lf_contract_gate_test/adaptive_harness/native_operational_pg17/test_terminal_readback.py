@@ -2452,12 +2452,12 @@ class D11TransversalAdmissionPG17(unittest.TestCase):
             repo=os.environ["GITHUB_REPOSITORY"]
             run=os.environ["GITHUB_RUN_ID"]
             event_sha=os.environ["GITHUB_SHA"]
-            def sql(self,query,eid,cursor,**extra):
+            def sql(self,sql_text,eid,cursor,**extra):
                 values={"eid":eid,"cursor":cursor,"head":self.head,
                         "event_sha":self.event_sha,"repo":self.repo,**extra}
                 args=command.copy()
                 for key,value in values.items(): args.extend(("-v",key+"="+str(value)))
-                result=subprocess.run(args,input=query,capture_output=True,text=True,timeout=45)
+                result=subprocess.run(args,input=sql_text,capture_output=True,text=True,timeout=45)
                 if result.returncode: raise AssertionError(result.stderr[-5000:])
                 return json.loads(result.stdout) if result.stdout.strip() else None
         receiver=Receiver()
