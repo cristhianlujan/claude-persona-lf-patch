@@ -1892,6 +1892,14 @@ def verified_native_bootstrap_failure(receiver,run,job):
     return True
 
 
+def prior_runs_of_current_pr(runs,pr_created_at,current_run):
+    """A reused branch keeps earlier PRs' runs, and GitHub may list the newer
+    open PR on them. A run created before this PR existed cannot be one of its
+    attempts; it is excluded instead of being read as a foreign archive."""
+    return [r for r in runs if type(r.get("id")) is int and r["id"]<int(current_run)
+            and isinstance(r.get("created_at"),str) and r["created_at"]>=pr_created_at]
+
+
 def previous_recovery_receipt(receiver,mandate):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
@@ -1910,8 +1918,10 @@ def previous_recovery_receipt(receiver,mandate):
         return rows
     q=urllib.parse.urlencode({"branch":receiver.branch,"event":"pull_request","per_page":100})
     runs=all_rows(f"{root}/runs?{q}","workflow_runs")
-    older=sorted((r for r in runs if type(r.get("id")) is int and r["id"]<int(receiver.run)
-                  and recovery_channel(r) is not None),key=lambda r:r["id"])
+    pr=receiver.gh(f"repos/{receiver.repo}/pulls/{receiver.pr_number}")
+    require(pr.get("number")==receiver.pr_number and isinstance(pr.get("created_at"),str),code)
+    older=sorted((r for r in prior_runs_of_current_pr(runs,pr["created_at"],receiver.run)
+                  if recovery_channel(r) is not None),key=lambda r:r["id"])
     archives=[]
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
     for run in older:

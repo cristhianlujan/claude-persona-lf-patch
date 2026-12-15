@@ -267,6 +267,17 @@ class ProgramAdmission(unittest.TestCase):
             self.admit(dup)
 
 
+class ReusedBranchRecovery(unittest.TestCase):
+    def test_runs_before_current_pr_are_not_its_attempts(self):
+        f = runner["prior_runs_of_current_pr"]
+        runs = [{"id": 1, "created_at": "2026-12-15T16:00:00Z"},   # earlier PR on same branch
+                {"id": 2, "created_at": "2026-12-15T16:40:00Z"},   # this PR, earlier attempt
+                {"id": 3, "created_at": "2026-12-15T16:50:00Z"},   # current run
+                {"id": 4, "created_at": "2026-12-15T16:55:00Z"},   # later run
+                {"id": 0}]                                          # malformed
+        self.assertEqual([r["id"] for r in f(runs, "2026-12-15T16:39:00Z", "3")], [2])
+
+
 class RunnerBinding(unittest.TestCase):
     def receiver(self):
         return SimpleNamespace(repo="fixture/repo", branch="b", pr_number=1, issue=2)
