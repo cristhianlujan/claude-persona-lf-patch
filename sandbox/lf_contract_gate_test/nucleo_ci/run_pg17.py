@@ -113,6 +113,8 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
     def inspect(incident,key):
         base={"key":key,"state":"UNKNOWN","dependencies":[],"dependencies_complete":False,
               "evidence_ref":incident["evidence_ref"],"root_cause_verified":False}
+        if incident["artifact_sha256"]!=artifact:
+            return {**base,"reason":"observation belongs to another source artifact"}
         if key=="incident":
             return {**base,"state":"FAILED","dependencies":["source:"+str(c["line"]) for c in candidates],
                     "dependencies_complete":len(candidates)==1,"observations":incident["observations"]}
@@ -125,11 +127,8 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
                     "dependencies_complete":False}
         ref=key.partition(":")[2]
         if ref not in evidence:
-            # Bound resource use, not causal depth; unresolved frontier
-            # remains explicit if this observational port cannot go further.
-            if len(evidence)>=96:
-                return {**base,"reason":"catalog observation resource ceiling"}
-            evidence[ref]=catalog_node(ref)
+            return {**base,"source_ref":"pg17://catalog/"+ref,
+                    "reason":"catalog evidence not yet acquired"}
         data=evidence[ref]
         definitions=[r.get("definition","") for r in data.get("routines",[])]
         definitions += [r.get("view_definition") or "" for r in data.get("relations",[])]
@@ -141,7 +140,40 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
                            "catalog_error":data.get("catalog_error")},
                 "dependencies":["catalog:"+r for r in deps]}
     class Port:
+        # Existing catalog observation resource ceiling; not repair attempts.
+        investigation_limit=96
         def inspect(self,incident,key): return inspect(incident,key)
+        def evidence_candidates(self,incident,graph):
+            if incident["artifact_sha256"]!=artifact:
+                return []
+            probes=[]
+            for gap in graph["unresolved"]:
+                key=gap["node"]
+                if not key.startswith("catalog:"):
+                    continue
+                ref=key.partition(":")[2]
+                if ref in evidence or ref.partition(".")[0] not in schemas:
+                    continue
+                parents=[n for n in graph["nodes"].values() if key in n["dependencies"]]
+                direct=next((n for n in parents if n["key"].startswith("source:")),None)
+                basis=direct or next(iter(parents),None)
+                if basis is None:
+                    continue
+                probes.append({"probe_ref":"pg17://catalog/"+ref,"basis_ref":basis["evidence_ref"],
+                    "node":key,"evidence_class":"DECLARED" if direct else "RELATED",
+                    "cost_rank":0,"available":True,"material":True,"read_only":True})
+            return probes
+        def experiment(self,incident,probe):
+            key=probe["node"]
+            ref=key.partition(":")[2]
+            if (incident["artifact_sha256"]!=artifact or ref in evidence or
+                probe["probe_ref"]!="pg17://catalog/"+ref or not key.startswith("catalog:") or
+                ref.partition(".")[0] not in schemas or len(evidence)>=self.investigation_limit):
+                raise RuntimeError("NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+            evidence[ref]=catalog_node(ref)
+            result=inspect(incident,key)
+            return {"verified":True,"probe_ref":probe["probe_ref"],"evidence_ref":result["evidence_ref"],
+                    "read_only":True,"production_write":False,"paid_model_api_calls":0}
         def attempts_readback(self,mandate):
             # A CI process is not admission of the parent D07 mandate.
             return {"verified":False,"mandate":mandate,"reason":"no admitted native recovery carrier in replay"}
@@ -149,9 +181,13 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
             print("LF_RECOVERY_INCIDENT="+json.dumps(record,sort_keys=True,ensure_ascii=False),flush=True)
     # The shared resolver accepts the incident but cannot apply without
     # verified mandate budget and a competent material repair port.
+    observer=Port()
     if admitted is not None and callable(getattr(admitted["adapter"],"bind_observer",None)):
         admitted["adapter"].bind_observer(inspect)
-    return module["receive_external_incident"](inc,observer=Port(),admitted=admitted)
+        bind=getattr(admitted["adapter"],"bind_investigator",None)
+        if callable(bind):
+            bind(observer)
+    return module["receive_external_incident"](inc,observer=observer,admitted=admitted)
 
 
 def replay_governed_migration(container,path,migration_sql,*,admitted=None,

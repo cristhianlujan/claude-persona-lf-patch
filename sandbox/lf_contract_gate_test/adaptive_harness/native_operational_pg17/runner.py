@@ -406,6 +406,57 @@ def causal_frontier(incident, inspect):
             "effect_authority":False}
 
 
+def investigate_frontier(incident, port):
+    """Continue read-only investigation before classifying missing evidence.
+
+    Ports discover executable, scoped probes by reference; no new store,
+    paid model call, repair reservation, or copied source packet. The
+    ordinal evidence precedence follows the existing SRCR search cascade,
+    not uncalibrated probabilities. Each probe is consumed once per artifact.
+    """
+    graph=causal_frontier(incident,port.inspect)
+    discover=getattr(port,"evidence_candidates",None)
+    experiment=getattr(port,"experiment",None)
+    limit=getattr(port,"investigation_limit",0)
+    trace=[]; seen=set()
+    if not callable(discover) or not callable(experiment) or not limit:
+        return graph,trace
+    require(type(limit) is int and limit>0,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    precedence={name:i for i,name in enumerate(("DIRECT","DECLARED","ANALOGY","RELATED","HISTORY"))}
+    while not graph["root_cause_verified"] and len(trace)<limit:
+        unresolved={x["node"] for x in graph["unresolved"]}
+        eligible=[]
+        for p in discover(incident,graph):
+            require(isinstance(p,dict) and isinstance(p.get("probe_ref"),str)
+                    and p["probe_ref"] and isinstance(p.get("basis_ref"),str)
+                    and p["basis_ref"] and p.get("evidence_class") in precedence
+                    and type(p.get("cost_rank")) is int and p["cost_rank"]>=0
+                    and type(p.get("available")) is bool and type(p.get("material")) is bool
+                    and type(p.get("read_only")) is bool,
+                    "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+            if p["probe_ref"] not in seen and p.get("node") in unresolved and p["available"] and p["material"] and p["read_only"]:
+                eligible.append(p)
+        if not eligible:
+            break
+        # Strongest supported evidence class first; cost then stable ref
+        # breaks ties. Recompute after each observation, including rejection.
+        selected=min(eligible,key=lambda p:(precedence[p["evidence_class"]],p["cost_rank"],p["probe_ref"]))
+        seen.add(selected["probe_ref"])
+        result=experiment(incident,selected)
+        require(isinstance(result,dict) and result.get("verified") is True
+                and result.get("probe_ref")==selected["probe_ref"]
+                and result.get("read_only") is True and result.get("production_write") is False
+                and result.get("paid_model_api_calls")==0
+                and isinstance(result.get("evidence_ref"),str) and result["evidence_ref"],
+                "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        refreshed=causal_frontier(incident,port.inspect)
+        trace.append({"probe_ref":selected["probe_ref"],"basis_ref":selected["basis_ref"],
+                      "evidence_class":selected["evidence_class"],"evidence_ref":result["evidence_ref"],
+                      "new_causal_evidence":refreshed!=graph})
+        graph=refreshed
+    return graph,trace
+
+
 def resolve_incident(incident,consumer,port,policy=None):
     """Open entry to the existing D07 budget and no-progress enforcement.
 
@@ -416,8 +467,10 @@ def resolve_incident(incident,consumer,port,policy=None):
     """
     current=incident
     while True:
-        graph=causal_frontier(current,port.inspect)
+        graph,investigation=investigate_frontier(current,port)
         record={"incident":current,"causal_graph":graph,"effect_authority":False}
+        if investigation:
+            record["investigation"]=investigation
         # The port is the existing admitted carrier. It must read back the
         # whole mandate, not a per-job counter or a caller's local estimate.
         history=port.attempts_readback(current["mandate"])
@@ -625,6 +678,16 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             self.proofs={incident["artifact_sha256"]:proof}
         def inspect(self,inc,key):
             return adapter.inspect(inc,key)
+        @property
+        def investigation_limit(self):
+            return getattr(adapter,"investigation_limit",0)
+        def evidence_candidates(self,inc,graph):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            discover=getattr(adapter,"evidence_candidates",None)
+            return discover(inc,graph) if callable(discover) else []
+        def experiment(self,inc,probe):
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            return adapter.experiment(inc,probe)
         def attempts_readback(self,mandate_sha):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             require(mandate_sha==mandate["mandate_sha256"],"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")

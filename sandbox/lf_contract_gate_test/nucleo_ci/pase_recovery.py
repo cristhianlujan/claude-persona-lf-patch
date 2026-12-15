@@ -35,6 +35,8 @@ class MigrationAdapter:
         self.logical=path.relative_to(root).as_posix()
         self.original=path.read_text(encoding="utf-8")
         self.observer=None
+        self.investigator=None
+        self.alias_probes={}
         self.candidate=None
         self.applied=None
         self.recorded=None
@@ -63,25 +65,61 @@ class MigrationAdapter:
                     "details":[{"expected":self.expected,"actual":result.stdout.strip()}],"context":[]}
         return m["observed_process_failure"](result.stderr)
 
-    def inspect(self,inc,key):
-        # Strictly one SELECT over a single literal VALUES column. Derive the
-        # changed token from the parser and the actual PostgreSQL error.
-        # This intentionally refuses arbitrary DDL/DML or complex SQL repair.
+    def bind_investigator(self,investigator):
+        self.investigator=investigator
+
+    @property
+    def investigation_limit(self):
+        # Same existing catalog ceiling, plus the one exact-source probe.
+        return 1+getattr(self.investigator,"investigation_limit",0)
+
+    def alias_match(self,inc):
         match=re.fullmatch(r"(?i)\s*SELECT\s+([a-z_][a-z_0-9]*)\s+FROM\s+\(VALUES\s+\((-?[0-9]{1,9})\)\)\s+AS\s+([a-z_][a-z_0-9]*)\s*\(([a-z_][a-z_0-9]*)\)\s*;\s*",self.original)
-        if match and match[1].lower()!=match[4].lower() and inc["literal"]=='column "'+match[1].lower()+'" does not exist':
-            candidate=self.original[:match.start(1)]+match[4]+self.original[match.end(1):]
-            probe=self.sql_runner(self.container,candidate,check=False)
-            if probe.returncode==0 and probe.stdout.strip()==str(int(match[2])):
-                self.candidate=candidate
-                self.expected=str(int(match[2]))
-                return {"key":key,"state":"FAILED","dependencies":["source"] if key=="incident" else [],
-                        "dependencies_complete":True,"root_cause_verified":key!="incident",
-                        "source_ref":self.logical,"evidence_ref":inc["evidence_ref"],
-                        "falsifier_ref":"pg17://probe/"+digest(probe.stdout+probe.stderr)}
+        if (match and inc["artifact_sha256"]==digest(self.original)
+            and match[1].lower()!=match[4].lower()
+            and inc["literal"]=='column "'+match[1].lower()+'" does not exist'):
+            return match
+        return None
+
+    def inspect(self,inc,key):
+        match=self.alias_match(inc)
+        proof=self.alias_probes.get(inc["artifact_sha256"])
+        if match and (proof is None or proof["confirmed"]):
+            verified=bool(proof and proof["confirmed"])
+            return {"key":key,"state":"FAILED" if key=="incident" or verified else "UNKNOWN",
+                    "dependencies":["source"] if key=="incident" else [],
+                    "dependencies_complete":key=="incident" or verified,
+                    "root_cause_verified":key!="incident" and verified,
+                    "source_ref":self.logical,"evidence_ref":inc["evidence_ref"],
+                    **({"falsifier_ref":proof["evidence_ref"]} if verified else {})}
         if self.observer is not None:
             return self.observer(inc,key)
         return {"key":key,"state":"UNKNOWN","dependencies":[],"dependencies_complete":False,
                 "evidence_ref":inc["evidence_ref"],"root_cause_verified":False}
+
+    def evidence_candidates(self,inc,graph):
+        match=self.alias_match(inc)
+        if match and inc["artifact_sha256"] not in self.alias_probes:
+            return [{"probe_ref":"pg17://source-probe/"+inc["artifact_sha256"],
+                     "basis_ref":inc["evidence_ref"],"node":"source","evidence_class":"DIRECT",
+                     "cost_rank":0,"available":True,"material":True,"read_only":True}]
+        return self.investigator.evidence_candidates(inc,graph) if self.investigator is not None else []
+
+    def experiment(self,inc,probe):
+        match=self.alias_match(inc)
+        if match and probe["probe_ref"]=="pg17://source-probe/"+inc["artifact_sha256"]:
+            candidate=self.original[:match.start(1)]+match[4]+self.original[match.end(1):]
+            observed=self.sql_runner(self.container,candidate,check=False)
+            ref="pg17://probe/"+digest(observed.stdout+observed.stderr)
+            confirmed=observed.returncode==0 and observed.stdout.strip()==str(int(match[2]))
+            self.alias_probes[inc["artifact_sha256"]]={"confirmed":confirmed,"evidence_ref":ref}
+            if confirmed:
+                self.candidate=candidate
+                self.expected=str(int(match[2]))
+            return {"verified":True,"probe_ref":probe["probe_ref"],"evidence_ref":ref,
+                    "read_only":True,"production_write":False,"paid_model_api_calls":0}
+        require(self.investigator is not None,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        return self.investigator.experiment(inc,probe)
 
     def plan(self,inc,graph,authority):
         require(self.candidate is not None,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
