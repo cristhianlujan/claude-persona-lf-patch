@@ -16,6 +16,37 @@ BEGIN
  THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_TRAIN_AUTHORITY_REQUIRED'; END IF;
 END $authority$;
 
+-- Add an optional operation discriminator to the existing shared action
+-- selector. Historical selectors have exactly their former semantics.
+-- A nonmatching operation is not a positive NOT_DUE declaration.
+DO $d04_scope$
+DECLARE definition0 text; anchor0 text; replacement0 text;
+BEGIN
+ definition0:=pg_get_functiondef('plataforma.nucleo_momento_coincide_v1(jsonb,jsonb)'::regprocedure);
+ anchor0:=$anchor$  required0:=required0||ARRAY['harness_action','occurrence_schema_version'];$anchor$;
+ replacement0:=anchor0||$extension$
+  IF p_selector ? 'operation_code' THEN
+   IF p_selector->>'effect_scope' IS DISTINCT FROM 'EFFECT'
+    OR jsonb_typeof(p_contexto->'operation_code') IS DISTINCT FROM 'string'
+   THEN RETURN false;END IF;
+   required0:=required0||ARRAY['operation_code'];
+  END IF;$extension$;
+ IF (length(definition0)-length(replace(definition0,anchor0,'')))/length(anchor0)<>1
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Shared action selector preimage unresolved';END IF;
+ IF position('required0:=required0||ARRAY[''operation_code''];' in definition0)=0
+ THEN EXECUTE replace(definition0,anchor0,replacement0);END IF;
+ -- The existing metadata validator must validate the declared operation,
+ -- not replace it with the historical shape-only operation placeholder.
+ definition0:=pg_get_functiondef('plataforma.nucleo_aplicabilidad_metadata_problema_v1(jsonb,jsonb)'::regprocedure);
+ anchor0:=$anchor$jsonb_build_object('operation_code','SHAPE_ONLY','operation_revision_sha256',repeat('0',64))$anchor$;
+ replacement0:=$extension$jsonb_build_object('operation_code',coalesce(ctx->>'operation_code','SHAPE_ONLY'),'operation_revision_sha256',repeat('0',64))$extension$;
+ IF position(replacement0 in definition0)=0 THEN
+  IF (length(definition0)-length(replace(definition0,anchor0,'')))/length(anchor0)<>1
+  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Applicability validator preimage unresolved';END IF;
+  EXECUTE replace(definition0,anchor0,replacement0);
+ END IF;
+END $d04_scope$;
+
 -- Context-specific resolver mapping is additive; v2/v3 metadata and the
 -- NO_EFFECT resolver remain unchanged. A complete binding is not authority.
 CREATE OR REPLACE FUNCTION plataforma.nucleo_aplicabilidad_grupos_v1(p_condicion jsonb, p_metadata jsonb, p_contexto jsonb)
@@ -66,7 +97,7 @@ BEGIN
    THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENT_INVALID');END IF;
    IF ctx ? 'selector_kind' THEN
     -- Validate declared selector shape without relying on the current caller.
-    IF NOT plataforma.nucleo_momento_coincide_v1(ctx,ctx||jsonb_build_object('operation_code','SHAPE_ONLY','operation_revision_sha256',repeat('0',64)))
+    IF NOT plataforma.nucleo_momento_coincide_v1(ctx,ctx||jsonb_build_object('operation_code',coalesce(ctx->>'operation_code','SHAPE_ONLY'),'operation_revision_sha256',repeat('0',64)))
     THEN RETURN jsonb_build_object('status','UNDETERMINED','reason','MOMENT_INVALID');END IF;
    ELSIF NOT ctx ?& required_keys OR EXISTS(SELECT 1 FROM unnest(required_keys) k WHERE jsonb_typeof(ctx->k) IS DISTINCT FROM 'string' OR btrim(ctx->>k)='')
      OR (ctx->>'operation_revision_sha256') !~ '^[0-9a-f]{64}$'
@@ -1055,7 +1086,8 @@ BEGIN
    context0:=jsonb_build_object('selector_kind','SHARED_EVENT_ACTION_CONTRACT','domain','plataforma',
     'harness_action',action0,'lifecycle_stage',stage0.stage,'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
     'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||event0.event_type,
-    'event_contract_sha256',event0.contract_sha256,'effect_scope','EFFECT');
+    'event_contract_sha256',event0.contract_sha256,'effect_scope','EFFECT',
+    'operation_code','HARNESS_SANDBOX_AUDIT_LF');
    refs0:=g->'fact_resolver_refs';
    IF fact0='operation_effect_mode_contract_valid' THEN
     provider0:=to_regprocedure('private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)');
@@ -1197,7 +1229,8 @@ BEGIN
    fact0:=group0#>>'{required_facts,0}';
    SELECT m INTO STRICT moment0 FROM jsonb_array_elements(group0->'moments') m
     WHERE m#>>'{context,effect_scope}'='EFFECT' AND m#>>'{context,harness_action}'=action0
-     AND m#>>'{context,lifecycle_stage}'=stage0 AND m#>>'{context,event_contract_sha256}'=em0.contract_sha256;
+     AND m#>>'{context,lifecycle_stage}'=stage0 AND m#>>'{context,event_contract_sha256}'=em0.contract_sha256
+     AND m#>>'{context,operation_code}'=op0;
    SELECT count(*),min(d->'fact_resolver_refs'->>fact0),min(d->'fact_resolver_definition_sha256'->>fact0)
     INTO predecessor_count0,predecessor_ref0,predecessor_digest0
    FROM jsonb_array_elements(predecessor_event0->'normative_outputs') d
@@ -1330,7 +1363,8 @@ BEGIN
     'domain',c.allowed#>>'{lifecycle,domain}','harness_action',em.harness_event,
     'lifecycle_stage',st.stage,'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
     'event_contract_ref','supabase://private/lf_event_type_contracts_v2/'||v.event_type,
-    'event_contract_sha256',v.contract_sha256,'effect_scope',CASE WHEN st.effect_stage THEN 'EFFECT' ELSE 'NO_EFFECT' END),
+    'event_contract_sha256',v.contract_sha256,'effect_scope',CASE WHEN st.effect_stage THEN 'EFFECT' ELSE 'NO_EFFECT' END)
+    ||CASE WHEN st.effect_stage THEN jsonb_build_object('operation_code',c.operation_code) ELSE '{}'::jsonb END,
    'outputs',ev->'normative_outputs','applicability',ev->'normative_applicability',
    'producer_ref',ev->>'producer_ref','producer_digest',ev->>'producer_definition_sha256')),'[]'::jsonb)
  INTO moments0

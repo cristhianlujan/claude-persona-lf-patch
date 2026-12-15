@@ -44,6 +44,33 @@ BEGIN
  IF plataforma.nucleo_aplicabilidad_grupos_v1(ast,bad0,eff0)->>'status' IS DISTINCT FROM 'UNDETERMINED'
  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE: duplicate selector accepted';END IF;
  RAISE NOTICE 'D04_MOMENT_RESOLVER_PARITY cases=6 fixture_only=true effect_authority=false';
+ -- Bind the new EFFECT mapping to the actual operation discriminator.
+ -- Historical shared selectors remain byte-for-byte equivalent in behavior.
+ meta:=jsonb_set(meta,'{groups,0,moments,1,context,operation_code}',to_jsonb(eff0->>'operation_code'),true);
+ IF plataforma.nucleo_aplicabilidad_grupos_v1(ast,meta,eff0) IS DISTINCT FROM result0
+ OR plataforma.nucleo_aplicabilidad_grupos_v1(ast,meta,no0) IS DISTINCT FROM legacy0
+ OR plataforma.nucleo_aplicabilidad_metadata_problema_v1(ast,meta) IS NOT NULL
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE: scoped selector parity';END IF;
+ bad0:=eff0||jsonb_build_object('operation_code','FOREIGN_ISOLATED_MOMENT_TEST');
+ result0:=plataforma.nucleo_aplicabilidad_grupos_v1(ast,meta,bad0);
+ IF result0->>'status' IS DISTINCT FROM 'UNDETERMINED'
+ OR result0#>>'{groups,0,disposition}' IS DISTINCT FROM 'UNDETERMINED'
+ OR result0->'effect_authority' IS DISTINCT FROM 'false'::jsonb
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE: foreign operation selected or silently excluded';END IF;
+ -- Explicit exclusions are still possible for a positively declared event;
+ -- the excluded moment has no resolver override and no effect authority.
+ grp:=meta#>'{groups,0}';
+ grp:=jsonb_set(grp,'{moments}',(grp->'moments')||jsonb_build_array(jsonb_build_object(
+   'context',(grp#>'{moments,1,context}')||jsonb_build_object('harness_action','COMPLETE'),
+   'disposition','NOT_DUE')));
+ meta:=jsonb_set(meta,'{groups,0}',grp);
+ result0:=plataforma.nucleo_aplicabilidad_grupos_v1(ast,meta,eff0||jsonb_build_object('harness_action','COMPLETE'));
+ IF result0->>'status' IS DISTINCT FROM 'SELECTED'
+ OR result0#>>'{groups,0,disposition}' IS DISTINCT FROM 'NOT_DUE'
+ OR result0#>'{groups,0,required_facts}' IS DISTINCT FROM '[]'::jsonb
+ OR result0->'effect_authority' IS DISTINCT FROM 'false'::jsonb
+ THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE: explicit scoped exclusion invalid';END IF;
+ RAISE NOTICE 'D04_OPERATION_SCOPED_MOMENT_PARITY effect_scope=EXACT_OPERATION foreign=UNDETERMINED explicit_exclusion=NOT_DUE historical=PRESERVED effect_authority=false';
 END $moment$;
 -- No runtime claims or fake effect receipts are inserted. The real producer
 -- must refuse malformed or missing prepared material and retain its ACL.
