@@ -1234,6 +1234,95 @@ def terminal_readback(final, history, steps, eid, offer):
             "parent_completion_attested":False,"terminal_response_allowed":False,
             "next_action":"RECOVER_CANONICAL_PARENT_CONTRACT"}
 
+def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate):
+    """Deliver the existing exit obligation to the owning native session.
+    A local result cannot attest the original owner plan. No new dispatch,
+    lease, parent, or authority is fabricated after local completion.
+    """
+    gate=receipt.get("exit_gate") or {}
+    require(receipt.get("state")=="LOCAL_PG17_NATIVE_OPERATION_COMPLETED"
+            and receipt.get("execution_id")==gate.get("execution_id")
+            and receipt.get("head_sha")==receiver.head
+            and str(receipt.get("run_id"))==str(receiver.run)
+            and receipt.get("effect_authority") is False
+            and gate.get("state")=="TERMINAL_READBACK_VERIFIED"
+            and gate.get("terminal_response_allowed") is False
+            and gate.get("effect_authority") is False
+            and gate.get("open_dispatches")==0 and gate.get("lease_held") is False
+            and gate.get("scope") in {"LOCAL_PINNED_OPERATION_ONLY","PINNED_SANDBOX_MANDATE_ONLY"}
+            and ((gate["scope"]=="LOCAL_PINNED_OPERATION_ONLY"
+                  and gate.get("parent_completion_attested") is False
+                  and gate.get("next_action")=="RECOVER_CANONICAL_PARENT_CONTRACT")
+                 or (gate["scope"]=="PINNED_SANDBOX_MANDATE_ONLY"
+                     and gate.get("parent_completion_attested") is True
+                     and gate.get("next_action")=="RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT")),
+            "NATIVE_EXIT_CONTINUATION_RECEIPT_INVALID")
+    require(isinstance(local_mandate,dict)
+            and all(local_mandate.get(k)==v for k,v in {
+                "repository":receiver.repo,"branch":receiver.branch,
+                "pr_number":receiver.pr_number,"tracking_issue":receiver.issue,
+                "scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT"}.items())
+            and re.fullmatch(r"[0-9a-f]{64}",local_mandate.get("mandate_sha256") or ""),
+            "NATIVE_EXIT_CONTINUATION_SCOPE_INVALID")
+    proof=receipt.get("recovery_continuity")
+    if proof is not None:
+        require(proof.get("mandate")==local_mandate,"NATIVE_EXIT_CONTINUATION_SCOPE_INVALID")
+    raw=(compact(receipt)+"\n").encode("utf-8")
+    require(receipt_path.read_bytes()==raw,"NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    owner=receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
+    issue=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
+    require(issue.get("number")==receiver.issue and issue.get("state")=="open"
+            and issue.get("pull_request") is None and issue.get("user",{}).get("id")==owner,
+            "NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED")
+    # Compact immutable local receipt identity, not a claimed global cursor.
+    material={"action":"CONTINUE_CANONICAL_NEXT_CONTRACT",
+              "next_action":gate["next_action"],"scope":gate["scope"],
+              "local_mandate":local_mandate,"execution_id":receipt["execution_id"],
+              "head_sha":receiver.head,"run_id":str(receiver.run),
+              "receipt_sha256":hashlib.sha256(raw).hexdigest(),
+              "contracts_consumed":gate["contracts_consumed"],
+              "parent_completion_attested":gate["parent_completion_attested"],
+              "global_completion_attested":False,"terminal_response_allowed":False,
+              "user_action_required":False,"effect_authority":False,
+              "instruction":"Reconcile this exact receipt with the original owner mandate; "
+                "recover its authoritative plan/cursor, consume the next eligible contract through "
+                "its existing admission/dispatch route, and verify readback. "
+                "Do not reopen local work, infer global completion or wait for another owner prompt."}
+    body="LF_NATIVE_EXIT_CONTINUATION_V1\n"+compact(material)
+    def exact():
+        return [c for c in receiver.comments() if c.get("body")==body
+                and c.get("user",{}).get("login")=="github-actions[bot]"]
+    matches=exact()
+    require(len(matches)<=1,"NATIVE_EXIT_CONTINUATION_AMBIGUOUS")
+    if not matches:
+        try:
+            posted=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments",
+                               "--method","POST","-f","body="+body)
+        except (RuntimeError,subprocess.TimeoutExpired):
+            # Ambiguous writes are read back, never repeated blindly.
+            matches=exact()
+            require(len(matches)==1,"NATIVE_EXIT_CONTINUATION_TRANSPORT_UNVERIFIED")
+            posted=matches[0]
+    else:
+        posted=matches[0]
+    require(type(posted.get("id")) is int and posted["id"]>0
+            and posted.get("body")==body
+            and posted.get("user",{}).get("login")=="github-actions[bot]",
+            "NATIVE_EXIT_CONTINUATION_TRANSPORT_UNVERIFIED")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    matches=exact()
+    require(len(matches)==1 and matches[0].get("id")==posted["id"],
+            "NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED")
+    # Local completion remains intact. Delivery is not successor consumption.
+    receipt["continuation_handoff"]={"state":"DELIVERED_NOT_CONSUMED",
+        "comment_id":posted["id"],"body_sha256":hashlib.sha256(body.encode()).hexdigest(),
+        "material":material}
+    receipt_path.write_text(compact(receipt)+"\n",encoding="utf-8")
+    print("LF_NATIVE_EXIT_CONTINUATION="+compact(receipt["continuation_handoff"]),flush=True)
+    return receipt["continuation_handoff"]
+
+
 def failure_checkpoint(receiver,eid,history,offer,reason):
     # The DB is disposable: an observed cursor is evidence, not a promise of resumability.
     readback=None
@@ -2225,6 +2314,7 @@ def _run(receiver,native_dispatch):
     require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
     require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
     mandate=direct_mandate_identity(receiver,config)
+    local_mandate=mandate
     prepare_steps(receiver,root,steps)
     parent_steps=config.get("parent_steps")
     if "parent_steps" in config:
@@ -2261,7 +2351,8 @@ def _run(receiver,native_dispatch):
         init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate)
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
-        consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
+        result=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path)
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate)
         return 0
 
     # Both operations and their exact relationship are pinned from the owner
@@ -2317,12 +2408,16 @@ def _run(receiver,native_dispatch):
             "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT"})
         receipt_path.write_text(compact(result)+"\n")
         print("NATIVE_PG17_PARENT_TERMINAL="+compact(result["exit_gate"]),flush=True)
+        publish_exit_continuation(receiver,result,receipt_path,local_mandate)
         return 0
     except Exception as exc:
         if str(exc)=="SUPERSEDED_BY_MERGE":
             raise
         # Do not replace the child's verified receipt with an apparent overall
         # completion if parent activation or execution fails.
+        if result is not None and result.get("exit_gate",{}).get("parent_completion_attested") is True:
+            # Local parent is verified; do not overwrite it with a false execution failure.
+            raise
         if not parent_started or result is not None:
             c=failure_checkpoint(receiver,parent,result["history"] if result else [],parent_offer,str(exc))
             c["child_receipt"]=child

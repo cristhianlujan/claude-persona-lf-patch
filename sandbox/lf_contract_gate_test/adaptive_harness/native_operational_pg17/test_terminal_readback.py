@@ -1130,6 +1130,100 @@ class ParentActivation(unittest.TestCase):
         self.bound["state"]="REPLAY_BOUND"; self.assertEqual(self.check()["state"],"OPEN")
 
 
+
+class MandateExitDelivery(unittest.TestCase):
+    """Behavioral transport/receipt test; no fabricated global successor."""
+    def setUp(self):
+        import tempfile
+        from types import SimpleNamespace
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path=Path(self.tmp.name)/"receipt.json"
+        self.mandate={"repository":"fixture/repo","branch":"fixture","pr_number":1,
+                      "tracking_issue":2,"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+                      "mandate_sha256":"a"*64}
+        self.receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":"local",
+                      "head_sha":"b"*40,"run_id":"fixture-run","effect_authority":False,
+                      "exit_gate":{"state":"TERMINAL_READBACK_VERIFIED","execution_id":"local",
+                        "scope":"LOCAL_PINNED_OPERATION_ONLY","terminal_response_allowed":False,
+                        "effect_authority":False,"parent_completion_attested":False,
+                        "next_action":"RECOVER_CANONICAL_PARENT_CONTRACT",
+                        "open_dispatches":0,"lease_held":False,"contracts_consumed":2}}
+        self.rows=[]; self.posts=0; self.ambiguous=False; self.drop=False
+        self.receiver=SimpleNamespace(repo="fixture/repo",branch="fixture",pr_number=1,
+            issue=2,head="b"*40,run="fixture-run",head_current=lambda:True,
+            comments=lambda:list(self.rows),gh=self.gh)
+        self.save()
+    def save(self):
+        self.path.write_text(m["compact"](self.receipt)+"\n",encoding="utf-8")
+    def gh(self,path,*args):
+        if path=="repos/fixture/repo":
+            return {"owner":{"id":7}}
+        if path=="repos/fixture/repo/issues/2":
+            return {"number":2,"state":"open","user":{"id":7}}
+        if path=="repos/fixture/repo/issues/2/comments":
+            self.posts+=1
+            row={"id":9,"body":args[-1][5:],"user":{"login":"github-actions[bot]"}}
+            if not self.drop:
+                self.rows.append(row)
+            if self.ambiguous:
+                raise RuntimeError("fixture ambiguous POST")
+            return row
+        raise AssertionError(path)
+    def deliver(self):
+        return m["publish_exit_continuation"](self.receiver,self.receipt,self.path,self.mandate)
+    def test_local_terminal_handoff_is_delivered_and_read_back(self):
+        import json, hashlib
+        digest=hashlib.sha256(self.path.read_bytes()).hexdigest()
+        h=self.deliver()
+        self.assertEqual(self.posts,1)
+        self.assertEqual(h["state"],"DELIVERED_NOT_CONSUMED")
+        self.assertEqual(h["material"]["receipt_sha256"],digest)
+        self.assertFalse(h["material"]["terminal_response_allowed"])
+        self.assertFalse(h["material"]["global_completion_attested"])
+        self.assertFalse(h["material"]["user_action_required"])
+        self.assertEqual(json.loads(self.path.read_text())["continuation_handoff"],h)
+    def test_parent_terminal_does_not_close_global_mandate(self):
+        self.receipt["exit_gate"].update(scope="PINNED_SANDBOX_MANDATE_ONLY",
+            parent_completion_attested=True,next_action="RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT")
+        self.save()
+        h=self.deliver()
+        self.assertTrue(h["material"]["parent_completion_attested"])
+        self.assertFalse(h["material"]["global_completion_attested"])
+    def test_ambiguous_post_reconciles_without_second_post(self):
+        self.ambiguous=True
+        self.assertEqual(self.deliver()["comment_id"],9)
+        self.assertEqual(self.posts,1)
+    def test_exact_existing_handoff_reused(self):
+        original=copy.deepcopy(self.receipt)
+        self.deliver()
+        self.receipt=original; self.save()
+        self.assertEqual(self.deliver()["comment_id"],9)
+        self.assertEqual(self.posts,1)
+    def test_missing_transport_readback_cannot_claim_delivery(self):
+        self.drop=True
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_READBACK_UNVERIFIED"):
+            self.deliver()
+        self.assertNotIn("continuation_handoff",self.receipt)
+        self.assertEqual(self.receipt["state"],"LOCAL_PG17_NATIVE_OPERATION_COMPLETED")
+    def test_foreign_mandate_rejected(self):
+        self.mandate["pr_number"]=999
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_SCOPE_INVALID"):
+            self.deliver()
+        self.assertEqual(self.posts,0)
+    def test_local_receipt_drift_rejected(self):
+        self.path.write_text("{}")
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_RECEIPT_DRIFT"):
+            self.deliver()
+        self.assertEqual(self.posts,0)
+    def test_premature_global_close_rejected(self):
+        self.receipt["exit_gate"]["terminal_response_allowed"]=True
+        self.save()
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_EXIT_CONTINUATION_RECEIPT_INVALID"):
+            self.deliver()
+        self.assertEqual(self.posts,0)
+
+
 class SuccessorReadback(unittest.TestCase):
     def setUp(self):
         self.eid="fixture-current"
