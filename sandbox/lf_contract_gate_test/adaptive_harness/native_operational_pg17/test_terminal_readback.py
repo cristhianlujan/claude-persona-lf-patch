@@ -2296,4 +2296,104 @@ class D11KnownReferenceReturn(unittest.TestCase):
         },sort_keys=True),flush=True)
 
 
+class D11TransversalLearningDiscovery(unittest.TestCase):
+    def test_one_interface_multiple_authorized_scopes(self):
+        import hashlib
+        import json
+        import os
+        import subprocess
+        from unittest.mock import patch
+        root=Path(__file__).resolve().parents[4]
+        base="sandbox/lf_contract_gate_test/transversal_assets/learning_engine/"
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+        def source(rel):
+            raw=subprocess.check_output(["git","show",f"{head}:{rel}"],cwd=root)
+            self.assertEqual(raw,(root/rel).read_bytes())
+            return raw
+        offer=json.loads(source(base+"learning_interface_offer_candidate.json"))
+        raw=source(offer["contract_source"])
+        schema=json.loads(raw)
+        digest=hashlib.sha256(raw).hexdigest()
+        self.assertEqual(set(offer["purpose_codes"]),set(schema["properties"]["input"]["properties"]["signal_family"]["enum"]))
+        self.assertFalse(offer["effect_authority"])
+        self.assertNotIn("consumer_scopes",offer)
+        self.assertEqual(offer["status"],"CANDIDATE_NON_EFFECT_NOT_REGISTERED")
+        with patch.dict(os.environ,{"LF_PROFILE_EDGE_URL":"https://fixture.invalid"}):
+            resolve=runpy.run_path(str(root/"scripts/lf_profile_native_resume.py"))["resolve_readback_interface"]
+        signature={"interface_code":offer["interface_code"],"contract_sha256":digest}
+        compatibility={"schema_code":offer["schema_code"],"schema_sha256":digest,"payload_member":offer["payload_member"]}
+        # Synthetic authority projection: no live registration or caller admission.
+        # New scopes are data in the existing manifest, never a code branch.
+        def canonical(v):
+            return json.dumps(v,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()
+        def sha(v): return hashlib.sha256(canonical(v)).hexdigest()
+        def receipt(operation,execution,admitted,purpose="KNOWLEDGE_REQUEST"):
+            need={"purpose_code":purpose,"material_type":offer["material_type"],"compatibility":compatibility}
+            requirement={"need":need}
+            manifest={"capability_code":"FIXTURE_LEARNING","version":"1.0.0",
+                      "compatibility":{"provided_interfaces":[{**signature,
+                          "consumer_scopes":["OPERATION/"+x for x in admitted]}]}}
+            mh=sha(manifest)
+            row={"capability_code":manifest["capability_code"],"version":manifest["version"],
+                "manifest_sha256":mh,"release_state":"RELEASED","mode":"CURRENT",
+                "execution_id":execution,"manifest":manifest,"matched_requirement":signature,
+                "readback":{"key":{"type":"CAPABILITY","code":manifest["capability_code"]},
+                    "identity":{"state":"PRESENT"},"revision":{"state":"KNOWN","kind":"CAPABILITY_VERSION",
+                    "version":manifest["version"],"manifest_sha256":mh},
+                    "activation":{"state":"ACTIVE","source":"lf_capability_current"}},
+                "material_projection":{"payload":schema,"material_type":offer["material_type"],
+                    "compatibility":compatibility,"payload_member":"payload",
+                    "material_sha256":sha(schema),"material_jsonb_sha256":sha(schema),
+                    "material_digest_basis":"SORTED_COMPACT_UTF8_JSON_V1",
+                    "source":{"source_sha256":digest}}}
+            readback={"authority_execution_id":execution,"query":{"mode":"CURRENT"},
+                      "modular_context":{"interface":requirement}}
+            source_envelope={"schema_version":"LF_CAPABILITY_INTERFACE_SOURCE_V1","state":"PRESENT",
+                "context":{"execution_id":execution,"mode":"CURRENT","consumer_scope":"OPERATION/"+operation,"need":need},
+                "requirements":[signature],"records":[row],"historical_references":[]}
+            return readback,{"modular_context":{"discovery":source_envelope}}
+        def run(operation,execution,admitted,purpose="KNOWLEDGE_REQUEST",mutate=None):
+            q,a=receipt(operation,execution,admitted,purpose)
+            if mutate: mutate(q,a["modular_context"]["discovery"])
+            actual=resolve(q,a)
+            self.assertFalse(actual["effect_authority"])
+            return actual
+        scopes=["FIXTURE_PROFILE_OPERATION","FIXTURE_SKILL_OPERATION","FIXTURE_PROCESS_OPERATION"]
+        results=[]
+        for i,operation in enumerate(scopes):
+            for purpose in offer["purpose_codes"]:
+                actual=run(operation,"fixture-exec-"+str(i),scopes,purpose)
+                self.assertEqual(actual["state"],"CLEAR")
+                self.assertEqual(actual["material"][0]["payload"],schema)
+                self.assertEqual(actual["candidates"][0]["contract_sha256"],digest)
+                results.append({"scope":operation,"purpose":purpose,"state":actual["state"]})
+        added="FIXTURE_FUTURE_OPERATION"
+        self.assertNotEqual(run(added,"future",scopes)["state"],"CLEAR")
+        future=run(added,"future",scopes+[added])
+        self.assertEqual(future["state"],"CLEAR")
+        self.assertEqual(future["material"][0]["payload"],schema)
+        negatives=[
+            ("wrong_execution",lambda q,s:s["context"].update(execution_id="unrelated")),
+            ("wildcard",lambda q,s:s["records"][0]["manifest"]["compatibility"]["provided_interfaces"][0].update(consumer_scopes=["*"])),
+            ("missing_activation",lambda q,s:s["records"][0]["readback"]["activation"].update(state="UNDETERMINED")),
+            ("candidate_not_released",lambda q,s:s["records"][0].update(release_state="CANDIDATE")),
+            ("wrong_material_digest",lambda q,s:s["records"][0]["material_projection"].update(material_sha256="0"*64)),
+            ("unrelated_need",lambda q,s:s["context"].update(need={**s["context"]["need"],"purpose_code":"OTHER_NEED"})),
+        ]
+        for label,mutate in negatives:
+            actual=run(scopes[0],"fixture-exec",scopes,mutate=mutate)
+            self.assertNotEqual(actual["state"],"CLEAR",label)
+            self.assertFalse(actual["candidates"],label)
+        # This is execution of the real selector against synthetic readback,
+        # not an authenticated live registry receipt or Learning Engine inference.
+        print("LF_D11_L05_TRANSVERSAL_DISCOVERY="+json.dumps({
+            "head":head,"contract_sha256":digest,"same_interface":True,
+            "positive_cases":results,"new_scope_without_code_change":True,
+            "negative_cases":[label for label,_ in negatives]+["unadmitted_future_scope"],
+            "source":"SYNTHETIC_AUTHORITY_PROJECTION",
+            "registry_registered":False,"actual_operational_invocation":False,
+            "effect_authority":False,"independence_attested":False
+        },sort_keys=True),flush=True)
+
+
 if __name__=="__main__": unittest.main()
