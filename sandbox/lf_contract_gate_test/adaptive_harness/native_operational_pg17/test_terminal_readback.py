@@ -497,6 +497,64 @@ class ExitGate(unittest.TestCase):
                                       template, {}, scope)["modular_configuration"]
         self.assertEqual(before["snapshot"], source)
 
+        # Qualify the same origin admission on the real disposable PG17
+        # substrate. The owner event and GitHub metadata here are fixtures;
+        # the operation revision, execution manifest and recorder pins are not.
+        import hashlib
+        import uuid
+        nonce=uuid.uuid4().hex
+        origin_pr=int(nonce[:8],16)+1
+        tracking=origin_pr+2
+        owner=origin_pr+3
+        origin=SimpleNamespace(sql=sql,repo=carrier.repo,head=head,event_sha=head,
+            run=str(origin_pr+4),branch="fixture-"+nonce,pr_number=origin_pr,issue=tracking)
+        def origin_gh(path):
+            if path==f"repos/{origin.repo}":
+                return {"owner":{"id":owner}}
+            if path==f"repos/{origin.repo}/issues/{tracking}":
+                return {"number":tracking,"state":"open","user":{"id":owner}}
+            if path==f"repos/{origin.repo}/actions/runs/{origin.run}":
+                return {"id":int(origin.run),"head_sha":head,"event":"pull_request",
+                    "run_attempt":1,"head_branch":origin.branch,
+                    "head_repository":{"full_name":origin.repo},
+                    "pull_requests":[{"number":origin_pr}],
+                    "path":".github/workflows/saly-creative-order-create-pg17.yml"}
+            raise AssertionError(path)
+        origin.gh=origin_gh
+        request={"scope":scope,"steps":copy.deepcopy(steps),"parent_steps":None}
+        request_digest=hashlib.sha256(m["compact"](request).encode()).hexdigest()
+        request["continuation_plan"]={"cursor":0,"operations":[
+            {"carrier":"native","branch":origin.branch,"pr_number":origin_pr,
+             "request_sha256":request_digest},
+            {"carrier":"pase","branch":"fixture-next-"+nonce,"pr_number":origin_pr+1,
+             "request_sha256":hashlib.sha256(nonce.encode()).hexdigest()}]}
+        mandate=m["direct_mandate_identity"](origin,request)
+        plan=mandate["continuation_plan"]
+        eid="PLAN-PROBE-"+nonce
+        op="OP_PLAN_PROBE_"+nonce.upper()
+        admitted=m["admit_operation"](origin,eid,op,request["steps"],template,{},scope,mandate)
+        revision=admitted["modular_configuration"]["operation_revision_sha256"]
+        readback=m["continuation_plan_admission_readback"]
+        expected={"execution_plan":plan,"operation_plan":plan,
+                  "operation_revision_sha256":revision}
+        self.assertEqual(admitted["admission"]["outcome"],"ADMITTED")
+        self.assertEqual(admitted["continuation_plan_readback"],expected)
+        self.assertEqual(readback(origin,eid,plan,revision),expected)
+        # No retroactive plan attribution or drift acceptance.
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED"):
+            readback(origin,"POLICY-PROBE-OLD",plan,revision)
+        wrong=copy.deepcopy(plan)
+        wrong["cursor"]=1
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED"):
+            readback(origin,eid,wrong,revision)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED"):
+            readback(origin,eid,plan,"f"*64)
+        foreign=SimpleNamespace(sql=sql,run=origin.run+"1")
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED"):
+            readback(foreign,eid,plan,revision)
+        self.assertEqual(readback(origin,eid,plan,revision),expected)
+        print("LF_CONTINUATION_PLAN_ORIGIN_PG17=ADMITTED_PINNED_READBACK; NEGATIVES=4/4; AUTHORITY_FIXTURE=true",flush=True)
+
         # Use the complete admitted PG17 snapshot for both native call shapes.
         # Neither the ordinary contract nor its repair receives an event list.
         pinned = m["modular_policy_readback"](carrier, "POLICY-PROBE-OLD")["snapshot"]["policy_payload"]

@@ -1517,24 +1517,31 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
             "NATIVE_CONTINUATION_PROJECTION_READBACK_MISMATCH")
     init["modular_configuration"]=snapshot
     if isinstance(mandate,dict) and "continuation_plan" in mandate:
-        expected=mandate["continuation_plan"]
-        rb=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
-          'execution_plan',e.manifest#>'{direct_mandate,continuation_plan}',
-          'operation_plan',c.allowed->'continuation_plan',
-          'operation_revision_sha256',r.pin_sha256)
-          FROM public.lf_operation_execution e
-          JOIN public.lf_operation_contracts c ON c.operation_code=e.operation_code
-            AND c.contract_code='NATIVE_OPERATION' AND c.status='ACTIVE_ENFORCEMENT'
-          JOIN private.lf_execution_pins_v1 r ON r.execution_id=e.execution_id AND r.pin_kind='OPERATION_REVISION'
-          WHERE e.execution_id=:'eid' AND e.status='IN_PROGRESS'
-            AND e.manifest->>'candidate_head_sha'=:'head'
-            AND r.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)),'{}'::jsonb);""",eid,"")
-        require(rb=={"execution_plan":expected,"operation_plan":expected,
-                    "operation_revision_sha256":snapshot["operation_revision_sha256"]},
-                "NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED")
-        init["continuation_plan_readback"]=rb
+        init["continuation_plan_readback"]=continuation_plan_admission_readback(
+            receiver,eid,mandate["continuation_plan"],snapshot["operation_revision_sha256"])
     print("NATIVE_PG17_ADMISSION_OPEN="+compact(init),flush=True)
     return init
+
+def continuation_plan_admission_readback(receiver,eid,expected,revision):
+    """Reconcile the actual admitted origin, not a declaration or CI result."""
+    rb=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
+      'execution_plan',e.manifest#>'{direct_mandate,continuation_plan}',
+      'operation_plan',c.allowed->'continuation_plan',
+      'operation_revision_sha256',r.pin_sha256)
+      FROM public.lf_operation_execution e
+      JOIN public.lf_operation_contracts c ON c.operation_code=e.operation_code
+        AND c.contract_code='NATIVE_OPERATION' AND c.status='ACTIVE_ENFORCEMENT'
+      JOIN private.lf_execution_pins_v1 r ON r.execution_id=e.execution_id AND r.pin_kind='OPERATION_REVISION'
+      WHERE e.execution_id=:'eid' AND e.status='IN_PROGRESS'
+        AND e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+        AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+        AND r.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)),'{}'::jsonb);""",
+        eid,"",run_id=receiver.run)
+    require(rb=={"execution_plan":expected,"operation_plan":expected,
+                "operation_revision_sha256":revision},
+            "NATIVE_CONTINUATION_PLAN_ADMISSION_READBACK_REQUIRED")
+    return rb
+
 
 def resolve_consumed_successor(receiver, eid, settled, steps):
     """A consumed receipt is not a continuation receipt. Reconcile the
