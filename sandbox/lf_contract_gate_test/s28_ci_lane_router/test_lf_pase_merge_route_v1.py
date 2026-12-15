@@ -185,4 +185,19 @@ fails(lambda: validate_registry(bad_registry), "FAIL_PASE_ROUTE_REGISTRY_AUTHORI
 fails(lambda: classify_route([], registry), "FAIL_PASE_ROUTE_CHANGED_PATHS_EMPTY")
 fails(lambda: classify_route(["../escape"], registry), "FAIL_PASE_ROUTE_CHANGED_PATH_INVALID")
 
+# CP3 guard changes have their own independent qualification route.
+# Registration is classification only, not a PASS or authorization to merge.
+cp3_paths = ["sandbox/lf_contract_gate_test/engineering_checkpoints/m10_13/cp3_legacy_reintroduction_guard_v1.py","sandbox/lf_contract_gate_test/engineering_checkpoints/m10_13/test_cp3_legacy_reintroduction_guard_v1.py"]
+for cp3_path in cp3_paths:
+    ok(classify_route([cp3_path], registry) ==
+       ("CONTROL_SYSTEM_QUALIFICATION", "CP3_LEGACY_REINTRODUCTION_GUARD_V1"),
+       "CP3 exact protected source requires existing judge")
+ok(classify_route(cp3_paths, registry) ==
+   ("CONTROL_SYSTEM_QUALIFICATION", "CP3_LEGACY_REINTRODUCTION_GUARD_V1"),
+   "CP3 source and test are one candidate")
+ok(classify_route([cp3_paths[0] + ".bak"], registry) ==
+   ("EXECUTION_PLAN", None), "CP3 lookalike is not bound")
+fails(lambda: classify_route([cp3_paths[0], ".github/workflows/pase-merge-gate.yml"], registry),
+      "FAIL_PASE_ROUTE_MULTIPLE_CONTROL_SYSTEM_CANDIDATES")
+
 print(f"PASS_PASE_MERGE_ROUTE_V1 checks={checks}")
