@@ -303,60 +303,84 @@ def recovery_incident(*, mandate, origin, literal, artifact_sha256, evidence_ref
 
 
 def observed_process_failure(stderr):
-    """Extract terminal process observations, without a dictionary of errors."""
-    errors=re.findall(r"(?m)^.*?\b(?:ERROR|FATAL):\s*(.+)$",stderr)
-    details=re.findall(r"(?m)^.*?\bDETAIL:\s*(.+)$",stderr)
-    context=re.findall(r"(?m)^.*?\bCONTEXT:\s*(.+)$",stderr)
+    """Extract the terminal error's own observations, not earlier diagnostics."""
+    errors=list(re.finditer(r"(?m)^.*?\b(?:ERROR|FATAL):[ \t]*(.+)$",stderr))
+    tail=stderr[errors[-1].end():] if errors else stderr
+    details=re.findall(r"(?m)^.*?\bDETAIL:[ \t]*(.+)$",tail)
+    context=re.findall(r"(?m)^.*?\bCONTEXT:[ \t]*(.+)$",tail)
     parsed=[]
     for detail in details:
         try:
             parsed.append(json.loads(detail))
         except (TypeError,ValueError):
             parsed.append(detail)
-    return {"literal":errors[-1] if errors else stderr.strip().splitlines()[-1] if stderr.strip() else "nonzero process exit",
+    return {"literal":errors[-1].group(1) if errors else stderr.strip().splitlines()[-1] if stderr.strip() else "nonzero process exit",
             "details":parsed,"context":context}
 
 
 def sql_emitter_candidates(source, observation):
-    """Locate literal emitters in SQL dollar blocks; ambiguity stays explicit.
+    """Prefer an actual PG inline RAISE frame over a matching literal.
 
-    Use the observed structured detail keys as discriminators, not error
-    names or preselected dependencies. This is localization, not root proof.
+    A relative runtime line is compared to the exact dollar body, not to
+    the file line. Ambiguous or unmatched frames stay unverified. This is
+    localization only; no catalog identity or root cause is manufactured.
     """
     literal=observation["literal"]
-    tokens=set(re.findall(r"[A-Za-z_][A-Za-z_0-9]+",literal))
+    if not isinstance(literal,str) or not literal.strip():
+        return []
     details=set()
     for d in observation.get("details",[]):
         if isinstance(d,dict):
             details.update(d)
+    # Only the innermost recorded frame is eligible. A caller frame does
+    # not prove which statement emitted the terminal exception.
+    frames=observation.get("context",[])
+    frame=re.fullmatch(r"PL/pgSQL function inline_code_block line ([1-9][0-9]*) at RAISE",
+                       frames[0].strip()) if frames and isinstance(frames[0],str) else None
+    runtime_line=int(frame[1]) if frame else None
     candidates=[]
-    # Locate the actual bounded body containing each literal occurrence.
-    # Dollar delimiters are dynamically derived from source.
     blocks=list(re.finditer(r"(?s)(\$[A-Za-z_0-9]*\$)(.*?)\1",source))
     for hit in re.finditer(re.escape(literal),source):
         block=next((b for b in blocks if b.start(2)<=hit.start()<b.end(2)),None)
+        line_start=source.rfind("\n",0,hit.start())+1
+        line_end=source.find("\n",hit.end())
+        if line_end<0: line_end=len(source)
         if block is None:
-            left=source.rfind("\n",0,hit.start())+1
-            right=source.find("\n",hit.end())
-            if right<0: right=len(source)
+            left,right=line_start,line_end
         else:
             left,right=block.start(2),block.end(2)
         body=source[left:right]
         line=source.count("\n",0,hit.start())+1
-        # Prefer a literal emitter over references in commentary/test text.
-        line_text=source[source.rfind("\n",0,hit.start())+1:source.find("\n",hit.end()) if "\n" in source[hit.end():] else len(source)]
+        line_text=source[line_start:line_end]
+        # A literal mention in a comment, declaration, or fixture is not
+        # an exact RAISE. Keep the legacy locator as a weaker fallback.
+        exact_raise=bool(re.search(r"\bRAISE\s+EXCEPTION\s+'"+re.escape(literal.replace("'","''"))+r"'",line_text,re.I))
+        inline=bool(block and re.search(r"\bDO\s*(?:LANGUAGE\s+plpgsql\s*)?$",
+                         source[max(0,block.start()-120):block.start()],re.I))
+        body_line=source.count("\n",left,hit.start())+1 if block else None
+        matched=bool(runtime_line and inline and exact_raise and body_line==runtime_line)
         score=sum(1 for k in details if re.search(r"['\"]"+re.escape(k)+r"['\"]",body))
         refs=sorted(set(re.findall(r"\b([a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*)\b",body,re.I)))
-        candidates.append({"line":line,"body_sha256":hashlib.sha256(body.encode()).hexdigest(),
-                           "detail_matches":score,"literal_emitter":bool(re.search(r"\bRAISE\b",line_text,re.I)),
-                           "references":refs})
-    if not candidates and tokens:
-        # Natural database errors may not occur literally in source. Leave
-        # localization unverified; never choose a name-based guess.
+        row={"line":line,"body_sha256":hashlib.sha256(body.encode()).hexdigest(),
+             "detail_matches":score,"literal_emitter":bool(re.search(r"\bRAISE\b",line_text,re.I)),
+             "references":refs,"body_line":body_line,"runtime_line":runtime_line,
+             "runtime_frame_matched":matched,"location_verified":False}
+        # A compact reference to an immediate IF predicate, when syntactically
+        # visible on the same line. Consumers can read the exact source JIT.
+        guard=re.match(r"^\s*IF\s+(.+?)\s+THEN\s+RAISE\s+EXCEPTION\b",line_text,re.I) if matched else None
+        if guard:
+            row["guard_ref"]={"line":line,"sha256":hashlib.sha256(guard[1].encode()).hexdigest()}
+        candidates.append(row)
+    if not candidates:
         return []
-    if candidates:
+    matched=[c for c in candidates if c["runtime_frame_matched"]]
+    if matched:
+        candidates=matched
+    else:
         best=max((int(c["literal_emitter"]),c["detail_matches"]) for c in candidates)
         candidates=[c for c in candidates if (int(c["literal_emitter"]),c["detail_matches"])==best]
+    if len(candidates)==1 and candidates[0]["runtime_frame_matched"]:
+        candidates[0]["location_verified"]=True
     return candidates
 
 
