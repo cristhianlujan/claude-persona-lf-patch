@@ -168,22 +168,37 @@ def _admissions(receiver):
     return sorted(out, key=lambda x: x[0]["id"])
 
 
+def _keys(material):
+    """Ownership keys of an admission: each exact exit, plus one key per
+    (program, predecessor stage, producing PR). The stage key makes reruns of
+    one producer (several exits) a single consumable unit, so a chain cannot fork."""
+    ids = material.get("predecessor_exit_comment_ids")
+    if not isinstance(ids, list) or not ids:
+        return []
+    stage_keys = material.get("predecessor_stage_keys") or []
+    return [f"exit:{i}" for i in ids] + [k for k in stage_keys if isinstance(k, str)]
+
+
 def _owners(admissions):
     """All-or-nothing ownership: in id order, an admission wins only if every
-    exit it cites is still unowned; a losing admission owns nothing."""
+    key it holds is still unowned; a losing admission owns nothing."""
     owners = {}
     for c, material in admissions:
-        ids = material.get("predecessor_exit_comment_ids")
-        if not isinstance(ids, list) or not ids:
-            continue
-        if all(i not in owners for i in ids):
-            for i in ids:
-                owners[i] = c
+        keys = _keys(material)
+        if keys and all(k not in owners for k in keys):
+            for k in keys:
+                owners[k] = c
     return owners
 
 
 def _owner(admissions, exit_id):
-    return _owners(admissions).get(exit_id)
+    return _owners(admissions).get(f"exit:{exit_id}")
+
+
+def stage_key(program_sha256, verified_item):
+    producer = (verified_item.get("local_mandate") or {}).get("pr_number")
+    require(type(producer) is int and producer > 0, "PROGRAM_PREDECESSOR_NOT_AUTHENTICATED")
+    return f"stage:{program_sha256}:{verified_item['stage_id']}:pr{producer}"
 
 
 def claim_predecessors(receiver, identity, spec, verified):
@@ -192,6 +207,7 @@ def claim_predecessors(receiver, identity, spec, verified):
     material = {"program_sha256": identity["program_sha256"], "stage_id": spec["stage_id"],
                 "predecessor_exit_comment_ids": ids,
                 "predecessor_receipt_sha256s": [v["receipt_sha256"] for v in verified],
+                "predecessor_stage_keys": sorted({stage_key(identity["program_sha256"], v) for v in verified}),
                 "consumer": {"repository": receiver.repo, "pr_number": receiver.pr_number,
                              "branch": receiver.branch,
                              # Same PR with a changed owner mandate is a different consumer.
@@ -200,9 +216,12 @@ def claim_predecessors(receiver, identity, spec, verified):
                 "global_completion_attested": False, "effect_authority": False}
     body = ADMISSION_PREFIX + compact(material)
 
+    keys = _keys(material)
+
     def winner_check(admissions, mine):
-        for exit_id in ids:
-            first = _owner(admissions, exit_id)
+        owners = _owners(admissions)
+        for k in keys:
+            first = owners.get(k)
             require(first is not None and first.get("id") == mine,
                     "PROGRAM_PREDECESSOR_ALREADY_CONSUMED")
 
@@ -212,8 +231,9 @@ def claim_predecessors(receiver, identity, spec, verified):
     if exact:
         posted = exact[0]
     else:
-        for exit_id in ids:
-            require(_owner(admissions, exit_id) is None, "PROGRAM_PREDECESSOR_ALREADY_CONSUMED")
+        owners = _owners(admissions)
+        for k in keys:
+            require(k not in owners, "PROGRAM_PREDECESSOR_ALREADY_CONSUMED")
         try:
             posted = receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments",
                                  "--method", "POST", "-f", "body=" + body)
