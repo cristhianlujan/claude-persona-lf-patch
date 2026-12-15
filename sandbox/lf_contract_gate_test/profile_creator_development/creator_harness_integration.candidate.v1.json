@@ -14,7 +14,19 @@
     "every Creator step (resume cursor)"
    ],
    "evidence": "sandbox/lf_contract_gate_test/profile_creator_development/creator_resume_readback.v1.json",
-   "note": "Per-execution pinned revision plus immutable revision history; recorder rows are the cursor."
+   "note": "Per-execution pinned revision plus immutable revision history; recorder rows are the cursor.",
+   "consumption_traces": [
+    {
+     "kind": "READBACK",
+     "path": "sandbox/lf_contract_gate_test/profile_creator_development/creator_resume_readback.v1.json",
+     "sha256": "282b1f572d4c305482d0568cc0a9095686818d71dbb5c39a347f8a57a471a2ca"
+    },
+    {
+     "kind": "CALLED_IN_TEST",
+     "test": "ResumePinnedOperation.test_live_execution_resumes_at_its_pinned_cursor",
+     "calls": "resume_point"
+    }
+   ]
   },
   {
    "concern": "STAGE_CONTINUITY",
@@ -26,7 +38,19 @@
    "consumers": [
     "M00-M07 stage PRs"
    ],
-   "evidence": "LF_NATIVE_SUCCESSOR_ADMISSION_V1 / LF_NATIVE_EXIT_CONTINUATION_V1 on the tracking issue for every merged stage"
+   "evidence": "sandbox/lf_contract_gate_test/profile_creator_development/creator_stage_chain_readback.v1.json",
+   "consumption_traces": [
+    {
+     "kind": "READBACK",
+     "path": "sandbox/lf_contract_gate_test/profile_creator_development/creator_stage_chain_readback.v1.json",
+     "sha256": "bc2b56d8f86ff9f446477fcff722ee425b9d11888b44449e06c5ec10e8b89f31"
+    },
+    {
+     "kind": "CALLED_IN_TEST",
+     "test": "StageContinuity.test_existing_ownership_engine_links_every_stage",
+     "calls": "_owners"
+    }
+   ]
   },
   {
    "concern": "BOUNDED_RECOVERY_D07",
@@ -43,7 +67,14 @@
    "consumers": [
     "native carrier of every stage PR"
    ],
-   "evidence": "test_creator_m06 drives the existing functions; PR 5987 recovered after a rejected run without resetting the budget"
+   "evidence": "test_creator_m06 drives the existing functions; PR 5987 recovered after a rejected run without resetting the budget",
+   "consumption_traces": [
+    {
+     "kind": "CALLED_IN_TEST",
+     "test": "BoundedRepairThroughD07.test_budget_is_cumulative_and_bounded",
+     "calls": "consolidate_recovery_archives"
+    }
+   ]
   },
   {
    "concern": "EVALUATION_CONSUMPTION",
@@ -56,7 +87,14 @@
    "consumers": [
     "40 Creator judges (creator_judge_recomposition.candidate.v1.json)"
    ],
-   "evidence": "M05 tests; criteria discovered via interface_catalog_v1.discover_interface"
+   "evidence": "M05 tests; criteria discovered via interface_catalog_v1.discover_interface",
+   "consumption_traces": [
+    {
+     "kind": "CALLED_IN_TEST",
+     "test": "EvaluationConsumption.test_judge_consumer_runs_on_a_creator_step",
+     "calls": "evaluate"
+    }
+   ]
   },
   {
    "concern": "LEARNING_EKB",
@@ -69,7 +107,14 @@
     "runner learning_preparation",
     "lf_error_knowledge via Merge Train"
    ],
-   "evidence": "sandbox/lf_contract_gate_test/profile_creator_development/creator_ekb_candidates.v1.json"
+   "evidence": "sandbox/lf_contract_gate_test/profile_creator_development/creator_ekb_candidates.v1.json",
+   "consumption_traces": [
+    {
+     "kind": "CALLED_IN_TEST",
+     "test": "LearningDisposition.test_existing_learning_engine_prepares_each_candidate",
+     "calls": "prepare_learning"
+    }
+   ]
   }
  ]
 }

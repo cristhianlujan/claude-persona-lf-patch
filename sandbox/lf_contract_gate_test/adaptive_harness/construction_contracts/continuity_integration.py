@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -39,8 +40,11 @@ def symbol_exists(repo: Path, path: str, symbol: str) -> bool:
     return symbol in target.read_text(encoding="utf-8")
 
 
-def validate_manifest(manifest: dict, exists: Callable[[dict], bool], program_new_paths: set[str]) -> list[str]:
-    """exists(engine_ref) checks the engine is present; program_new_paths are files this program added."""
+def validate_manifest(manifest: dict, exists: Callable[[dict], bool], program_new_paths: set[str],
+                      trace_verified: Callable[[dict], bool]) -> list[str]:
+    """exists(engine_ref) checks the engine is present; program_new_paths are files this program added;
+    trace_verified(trace) checks the consumption trace: a test that actually calls the engine, or a
+    readback of the engine's own records whose digest matches."""
     errors = []
     bound: dict[str, list] = {}
     for b in manifest.get("bindings") or []:
@@ -60,6 +64,9 @@ def validate_manifest(manifest: dict, exists: Callable[[dict], bool], program_ne
                 errors.append(f"NEW_ENGINE_FOR_EXISTING_CONCERN:{concern}")
             if not b.get("consumers") or not b.get("evidence"):
                 errors.append(f"CONSUMER_UNWIRED:{concern}")
+            traces = b.get("consumption_traces") or []
+            if not traces or not all(trace_verified(t) for t in traces):
+                errors.append(f"CONSUMPTION_UNPROVEN:{concern}")
     for concern in set(bound) - set(CONCERNS):
         errors.append(f"CONCERN_UNKNOWN:{concern}")
     return errors
@@ -67,29 +74,37 @@ def validate_manifest(manifest: dict, exists: Callable[[dict], bool], program_ne
 
 # --- 2. Resume the exact pinned operation without rerunning clean work ----------------
 
-def resume_point(readback: dict, revision_steps: Callable[[str], list[dict] | None]) -> dict:
-    """revision_steps(revision_sha256) reads the persisted step contracts of that revision.
+def resume_point(readback: dict, read_revision: Callable[[str], dict | None]) -> dict:
+    """read_revision(revision_sha256) is the authorized readback of the persisted revision
+    ({revision_sha256, steps}); recorder rows must belong to the pinned execution.
 
     The cursor is the first step, in the pinned revision's execution order, without a
     clean record. Clean records are kept as-is: they are listed in skip, never rerun.
     """
-    pin = (readback.get("pin") or {}).get("revision_sha256")
-    if not pin:
+    execution = readback.get("execution_id")
+    pin = readback.get("pin") or {}
+    rev = pin.get("revision_sha256")
+    if not rev or not execution or pin.get("execution_id") != execution:
         return {"state": "BLOCKED", "errors": ["PIN_MISSING"]}
-    steps = revision_steps(pin)
-    if not steps:
+    revision = read_revision(rev)
+    if not isinstance(revision, dict) or revision.get("revision_sha256") != rev or not revision.get("steps"):
         return {"state": "BLOCKED", "errors": ["PINNED_REVISION_UNREADABLE"]}
+    steps = revision["steps"]
     order = sorted(steps, key=lambda s: s["execution_order"])
     known = {s["step_id"]: s for s in steps}
     errors, seen = [], set()
     for r in readback.get("recorded") or []:
         sid = r.get("step_id")
-        if sid not in known:
+        if r.get("execution_id") != execution:
+            errors.append(f"CURSOR_FOREIGN_EXECUTION:{sid}")
+        elif sid not in known:
             errors.append(f"CURSOR_FOREIGN_STEP:{sid}")
         elif sid in seen:
             errors.append(f"CURSOR_DUPLICATE_STEP:{sid}")
         elif r.get("step_order") != known[sid].get("step_order"):
             errors.append(f"CURSOR_ORDER_MISMATCH:{sid}")
+        elif r.get("status") == CLEAN and not re.fullmatch(r"[0-9a-f]{64}", str(r.get("evidence_sha256", ""))):
+            errors.append(f"CURSOR_EVIDENCE_UNBOUND:{sid}")
         seen.add(sid)
     if errors:
         return {"state": "BLOCKED", "errors": errors}
@@ -97,18 +112,33 @@ def resume_point(readback: dict, revision_steps: Callable[[str], list[dict] | No
     skip = [s["step_id"] for s in order if status.get(s["step_id"]) == CLEAN]
     pending = [s["step_id"] for s in order if status.get(s["step_id"]) != CLEAN]
     if not pending:
-        return {"state": "COMPLETE", "errors": [], "skip": skip, "revision_sha256": pin}
+        return {"state": "COMPLETE", "errors": [], "skip": skip, "revision_sha256": rev}
     nxt = pending[0]
     return {"state": "RESUME", "errors": [], "resume_step": nxt,
             "resume_kind": "RETRY" if status.get(nxt) in RETRYABLE else "FIRST_RUN",
-            "skip": skip, "revision_sha256": pin,
-            "current_revision_differs": readback.get("current_revision_sha256") != pin}
+            "skip": skip, "revision_sha256": rev,
+            "current_revision_differs": readback.get("current_revision_sha256") != rev}
 
 
 # --- 3. Bounded repair through the existing D07 engine --------------------------------
 
-def repair_state(archives: list[dict], policy: dict | None, consolidate: Callable, settings: Callable) -> dict:
-    """Use the existing archive chain and budget; never reset or extend them."""
+def repair_state(archives: list[dict], prior_runs: list[int] | None, excluded_runs: list[int],
+                 policy: dict | None, consolidate: Callable, settings: Callable) -> dict:
+    """Use the existing archive chain and budget; never reset or extend them.
+
+    prior_runs is the existing discovery of this PR's earlier runs
+    (runner.prior_runs_of_current_pr); excluded_runs are those the existing verifier
+    proved failed before admission. Every other prior run must contribute its archive,
+    so an incomplete history cannot reopen the initial budget.
+    """
+    if prior_runs is None:
+        return {"state": "BLOCKED", "errors": ["HISTORY_UNATTESTED"]}
+    archived = {a.get("run_id") for a in archives}
+    missing = sorted(set(prior_runs) - set(excluded_runs) - archived)
+    foreign = sorted(archived - set(prior_runs))
+    if missing or foreign:
+        return {"state": "BLOCKED", "errors": [f"HISTORY_INCOMPLETE:{r}" for r in missing]
+                + [f"HISTORY_FOREIGN_ARCHIVE:{r}" for r in foreign]}
     try:
         last = consolidate(archives)
     except RuntimeError as exc:

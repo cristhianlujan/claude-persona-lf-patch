@@ -10,7 +10,7 @@ Stage M06 of `sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.
 
 ## One existing engine per concern
 
-`creator_harness_integration.candidate.v1.json` binds each concern to exactly one engine that already exists; `continuity_integration.validate_manifest` rejects an unbound concern, a second engine for the same concern (DUPLICATE_ENGINE), an engine that is not present in the repository (ENGINE_MISSING), a concern served by a new module of this program instead of the existing engine (NEW_ENGINE_FOR_EXISTING_CONCERN) and a binding without consumers or evidence (CONSUMER_UNWIRED).
+`creator_harness_integration.candidate.v1.json` binds each concern to exactly one engine that already exists; `continuity_integration.validate_manifest` rejects an unbound concern, a second engine for the same concern (DUPLICATE_ENGINE), an engine that is not present in the repository (ENGINE_MISSING), a concern served by a new module of this program instead of the existing engine (NEW_ENGINE_FOR_EXISTING_CONCERN) and a binding without consumers or evidence (CONSUMER_UNWIRED). Consumption must be proven, not declared (CONSUMPTION_UNPROVEN): every binding carries traces that are either a readback of the engine's own records whose file digest matches, or a named test whose own body invokes the engine symbol (checked by reading the test's syntax tree).
 
 | Concern | Existing engine |
 |---|---|
@@ -22,21 +22,28 @@ Stage M06 of `sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.
 
 `continuity_integration.py` holds no engine: it reads the engines' state or calls them.
 
+## Stage continuity (live readback)
+
+`creator_stage_chain_readback.v1.json` holds the bot-authored admission and exit comments of this program on tracking issue 5687, each with its body digest. The existing ownership engine (`program_continuity._owners`) applied to them links M00→M01→…→M06: every admission owns the exact exit it consumed and every consumed exit has `stage_closed=true`. A later admission citing the same exit owns nothing, so the chain cannot fork.
+
 ## Resume (live readback)
 
 `creator_resume_readback.v1.json` is a read-only snapshot (2026-12-15 23:02Z) of the live Creator execution EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-006: its pin (revision b94a8999…, pinned 2026-12-09), the pinned revision's 40 step contracts read from the revision history, and the 26 recorded steps. The current operation revision is 0f026118…, so the revision moved after the pin.
 
-`resume_point` reads the pinned revision's steps, checks every recorded row belongs to them with the pinned `step_order` (CURSOR_FOREIGN_STEP, CURSOR_DUPLICATE_STEP, CURSOR_ORDER_MISMATCH), keeps the 26 clean rows as they are and returns the first step without a clean record in the pinned execution order: `compatibility` (FIRST_RUN). A RETURN/BLOCKED row is a RETRY point, not a new execution. Without a pin or with an unreadable revision the result is BLOCKED; the current revision never replaces the pin.
+`resume_point` requires the pin to belong to the execution, reads the pinned revision through the authorized readback (the returned revision digest must equal the pin), checks every recorded row belongs to the same execution (CURSOR_FOREIGN_EXECUTION) and to the pinned steps with the pinned `step_order` (CURSOR_FOREIGN_STEP, CURSOR_DUPLICATE_STEP, CURSOR_ORDER_MISMATCH), requires a 64-hex evidence digest on every clean row (CURSOR_EVIDENCE_UNBOUND), keeps the 26 clean rows as they are and returns the first step without a clean record in the pinned execution order: `compatibility` (FIRST_RUN). A RETURN/BLOCKED row is a RETRY point, not a new execution. Without a pin or with an unreadable revision the result is BLOCKED; the current revision never replaces the pin.
 
 ## Bounded repair (D07)
 
-`repair_state` calls the existing archive chain and budget. Tests show the cumulative count (1, 2, 3 attempts), BUDGET_EXHAUSTED at the limit, and rejection of a chain that forgets its prior archive, changes mandate or exceeds 3. An owner policy can only lower the budget. PR #5987 is the live case: a rejected run did not reset the budget and the next run recovered the earlier archive.
+`repair_state` first requires the complete history: the PR's earlier runs from the existing discovery (`prior_runs_of_current_pr`), minus runs the existing verifier proved failed before admission, must each contribute their archive (HISTORY_UNATTESTED, HISTORY_INCOMPLETE, HISTORY_FOREIGN_ARCHIVE), so an empty or partial list cannot reopen the initial budget. Then it calls the existing archive chain and budget. Tests show the cumulative count (1, 2, 3 attempts), BUDGET_EXHAUSTED at the limit, and rejection of a chain that forgets its prior archive, changes mandate or exceeds 3. An owner policy can only lower the budget. PR #5987 is the live case: a rejected run did not reset the budget and the next run recovered the earlier archive.
 
 ## Learning and EKB disposition
 
 Read-only EKB readback found no row for the material failures of this program. `creator_ekb_candidates.v1.json` holds four candidates (route MIGRATION_VIA_MERGE_TRAIN, `written: false`): step retry with different evidence, chained archive rejection, missing tracking marker at bootstrap, and native self-evaluation that missed real blockers. `ekb_disposition` gives PRESENT when an EKB row names the code, PENDING_TRAIN for one unwritten governed candidate with evidence, and EKB_DISPOSITION_MISSING otherwise (including a candidate that claims to be written while readback shows nothing).
 
 ## Findings
+
+- First review (GPT, head f0a4986) found 3 blockers: resume did not bind rows to the execution and pinned revision, consumption was declared rather than proven, and an empty archive list returned the full budget. All three are fixed above with negative controls.
+- The tracking issue also carries exits from PR 5970 posted by another session during this program; the ownership engine ignores them because they carry no program binding.
 
 - The live execution 006 has been IN_PROGRESS since 2026-12-09 at `compatibility`; nothing resumes it automatically. The cursor is readable, but no carrier consumes it.
 - Each pinned step has two orders: `step_order` (recorder index) and `execution_order`; for 28 of 40 steps the recorder index differs from the position in execution order (for example `completeness` is step_order 17 but execution_order 250). Resume must use execution_order.

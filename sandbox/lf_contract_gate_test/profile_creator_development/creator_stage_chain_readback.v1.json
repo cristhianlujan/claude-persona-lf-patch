@@ -1,0 +1,160 @@
+{
+ "schema_version": "LF_PROGRAM_CHAIN_READBACK_V1",
+ "source": "GitHub issue 5687 comments (bot-authored LF_NATIVE_SUCCESSOR_ADMISSION_V1 / LF_NATIVE_EXIT_CONTINUATION_V1), read 2026-12-15 23:08Z",
+ "tracking_issue": 5687,
+ "comments": [
+  {
+   "id": 7742034582,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T16:30:17Z",
+   "body": "LF_NATIVE_EXIT_CONTINUATION_V1\n{\"action\":\"CONTINUE_CANONICAL_NEXT_CONTRACT\",\"contracts_consumed\":2,\"effect_authority\":false,\"execution_id\":\"EXEC-NATIVE-49589387997\",\"global_completion_attested\":false,\"head_sha\":\"dbbb8f98dce78025f5cf6730b1b2b4448e61817b\",\"instruction\":\"Reconcile this exact receipt with the original owner mandate; recover its authoritative plan/cursor, consume the next eligible contract through its existing admission/dispatch route, and verify readback. Do not reopen local work, infer global completion or wait for another owner prompt.\",\"local_mandate\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"5d1ae5595839cdb532d22f8d18fee7064a77e63fa0379be25fcc91d1350bf3be\",\"pr_number\":5978,\"repository\":\"cristhianlujan/claude-persona-lf-patch\",\"scope\":\"PUBLIC_SOURCE_SANDBOX_NON_EFFECT\",\"tracking_issue\":5687},\"next_action\":\"RECOVER_CANONICAL_PARENT_CONTRACT\",\"parent_completion_attested\":false,\"program\":{\"admission_comment_id\":null,\"plan_path\":\"sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json\",\"plan_ref\":\"75f39c371700489449ef342f78ed856a10312db2\",\"plan_sha256\":\"476653ffe0f3b7c347a7ac0a8c160876a0d7572b8a6b291392624e8c1e638692\",\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_closed\":true,\"stage_id\":\"M00\"},\"receipt_sha256\":\"0537030567415babcd50876059c144ec0e681ae276e06bc2199cb3bacc64c1c8\",\"run_id\":\"49589387997\",\"scope\":\"LOCAL_PINNED_OPERATION_ONLY\",\"terminal_response_allowed\":false,\"user_action_required\":false}",
+   "body_sha256": "bb7239d8af64d67d0379e5472f770d0024a3c3b283825f28fc8c1dda1eb850b0"
+  },
+  {
+   "id": 7742376879,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T16:41:43Z",
+   "body": "LF_NATIVE_SUCCESSOR_ADMISSION_V1\n{\"consumer\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"c8724a60b9963ae5b309a59d8389dae665a8a60bf3aaf4c3bbce02da1d8cda26\",\"pr_number\":5980,\"repository\":\"cristhianlujan/claude-persona-lf-patch\"},\"effect_authority\":false,\"global_completion_attested\":false,\"predecessor_exit_comment_ids\":[7742034582],\"predecessor_receipt_sha256s\":[\"0537030567415babcd50876059c144ec0e681ae276e06bc2199cb3bacc64c1c8\"],\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_id\":\"M01\",\"state\":\"SUCCESSOR_ADMITTED_NOT_COMPLETE\"}",
+   "body_sha256": "10677c3f7c1488b157773df2830fb7cf109fcf7736b74d3463661161c4afade9"
+  },
+  {
+   "id": 7742439438,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T16:43:47Z",
+   "body": "LF_NATIVE_EXIT_CONTINUATION_V1\n{\"action\":\"CONTINUE_CANONICAL_NEXT_CONTRACT\",\"contracts_consumed\":2,\"effect_authority\":false,\"execution_id\":\"EXEC-NATIVE-49592439534\",\"global_completion_attested\":false,\"head_sha\":\"6ee48b3998eb402abc94f8e209f0d38a3a8a47cd\",\"instruction\":\"Reconcile this exact receipt with the original owner mandate; recover its authoritative plan/cursor, consume the next eligible contract through its existing admission/dispatch route, and verify readback. Do not reopen local work, infer global completion or wait for another owner prompt.\",\"local_mandate\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"c8724a60b9963ae5b309a59d8389dae665a8a60bf3aaf4c3bbce02da1d8cda26\",\"pr_number\":5980,\"repository\":\"cristhianlujan/claude-persona-lf-patch\",\"scope\":\"PUBLIC_SOURCE_SANDBOX_NON_EFFECT\",\"tracking_issue\":5687},\"next_action\":\"RECOVER_CANONICAL_PARENT_CONTRACT\",\"parent_completion_attested\":false,\"program\":{\"admission_comment_id\":7742376879,\"plan_path\":\"sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json\",\"plan_ref\":\"75f39c371700489449ef342f78ed856a10312db2\",\"plan_sha256\":\"476653ffe0f3b7c347a7ac0a8c160876a0d7572b8a6b291392624e8c1e638692\",\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_closed\":true,\"stage_id\":\"M01\"},\"receipt_sha256\":\"f549cdec4f0c724b109a437e8b17f22cd2810eccb70e3da390c7422888136dc2\",\"run_id\":\"49592439534\",\"scope\":\"LOCAL_PINNED_OPERATION_ONLY\",\"terminal_response_allowed\":false,\"user_action_required\":false}",
+   "body_sha256": "737f7d813ef3f63ea0e8f6c39d6b62b7c703624e76ca450fd8dcc3ee230ca1e5"
+  },
+  {
+   "id": 7742623180,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T16:49:54Z",
+   "body": "LF_NATIVE_EXIT_CONTINUATION_V1\n{\"action\":\"CONTINUE_CANONICAL_NEXT_CONTRACT\",\"contracts_consumed\":2,\"effect_authority\":false,\"execution_id\":\"EXEC-NATIVE-49593701401\",\"global_completion_attested\":false,\"head_sha\":\"fa64bdbc6e91a73367cb0ac25ab953cce0ce0b17\",\"instruction\":\"Reconcile this exact receipt with the original owner mandate; recover its authoritative plan/cursor, consume the next eligible contract through its existing admission/dispatch route, and verify readback. Do not reopen local work, infer global completion or wait for another owner prompt.\",\"local_mandate\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"c8724a60b9963ae5b309a59d8389dae665a8a60bf3aaf4c3bbce02da1d8cda26\",\"pr_number\":5980,\"repository\":\"cristhianlujan/claude-persona-lf-patch\",\"scope\":\"PUBLIC_SOURCE_SANDBOX_NON_EFFECT\",\"tracking_issue\":5687},\"next_action\":\"RECOVER_CANONICAL_PARENT_CONTRACT\",\"parent_completion_attested\":false,\"program\":{\"admission_comment_id\":7742376879,\"plan_path\":\"sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json\",\"plan_ref\":\"75f39c371700489449ef342f78ed856a10312db2\",\"plan_sha256\":\"476653ffe0f3b7c347a7ac0a8c160876a0d7572b8a6b291392624e8c1e638692\",\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_closed\":true,\"stage_id\":\"M01\"},\"receipt_sha256\":\"b249c44c646baa39f9ef39261b5331c3d7f1e3f593b6454c1938b2e65f14a71f\",\"run_id\":\"49593701401\",\"scope\":\"LOCAL_PINNED_OPERATION_ONLY\",\"terminal_response_allowed\":false,\"user_action_required\":false}",
+   "body_sha256": "60f0efcc51eee43cd59ac61786abc9e938b948a396fc4ca140ab094536909242"
+  },
+  {
+   "id": 7743067704,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T17:04:48Z",
+   "body": "LF_NATIVE_SUCCESSOR_ADMISSION_V1\n{\"consumer\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"c34399fe4e55d8b54406b6a852c9e5a5b0eba6e35ff7c1aeec61a3cc0f37933b\",\"pr_number\":5981,\"repository\":\"cristhianlujan/claude-persona-lf-patch\"},\"effect_authority\":false,\"global_completion_attested\":false,\"predecessor_exit_comment_ids\":[7742623180],\"predecessor_receipt_sha256s\":[\"b249c44c646baa39f9ef39261b5331c3d7f1e3f593b6454c1938b2e65f14a71f\"],\"predecessor_stage_keys\":[\"stage:2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2:M01:pr5980\"],\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_id\":\"M02\",\"state\":\"SUCCESSOR_ADMITTED_NOT_COMPLETE\"}",
+   "body_sha256": "500f147728a79cf155822d19b7d878b3c077d435fc1a282267475d4c4a43afcd"
+  },
+  {
+   "id": 7743131831,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T17:06:53Z",
+   "body": "LF_NATIVE_EXIT_CONTINUATION_V1\n{\"action\":\"CONTINUE_CANONICAL_NEXT_CONTRACT\",\"contracts_consumed\":2,\"effect_authority\":false,\"execution_id\":\"EXEC-NATIVE-49597485637\",\"global_completion_attested\":false,\"head_sha\":\"24ce6e9eec317783c88020a49546cdf1532bd3c9\",\"instruction\":\"Reconcile this exact receipt with the original owner mandate; recover its authoritative plan/cursor, consume the next eligible contract through its existing admission/dispatch route, and verify readback. Do not reopen local work, infer global completion or wait for another owner prompt.\",\"local_mandate\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"c34399fe4e55d8b54406b6a852c9e5a5b0eba6e35ff7c1aeec61a3cc0f37933b\",\"pr_number\":5981,\"repository\":\"cristhianlujan/claude-persona-lf-patch\",\"scope\":\"PUBLIC_SOURCE_SANDBOX_NON_EFFECT\",\"tracking_issue\":5687},\"next_action\":\"RECOVER_CANONICAL_PARENT_CONTRACT\",\"parent_completion_attested\":false,\"program\":{\"admission_comment_id\":7743067704,\"plan_path\":\"sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json\",\"plan_ref\":\"75f39c371700489449ef342f78ed856a10312db2\",\"plan_sha256\":\"476653ffe0f3b7c347a7ac0a8c160876a0d7572b8a6b291392624e8c1e638692\",\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_closed\":true,\"stage_id\":\"M02\"},\"receipt_sha256\":\"a66fd87a0b6f32d78877f0488c460dbd7f20c9f7e7afb8ef88eea34012cd648f\",\"run_id\":\"49597485637\",\"scope\":\"LOCAL_PINNED_OPERATION_ONLY\",\"terminal_response_allowed\":false,\"user_action_required\":false}",
+   "body_sha256": "95a926012b637bbb6c99e5210bc38d070a582bf9195f4e4a441a13f89036a4b2"
+  },
+  {
+   "id": 7749386524,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T20:50:13Z",
+   "body": "LF_NATIVE_SUCCESSOR_ADMISSION_V1\n{\"consumer\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"636bd8d041dcb9a832dd5c6453a73a1840b9c2a48ad50dc1579bea0320d49f40\",\"pr_number\":5985,\"repository\":\"cristhianlujan/claude-persona-lf-patch\"},\"effect_authority\":false,\"global_completion_attested\":false,\"predecessor_exit_comment_ids\":[7743131831],\"predecessor_receipt_sha256s\":[\"a66fd87a0b6f32d78877f0488c460dbd7f20c9f7e7afb8ef88eea34012cd648f\"],\"predecessor_stage_keys\":[\"stage:2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2:M02:pr5981\"],\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_id\":\"M03\",\"state\":\"SUCCESSOR_ADMITTED_NOT_COMPLETE\"}",
+   "body_sha256": "4dc1201c6ecfe863a312319d9793e52b0d411a69e266775ef448d996f5dccb29"
+  },
+  {
+   "id": 7749439254,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T20:52:12Z",
+   "body": "LF_NATIVE_EXIT_CONTINUATION_V1\n{\"action\":\"CONTINUE_CANONICAL_NEXT_CONTRACT\",\"contracts_consumed\":2,\"effect_authority\":false,\"execution_id\":\"EXEC-NATIVE-49644092249\",\"global_completion_attested\":false,\"head_sha\":\"16e631b82343d71ac9cf0ab2f79a8095c833d29c\",\"instruction\":\"Reconcile this exact receipt with the original owner mandate; recover its authoritative plan/cursor, consume the next eligible contract through its existing admission/dispatch route, and verify readback. Do not reopen local work, infer global completion or wait for another owner prompt.\",\"local_mandate\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"636bd8d041dcb9a832dd5c6453a73a1840b9c2a48ad50dc1579bea0320d49f40\",\"pr_number\":5985,\"repository\":\"cristhianlujan/claude-persona-lf-patch\",\"scope\":\"PUBLIC_SOURCE_SANDBOX_NON_EFFECT\",\"tracking_issue\":5687},\"next_action\":\"RECOVER_CANONICAL_PARENT_CONTRACT\",\"parent_completion_attested\":false,\"program\":{\"admission_comment_id\":7749386524,\"plan_path\":\"sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json\",\"plan_ref\":\"75f39c371700489449ef342f78ed856a10312db2\",\"plan_sha256\":\"476653ffe0f3b7c347a7ac0a8c160876a0d7572b8a6b291392624e8c1e638692\",\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_closed\":true,\"stage_id\":\"M03\"},\"receipt_sha256\":\"f35ce2747407651cc6eaeeafc56d9bd067c760b4ebe2d1e45fa864da2f455de4\",\"run_id\":\"49644092249\",\"scope\":\"LOCAL_PINNED_OPERATION_ONLY\",\"terminal_response_allowed\":false,\"user_action_required\":false}",
+   "body_sha256": "6944b915efb4ee55a40dea55156d3521e6995476cb6d25a8aa98bf46c96b9a5a"
+  },
+  {
+   "id": 7749721643,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T21:02:32Z",
+   "body": "LF_NATIVE_EXIT_CONTINUATION_V1\n{\"action\":\"CONTINUE_CANONICAL_NEXT_CONTRACT\",\"contracts_consumed\":2,\"effect_authority\":false,\"execution_id\":\"EXEC-NATIVE-49646090625\",\"global_completion_attested\":false,\"head_sha\":\"9909e64d9226b294ad655ce6d900f008965f4ebc\",\"instruction\":\"Reconcile this exact receipt with the original owner mandate; recover its authoritative plan/cursor, consume the next eligible contract through its existing admission/dispatch route, and verify readback. Do not reopen local work, infer global completion or wait for another owner prompt.\",\"local_mandate\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"636bd8d041dcb9a832dd5c6453a73a1840b9c2a48ad50dc1579bea0320d49f40\",\"pr_number\":5985,\"repository\":\"cristhianlujan/claude-persona-lf-patch\",\"scope\":\"PUBLIC_SOURCE_SANDBOX_NON_EFFECT\",\"tracking_issue\":5687},\"next_action\":\"RECOVER_CANONICAL_PARENT_CONTRACT\",\"parent_completion_attested\":false,\"program\":{\"admission_comment_id\":7749386524,\"plan_path\":\"sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json\",\"plan_ref\":\"75f39c371700489449ef342f78ed856a10312db2\",\"plan_sha256\":\"476653ffe0f3b7c347a7ac0a8c160876a0d7572b8a6b291392624e8c1e638692\",\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_closed\":true,\"stage_id\":\"M03\"},\"receipt_sha256\":\"334019f6222aeb848a2e68ab2283222ff834f7bd6c5c2e8290ac2b5ffd26cbfd\",\"run_id\":\"49646090625\",\"scope\":\"LOCAL_PINNED_OPERATION_ONLY\",\"terminal_response_allowed\":false,\"user_action_required\":false}",
+   "body_sha256": "23a5ea857c7a81ff6d11991e2cc6f7f0e2e25f131730d8cd057b1c249e503ad9"
+  },
+  {
+   "id": 7749884233,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T21:08:39Z",
+   "body": "LF_NATIVE_EXIT_CONTINUATION_V1\n{\"action\":\"CONTINUE_CANONICAL_NEXT_CONTRACT\",\"contracts_consumed\":2,\"effect_authority\":false,\"execution_id\":\"EXEC-NATIVE-49647312244\",\"global_completion_attested\":false,\"head_sha\":\"17ad12a00c8857363ed097695a35ed10b965a91e\",\"instruction\":\"Reconcile this exact receipt with the original owner mandate; recover its authoritative plan/cursor, consume the next eligible contract through its existing admission/dispatch route, and verify readback. Do not reopen local work, infer global completion or wait for another owner prompt.\",\"local_mandate\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"636bd8d041dcb9a832dd5c6453a73a1840b9c2a48ad50dc1579bea0320d49f40\",\"pr_number\":5985,\"repository\":\"cristhianlujan/claude-persona-lf-patch\",\"scope\":\"PUBLIC_SOURCE_SANDBOX_NON_EFFECT\",\"tracking_issue\":5687},\"next_action\":\"RECOVER_CANONICAL_PARENT_CONTRACT\",\"parent_completion_attested\":false,\"program\":{\"admission_comment_id\":7749386524,\"plan_path\":\"sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json\",\"plan_ref\":\"75f39c371700489449ef342f78ed856a10312db2\",\"plan_sha256\":\"476653ffe0f3b7c347a7ac0a8c160876a0d7572b8a6b291392624e8c1e638692\",\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_closed\":true,\"stage_id\":\"M03\"},\"receipt_sha256\":\"9a1e2db0760fda51ade89ca07302564a1ed8f9eb0225de7a636402bca0c5e3f1\",\"run_id\":\"49647312244\",\"scope\":\"LOCAL_PINNED_OPERATION_ONLY\",\"terminal_response_allowed\":false,\"user_action_required\":false}",
+   "body_sha256": "d5ea53f51cba314dadf3347aa3251d39f48ce940b5aa83bd888b1411eea318c6"
+  },
+  {
+   "id": 7752046995,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T22:32:29Z",
+   "body": "LF_NATIVE_SUCCESSOR_ADMISSION_V1\n{\"consumer\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"12bfebf37e6ccdd9deba78f33b008e5a915c4c32039a0330811e927dce151588\",\"pr_number\":5987,\"repository\":\"cristhianlujan/claude-persona-lf-patch\"},\"effect_authority\":false,\"global_completion_attested\":false,\"predecessor_exit_comment_ids\":[7749884233],\"predecessor_receipt_sha256s\":[\"9a1e2db0760fda51ade89ca07302564a1ed8f9eb0225de7a636402bca0c5e3f1\"],\"predecessor_stage_keys\":[\"stage:2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2:M03:pr5985\"],\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_id\":\"M04\",\"state\":\"SUCCESSOR_ADMITTED_NOT_COMPLETE\"}",
+   "body_sha256": "950881b3fc4b824d6c59aeaa4b84b87d327a2c0bdc43cb710499bdc9155f8517"
+  },
+  {
+   "id": 7752094828,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T22:34:29Z",
+   "body": "LF_NATIVE_EXIT_CONTINUATION_V1\n{\"action\":\"CONTINUE_CANONICAL_NEXT_CONTRACT\",\"contracts_consumed\":2,\"effect_authority\":false,\"execution_id\":\"EXEC-NATIVE-49664033852\",\"global_completion_attested\":false,\"head_sha\":\"07dc5cb2a546c762e0a1c76fb51b1b8496436614\",\"instruction\":\"Reconcile this exact receipt with the original owner mandate; recover its authoritative plan/cursor, consume the next eligible contract through its existing admission/dispatch route, and verify readback. Do not reopen local work, infer global completion or wait for another owner prompt.\",\"local_mandate\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"12bfebf37e6ccdd9deba78f33b008e5a915c4c32039a0330811e927dce151588\",\"pr_number\":5987,\"repository\":\"cristhianlujan/claude-persona-lf-patch\",\"scope\":\"PUBLIC_SOURCE_SANDBOX_NON_EFFECT\",\"tracking_issue\":5687},\"next_action\":\"RECOVER_CANONICAL_PARENT_CONTRACT\",\"parent_completion_attested\":false,\"program\":{\"admission_comment_id\":7752046995,\"plan_path\":\"sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json\",\"plan_ref\":\"75f39c371700489449ef342f78ed856a10312db2\",\"plan_sha256\":\"476653ffe0f3b7c347a7ac0a8c160876a0d7572b8a6b291392624e8c1e638692\",\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_closed\":true,\"stage_id\":\"M04\"},\"receipt_sha256\":\"c89ad63b1127912aa213169e7bc9b31c11ec73665b92ef946f86b106e1dbb8bb\",\"run_id\":\"49664033852\",\"scope\":\"LOCAL_PINNED_OPERATION_ONLY\",\"terminal_response_allowed\":false,\"user_action_required\":false}",
+   "body_sha256": "9f44e65308525174ec78b65c998449847f3b9bd44dd284069f5986ce0d453648"
+  },
+  {
+   "id": 7752377662,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T22:46:26Z",
+   "body": "LF_NATIVE_EXIT_CONTINUATION_V1\n{\"action\":\"CONTINUE_CANONICAL_NEXT_CONTRACT\",\"contracts_consumed\":2,\"effect_authority\":false,\"execution_id\":\"EXEC-NATIVE-49666245232\",\"global_completion_attested\":false,\"head_sha\":\"33690176b0a8ef5cf4c1c39f98231e77ddcfee7a\",\"instruction\":\"Reconcile this exact receipt with the original owner mandate; recover its authoritative plan/cursor, consume the next eligible contract through its existing admission/dispatch route, and verify readback. Do not reopen local work, infer global completion or wait for another owner prompt.\",\"local_mandate\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"12bfebf37e6ccdd9deba78f33b008e5a915c4c32039a0330811e927dce151588\",\"pr_number\":5987,\"repository\":\"cristhianlujan/claude-persona-lf-patch\",\"scope\":\"PUBLIC_SOURCE_SANDBOX_NON_EFFECT\",\"tracking_issue\":5687},\"next_action\":\"RECOVER_CANONICAL_PARENT_CONTRACT\",\"parent_completion_attested\":false,\"program\":{\"admission_comment_id\":7752046995,\"plan_path\":\"sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json\",\"plan_ref\":\"75f39c371700489449ef342f78ed856a10312db2\",\"plan_sha256\":\"476653ffe0f3b7c347a7ac0a8c160876a0d7572b8a6b291392624e8c1e638692\",\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_closed\":true,\"stage_id\":\"M04\"},\"receipt_sha256\":\"2dd371d931b0cb131d2c279b13bc3404d2e544cc602c623fd957d889f3fea5fb\",\"run_id\":\"49666245232\",\"scope\":\"LOCAL_PINNED_OPERATION_ONLY\",\"terminal_response_allowed\":false,\"user_action_required\":false}",
+   "body_sha256": "d1750ba1a7958145456cc1c1fed2ffc8b518fc320e317e6191b6c34b234c863d"
+  },
+  {
+   "id": 7752497812,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T22:51:39Z",
+   "body": "LF_NATIVE_SUCCESSOR_ADMISSION_V1\n{\"consumer\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"60f566d6f76ca095b5298e44d0c367149a3e3966facc061a0286d31415f13564\",\"pr_number\":5991,\"repository\":\"cristhianlujan/claude-persona-lf-patch\"},\"effect_authority\":false,\"global_completion_attested\":false,\"predecessor_exit_comment_ids\":[7752377662],\"predecessor_receipt_sha256s\":[\"2dd371d931b0cb131d2c279b13bc3404d2e544cc602c623fd957d889f3fea5fb\"],\"predecessor_stage_keys\":[\"stage:2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2:M04:pr5987\"],\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_id\":\"M05\",\"state\":\"SUCCESSOR_ADMITTED_NOT_COMPLETE\"}",
+   "body_sha256": "2cb841250c2d2deb4064aab444f2aee3d1a1b15d9fb4a51be861ee68e48f59ae"
+  },
+  {
+   "id": 7752547546,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T22:53:50Z",
+   "body": "LF_NATIVE_EXIT_CONTINUATION_V1\n{\"action\":\"CONTINUE_CANONICAL_NEXT_CONTRACT\",\"contracts_consumed\":2,\"effect_authority\":false,\"execution_id\":\"EXEC-NATIVE-49667567866\",\"global_completion_attested\":false,\"head_sha\":\"d4168ca888ed6a81ea1a98a91c997b915189602b\",\"instruction\":\"Reconcile this exact receipt with the original owner mandate; recover its authoritative plan/cursor, consume the next eligible contract through its existing admission/dispatch route, and verify readback. Do not reopen local work, infer global completion or wait for another owner prompt.\",\"local_mandate\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"60f566d6f76ca095b5298e44d0c367149a3e3966facc061a0286d31415f13564\",\"pr_number\":5991,\"repository\":\"cristhianlujan/claude-persona-lf-patch\",\"scope\":\"PUBLIC_SOURCE_SANDBOX_NON_EFFECT\",\"tracking_issue\":5687},\"next_action\":\"RECOVER_CANONICAL_PARENT_CONTRACT\",\"parent_completion_attested\":false,\"program\":{\"admission_comment_id\":7752497812,\"plan_path\":\"sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json\",\"plan_ref\":\"75f39c371700489449ef342f78ed856a10312db2\",\"plan_sha256\":\"476653ffe0f3b7c347a7ac0a8c160876a0d7572b8a6b291392624e8c1e638692\",\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_closed\":true,\"stage_id\":\"M05\"},\"receipt_sha256\":\"39a0de56a821e5190976bbe54c94b07981a56d69a8b74587847883c7d30e0581\",\"run_id\":\"49667567866\",\"scope\":\"LOCAL_PINNED_OPERATION_ONLY\",\"terminal_response_allowed\":false,\"user_action_required\":false}",
+   "body_sha256": "916ef9f930af6f51367e7e54a58b97faed1962900277b92f21cad55a5ccf0e37"
+  },
+  {
+   "id": 7752665786,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T22:59:00Z",
+   "body": "LF_NATIVE_EXIT_CONTINUATION_V1\n{\"action\":\"CONTINUE_CANONICAL_NEXT_CONTRACT\",\"contracts_consumed\":2,\"effect_authority\":false,\"execution_id\":\"EXEC-NATIVE-49668406354\",\"global_completion_attested\":false,\"head_sha\":\"838fd426fecc2ad6721a0cd410ed314e41d385c0\",\"instruction\":\"Reconcile this exact receipt with the original owner mandate; recover its authoritative plan/cursor, consume the next eligible contract through its existing admission/dispatch route, and verify readback. Do not reopen local work, infer global completion or wait for another owner prompt.\",\"local_mandate\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"60f566d6f76ca095b5298e44d0c367149a3e3966facc061a0286d31415f13564\",\"pr_number\":5991,\"repository\":\"cristhianlujan/claude-persona-lf-patch\",\"scope\":\"PUBLIC_SOURCE_SANDBOX_NON_EFFECT\",\"tracking_issue\":5687},\"next_action\":\"RECOVER_CANONICAL_PARENT_CONTRACT\",\"parent_completion_attested\":false,\"program\":{\"admission_comment_id\":7752497812,\"plan_path\":\"sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json\",\"plan_ref\":\"75f39c371700489449ef342f78ed856a10312db2\",\"plan_sha256\":\"476653ffe0f3b7c347a7ac0a8c160876a0d7572b8a6b291392624e8c1e638692\",\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_closed\":true,\"stage_id\":\"M05\"},\"receipt_sha256\":\"9d3d4c2d33bd2c4b84678d353b50c929d4b4d4612b512289b7777308ccaf3545\",\"run_id\":\"49668406354\",\"scope\":\"LOCAL_PINNED_OPERATION_ONLY\",\"terminal_response_allowed\":false,\"user_action_required\":false}",
+   "body_sha256": "2cac8616184b986b395a7d13d22a01f8ae53d5c469b3cbdbc28c1505b3a4958a"
+  },
+  {
+   "id": 7752785714,
+   "user": {
+    "login": "github-actions[bot]"
+   },
+   "created_at": "2026-12-15T23:04:10Z",
+   "body": "LF_NATIVE_SUCCESSOR_ADMISSION_V1\n{\"consumer\":{\"branch\":\"claude/project-thread-1wik6q\",\"mandate_sha256\":\"20c8f143b16905da04b724ca54cf1d77f717c8f1feacf539c4b8d040fa6a3950\",\"pr_number\":5992,\"repository\":\"cristhianlujan/claude-persona-lf-patch\"},\"effect_authority\":false,\"global_completion_attested\":false,\"predecessor_exit_comment_ids\":[7752665786],\"predecessor_receipt_sha256s\":[\"9d3d4c2d33bd2c4b84678d353b50c929d4b4d4612b512289b7777308ccaf3545\"],\"predecessor_stage_keys\":[\"stage:2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2:M05:pr5991\"],\"program_sha256\":\"2084f446bb683af774266ae8503b730443329899a51a8090145458d4b45a1bf2\",\"stage_id\":\"M06\",\"state\":\"SUCCESSOR_ADMITTED_NOT_COMPLETE\"}",
+   "body_sha256": "c635472b22f6e83b3d0c2b54470c2641a319d4e5fc927837af11fd77cf56726f"
+  }
+ ]
+}
