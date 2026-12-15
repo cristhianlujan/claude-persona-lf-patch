@@ -5223,7 +5223,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
           sudo apt-get update -qq
           sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng fonts-dejavu-core
-          python -m pip install -q -r sandbox/story_creator_p0_visual/v1.1/requirements-p0-visual-quality.txt
+          python -m pip install -q -r sandbox/story_creator_p0_visual/v1.1/requirements-p0-visual-quality.txt 'jsonschema==4.26.0'
           gate=sandbox/lf_contract_gate_test/visual_evidence_gate
           sha256sum "$gate/visual_evidence_gate_v1.py" "$gate/test_visual_evidence_gate_v1.py"
           python "$gate/visual_evidence_gate_v1.py" --self-test
