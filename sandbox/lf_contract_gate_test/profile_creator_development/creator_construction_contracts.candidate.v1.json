@@ -1,0 +1,1124 @@
+{
+ "schema_version": "LF_CONSTRUCTION_CONTRACTS_CANDIDATE_V1",
+ "operation_code": "CREACION_PERFIL_LF",
+ "base_snapshot": "creator_step_contracts_snapshot.v0_2.json",
+ "status": "CANDIDATE_NOT_ACTIVATED",
+ "external_inputs": [
+  "profile_request_packet",
+  "operation_steps"
+ ],
+ "interface_needs": [
+  {
+   "interface_code": "LF_EXECUTION_REGISTRY_V1",
+   "purpose": "Open and read back the governed execution record",
+   "selection": "DISCOVER_BY_INTERFACE",
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_EXECUTION_REGISTRY_V1",
+    "required_fields": {
+     "execution_id": "string",
+     "operation_code": "string",
+     "status": "string"
+    }
+   },
+   "contract_sha256": "c05b25dd374b522535eb91392b38ed8d03cf25f6ef862021c0f9d8839ce50de4"
+  },
+  {
+   "interface_code": "LF_ROUTER_CONTEXT_V1",
+   "purpose": "Read the Router context handed to the operation",
+   "selection": "DISCOVER_BY_INTERFACE",
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_ROUTER_CONTEXT_V1",
+    "required_fields": {
+     "router_context": "object",
+     "stage1": "object"
+    }
+   },
+   "contract_sha256": "23dd28cfdd0202087850cb4d3a50726d979a19a0a11e73f5d15025d1d459eb3b"
+  },
+  {
+   "interface_code": "LF_AUTHORITY_SOURCE_READ_V1",
+   "purpose": "Read current operational authority and inventory",
+   "selection": "DISCOVER_BY_INTERFACE",
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_AUTHORITY_SOURCE_READ_V1",
+    "required_fields": {
+     "source_ref": "string",
+     "version": "string",
+     "sha256": "string"
+    }
+   },
+   "contract_sha256": "021638ec22afc792ece9e28f87b7217e93243c5f6f4e39f05c7913b13985ea73"
+  },
+  {
+   "interface_code": "LF_ARTIFACT_DESTINATION_REGISTRY_V1",
+   "purpose": "Resolve repository, path and destination roles for an output type",
+   "selection": "DISCOVER_BY_INTERFACE",
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_ARTIFACT_DESTINATION_REGISTRY_V1",
+    "required_fields": {
+     "repo": "string",
+     "branch": "string",
+     "base_folder": "string",
+     "artifact_type": "string"
+    }
+   },
+   "contract_sha256": "7caedf033303e9291275f1213e2d58dd21003b58bb20132b6d6f01285905e52a"
+  },
+  {
+   "interface_code": "LF_PACK_TEMPLATE_REGISTRY_V1",
+   "purpose": "Resolve the pack template and required files for an output type",
+   "selection": "DISCOVER_BY_INTERFACE",
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_PACK_TEMPLATE_REGISTRY_V1",
+    "required_fields": {
+     "template_code": "string",
+     "required_files": "array"
+    }
+   },
+   "contract_sha256": "cff18371d3e506199dd89b98672357b72f72185d0369b2a151d70d7ecfebe011"
+  },
+  {
+   "interface_code": "LF_REPOSITORY_SOURCE_READ_V1",
+   "purpose": "Read exact repository sources and read back written files",
+   "selection": "DISCOVER_BY_INTERFACE",
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_REPOSITORY_SOURCE_READ_V1",
+    "required_fields": {
+     "repo": "string",
+     "ref": "string",
+     "path": "string",
+     "blob_sha": "string"
+    }
+   },
+   "contract_sha256": "3cb157f28e5c81a5950de2ffab25a9365773b06dd457274fb03a007a8fad2983"
+  },
+  {
+   "interface_code": "LF_REPOSITORY_CANDIDATE_WRITE_V1",
+   "purpose": "Write candidate files to an isolated branch",
+   "selection": "DISCOVER_BY_INTERFACE",
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_REPOSITORY_CANDIDATE_WRITE_V1",
+    "required_fields": {
+     "repo": "string",
+     "branch": "string",
+     "commit_sha": "string",
+     "written_files": "array"
+    }
+   },
+   "contract_sha256": "506f5abaa5b6a8ecdcbbc58cc44a7adc54e58b0493c4a3f3b4ac5b57f0567ca2"
+  },
+  {
+   "interface_code": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "purpose": "Produce reasoning artifacts with the current native model (zero cost)",
+   "selection": "DISCOVER_BY_INTERFACE",
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_NATIVE_REASONING_PRODUCER_V1",
+    "required_fields": {
+     "output_text": "string",
+     "model_identity": "string",
+     "cost_class": "string"
+    }
+   },
+   "contract_sha256": "4e47f173deea595deae8471000dad447fc0caf8f25181e9ffa036aa10bce14fa"
+  },
+  {
+   "interface_code": "LF_STEP_JUDGE_V1",
+   "purpose": "Evaluate a step output against its contract and judge criteria",
+   "selection": "DISCOVER_BY_INTERFACE",
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_STEP_JUDGE_V1",
+    "required_fields": {
+     "verdict": "string",
+     "findings": "array"
+    }
+   },
+   "contract_sha256": "1d9447ff84afcac7ceaf5a2f274cc9b758bae13a1a937ebca63315e189132667"
+  },
+  {
+   "interface_code": "LF_EVENT_LOG_V1",
+   "purpose": "Record operation events",
+   "selection": "DISCOVER_BY_INTERFACE",
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_EVENT_LOG_V1",
+    "required_fields": {
+     "event_id": "string"
+    }
+   },
+   "contract_sha256": "f28c56b136552b4f4e6983d7d4ac0a92bc5bdabfc9335d7c70f5d8512b31603d"
+  },
+  {
+   "interface_code": "LF_EXECUTION_CLOSE_V1",
+   "purpose": "Close the execution and report with evidence",
+   "selection": "DISCOVER_BY_INTERFACE",
+   "compatibility": "ASSESS_THEN_ADAPT",
+   "contract": {
+    "interface_code": "LF_EXECUTION_CLOSE_V1",
+    "required_fields": {
+     "status": "string",
+     "evidence": "object"
+    }
+   },
+   "contract_sha256": "93c3a9144df6dadbb20271b0c48b2f2991a99d2149ce7c6a7852371812aedf58"
+  }
+ ],
+ "steps": [
+  {
+   "step_id": "init_execution",
+   "owner_interface": "LF_EXECUTION_REGISTRY_V1",
+   "from_steps": [],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps"
+   ],
+   "output": "execution_row_created",
+   "contract_code": "CONTRACT_CREACION_PERFIL_S0A_INIT_EXECUTION_V1",
+   "evidence_keys": [
+    "execution_row_created",
+    "execution_id",
+    "operation_code",
+    "target_type",
+    "status",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "router",
+   "owner_interface": "LF_ROUTER_CONTEXT_V1",
+   "from_steps": [
+    "init_execution"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "execution_row_created"
+   ],
+   "output": "router_read",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_ROUTER_V1",
+   "evidence_keys": [
+    "router_read",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "operational_source",
+   "owner_interface": "LF_AUTHORITY_SOURCE_READ_V1",
+   "from_steps": [
+    "router"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "router_read"
+   ],
+   "output": "source_read",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_OPERATIONAL_SOURCE_V1",
+   "evidence_keys": [
+    "source_read",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "creator_asset",
+   "owner_interface": "LF_AUTHORITY_SOURCE_READ_V1",
+   "from_steps": [
+    "operational_source"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "source_read"
+   ],
+   "output": "act0045_checked",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CREATOR_ASSET_V1",
+   "evidence_keys": [
+    "act0045_checked",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "repo_matrix_read",
+   "owner_interface": "LF_ARTIFACT_DESTINATION_REGISTRY_V1",
+   "from_steps": [
+    "operational_source"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "source_read"
+   ],
+   "output": "matriz_repos_lf_yaml_read",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_REPO_MATRIX_READ_V1",
+   "evidence_keys": [
+    "matriz_repos_lf_yaml_read",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "contract_read",
+   "owner_interface": "LF_REPOSITORY_SOURCE_READ_V1",
+   "from_steps": [
+    "operational_source"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "source_read"
+   ],
+   "output": "contrato_perfil_lf_yaml_read",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CONTRACT_READ_V1",
+   "evidence_keys": [
+    "contrato_perfil_lf_yaml_read",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "repo_inventory_full",
+   "owner_interface": "LF_REPOSITORY_SOURCE_READ_V1",
+   "from_steps": [
+    "repo_matrix_read"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "matriz_repos_lf_yaml_read"
+   ],
+   "output": "repo_inventory_operational_report",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_REPO_INVENTORY_FULL_V1",
+   "evidence_keys": [
+    "repo_inventory_operational_report",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "destination_validate",
+   "owner_interface": "LF_ARTIFACT_DESTINATION_REGISTRY_V1",
+   "from_steps": [
+    "repo_matrix_read",
+    "repo_inventory_full"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "matriz_repos_lf_yaml_read",
+    "repo_inventory_operational_report"
+   ],
+   "output": "repo_path_file_validated",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_DESTINATION_VALIDATE_V1",
+   "evidence_keys": [
+    "repo",
+    "branch",
+    "base_folder",
+    "package_root",
+    "artifact_type",
+    "destination_source",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "intake",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "router",
+    "contract_read"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "router_read",
+    "contrato_perfil_lf_yaml_read"
+   ],
+   "output": "intake_minimo",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_INTAKE_V1",
+   "evidence_keys": [
+    "intake_minimo",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "duplicate_check",
+   "owner_interface": "LF_AUTHORITY_SOURCE_READ_V1",
+   "from_steps": [
+    "intake"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "intake_minimo"
+   ],
+   "output": "duplicate_checked",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_DUPLICATE_CHECK_V1",
+   "evidence_keys": [
+    "duplicate_checked",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "classification",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "intake",
+    "duplicate_check"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "intake_minimo",
+    "duplicate_checked"
+   ],
+   "output": "perfil_lf_classified",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CLASSIFICATION_V1",
+   "evidence_keys": [
+    "perfil_lf_classified",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "generic_vs_specific",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "classification"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "perfil_lf_classified"
+   ],
+   "output": "naming_validated",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_GENERIC_VS_SPECIFIC_V1",
+   "evidence_keys": [
+    "naming_validated",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "research_pack",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "classification"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "perfil_lf_classified"
+   ],
+   "output": "internal_public_trusted_sources",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_RESEARCH_PACK_V1",
+   "evidence_keys": [
+    "internal_public_trusted_sources",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "research_to_rules_matrix",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "research_pack"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "internal_public_trusted_sources"
+   ],
+   "output": "research_to_rules_matrix_present",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_RESEARCH_TO_RULES_MATRIX_V1",
+   "evidence_keys": [
+    "research_to_rules_matrix_present",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "decision_matrix",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "research_to_rules_matrix"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "research_to_rules_matrix_present"
+   ],
+   "output": "decision_matrix_present",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_DECISION_MATRIX_V1",
+   "evidence_keys": [
+    "decision_matrix_present",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "canonical_design",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "contract_read",
+    "generic_vs_specific",
+    "decision_matrix"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "contrato_perfil_lf_yaml_read",
+    "naming_validated",
+    "decision_matrix_present"
+   ],
+   "output": "design_complete",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CANONICAL_DESIGN_V1",
+   "evidence_keys": [
+    "design_complete",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "operational_evidence_pack_check",
+   "owner_interface": "LF_PACK_TEMPLATE_REGISTRY_V1",
+   "from_steps": [
+    "canonical_design"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete"
+   ],
+   "output": "examples_fixtures_evals_judges_self_repair_or_explicit_na",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_OPERATIONAL_EVIDENCE_PACK_CHECK_V1",
+   "evidence_keys": [
+    "required_files",
+    "selected_optional_files",
+    "optional_files_skipped",
+    "examples_status",
+    "fixtures_status",
+    "evals_status",
+    "judges_status",
+    "schemas_status",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "step_depth_validation",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "canonical_design",
+    "operational_evidence_pack_check"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete",
+    "examples_fixtures_evals_judges_self_repair_or_explicit_na"
+   ],
+   "output": "step_has_depth_evidence_payload",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_STEP_DEPTH_VALIDATION_V1",
+   "evidence_keys": [
+    "step_has_depth_evidence_payload",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "pack_internal_depth_validation",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "canonical_design",
+    "operational_evidence_pack_check"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete",
+    "examples_fixtures_evals_judges_self_repair_or_explicit_na"
+   ],
+   "output": "pack_items_have_depth_matrix",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_PACK_INTERNAL_DEPTH_VALIDATION_V1",
+   "evidence_keys": [
+    "pack_items_have_depth_matrix",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "examples_depth_validation",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "canonical_design",
+    "operational_evidence_pack_check"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete",
+    "examples_fixtures_evals_judges_self_repair_or_explicit_na"
+   ],
+   "output": "examples_are_robust_and_testable",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_EXAMPLES_DEPTH_VALIDATION_V1",
+   "evidence_keys": [
+    "examples_are_robust_and_testable",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "evals_depth_validation",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "canonical_design",
+    "operational_evidence_pack_check"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete",
+    "examples_fixtures_evals_judges_self_repair_or_explicit_na"
+   ],
+   "output": "evals_are_executable_with_expected_result",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1",
+   "evidence_keys": [
+    "evals_are_executable_with_expected_result",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "judge_depth_validation",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "canonical_design",
+    "operational_evidence_pack_check"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete",
+    "examples_fixtures_evals_judges_self_repair_or_explicit_na"
+   ],
+   "output": "judges_have_fail_if_thresholds_and_overrides",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_JUDGE_DEPTH_VALIDATION_V1",
+   "evidence_keys": [
+    "judges_have_fail_if_thresholds_and_overrides",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "schema_depth_validation",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "canonical_design",
+    "operational_evidence_pack_check"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete",
+    "examples_fixtures_evals_judges_self_repair_or_explicit_na"
+   ],
+   "output": "schemas_require_non_generic_evidence",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_SCHEMA_DEPTH_VALIDATION_V1",
+   "evidence_keys": [
+    "schemas_require_non_generic_evidence",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "output_modes_validation",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "canonical_design",
+    "operational_evidence_pack_check"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete",
+    "examples_fixtures_evals_judges_self_repair_or_explicit_na"
+   ],
+   "output": "closed_output_modes_and_templates_present",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_OUTPUT_MODES_VALIDATION_V1",
+   "evidence_keys": [
+    "closed_output_modes_and_templates_present",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "blocking_overrides_validation",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "canonical_design",
+    "operational_evidence_pack_check"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete",
+    "examples_fixtures_evals_judges_self_repair_or_explicit_na"
+   ],
+   "output": "blocking_overrides_prevent_weak_depth_close",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_BLOCKING_OVERRIDES_VALIDATION_V1",
+   "evidence_keys": [
+    "blocking_overrides_prevent_weak_depth_close",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "completeness",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "canonical_design",
+    "operational_evidence_pack_check"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete",
+    "examples_fixtures_evals_judges_self_repair_or_explicit_na"
+   ],
+   "output": "output_completeness",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_COMPLETENESS_V1",
+   "evidence_keys": [
+    "output_completeness",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "compatibility",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "contract_read",
+    "canonical_design"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "contrato_perfil_lf_yaml_read",
+    "design_complete"
+   ],
+   "output": "compatibility_checked",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_COMPATIBILITY_V1",
+   "evidence_keys": [
+    "compatibility_checked",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "rubric",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "canonical_design"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete"
+   ],
+   "output": "rubric_result",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_RUBRIC_V1",
+   "evidence_keys": [
+    "rubric_result",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "sandbox",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "canonical_design",
+    "operational_evidence_pack_check"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete",
+    "examples_fixtures_evals_judges_self_repair_or_explicit_na"
+   ],
+   "output": "sandbox_result",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_SANDBOX_V1",
+   "evidence_keys": [
+    "sandbox_result",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "manifest",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "canonical_design",
+    "sandbox"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "design_complete",
+    "sandbox_result"
+   ],
+   "output": "manifest_present",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_MANIFEST_V1",
+   "evidence_keys": [
+    "manifest_present",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "rule_trace",
+   "owner_interface": "LF_NATIVE_REASONING_PRODUCER_V1",
+   "from_steps": [
+    "research_to_rules_matrix",
+    "manifest"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "research_to_rules_matrix_present",
+    "manifest_present"
+   ],
+   "output": "trace_present",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_RULE_TRACE_V1",
+   "evidence_keys": [
+    "trace_present",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "partial_scope_guard",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "intake",
+    "manifest"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "intake_minimo",
+    "manifest_present"
+   ],
+   "output": "no_partial_scope_bypass_or_blocked_scope_bypass_attempt",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_PARTIAL_SCOPE_GUARD_V1",
+   "evidence_keys": [
+    "no_partial_scope_bypass_or_blocked_scope_bypass_attempt",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "pre_destination_resolution_gate",
+   "owner_interface": "LF_ARTIFACT_DESTINATION_REGISTRY_V1",
+   "from_steps": [
+    "destination_validate",
+    "manifest"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "repo_path_file_validated",
+    "manifest_present"
+   ],
+   "output": "required_destination_roles_resolved_or_blocked_before_write",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_PRE_DESTINATION_RESOLUTION_GATE_V1",
+   "evidence_keys": [
+    "required_destination_roles",
+    "configured_destination_roles",
+    "missing_required_roles",
+    "write_plan",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "pre_write_execution_binding_gate",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "pre_destination_resolution_gate",
+    "manifest"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "required_destination_roles_resolved_or_blocked_before_write",
+    "manifest_present"
+   ],
+   "output": "execution_bound_to_target_before_change",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_PRE_WRITE_EXECUTION_BINDING_GATE_V1",
+   "evidence_keys": [
+    "packet_id",
+    "candidate_hash",
+    "estado_recibido",
+    "write_plan_hash",
+    "files_ready",
+    "pre_write_gate_passed",
+    "no_blockers",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "github_write",
+   "owner_interface": "LF_REPOSITORY_CANDIDATE_WRITE_V1",
+   "from_steps": [
+    "pre_write_execution_binding_gate"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "execution_bound_to_target_before_change"
+   ],
+   "output": "file_commit_sha",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_GITHUB_WRITE_V1",
+   "evidence_keys": [
+    "repo",
+    "branch",
+    "written_files",
+    "commit_sha",
+    "partial_write_detected",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "github_readback",
+   "owner_interface": "LF_REPOSITORY_SOURCE_READ_V1",
+   "from_steps": [
+    "github_write"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "file_commit_sha"
+   ],
+   "output": "file_readback_sha",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_GITHUB_READBACK_V1",
+   "evidence_keys": [
+    "repo",
+    "branch",
+    "readback_files",
+    "sha_match_status",
+    "files_count",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "evidence_log",
+   "owner_interface": "LF_EVENT_LOG_V1",
+   "from_steps": [
+    "github_readback"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "file_readback_sha"
+   ],
+   "output": "lf_eventos_if_available_and_no_scope_bypass",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_EVIDENCE_LOG_V1",
+   "evidence_keys": [
+    "lf_eventos_if_available_and_no_scope_bypass",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "contract_judge",
+   "owner_interface": "LF_STEP_JUDGE_V1",
+   "from_steps": [
+    "github_readback",
+    "completeness",
+    "rule_trace"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "file_readback_sha",
+    "output_completeness",
+    "trace_present"
+   ],
+   "output": "judge_pass_and_no_scope_bypass",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CONTRACT_JUDGE_V1",
+   "evidence_keys": [
+    "required_steps_clean_pass",
+    "missing_contracts",
+    "missing_judges",
+    "generic_critical_contracts",
+    "judge_result",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "close",
+   "owner_interface": "LF_EXECUTION_CLOSE_V1",
+   "from_steps": [
+    "contract_judge"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "judge_pass_and_no_scope_bypass"
+   ],
+   "output": "no_blocking_observations_and_no_scope_bypass",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_CLOSE_V1",
+   "evidence_keys": [
+    "resultado",
+    "evidencia_minima",
+    "siguiente_gate",
+    "no_officialization_claim",
+    "open_blockers",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  },
+  {
+   "step_id": "report_output",
+   "owner_interface": "LF_EXECUTION_CLOSE_V1",
+   "from_steps": [
+    "close"
+   ],
+   "inputs": [
+    "profile_request_packet",
+    "operation_steps",
+    "no_blocking_observations_and_no_scope_bypass"
+   ],
+   "output": "act0046_report_or_execution_summary_with_scope_bypass_status",
+   "contract_code": "CONTRACT_CREACION_PERFIL_LF_REPORT_OUTPUT_V1",
+   "evidence_keys": [
+    "act0046_report_or_execution_summary_with_scope_bypass_status",
+    "step_result",
+    "blocking_codes",
+    "owner_binding",
+    "input_receipts"
+   ],
+   "adaptation_policy": "LF_CONTRACT_ADAPTATION_V1"
+  }
+ ]
+}

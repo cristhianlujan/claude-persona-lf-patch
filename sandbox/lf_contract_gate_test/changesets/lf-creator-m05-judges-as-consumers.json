@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-creator-m05-judges-as-consumers",
+  "paths": {
+    "docs/lf_creator_m05_judges_as_consumers.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/profile_creator_development/creator_judge_snapshot.v1.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/profile_creator_development/creator_judge_recomposition.candidate.v1.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/adaptive_harness/construction_contracts/judge_consumer.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_creator_m05_judges_as_consumers.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-creator-m05-judges-as-consumers.json": "CHANGESET_MANIFEST"
+  }
+}
