@@ -2248,4 +2248,52 @@ class D11LearningReceiverIntake(unittest.TestCase):
         },ensure_ascii=False,sort_keys=True),flush=True)
 
 
+class D11KnownReferenceReturn(unittest.TestCase):
+    def test_existing_reference_projection(self):
+        import json
+        import hashlib
+        import subprocess
+        root=Path(__file__).resolve().parents[4]
+        base="sandbox/lf_contract_gate_test/transversal_assets/learning_engine/"
+        paths=[base+n for n in ("known_reference_return_candidate.json",
+                                "consolidation_trial_actual.json","acquisition_interface.schema.json")]
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+        data={}
+        digests={}
+        for path in paths:
+            raw=subprocess.check_output(["git","show",f"{head}:{path}"],cwd=root)
+            self.assertEqual(raw,(root/path).read_bytes())
+            data[path]=json.loads(raw)
+            digests[path]=hashlib.sha256(raw).hexdigest()
+        packet,trial,schema=[data[p] for p in paths]
+        case=next(c for c in trial["cases"] if c["disposition"]=="REUSE")
+        self.assertEqual(set(packet),set(schema["required"]))
+        inp,out=packet["input"],packet["result"]
+        self.assertEqual(set(inp),set(schema["properties"]["input"]["required"]))
+        self.assertEqual(set(out),set(schema["properties"]["result"]["required"]))
+        self.assertEqual(inp["signal_family"],"KNOWLEDGE_REQUEST")
+        self.assertEqual(out["disposition"],"REUSE")
+        self.assertEqual(out["known_knowledge_refs"],[inp["evidence"][0]["reference"]])
+        ref=out["known_knowledge_refs"][0]
+        self.assertEqual(ref["locator"],case["existing_identity"])
+        self.assertIn(ref["revision"],case["evidence_refs"][0]["observation"])
+        self.assertEqual(out["assertions"][0]["claim"],case["knowledge"])
+        self.assertEqual(out["scope"],case["scope"])
+        self.assertEqual(inp["evidence"][0]["currentness"],"UNKNOWN")
+        self.assertEqual(out["evidence_ceiling"],"STRUCTURAL_ONLY")
+        self.assertFalse(inp["effect_authority"]); self.assertFalse(out["effect_authority"])
+        self.assertNotIn("candidate",out)
+        self.assertNotIn("learning_candidate_id",out)
+        self.assertIn("deferred",out["reason"])
+        self.assertIn("Caller evaluates",out["next_action"])
+        # These are bounded source/shape invariants, not an operational caller
+        # or full JSON Schema validator. The actual parent carrier is separate.
+        print("LF_D11_L05_REFERENCE_PROJECTION="+json.dumps({
+            "head":head,"source_sha256":digests,"disposition":out["disposition"],
+            "reference":ref,"effect_authority":False,"official_card_created":False,
+            "operational_application":"DEFERRED","independence_attested":False,
+            "validation_scope":"SOURCE_AND_SHAPE_INVARIANTS_ONLY"
+        },sort_keys=True),flush=True)
+
+
 if __name__=="__main__": unittest.main()
