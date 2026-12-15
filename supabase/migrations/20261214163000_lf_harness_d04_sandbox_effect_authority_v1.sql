@@ -4075,10 +4075,7 @@ BEGIN
  -- Actual release authority remains the admitted migration execution.
  SELECT e.execution_id INTO STRICT release_actor0 FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
- AND e.target_code ~ '^[0-9]{14}_lf_harness_d04_sandbox_effect_authority_v1
-
-COMMIT;
-
+ AND e.target_code ~ '^[0-9]{14}_lf_harness_d04_sandbox_effect_authority_v1$'
  AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
  AND e.manifest->>'producer'='lf-migration-merge-train'
  AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
