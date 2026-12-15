@@ -213,6 +213,7 @@ def _qualification_envelope_from_readback(
         "result_sha256": _sha256(result_dict),
         "source_execution_id": source_execution_id,
         "qualification_id": readback.get("qualification_id"),
+        "scope_paths": list(packet["scope_paths"]),
         "result": result_dict,
     }
 
@@ -224,6 +225,65 @@ def load_live_qualification(*, repository: str, base_sha: str, head_sha: str, ca
     return _qualification_envelope_from_readback(
         readback, repository=repository, base_sha=base_sha, head_sha=head_sha, candidate_id=candidate_id
     )
+
+
+def cp3_self_change_qualification(*, changed_paths: list[str], protected: set[str],
+                                 route: Mapping[str, Any], qualification: Mapping[str, Any] | None,
+                                 base_sha: str, head_sha: str) -> None:
+    """Only the existing independent, exact-head judge can admit a protected change.
+    The caller supplies the actual trusted-base plan and live canonical readback,
+    not a candidate receipt file or a CLI approval flag.
+    """
+    changed = set(changed_paths)
+    if not changed or len(changed) != len(changed_paths) or not changed <= protected:
+        _fail("BLOCK_CP3_SELF_CHANGE_SCOPE")
+    if route.get("mode") != "CONTROL_SYSTEM_QUALIFICATION" or not route.get("candidate_id"):
+        _fail("BLOCK_CP3_SELF_CHANGE_ROUTE_UNREGISTERED")
+    if not isinstance(qualification, Mapping):
+        _fail("BLOCK_CP3_SELF_CHANGE_QUALIFICATION_MISSING")
+    try:
+        GATE._validate_qualification(qualification, head_sha=head_sha, candidate_id=route["candidate_id"])
+    except GATE.PaseMergeGateError as exc:
+        _fail("BLOCK_CP3_SELF_CHANGE_QUALIFICATION_INVALID", str(exc))
+    result = qualification["result"]
+    scope = qualification.get("scope_paths")
+    if (not isinstance(scope, list) or len(scope) != len(changed) or set(scope) != changed
+            or result.get("base_sha") != base_sha or result.get("declared_owner") != "LF_GOVERNANCE"
+            or not qualification.get("qualification_id") or not qualification.get("source_execution_id")
+            or result.get("coverage_complete") is not True):
+        _fail("BLOCK_CP3_SELF_CHANGE_QUALIFICATION_SCOPE")
+    # A protected control behavior change must prove old/new replay as well.
+    if {row["id"]: row["status"] for row in result.get("checks", [])} != {
+        check_id: "PASS" for check_id in QUAL.CHECK_IDS
+    }:
+        _fail("BLOCK_CP3_SELF_CHANGE_QUALIFICATION_CHECKS")
+
+
+def enforce_cp3(*, root: Path, base_sha: str, head_sha: str, plan: Mapping[str, Any],
+                route: Mapping[str, Any], qualification: Mapping[str, Any] | None) -> str:
+    guard_path = root / "sandbox/lf_contract_gate_test/engineering_checkpoints/m10_13/cp3_legacy_reintroduction_guard_v1.py"
+    guard = _load(guard_path, "trusted_cp3_legacy_reintroduction_guard")
+    if guard.self_test() != 0:
+        _fail("BLOCK_CP3_TRUSTED_SELF_TEST")
+    actual = subprocess.check_output(
+        ["git", "-C", str(root), "diff", "--name-only", "--diff-filter=ACMRD", base_sha, head_sha],
+        text=True).splitlines()
+    if sorted(actual) != sorted(plan.get("changed_paths", [])):
+        _fail("BLOCK_CP3_CHANGESET_PLAN_DRIFT")
+    protected = set(guard.PROTECTED)
+    if not set(actual) & protected:
+        try:
+            if guard.check_commit(base_sha, head_sha) != 0:
+                _fail("BLOCK_CP3_ORDINARY_GUARD")
+        except ValueError as exc:
+            _fail("BLOCK_CP3_ORDINARY_GUARD", str(exc))
+        return "TRUSTED_GUARD_PASS"
+    # Ordinary changes still run the original guard. A protected-only change
+    # requires the canonical Changeset Governance route and a live Q01-Q11
+    # qualification; mixed changes fail closed. No candidate code runs here.
+    cp3_self_change_qualification(changed_paths=actual, protected=protected,
+        route=route, qualification=qualification, base_sha=base_sha, head_sha=head_sha)
+    return "INDEPENDENT_EXACT_HEAD_QUALIFIED"
 
 
 def evaluate_plan(*, plan: Mapping[str, Any], head_sha: str, qualification: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -440,6 +500,36 @@ def self_test() -> dict[str, Any]:
     else:
         raise AssertionError("stale base must block")
 
+    # Existing canonical qualifier fixtures only: never persisted nor accepted
+    # as live authority. Exercise the separate protected-change boundary.
+    protected = {"guard.py", "test_guard.py"}
+    protected_route = {"mode": "CONTROL_SYSTEM_QUALIFICATION", "candidate_id": "CP3_TEST_FIXTURE"}
+    p2, r2 = _fixture_qualification(base=base, head=head, candidate_id="CP3_TEST_FIXTURE")
+    p2["scope_paths"] = ["guard.py"]
+    r2["checks"][8] = {"id": "Q09", "status": "PASS", "evidence": ["fixture-replay"]}
+    rb2 = dict(readback, candidate_id="CP3_TEST_FIXTURE", qualification_input=p2, qualification_result=r2)
+    q2 = _qualification_envelope_from_readback(rb2, repository="r/x", base_sha=base, head_sha=head, candidate_id="CP3_TEST_FIXTURE")
+    def cp3_probe(paths, route0, qualification0, base0=base, head0=head):
+        cp3_self_change_qualification(changed_paths=paths, protected=protected,
+            route=route0, qualification=qualification0, base_sha=base0, head_sha=head0)
+    cp3_probe(["guard.py"], protected_route, q2)
+    checks += 1
+    for paths, route0, q0, base0, head0 in (
+        (["guard.py"], protected_route, None, base, head),
+        (["guard.py", "foreign.sql"], protected_route, q2, base, head),
+        (["test_guard.py"], protected_route, q2, base, head),
+        (["guard.py"], {"mode": "EXECUTION_PLAN", "candidate_id": None}, q2, base, head),
+        (["guard.py"], protected_route, q2, "e"*40, head),
+        (["guard.py"], protected_route, q2, base, "f"*40),
+        (["guard.py"], protected_route, dict(q2, independent=False), base, head),
+    ):
+        try:
+            cp3_probe(paths, route0, q0, base0, head0)
+        except CarrierError:
+            checks += 1
+        else:
+            raise AssertionError("unqualified or mixed protected change admitted")
+
     return {"status": "PASS_PASE_MERGE_GATE_CARRIER_V1", "checks": checks}
 
 
@@ -483,7 +573,10 @@ def main() -> int:
                     repository=ns.repository, base_sha=ns.base_sha,
                     head_sha=ns.head_sha, candidate_id=candidate_id,
                 )
+            cp3 = enforce_cp3(root=root, base_sha=ns.base_sha, head_sha=ns.head_sha, plan=plan,
+                route=route, qualification=qualification)
             result = evaluate_plan(plan=plan, head_sha=ns.head_sha, qualification=qualification)
+            result["cp3_admission"] = cp3
             result.update({"repository": ns.repository, "base_sha": ns.base_sha, "trusted_checkout_sha": trusted, "current_main_sha": ns.current_main_sha})
             ns.output_json.parent.mkdir(parents=True, exist_ok=True)
             ns.output_json.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
