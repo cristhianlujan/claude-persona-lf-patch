@@ -19,38 +19,182 @@ END $authority$;
 -- Add an optional operation discriminator to the existing shared action
 -- selector. Historical selectors have exactly their former semantics.
 -- A nonmatching operation is not a positive NOT_DUE declaration.
-DO $d04_scope$
-DECLARE definition0 text; anchor0 text; replacement0 text;
+DO $d04_scope_preimage$
+DECLARE f0 pg_proc%ROWTYPE;
 BEGIN
- definition0:=pg_get_functiondef('plataforma.nucleo_momento_coincide_v1(jsonb,jsonb)'::regprocedure);
- anchor0:=$anchor$  required0:=required0||ARRAY['harness_action','occurrence_schema_version'];$anchor$;
- replacement0:=anchor0||$extension$
+ SELECT * INTO STRICT f0 FROM pg_proc WHERE oid='plataforma.nucleo_momento_coincide_v1(jsonb,jsonb)'::regprocedure;
+ IF f0.prosrc IS DISTINCT FROM $prior_body0$
+DECLARE required0 text[]:=ARRAY['lifecycle_stage','event_contract_ref','event_contract_sha256','domain','effect_scope'];
+BEGIN
+ IF jsonb_typeof(p_selector) IS DISTINCT FROM 'object' OR jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' THEN RETURN false;END IF;
+ IF NOT p_selector ? 'selector_kind' THEN RETURN p_selector=p_contexto;END IF;
+ IF p_selector->>'selector_kind'='SHARED_EVENT_ACTION_CONTRACT' THEN
+  required0:=required0||ARRAY['harness_action','occurrence_schema_version'];
+  IF p_selector->>'occurrence_schema_version' IS DISTINCT FROM 'LF_HARNESS_OCCURRENCE_BINDING_V1'
+   OR coalesce(p_selector->>'harness_action','') !~ '^[A-Z][A-Z_]*$' THEN RETURN false;END IF;
+ ELSIF p_selector->>'selector_kind' IS DISTINCT FROM 'SHARED_EVENT_CONTRACT' THEN RETURN false;END IF;
+ IF NOT p_selector ?& required0 OR (SELECT count(*) FROM jsonb_object_keys(p_selector))<>cardinality(required0)+1
+ OR EXISTS(SELECT 1 FROM unnest(required0) k WHERE jsonb_typeof(p_selector->k) IS DISTINCT FROM 'string' OR nullif(btrim(p_selector->>k),'') IS NULL)
+ OR coalesce(p_selector->>'event_contract_sha256','') !~ '^[0-9a-f]{64}$'
+ OR coalesce(p_contexto->>'operation_revision_sha256','') !~ '^[0-9a-f]{64}$'
+ OR nullif(btrim(p_contexto->>'operation_code'),'') IS NULL THEN RETURN false;END IF;
+ RETURN NOT EXISTS(SELECT 1 FROM unnest(required0) k WHERE p_selector->k IS DISTINCT FROM p_contexto->k);
+END $prior_body0$
+  OR f0.provolatile IS DISTINCT FROM 'i'::"char"
+  OR f0.prosecdef IS DISTINCT FROM false
+  OR f0.prorettype IS DISTINCT FROM 'boolean'::regtype
+  OR f0.prolang IS DISTINCT FROM (SELECT oid FROM pg_language WHERE lanname='plpgsql')
+  OR f0.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog']
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Static selector preimage unresolved'; END IF;
+ SELECT * INTO STRICT f0 FROM pg_proc WHERE oid='plataforma.nucleo_aplicabilidad_metadata_problema_v1(jsonb,jsonb)'::regprocedure;
+ IF f0.prosrc IS DISTINCT FROM $prior_body1$
+DECLARE g jsonb;moment0 jsonb;ctx jsonb;r jsonb;matching int;paths jsonb;sub0 jsonb;actual jsonb;req jsonb;
+BEGIN
+ IF jsonb_typeof(m) IS DISTINCT FROM 'object' OR m->>'schema_version' IS DISTINCT FROM 'NUCLEO_APPLICABILITY_V1'
+ OR jsonb_typeof(m->'groups') IS DISTINCT FROM 'array' OR jsonb_array_length(m->'groups')=0
+ THEN RETURN 'INVALID_APPLICABILITY_METADATA';END IF;
+ -- The same versioned ficha may carry a complete internal definition
+ -- before the external contracts and producer bindings are agreed.
+ IF m->>'binding_state'='UNBOUND' THEN
+  IF NOT m ?& ARRAY['schema_version','binding_state','scope_semantic','groups'] OR
+     (SELECT count(*) FROM jsonb_object_keys(m))<>4
+     OR jsonb_typeof(m->'scope_semantic') IS DISTINCT FROM 'string' OR nullif(btrim(m->>'scope_semantic'),'') IS NULL
+  THEN RETURN 'UNBOUND_SCOPE_INVALID';END IF;
+  SELECT jsonb_agg(value->'condition_path') INTO paths FROM jsonb_array_elements(m->'groups');
+  IF plataforma.nucleo_particion_condicion_valida_v1(c,paths) IS NOT TRUE THEN RETURN 'INVALID_PARTITION';END IF;
+  FOR g IN SELECT value FROM jsonb_array_elements(m->'groups') LOOP
+   IF jsonb_typeof(g) IS DISTINCT FROM 'object' OR NOT g ?& ARRAY['condition_path','required_facts','requirements']
+    OR (SELECT count(*) FROM jsonb_object_keys(g))<>3 OR jsonb_typeof(g->'required_facts') IS DISTINCT FROM 'array'
+    OR jsonb_typeof(g->'requirements') IS DISTINCT FROM 'array' THEN RETURN 'UNBOUND_GROUP_INVALID';END IF;
+   sub0:=c#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+   SELECT coalesce(jsonb_agg(k ORDER BY k COLLATE "C"),'[]'::jsonb) INTO actual
+    FROM (SELECT DISTINCT x.value#>>'{}' AS k FROM jsonb_path_query(sub0,'$.**.hecho') AS x(value)) a;
+   IF actual IS DISTINCT FROM g->'required_facts'
+    OR jsonb_array_length(g->'requirements')<>jsonb_array_length(actual)
+    OR (SELECT count(DISTINCT x->>'fact_code') FROM jsonb_array_elements(g->'requirements') x)<>jsonb_array_length(actual)
+   THEN RETURN 'UNBOUND_FACT_COVERAGE_INVALID';END IF;
+   FOR req IN SELECT value FROM jsonb_array_elements(g->'requirements') LOOP
+    IF jsonb_typeof(req) IS DISTINCT FROM 'object' OR NOT req ?& ARRAY['fact_code','value_type','when_due_semantic']
+     OR (SELECT count(*) FROM jsonb_object_keys(req))<>3
+     OR NOT actual ? (req->>'fact_code') OR jsonb_typeof(req->'when_due_semantic') IS DISTINCT FROM 'string'
+     OR nullif(btrim(req->>'when_due_semantic'),'') IS NULL
+     OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=req->>'fact_code' AND h.tipo_dato=req->>'value_type')
+    THEN RETURN 'UNBOUND_FACT_REQUIREMENT_INVALID';END IF;
+   END LOOP;
+  END LOOP;
+  RETURN NULL;
+ END IF;
+ IF m ? 'binding_state' AND m->>'binding_state' IS DISTINCT FROM 'BOUND' THEN RETURN 'BINDING_STATE_INVALID';END IF;
+ FOR g IN SELECT value FROM jsonb_array_elements(m->'groups') LOOP
+  IF jsonb_typeof(g->'moments') IS DISTINCT FROM 'array' OR jsonb_array_length(g->'moments')=0
+  THEN RETURN 'MOMENTS_MISSING';END IF;
+  FOR moment0 IN SELECT value FROM jsonb_array_elements(g->'moments') LOOP
+   ctx:=moment0->'context';
+   IF jsonb_typeof(ctx) IS DISTINCT FROM 'object' THEN RETURN 'INVALID_MOMENT_CONTEXT';END IF;
+   IF ctx ? 'selector_kind' THEN
+    ctx:=(ctx-'selector_kind')||jsonb_build_object('operation_code','SHAPE_ONLY','operation_revision_sha256',repeat('0',64));
+   END IF;
+   r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,m,ctx);
+   IF r ? 'reason' THEN RETURN r->>'reason';END IF;
+   SELECT count(*) INTO matching FROM jsonb_array_elements(r->'groups') x
+   WHERE x->'condition_path'=g->'condition_path' AND x->>'disposition'=moment0->>'disposition';
+   IF matching<>1 THEN RETURN 'AMBIGUOUS_OR_UNMATCHED_MOMENT';END IF;
+  END LOOP;
+ END LOOP;
+ RETURN NULL;
+EXCEPTION WHEN invalid_parameter_value OR invalid_text_representation THEN
+ RETURN 'INVALID_APPLICABILITY_METADATA';
+END $prior_body1$
+  OR f0.provolatile IS DISTINCT FROM 's'::"char"
+  OR f0.prosecdef IS DISTINCT FROM false
+  OR f0.prorettype IS DISTINCT FROM 'text'::regtype
+  OR f0.prolang IS DISTINCT FROM (SELECT oid FROM pg_language WHERE lanname='plpgsql')
+  OR f0.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog, plataforma']
+ THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Static selector preimage unresolved'; END IF;
+END $d04_scope_preimage$;
+
+CREATE OR REPLACE FUNCTION plataforma.nucleo_momento_coincide_v1(p_selector jsonb, p_contexto jsonb)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ IMMUTABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE required0 text[]:=ARRAY['lifecycle_stage','event_contract_ref','event_contract_sha256','domain','effect_scope'];
+BEGIN
+ IF jsonb_typeof(p_selector) IS DISTINCT FROM 'object' OR jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' THEN RETURN false;END IF;
+ IF NOT p_selector ? 'selector_kind' THEN RETURN p_selector=p_contexto;END IF;
+ IF p_selector->>'selector_kind'='SHARED_EVENT_ACTION_CONTRACT' THEN
+  required0:=required0||ARRAY['harness_action','occurrence_schema_version'];
   IF p_selector ? 'operation_code' THEN
    IF p_selector->>'effect_scope' IS DISTINCT FROM 'EFFECT'
     OR jsonb_typeof(p_contexto->'operation_code') IS DISTINCT FROM 'string'
    THEN RETURN false;END IF;
    required0:=required0||ARRAY['operation_code'];
-  END IF;$extension$;
- IF (length(definition0)-length(replace(definition0,anchor0,'')))/length(anchor0)<>1
- THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Shared action selector preimage unresolved';END IF;
- IF position('required0:=required0||ARRAY[''operation_code''];' in definition0)=0
- THEN EXECUTE replace(definition0,anchor0,replacement0);END IF;
- -- The existing metadata validator must validate the declared operation,
- -- not replace it with the historical shape-only operation placeholder.
- definition0:=pg_get_functiondef('plataforma.nucleo_aplicabilidad_metadata_problema_v1(jsonb,jsonb)'::regprocedure);
- anchor0:=$anchor$jsonb_build_object('operation_code','SHAPE_ONLY','operation_revision_sha256',repeat('0',64))$anchor$;
- replacement0:=$extension$jsonb_build_object('operation_code',coalesce(ctx->>'operation_code','SHAPE_ONLY'),'operation_revision_sha256',repeat('0',64))$extension$;
- IF position(replacement0 in definition0)=0 THEN
-  IF (length(definition0)-length(replace(definition0,anchor0,'')))/length(anchor0)<>1
-  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Applicability validator preimage unresolved';END IF;
-  EXECUTE replace(definition0,anchor0,replacement0);
- END IF;
+  END IF;
+  IF p_selector->>'occurrence_schema_version' IS DISTINCT FROM 'LF_HARNESS_OCCURRENCE_BINDING_V1'
+   OR coalesce(p_selector->>'harness_action','') !~ '^[A-Z][A-Z_]*$' THEN RETURN false;END IF;
+ ELSIF p_selector->>'selector_kind' IS DISTINCT FROM 'SHARED_EVENT_CONTRACT' THEN RETURN false;END IF;
+ IF NOT p_selector ?& required0 OR (SELECT count(*) FROM jsonb_object_keys(p_selector))<>cardinality(required0)+1
+ OR EXISTS(SELECT 1 FROM unnest(required0) k WHERE jsonb_typeof(p_selector->k) IS DISTINCT FROM 'string' OR nullif(btrim(p_selector->>k),'') IS NULL)
+ OR coalesce(p_selector->>'event_contract_sha256','') !~ '^[0-9a-f]{64}$'
+ OR coalesce(p_contexto->>'operation_revision_sha256','') !~ '^[0-9a-f]{64}$'
+ OR nullif(btrim(p_contexto->>'operation_code'),'') IS NULL THEN RETURN false;END IF;
+ RETURN NOT EXISTS(SELECT 1 FROM unnest(required0) k WHERE p_selector->k IS DISTINCT FROM p_contexto->k);
+END $function$;
 
- -- Exclusion-only metadata must re-read the exact qualified event and the
- -- published obligation. A shape-only selector never authorizes publication.
- definition0:=pg_get_functiondef('plataforma.nucleo_aplicabilidad_metadata_problema_v1(jsonb,jsonb)'::regprocedure);
- anchor0:=$anchor$   r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,m,ctx);$anchor$;
- replacement0:=$extension$   IF g->'fact_resolver_refs'='{}'::jsonb AND jsonb_typeof(g->'required_facts')='array'
+CREATE OR REPLACE FUNCTION plataforma.nucleo_aplicabilidad_metadata_problema_v1(c jsonb, m jsonb)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog', 'plataforma'
+AS $function$
+DECLARE g jsonb;moment0 jsonb;ctx jsonb;r jsonb;matching int;paths jsonb;sub0 jsonb;actual jsonb;req jsonb;
+BEGIN
+ IF jsonb_typeof(m) IS DISTINCT FROM 'object' OR m->>'schema_version' IS DISTINCT FROM 'NUCLEO_APPLICABILITY_V1'
+ OR jsonb_typeof(m->'groups') IS DISTINCT FROM 'array' OR jsonb_array_length(m->'groups')=0
+ THEN RETURN 'INVALID_APPLICABILITY_METADATA';END IF;
+ -- The same versioned ficha may carry a complete internal definition
+ -- before the external contracts and producer bindings are agreed.
+ IF m->>'binding_state'='UNBOUND' THEN
+  IF NOT m ?& ARRAY['schema_version','binding_state','scope_semantic','groups'] OR
+     (SELECT count(*) FROM jsonb_object_keys(m))<>4
+     OR jsonb_typeof(m->'scope_semantic') IS DISTINCT FROM 'string' OR nullif(btrim(m->>'scope_semantic'),'') IS NULL
+  THEN RETURN 'UNBOUND_SCOPE_INVALID';END IF;
+  SELECT jsonb_agg(value->'condition_path') INTO paths FROM jsonb_array_elements(m->'groups');
+  IF plataforma.nucleo_particion_condicion_valida_v1(c,paths) IS NOT TRUE THEN RETURN 'INVALID_PARTITION';END IF;
+  FOR g IN SELECT value FROM jsonb_array_elements(m->'groups') LOOP
+   IF jsonb_typeof(g) IS DISTINCT FROM 'object' OR NOT g ?& ARRAY['condition_path','required_facts','requirements']
+    OR (SELECT count(*) FROM jsonb_object_keys(g))<>3 OR jsonb_typeof(g->'required_facts') IS DISTINCT FROM 'array'
+    OR jsonb_typeof(g->'requirements') IS DISTINCT FROM 'array' THEN RETURN 'UNBOUND_GROUP_INVALID';END IF;
+   sub0:=c#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+   SELECT coalesce(jsonb_agg(k ORDER BY k COLLATE "C"),'[]'::jsonb) INTO actual
+    FROM (SELECT DISTINCT x.value#>>'{}' AS k FROM jsonb_path_query(sub0,'$.**.hecho') AS x(value)) a;
+   IF actual IS DISTINCT FROM g->'required_facts'
+    OR jsonb_array_length(g->'requirements')<>jsonb_array_length(actual)
+    OR (SELECT count(DISTINCT x->>'fact_code') FROM jsonb_array_elements(g->'requirements') x)<>jsonb_array_length(actual)
+   THEN RETURN 'UNBOUND_FACT_COVERAGE_INVALID';END IF;
+   FOR req IN SELECT value FROM jsonb_array_elements(g->'requirements') LOOP
+    IF jsonb_typeof(req) IS DISTINCT FROM 'object' OR NOT req ?& ARRAY['fact_code','value_type','when_due_semantic']
+     OR (SELECT count(*) FROM jsonb_object_keys(req))<>3
+     OR NOT actual ? (req->>'fact_code') OR jsonb_typeof(req->'when_due_semantic') IS DISTINCT FROM 'string'
+     OR nullif(btrim(req->>'when_due_semantic'),'') IS NULL
+     OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=req->>'fact_code' AND h.tipo_dato=req->>'value_type')
+    THEN RETURN 'UNBOUND_FACT_REQUIREMENT_INVALID';END IF;
+   END LOOP;
+  END LOOP;
+  RETURN NULL;
+ END IF;
+ IF m ? 'binding_state' AND m->>'binding_state' IS DISTINCT FROM 'BOUND' THEN RETURN 'BINDING_STATE_INVALID';END IF;
+ FOR g IN SELECT value FROM jsonb_array_elements(m->'groups') LOOP
+  IF jsonb_typeof(g->'moments') IS DISTINCT FROM 'array' OR jsonb_array_length(g->'moments')=0
+  THEN RETURN 'MOMENTS_MISSING';END IF;
+  FOR moment0 IN SELECT value FROM jsonb_array_elements(g->'moments') LOOP
+   ctx:=moment0->'context';
+   IF jsonb_typeof(ctx) IS DISTINCT FROM 'object' THEN RETURN 'INVALID_MOMENT_CONTEXT';END IF;
+   IF ctx ? 'selector_kind' THEN
+    ctx:=(ctx-'selector_kind')||jsonb_build_object('operation_code',coalesce(ctx->>'operation_code','SHAPE_ONLY'),'operation_revision_sha256',repeat('0',64));
+   END IF;
+   IF g->'fact_resolver_refs'='{}'::jsonb AND jsonb_typeof(g->'required_facts')='array'
       AND jsonb_array_length(g->'required_facts')>0 THEN
     IF (SELECT count(*) FROM public.lf_operation_contracts oc
      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(oc.allowed#>'{lifecycle,events}')='array'
@@ -102,13 +246,17 @@ BEGIN
          WHERE d->'fact_resolver_refs' ? k.fact)))<>1
     THEN RETURN 'FACT_RESOLVER_EXCLUSION_SOURCE_UNVERIFIED';END IF;
    END IF;
-$extension$||anchor0;
- IF position('FACT_RESOLVER_EXCLUSION_SOURCE_UNVERIFIED' in definition0)=0 THEN
-  IF (length(definition0)-length(replace(definition0,anchor0,'')))/length(anchor0)<>1
-  THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL='Exclusion validator preimage unresolved';END IF;
-  EXECUTE replace(definition0,anchor0,replacement0);
- END IF;
-END $d04_scope$;
+   r:=plataforma.nucleo_aplicabilidad_grupos_v1(c,m,ctx);
+   IF r ? 'reason' THEN RETURN r->>'reason';END IF;
+   SELECT count(*) INTO matching FROM jsonb_array_elements(r->'groups') x
+   WHERE x->'condition_path'=g->'condition_path' AND x->>'disposition'=moment0->>'disposition';
+   IF matching<>1 THEN RETURN 'AMBIGUOUS_OR_UNMATCHED_MOMENT';END IF;
+  END LOOP;
+ END LOOP;
+ RETURN NULL;
+EXCEPTION WHEN invalid_parameter_value OR invalid_text_representation THEN
+ RETURN 'INVALID_APPLICABILITY_METADATA';
+END $function$;
 
 -- Context-specific resolver mapping is additive; v2/v3 metadata and the
 -- NO_EFFECT resolver remain unchanged. A complete binding is not authority.
