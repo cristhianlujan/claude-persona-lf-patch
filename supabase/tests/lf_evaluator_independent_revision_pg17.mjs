@@ -532,6 +532,16 @@ export async function run(pgliteDist, fixturePath) {
         return readFile(new URL(found[0],migrationsDir),'utf8');
       };
       await db.exec(await readFile(new URL('./fixtures/lf_fact_producer_registry_pg17.sql',import.meta.url),'utf8'));
+      // Registry DDL evolves through the canonical migration, not a copied table.
+      // The original registry and handoff are already installed by this carrier.
+      const archive=await source('_lf_operation_revision_material_v1.sql');
+      const ddlStart='ALTER TABLE private.lf_component_types_v1';
+      const ddlEnd='CREATE OR REPLACE FUNCTION private.lf_component_type_bound_v1(';
+      assert.equal(archive.split(ddlStart).length,2);
+      assert.equal(archive.split(ddlEnd).length,2);
+      await db.exec(archive.slice(archive.indexOf(ddlStart),archive.indexOf(ddlEnd)));
+      assert.equal(await value("SELECT execution_supported value FROM private.lf_component_types_v1 WHERE component_type='EVALUATOR'"),true);
+      assert.equal(await value("SELECT execution_supported value FROM private.lf_component_types_v1 WHERE component_type='OPERATION'"),false);
       const producer=await source('_lf_harness_continuity_producer_readback_v1.sql');
       const start='CREATE OR REPLACE FUNCTION public.lf_execution_facts_v1(';
       assert.equal(producer.split(start).length,2);

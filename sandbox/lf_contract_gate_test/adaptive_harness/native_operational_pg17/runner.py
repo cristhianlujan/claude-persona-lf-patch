@@ -1858,12 +1858,21 @@ def native_setup_failure_before_admission(source,log):
                 # Read-only pre-admission rejection: no consumption was recorded.
                 return bool(frame(callee,'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
                             and frame("require","raise RuntimeError(code)"))
-            matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in previous_recovery_receipt\s*\n',log)
+            # A chained archive rejection ("raise RuntimeError(code) from exc") prints
+            # the cause first; only the final traceback is the terminal stack.
+            last=re.sub(r'(?m)^\S+Z[ \t]+','',log).rsplit("Traceback (most recent call last):",1)[-1]
+            matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in previous_recovery_receipt\s*\n',last)
             if len(matches)!=1:
                 return False
             inner=int(matches[0])
-            return (funcs[callee].lineno<inner<=funcs[callee].end_lineno
-                    and bool(frame("require","raise RuntimeError(code)")))
+            if not funcs[callee].lineno<inner<=funcs[callee].end_lineno:
+                return False
+            if re.search(r'File "[^"\n]+", line \d+, in require\s*\n',last):
+                return bool(frame("require","raise RuntimeError(code)"))
+            chained=re.search(r'line '+str(inner)+r', in previous_recovery_receipt\s*\n[ \t]*raise RuntimeError\(code\) from exc[ \t]*\n'
+                              r'(?:[ \t]*[~^]+[ \t]*\n)*RuntimeError: '+re.escape(code)+r'[ \t]*$',last,re.M)
+            return (0<inner<=len(lines) and lines[inner-1].strip()=="raise RuntimeError(code) from exc"
+                    and chained is not None)
         return False
     except (SyntaxError,KeyError,ValueError,TypeError):
         return False
