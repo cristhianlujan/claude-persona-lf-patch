@@ -1364,5 +1364,69 @@
         "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
       }
     ]
+  },
+  "operation_revision_catalog_readback": {
+    "purpose": "Read-only actual operation revision dependencies; no authority or runtime receipt. Exact PG17 projection.",
+    "registry": {
+      "notes": "Isolated dry-run audit. No active writer or authority.",
+      "status": "CANDIDATO_READ_ONLY",
+      "version": "v0.1",
+      "created_at": "2026-12-14T02:46:30.414427+00:00",
+      "updated_at": "2026-12-14T02:46:30.414427+00:00",
+      "source_repo": "cristhianlujan/claude-persona-lf-patch",
+      "source_model": "SUPABASE_STRUCTURED_OPERATION",
+      "source_paths": [
+        "sandbox/lf_contract_gate_test/adaptive_harness/harness_sandbox_audit_contract_candidate.json"
+      ],
+      "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+      "operation_type": "AUDIT",
+      "operation_domain": "SANDBOX",
+      "operation_family": "HARNESS",
+      "lifecycle_state_code": "OP_CANDIDATE",
+      "applies_to_asset_type": "CAPABILITY",
+      "created_by_execution_id": "EXEC-BOOTSTRAP-HARNESS_SANDBOX_AUDIT_LF-R49200595075",
+      "updated_by_execution_id": null
+    },
+    "active_steps": [
+      {
+        "notes": "Context declaration only. No operation admission or effect qualification.",
+        "status": "ACTIVE",
+        "purpose": "Read the pinned execution revision and its normative evidence; no mutation.",
+        "step_id": "normative_readback",
+        "created_at": "2026-12-14T05:04:45.533801+00:00",
+        "step_order": 1,
+        "updated_at": "2026-12-14T05:04:45.533801+00:00",
+        "next_if_pass": null,
+        "resolver_ref": "public.lf_execution_facts_v1(text,text)",
+        "blocking_code": "D03_NORMATIVE_AUTHORITY_UNATTESTED",
+        "contract_code": "CONTRACT_D03_NORMATIVE_READBACK",
+        "execution_sql": null,
+        "fail_condition": null,
+        "input_required": [
+          "sealed_occurrence",
+          "operation_revision_pin",
+          "step_contract_pin"
+        ],
+        "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+        "output_payload": {
+          "effect_authority": false,
+          "normative_fact_material": "object"
+        },
+        "pass_condition": {},
+        "block_condition": {},
+        "execution_order": 1,
+        "mini_judge_code": "J_D03_NORMATIVE_READBACK",
+        "next_if_blocked": null,
+        "required_evidence_keys": [
+          "prepared_receipt_sha256",
+          "ledger_receipt_ref",
+          "normative_decision_receipt"
+        ],
+        "created_by_execution_id": "EXEC-BOOTSTRAP-D03-STAGE-R49216631204",
+        "updated_by_execution_id": null
+      }
+    ],
+    "active_judges": [],
+    "active_router": []
   }
 }

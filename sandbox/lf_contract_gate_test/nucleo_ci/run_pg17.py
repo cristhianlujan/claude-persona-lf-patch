@@ -864,6 +864,53 @@ END $d04_predecessor$;
                 + inactive_json + "::jsonb));").stdout.strip() != "t":
             raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:inactive_contract_readback")
         print("D04_INACTIVE_CONTRACT_SOURCE_PARITY fixture_only=true effect_authority=false", flush=True)
+        # The inactive contract alone cannot resolve the canonical operation
+        # revision. Hydrate its actual registry and revision dependencies;
+        # do not invent an operation or bypass the production revision function.
+        catalog = effect_projection["operation_revision_catalog_readback"]
+        registry = catalog["registry"]
+        operation = inactive["operation_code"]
+        if (registry["operation_code"] != operation
+                or registry["status"] != "CANDIDATO_READ_ONLY"
+                or registry["source_paths"] != [inactive["contract_path"]]):
+            raise RuntimeError("NORMATIVE_REPLAY_OPERATION_REGISTRY_DRIFT")
+        schema = (HERE.parent / "adaptive_harness/native_operational_pg17/schema.sql").read_text(encoding="utf-8")
+        for relation, rows0 in (("lf_operation_registry", [registry]),
+                ("lf_operation_judges", catalog["active_judges"]),
+                ("lf_router_action_registry", catalog["active_router"])):
+            qualified = "public." + relation
+            if relation_missing(qualified):
+                definitions = re.findall(r'CREATE TABLE "public"\."' + re.escape(relation) + r'" \([\s\S]*?\n\);', schema)
+                if len(definitions) != 1:
+                    raise RuntimeError("NORMATIVE_REPLAY_OPERATION_REVISION_SCHEMA:" + relation)
+                psql(container, definitions[0])
+            where = "operation_code=" + sql_literal(operation)
+            if relation != "lf_operation_registry":
+                where += (" AND status='ACTIVE'" if relation == "lf_router_action_registry"
+                          else " AND status IN ('ACTIVE_ENFORCEMENT','ACTIVE','ACTIVO')")
+            actual = json.loads(psql(container, "SELECT coalesce(jsonb_agg(to_jsonb(r)),'[]'::jsonb) FROM "
+                + qualified + " r WHERE " + where + ";").stdout)
+            if not actual and rows0:
+                psql(container, "INSERT INTO " + qualified + " SELECT * FROM jsonb_populate_recordset(NULL::"
+                     + qualified + "," + sql_literal(json.dumps(rows0)) + "::jsonb);")
+            # Compare typed DB values (including timestamp normalization).
+            expected = "SELECT * FROM jsonb_populate_recordset(NULL::" + qualified + "," + sql_literal(json.dumps(rows0)) + "::jsonb)"
+            actual_sql = "SELECT * FROM " + qualified + " WHERE " + where
+            if psql(container, "SELECT NOT EXISTS((" + actual_sql + " EXCEPT ALL " + expected
+                    + ") UNION ALL (" + expected + " EXCEPT ALL " + actual_sql + "));").stdout.strip() != "t":
+                raise RuntimeError("NORMATIVE_REPLAY_OPERATION_REVISION_READBACK:" + relation)
+        # Step rows were already hydrated from their actual catalog projection.
+        step_expected = "SELECT * FROM jsonb_populate_recordset(NULL::public.lf_operation_step_contracts," + sql_literal(json.dumps(catalog["active_steps"])) + "::jsonb)"
+        step_actual = ("SELECT * FROM public.lf_operation_step_contracts WHERE operation_code="
+                       + sql_literal(operation) + " AND status IN ('ACTIVE_ENFORCEMENT','ACTIVE','ACTIVO')")
+        if psql(container, "SELECT NOT EXISTS((" + step_actual + " EXCEPT ALL " + step_expected
+                + ") UNION ALL (" + step_expected + " EXCEPT ALL " + step_actual + "));").stdout.strip() != "t":
+            raise RuntimeError("NORMATIVE_REPLAY_OPERATION_REVISION_READBACK:steps")
+        revision = psql(container, "SELECT public.lf_operation_revision_sha256_v1("
+                        + sql_literal(operation) + ");").stdout.strip()
+        if not re.fullmatch(r"[0-9a-f]{64}", revision):
+            raise RuntimeError("NORMATIVE_REPLAY_OPERATION_REVISION_UNRESOLVED")
+        print("D04_OPERATION_REVISION_CATALOG_PARITY registry=1 effect_authority=false fixture_only=true", flush=True)
         # Replay only actual catalog policy rows. These are declarations, not
         # occurrence receipts or executed prevention checks.
         ekb_policy_rows = effect_projection["pre_ekb_policy_readback"]["rows"]
