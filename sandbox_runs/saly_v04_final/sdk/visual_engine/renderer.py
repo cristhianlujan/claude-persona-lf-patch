@@ -178,10 +178,14 @@ def verify_private_candidate(spec):
             and colors['brand'] == inventory['anchor']['hex'] == '#00C853'
             and colors['cta'] == inventory['cta']['hex'] == '#008200'
             and colors['rewards_bg'] == '#FDF6E2', 'PRIVATE_CANDIDATE_GOVERNANCE_MISMATCH')
+    from supabase_manifest_resolver import composition
+    selected = composition(manifest)
     binding = {'asset_scope': PRIVATE_CANDIDATE_SCOPE, 'inventory_sha256': spec['inventory_sha256'],
                'manifest_file_sha256': spec['manifest_sha256'], 'logo_sha256': OFFICIAL_HASH,
                'photo_sha256': new['sha256'], 'historical_photo_sha256': PHOTO_HASH,
                'photo_official': False, 'effect_authority': False, 'db_resolution_attested': False}
+    if selected is not None:
+        binding["composition"] = selected
     return binding, colors
 
 
@@ -401,7 +405,7 @@ def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, 
         if resolution is not None or synthetic:
             raise ValueError('PRIVATE_CANDIDATE_MIXED_SCOPE_FORBIDDEN')
         binding, colors = verify_private_candidate(private_candidate)
-        if html != manifest_html(name, colors):
+        if html != manifest_html(name, colors, binding.get("composition")):
             raise ValueError('PRIVATE_CANDIDATE_TEMPLATE_MISMATCH')
     html_path = HTML_OUT[name]
     html_path.write_text(html, encoding='utf-8')
@@ -457,21 +461,46 @@ def render_resolved(name, resolution, *, synthetic=False):
         ensure_assets()
     colors=palette(resolution)
     P.mkdir(parents=True,exist_ok=True)
-    return render_html(name,manifest_html(name,colors),CHANNELS[name],OUTPUTS[name],resolution=resolution,synthetic=synthetic)
+    from supabase_manifest_resolver import composition
+    selected = composition(resolution["manifest"])
+    if selected is not None and resolution["mode"] != "EXPLORE":
+        raise ValueError("SALY_COMPOSITION_CANDIDATE_ONLY")
+    return render_html(name,manifest_html(name,colors,selected),CHANNELS[name],OUTPUTS[name],resolution=resolution,synthetic=synthetic)
 
 
-def manifest_html(name, colors):
+
+
+def apply_composition(name, html, colors, selected):
+    if selected is None or name == "mobile":
+        return html
+    import re
+    channel = {"web":"WEB_B2B", "slide":"SLIDE", "social":"SOCIAL"}[name]
+    variant = selected["recipes"][channel]["variant"]
+    stripped, count = re.subn(r'<svg class="arc"[^>]*>.*?</svg>', '', html, flags=re.S)
+    if count != 1 or '</style><body>' not in stripped:
+        raise ValueError("SALY_COMPOSITION_TEMPLATE_DRIFT")
+    common = '<style id="comparison-common">.photo-stage{background:#FFFFFF;border:0;border-radius:0}.copyCol .highlight-coral{color:#008200!important}.badge.commission{color:#0F1E2E!important}</style>'
+    css = {'01_editorial': '.photo-stage{border:0;border-radius:0;background:#FFFFFF}.photo-stage .person{max-width:92%}', '02_bento': '.photo-stage{border:1.5px solid #DCE4E8;border-radius:20px;background:#F6F8FA}.photo-stage .person{max-width:92%}', '03_lineal': '.photo-stage{border:0;border-radius:0;background:#FFFFFF}.copyCol .h1,.hero .h1{position:relative;padding-left:19px}.copyCol .h1::before,.hero .h1::before{content:"";position:absolute;left:0;top:0.13em;width:4px;height:0.9em;background:#00C853}.copyCol .h1::before{background:#F26B52}'}[variant]
+    extra = '.photoCol{align-content:center}.photoCol .photo-stage{height:auto;aspect-ratio:2/3;align-self:center}' if name == 'social' else ''
+    mapping = {"#FFFFFF":colors["white"], "#008200":colors["cta"], "#0F1E2E":colors["ink"], "#DCE4E8":colors["line"], "#F6F8FA":colors["tech"], "#00C853":colors["brand"], "#F26B52":colors["coral"]}
+    style = common + '<style id="comparison-variant">' + css + extra + '</style>'
+    style = re.sub(r'#[0-9a-fA-F]{6}(?![0-9a-fA-F])', lambda m: mapping.get(m[0].upper(),m[0]), style)
+    return stripped.replace('</style><body>', '</style>'+style+'<body>', 1)
+
+
+def manifest_html(name, colors, selected=None):
     import re
     mapping={v.upper():colors[k] for k,v in PALETTE.items()}
     mapping.update({"#E8F8ED":colors["plus_bg"],"#00A846":colors["plus_fg"]})
     html={"mobile":lambda:html_mobile(LOGO_URL),"web":lambda:html_web(LOGO_URL,PHOTO_URL),"slide":lambda:html_slide(LOGO_URL,PHOTO_URL),"social":lambda:html_social(LOGO_URL,PHOTO_URL)}[name]()
-    return re.sub(r"#[0-9a-fA-F]{6}(?![0-9a-fA-F])",lambda m:mapping.get(m[0].upper(),m[0]),html)
+    html = re.sub(r"#[0-9a-fA-F]{6}(?![0-9a-fA-F])",lambda m:mapping.get(m[0].upper(),m[0]),html)
+    return apply_composition(name, html, colors, selected)
 
 
 def render_private_candidate(spec):
     binding, colors = verify_private_candidate(spec)
     P.mkdir(parents=True, exist_ok=True)
-    receipts = {name: render_html(name, manifest_html(name, colors), CHANNELS[name], OUTPUTS[name],
+    receipts = {name: render_html(name, manifest_html(name, colors, binding.get("composition")), CHANNELS[name], OUTPUTS[name],
                                   private_candidate=spec) for name in CHANNELS}
     (P / 'render_manifest.json').write_text(json.dumps({'policy': PRIVATE_CANDIDATE_POLICY,
         'private_candidate_binding': binding, 'channels': receipts}, ensure_ascii=False, indent=2), encoding='utf-8')

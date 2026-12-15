@@ -50,6 +50,9 @@ def resolve(conn, *, mode, channel, audience, device, target, version_id=None, c
         raise ValueError("P5_GOVERNANCE_MISMATCH")
     if manifest["color"]["core"]["anchor"]["$value"]["hex"]!="#00C853" or manifest["color"]["core"]["cta"]["$value"]["hex"]!="#008200":
         raise ValueError("P5_ANCHOR_MISMATCH")
+    selected = composition(manifest)
+    if selected is not None and mode in ("PRODUCTION", "ACTIVE"):
+        raise ValueError("SALY_COMPOSITION_CANDIDATE_ONLY")
     return {"standard_version_id":vid,"manifest_sha256":digest,"manifest":manifest,"mode":"EXPLORE" if mode in ("EXPLORE","CANDIDATE","DRAFT") else "ACTIVE","context_id":context_id,"channel":channel,"effect_authority":False}
 
 # Receipt construction is declarative; an authorized writer must persist it after actual generation.
@@ -76,3 +79,20 @@ def palette(resolution):
 
 def render_binding(resolution):
     return {k:resolution[k] for k in ("standard_version_id","manifest_sha256","context_id","mode","channel")}
+
+
+# A composition extension is candidate-only and consumed by the existing resolver.
+def composition(manifest):
+    extensions = manifest["$extensions"]
+    if "saly.composition" not in extensions:
+        return None
+    value = extensions["saly.composition"]
+    expected = {"MOBILE": ("FROZEN_BASELINE", "FROZEN_MOBILE_GREETING_ONLY", [390,844]),
+                "WEB_B2B": ("02_bento", "NO_LARGE_ARC", [1440,900]),
+                "SLIDE": ("03_lineal", "NO_LARGE_ARC", [1600,900]),
+                "SOCIAL": ("01_editorial", "NO_LARGE_ARC", [1080,1350])}
+    if not isinstance(value,dict) or set(value) != {"schema","version","parent","scope","effect_authority","recipes"} or value["schema"] != "saly.channel_composition.v1" or value["version"] != "0.4.7" or value["parent"] != "0.4.6" or value["scope"] != "CANDIDATE_NON_EFFECT" or value["effect_authority"] is not False:
+        raise ValueError("SALY_COMPOSITION_SCOPE_INVALID")
+    if value["recipes"] != {k:{"variant":v[0],"arc_policy":v[1],"dimensions":v[2]} for k,v in expected.items()}:
+        raise ValueError("SALY_COMPOSITION_RECIPE_INVALID")
+    return value

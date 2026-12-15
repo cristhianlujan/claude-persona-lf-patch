@@ -1,7 +1,7 @@
 -- SALY P5: candidate metadata only; no activation or historical changes.
 BEGIN;
 DO $p5$
-DECLARE tr public.lf_operation_execution%ROWTYPE; p bigint; st bigint; sv bigint; ctx bigint; d bigint; r record; eid bigint; v_manifest jsonb; v_sha text; before_history jsonb; after_history jsonb;
+DECLARE tr public.lf_operation_execution%ROWTYPE; p bigint; st bigint; sv bigint; ctx bigint; d bigint; r record; eid bigint; v_manifest jsonb; v_sha text; v_successor jsonb; v_composition jsonb; v_successor_id bigint; v_successor_sha text; v_successor_ctx bigint; before_history jsonb; after_history jsonb;
 BEGIN
  SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
@@ -1058,6 +1058,20 @@ Reproducir HTML/CSS/SVG con Playwright local, comprobar identidad por SHA-256, r
  SELECT ctx,version_id,'OFFICIAL',encode(extensions.digest(value_json::text,'sha256'),'hex') FROM saly.v_identity_current
  WHERE project_code='SALY-001' AND channel_code='GLOBAL' AND audience_code='ALL' AND ((element_code='color.brand.primary' AND value_json->>'value'='#00C853') OR (element_code='color.action.primary.bg' AND value_json->>'value'='#008200'));
  IF (SELECT count(*) FROM saly.creative_context_tokens WHERE context_set_id=ctx AND role='OFFICIAL')<>2 THEN RAISE EXCEPTION 'P5_ANCHOR_COUNT_MISMATCH'; END IF;
+ -- BEGIN SALY COMPOSITION SUCCESSOR
+ v_composition:='{"schema":"saly.channel_composition.v1","version":"0.4.7","parent":"0.4.6","scope":"CANDIDATE_NON_EFFECT","effect_authority":false,"recipes":{"SOCIAL":{"variant":"01_editorial","arc_policy":"NO_LARGE_ARC","dimensions":[1080,1350]},"WEB_B2B":{"variant":"02_bento","arc_policy":"NO_LARGE_ARC","dimensions":[1440,900]},"SLIDE":{"variant":"03_lineal","arc_policy":"NO_LARGE_ARC","dimensions":[1600,900]},"MOBILE":{"variant":"FROZEN_BASELINE","arc_policy":"FROZEN_MOBILE_GREETING_ONLY","dimensions":[390,844]}}}'::jsonb;
+ v_successor:=jsonb_set(v_manifest,ARRAY['$extensions','saly.composition'],v_composition,true);
+ INSERT INTO visual.standard_versions(standard_id,brand_code,kind,version,parent_version_id,manifest_json,state)
+ VALUES(st,'SALY','BRAND',v_composition->>'version',sv,v_successor,'CANDIDATE') RETURNING id INTO v_successor_id;
+ SELECT manifest_sha256 INTO STRICT v_successor_sha FROM visual.standard_versions WHERE id=v_successor_id;
+ IF v_successor_sha IS DISTINCT FROM encode(extensions.digest(v_successor::text,'sha256'),'hex') OR v_successor_sha=v_sha THEN RAISE EXCEPTION 'SALY_SUCCESSOR_HASH_MISMATCH'; END IF;
+ INSERT INTO saly.creative_context_sets(project_id,code,version_label,mode,state,provenance)
+ VALUES(p,'SALY_P4_CANDIDATE_CTX',v_composition->>'version','EXPLORE','DRAFT',jsonb_build_object('standard_version_id',v_successor_id,'manifest_sha256',v_successor_sha,'scope','PUBLIC_SOURCE_SANDBOX_NON_EFFECT')::text) RETURNING id INTO v_successor_ctx;
+ INSERT INTO saly.creative_context_tokens(context_set_id,identity_version_id,role,value_sha256)
+ SELECT v_successor_ctx,identity_version_id,role,value_sha256 FROM saly.creative_context_tokens WHERE context_set_id=ctx AND role='OFFICIAL';
+ IF (SELECT count(*) FROM saly.creative_context_tokens WHERE context_set_id=v_successor_ctx AND role='OFFICIAL')<>2 THEN RAISE EXCEPTION 'SALY_SUCCESSOR_ANCHOR_COUNT_MISMATCH'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM visual.standard_versions WHERE id=v_successor_id AND parent_version_id=sv AND state='CANDIDATE' AND manifest_json=v_successor AND manifest_sha256=v_successor_sha) THEN RAISE EXCEPTION 'SALY_SUCCESSOR_READBACK_MISMATCH'; END IF;
+ -- END SALY COMPOSITION SUCCESSOR
  -- Catalog candidate semantic leaves. Never replace previous active values or attach unapproved leaves to legacy context guard.
  FOR r IN WITH RECURSIVE nodes(path,node) AS (SELECT ARRAY[]::text[],v_manifest UNION ALL SELECT n.path||e.key,e.value FROM nodes n CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(n.node)='object' AND NOT n.node?'$value' THEN n.node ELSE '{}'::jsonb END) e WHERE left(e.key,1)<>'$') SELECT array_to_string(path,'.') AS code,node->'$value' AS val,node->>'$type' AS typ FROM nodes WHERE node?'$value' LOOP
  INSERT INTO saly.identity_elements(project_id,code,family,value_type,name,status,decision_id,metadata)

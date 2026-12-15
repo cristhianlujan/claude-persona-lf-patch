@@ -15,10 +15,12 @@ def sha(path: Path) -> str:
 
 def run_qa(*, resolution=None, channel=None, synthetic=False, private_candidate=None):
     binding = None
+    selected = None
     if private_candidate is not None:
         if resolution is not None or synthetic:
             raise ValueError('PRIVATE_CANDIDATE_MIXED_SCOPE_FORBIDDEN')
         binding, colors = verify_private_candidate(private_candidate)
+        selected = binding.get("composition")
         lock = {'policy': PRIVATE_CANDIDATE_POLICY}
         expected_logo = binding['logo_sha256']
         expected_photo = binding['photo_sha256']
@@ -47,8 +49,9 @@ def run_qa(*, resolution=None, channel=None, synthetic=False, private_candidate=
         'rgb(245, 237, 255)',
     }
     if resolution is not None:
-        from supabase_manifest_resolver import palette
+        from supabase_manifest_resolver import palette, composition
         colors=palette(resolution)
+        selected=composition(resolution["manifest"])
     if resolution is not None or binding is not None:
         allowed_bgs={"rgb("+", ".join(str(int(colors[k][i:i+2],16)) for i in (1,3,5))+")" for k in ("white","tech","plus_bg","rewards_bg","benefits_bg")}
     rows = []
@@ -102,9 +105,26 @@ def run_qa(*, resolution=None, channel=None, synthetic=False, private_candidate=
                     and receipt.get('photo_official') is False and receipt.get('effect_authority') is False
                     and receipt.get('resolution_binding') is None
                     and verify_private_candidate(private_candidate)[0] == binding)
-                checks['manifest_template_replay'] = HTML_OUT[name].read_text(encoding='utf-8') == manifest_html(name, colors)
+                checks['manifest_template_replay'] = HTML_OUT[name].read_text(encoding='utf-8') == manifest_html(name, colors, selected)
                 checks['live_overflow'] = page.evaluate('document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth')
                 checks['photo_bottom'] = checks['photo_bottom'] and all(abs(x['bottom_gap']) <= 1 for x in audit['photos'])
+            if selected is not None:
+                checks['composition_template_replay'] = HTML_OUT[name].read_text(encoding='utf-8') == manifest_html(name, colors, selected)
+                checks['composition_live_overflow'] = page.evaluate('document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth')
+                if name == 'mobile':
+                    checks['composition_mobile_frozen'] = page.locator('.photo-stage').count() == 0
+                else:
+                    stage = page.locator('.photo-stage')
+                    checks['composition_no_large_arc'] = stage.locator('svg.arc').count() == 0
+                    style = stage.evaluate('(e) => {const s=getComputedStyle(e);return [s.borderRadius,s.borderTopWidth,s.backgroundColor]}')
+                    rgb = lambda k: 'rgb('+', '.join(str(int(colors[k][i:i+2],16)) for i in (1,3,5))+')'
+                    checks['composition_stage'] = (style[0]=='20px' and float(style[1][:-2])>=1 and style[2]==rgb('tech')) if name=='web' else style == ['0px','0px',rgb('white')]
+                    if name=='slide':
+                        line = page.locator('.hero .h1').evaluate("e=>{const s=getComputedStyle(e,'::before');return [s.width,s.backgroundColor]}")
+                        checks['composition_line'] = line == ['4px',rgb('brand')]
+                    if name=='social':
+                        checks['composition_text_contrast_roles'] = page.locator('.copyCol .highlight-coral').evaluate('e=>getComputedStyle(e).color')==rgb('cta') and page.locator('.badge.commission').evaluate('e=>getComputedStyle(e).color')==rgb('ink')
+                    checks['photo_bottom'] = checks['photo_bottom'] and all(abs(x['bottom_gap']) <= 1 for x in audit['photos'])
             rows.append({
                 'channel': name,
                 'png': OUTPUTS[name].name,

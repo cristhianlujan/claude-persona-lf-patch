@@ -77,6 +77,23 @@ def main():
                 WHERE project_code='SALY-001' AND channel_code='GLOBAL' AND audience_code='ALL'
                 AND ((element_code='color.brand.primary' AND value_json->>'value'='#00C853') OR (element_code='color.action.primary.bg' AND value_json->>'value'='#008200'))""",(ctx,))
                 require(cur.rowcount==2,"P5_ANCHOR_COUNT_MISMATCH")
+                # Execute the exact successor declaration from the migration, using the isolated parent fixture.
+                successor_block=MIGRATION.read_text().split("-- BEGIN SALY COMPOSITION SUCCESSOR",1)[1].split("-- END SALY COMPOSITION SUCCESSOR",1)[0]
+                cur.execute("""DO $successor$
+                DECLARE p bigint; st bigint; sv bigint; ctx bigint; v_manifest jsonb; v_sha text;
+                  v_successor jsonb; v_composition jsonb; v_successor_id bigint; v_successor_sha text; v_successor_ctx bigint;
+                BEGIN
+                  SELECT id INTO STRICT p FROM saly.proyecto WHERE codigo='SALY-001';
+                  SELECT v.standard_id,v.id,v.manifest_json,v.manifest_sha256 INTO STRICT st,sv,v_manifest,v_sha FROM visual.standard_versions v JOIN visual.standards s ON s.id=v.standard_id WHERE s.brand_code='SALY' AND s.standard_code='SALY_P4_MASTER_V046' AND v.version='0.4.6';
+                  SELECT id INTO STRICT ctx FROM saly.creative_context_sets WHERE project_id=p AND code='SALY_P4_CANDIDATE_CTX' AND version_label='0.4.6';
+                """+successor_block+" END $successor$;")
+                cur.execute("""SELECT v.id,v.manifest_json,v.manifest_sha256,v.parent_version_id,c.id,c.provenance::jsonb FROM visual.standard_versions v JOIN saly.creative_context_sets c ON c.project_id=%s AND c.code='SALY_P4_CANDIDATE_CTX' AND c.version_label=v.version WHERE v.standard_id=%s AND v.version='0.4.7' AND v.state='CANDIDATE' AND c.state='DRAFT'""",(pid,sid))
+                new_vid,new_manifest,new_digest,parent_id,new_ctx,new_provenance=cur.fetchone()
+                require(parent_id==vid and new_digest!=digest and new_provenance["manifest_sha256"]==new_digest and new_provenance["standard_version_id"]==new_vid,"SALY_SUCCESSOR_BINDING_DRIFT")
+                require(new_manifest==json.loads((SDK.parent.parent/"saly_design_tokens_v047.w3c.json").read_text()),"SALY_SUCCESSOR_SOURCE_DRIFT")
+                require({k:v for k,v in new_manifest["$extensions"].items() if k!="saly.composition"}==manifest["$extensions"] and all(new_manifest[k]==v for k,v in manifest.items() if k!="$extensions"),"SALY_PARENT_TOKEN_DRIFT")
+                cur.execute("SELECT manifest_sha256,manifest_json,state FROM visual.standard_versions WHERE id=%s",(vid,))
+                require(cur.fetchone()==(digest,manifest,"CANDIDATE"),"SALY_PARENT_MUTATED")
                 cur.execute("SAVEPOINT sealed_negative")
                 try:
                     cur.execute("UPDATE saly.creative_context_sets SET sealed_at=now() WHERE state='SEALED'")
@@ -86,27 +103,32 @@ def main():
                 else:
                     raise RuntimeError("P5_SEALED_MUTATION_ACCEPTED")
                 cur.execute("RELEASE SAVEPOINT sealed_negative")
-                for name,(channel,audience,device,target) in CHANNELS.items():
-                    args=dict(channel=channel,audience=audience,device=device,target=target)
-                    try:
-                        resolve(conn,mode="ACTIVE",**args)
-                    except ValueError as exc:
-                        require(str(exc)=="MANIFEST_MISSING_OR_AMBIGUOUS","P5_ACTIVE_WRONG_ERROR")
-                    else:
-                        raise RuntimeError("P5_ACTIVE_FALLBACK_FORBIDDEN")
-                    resolution=resolve(conn,mode="CANDIDATE",version_id=vid,context_id=ctx,**args)
-                    require(resolution["manifest_sha256"]==digest,"P5_RESOLUTION_DIGEST_DRIFT")
-                    render=render_resolved(name,resolution,synthetic=True)
-                    qa=run_qa(resolution=resolution,channel=name,synthetic=True)
-                    require(qa["passed"]==1 and len(qa["channels"])==1 and qa["channels"][0]["status"]=="PASS","P5_REAL_QA_FAILED:"+name)
-                    require(qa["channels"][0]["png_sha256"]==render["png_sha256"],"P5_OUTPUT_DIGEST_DRIFT")
-                    b=receipt_binding(resolution)
-                    cur.execute("""INSERT INTO visual.generation_receipts(brand_code,request_ref,mode,state,version_refs,dependency_digest,input_source_refs,input_digest,engine_ref,output_refs,output_digest,qa_status)
-                    VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'PASS') RETURNING id""",
-                    (b["brand_code"],"P5-CI-"+channel,b["mode"],b["state"],Jsonb(b["version_refs"]),digest,Jsonb([{"scope":"SYNTHETIC_CI","channel":channel}]),hashlib.sha256(HTML_OUT[name].read_bytes()).hexdigest(),"P5_RESOLVER_RENDERER_QA_SYNTHETIC",Jsonb([{"name":OUTPUTS[name].name,"scope":"SYNTHETIC_CI"}]),render["png_sha256"]))
-                    rows.append({"channel":channel,"receipt_id":cur.fetchone()[0],"sha256":render["png_sha256"],"status":"PASS","asset_scope":"SYNTHETIC_CI"})
-                cur.execute("SELECT count(*),count(DISTINCT request_ref) FROM visual.generation_receipts WHERE mode='EXPLORE' AND state='CANDIDATE' AND qa_status='PASS' AND dependency_digest=%s",(digest,))
-                require(cur.fetchone()==(4,4),"P5_RECEIPT_READBACK_MISMATCH")
+                parent_rows=[]
+                for revision,vid,ctx,digest,receipt_rows in (("0.4.6",vid,ctx,digest,parent_rows),("0.4.7",new_vid,new_ctx,new_digest,rows)):
+                    for name,(channel,audience,device,target) in CHANNELS.items():
+                        args=dict(channel=channel,audience=audience,device=device,target=target)
+                        try:
+                            resolve(conn,mode="ACTIVE",**args)
+                        except ValueError as exc:
+                            require(str(exc)=="MANIFEST_MISSING_OR_AMBIGUOUS","P5_ACTIVE_WRONG_ERROR")
+                        else:
+                            raise RuntimeError("P5_ACTIVE_FALLBACK_FORBIDDEN")
+                        resolution=resolve(conn,mode="CANDIDATE",version_id=vid,context_id=ctx,**args)
+                        require(resolution["manifest_sha256"]==digest,"P5_RESOLUTION_DIGEST_DRIFT")
+                        render=render_resolved(name,resolution,synthetic=True)
+                        qa=run_qa(resolution=resolution,channel=name,synthetic=True)
+                        require(qa["passed"]==1 and len(qa["channels"])==1 and qa["channels"][0]["status"]=="PASS","P5_REAL_QA_FAILED:"+name)
+                        require(qa["channels"][0]["png_sha256"]==render["png_sha256"],"P5_OUTPUT_DIGEST_DRIFT")
+                        b=receipt_binding(resolution)
+                        cur.execute("""INSERT INTO visual.generation_receipts(brand_code,request_ref,mode,state,version_refs,dependency_digest,input_source_refs,input_digest,engine_ref,output_refs,output_digest,qa_status)
+                        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'PASS') RETURNING id""",
+                        (b["brand_code"],"P5-CI-"+revision+"-"+channel,b["mode"],b["state"],Jsonb(b["version_refs"]),digest,Jsonb([{"scope":"SYNTHETIC_CI","channel":channel}]),hashlib.sha256(HTML_OUT[name].read_bytes()).hexdigest(),"P5_RESOLVER_RENDERER_QA_SYNTHETIC",Jsonb([{"name":OUTPUTS[name].name,"scope":"SYNTHETIC_CI"}]),render["png_sha256"]))
+                        receipt_rows.append({"channel":channel,"receipt_id":cur.fetchone()[0],"sha256":render["png_sha256"],"status":"PASS","asset_scope":"SYNTHETIC_CI"})
+                    cur.execute("SELECT count(*),count(DISTINCT request_ref) FROM visual.generation_receipts WHERE mode='EXPLORE' AND state='CANDIDATE' AND qa_status='PASS' AND dependency_digest=%s",(digest,))
+                    require(cur.fetchone()==(4,4),"P5_RECEIPT_READBACK_MISMATCH")
+                require(len(parent_rows)==len(rows)==4,"SALY_COMPOSITION_RECEIPTS_MISSING")
+                require(parent_rows[0]["channel"]==rows[0]["channel"]=="MOBILE" and parent_rows[0]["sha256"]==rows[0]["sha256"],"SALY_MOBILE_BASELINE_DRIFT")
+                require(all(a["channel"]==b["channel"] and a["sha256"]!=b["sha256"] for a,b in zip(parent_rows[1:],rows[1:])),"SALY_COMPOSITION_NOT_RENDERED")
                 require(history(cur)==before,"P5_HISTORICAL_MUTATION")
                 cur.execute("SELECT count(*) FROM visual.standard_activations")
                 require(cur.fetchone()[0]==0,"P5_ACTIVATION_FORBIDDEN")
@@ -117,6 +139,7 @@ def main():
         # Emit only after every functional assertion, rollback and residual readback.
         # The existing Harness reader supplies the outer CI receipt envelope.
         payload={"status":"PASS","pg17":version,"sealed":6,"links":272,"orders":27,"receipts":rows,
+                 "parent_version":"0.4.6","composition_version":"0.4.7","parent_receipts":parent_rows,
                  "rollback":"PASS","residual_rows":0,"harness":"NOT_ACCREDITED","asset_scope":"SYNTHETIC_CI",
                  "fixture_only":True,"effect_authority":False}
         if os.environ.get("GITHUB_ACTIONS")=="true":
