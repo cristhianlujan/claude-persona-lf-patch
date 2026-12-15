@@ -1085,6 +1085,8 @@ DECLARE
  decl0 jsonb; events0 jsonb; action0 text; moment0 jsonb; group0 jsonb;
  fact0 text; refs0 jsonb; resolved0 jsonb; outputs0 jsonb; applicability0 jsonb;
  digest0 text; parts0 text[]; n int; ordinal0 int; candidate0 jsonb;
+ predecessor_event0 jsonb; predecessor_ref0 text; predecessor_digest0 text;
+ predecessor_parts0 text[]; predecessor_count0 int; resolver_id0 text;
 BEGIN
  SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
@@ -1145,29 +1147,64 @@ BEGIN
   SELECT v.event_type,v.contract_sha256 INTO STRICT em0 FROM private.lf_harness_event_map_v1 em
    JOIN public.v_lf_event_contract_provenance_effective_v4 v ON v.event_type=em.event_code AND v.provenance_valid
    WHERE em.harness_event=action0;
+  -- D03 Auto-Bind starts at a qualified declaration, not a proposed rule.
+  -- Resolve the actual predecessor event and its producer from the catalog.
+  SELECT resolver_id INTO STRICT resolver_id0 FROM private.lf_evidence_resolver_registry_v1
+   WHERE active AND provider='SUPABASE' AND trust_level='TRUSTED_PROVIDER_BOUND'
+   AND verification_method='SUPABASE_SQL_READBACK_PLUS_DB_DIGEST';
+  SELECT e INTO STRICT predecessor_event0
+  FROM jsonb_array_elements(prior0.allowed#>'{lifecycle,events}') e
+  JOIN private.lf_harness_event_map_v1 pe ON pe.harness_event=e->>'harness_action' AND pe.event_code=e->>'event_code'
+  JOIN public.v_lf_event_contract_provenance_effective_v4 pv ON pv.event_type=pe.event_code
+   AND pv.provenance_valid AND pv.contract_sha256=e->>'event_contract_sha256'
+  WHERE e->>'harness_action'=CASE WHEN action0='ENTER' THEN 'PRODUCE' ELSE 'COMPLETE' END
+   AND e->>'step_id'=step0.step_id
+   AND e->>'step_contract_sha256'=private.lf_step_contract_set_v1(op0)->>step0.step_id
+   AND e->>'producer_ref'=step0.resolver_ref
+   AND e->>'producer_definition_sha256'=producer_sha0
+   AND jsonb_typeof(e->'normative_outputs')='array';
   outputs0:='[]'::jsonb;applicability0:='{}'::jsonb;refs0:='{}'::jsonb;resolved0:='{}'::jsonb;
   FOR group0 IN SELECT value FROM jsonb_array_elements(v0.ficha#>'{aplicabilidad,groups}') LOOP
    fact0:=group0#>>'{required_facts,0}';
    SELECT m INTO STRICT moment0 FROM jsonb_array_elements(group0->'moments') m
     WHERE m#>>'{context,effect_scope}'='EFFECT' AND m#>>'{context,harness_action}'=action0
      AND m#>>'{context,lifecycle_stage}'=stage0 AND m#>>'{context,event_contract_sha256}'=em0.contract_sha256;
+   SELECT count(*),min(d->'fact_resolver_refs'->>fact0),min(d->'fact_resolver_definition_sha256'->>fact0)
+    INTO predecessor_count0,predecessor_ref0,predecessor_digest0
+   FROM jsonb_array_elements(predecessor_event0->'normative_outputs') d
+   WHERE d->>'resolver_id'=resolver_id0 AND jsonb_typeof(d->'fact_resolver_refs'->fact0)='string';
+   candidate0:=predecessor_event0->'normative_applicability'->fact0;
    IF moment0->>'disposition'='NOT_DUE' THEN
-    -- Reuse the exact predecessor declaration's reason, not an inferred
-    -- absence. The v4 candidate already preserves its timing semantics.
-    SELECT jsonb_build_object('disposition',m->>'disposition','reason',
-     'Preserved exact published v3 predecessor moment: '||private.lf_sha256_jsonb_v1(m)) INTO STRICT candidate0
-    FROM jsonb_array_elements(group0->'moments') m
-    WHERE m#>>'{context,effect_scope}'='NO_EFFECT'
-     AND m#>>'{context,harness_action}'=CASE WHEN action0='ENTER' THEN 'PRODUCE' ELSE 'COMPLETE' END;
-    IF candidate0->>'disposition' IS DISTINCT FROM 'NOT_DUE'
+    -- Preserve the actual published event's positive exclusion, not an
+    -- exclusion synthesized from the successor or from missing data.
+    IF predecessor_count0<>0 OR candidate0->>'disposition' IS DISTINCT FROM 'NOT_DUE'
+     OR jsonb_typeof(candidate0->'reason') IS DISTINCT FROM 'string'
+     OR nullif(btrim(candidate0->>'reason'),'') IS NULL
     THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
     applicability0:=applicability0||jsonb_build_object(fact0,candidate0);CONTINUE;
    END IF;
    IF moment0->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE'
+    OR predecessor_count0<>1
+    OR (candidate0 IS NOT NULL AND candidate0->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE')
+    OR group0->'fact_resolver_refs'->>fact0 IS DISTINCT FROM predecessor_ref0
    THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   predecessor_parts0:=regexp_match(coalesce(predecessor_ref0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
+   IF predecessor_parts0 IS NULL OR predecessor_parts0[3] IS DISTINCT FROM fact0
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   SELECT count(*) INTO n FROM pg_proc p JOIN pg_namespace ns ON ns.oid=p.pronamespace
+    WHERE p.prokind='f' AND ns.nspname=predecessor_parts0[1] AND p.proname=predecessor_parts0[2]
+    AND encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')=
+     coalesce(predecessor_digest0,CASE WHEN p.oid=to_regprocedure(predecessor_event0->>'producer_ref')
+                                      THEN predecessor_event0->>'producer_definition_sha256' END);
+   IF n<>1 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
    decl0:=coalesce(moment0->'fact_resolver_refs',group0->'fact_resolver_refs');
    parts0:=regexp_match(coalesce(decl0->>fact0,''),'^supabase://([a-z_][a-z0-9_]*)/([a-z_][a-z0-9_]*)#resolved/([a-zA-Z0-9_]+)$');
-   IF parts0 IS NULL OR parts0[3] IS DISTINCT FROM fact0 THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
+   IF parts0 IS NULL OR parts0[3] IS DISTINCT FROM fact0
+    OR (decl0->>fact0 IS DISTINCT FROM predecessor_ref0 AND
+      (fact0<>'operation_effect_mode_contract_valid'
+       OR to_regprocedure('private.lf_harness_sandbox_contract_binding_v1(text,text,text,text,text,text)') IS NULL
+       OR parts0[1]<>'private' OR parts0[2]<>'lf_harness_sandbox_contract_binding_v1'))
+   THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
    SELECT count(*),min(encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')) INTO n,digest0
     FROM pg_proc p JOIN pg_namespace ns ON ns.oid=p.pronamespace WHERE p.prokind='f' AND ns.nspname=parts0[1] AND p.proname=parts0[2];
    IF n<>1 OR digest0 IS NULL THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=fact0;END IF;
