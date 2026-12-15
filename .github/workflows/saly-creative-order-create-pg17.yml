@@ -5176,3 +5176,42 @@ jobs:
           name: saly-p5-harness-readback-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
           path: /tmp/saly-p5-receipt/readback.json
           if-no-files-found: error
+
+  visual-evidence-gate-qualification:
+    name: Canonical Visual Evidence Gate qualification (isolated)
+    if: ${{ github.event_name == 'pull_request' && needs.p5-pg17.outputs.applicable == 'true' }}
+    needs: p5-pg17
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Qualify existing canonical visual runner without runtime authority
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng fonts-dejavu-core
+          python -m pip install -q 'Pillow==12.3.0' 'numpy==2.3.5' 'opencv-python-headless==4.13.0.92'
+          gate=sandbox/lf_contract_gate_test/visual_evidence_gate
+          sha256sum "$gate/visual_evidence_gate_v1.py" "$gate/test_visual_evidence_gate_v1.py"
+          python "$gate/visual_evidence_gate_v1.py" --self-test
+          python "$gate/test_visual_evidence_gate_v1.py"
+          python "$gate/test_legacy_p0_visual_coverage_v1.py"
+          python "$gate/visual_evidence_gate_v1.py" | tee /tmp/visual-evidence-gate-qualification.log
+          grep -Fx 'PASS_VISUAL_EVIDENCE_GATE=5/5' /tmp/visual-evidence-gate-qualification.log
+          echo 'VISUAL_GATE_ISOLATED_RUNNER_VERIFIED effect_authority=false carrier_cutover=false'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-gate-qualification-a${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
+          path: /tmp/visual-evidence-gate-qualification.log
+          if-no-files-found: ignore
