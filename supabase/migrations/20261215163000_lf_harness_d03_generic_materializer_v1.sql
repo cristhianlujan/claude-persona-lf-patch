@@ -1,4 +1,5 @@
 -- ACTUALIZACION_DB_LF / MIGRATION_VIA_MERGE_TRAIN.
+-- LF_NORMATIVE_REPLAY_DDL_PREDECESSOR: lf_harness_normative_producer_materialization_v1
 -- Replace existing D03 materializer in place; no new grant or effect.
 -- Single atomic statement, qualified identically in isolated PG17.
 DO $d03_release$
