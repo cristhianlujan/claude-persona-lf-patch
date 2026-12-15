@@ -1,8 +1,8 @@
 {
   "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
-  "status": "NOT_EXECUTED",
-  "pg17": "PENDING_CI",
-  "rollback": "PENDING_CI",
+  "status": "PASS_FUNCTIONAL_HISTORICAL",
+  "pg17": "PASS",
+  "rollback": "PASS",
   "harness": "NOT_ACCREDITED",
   "synthetic_asset_scope": true,
   "catalog": {
@@ -15,5 +15,163 @@
     "Core catalog projection with synthetic FK dependency; not full governed migration replay",
     "Synthetic graphical assets; official asset accreditation remains separate",
     "No production activation"
-  ]
+  ],
+  "evidence_revision": "d20de493400078fbf63cc4104b3ee9b3ada48704",
+  "ci": {
+    "repository": "cristhianlujan/claude-persona-lf-patch",
+    "branch": "saly/p5-manifest-candidate-v046",
+    "pr_number": 5956,
+    "workflows": [
+      {
+        "id": 49449087076,
+        "name": "PASE",
+        "head_sha": "d20de493400078fbf63cc4104b3ee9b3ada48704",
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49449087076"
+      },
+      {
+        "id": 49449087001,
+        "name": "LF migration name classification",
+        "head_sha": "d20de493400078fbf63cc4104b3ee9b3ada48704",
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49449087001"
+      },
+      {
+        "id": 49449087016,
+        "name": "F0 Workflow Activation Static Tests",
+        "head_sha": "d20de493400078fbf63cc4104b3ee9b3ada48704",
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49449087016"
+      },
+      {
+        "id": 49449087057,
+        "name": "SALY Creative Order PG17 (isolated)",
+        "head_sha": "d20de493400078fbf63cc4104b3ee9b3ada48704",
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49449087057"
+      }
+    ],
+    "p5_job": {
+      "id": 152217747491,
+      "name": "SALY P5 isolated PG17",
+      "run_id": 49449087057,
+      "run_attempt": 1,
+      "head_sha": "d20de493400078fbf63cc4104b3ee9b3ada48704",
+      "conclusion": "success",
+      "html_url": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49449087057/job/152217747491",
+      "started_at": "2026-12-15T02:43:39Z",
+      "completed_at": "2026-12-15T02:44:36Z",
+      "job_pages": 1,
+      "jobs_read": 75
+    },
+    "source": "TERMINAL_JOB_LOG",
+    "payload": {
+      "status": "PASS",
+      "pg17": 170012,
+      "sealed": 6,
+      "links": 272,
+      "orders": 27,
+      "receipts": [
+        {
+          "channel": "MOBILE",
+          "receipt_id": 1,
+          "sha256": "e2fd97e66d884573703024a9aafb4914b75a9c6a8addf677b8480bbfc61cc92a",
+          "status": "PASS",
+          "asset_scope": "SYNTHETIC_CI"
+        },
+        {
+          "channel": "WEB_B2B",
+          "receipt_id": 2,
+          "sha256": "4d94a9d563d852f264b37cb72051975d17133ee2f58226433f60da06e750319e",
+          "status": "PASS",
+          "asset_scope": "SYNTHETIC_CI"
+        },
+        {
+          "channel": "SLIDE",
+          "receipt_id": 3,
+          "sha256": "f5ff161189117fc7c67ff3bf25b92a26cea5dbd554f3b3b1bcf84d519d6670f2",
+          "status": "PASS",
+          "asset_scope": "SYNTHETIC_CI"
+        },
+        {
+          "channel": "SOCIAL",
+          "receipt_id": 4,
+          "sha256": "1d44805b16d0e974db64ae3daa38beb2959d61230a457772de3b7676f2f12539",
+          "status": "PASS",
+          "asset_scope": "SYNTHETIC_CI"
+        }
+      ],
+      "rollback": "PASS",
+      "residual_rows": 0,
+      "harness": "NOT_ACCREDITED",
+      "asset_scope": "SYNTHETIC_CI"
+    }
+  },
+  "source_assertions": {
+    "producer_path": "tests/pg17/run_saly_p5_candidate_rollback.py",
+    "producer_blob": "aec5247a2d221e488b5853b055edff493e618cd3",
+    "receipt_readback": "P5_RECEIPT_READBACK_MISMATCH",
+    "history_equality": "P5_HISTORICAL_MUTATION",
+    "rollback_residue": "P5_ROLLBACK_RESIDUAL",
+    "activation_count_zero": true
+  },
+  "canonical_receipt_assessment": {
+    "reader": "scripts/lf_profile_native_resume.py::github_actions_read_receipt",
+    "reader_blob": "82d1d6e8515feec99a4f2399d732320e038982fa",
+    "consumer": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py::consume_ci_specialized_receipt",
+    "consumer_blob": "a20275702427a9af1ad51914701c28a6dc60c41e",
+    "assessment_method": "read-only source contract and exact terminal job log comparison; not an invocation of the canonical consumer",
+    "required_marker": "LF_HARNESS_RECORDER_RECEIPT=",
+    "eligible_marker_rows": 0,
+    "reader_guard_if_invoked": "CI_RECEIPT_MARKER_NOT_UNIQUE",
+    "missing_payload_fields": [
+      "fixture_only",
+      "effect_authority"
+    ],
+    "consumer_guard_if_invoked": "CI_SPECIALIZED_RECEIPT_SCOPE_INVALID",
+    "available_artifacts": [
+      {
+        "id": 16837551843,
+        "name": "lf-harness-readback-a1-d20de493400078fbf63cc4104b3ee9b3ada48704",
+        "digest": "sha256:58b9b6fc887b464bdbf06219407e44f51ad4dcd46ddbea5b7dee3f09f3eacc7e",
+        "expired": false
+      },
+      {
+        "id": 16837447303,
+        "name": "lf-harness-recorder-a1-d20de493400078fbf63cc4104b3ee9b3ada48704",
+        "digest": "sha256:0f3f4ef1cd275d5100be2571b74657541f1a75233960d25cd5ed0d8cddc32c1f",
+        "expired": false
+      }
+    ],
+    "other_canonical_receipt": {
+      "job_name": "LF step attempts shadow ledger PG17",
+      "job_id": 152217747563,
+      "consumer_job_id": 152218347451,
+      "scope": "unrelated job; cannot be reused as P5 accreditation"
+    },
+    "native_execution_attested": false,
+    "canonical_p5_receipt_issued": false,
+    "next_action": "Authorize source-bound P5 producer receipt emission and minimal governed CI revalidation; do not fabricate the missing marker or flags retroactively."
+  },
+  "zero_leak": {
+    "asset_scope": "SYNTHETIC_CI",
+    "private_assets_included": false,
+    "output_hashes_scope": "synthetic raster outputs only",
+    "official_asset_sha256_verification": "not executed in this run; references to official hashes are not verification of private bytes",
+    "production_effect": false
+  },
+  "publication": {
+    "main_sha_at_preflight": "6cec8f8a850bca9a9d626dcf7dcc2ea7b6b02a90",
+    "base_status": "ahead",
+    "scope": "evidence-only update of existing classified path; no SQL, test, workflow or authority changes",
+    "functional_tests_manually_reexecuted": false
+  }
 }
