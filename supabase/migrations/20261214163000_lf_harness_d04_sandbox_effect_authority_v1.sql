@@ -4898,6 +4898,7 @@ DECLARE v plataforma.nucleo_regla_versiones%ROWTYPE; c public.lf_operation_contr
  current0 record; stage0 record; group0 jsonb; context0 jsonb; selected0 jsonb;
  proof0 jsonb; digest0 text; result0 jsonb; unresolved0 jsonb:='[]'::jsonb;
  contract_count0 int; expected_rules0 int:=0; judged_rules0 int:=0;
+ candidate0 plataforma.nucleo_regla_versiones%ROWTYPE; candidate_count0 int;
  release_actor0 text; release_allowed0 jsonb; release_code0 text; release_decl0 jsonb; release_sha0 text;
 BEGIN
  SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones
@@ -4942,8 +4943,9 @@ BEGIN
    THEN RAISE EXCEPTION 'NORMATIVE_SUCCESSOR_BINDING_REQUIRED' USING DETAIL=result0::text;END IF;
   END IF;
  END LOOP;
- -- Check the complete applicable package, not only this one rule. Report all
- -- unresolved entries so a subsequent governed repair can use exact evidence.
+ -- Distinguish the already bound successor from its still effective
+ -- predecessor. Report exact remaining evidence instead of asking D07
+ -- to rebuild an already verified binding.
  FOR current0 IN SELECT DISTINCT r.regla,r.version,p.ficha,p.condicion
    FROM plataforma.nucleo_reglas_efectivas_v1(stage0.nucleo_nodo,transaction_timestamp()) r
    JOIN plataforma.nucleo_regla_versiones p ON p.regla=r.regla AND p.version=r.version
@@ -4951,8 +4953,29 @@ BEGIN
   expected_rules0:=expected_rules0+1;
   IF current0.ficha#>>'{aplicabilidad,binding_state}' IS DISTINCT FROM 'BOUND'
   THEN
-   -- Carry the precise outstanding obligation into the admitted D07 incident.
-   -- A registry row or group name is not a competent fact producer.
+   SELECT count(*) INTO candidate_count0 FROM plataforma.nucleo_regla_versiones n
+    WHERE n.regla=current0.regla AND n.version>current0.version AND n.estado='CANDIDATA'
+      AND n.ficha#>>'{origen,ref}'=v.ficha#>>'{origen,ref}';
+   IF candidate_count0=1 THEN
+    SELECT * INTO STRICT candidate0 FROM plataforma.nucleo_regla_versiones n
+     WHERE n.regla=current0.regla AND n.version>current0.version AND n.estado='CANDIDATA'
+      AND n.ficha#>>'{origen,ref}'=v.ficha#>>'{origen,ref}';
+    IF candidate0.ficha#>>'{aplicabilidad,binding_state}'='BOUND'
+       AND plataforma.nucleo_aplicabilidad_metadata_problema_v1(candidate0.condicion,candidate0.ficha->'aplicabilidad') IS NULL
+    THEN
+     result0:=plataforma.nucleo_regla_evaluar_v1(candidate0.regla,false);
+     digest0:=plataforma.nucleo_hash_paquete_v1(candidate0.regla,candidate0.version);
+     unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object(
+       'rule',candidate0.regla,'version',candidate0.version,'effective_predecessor_version',current0.version,
+       'binding','BOUND','package_sha256',digest0,
+       'reason','Exact successor release evidence pending',
+       'evaluation',result0,
+       'judgment_present',EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j
+         WHERE j.regla=candidate0.regla AND j.version=candidate0.version
+          AND j.hash_evaluado=digest0 AND j.veredicto='PASS')));
+     CONTINUE;
+    END IF;
+   END IF;
    SELECT coalesce(jsonb_agg(jsonb_build_object(
     'condition_path',g->'condition_path','required_facts',g->'required_facts',
     'requirements',g->'requirements') ORDER BY g->'condition_path'),'[]'::jsonb)
@@ -4981,9 +5004,23 @@ BEGIN
    END LOOP;
   END IF;
  END LOOP;
+ -- Include the boundary successor in the same evidence packet rather than
+ -- stopping after the other rules and requiring a further discovery run.
+ IF v.estado='CANDIDATA' THEN
+  digest0:=plataforma.nucleo_hash_paquete_v1(v.regla,v.version);
+  result0:=plataforma.nucleo_regla_evaluar_v1(v.regla,false);
+  IF result0->>'decision' IS DISTINCT FROM 'AUTO' OR NOT EXISTS(
+    SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=v.regla AND j.version=v.version
+    AND j.hash_evaluado=digest0 AND j.veredicto='PASS') THEN
+   unresolved0:=unresolved0||jsonb_build_array(jsonb_build_object('rule',v.regla,'version',v.version,
+    'binding','BOUND','package_sha256',digest0,'reason','Exact boundary successor release evidence pending',
+    'evaluation',result0,'judgment_present',EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j
+     WHERE j.regla=v.regla AND j.version=v.version AND j.hash_evaluado=digest0 AND j.veredicto='PASS')));
+  END IF;
+ END IF;
  IF jsonb_array_length(unresolved0)>0 OR expected_rules0<>42 OR judged_rules0<>expected_rules0
    OR contract_count0>1 THEN
-  RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL=jsonb_build_object(
+  RAISE EXCEPTION 'NORMATIVE_RELEASE_EVIDENCE_INCOMPLETE' USING DETAIL=jsonb_build_object(
    'candidate_version',v.version,'unresolved_rules',unresolved0,'expected_other_rules',expected_rules0,
    'exact_other_judgments',judged_rules0,'active_sandbox_contracts',contract_count0,
    'effect_authority',false)::text;
