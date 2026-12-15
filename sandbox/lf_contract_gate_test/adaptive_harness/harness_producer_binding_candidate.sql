@@ -236,6 +236,7 @@ DECLARE e public.lf_operation_execution%ROWTYPE; st private.lf_lifecycle_stages_
  producer_proof jsonb; producer_receipts jsonb:='[]'::jsonb;
  caller0 jsonb; caller_bound boolean:=false;
  effect_req jsonb; effect_identity jsonb; rule0 record; rule_digest text; groups0 jsonb;
+ lock_row0 public.lf_operation_execution%ROWTYPE; lock_clock0 timestamptz; identity_oid0 regprocedure;
  effect_authority0 boolean:=false;
  completion_verified0 boolean:=false; completion_proof0 jsonb; completion_material0 jsonb;
  completion_rederived0 jsonb; completion_ref0 text[]; completion_count0 int:=0;
@@ -309,7 +310,22 @@ BEGIN
    AND effect_identity#>>'{plan,target_relation}'='lf_sandbox_runs'
    AND effect_identity#>'{plan,limit}'='1'::jsonb
    AND effect_identity->'effect_authority'='false'::jsonb THEN
-   transport:=transport||jsonb_build_object('sandbox_effect_identity_sha256',private.lf_sha256_jsonb_v1(effect_identity));
+   -- The typed identity has already acquired the execution lock. Re-read that
+   -- same row under lock and seal the actual fence and real-time observation.
+   SELECT * INTO lock_row0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
+   lock_clock0:=clock_timestamp();
+   identity_oid0:=to_regprocedure('private.lf_sandbox_effect_identity_v2(text,uuid,jsonb,jsonb,text,bigint,text)');
+   IF lock_row0.status IS DISTINCT FROM 'IN_PROGRESS'
+    OR lock_row0.lease_owner IS DISTINCT FROM effect_req->>'lease_owner'
+    OR lock_row0.lease_fence IS DISTINCT FROM (effect_req->>'lease_fence')::bigint
+    OR lock_row0.lease_expires_at IS NULL OR lock_row0.lease_expires_at<=lock_clock0
+    OR identity_oid0 IS NULL THEN effect_identity:=NULL;
+   ELSE
+    transport:=transport||jsonb_build_object('sandbox_effect_identity_sha256',private.lf_sha256_jsonb_v1(effect_identity),
+     'sandbox_lock_readback',jsonb_build_object('execution_id',lock_row0.execution_id,'lease_owner',lock_row0.lease_owner,
+      'lease_fence',lock_row0.lease_fence,'lease_expires_at',lock_row0.lease_expires_at,'checked_at',lock_clock0,
+      'producer_definition_sha256',encode(sha256(convert_to(pg_get_functiondef(identity_oid0),'UTF8')),'hex')));
+   END IF;
   ELSE effect_identity:=NULL; END IF;
  END IF;
  event0:=nullif(btrim(p_occurrence->>'event_id'),'');

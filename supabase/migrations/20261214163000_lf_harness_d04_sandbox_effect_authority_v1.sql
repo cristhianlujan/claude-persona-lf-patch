@@ -587,6 +587,7 @@ DECLARE ctx jsonb; b jsonb; pr private.lf_execution_transition_receipts_v1%ROWTY
  terminal0 jsonb; terminal_ledger0 jsonb; row0 jsonb; rule_digest0 text;
  lock_proof0 jsonb; effect_plan0 jsonb; identity_oid0 regprocedure; writer_oid0 regprocedure; relation_oid0 oid;
  current_lock0 public.lf_operation_execution%ROWTYPE;
+ reserve_oid0 regprocedure; apply_oid0 regprocedure; dispatch_row0 private.lf_orchestrator_dispatch_receipts_v1%ROWTYPE; dispatch_guard0 jsonb; lock_def0 text; apply_def0 text;
 BEGIN
  -- Provider input contract: SQL text arguments identify a sealed PREPARED
  -- receipt and declared output, not caller-supplied fact values. The three
@@ -869,7 +870,7 @@ BEGIN
          THEN reason0:='FACT_MATERIAL_TYPE_UNSUPPORTED';EXIT; END IF;
          vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',mode0));
         END IF;
-       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified') THEN
+       ELSIF kv.key IN ('shared_write_version_or_lock_valid','real_deadline_under_lock_verified','capability_target_and_action_resolved','capability_preflight_observed','canonical_write_route_valid','canonical_write_effect_scope_attested','schema_inspection_current','generic_contract_authority_valid','environment_destinations_canonical','thresholds_from_canonical_config','evidence_canonical_digest_verified','evidence_identity_and_status_coherent','duplicate_identity_semantic_conflict_resolved','durable_readback_verified','lock_order_and_backoff_valid','recovery_single_writer_idempotent','operation_timeout_configured','sql_effect_invocation_isolated','parent_child_binding_valid','async_dispatch_ack_correlated','step_value_isolation_valid','transport_no_loss_verified','database_immutable_ledger_protected','causal_lineage_and_execution_layers_proven') THEN
         -- Reuse the earlier authenticated effect proof; each new fact retains
         -- its own observable predicate. No runtime permission is granted here.
         resolver_oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
@@ -979,6 +980,58 @@ BEGIN
          WHEN 'durable_readback_verified' THEN
           value0:=p_event='COMPLETE' AND jsonb_typeof(terminal_ledger0)='object'
            AND jsonb_typeof(row0)='object' AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0);
+         WHEN 'lock_order_and_backoff_valid' THEN
+          lock_def0:=upper(pg_get_functiondef(identity_oid0));
+          value0:=p_event='ENTER' AND jsonb_typeof(lock_proof0)='object'
+           AND lock_proof0->>'execution_id'=p_execution_id
+           AND lock_proof0->>'producer_definition_sha256'=encode(sha256(convert_to(pg_get_functiondef(identity_oid0),'UTF8')),'hex')
+           AND position('FOR UPDATE' in lock_def0)>0 AND position('FOR SHARE' in lock_def0)>position('FOR UPDATE' in lock_def0)
+           AND lock_def0 !~ '\m(LOOP|WHILE)\M';
+         WHEN 'recovery_single_writer_idempotent' THEN
+          reserve_oid0:=to_regprocedure('public.fn_lf_operation_reserve_effect_v1(text,text,bigint,text,text,text,text)');
+          SELECT * INTO current_lock0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+          value0:=p_event='ENTER' AND reserve_oid0 IS NOT NULL
+           AND current_lock0.lease_owner=lock_proof0->>'lease_owner' AND to_jsonb(current_lock0.lease_fence)=lock_proof0->'lease_fence'
+           AND current_lock0.lease_expires_at>clock_timestamp()
+           AND EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid='public.lf_operation_effect_guard'::regclass AND c.contype='p' AND pg_get_constraintdef(c.oid)='PRIMARY KEY (execution_id, effect_scope)')
+           AND EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid='public.lf_operation_effect_guard'::regclass AND c.contype='u' AND pg_get_constraintdef(c.oid)='UNIQUE (dispatch_key)')
+           AND position('ON CONFLICT (EXECUTION_ID,EFFECT_SCOPE) DO NOTHING' in upper(pg_get_functiondef(reserve_oid0)))>0
+           AND NOT EXISTS(SELECT 1 FROM public.lf_operation_effect_guard g WHERE g.execution_id=p_execution_id AND g.effect_scope=effect_identity0->>'effect_scope'
+            AND (g.effect_request_sha256 IS DISTINCT FROM effect_identity0->>'request_sha256' OR g.dispatch_key IS DISTINCT FROM effect_identity0->>'dispatch_key'));
+         WHEN 'operation_timeout_configured' THEN
+          value0:=p_event='ENTER' AND jsonb_typeof(lock_proof0)='object' AND lock_proof0->>'execution_id'=p_execution_id
+           AND (lock_proof0->>'lease_expires_at')::timestamptz>(lock_proof0->>'checked_at')::timestamptz
+           AND (lock_proof0->>'lease_expires_at')::timestamptz>clock_timestamp();
+         WHEN 'sql_effect_invocation_isolated' THEN
+          apply_oid0:=to_regprocedure('private.lf_sandbox_construction_apply_v2(text,uuid,jsonb,jsonb,text,bigint,text)');
+          apply_def0:=lower(pg_get_functiondef(apply_oid0));
+          value0:=p_event='ENTER' AND apply_oid0 IS NOT NULL
+           AND position('result:=private.lf_sandbox_run_record_v2(p_execution_id,plan,p_payload);' in apply_def0)>0
+           AND (length(apply_def0)-length(replace(apply_def0,'private.lf_sandbox_run_record_v2(p_execution_id,plan,p_payload)','')))=length('private.lf_sandbox_run_record_v2(p_execution_id,plan,p_payload)');
+         WHEN 'parent_child_binding_valid','async_dispatch_ack_correlated' THEN
+          SELECT * INTO dispatch_row0 FROM private.lf_orchestrator_dispatch_receipts_v1 x WHERE x.receipt_id::text=effect_identity0->>'dispatch_receipt_id' AND x.consumer_execution_id=p_execution_id;
+          dispatch_guard0:=public.fn_lf_capability_orchestrator_entry_guard_v1(p_execution_id,'SANDBOX_CONSTRUCTION',dispatch_row0.plan_digest,dispatch_row0.receipt_id);
+          value0:=dispatch_guard0->'ready'='true'::jsonb AND dispatch_guard0->>'decision'='ORCHESTRATOR_ENTRY_ACCEPTED'
+           AND dispatch_guard0->>'receipt_id'=effect_identity0->>'dispatch_receipt_id'
+           AND dispatch_guard0->>'orchestrator_execution_id'=dispatch_row0.orchestrator_execution_id
+           AND dispatch_row0.dispatch_scope->'sandbox_construction'=dispatch_pin0;
+         WHEN 'step_value_isolation_valid' THEN
+          value0:=pg_typeof(pr.occurrence)='jsonb'::regtype AND pr.decision_material->'occurrence'=pr.occurrence
+           AND pr.receipt_sha256=private.lf_sha256_jsonb_v1(pr.decision_material);
+         WHEN 'transport_no_loss_verified' THEN
+          value0:=pr.decision_material->'occurrence'=pr.occurrence AND pr.receipt_sha256=private.lf_sha256_jsonb_v1(pr.decision_material)
+           AND effect_auth0.decision_material#>>'{transport,sandbox_effect_identity_sha256}'=private.lf_sha256_jsonb_v1(effect_identity0)
+           AND (p_event='ENTER' OR (p_event='COMPLETE' AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0) AND jsonb_typeof(terminal_ledger0)='object'));
+         WHEN 'database_immutable_ledger_protected' THEN
+          value0:=EXISTS(SELECT 1 FROM pg_trigger t WHERE t.tgrelid='private.lf_evidence_ledger_v1'::regclass AND NOT t.tgisinternal AND t.tgenabled IN ('O','A')
+           AND (t.tgtype&24)=24 AND t.tgfoid=to_regprocedure('private.fn_lf_evidence_ledger_guard_v1()')
+           AND position('BLOCK_LF_EVIDENCE_LEDGER_APPEND_ONLY' in pg_get_functiondef(t.tgfoid))>0)
+           AND (SELECT count(*) FROM pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role'))=3
+           AND NOT EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role') AND (has_table_privilege(r.oid,'private.lf_evidence_ledger_v1','UPDATE') OR has_table_privilege(r.oid,'private.lf_evidence_ledger_v1','DELETE') OR has_table_privilege(r.oid,'private.lf_evidence_ledger_v1','TRUNCATE')));
+         WHEN 'causal_lineage_and_execution_layers_proven' THEN
+          value0:=p_event='COMPLETE' AND effect_auth0.decision='ALLOW' AND effect_auth0.decision_material#>'{transport,execution_context_bound}'='true'::jsonb
+           AND terminal0->>'dispatch_receipt_id'=effect_identity0->>'dispatch_receipt_id' AND terminal0->>'request_sha256'=effect_identity0->>'request_sha256'
+           AND terminal0->>'row_sha256'=private.lf_component_digest_v1(row0) AND jsonb_typeof(terminal_ledger0)='object';
         END CASE;
         IF value0 IS DISTINCT FROM true THEN reason0:='FACT_MATERIAL_EFFECT_IDENTITY_UNVERIFIED';EXIT;END IF;
         vals:=vals||jsonb_build_object(kv.key,jsonb_build_object('resolver_ref',kv.value,'value',value0));
@@ -1627,9 +1680,9 @@ BEGIN
    "lock_order_and_backoff_valid": {
     "timing": "al adquirir múltiples locks o reintentar conflicto",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "phase": "PRE",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },
@@ -1684,8 +1737,8 @@ BEGIN
     "timing": "antes de espera u operación",
     "type": "boolean",
     "phase": "PRE",
-    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
-    "producer": null
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "timeout_change_causally_supported": {
     "timing": "al alterar timeout",
@@ -1915,8 +1968,8 @@ BEGIN
     "timing": "si el objeto es ledger declarado inmutable",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },
@@ -1985,8 +2038,8 @@ BEGIN
     "timing": "antes de ejecutar efecto o reclamar",
     "type": "boolean",
     "phase": "PRE",
-    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
-    "producer": null
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "recovery_cursor_and_revision_valid": {
     "timing": "al recuperar o elegir sucesora",
@@ -2089,9 +2142,9 @@ BEGIN
    "causal_lineage_and_execution_layers_proven": {
     "timing": "al acreditar procedencia y ejecución",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "phase": "POST",
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },
@@ -2327,23 +2380,23 @@ BEGIN
    "thread_queue_and_stop_valid": {
     "timing": "al coordinar hilos o cerrar cola",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "phase": "OUT",
+    "reason": "REGISTER_RUN is a synchronous typed SQL call, not a thread-queue coordinator or closer.",
     "producer": null
    },
    "step_value_isolation_valid": {
     "timing": "al transferir dato entre pasos",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "transport_no_loss_verified": {
     "timing": "al acreditar conservación y aislamiento",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    }
   }
  },
@@ -2495,8 +2548,8 @@ BEGIN
    "operation_terminal_readback_valid": {
     "timing": "al declarar cierre",
     "type": "boolean",
-    "phase": "POST",
-    "reason": "Published terminal/readback timing; ENTER precedes the effect.",
+    "phase": "OUT",
+    "reason": "E9 step completion is not operation closure; canonical terminal operation readback remains due at the closing stage.",
     "producer": null
    },
    "operation_applicable_promotion_valid": {
@@ -2544,30 +2597,30 @@ BEGIN
    "callback_identity_and_timeout_valid": {
     "timing": "al registrar callback o espera",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "phase": "OUT",
+    "reason": "The fixed synchronous SQL writer does not register or await a callback.",
     "producer": null
    },
    "event_sequence_enforced": {
     "timing": "al recibir evento secuenciado",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "phase": "OUT",
+    "reason": "The fixed INSERT_NEW is not a sequenced callback event stream; reservation and occurrence checks remain required.",
     "producer": null
    },
    "pending_events_drain_valid": {
     "timing": "al completar precedente con eventos pendientes",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "phase": "OUT",
+    "reason": "The exact E9 action does not drain a sequenced event queue.",
     "producer": null
    },
    "async_dispatch_ack_correlated": {
     "timing": "al acreditar dispatch",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "async_upstream_output_materialized": {
     "timing": "antes de consumir salida upstream",
@@ -2587,21 +2640,21 @@ BEGIN
     "timing": "al invocar hijo y vincular contexto",
     "type": "boolean",
     "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
-    "producer": null
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "child_return_and_receipt_valid": {
     "timing": "al retornar hijo completado",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "phase": "OUT",
+    "reason": "E9 completes the effect step, not the child operation or return to parent.",
     "producer": null
    },
    "parent_join_closure_valid": {
     "timing": "cuando se pretende cerrar padre con join",
     "type": "boolean",
-    "phase": "BOTH",
-    "reason": "Retain the obligation at E9 where the published scope can apply; no exclusion inferred from missing evidence.",
+    "phase": "OUT",
+    "reason": "E9 does not evaluate or close a parent join.",
     "producer": null
    }
   }
@@ -2741,8 +2794,8 @@ BEGIN
     "timing": "antes de invocar función con efecto",
     "type": "boolean",
     "phase": "PRE",
-    "reason": "Published pre-effect timing; COMPLETE does not authorize a new writer invocation.",
-    "producer": null
+    "reason": "Exact E9 material proof from the fenced execution, installed typed writer, canonical dispatch or independently verified terminal ledger; no effect authority granted.",
+    "producer": "lf_harness_prepare_fact_material_candidate_v1"
    },
    "sql_effect_cardinality_verified": {
     "timing": "después de invocar efecto",
