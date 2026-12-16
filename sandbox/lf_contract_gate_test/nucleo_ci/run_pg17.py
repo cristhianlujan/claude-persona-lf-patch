@@ -1814,14 +1814,21 @@ def main(*,admitted_recovery=None):
         # No host port, no external network, no production URL or credentials.
         run_cmd(["docker", "run", "-d", "--network", "none", "--name", name,
                  "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "postgres:17"])
+        # The official image initializes on a temporary socket-only server.
+        # Wait for a successful SQL read on the final loopback listener instead
+        # of accepting pg_isready on the temporary socket before its shutdown.
+        # Docker remains network-isolated; no host port is published.
         for _ in range(60):
-            ready = run_cmd(["docker", "exec", name, "pg_isready", "-U", "postgres"], check=False)
+            ready = run_cmd(["docker", "exec", name, "psql", "-h", "127.0.0.1",
+                             "-X", "-U", "postgres", "-d", "postgres",
+                             "-v", "ON_ERROR_STOP=1", "-Atqc", "SHOW server_version_num;"],
+                            check=False)
             if ready.returncode == 0:
                 break
             time.sleep(1)
         else:
             raise RuntimeError("NUCLEO_CI_PG17_NOT_READY")
-        version = psql(name, "SHOW server_version_num;").stdout.strip()
+        version = ready.stdout.strip()
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
