@@ -129,7 +129,9 @@ def main():
                         from saly_creative_blueprint_handoff_v1 import review_blueprint_cycle, bind_reviewed_identity
                         history = [] if args.review_history is None else json.loads(args.review_history.read_text(encoding='utf-8'))
                         review_response = None if args.review_response is None else json.loads(args.review_response.read_text(encoding='utf-8'))
-                        cycle = review_blueprint_cycle(result, strategy, identity, history, review_response)
+                        # New V2 candidate reviews use the specialization; replay existing V1 histories without rewriting them.
+                        specialized = not history or history[0]['review_response']['schema'] != 'SALY_BLUEPRINT_PREVENTIVE_REVIEW_RESPONSE_V1'
+                        cycle = review_blueprint_cycle(result, strategy, identity, history, review_response, specialized=specialized)
                         state = cycle['payload']['state']
                         if state != 'BLUEPRINT_REVIEW_PASS' or not args.identity_only:
                             output = {'blueprint': result, 'preventive_review_cycle': cycle} if state == 'BLUEPRINT_REVIEW_PASS' else cycle

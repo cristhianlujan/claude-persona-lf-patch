@@ -274,5 +274,68 @@ class BlueprintTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_ALREADY_PASSED"):
             review_blueprint_cycle(art,self.strategy,self.identity,passed["payload"]["history"])
 
+
+    def specialized_attempt(self, art, history, change=None):
+        pending=review_blueprint_cycle(art,self.strategy,self.identity,history,specialized=True)
+        packet=pending["payload"]["review_request"]
+        r={"schema":"SALY_BLUEPRINT_SPECIALIZED_REVIEW_RESPONSE_V2","request_sha256":packet["sha256"],
+           "criteria":{x["id"]:[{"id":"CURRENT","applicability":"APLICA","phase":"BLUEPRINT",
+             "reason":"Fixture relevant to plan","trigger":"Brief","evidence_required":["Plan"],
+             "status":"PASS","layer_ids":["scene"],"source_refs":["brief"],
+             "evidence":"Fixture plan evidence.","action":"Conservar."}]
+             for x in packet["payload"]["specialization"]["rubric"]["criteria"]}}
+        if change: change(r["criteria"])
+        return review_blueprint_cycle(art,self.strategy,self.identity,history,r,specialized=True)
+
+    def test_specialized_review_projects_and_binds(self):
+        art,_,_=self.review_fixture()
+        cycle=self.specialized_attempt(art,[])
+        self.assertEqual(cycle["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
+        receipt=cycle["payload"]["receipts"][-1]["payload"]
+        self.assertEqual(len(receipt["response"]["criteria"]),30)
+        self.assertEqual(len(receipt["projected_criteria"]),5)
+        self.assertEqual(bind_reviewed_identity(art,self.strategy,self.identity,cycle)["payload"]["preventive_review_cycle"],cycle)
+
+    def test_specialized_defect_never_averaged_and_three_stop(self):
+        art,_,_=self.review_fixture()
+        history=[]
+        def change(rows):
+            rows["VIS-D06.01"][0].update(status="ADJUST",evidence="Fixture: UI semantics.",action="Integrar editorialmente.")
+        for _ in range(3):
+            result=self.specialized_attempt(art,history,change)
+            history=result["payload"]["history"]
+            self.assertIn("VIS-D06.01",result["payload"]["findings"]["visual_language"]["action"])
+        self.assertEqual(result["payload"]["state"],"BLUEPRINT_REVIEW_EXHAUSTED")
+
+    def test_specialized_omission_rejected(self):
+        art,_,_=self.review_fixture()
+        with self.assertRaisesRegex(ValueError,"VISUAL_CRITERION_COVERAGE"):
+            self.specialized_attempt(art,[],lambda rows: rows.pop("VIS-D10.03"))
+
+    def test_specialized_cannot_hide_current_duty(self):
+        art,_,_=self.review_fixture()
+        def change(rows):
+            rows["VIS-D06.01"][0].update(applicability="NO_APLICA",status=None,evidence_required=[],layer_ids=[],source_refs=[],evidence="",action="")
+        with self.assertRaisesRegex(ValueError,"VISUAL_CURRENT_DUTY_HIDDEN"):
+            self.specialized_attempt(art,[],change)
+
+    def test_specialized_uncertainty_returns(self):
+        art,_,_=self.review_fixture()
+        def change(rows):
+            rows["VIS-D05.03"][0].update(applicability="INCIERTA",status="NOT_ASSESSABLE",evidence="Falta fondo.",action="Precisar fondo.")
+        result=self.specialized_attempt(art,[],change)
+        self.assertEqual(result["payload"]["state"],"RETURN_TO_ART_DIRECTION")
+        self.assertEqual(result["payload"]["receipts"][-1]["payload"]["projected_criteria"]["text_density"]["status"],"NOT_ASSESSABLE")
+
+    def test_specialized_future_facet_is_not_pass(self):
+        art,_,_=self.review_fixture()
+        def change(rows):
+            f=copy.deepcopy(rows["VIS-D08.01"][0])
+            f.update(id="PIXELS",applicability="DIFERIDA",phase="RENDERED",status=None,evidence_required=["PNG"],layer_ids=[],source_refs=[],evidence="",action="")
+            rows["VIS-D08.01"].append(f)
+        result=self.specialized_attempt(art,[],change)
+        self.assertIsNone(result["payload"]["receipts"][-1]["payload"]["response"]["criteria"]["VIS-D08.01"][1]["status"])
+        self.assertEqual(result["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
+
 if __name__=="__main__":
     unittest.main()
