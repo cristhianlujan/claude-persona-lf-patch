@@ -923,6 +923,44 @@ class PaseRecovery(unittest.TestCase):
             print("LF_PROGRAM_D07_EXTERNAL_PASE_PG17=2_INHERITED; THIRD_REVALIDATED; FOURTH_REFUSED; UNIQUE_ADMISSION_FIXTURE; NO_GLOBAL_CLOSURE",flush=True)
 
 
+    def test_pase_readonly_evaluation_admission(self):
+        """Real PG17 admission; evaluate source only, never construct or write."""
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        logical="supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql"
+        step={"step_id":"evaluate_pase_exit","kind":"EVALUATE","purpose":"Verify source without effects",
+              "criteria":["Verify read-only source"],"source_paths":[logical],
+              "governed_source_operation":"ACTUALIZACION_DB_LF"}
+        cfg={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":[step]}
+        p.validate_pase_step(step)
+        for invalid in ({**step,"allowed_paths":[logical]},
+                        {**step,"repair_candidate":{"source_path":logical}},
+                        {**step,"source_paths":["outside.sql"]},
+                        {**step,"source_paths":[]},
+                        {**step,"source_paths":[logical,logical]}):
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_EVALUATION_WRITE_SCOPE_FORBIDDEN"):
+                p.validate_pase_step(invalid)
+        p.validate_pase_step({**step,"kind":"BUILD_CANDIDATE","allowed_paths":[logical]})
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            receiver,_=self.carrier(root,str(uuid.uuid4().int%1000000000+1),head,
+                {"repository":"fixture/recovery","branch":"fixture-eval","pr_number":1,"tracking_issue":1})
+            consumer=p.load_consumer()
+            # Only the historical GitHub transport is a fixture; real SQL admission.
+            with patch.dict(m,{"previous_recovery_receipt":lambda *a:None}):
+                eid,init,effective=p.open_carrier(receiver,cfg,consumer)
+            self.assertEqual(effective["kind"],"EVALUATE")
+            self.assertFalse(effective.get("allowed_paths"))
+            self.assertEqual(init["offer"]["state"],"OPEN")
+            factory=p.Factory(receiver,eid,init,effective,consumer,replay.psql,root,root)
+            self.assertIsNone(factory("unused",root/logical,None))
+            self.assertIsNone(factory.adapter)
+            receipt=factory.receipt()
+            self.assertEqual(receipt["exit_gate"]["reason"],"PASE_OPEN_NATIVE_CONTRACT_NOT_CONSUMED")
+            self.assertIsNone(receipt["candidate"])
+            self.assertFalse(receipt["effect_authority"])
+            self.assertEqual(receipt["recovery_continuity"]["attempts_used"],0)
+            print("LF_PASE_READONLY_EVALUATE_ADMISSION_PG17_PASS no_candidate=true",flush=True)
+
     def test_pase_open_exit_reconciles_fresh_pg17_offer(self):
         """Real PG17 state/pins; archived transport fixture; no native activation claim."""
         consumer=p.load_consumer()
