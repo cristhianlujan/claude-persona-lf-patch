@@ -595,8 +595,10 @@ export async function run(pgliteDist, fixturePath) {
       };
       const b=await prepare(base), m=await prepare(minor,base.revision_sha256);
       const {run:runFacts}=await import('./lf_fact_producer_succession_pg17.mjs');
-      const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:d03Input,d03Before,d03BeforeDefinition,d03BeforeHistory});
-      assert.equal(results.length,7);
+      const cutoverSql=await source('_lf_component_fact_producer_d03_consume_v1.sql');
+      const restoreSql=await readFile(new URL('./fixtures/lf_fact_producer_d03_rollback_pg17.sql',import.meta.url),'utf8');
+      const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:d03Input,d03Before,d03BeforeDefinition,d03BeforeHistory,cutoverSql,restoreSql});
+      assert.equal(results.length,10);
       // Exact published base identity, from the production registry readback.
       // Never promote the fixture qualification ID or its synthetic Train.
       assert.equal(base.revision_sha256,'7bf901951bb0e7dd05a4012d8c20bc344587ad746168673ea9c0a13f53b304eb');

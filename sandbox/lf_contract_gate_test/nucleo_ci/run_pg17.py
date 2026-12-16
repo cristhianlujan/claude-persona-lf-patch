@@ -7,6 +7,7 @@ import pathlib
 import re
 import runpy
 import subprocess
+import tempfile
 import time
 import uuid
 import f4_conformance
@@ -397,6 +398,47 @@ def suite_sql(mutate=False):
     out.extend(["END $gate$;", "ROLLBACK;"])
     return "\n".join(out) + "\n"
 
+def replay_fact_producer_d03_registry(path):
+    """Use the exact PG17 component carrier for the registry-bound D03 DDL.
+
+    The nucleus-only fixture does not own registry qualification or activation.
+    Run the complete existing carrier, including phase A and B negatives, before
+    continuing the independent nucleus regression. No skipped migration or
+    substituted SQL counts as evidence.
+    """
+    sources = list(MIG.glob("*_lf_component_fact_producer_d03_consume_v1.sql"))
+    if sources != [path]:
+        raise RuntimeError("FACT_PRODUCER_D03_REPLAY_SOURCE_NOT_UNIQUE")
+    source_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    with tempfile.TemporaryDirectory(prefix="lf-component-registry-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund",
+                 "@electric-sql/pglite@0.3.16"])
+        result = run_cmd([
+            "node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"),
+            str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+            str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json"),
+        ], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    prefix = "LF_FACT_PRODUCER_SUCCESSION_PG17_PASS "
+    markers = [line[len(prefix):] for line in result.stdout.splitlines() if line.startswith(prefix)]
+    expected = {
+        "registration_without_activation_preserves_d03",
+        "unqualified_or_wrong_digest_denied", "qualified_base_exact_parity",
+        "accredited_base_before_governed_d03_cutover",
+        "compatible_successor_additive_coverage", "unknown_remains_null",
+        "incompatible_disposition_rejected", "d03_existing_occurrence_identity_preserved",
+        "major_incompatible_line_coexists", "forward_restoration_preserves_d03_and_registry_history",
+    }
+    if result.returncode or len(markers) != 1 or "PASS PG17" not in result.stdout:
+        raise RuntimeError("FACT_PRODUCER_D03_REGISTRY_PG17_FAILED")
+    cases = json.loads(markers[0])
+    if len(cases) != len(expected) or set(cases) != expected:
+        raise RuntimeError("FACT_PRODUCER_D03_REGISTRY_CASES_INCOMPLETE")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != source_sha:
+        raise RuntimeError("FACT_PRODUCER_D03_REPLAY_SOURCE_DRIFT")
+    print("NUCLEO_CI_COMPONENT_REGISTRY_EXACT_PG17_PASS sha256=" + source_sha, flush=True)
+
+
 def replay_paths(relevant):
     paths = {p.name: p for p in MIG.glob("*.sql") if CORE_NAME.fullmatch(p.name)}
     # This EKB transition updates an existing finding. Replay its real source
@@ -754,6 +796,9 @@ def main(*,admitted_recovery=None):
             if mn2_campaign and path in mn2_autonomous:
                 continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            if re.fullmatch(r"\d{14}_lf_component_fact_producer_d03_consume_v1\.sql", path.name):
+                replay_fact_producer_d03_registry(path)
+                continue
             if path.name.endswith("_lf_normative_direct_consumption_v1.sql"):
                 psql(name, "CREATE SCHEMA IF NOT EXISTS private;")
             # The actual governed stage catalog is not part of the Núcleo-only

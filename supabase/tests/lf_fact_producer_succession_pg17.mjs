@@ -49,6 +49,15 @@ export async function run(db, fixture) {
     assert.deepEqual(await material(),fixture.d03Before);
     assert.deepEqual(await history(),fixture.d03BeforeHistory);
     passed('registration_without_activation_preserves_d03');
+    await db.exec('SAVEPOINT premature_cutover');
+    try {
+      await assert.rejects(db.exec(fixture.cutoverSql),/FACT_PRODUCER_D03_CUTOVER_BASE_NOT_ACCREDITED/);
+    } finally {
+      await db.exec('ROLLBACK TO SAVEPOINT premature_cutover');
+      await db.exec('RELEASE SAVEPOINT premature_cutover');
+    }
+    assert.equal(await definition(),fixture.d03BeforeDefinition);
+    assert.deepEqual(await material(),fixture.d03Before);
     // 1: unactivated producer and wrong digest cannot be executed by the resolver.
     assert.equal(await resolve(digest,knownExecution),null);
     const baseId = await value("SELECT private.lf_fact_producer_activate_v1($1,$2,$3::uuid,$4) value",
@@ -68,8 +77,16 @@ export async function run(db, fixture) {
     assert.deepEqual(await resolve(digest,unknownExecution),beforeUnknown);
     passed('qualified_base_exact_parity');
 
+    // T3-1: activation alone preserves the old route; exact Train authority
+    // and a current qualified base are required for the explicit cutover.
+    assert.equal(await definition(),fixture.d03BeforeDefinition);
+    assert.deepEqual(await material(),fixture.d03Before);
+    await db.exec(fixture.cutoverSql);
+    assert.notEqual(await definition(),fixture.d03BeforeDefinition);
     const d03Before = await material();
     assert.deepEqual(d03Before,fixture.d03Before);
+    passed('accredited_base_before_governed_d03_cutover');
+    assert.equal(d03Before.persisted,false);
     const minorId = await value("SELECT private.lf_fact_producer_activate_successor_v1($1,$2,$3::uuid,$4,$5::bigint) value",
       [subject,minor.revision_sha256,minorQualification,minorTrain,baseId]);
     assert.ok(minorId);
@@ -108,11 +125,22 @@ export async function run(db, fixture) {
     assert.equal(String(await value("SELECT private.lf_component_successor_activation_v1($1::bigint) value",[baseId])),String(minorId));
     passed('incompatible_disposition_rejected');
 
-    assert.equal(await definition(),fixture.d03BeforeDefinition);
-    assert.deepEqual(await material(),fixture.d03Before);
+    // 6: invoke the actual D03 materializer for an existing sealed occurrence.
+    // Its declared output and occurrence remain identical; the expanded
+    // producer readback may change its separate readback digest.
+    const d03After = await material();
+    assert.equal(d03After.state,'MATERIAL_PREPARED',JSON.stringify(d03After));
+    assert.deepEqual(d03After.material,d03Before.material);
+    assert.equal(d03After.subject_sha256,d03Before.subject_sha256);
+    assert.equal(d03After.prepared_receipt_sha256,d03Before.prepared_receipt_sha256);
+    assert.equal(d03After.effect_authority,false);
+    assert.equal(d03After.persisted,false);
+    assert.notEqual(d03After.producer_readback_sha256,d03Before.producer_readback_sha256);
     assert.deepEqual(await history(),fixture.d03BeforeHistory);
     assert.deepEqual(await pins(d03.execution),beforePins);
     assert.equal(await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[subject]),originalDefinition);
+    passed('d03_existing_occurrence_identity_preserved');
+
     // 7: a separately qualified, incompatible contract on the same component.
     // This major is an isolated fixture, not a production V2 API. Reuse the
     // actual static adapter and existing base implementation as its distinct
@@ -142,7 +170,20 @@ export async function run(db, fixture) {
     assert.deepEqual(await pinned(majorId),before);
     assert.deepEqual(await pins(d03.execution),beforePins);
     passed('major_incompatible_line_coexists');
-    assert.equal(cases.length,7);
+    // T3-3: restore the exact prior function, not a transaction rollback.
+    const registryState=()=>value("SELECT jsonb_build_object('revisions',(SELECT jsonb_agg(to_jsonb(r) ORDER BY revision_sha256) FROM private.lf_component_revisions_v1 r WHERE component_type='FACT_PRODUCER'),'activations',(SELECT jsonb_agg(to_jsonb(a) ORDER BY activation_id) FROM private.lf_component_activations_v1 a WHERE component_type='FACT_PRODUCER'),'succession',(SELECT jsonb_agg(to_jsonb(s) ORDER BY predecessor_activation_id,successor_activation_id) FROM private.lf_component_succession_v1 s),'qualifications',(SELECT jsonb_agg(to_jsonb(q) ORDER BY qualification_id) FROM public.lf_qualification_receipts q WHERE subject_type='FACT_PRODUCER')) value");
+    const registered=await registryState();
+    const beforeRestore=await history();
+    assert.deepEqual(beforeRestore,fixture.d03BeforeHistory);
+    await db.exec(fixture.restoreSql);
+    assert.equal(await definition(),fixture.d03BeforeDefinition);
+    assert.deepEqual(await material(),fixture.d03Before);
+    assert.deepEqual(await history(),beforeRestore);
+    assert.deepEqual(await registryState(),registered);
+    assert.deepEqual(await pins(d03.execution),beforePins);
+    assert.equal(await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[subject]),originalDefinition);
+    passed('forward_restoration_preserves_d03_and_registry_history');
+    assert.equal(cases.length,10);
     console.log('LF_FACT_PRODUCER_SUCCESSION_PG17_PASS '+JSON.stringify(cases));
     return cases;
   } finally {
