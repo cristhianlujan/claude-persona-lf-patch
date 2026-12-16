@@ -1,10 +1,12 @@
 """Structural integration tests. Fixture responses are not creative or semantic approval."""
 import copy
+import json
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 from hashlib import sha256
 from saly_visual_director_v44 import strategy_packet, accept_strategy
-from saly_creative_blueprint_handoff_v1 import identity_context, request_blueprint, accept_blueprint, bind_identity
+from saly_creative_blueprint_handoff_v1 import identity_context, request_blueprint, accept_blueprint, bind_identity, resolve_identity, bind_identity_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 class BlueprintTest(unittest.TestCase):
@@ -69,6 +71,23 @@ class BlueprintTest(unittest.TestCase):
     def test_invalid_typography(self):
         r=copy.deepcopy(self.response);r["layers"][-1]["text_layout"]["size_px"]=1000
         with self.assertRaisesRegex(ValueError,"BLUEPRINT_TYPOGRAPHY_GEOMETRY"): self.accept(r)
+    def test_resolved_identity_uses_database_version(self):
+        manifest=json.loads(self.raw)
+        del manifest["$extensions"]["saly.operational_ui"]
+        db_sha="a"*64
+        resolution={"standard_version_id":10,"context_id":9,"mode":"EXPLORE","effect_authority":False,
+                    "manifest_sha256":db_sha,"manifest":manifest}
+        with patch("saly_creative_blueprint_handoff_v1.resolve",return_value=resolution) as resolver:
+            context=resolve_identity(None,version_id=10,context_id=9,expected_sha=db_sha)
+            resolver.assert_called_once()
+            self.assertEqual(context["source"],"SUPABASE_RESOLVER")
+            self.assertEqual(context["manifest_revision"],"0.4.7")
+            req=request_blueprint(self.strategy,context)
+            response=copy.deepcopy(self.response);response["request_sha256"]=req["sha256"]
+            art=accept_blueprint(req,response,self.strategy,context)
+            self.assertEqual(bind_identity_snapshot(art,self.strategy,context)["payload"]["identity_source"],context)
+            with self.assertRaisesRegex(ValueError,"BLUEPRINT_DB_RESOLUTION_DRIFT"):
+                resolve_identity(None,version_id=10,context_id=9,expected_sha="b"*64)
     def test_manifest_hash(self):
         with self.assertRaisesRegex(ValueError,"BLUEPRINT_MANIFEST_HASH"): identity_context(self.raw,"0"*64)
 

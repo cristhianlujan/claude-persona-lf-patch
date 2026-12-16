@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sandbox/creative_factory"))
 sys.path.insert(0, str(ROOT / "sandbox_runs/saly_v04_final/sdk/visual_engine"))
 from art_direction_preflight_v1 import preflight
-from supabase_manifest_resolver import palette, composition, operational_ui
+from supabase_manifest_resolver import resolve, palette, composition, operational_ui
 
 STAGES = (
     ("INTAKE", "analista", "texto o brief", "brief suficiente", "creative_skill_prepare_v1 / issue #5994"),
@@ -43,28 +43,55 @@ def note(x):
 def fields(x, keys, code):
     require(isinstance(x, dict) and set(x) == set(keys.split()), code)
 
-def identity_context(raw, expected_sha):
-    require(isinstance(raw, bytes) and sha256(raw).hexdigest() == expected_sha, "BLUEPRINT_MANIFEST_HASH")
-    m = json.loads(raw)
-    require(operational_ui(m) is not None and composition(m) is not None, "BLUEPRINT_MANIFEST_VERSION")
+def _identity_values(m):
+    comp = composition(m)
+    ui = operational_ui(m)
     p = palette({"manifest": m})
     gov = m["$extensions"]["saly.governance"]
     require(gov["logo_sha256"] == LOGO_SHA and gov["dark_surface_max"] == 0
             and p["brand"] == "#00C853" and p["cta"] == "#008200", "BLUEPRINT_IDENTITY_DRIFT")
     p["on_cta"] = m["color"]["core"]["on_cta"]["$value"]["hex"]
     require(p["on_cta"] == "#FFFFFF", "BLUEPRINT_CTA_TEXT")
-    return {"scope": "CANDIDATE_MANIFEST_ONLY", "manifest_file_sha256": expected_sha,
-            "colors": p, "font_family": m["font"]["family"]["$value"],
-            "font_weights": [400, 500, 600, 700], "logo_sha256": LOGO_SHA,
+    weights = sorted(x["$value"] for x in m["font"]["weight"].values())
+    require(weights == [400, 500, 600, 700], "BLUEPRINT_FONT_WEIGHTS")
+    return {"colors": p, "font_family": m["font"]["family"]["$value"],
+            "font_weights": weights, "logo_sha256": LOGO_SHA,
             "constraints": {"dark_surface_max": 0, "campaign_secondary_max": gov["campaign_secondary_max"]},
+            "manifest_revision": ui["version"] if ui else comp["version"] if comp else "BASE",
             "effect_authority": False}
+
+
+def identity_context(raw, expected_sha):
+    """Explicit offline regression: a pinned file is not database identity."""
+    require(isinstance(raw, bytes) and sha256(raw).hexdigest() == expected_sha, "BLUEPRINT_MANIFEST_HASH")
+    m = json.loads(raw)
+    require(operational_ui(m) is not None and composition(m) is not None, "BLUEPRINT_MANIFEST_VERSION")
+    return {"scope": "CANDIDATE_MANIFEST_ONLY", "source": "PINNED_FILE_OFFLINE",
+            "manifest_file_sha256": expected_sha, **_identity_values(m)}
+
+
+def resolve_identity(conn, *, version_id, context_id, expected_sha):
+    """Use the existing P5 admission resolver; no fallback, no writes."""
+    require(type(version_id) is int and version_id > 0 and type(context_id) is int and context_id > 0,
+            "BLUEPRINT_EXPLICIT_CONTEXT_REQUIRED")
+    require(isinstance(expected_sha, str) and len(expected_sha) == 64, "BLUEPRINT_EXPECTED_DB_HASH")
+    r = resolve(conn, mode="EXPLORE", channel="SOCIAL", audience="ALL", device="ARTBOARD",
+                target="PNG", version_id=version_id, context_id=context_id)
+    require(r["standard_version_id"] == version_id and r["context_id"] == context_id
+            and r["mode"] == "EXPLORE" and r["effect_authority"] is False
+            and r["manifest_sha256"] == expected_sha, "BLUEPRINT_DB_RESOLUTION_DRIFT")
+    return {"scope": "RESOLVED_EXPLORATORY", "source": "SUPABASE_RESOLVER",
+            "standard_version_id": version_id, "context_id": context_id,
+            "manifest_sha256": r["manifest_sha256"], "snapshot_sha256": digest(r["manifest"]),
+            **_identity_values(r["manifest"])}
+
 
 def request_blueprint(strategy, identity):
     require(isinstance(strategy, dict) and strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED", "BLUEPRINT_STRATEGY_REQUIRED")
     brief = strategy["brief"]
     require("direction" not in brief, "BLUEPRINT_PREDETERMINED_LAYOUT")
     require(accept_strategy(strategy_packet(brief, [1080, 1350]), strategy["strategy"]) == strategy, "BLUEPRINT_STRATEGY_DRIFT")
-    require(identity.get("scope") == "CANDIDATE_MANIFEST_ONLY" and identity.get("effect_authority") is False, "BLUEPRINT_IDENTITY_SCOPE")
+    require(identity.get("scope") in ("CANDIDATE_MANIFEST_ONLY", "RESOLVED_EXPLORATORY") and identity.get("effect_authority") is False, "BLUEPRINT_IDENTITY_SCOPE")
     return seal({"schema": "SALY_ART_BLUEPRINT_REQUEST_V1", "role": "NATIVE_GPT_ART_DIRECTOR",
                  "instruction": ART, "strategy": strategy, "identity": identity, "canvas": [1080, 1350],
                  "response_fields": ["schema", "request_sha256", "concept", "exploration", "rationale",
@@ -89,8 +116,8 @@ def accept_blueprint(packet, response, strategy, identity):
     copy_keys = set(brief) - {"objective", "audience"}
     literal = "\n".join(f"{key}: {value}" for key, value in brief.items()) + "\nFormato 1080 × 1350"
     source_text = canonical(identity).decode("utf-8")
-    sources = [{"id": "IDENTITY", "business_code": "SALY", "ref": "P5 pinned manifest",
-                "version": "0.4.8", "status": "CANDIDATE", "text": source_text,
+    sources = [{"id": "IDENTITY", "business_code": "SALY", "ref": identity["source"],
+                "version": identity["manifest_revision"], "status": "CANDIDATE", "text": source_text,
                 "sha256": sha256(source_text.encode()).hexdigest()}]
     requirements = [{"id": key, "source": "REQUEST", "quote": value} for key, value in brief.items()]
     requirements += [{"id": "format", "source": "REQUEST", "quote": "1080 × 1350"},
@@ -159,7 +186,10 @@ def accept_blueprint(packet, response, strategy, identity):
                  "render_executed": False, "effect_authority": False})
 
 def bind_identity(artifact, strategy, raw_manifest, manifest_sha):
-    identity = identity_context(raw_manifest, manifest_sha)
+    return bind_identity_snapshot(artifact, strategy, identity_context(raw_manifest, manifest_sha))
+
+
+def bind_identity_snapshot(artifact, strategy, identity):
     p = artifact["payload"]
     request = request_blueprint(strategy, identity)
     require(artifact == accept_blueprint(request, p["art_response"], strategy, identity), "BLUEPRINT_ARTIFACT_DRIFT")
@@ -170,7 +200,7 @@ def bind_identity(artifact, strategy, raw_manifest, manifest_sha):
               "font_family": identity["font_family"] if layer["font_weight"] is not None else None,
               "font_weight": layer["font_weight"], "text_layout": deepcopy(layer["text_layout"]), "resource": layer["resource"]} for layer in layers]
     return seal({"state": "IDENTITY_BOUND_RESOURCES_PENDING", "blueprint_sha256": artifact["sha256"],
-                 "manifest_file_sha256": manifest_sha, "plan": deepcopy(plan), "bindings": bound,
+                 "identity_source": deepcopy(identity), "plan": deepcopy(plan), "bindings": bound,
                  "backdrop_color": identity["colors"][p["art_response"]["backdrop_role"]],
                  "resource_requirements": deepcopy(p["resource_requirements"]),
                  "production_adapter": "PENDING_RESOLVED_LAYER_OPS_AND_RESOURCE_BYTES",

@@ -14,8 +14,8 @@ def main():
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--inventory', type=Path, required=True)
     parser.add_argument('--inventory-sha256', required=True)
-    parser.add_argument('--manifest', type=Path, required=True)
-    parser.add_argument('--manifest-sha256', required=True)
+    parser.add_argument('--manifest', type=Path)
+    parser.add_argument('--manifest-sha256')
     parser.add_argument('--creative-brief', type=Path, help='Optional SOCIAL candidate brief; other channels remain unchanged.')
     parser.add_argument('--strategy-only', action='store_true', help='Stop after SOCIAL strategy request or response; never render.')
     parser.add_argument('--strategy-response', type=Path, help='Native-chat strategy response for the exact brief.')
@@ -23,7 +23,23 @@ def main():
     parser.add_argument('--art-response', type=Path, help='Native-chat art direction for the exact accepted strategy.')
     parser.add_argument('--legacy-art-parameters', action='store_true', help='Explicit regression-only V1 art selector.')
     parser.add_argument('--identity-only', action='store_true', help='Resolve candidate identity roles after accepting full blueprint; never render.')
+    parser.add_argument('--identity-source', choices=('supabase', 'file'), help='Blueprint default: Supabase. File is explicit offline regression.')
+    parser.add_argument('--standard-version-id', type=int)
+    parser.add_argument('--context-id', type=int)
+    parser.add_argument('--standard-manifest-sha256')
     args = parser.parse_args()
+    full_blueprint = args.art_only and not args.legacy_art_parameters
+    db_identity = full_blueprint and args.identity_source != 'file'
+    if db_identity:
+        if args.manifest is not None or args.manifest_sha256 is not None:
+            parser.error('Supabase blueprint does not consume a manifest file; select --identity-source file explicitly for offline regression')
+        if not (args.standard_version_id and args.context_id and args.standard_manifest_sha256):
+            parser.error('Supabase blueprint requires --standard-version-id --context-id --standard-manifest-sha256')
+    else:
+        if args.identity_source == 'supabase' or any(x is not None for x in (args.standard_version_id, args.context_id, args.standard_manifest_sha256)):
+            parser.error('Supabase identity arguments require the full blueprint path')
+        if args.manifest is None or args.manifest_sha256 is None:
+            parser.error('Offline/replay path requires --manifest and --manifest-sha256')
     if args.identity_only and (not args.art_only or args.art_response is None or args.legacy_art_parameters):
         parser.error('--identity-only requires complete blueprint response')
     if args.legacy_art_parameters and not args.art_only:
@@ -74,15 +90,24 @@ def main():
                         packet, json.loads(args.art_response.read_text(encoding='utf-8')),
                         CHANNELS['social'], caps, social_direction)
                 else:
-                    from saly_creative_blueprint_handoff_v1 import identity_context, request_blueprint, accept_blueprint, bind_identity
-                    raw_manifest = args.manifest.read_bytes()
+                    from saly_creative_blueprint_handoff_v1 import identity_context, resolve_identity, request_blueprint, accept_blueprint, bind_identity_snapshot
                     strategy = result
-                    identity = identity_context(raw_manifest, args.manifest_sha256)
+                    if db_identity:
+                        import psycopg
+                        dsn = os.environ.get('SALY_READONLY_DSN')
+                        if not dsn:
+                            raise ValueError('SALY_READONLY_DSN_REQUIRED')
+                        with psycopg.connect(dsn) as conn:
+                            conn.read_only = True
+                            identity = resolve_identity(conn, version_id=args.standard_version_id,
+                                                        context_id=args.context_id, expected_sha=args.standard_manifest_sha256)
+                    else:
+                        identity = identity_context(args.manifest.read_bytes(), args.manifest_sha256)
                     packet = request_blueprint(strategy, identity)
                     result = packet if args.art_response is None else accept_blueprint(
                         packet, json.loads(args.art_response.read_text(encoding='utf-8')), strategy, identity)
                     if args.identity_only:
-                        result = bind_identity(result, strategy, raw_manifest, args.manifest_sha256)
+                        result = bind_identity_snapshot(result, strategy, identity)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         binding, colors = verify_private_candidate(spec)

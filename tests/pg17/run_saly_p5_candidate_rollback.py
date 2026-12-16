@@ -46,6 +46,8 @@ def main():
         with sync_playwright() as pw:
             os.environ.setdefault("SALY_CHROMIUM_PATH",pw.chromium.executable_path)
         from supabase_manifest_resolver import resolve,receipt_binding,operational_ui
+        sys.path.insert(0,str(ROOT/'scripts'))
+        from saly_creative_blueprint_handoff_v1 import resolve_identity
         from renderer import render_resolved,OUTPUTS,HTML_OUT
         from qa_checks import run_qa,run_operational_browser_checks
         with psycopg.connect(os.environ["P5_PG17_DSN"],autocommit=True) as conn, conn.cursor() as cur:
@@ -108,6 +110,11 @@ def main():
                 ui_ctx=cur.fetchone()[0]
                 cur.execute("INSERT INTO saly.creative_context_tokens(context_set_id,identity_version_id,role,value_sha256) SELECT %s,identity_version_id,role,value_sha256 FROM saly.creative_context_tokens WHERE context_set_id=%s AND role='OFFICIAL'",(ui_ctx,new_ctx))
                 require(cur.rowcount==2,"SALY_UI_ANCHOR_COUNT_DRIFT")
+                for bid,bcid,bhash,bversion in ((new_vid,new_ctx,new_digest,"0.4.7"),(ui_vid,ui_ctx,ui_digest,"0.4.8")):
+                    identity=resolve_identity(conn,version_id=bid,context_id=bcid,expected_sha=bhash)
+                    require(identity["source"]=="SUPABASE_RESOLVER" and identity["manifest_revision"]==bversion
+                            and identity["colors"]["cta"]=="#008200","SALY_BLUEPRINT_DB_IDENTITY_DRIFT")
+                print("SALY_BLUEPRINT_DB_IDENTITY PASS: candidate parent and successor resolved from PG17")
                 import copy
                 ui_negatives=[]
                 for key,value in (("effect_authority",True),("navigation","REAL"),("parent","0.4.6"),("min_width_css_px",375),("font_weight_max",850)):
