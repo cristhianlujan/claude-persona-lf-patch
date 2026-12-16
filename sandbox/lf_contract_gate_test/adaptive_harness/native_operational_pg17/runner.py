@@ -2796,24 +2796,38 @@ def _run(receiver,native_dispatch):
 
 
 
+def _complete_claim_qualification(receiver,exc):
+    # runpy loads this file independently in main() and receiver.__call__().
+    # Match the controlled stop semantically, then bind it to the exact receipt;
+    # never treat a generic RuntimeError with the same text as qualification.
+    require(exc.__class__.__name__=="NativeClaimQualificationPending"
+            and str(exc)=="NATIVE_CLAIM_QUALIFICATION_PENDING"
+            and isinstance(getattr(exc,"evidence",None),dict),
+            "NATIVE_CLAIM_QUALIFICATION_EXCEPTION_UNVERIFIED")
+    require(os.environ.get("LF_NATIVE_CLAIM_QUALIFICATION")=="true",
+            "NATIVE_CLAIM_QUALIFICATION_NOT_AUTHORIZED")
+    path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
+    receipt=json.loads(path.read_text())
+    require(receipt.get("state")=="NATIVE_OPERATION_NOT_COMPLETED"
+            and receipt.get("claim_qualification")==exc.evidence
+            and receipt.get("exit_gate",{}).get("state")=="NONTERMINAL_CLAIM_PUBLISHED"
+            and receipt["exit_gate"].get("qualification_only") is True
+            and receipt["exit_gate"].get("terminal_response_allowed") is False
+            and receipt["exit_gate"].get("durable_resume_attested") is False,
+            "NATIVE_CLAIM_QUALIFICATION_RECEIPT_UNVERIFIED")
+    print("LF_NATIVE_CLAIM_QUALIFICATION_PASS="+compact(receipt["exit_gate"]),flush=True)
+    return 0
+
+
 def run(receiver,native_dispatch):
     try:
         return _run(receiver,native_dispatch)
     except NativeClaimQualificationPending as exc:
-        require(os.environ.get("LF_NATIVE_CLAIM_QUALIFICATION")=="true",
-                "NATIVE_CLAIM_QUALIFICATION_NOT_AUTHORIZED")
-        path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
-        receipt=json.loads(path.read_text())
-        require(receipt.get("state")=="NATIVE_OPERATION_NOT_COMPLETED"
-                and receipt.get("claim_qualification")==exc.evidence
-                and receipt.get("exit_gate",{}).get("state")=="NONTERMINAL_CLAIM_PUBLISHED"
-                and receipt["exit_gate"].get("qualification_only") is True
-                and receipt["exit_gate"].get("terminal_response_allowed") is False
-                and receipt["exit_gate"].get("durable_resume_attested") is False,
-                "NATIVE_CLAIM_QUALIFICATION_RECEIPT_UNVERIFIED")
-        print("LF_NATIVE_CLAIM_QUALIFICATION_PASS="+compact(receipt["exit_gate"]),flush=True)
-        return 0
+        return _complete_claim_qualification(receiver,exc)
     except RuntimeError as exc:
+        if (exc.__class__.__name__=="NativeClaimQualificationPending"
+                and str(exc)=="NATIVE_CLAIM_QUALIFICATION_PENDING"):
+            return _complete_claim_qualification(receiver,exc)
         if str(exc)!="SUPERSEDED_BY_MERGE":
             raise
         # Recheck merge evidence before classifying the CI carrier as neutral.
