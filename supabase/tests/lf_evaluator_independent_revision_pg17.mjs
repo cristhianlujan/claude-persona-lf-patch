@@ -597,6 +597,21 @@ export async function run(pgliteDist, fixturePath) {
       const {run:runFacts}=await import('./lf_fact_producer_succession_pg17.mjs');
       const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:d03Input,d03Before,d03BeforeDefinition,d03BeforeHistory});
       assert.equal(results.length,7);
+      // Exact published base identity, from the production registry readback.
+      // Never promote the fixture qualification ID or its synthetic Train.
+      assert.equal(base.revision_sha256,'7bf901951bb0e7dd05a4012d8c20bc344587ad746168673ea9c0a13f53b304eb');
+      assert.equal(base.contract_sha256,'1af5357de81db764570f7eb9df39133c5cf1fc42f848266efccb2bfa52ad59f4');
+      assert.equal(base.implementation.definition_sha256,'84bb02cb2ece8da259bd7018474b74010bde1006b3b42e24c11dd2bf7503d52b');
+      const baseCases=['registration_without_activation_preserves_d03','unqualified_or_wrong_digest_denied','qualified_base_exact_parity'];
+      assert.ok(baseCases.every(code=>results.includes(code)));
+      console.log('LF_FACT_PRODUCER_BASE_QUALIFICATION_CASES_V1='+JSON.stringify({
+        schema_version:'LF_FACT_PRODUCER_BASE_QUALIFICATION_CASES_V1',
+        subject_type:'FACT_PRODUCER',subject_code:factSubject,
+        revision_sha256:base.revision_sha256,contract_sha256:base.contract_sha256,
+        definition_sha256:base.implementation.definition_sha256,
+        server_version:await value("SELECT current_setting('server_version') value"),
+        cases:baseCases.map(test_code=>({test_code,status:'PASS',observed:{asserted_case:test_code}}))
+      }));
     }
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
     return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
