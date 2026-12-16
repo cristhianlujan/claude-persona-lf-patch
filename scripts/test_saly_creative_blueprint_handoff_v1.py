@@ -772,6 +772,99 @@ class BlueprintTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"SALY_NATIVE_SOURCE_PIN"):
                 source(receiver,{"source_sha256":{}},{"request_path":new,"identity_path":identity})
 
+    def test_skills_accountable_creation_v3_from_scratch(self):
+        from saly_creative_contract_v4 import canonical
+        from saly_creative_blueprint_handoff_v1 import (request_art_exploration,accept_art_exploration,
+            request_art_selection,accept_art_selection,verify_art_concept)
+        from types import SimpleNamespace
+        source="sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json"
+        identity="sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
+        fresh=json.loads((ROOT/source).read_bytes())
+        self.assertEqual(fresh["schema_version"],"SALY_SKILLS_CREATION_PROBE_V3")
+        idn=identity_context(self.raw,self.sha,logo_asset=fresh["logo_asset"])
+        sr=strategy_packet(fresh["brief"],[1080,1350])
+        strategy=accept_strategy(sr,{**fresh["strategy_response_unbound"],"request_sha256":sr["sha256"]})
+        # Opt-in: the legacy exploration packet is untouched and differs from V3.
+        legacy=request_art_exploration(strategy,idn)
+        er=request_art_exploration(strategy,idn,skills=True)
+        self.assertEqual(legacy["payload"]["schema"],"SALY_ART_EXPLORATION_REQUEST_V1")
+        self.assertNotIn("atlas_dimensions",legacy["payload"])
+        self.assertEqual(er["payload"]["schema"],"SALY_ART_EXPLORATION_REQUEST_V3")
+        self.assertEqual(len(er["payload"]["atlas_dimensions"]),20)
+        for k in ("knowledge","anti_pattern_ai","advertising_direction"): self.assertIn(k,er["payload"])
+        raw={**fresh["exploration_response_unbound"],"request_sha256":er["sha256"]}
+        def reject(code,fn,obj,change):
+            bad=copy.deepcopy(obj);change(bad)
+            with self.assertRaisesRegex(ValueError,code): fn(bad)
+        ex=lambda r:accept_art_exploration(er,r)
+        reject("SKILL_KNOWLEDGE_BASIS_COVERAGE",ex,raw,lambda b:b["territories"][0]["knowledge_basis"].pop("SALY_APPLICABILITY"))
+        reject("SKILL_KNOWLEDGE_BASIS_STATUS",ex,raw,lambda b:b["territories"][0]["knowledge_basis"].update(SALY_ATLAS="Uso general."))
+        reject("SKILL_ATLAS_DIMENSIONS_INVALID",ex,raw,lambda b:b["territories"][0]["atlas_dimensions"].remove("V04"))
+        reject("SKILL_ATLAS_BASIS_INCONSISTENT",ex,raw,lambda b:b["territories"][1]["knowledge_basis"].update(SALY_ATLAS="NO APLICA: no se usó."))
+        reject("SKILL_ADVERTISING_BASIS_COVERAGE",ex,raw,lambda b:b["territories"][0]["advertising_basis"].pop("ADVERTISING_CTA"))
+        def copied(b):
+            for k in ("knowledge_basis","advertising_basis"): b["territories"][1][k]=copy.deepcopy(b["territories"][0][k])
+        reject("SKILL_TERRITORY_BASIS_COPIED",ex,raw,copied)
+        exploration=ex(raw)
+        selection=request_art_selection(strategy,idn,exploration)
+        self.assertEqual(selection["payload"]["schema"],"SALY_ART_SELECTION_REQUEST_V3")
+        res={**fresh["selection_response_unbound"],"request_sha256":selection["sha256"]}
+        sel=lambda r:accept_art_selection(selection,r)
+        reject("ART_SELECTION_RESPONSE_FIELDS",sel,res,lambda b:b.pop("anti_pattern_check"))
+        reject("SKILL_ANTI_PATTERN_CHECK_INVALID",sel,res,lambda b:b["anti_pattern_check"][0].update(signal_id="VIDEO-99"))
+        reject("SKILL_ANTI_PATTERN_CHECK_DUPLICATE",sel,res,lambda b:b["anti_pattern_check"].append(copy.deepcopy(b["anti_pattern_check"][0])))
+        decision=sel(res)
+        self.assertEqual(decision["payload"]["decision_version"],"V3")
+        self.assertEqual(verify_art_concept(decision,strategy,idn),decision)
+        with self.assertRaisesRegex(ValueError,"SKILL_ACCOUNTING_REQUIRES_GUIDES"):
+            request_blueprint(strategy,idn,enriched=True,concept_decision=decision)
+        packet=request_blueprint(strategy,idn,enriched=True,anti_ai=True,advertising=True,flexible_cta=True,concept_decision=decision)
+        self.assertIn("skill_accounting_contract",packet["payload"])
+        bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
+        receiver=SimpleNamespace(repo="owner/repo",head="a"*40)
+        task={"source_sha256":{f"github://{receiver.repo}@{receiver.head}/{p}":sha256((ROOT/p).read_bytes()).hexdigest() for p in (source,identity)}}
+        fn=bridge["source_request"]
+        with patch.dict(fn.__globals__,{"git_bytes":lambda r,p,s:(ROOT/p).read_bytes()}):
+            self.assertEqual(packet,fn(receiver,task,{"request_path":source,"identity_path":identity}))
+        authored={**fresh["art_response_unbound"],"request_sha256":packet["sha256"]}
+        bp=lambda r:accept_blueprint(packet,r,strategy,idn)
+        reject("SKILL_SOURCE_USE_COVERAGE",bp,authored,lambda b:b["artistic_vision"].update(source_use={"FACTORY_COGNITION":"APLICA: uso general."}))
+        reject("SKILL_SOURCE_USE_DIVERGES_FROM_CONCEPT",bp,authored,lambda b:b["artistic_vision"]["source_use"].update(FACTORY_ART_METHOD="NO APLICA: al final no se comparó nada."))
+        reject("SKILL_ATLAS_APPLICATION_COVERAGE",bp,authored,lambda b:b["atlas_application"].pop("V20"))
+        reject("SKILL_ATLAS_PERTINENT_SKIPPED",bp,authored,lambda b:b["atlas_application"].update(V13={"status":"NO_APLICA","decision":"Sin personas en la escena.","layers":[]}))
+        reject("SKILL_ATLAS_APPLICATION_INVALID:V08",bp,authored,lambda b:b["atlas_application"]["V08"].update(layers=["inexistente"]))
+        reject("SKILL_ATLAS_APPLICATION_REPEATED",bp,authored,lambda b:b["atlas_application"]["V09"].update(decision=b["atlas_application"]["V06"]["decision"]))
+        reject("SKILL_ADVERTISING_CTA_UNBOUND",bp,authored,lambda b:b["advertising_facets"]["ADVERTISING_CTA"].update(layers=["badge"]))
+        reject("SKILL_ANTI_PATTERN_REVIEW_COVERAGE",bp,authored,lambda b:b.update(anti_pattern_review=[r for r in b["anti_pattern_review"] if r["signal_id"]!="VIDEO-17"]))
+        def partial_cover(b):
+            s=next(l for l in b["layers"] if l["kind"]=="generated");s["box"]=[0,0,1080,1349]
+            b["layers"].remove(s);b["layers"].append(s)
+        reject("ART_GENERATED_OCCLUDES_LOCKED_CONTENT:scene",bp,authored,partial_cover)
+        def text_over_text(b):
+            h=next(l for l in b["layers"] if l["id"]=="headline");e=next(l for l in b["layers"] if l["id"]=="emphasis")
+            e["box"]=[h["box"][0]+4,h["box"][1]+40,h["box"][2]-8,e["box"][3]]
+        reject("ART_LOCKED_BOX_OVERLAP:headline/emphasis",bp,authored,text_over_text)
+        reject("ART_TEXT_BELOW_LEGIBILITY_FLOOR:helper",bp,authored,lambda b:next(l for l in b["layers"] if l["id"]=="helper")["text_layout"].update(size_px=12,line_height_px=12))
+        def collage(b):
+            s=next(l for l in b["layers"] if l["kind"]=="generated")
+            s["resource"]=" ".join(x["layer_excerpt"] for v in b["direction_bindings"].values() for x in v if x["layer"]==s["id"])+". Fotografía de stock."
+        reject("ART_RESOURCE_PROMPT_NOT_AUTONOMOUS:scene",bp,authored,collage)
+        accepted=bp(authored)
+        p=accepted["payload"]
+        self.assertEqual(p["state"],"BLUEPRINT_STRUCTURAL_PASS_SEMANTIC_PENDING")
+        self.assertEqual(p["skill_accounting"]["source_status"],{k:"APLICA" for k in p["skill_accounting"]["source_status"]})
+        self.assertEqual(len(p["skill_accounting"]["atlas_applied"])+len(p["skill_accounting"]["atlas_not_applied"]),20)
+        self.assertEqual(len(p["admitted_sources"]),6)
+        self.assertEqual(accept_blueprint(packet,json.loads(canonical(authored)),strategy,idn),accepted)
+        self.assertFalse(p["render_executed"] or p["effect_authority"] or p["preflight"]["image_generation_allowed"])
+        # Handoff to the preventive judge: the review request is ready, no verdict is invented.
+        pending=review_blueprint_cycle(accepted,strategy,idn,[],specialized=True)
+        self.assertEqual(pending["payload"]["attempt"],1)
+        print("SALY_SKILLS_V3_TRACE "+json.dumps({"exploration_sha256":exploration["sha256"],"decision_sha256":decision["sha256"],
+            "blueprint_request_sha256":packet["sha256"],"blueprint_sha256":accepted["sha256"],"selected":res["selected"],
+            "skill_accounting":p["skill_accounting"],"layers":[(l["id"],l["kind"],l["box"]) for l in authored["layers"]],
+            "judge_attempt":pending["payload"]["attempt"],"render_executed":False,"effect_authority":False},ensure_ascii=False),flush=True)
+
     def test_native_review_roundtrip_preserves_artifact_and_receipt(self):
         bridge, packet, rows = self.native_review_fixture()
         # Simulate actual Git artifact transport with recursively sorted keys.

@@ -66,13 +66,15 @@ def source_request(receiver, task, spec):
     strategy_req = strategy_packet(brief, [1080, 1350])
     strategy = accept_strategy(strategy_req, {**source["strategy_response_unbound"],
                                              "request_sha256": strategy_req["sha256"]})
-    if source.get("schema_version")=="SALY_STAGED_CREATION_PROBE_V2":
+    staged = source.get("schema_version") in ("SALY_STAGED_CREATION_PROBE_V2", "SALY_SKILLS_CREATION_PROBE_V3")
+    skills = source.get("schema_version") == "SALY_SKILLS_CREATION_PROBE_V3"
+    if staged:
         require(isinstance(source.get("logo_asset"),dict),"BLUEPRINT_LOGO_LOCATOR_REQUIRED")
     identity = identity_context(raw[1], hashlib.sha256(raw[1]).hexdigest(), logo_asset=source.get("logo_asset"))
     decision = None
-    if source.get("schema_version") == "SALY_STAGED_CREATION_PROBE_V2":
+    if staged:
         require(isinstance(source.get("exploration_response_unbound"),dict) and isinstance(source.get("selection_response_unbound"),dict),"ART_SELECTION_REQUIRED")
-        er=request_art_exploration(strategy,identity)
+        er=request_art_exploration(strategy,identity,skills=skills)
         exploration=accept_art_exploration(er,{**source["exploration_response_unbound"],"request_sha256":er["sha256"]})
         sr=request_art_selection(strategy,identity,exploration)
         decision=accept_art_selection(sr,{**source["selection_response_unbound"],"request_sha256":sr["sha256"]})

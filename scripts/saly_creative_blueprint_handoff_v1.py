@@ -190,22 +190,214 @@ def accept_art_concept(packet,response):
 # V2: exploration and comparison/selection are independently sealed checkpoints.
 ART_SELECTION_CRITERIA = ("message_fit", "audience_connection", "visual_differentiation", "composition_potential")
 
-def request_art_exploration(strategy,identity):
+# V3 (opt-in): skills accountability. Before and during construction the author
+# accounts for every admitted source, every Atlas dimension, every advertising
+# facet and the anti-AI signals it risks. Legacy V1/V2 packets and hashes are
+# unchanged. Structural evidence only; semantic quality remains the judge's.
+SKILL_TERRITORY_FIELDS = ("knowledge_basis", "atlas_dimensions", "advertising_basis")
+SKILL_BLUEPRINT_FIELDS = ("atlas_application", "advertising_facets", "anti_pattern_review")
+# Every social piece has a concept, colour, contrast, composition, hierarchy,
+# copy and a channel, so these dimensions are always pertinent.
+ATLAS_ALWAYS_PERTINENT = ("V01", "V02", "V03", "V04", "V05", "V15", "V18")
+SKILL_APPLY, SKILL_SKIP = "APLICA:", "NO APLICA:"
+SKILL_MIN_TEXT_PX = 24
+SKILL_MIN_OWN_PROMPT_WORDS = 15
+_GUIDE_DIR = ROOT / "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication"
+
+SKILL_EXPLORATION = """Antes de comparar, cada territorio rinde cuentas de los conocimientos entregados; no los resumas ni los ignores por comodidad.
+knowledge_basis: objeto con exactamente los ids de knowledge.sources. Cada valor empieza con "APLICA:" y dice qué decisión concreta de este territorio sale de esa fuente, o con "NO APLICA:" y explica por qué no es pertinente aquí.
+atlas_dimensions: lista de ids de atlas_dimensions que este territorio activa. Incluye siempre las de atlas_always_pertinent y no omitas una dimensión pertinente por comodidad.
+advertising_basis: objeto con las cinco facetas de advertising_direction.guidance.facets; cada valor dice cómo este territorio resolvería esa faceta.
+Usa anti_pattern_ai para no proponer territorios con señales de imagen genérica de IA. Los dos territorios no pueden copiar la misma justificación."""
+
+SKILL_SELECTION = """Usa knowledge_basis, atlas_dimensions y advertising_basis de cada territorio como evidencia de la comparación.
+Antes de fijar el territorio, revisa anti_pattern_ai: en anti_pattern_check lista las señales (signal_id de anti_pattern_ai.guidance.signals) que el territorio elegido podría disparar por su escena, luz, personas, materiales o texto, con el riesgo concreto en esta pieza y el tratamiento que lo evita. El tratamiento no puede repetir el riesgo."""
+
+SKILL_BLUEPRINT = """Rinde cuentas de las habilidades al construir, no solo al concebir:
+artistic_vision.source_use cubre todas las fuentes de knowledge.sources, con valor que empieza en "APLICA:" o "NO APLICA:", coherente con knowledge_basis del territorio elegido.
+atlas_application: un objeto por cada dimensión de atlas_dimensions con status APLICA o NO_APLICA, decision concreta y layers (IDs que la materializan; vacío si NO_APLICA). Las de atlas_always_pertinent y las que activó el territorio elegido son APLICA.
+advertising_facets: las cinco facetas con el mismo formato; ADVERTISING_CTA aplica e incluye la capa CTA.
+anti_pattern_review: por cada señal de anti_pattern_check de la selección (y otras que detectes), la decisión de construcción que la evita y las capas donde se materializa.
+Geometría: ninguna capa generada se pinta encima de texto, CTA o logo con el que se cruce; las cajas de texto, CTA y logo no se superponen; ningún texto baja de 24 px en el lienzo de 1080. El prompt de cada recurso generado es autónomo: aporta más palabras propias que las citadas en direction_bindings."""
+
+SKILL_BLUEPRINT_CONTRACT = {
+    "schema": "SALY_SKILL_ACCOUNTING_V1",
+    "row_fields": ["status", "decision", "layers"], "status": ["APLICA", "NO_APLICA"],
+    "atlas_application": "atlas_dimensions[].id",
+    "advertising_facets": "advertising_direction.guidance.facets[].id",
+    "anti_pattern_review": {"row_fields": ["signal_id", "decision", "layers"],
+                            "must_cover": "concept_decision.selection_response.anti_pattern_check[].signal_id"},
+    "source_use": "knowledge.sources[].id, prefijo APLICA: o NO APLICA:",
+    "geometry": {"min_text_px": SKILL_MIN_TEXT_PX, "locked_overlap": "PROHIBITED", "generated_over_locked": "PROHIBITED"},
+    "resource_prompt": {"own_words_at_least_cited": True, "min_own_words": SKILL_MIN_OWN_PROMPT_WORDS},
+    "semantic_quality": "NOT_EVALUATED"}
+
+def _guide(name, schema, code):
+    raw = (_GUIDE_DIR / name).read_bytes()
+    guide = json.loads(raw)
+    require(guide["schema"] == schema and guide["effect_authority"] is False, code)
+    return {"sha256": sha256(raw).hexdigest(), "guidance": guide}
+
+def _skill_guides():
+    return {"anti_pattern_ai": _guide("anti_pattern_ai_v1.json", "LF_VISUAL_ANTI_PATTERN_AI_GUIDANCE_V1", "ANTI_AI_GUIDANCE_INVALID"),
+            "advertising_direction": _guide("advertising_art_direction_v1.json", "LF_ADVERTISING_ART_DIRECTION_GUIDANCE_V1", "ADVERTISING_GUIDANCE_INVALID")}
+
+def _atlas_dimensions(knowledge):
+    import re
+    atlas = next(x["text"] for x in knowledge["sources"] if x["id"] == "SALY_ATLAS")
+    dims = [{"id": i, "name": n.strip()} for i, n in re.findall(r"^(V\d\d) (.+)$", atlas, re.M)]
+    require([d["id"] for d in dims] == [f"V{i:02d}" for i in range(1, 21)], "SKILL_ATLAS_DIMENSIONS")
+    return dims
+
+def _skill_status(value):
+    if not isinstance(value, str):
+        return None
+    for prefix, status in ((SKILL_APPLY, "APLICA"), (SKILL_SKIP, "NO_APLICA")):
+        if value.startswith(prefix) and note(value[len(prefix):]):
+            return status
+    return None
+
+def _validate_source_accounting(use, source_ids, code):
+    require(isinstance(use, dict) and set(use) == set(source_ids), code + "_COVERAGE")
+    statuses = {k: _skill_status(v) for k, v in use.items()}
+    require(all(statuses.values()), code + "_STATUS")
+    require(len({" ".join(_concept_words(v)) for v in use.values()}) == len(use), code + "_REPEATED")
+    return statuses
+
+def _validate_territory_skills(t, p):
+    ids = [x["id"] for x in p["knowledge"]["sources"]]
+    statuses = _validate_source_accounting(t["knowledge_basis"], ids, "SKILL_KNOWLEDGE_BASIS")
+    known = {d["id"] for d in p["atlas_dimensions"]}
+    dims = t["atlas_dimensions"]
+    require(isinstance(dims, list) and len(set(dims)) == len(dims) and set(dims) <= known
+            and set(ATLAS_ALWAYS_PERTINENT) <= set(dims), "SKILL_ATLAS_DIMENSIONS_INVALID")
+    require(statuses["SALY_ATLAS"] == "APLICA", "SKILL_ATLAS_BASIS_INCONSISTENT")
+    facets = [f["id"] for f in p["advertising_direction"]["guidance"]["facets"]]
+    basis = t["advertising_basis"]
+    fields(basis, " ".join(facets), "SKILL_ADVERTISING_BASIS_COVERAGE")
+    require(all(note(v) for v in basis.values())
+            and len({" ".join(_concept_words(v)) for v in basis.values()}) == len(basis), "SKILL_ADVERTISING_BASIS_INVALID")
+
+def _skills_exploration(exploration):
+    response = exploration.get("payload", {}).get("response")
+    return isinstance(response, dict) and response.get("schema") == "SALY_ART_EXPLORATION_RESPONSE_V3"
+
+def _legacy_exploration_view(strategy, identity, exploration):
+    packet = request_art_exploration(strategy, identity)
+    ts = [{k: t[k] for k in CONCEPT_TERRITORY} for t in exploration["payload"]["response"]["territories"]]
+    return accept_art_exploration(packet, {"schema": "SALY_ART_EXPLORATION_RESPONSE_V1",
+                                           "request_sha256": packet["sha256"], "territories": ts})
+
+def _boxes_overlap(a, b):
+    return min(a[0]+a[2], b[0]+b[2]) > max(a[0], b[0]) and min(a[1]+a[3], b[1]+b[3]) > max(a[1], b[1])
+
+def _skill_rows(table, keys, by_id, code):
+    fields(table, " ".join(keys), code + "_COVERAGE")
+    for k in keys:
+        row = table[k]
+        fields(row, "status decision layers", code + "_FIELDS")
+        layers = row["layers"]
+        require(row["status"] in ("APLICA", "NO_APLICA") and note(row["decision"])
+                and isinstance(layers, list) and len(set(layers)) == len(layers)
+                and all(isinstance(l, str) and l in by_id for l in layers)
+                and bool(layers) == (row["status"] == "APLICA"), code + "_INVALID:" + k)
+    require(len({" ".join(_concept_words(table[k]["decision"])) for k in keys}) == len(keys)
+            and not any(_near_same(table[a]["decision"], table[b]["decision"])
+                        for i, a in enumerate(keys) for b in keys[i+1:]), code + "_REPEATED")
+    return sorted(k for k in keys if table[k]["status"] == "APLICA")
+
+def validate_skill_accounting(response, p):
+    layers = response["layers"]
+    by_id = {l["id"]: l for l in layers}
+    basis = p["concept_decision"]["payload"]["selected_skill_basis"]
+    check = p["concept_decision"]["payload"]["selection_response"]["anti_pattern_check"]
+    # 1. Sources: every admitted source is accounted for and consistent with the concept.
+    ids = [x["id"] for x in p["knowledge"]["sources"]]
+    statuses = _validate_source_accounting(response["artistic_vision"]["source_use"], ids, "SKILL_SOURCE_USE")
+    require(statuses == {k: _skill_status(v) for k, v in basis["knowledge_basis"].items()}, "SKILL_SOURCE_USE_DIVERGES_FROM_CONCEPT")
+    # 2. Atlas: all twenty dimensions decided; pertinent ones materialised in layers.
+    atlas_ids = [d["id"] for d in p["atlas_dimensions"]]
+    applied = _skill_rows(response["atlas_application"], atlas_ids, by_id, "SKILL_ATLAS_APPLICATION")
+    require(set(ATLAS_ALWAYS_PERTINENT) | set(basis["atlas_dimensions"]) <= set(applied), "SKILL_ATLAS_PERTINENT_SKIPPED")
+    # 3. Advertising facets, CTA facet bound to the CTA layer.
+    facets = [f["id"] for f in p["advertising_direction"]["guidance"]["facets"]]
+    applied_facets = _skill_rows(response["advertising_facets"], facets, by_id, "SKILL_ADVERTISING_FACETS")
+    cta = [l["id"] for l in layers if l["kind"] == "cta"]
+    require("ADVERTISING_CTA" in applied_facets and set(cta) <= set(response["advertising_facets"]["ADVERTISING_CTA"]["layers"]),
+            "SKILL_ADVERTISING_CTA_UNBOUND")
+    # 4. Anti-AI: the risks named at selection are treated in construction.
+    review = response["anti_pattern_review"]
+    known = {x["id"] for x in p["anti_pattern_ai"]["guidance"]["signals"]}
+    require(isinstance(review, list) and bool(review), "SKILL_ANTI_PATTERN_REVIEW_EMPTY")
+    for row in review:
+        fields(row, "signal_id decision layers", "SKILL_ANTI_PATTERN_REVIEW_FIELDS")
+        require(row["signal_id"] in known and note(row["decision"]) and isinstance(row["layers"], list)
+                and bool(row["layers"]) and all(l in by_id for l in row["layers"]), "SKILL_ANTI_PATTERN_REVIEW_INVALID")
+    signals = [r["signal_id"] for r in review]
+    require(len(set(signals)) == len(signals) and {r["signal_id"] for r in check} <= set(signals), "SKILL_ANTI_PATTERN_REVIEW_COVERAGE")
+    # 5. Geometry and legibility.
+    locked = ("text", "cta", "logo")
+    for i, l in enumerate(layers):
+        if l["kind"] == "generated":
+            require(not any(a["kind"] in locked and _boxes_overlap(a["box"], l["box"]) for a in layers[:i]),
+                    "ART_GENERATED_OCCLUDES_LOCKED_CONTENT:" + l["id"])
+    fixed = [l for l in layers if l["kind"] in locked]
+    for i, a in enumerate(fixed):
+        for b in fixed[i+1:]:
+            require(not _boxes_overlap(a["box"], b["box"]), "ART_LOCKED_BOX_OVERLAP:" + a["id"] + "/" + b["id"])
+    for l in layers:
+        if l["kind"] in ("text", "cta"):
+            require(l["text_layout"]["size_px"] >= SKILL_MIN_TEXT_PX, "ART_TEXT_BELOW_LEGIBILITY_FLOOR:" + l["id"])
+    # 6. Autonomous resource prompts, not a collage of cited fragments.
+    own_words = {}
+    for l in layers:
+        if l["kind"] != "generated":
+            continue
+        cited = set()
+        for links in response["direction_bindings"].values():
+            for link in links if isinstance(links, list) else []:
+                if isinstance(link, dict) and link.get("layer") == l["id"] and link.get("field") == "resource":
+                    cited |= set(_concept_words(link.get("layer_excerpt", "")))
+        own = set(_concept_words(l["resource"])) - cited
+        require(len(own) >= max(len(cited), SKILL_MIN_OWN_PROMPT_WORDS), "ART_RESOURCE_PROMPT_NOT_AUTONOMOUS:" + l["id"])
+        own_words[l["id"]] = len(own)
+    return {"schema": "SALY_SKILL_ACCOUNTING_V1", "source_status": statuses,
+            "atlas_applied": applied, "atlas_not_applied": sorted(set(atlas_ids) - set(applied)),
+            "advertising_applied": applied_facets, "anti_pattern_signals": sorted(signals),
+            "resource_own_words": own_words, "min_text_px": SKILL_MIN_TEXT_PX,
+            "semantic_quality": "NOT_EVALUATED"}
+
+def request_art_exploration(strategy,identity,*,skills=False):
     p=request_art_concept(strategy,identity)["payload"]
-    return seal({**p,"schema":"SALY_ART_EXPLORATION_REQUEST_V1",
+    payload={**p,"schema":"SALY_ART_EXPLORATION_REQUEST_V1",
         "instruction":"Explora exactamente dos territorios distintos: narrativa, estructura visual, foco, beneficio, riesgo y contrafactual. No selecciones ganador ni construyas capas, cajas o prompts. Conserva brief e identidad.",
-        "response_fields":["schema","request_sha256","territories"]})
+        "response_fields":["schema","request_sha256","territories"]}
+    if skills:
+        payload.update(_skill_guides())
+        payload.update(schema="SALY_ART_EXPLORATION_REQUEST_V3",
+            territory_fields=list(CONCEPT_TERRITORY)+list(SKILL_TERRITORY_FIELDS),
+            atlas_dimensions=_atlas_dimensions(p["knowledge"]),
+            instruction=payload["instruction"]+"\n"+SKILL_EXPLORATION)
+    return seal(payload)
 
 def accept_art_exploration(packet,response):
     p=packet["payload"]
-    require(packet==request_art_exploration(p["strategy"],p["identity"]),"ART_EXPLORATION_REQUEST_DRIFT")
+    skills=p.get("schema")=="SALY_ART_EXPLORATION_REQUEST_V3"
+    require(packet==request_art_exploration(p["strategy"],p["identity"],skills=skills),"ART_EXPLORATION_REQUEST_DRIFT")
     fields(response," ".join(p["response_fields"]),"ART_EXPLORATION_RESPONSE_FIELDS")
-    require(response["schema"]=="SALY_ART_EXPLORATION_RESPONSE_V1" and response["request_sha256"]==packet["sha256"],"ART_EXPLORATION_BINDING")
+    require(response["schema"]==("SALY_ART_EXPLORATION_RESPONSE_V3" if skills else "SALY_ART_EXPLORATION_RESPONSE_V1") and response["request_sha256"]==packet["sha256"],"ART_EXPLORATION_BINDING")
     ts=response["territories"]
     require(isinstance(ts,list) and len(ts)==2,"ART_CONCEPT_TWO_TERRITORIES")
     for t in ts:
-        fields(t," ".join(CONCEPT_TERRITORY),"ART_CONCEPT_TERRITORY_FIELDS")
-        require(all(note(v) for v in t.values()),"ART_CONCEPT_TERRITORY_EMPTY")
+        fields(t," ".join(p["territory_fields"]),"ART_CONCEPT_TERRITORY_FIELDS")
+        require(all(note(t[k]) for k in CONCEPT_TERRITORY),"ART_CONCEPT_TERRITORY_EMPTY")
+        if skills:
+            _validate_territory_skills(t,p)
+    if skills:
+        a,b=ts
+        require(sum(not _near_same(a["knowledge_basis"][k],b["knowledge_basis"][k]) for k in a["knowledge_basis"])>=len(a["knowledge_basis"])//2
+                and sum(not _near_same(a["advertising_basis"][k],b["advertising_basis"][k]) for k in a["advertising_basis"])>=3,
+                "SKILL_TERRITORY_BASIS_COPIED")
     require(len({" ".join(_concept_words(t["name"])) for t in ts})==2
             and not _near_same(ts[0]["concept"],ts[1]["concept"])
             and sum(not _near_same(ts[0][k],ts[1][k]) for k in CONCEPT_AXES)>=2,"ART_CONCEPT_INSUFFICIENT_DISTINCTION")
@@ -214,8 +406,16 @@ def accept_art_exploration(packet,response):
 
 def request_art_selection(strategy,identity,exploration):
     require(isinstance(exploration,dict) and isinstance(exploration.get("payload"),dict),"ART_EXPLORATION_REQUIRED")
-    expected=accept_art_exploration(request_art_exploration(strategy,identity),exploration["payload"].get("response"))
+    skills=_skills_exploration(exploration)
+    expected=accept_art_exploration(request_art_exploration(strategy,identity,skills=skills),exploration["payload"].get("response"))
     require(exploration==expected,"ART_EXPLORATION_DRIFT")
+    if skills:
+        base=request_art_selection(strategy,identity,_legacy_exploration_view(strategy,identity,exploration))["payload"]
+        guides=_skill_guides()
+        return seal({**base,"schema":"SALY_ART_SELECTION_REQUEST_V3","exploration":exploration,
+            "knowledge":request_art_concept(strategy,identity)["payload"]["knowledge"],**guides,
+            "instruction":base["instruction"]+"\n"+SKILL_SELECTION,
+            "response_fields":base["response_fields"]+["anti_pattern_check"]})
     return seal({"schema":"SALY_ART_SELECTION_REQUEST_V1","role":"NATIVE_GPT_ART_DIRECTOR",
         "strategy":strategy,"identity":identity,"exploration":exploration,
         "criteria":list(ART_SELECTION_CRITERIA),
@@ -225,10 +425,12 @@ def request_art_selection(strategy,identity,exploration):
 
 def accept_art_selection(packet,response):
     p=packet["payload"]
+    skills=p.get("schema")=="SALY_ART_SELECTION_REQUEST_V3"
     require(packet==request_art_selection(p["strategy"],p["identity"],p["exploration"]),"ART_SELECTION_REQUEST_DRIFT")
     fields(response," ".join(p["response_fields"]),"ART_SELECTION_RESPONSE_FIELDS")
-    require(response["schema"]=="SALY_ART_SELECTION_RESPONSE_V1" and response["request_sha256"]==packet["sha256"],"ART_SELECTION_BINDING")
-    ts=p["exploration"]["payload"]["response"]["territories"]
+    require(response["schema"]==("SALY_ART_SELECTION_RESPONSE_V3" if skills else "SALY_ART_SELECTION_RESPONSE_V1") and response["request_sha256"]==packet["sha256"],"ART_SELECTION_BINDING")
+    full=p["exploration"]["payload"]["response"]["territories"]
+    ts=[{k:t[k] for k in CONCEPT_TERRITORY} for t in full]
     names=[t["name"] for t in ts]
     cmp=response["comparison"]
     fields(cmp," ".join(ART_SELECTION_CRITERIA),"ART_SELECTION_COMPARISON_COVERAGE")
@@ -242,13 +444,26 @@ def accept_art_selection(packet,response):
     cr=request_art_concept(p["strategy"],p["identity"])
     legacy=accept_art_concept(cr,{"schema":"SALY_ART_CONCEPT_RESPONSE_V1","request_sha256":cr["sha256"],
         "territories":ts,**{k:response[k] for k in ("selected","selection_reason","rejection_reasons")}})
+    if skills:
+        check=response["anti_pattern_check"]
+        known={x["id"] for x in p["anti_pattern_ai"]["guidance"]["signals"]}
+        require(isinstance(check,list) and bool(check),"SKILL_ANTI_PATTERN_CHECK_EMPTY")
+        for row in check:
+            fields(row,"signal_id risk treatment","SKILL_ANTI_PATTERN_CHECK_FIELDS")
+            require(row["signal_id"] in known and note(row["risk"]) and note(row["treatment"])
+                    and not _near_same(row["risk"],row["treatment"]),"SKILL_ANTI_PATTERN_CHECK_INVALID")
+        require(len({r["signal_id"] for r in check})==len(check),"SKILL_ANTI_PATTERN_CHECK_DUPLICATE")
+        chosen=next(t for t in full if t["name"]==response["selected"])
+        return seal({**legacy["payload"],"decision_version":"V3","exploration_receipt":p["exploration"],
+                     "selection_request_sha256":packet["sha256"],"selection_response":response,
+                     "selected_skill_basis":{k:deepcopy(chosen[k]) for k in SKILL_TERRITORY_FIELDS}})
     return seal({**legacy["payload"],"decision_version":"V2","exploration_receipt":p["exploration"],
                  "selection_request_sha256":packet["sha256"],"selection_response":response})
 
 def verify_art_concept(decision,strategy,identity):
     require(isinstance(decision,dict) and set(decision)=={"payload","sha256"}
             and isinstance(decision["payload"],dict),"ART_CONCEPT_DECISION_REQUIRED")
-    if decision["payload"].get("decision_version")=="V2":
+    if decision["payload"].get("decision_version") in ("V2","V3"):
         packet=request_art_selection(strategy,identity,decision["payload"].get("exploration_receipt"))
         expected=accept_art_selection(packet,decision["payload"].get("selection_response"))
     else:
@@ -367,7 +582,7 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
     if concept_decision is not None:
         require(enriched,"ART_CONCEPT_ENRICHED_REQUIRED")
         payload["concept_decision"]=verify_art_concept(concept_decision,strategy,identity)
-        if concept_decision["payload"].get("decision_version")=="V2":
+        if concept_decision["payload"].get("decision_version") in ("V2","V3"):
             locator=identity.get("logo_locator")
             require(isinstance(locator,dict),"BLUEPRINT_LOGO_LOCATOR_REQUIRED")
             record={k:v for k,v in locator.items() if k not in ("uri","retrieval","bytes_verified")}
@@ -376,6 +591,13 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
             payload["response_fields"] += ["reading_order","direction_bindings"]
             payload["producer_projection_contract"]={"schema":"SALY_ART_PRODUCER_PROJECTION_V1","reading_order":"Todos los IDs de capa, en orden perceptivo; no equivale al orden de pintado de fondo a frente.","direction_bindings":{"keys":payload["direction_fields"],"link_fields":["layer","field","source_excerpt","layer_excerpt"],"fields":["instruction","resource"]}}
             payload["instruction"] += "\nDiferencia las seis instrucciones artísticas. Declara reading_order independiente de layers (orden de pintado). Una escena generada de lienzo completo va detrás del copy y logo bloqueados; las cajas de texto coincidentes no deben colisionar. En direction_bindings, por cada dimensión identifica las capas que la materializan y cita fragmentos literales específicos de la instrucción de dirección y del campo instruction o resource de esa capa. Todo recurso generado debe tener vínculos reales; si abarca el lienzo completo, vincula escena, estilo, fondo e impacto visual a fragmentos distintos del prompt. Tipografía y jerarquía pueden vincularse a instrucciones de composición. No sustituyas el prompt autónomo por etiquetas genéricas. Los vínculos comprueban trazabilidad, no garantizan calidad estética."
+        if concept_decision["payload"].get("decision_version")=="V3":
+            require(anti_ai and advertising,"SKILL_ACCOUNTING_REQUIRES_GUIDES")
+            payload["response_fields"] += list(SKILL_BLUEPRINT_FIELDS)
+            payload["atlas_dimensions"]=_atlas_dimensions(payload["knowledge"])
+            payload["atlas_always_pertinent"]=list(ATLAS_ALWAYS_PERTINENT)
+            payload["skill_accounting_contract"]=SKILL_BLUEPRINT_CONTRACT
+            payload["instruction"] += "\n"+SKILL_BLUEPRINT
         payload["instruction"] += "\nLa selección ya está fijada. Desarrolla solo concept_decision.selected_concept. Conserva literalmente concept, exploration, los territorios y selección de artistic_vision. No maquetes la alternativa descartada. Justifica cada dimensión por su función específica."
     return seal(payload)
 
@@ -480,6 +702,9 @@ def accept_blueprint(packet, response, strategy, identity):
     layout = {"canvas": [1080, 1350], "backdrop": {"kind": "COLOR", "source_id": response["backdrop_role"]}, "regions": regions}
     lock = {"hierarchy": [c["name"] for c in components], "intent": brief["objective"],
             "art": response["concept"], "composition_layout": layout, "layer_specs": deepcopy(layers)}
+    accounting=None
+    if "skill_accounting_contract" in p:
+        accounting=validate_skill_accounting(response,p)
     if staged:
         projection=validate_staged_composition(response,p["direction_fields"])
         # Legacy hierarchy remains the component coverage index. Explicit reading
@@ -502,6 +727,8 @@ def accept_blueprint(packet, response, strategy, identity):
                  "render_executed": False, "effect_authority": False}
     if staged:
         artifact["producer_projection"]=projection
+    if accounting is not None:
+        artifact["skill_accounting"]=accounting
     if enriched:
         artifact.update(effective_request=deepcopy(packet), artistic_vision=deepcopy(vision),
                         admitted_sources=admitted, source_use_status="AUTHOR_REPORTED_NOT_INDEPENDENTLY_VERIFIED",
