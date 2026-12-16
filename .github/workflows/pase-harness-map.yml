@@ -1,0 +1,43 @@
+name: PASE Harness Map
+
+# Carrier PASE_HARNESS_MAP, en sombra: controles HM01/HM02 del mapa Harness.
+# Código de confianza: checkout de main únicamente; reglas y clasificador se leen de main.
+# Del PR solo se leen el cuerpo y las etiquetas (GET a la API). No ejecuta código del PR,
+# no usa environment ni secretos. El modo de cada control (shadow/blocking) vive en
+# sandbox/lf_contract_gate_test/pase_harness_map/lf_pase_harness_map_rules_v1.json.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: pase-harness-map-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  harness-map-controls:
+    name: PASE / harness-map
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Checkout trusted main (rules and classifier)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Evaluate Harness map controls (PR body and labels only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          python3 -I sandbox/lf_contract_gate_test/pase_harness_map/pase_harness_map_v1.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --pr "$PR_NUMBER" \
+            --output-json "$RUNNER_TEMP/lf-pase-harness-map/result.json"
