@@ -923,6 +923,67 @@ class PaseRecovery(unittest.TestCase):
             print("LF_PROGRAM_D07_EXTERNAL_PASE_PG17=2_INHERITED; THIRD_REVALIDATED; FOURTH_REFUSED; UNIQUE_ADMISSION_FIXTURE; NO_GLOBAL_CLOSURE",flush=True)
 
 
+    def test_pase_open_exit_reconciles_fresh_pg17_offer(self):
+        """Real PG17 state/pins; archived transport fixture; no native activation claim."""
+        consumer=p.load_consumer()
+        helper=runpy.run_path(str(p.RUNTIME/"native_response.py"))
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        identity={"repository":"fixture/recovery","branch":"fixture-recovery","pr_number":1,"tracking_issue":1}
+        logical="supabase/migrations/20261216000000_lf_recovery_probe.sql"
+        step={"step_id":"repair_migration","kind":"BUILD_CANDIDATE","purpose":"Qualify source repair",
+              "criteria":["Verify source"],"source_paths":[logical],"allowed_paths":[logical],
+              "governed_source_operation":"ACTUALIZACION_DB_LF"}
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        def template(policy):
+            return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT","source","readback",
+                                             policy=policy,authorized_events=())
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); base_run=uuid.uuid4().int%1000000000+1
+            first,db=self.carrier(root,str(base_run),head,identity)
+            mandate=m["direct_mandate_identity"](first,{"scope":scope,"steps":[step]})
+            eid="fixture-"+uuid.uuid4().hex
+            init=m["admit_operation"](first,eid,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},scope,mandate)
+            init.update(direct_mandate=mandate,prior_recovery=None,mandate_role="child",local_parent_execution_id=eid)
+            factory=p.Factory(first,eid,init,step,consumer,replay.psql,root,root)
+            receipt=factory.receipt()
+            self.assertEqual(receipt["exit_gate"]["reason"],"PASE_OPEN_NATIVE_CONTRACT_NOT_CONSUMED")
+            self.assertIsNone(receipt.get("candidate"))
+            run,artifact,raw=self.archive(receipt,"pase",first)
+            prior=helper["read_recovery_archive"](raw,artifact,run,mandate)
+            pending=prior["pending_pase_exit"]
+            self.assertEqual(pending["material"]["cursor"],step["step_id"])
+            self.assertEqual(pending["material"]["attempts_used"],0)
+            self.assertFalse(pending["material"]["dispatch_consumed"])
+            self.assertFalse(pending["material"]["durable_resume_attested"])
+            drift=json.loads(json.dumps(receipt))
+            drift["exit_gate"]["canonical_readback"]["execution"]["lease"]["held"]=True
+            drift["exit_gate"]["canonical_readback"]["offer"]["offer"]["run_id"]="foreign"
+            bad_run,bad_artifact,bad_raw=self.archive(drift,"pase",first)
+            with self.assertRaises(ValueError) as exc:
+                helper["read_recovery_archive"](bad_raw,bad_artifact,bad_run,mandate)
+            self.assertIn("execution.lease.held",str(exc.exception))
+            self.assertIn("offer.offer.run_id",str(exc.exception))
+            self.assertIn("offer.offer_sha256",str(exc.exception))
+            second,_=self.carrier(root,str(base_run+1),head,identity)
+            eid2="fixture-"+uuid.uuid4().hex
+            init2=m["admit_operation"](second,eid2,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},scope,mandate)
+            m["bind_prior_recovery"](second,eid2,mandate,prior)
+            resumed=m["read_pending_recovery_route"](second,eid2,mandate,prior,init2["offer"])
+            self.assertEqual(resumed["kind"],"PASE_OPEN_EXIT")
+            self.assertEqual(resumed["state"],"CURRENT_OFFER_RECONCILED_NOT_CONSUMED")
+            self.assertEqual(resumed["execution_id"],eid2)
+            self.assertEqual(resumed["offer_sha256"],init2["offer"]["offer_sha256"])
+            self.assertNotEqual(resumed["offer_sha256"],pending["material"]["offer_sha256"])
+            self.assertFalse(resumed["dispatch_consumed"])
+            self.assertFalse(resumed["native_executor_activation_attested"])
+            self.assertEqual(m["recovery_attempts_readback"](second,eid2,[]),0)
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_CHECKPOINT_UNVERIFIED"):
+                m["read_pending_recovery_route"](second,eid2,{**mandate,"mandate_sha256":"f"*64},
+                                                prior,init2["offer"])
+            print("LF_D06_D07_PASE_OPEN_EXIT_PG17_PASS accumulated_defects=true fresh_offer=true budget_preserved=true consumed=false transport_fixture=true",flush=True)
+
     def test_native_pending_wait_archive_reenters_fresh_pg17_offer(self):
         """Actual two-carrier PG17 admission/pin readback; GitHub transport fixture."""
         consumer=p.load_consumer()
