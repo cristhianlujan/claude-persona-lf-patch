@@ -17,7 +17,13 @@ def main():
     parser.add_argument('--manifest', type=Path, required=True)
     parser.add_argument('--manifest-sha256', required=True)
     parser.add_argument('--creative-brief', type=Path, help='Optional SOCIAL candidate brief; other channels remain unchanged.')
+    parser.add_argument('--strategy-only', action='store_true', help='Stop after SOCIAL strategy request or response; never render.')
+    parser.add_argument('--strategy-response', type=Path, help='Native-chat strategy response for the exact brief.')
     args = parser.parse_args()
+    if args.strategy_only and args.creative_brief is None:
+        parser.error('--strategy-only requires --creative-brief')
+    if args.strategy_response is not None and not args.strategy_only:
+        parser.error('--strategy-response requires --strategy-only')
     raw = args.inventory.read_bytes()
     if hashlib.sha256(raw).hexdigest() != args.inventory_sha256:
         raise ValueError('PRIVATE_CANDIDATE_INVENTORY_HASH_MISMATCH')
@@ -38,6 +44,16 @@ def main():
     if args.creative_brief is not None:
         from renderer import P, OUTPUTS, CHANNELS, verify_private_candidate, manifest_html, render_html
         brief = json.loads(args.creative_brief.read_text(encoding='utf-8'))
+        if args.strategy_only:
+            import sys
+            sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts'))
+            from saly_visual_director_v44 import strategy_packet, accept_strategy
+            from renderer import social_brief
+            packet = strategy_packet(social_brief(brief), CHANNELS['social'])
+            result = packet if args.strategy_response is None else accept_strategy(
+                packet, json.loads(args.strategy_response.read_text(encoding='utf-8')))
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
         binding, colors = verify_private_candidate(spec)
         P.mkdir(parents=True, exist_ok=True)
         html = manifest_html('social', colors, binding.get('composition'), binding.get('operational_ui'), creative_brief=brief)

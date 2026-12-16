@@ -8,6 +8,7 @@
     "sandbox_runs/saly_v04_final/operational_ui_v048_readback.json": "RUNTIME_TESTING",
     "tests/pg17/run_saly_p5_candidate_rollback.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/saly-v048-operational-ui-candidate.json": "CHANGESET_MANIFEST",
-    "sandbox_runs/saly_v04_final/sdk/visual_engine/run_private_candidate.py": "RUNTIME_TESTING"
+    "sandbox_runs/saly_v04_final/sdk/visual_engine/run_private_candidate.py": "RUNTIME_TESTING",
+    "scripts/saly_visual_director_v44.py": "RUNTIME_TESTING"
   }
 }
