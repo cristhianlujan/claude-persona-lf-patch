@@ -515,6 +515,76 @@ def select_repair_candidate(incident,graph,port):
     return None,trace
 
 
+def recovery_stop_readback(record):
+    """Project the observed incident into an actionable, nonterminal D07 handoff.
+
+    This is not a semantic judgment, a change of acceptance or effect authority.
+    A missing requirement can be legitimate, redundant, incompatible, or misapplied;
+    none of those hypotheses is proven by the failure code alone.
+    """
+    graph=record["causal_graph"]
+    incident=record["incident"]
+    nodes=graph["nodes"]
+    state=record["state"]
+    cause_verified=graph["root_cause_verified"] is True
+    frontier=[{"node":key,"source_ref":nodes[key].get("source_ref"),
+               "evidence_ref":nodes[key]["evidence_ref"],
+               "falsifier_ref":nodes[key].get("falsifier_ref")}
+              for key in graph["minimum_frontier"]]
+    pending=[{"node":gap["node"],"reason":gap["reason"],
+              "source_ref":nodes.get(gap["node"],{}).get("source_ref"),
+              "evidence_ref":nodes.get(gap["node"],{}).get("evidence_ref")}
+             for gap in graph["unresolved"]]
+    source_refs=sorted({n["source_ref"] for n in nodes.values() if n.get("source_ref")})
+    evidence_refs=sorted({n["evidence_ref"] for n in nodes.values() if n.get("evidence_ref")})
+    next_action=record["sufficiency"]["next_action"]
+    return {
+        "diagnosis":{"status":"CAUSE_VERIFIED" if cause_verified else "PROVISIONAL",
+                     "observed_failure":incident.get("literal"),
+                     "incident_evidence_ref":incident.get("evidence_ref"),
+                     "causal_frontier":frontier,"unresolved":pending,
+                     "requirement_necessity":"NOT_EVALUATED",
+                     "impact":"NOT_EVALUATED"},
+        "alternatives":[
+            {"operator":"REUSE_OR_REPAIR_EXISTING_PATH","status":"NOT_EVALUATED",
+             "test":"Trace existing invocation, consumer and independent acceptance; verify data or effect."},
+            {"operator":"CORRECT_OR_NARROW_REQUIREMENT","status":"NOT_EVALUATED",
+             "test":"Recover exact requirement, purpose, authority, applicability and downstream consumers; compare compatibility."},
+            {"operator":"RETIRE_REDUNDANT_REQUIREMENT","status":"NOT_EVALUATED",
+             "test":"Demonstrate equivalent controls and no loss of required protection; compare original and counterfactual in isolation."}],
+        "recommendation":{"status":"PROVISIONAL",
+                          "action":"REVIEW_CAUSE_AND_REQUIREMENT_BEFORE_SELECTING_DELTA",
+                          "reason":"An unmet condition alone does not establish that the consumer, producer or condition is defective."},
+        "actions":[
+            {"action":"RECOVER_EXACT_REQUIREMENT_AND_CONSUMER_PATH",
+             "sources":source_refs,"evidence_refs":evidence_refs,
+             "expected":"Exact authority/revision, requirement, actual invocation, consumers and observed boundary."},
+            {"action":"COMPARE_COMPATIBILITY_AND_ALTERNATIVES",
+             "sources":source_refs,"evidence_refs":evidence_refs,
+             "expected":"Evidence-backed necessity, equivalence, contradictions, blast radius and independent regression oracle; mark unknowns."},
+            {"action":next_action,"sources":source_refs,"evidence_refs":evidence_refs,
+             "expected":"Consume the existing recovery contract under its own authority; preserve original acceptance."}],
+        "stop_reason":{"state":state,"reason":record["sufficiency"]["reason"],
+                       "next_action":next_action},
+        "terminal_response_allowed":False,"effect_authority":False,
+        "requirement_change_authorized":False,"global_completion_attested":False}
+
+
+def record_recovery_checkpoint(port,record):
+    """D06 recovery exit boundary: never emit a bare nonterminal state."""
+    report=recovery_stop_readback(record)
+    require(report["diagnosis"]["status"] in ("CAUSE_VERIFIED","PROVISIONAL")
+            and bool(report["alternatives"]) and bool(report["recommendation"]["action"])
+            and bool(report["actions"]) and report["actions"][-1]["action"]==record["sufficiency"]["next_action"]
+            and report["stop_reason"]["state"]==record["state"]
+            and report["terminal_response_allowed"] is False
+            and report["effect_authority"] is False
+            and report["requirement_change_authorized"] is False,
+            "NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
+    record["stop_readback"]=report
+    port.record(record)
+
+
 def resolve_incident(incident,consumer,port,policy=None):
     """Open entry to the existing D07 budget and no-progress enforcement.
 
@@ -543,7 +613,7 @@ def resolve_incident(incident,consumer,port,policy=None):
             record["sufficiency"]["next_action"]="ADMIT_EXISTING_RECOVERY_MANDATE"
             record.update(state="NEEDS_MORE_EVIDENCE",attempts_readback=history,
                           authority_verified=False)
-            port.record(record)
+            record_recovery_checkpoint(port,record)
             return record
         budget=consumer["bounded_recovery_settings"](policy,attempts_used=history["attempts_used"])
         record["budget"]=budget
@@ -553,13 +623,13 @@ def resolve_incident(incident,consumer,port,policy=None):
         if any(repeated_failed_identity(current,prior)):
             record["sufficiency"]["next_action"]="RECONCILE_REPEATED_FAILED_IDENTITY"
             record.update(state="NO_PROGRESS",enforcement="NATIVE_REPAIR_REPEATED_NO_PROGRESS")
-            port.record(record)
+            record_recovery_checkpoint(port,record)
             return record
         if not budget["remaining"] or not graph["root_cause_verified"]:
             record["sufficiency"]["next_action"]=("INVESTIGATE_OR_CONSTRUCT_NATIVE_CANDIDATE"
                 if budget["remaining"] else "RECOVER_AUTHORIZED_BUDGET_DISPOSITION")
             record.update(state="NEEDS_MORE_EVIDENCE" if budget["remaining"] else "BUDGET_EXHAUSTED")
-            port.record(record)
+            record_recovery_checkpoint(port,record)
             return record
         proposal,construction=select_repair_candidate(current,graph,port)
         if construction:
@@ -575,7 +645,7 @@ def resolve_incident(incident,consumer,port,policy=None):
                 and isinstance(proposal.get("authority_ref"),str) and proposal["authority_ref"].strip()):
             record["sufficiency"]["next_action"]="CONSTRUCT_AND_QUALIFY_NATIVE_CANDIDATE"
             record.update(state="NEEDS_MORE_EVIDENCE",proposal=proposal)
-            port.record(record)
+            record_recovery_checkpoint(port,record)
             return record
         reserved=port.reserve(current,proposal,history)
         require(isinstance(reserved,dict) and reserved.get("verified") is True
@@ -617,7 +687,7 @@ def resolve_incident(incident,consumer,port,policy=None):
                 "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
         record["sufficiency"]["next_action"]="INVESTIGATE_REVALIDATION_FAILURE"
         record.update(state="REVALIDATION_FAILED")
-        port.record(record)
+        record_recovery_checkpoint(port,record)
         current=successor
 
 
