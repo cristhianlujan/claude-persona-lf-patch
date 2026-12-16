@@ -18,9 +18,11 @@ permissions:
   actions: read
 
 concurrency:
-  # Cancel only an obsolete run of the same PR. Never cancel Train or non-PR runs.
+  # A recovery carrier has a cumulative attempt budget and must archive its
+  # own terminal receipt. Never cancel it merely because a successor HEAD
+  # was pushed. Ordinary PR checks retain obsolete-run cancellation.
   group: lf-pase-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->') }}
 
 jobs:
   lf-pase:
@@ -258,6 +260,20 @@ jobs:
           set -euo pipefail
           python3 sandbox/lf_contract_gate_test/nucleo_ci/guard_legacy_readers.py --base "$LF_A4_BASE_SHA" --head "$LF_A4_HEAD_SHA"
 
+      - name: Qualify independent native provider readback when changed
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 3
+        shell: bash
+        env:
+          LF_NATIVE_TEST_BASE: ${{ steps.pase_plan.outputs.resolved_base_sha }}
+          LF_NATIVE_TEST_HEAD: ${{ steps.pase_plan.outputs.resolved_head_sha }}
+        run: |
+          set -euo pipefail
+          if ! git diff --name-only "$LF_NATIVE_TEST_BASE" "$LF_NATIVE_TEST_HEAD" | grep -Eq '^sandbox/lf_contract_gate_test/(input_governance_lifecycle/native_(dispatch|receipt_ed25519)_v1|edge_function_operation/test_ig_native_dispatch_gate_v1)'; then
+            exit 0
+          fi
+          python3 sandbox/lf_contract_gate_test/edge_function_operation/test_ig_native_dispatch_gate_v1.py -v
+
       - name: Run LF/SALY nucleus regression on isolated PG17
         if: github.event_name == 'pull_request' && !contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
         timeout-minutes: 20
@@ -284,6 +300,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
           LF_RECOVERY_RECEIPT: ${{ runner.temp }}/lf-pase-recovery/native-issue-dispatch-receipt.json
+          LF_NORMATIVE_CANDIDATE_REVIEW_READBACK: ${{ runner.temp }}/lf-pase-recovery/normative-candidate-review.json
           LF_NUCLEO_BASE_SHA: ${{ steps.pase_plan.outputs.resolved_base_sha }}
           LF_NUCLEO_HEAD_SHA: ${{ steps.pase_plan.outputs.resolved_head_sha }}
         run: |
@@ -315,6 +332,15 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Persist exact isolated normative candidate review readback
+        if: always() && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
+        uses: actions/upload-artifact@v4
+        with:
+          name: lf-normative-candidate-review-readback
+          path: ${{ runner.temp }}/lf-pase-recovery/normative-candidate-review.json
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: Persist isolated recovery candidate source
         if: always() && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
         uses: actions/upload-artifact@v4
@@ -325,7 +351,8 @@ jobs:
           retention-days: 30
 
       - name: Qualify D07 cross-carrier recovery on isolated PG17
-        if: github.event_name == 'pull_request'
+        # Independent qualification does not override a failed migration replay.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.pase_plan.outcome == 'success' }}
         timeout-minutes: 10
         env:
           LF_RECOVERY_TEST_BASE: ${{ steps.pase_plan.outputs.resolved_base_sha }}

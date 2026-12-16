@@ -50,3 +50,19 @@ Deno.test("artifact reference reuses authenticated carrier; no material or raw e
  r=await handleHarnessLifecycle(body,async()=>({result:{state:"ABSENT",effect_authority:false,material:"PRIVATE_FIXTURE"}}),caller,respond);
  eq(await r.json(),{outcome:"OK",op:"artifact_ref",result:{state:"ABSENT",...body.artifact_ref},effect_authority:false});
 });
+
+Deno.test("D04 transports authenticated identity, never body-supplied authority",async()=>{
+ const m=mk();
+ const caller={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:id.repository,
+  workflow_ref:id.repository+"/.github/workflows/native.yml@refs/heads/main",
+  workflow_sha:(await requestSha256({fixture:"workflow"})).slice(0,40),run_id:id.run_id};
+ const body={op:"transition_decide",execution_id:"EXEC-X",step_id:"intake",event:"PRODUCE",
+  authenticated_caller:{...caller,repository:"foreign/repo"}};
+ let r=await handleHarnessLifecycle(body,m.rpc,caller,respond);
+ eq(r.status,200);eq((await r.json()).effect_authority,false);
+ let occ=m.calls[0].args.p_occurrence as Record<string,unknown>;
+ eq(occ.authenticated_caller,caller);
+ r=await handleHarnessLifecycle(body,m.rpc,{...caller,workflow_sha:"invalid"},respond);
+ eq(r.status,200);occ=m.calls[1].args.p_occurrence as Record<string,unknown>;
+ eq(occ.authenticated_caller,undefined);eq((await r.json()).effect_authority,false);
+});

@@ -1,0 +1,1432 @@
+{
+  "purpose": "Official pg_catalog schema-only readback for disposable PG17 sandbox effect replay. No execution, authority, reservation, or ledger rows are projected.",
+  "tables": [
+    {
+      "relation": "private.lf_orchestrator_dispatch_receipts_v1",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "columns": [
+        {
+          "name": "receipt_id",
+          "type": "uuid",
+          "not_null": true,
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "name": "orchestrator_execution_id",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "consumer_execution_id",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "capability_code",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "plan_digest",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "dispatch_scope",
+          "type": "jsonb",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "orchestrator_operation_code",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "orchestrator_operation_version",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "guard_code",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "receipt_sha256",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "issued_by_execution_id",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "issued_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        }
+      ],
+      "constraints": [
+        {
+          "name": "lf_orchestrator_dispatch_rece_orchestrator_execution_id_con_key",
+          "type": "u",
+          "definition": "UNIQUE (orchestrator_execution_id, consumer_execution_id, capability_code, plan_digest)"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipt_orchestrator_execution_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (orchestrator_execution_id) REFERENCES lf_operation_execution(execution_id) ON DELETE RESTRICT"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_capability_code_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (capability_code) REFERENCES lf_capability_registry(capability_code) ON DELETE RESTRICT"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_consumer_execution_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (consumer_execution_id) REFERENCES lf_operation_execution(execution_id) ON DELETE RESTRICT"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_dispatch_scope_check",
+          "type": "c",
+          "definition": "CHECK (jsonb_typeof(dispatch_scope) = 'object'::text)"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (receipt_id)"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_plan_digest_check",
+          "type": "c",
+          "definition": "CHECK (plan_digest ~ '^[0-9a-f]{64}$'::text)"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_receipt_sha256_check",
+          "type": "c",
+          "definition": "CHECK (receipt_sha256 ~ '^[0-9a-f]{64}$'::text)"
+        },
+        {
+          "name": "lf_orchestrator_dispatch_receipts_v1_receipt_sha256_key",
+          "type": "u",
+          "definition": "UNIQUE (receipt_sha256)"
+        }
+      ]
+    },
+    {
+      "relation": "public.lf_operation_effect_guard",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "columns": [
+        {
+          "name": "execution_id",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "effect_scope",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "effect_request_sha256",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "dispatch_key",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "not_null": true,
+          "column_default": "'RESERVED'::text"
+        },
+        {
+          "name": "receipt",
+          "type": "jsonb",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "reserved_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        },
+        {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "created_by_execution_id",
+          "type": "text",
+          "not_null": true,
+          "column_default": null
+        },
+        {
+          "name": "updated_by_execution_id",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        }
+      ],
+      "constraints": [
+        {
+          "name": "lf_operation_effect_guard_check",
+          "type": "c",
+          "definition": "CHECK (state = 'RESERVED'::text AND resolved_at IS NULL AND receipt IS NULL OR (state = ANY (ARRAY['SUCCEEDED'::text, 'ABANDONED'::text])) AND resolved_at IS NOT NULL AND receipt IS NOT NULL AND jsonb_typeof(receipt) = 'object'::text)"
+        },
+        {
+          "name": "lf_operation_effect_guard_dispatch_key_check",
+          "type": "c",
+          "definition": "CHECK (btrim(dispatch_key) <> ''::text AND length(dispatch_key) <= 200)"
+        },
+        {
+          "name": "lf_operation_effect_guard_dispatch_key_key",
+          "type": "u",
+          "definition": "UNIQUE (dispatch_key)"
+        },
+        {
+          "name": "lf_operation_effect_guard_effect_request_sha256_check",
+          "type": "c",
+          "definition": "CHECK (effect_request_sha256 ~ '^[0-9a-f]{64}$'::text)"
+        },
+        {
+          "name": "lf_operation_effect_guard_effect_scope_check",
+          "type": "c",
+          "definition": "CHECK (btrim(effect_scope) <> ''::text AND length(effect_scope) <= 200)"
+        },
+        {
+          "name": "lf_operation_effect_guard_execution_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (execution_id) REFERENCES lf_operation_execution(execution_id) ON UPDATE RESTRICT ON DELETE RESTRICT"
+        },
+        {
+          "name": "lf_operation_effect_guard_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (execution_id, effect_scope)"
+        },
+        {
+          "name": "lf_operation_effect_guard_state_check",
+          "type": "c",
+          "definition": "CHECK (state = ANY (ARRAY['RESERVED'::text, 'SUCCEEDED'::text, 'ABANDONED'::text]))"
+        }
+      ]
+    },
+    {
+      "relation": "public.lf_sandbox_runs",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "uuid",
+          "not_null": true,
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "name": "operation_code",
+          "type": "text",
+          "not_null": true,
+          "column_default": "'HOMOLOGACION_FUENTES_DIGITALES_LF'::text"
+        },
+        {
+          "name": "execution_mode",
+          "type": "text",
+          "not_null": true,
+          "column_default": "'DRY_RUN'::text"
+        },
+        {
+          "name": "production_blocked",
+          "type": "boolean",
+          "not_null": true,
+          "column_default": "true"
+        },
+        {
+          "name": "total_records_in",
+          "type": "integer",
+          "not_null": false,
+          "column_default": "0"
+        },
+        {
+          "name": "records_approved",
+          "type": "integer",
+          "not_null": false,
+          "column_default": "0"
+        },
+        {
+          "name": "records_rejected",
+          "type": "integer",
+          "not_null": false,
+          "column_default": "0"
+        },
+        {
+          "name": "records_needs_review",
+          "type": "integer",
+          "not_null": false,
+          "column_default": "0"
+        },
+        {
+          "name": "records_duplicate",
+          "type": "integer",
+          "not_null": false,
+          "column_default": "0"
+        },
+        {
+          "name": "run_status",
+          "type": "text",
+          "not_null": true,
+          "column_default": "'OPEN'::text"
+        },
+        {
+          "name": "run_notes",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "error_detail",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "actor_id",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "actor_role",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "evidence_event_id",
+          "type": "bigint",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "created_by",
+          "type": "text",
+          "not_null": true,
+          "column_default": "'SKILL_HOMOLOGACION_FUENTES_DIGITALES_LF_CANDIDATO'::text"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "column_default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "column_default": "now()"
+        },
+        {
+          "name": "updated_by_execution_id",
+          "type": "text",
+          "not_null": false,
+          "column_default": null
+        }
+      ],
+      "constraints": [
+        {
+          "name": "lf_sandbox_runs_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (run_id)"
+        }
+      ]
+    }
+  ],
+  "inactive_contract_readback": {
+    "source": "Supabase read-only catalog; historical inactive declaration, no execution or effect authority",
+    "row": {
+      "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+      "contract_code": "CONTRACT-HARNESS-SANDBOX-AUDIT-LF-v0.1",
+      "contract_path": "sandbox/lf_contract_gate_test/adaptive_harness/harness_sandbox_audit_contract_candidate.json",
+      "contract_sha": "da6fffe60c2a6c337ab1eebaaf83775a66242403d627b4795f77b2db4c9ca79c",
+      "required_before_write": [
+        "AUTHENTICATED_NATIVE_TRANSPORT",
+        "EXACT_OPERATION_REVISION",
+        "CANONICAL_DISPATCH_RECEIPT_AND_BINDING",
+        "APPLICABLE_NUCLEUS_EFFECT_DECISION",
+        "LIVE_LEASE_AND_FENCE",
+        "PINNED_PAYLOAD_SHA256",
+        "INSERT_TARGET_ABSENT"
+      ],
+      "allowed": {
+        "sandbox_only": true,
+        "production_allowed": false,
+        "sandbox_construction": {
+          "targets": [
+            {
+              "code": "REGISTER_RUN_LF",
+              "schema": "public",
+              "actions": {
+                "REGISTER_RUN": {
+                  "effect": "MUTATION",
+                  "columns": [
+                    "created_by",
+                    "execution_mode",
+                    "operation_code",
+                    "production_blocked",
+                    "run_id",
+                    "run_notes",
+                    "run_status",
+                    "updated_by_execution_id"
+                  ],
+                  "max_rows": 1,
+                  "mutation_kind": "INSERT_NEW",
+                  "row_constraint": {
+                    "key": "run_id",
+                    "fixed_equals": {
+                      "run_notes": "SANDBOX_DOMAIN:LF",
+                      "execution_mode": "DRY_RUN",
+                      "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+                      "production_blocked": true
+                    }
+                  },
+                  "invoker_definition_sha256": "00891d6640d440487801ac668861feca6b3380e0dbb88883684ce59ebb123a5a"
+                }
+              },
+              "relation": "lf_sandbox_runs",
+              "invoker_ref": "private.lf_sandbox_run_record_v2(text,jsonb,jsonb)"
+            }
+          ],
+          "domain_code": "LF"
+        },
+        "runtime_effect_enabled": false
+      },
+      "blocked": [
+        "BUSINESS_TABLE_EFFECT",
+        "CROSS_DOMAIN",
+        "UPDATE",
+        "DELETE",
+        "DDL",
+        "UNREGISTERED_WRITER",
+        "UNAUTHORIZED_PUBLICATION",
+        "REUSE_EXISTING_ROW"
+      ],
+      "required_after_write": [
+        "EXACT_ONE_ROW_READBACK",
+        "CANONICAL_EFFECT_RECEIPT",
+        "NO_BUSINESS_EFFECT"
+      ],
+      "status": "CANDIDATO_READ_ONLY",
+      "created_at": "2026-12-14 02:46:30.414427+00",
+      "updated_at": "2026-12-14 02:46:30.414427+00",
+      "created_by_execution_id": "EXEC-BOOTSTRAP-HARNESS_SANDBOX_AUDIT_LF-R49200595075",
+      "updated_by_execution_id": null
+    }
+  },
+  "published_predecessor_readback": {
+    "source_path": "supabase/migrations/20261214053500_lf_harness_normative_producer_materialization_v1.sql",
+    "source_blob_sha": "f229e5ea3fb9ce642346f5ab549d7cb8f1ddd80d",
+    "rows": [
+      {
+        "status": "SUPERSEDED",
+        "allowed": {
+          "lifecycle": {
+            "domain": "plataforma",
+            "events": [
+              {
+                "step_id": "normative_readback",
+                "event_code": "STEP_EVIDENCE",
+                "producer_ref": "public.lf_execution_facts_v1(text,text)",
+                "harness_action": "PRODUCE",
+                "normative_outputs": [
+                  {
+                    "output_code": "PIN_PRESERVED",
+                    "resolver_id": "LF_SUPABASE_READBACK_V1",
+                    "fact_resolver_refs": {
+                      "execution_pinned_required_contract_preserved": "supabase://public/lf_execution_facts_v1#resolved/execution_pinned_required_contract_preserved"
+                    }
+                  }
+                ],
+                "step_contract_sha256": "3674526878d04750f3a52e33208af3eedd2019fde6be9a9ff3e7c4b1015b51b5",
+                "event_contract_sha256": "8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde",
+                "producer_definition_sha256": "84bb02cb2ece8da259bd7018474b74010bde1006b3b42e24c11dd2bf7503d52b"
+              }
+            ],
+            "version": 1
+          },
+          "sandbox_only": true,
+          "authority_ceiling": "CONTEXT_DECLARATION_ONLY",
+          "production_allowed": false,
+          "runtime_effect_enabled": false
+        },
+        "blocked": [
+          "ALL_MUTATION",
+          "RUNTIME_ADMISSION",
+          "EFFECT_AUTHORIZATION",
+          "PRODUCTION"
+        ],
+        "created_at": "2026-12-14T05:04:45.533801+00:00",
+        "updated_at": "2026-12-14T11:29:11.504093+00:00",
+        "contract_sha": "8f28318e1c727d6d020bea09f6fbb04948bd0e9685feb4a0871f72709b95e16c",
+        "contract_code": "CONTRACT-HARNESS-SANDBOX-AUDIT-D03-READBACK-v0.1",
+        "contract_path": "supabase/migrations/20261214045500_lf_harness_d03_readonly_stage_binding_v1.sql",
+        "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+        "required_after_write": [],
+        "required_before_write": [],
+        "created_by_execution_id": "EXEC-BOOTSTRAP-D03-STAGE-R49216631204",
+        "updated_by_execution_id": "EXEC-DB-TRAIN-PR5933-20261214053500-R49275790032"
+      },
+      {
+        "status": "ACTIVE",
+        "allowed": {
+          "lifecycle": {
+            "domain": "plataforma",
+            "events": [
+              {
+                "step_id": "normative_readback",
+                "event_code": "STEP_EVIDENCE",
+                "producer_ref": "public.lf_execution_facts_v1(text,text)",
+                "harness_action": "PRODUCE",
+                "normative_outputs": [
+                  {
+                    "output_code": "PIN_PRESERVED",
+                    "resolver_id": "LF_SUPABASE_READBACK_V1",
+                    "fact_resolver_refs": {
+                      "contract_input_shape_valid": "supabase://private/lf_harness_contract_input_shape_v1#resolved/contract_input_shape_valid",
+                      "contract_version_compatibility_valid": "supabase://private/lf_harness_contract_version_transition_v1#resolved/contract_version_compatibility_valid",
+                      "operation_effect_mode_contract_valid": "supabase://private/lf_harness_no_effect_mode_contract_v1#resolved/operation_effect_mode_contract_valid",
+                      "execution_pinned_required_contract_preserved": "supabase://public/lf_execution_facts_v1#resolved/execution_pinned_required_contract_preserved"
+                    },
+                    "fact_resolver_definition_sha256": {
+                      "contract_input_shape_valid": "e9ed764919912ebc8c162ae250005658c625ba0589e825900e130a7873c27a31",
+                      "contract_version_compatibility_valid": "52eeeeba7db266a3c828c6d17e60d97e2c59a8f54f78c0dfcc32b4185cb89946",
+                      "operation_effect_mode_contract_valid": "f654c298eeca2e4f9ddc83033c1b8ff0dbdb5c4c37659c6731e38417da744b48"
+                    }
+                  }
+                ],
+                "step_contract_sha256": "3674526878d04750f3a52e33208af3eedd2019fde6be9a9ff3e7c4b1015b51b5",
+                "event_contract_sha256": "8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde",
+                "normative_applicability": {
+                  "contract_required_output_valid": {
+                    "reason": "Requires completed predecessor output and calculation",
+                    "disposition": "NOT_DUE"
+                  },
+                  "contract_structured_output_quality_separated": {
+                    "reason": "Requires completed predecessor output and calculation",
+                    "disposition": "NOT_DUE"
+                  },
+                  "contract_canonical_vocabulary_and_binding_valid": {
+                    "reason": "Requires completed predecessor output and calculation",
+                    "disposition": "NOT_DUE"
+                  }
+                },
+                "producer_definition_sha256": "84bb02cb2ece8da259bd7018474b74010bde1006b3b42e24c11dd2bf7503d52b"
+              },
+              {
+                "step_id": "normative_readback",
+                "event_code": "STEP_EVIDENCE",
+                "producer_ref": "public.lf_execution_facts_v1(text,text)",
+                "harness_action": "COMPLETE",
+                "normative_outputs": [
+                  {
+                    "output_code": "CONTRACT_COMPLETION_READBACK",
+                    "resolver_id": "LF_SUPABASE_READBACK_V1",
+                    "source_action": "PRODUCE",
+                    "fact_resolver_refs": {
+                      "contract_required_output_valid": "supabase://private/lf_harness_required_output_v1#resolved/contract_required_output_valid",
+                      "operation_effect_mode_contract_valid": "supabase://private/lf_harness_no_effect_mode_contract_v1#resolved/operation_effect_mode_contract_valid",
+                      "contract_structured_output_quality_separated": "supabase://private/lf_harness_contract_boundary_readback_v1#resolved/contract_structured_output_quality_separated",
+                      "execution_pinned_required_contract_preserved": "supabase://public/lf_execution_facts_v1#resolved/execution_pinned_required_contract_preserved",
+                      "contract_canonical_vocabulary_and_binding_valid": "supabase://private/lf_harness_contract_boundary_readback_v1#resolved/contract_canonical_vocabulary_and_binding_valid"
+                    },
+                    "fact_resolver_definition_sha256": {
+                      "contract_required_output_valid": "76cb90fa1c954763a94d1542b237e6e6cadd11b7989cb4fc926aae550d04df3a",
+                      "operation_effect_mode_contract_valid": "f654c298eeca2e4f9ddc83033c1b8ff0dbdb5c4c37659c6731e38417da744b48",
+                      "contract_structured_output_quality_separated": "c820b93ab3dfb6ddc1f0ccc053e10645c04ab276531e601a1573250e05e7a6be",
+                      "contract_canonical_vocabulary_and_binding_valid": "c820b93ab3dfb6ddc1f0ccc053e10645c04ab276531e601a1573250e05e7a6be"
+                    }
+                  }
+                ],
+                "step_contract_sha256": "3674526878d04750f3a52e33208af3eedd2019fde6be9a9ff3e7c4b1015b51b5",
+                "event_contract_sha256": "8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde",
+                "normative_applicability": {
+                  "contract_input_shape_valid": {
+                    "reason": "Typed inputs are assessed before producing output",
+                    "disposition": "NOT_DUE"
+                  },
+                  "contract_version_compatibility_valid": {
+                    "reason": "Typed inputs are assessed before producing output",
+                    "disposition": "NOT_DUE"
+                  }
+                },
+                "producer_definition_sha256": "84bb02cb2ece8da259bd7018474b74010bde1006b3b42e24c11dd2bf7503d52b"
+              }
+            ],
+            "version": 2,
+            "predecessor": {
+              "version": 1,
+              "contract_code": "CONTRACT-HARNESS-SANDBOX-AUDIT-D03-READBACK-v0.1",
+              "contract_sha256": "8f28318e1c727d6d020bea09f6fbb04948bd0e9685feb4a0871f72709b95e16c"
+            }
+          },
+          "sandbox_only": true,
+          "authority_ceiling": "CONTEXT_DECLARATION_ONLY",
+          "production_allowed": false,
+          "runtime_effect_enabled": false
+        },
+        "blocked": [
+          "ALL_MUTATION",
+          "RUNTIME_ADMISSION",
+          "EFFECT_AUTHORIZATION",
+          "PRODUCTION"
+        ],
+        "created_at": "2026-12-14T11:29:11.504093+00:00",
+        "updated_at": "2026-12-14T11:29:11.504093+00:00",
+        "contract_sha": "3564522c3e1e729179ebef4f5fabd58d6e6beffff1da90dd724d6008eeffc650",
+        "contract_code": "CONTRACT-HARNESS-SANDBOX-AUDIT-D03-READBACK-v0.1-r2",
+        "contract_path": "supabase/migrations/20261214053500_lf_harness_normative_producer_materialization_v1.sql",
+        "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+        "required_after_write": [],
+        "required_before_write": [],
+        "created_by_execution_id": "EXEC-DB-TRAIN-PR5933-20261214053500-R49275790032",
+        "updated_by_execution_id": null
+      }
+    ]
+  },
+  "human_decision_classification_readback": {
+    "classes": [
+      {
+        "decision_class": "DATA_OPERATIONS",
+        "authority_domain": "LF_DATA_OPERATIONS",
+        "description": "Data and operational business decisions that require human authority.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "LEGAL",
+        "authority_domain": "LF_LEGAL",
+        "description": "Legal, contractual, consent and legal-copy decisions.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "PRIVACY",
+        "authority_domain": "LF_PRIVACY",
+        "description": "Privacy, PII and privacy-governance human decisions.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "PRODUCT_LF",
+        "authority_domain": "LF_PRODUCT",
+        "description": "LF functional/product behavior and canonical product-domain decisions.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "SOFTWARE_GOVERNANCE",
+        "authority_domain": "LF_GOVERNANCE",
+        "description": "Programming, CI/CD, governance, runtime-policy and engineering applicability decisions.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "SOFTWARE_SECURITY",
+        "authority_domain": "LF_SOFTWARE_SECURITY",
+        "description": "Software-security review and security-specific adjudication.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "decision_class": "UX_UI",
+        "authority_domain": "LF_UX",
+        "description": "Human visual, cognitive and interface adjudication.",
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      }
+    ],
+    "rules": [
+      {
+        "rule_code": "HDR_RULE_IG_FEATURE_FLAGS",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "FEATURE_FLAGS",
+        "decision_class": "PRODUCT_LF",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_I18N",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "I18N_FORMATS",
+        "decision_class": "PRODUCT_LF",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_PRIVACY",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "PRIVACY_PII",
+        "decision_class": "PRIVACY",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_RUNTIME",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "RUNTIME_CONFIG",
+        "decision_class": "SOFTWARE_GOVERNANCE",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_STATES",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "STATES",
+        "decision_class": "PRODUCT_LF",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_TESTING",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "TESTING_OBLIGATIONS",
+        "decision_class": "SOFTWARE_GOVERNANCE",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_IG_TRANSITIONS",
+        "producer_code": "INPUT_GOVERNANCE",
+        "subject_type": "INPUT_GAP_PROPOSAL",
+        "attribute_name": "FAMILY_CODE",
+        "attribute_value": "TRANSITIONS",
+        "decision_class": "PRODUCT_LF",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_PROGRAMMING_ALL",
+        "producer_code": "PROGRAMMING",
+        "subject_type": "CHECKPOINT_VALIDATION_FAILURE",
+        "attribute_name": "ANY",
+        "attribute_value": null,
+        "decision_class": "SOFTWARE_GOVERNANCE",
+        "priority": 100,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_STORY_PRIVACY",
+        "producer_code": "STORY_CREATOR_P0",
+        "subject_type": "VISUAL_REVIEW",
+        "attribute_name": "REQUIRED_REVIEWER_ROLE",
+        "attribute_value": "P0_PRIVACY_REVIEWER",
+        "decision_class": "PRIVACY",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_STORY_SECURITY",
+        "producer_code": "STORY_CREATOR_P0",
+        "subject_type": "VISUAL_REVIEW",
+        "attribute_name": "REQUIRED_REVIEWER_ROLE",
+        "attribute_value": "P0_SECURITY_REVIEWER",
+        "decision_class": "SOFTWARE_SECURITY",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      },
+      {
+        "rule_code": "HDR_RULE_STORY_VISUAL",
+        "producer_code": "STORY_CREATOR_P0",
+        "subject_type": "VISUAL_REVIEW",
+        "attribute_name": "REQUIRED_REVIEWER_ROLE",
+        "attribute_value": "P0_VISUAL_ADJUDICATOR",
+        "decision_class": "UX_UI",
+        "priority": 300,
+        "status": "ACTIVE",
+        "created_by_execution_id": "HUMAN_DECISION_POLICY_REGISTRY_V1"
+      }
+    ]
+  },
+  "pre_ekb_policy_readback": {
+    "purpose": "Current shared preventive policy declaration rows from Supabase read-only catalog; no execution or EKB check receipts.",
+    "rows": [
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "ANALISIS_RIESGO_CONTENIDO_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "ESCRITURA_BASE_CONOCIMIENTO_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "EXTRACCION_DOCUMENTOS_REGULATORIOS_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "EXTRACCION_FUENTES_DIGITALES_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "EXTRACCION_NOTICIAS_FINANCIERAS_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "HOMOLOGACION_FUENTES_DIGITALES_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-11-20T16:20:59.310083+00:00",
+        "updated_at": "2026-11-20T16:20:59.310083+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "LF_ROUTE_SANDBOX_EKB",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "EXEC-BOOTSTRAP-LF-ROUTE-SANDBOX-EKB-20261120-001",
+        "updated_by_execution_id": null
+      },
+      {
+        "status": "ACTIVE_ENFORCEMENT",
+        "allowed": {
+          "ekb_writer": "public.lf_write_pipeline_ekb_v1(text,jsonb,text)",
+          "ekb_write_policy": "NEW_ERROR_OR_RECURRENCE_ONLY",
+          "may_continue_when": [
+            "ekb_readback_done",
+            "applicable_rules_mapped_to_controls",
+            "no_unhandled_high_critical_rule"
+          ],
+          "pantalla_id_required": false
+        },
+        "blocked": {
+          "blocked_when": [
+            "ekb_not_read",
+            "active_applicable_rule_without_control",
+            "schema_assumed_without_catalog_read",
+            "event_contract_not_verified"
+          ],
+          "ekb_duplicate_codigo": "DENY",
+          "ekb_malformed_new_error": "DENY",
+          "ekb_direct_write_for_pipeline": "DENY_BY_CONTRACT"
+        },
+        "created_at": "2026-08-24T07:11:46.698182+00:00",
+        "updated_at": "2026-08-25T06:35:29.438127+00:00",
+        "contract_sha": "pending-git-pr",
+        "contract_code": "CONTRACT-PRE-EKB-GATE-LF-v0.1",
+        "contract_path": "supabase://public.lf_operation_step_contracts/PRE_EKB_GATE",
+        "operation_code": "ORQUESTACION_PIPELINE_LF",
+        "required_after_write": {
+          "ekb_writer_event_type": "REMEDIACION_GOBERNANZA",
+          "required_close_evidence": [
+            "pre_ekb_gate_result",
+            "rules_applied",
+            "rules_blocked",
+            "event_id_or_batch_partial"
+          ],
+          "ekb_writer_receipt_required": true
+        },
+        "required_before_write": {
+          "evidence_required": [
+            "ekb_readback",
+            "applicable_rules",
+            "controls_derived",
+            "non_applicable_reason_if_any"
+          ],
+          "minimum_error_codes": [
+            "CI-E16-001",
+            "CI-MIG-001",
+            "DB-001",
+            "DB-EVT-001",
+            "GOV-010",
+            "KB-PROD-001",
+            "OPS-002"
+          ],
+          "pre_ekb_gate_required": true,
+          "task_signature_required": [
+            "operation_code",
+            "asset_code",
+            "domain",
+            "tables",
+            "execution_mode"
+          ],
+          "must_read_before_any_mutation": true
+        },
+        "created_by_execution_id": "CHATGPT_GOV_PRE_EKB_GATE_20260824",
+        "updated_by_execution_id": "CHATGPT_LF_EKB_ORIGIN_GOV_20260825"
+      }
+    ]
+  },
+  "operation_revision_catalog_readback": {
+    "purpose": "Read-only actual operation revision dependencies; no authority or runtime receipt. Exact PG17 projection.",
+    "registry": {
+      "notes": "Isolated dry-run audit. No active writer or authority.",
+      "status": "CANDIDATO_READ_ONLY",
+      "version": "v0.1",
+      "created_at": "2026-12-14T02:46:30.414427+00:00",
+      "updated_at": "2026-12-14T02:46:30.414427+00:00",
+      "source_repo": "cristhianlujan/claude-persona-lf-patch",
+      "source_model": "SUPABASE_STRUCTURED_OPERATION",
+      "source_paths": [
+        "sandbox/lf_contract_gate_test/adaptive_harness/harness_sandbox_audit_contract_candidate.json"
+      ],
+      "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+      "operation_type": "AUDIT",
+      "operation_domain": "SANDBOX",
+      "operation_family": "HARNESS",
+      "lifecycle_state_code": "OP_CANDIDATE",
+      "applies_to_asset_type": "CAPABILITY",
+      "created_by_execution_id": "EXEC-BOOTSTRAP-HARNESS_SANDBOX_AUDIT_LF-R49200595075",
+      "updated_by_execution_id": null
+    },
+    "active_steps": [
+      {
+        "notes": "Context declaration only. No operation admission or effect qualification.",
+        "status": "ACTIVE",
+        "purpose": "Read the pinned execution revision and its normative evidence; no mutation.",
+        "step_id": "normative_readback",
+        "created_at": "2026-12-14T05:04:45.533801+00:00",
+        "step_order": 1,
+        "updated_at": "2026-12-14T05:04:45.533801+00:00",
+        "next_if_pass": null,
+        "resolver_ref": "public.lf_execution_facts_v1(text,text)",
+        "blocking_code": "D03_NORMATIVE_AUTHORITY_UNATTESTED",
+        "contract_code": "CONTRACT_D03_NORMATIVE_READBACK",
+        "execution_sql": null,
+        "fail_condition": null,
+        "input_required": [
+          "sealed_occurrence",
+          "operation_revision_pin",
+          "step_contract_pin"
+        ],
+        "operation_code": "HARNESS_SANDBOX_AUDIT_LF",
+        "output_payload": {
+          "effect_authority": false,
+          "normative_fact_material": "object"
+        },
+        "pass_condition": {},
+        "block_condition": {},
+        "execution_order": 1,
+        "mini_judge_code": "J_D03_NORMATIVE_READBACK",
+        "next_if_blocked": null,
+        "required_evidence_keys": [
+          "prepared_receipt_sha256",
+          "ledger_receipt_ref",
+          "normative_decision_receipt"
+        ],
+        "created_by_execution_id": "EXEC-BOOTSTRAP-D03-STAGE-R49216631204",
+        "updated_by_execution_id": null
+      }
+    ],
+    "active_judges": [],
+    "active_router": []
+  }
+}

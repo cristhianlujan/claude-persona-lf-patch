@@ -80,8 +80,152 @@ def inspect_evaluation_response(comment, binding, request_id, owner_id, receiver
     return inspect_correlated_response(comment, binding, request_id, owner_id, None, receiver)
 
 
+def read_pending_wait_archive(receipt, run, mandate):
+    """Bind the nonterminal obligation to its original archive, not a lease."""
+    import hashlib
+    handoff=receipt.get("pending_wait_handoff")
+    if handoff is None:
+        return None
+    def need(ok):
+        if not ok:
+            raise ValueError("NATIVE_PENDING_WAIT_ARCHIVE_UNVERIFIED")
+    def canonical(value):
+        return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+    need(isinstance(handoff,dict))
+    wait=receipt.get("wait_readback") or {}
+    binding=wait.get("binding") or {}
+    gate=receipt.get("exit_gate") or {}
+    state=(gate.get("canonical_readback") or {}).get("execution") or {}
+    proof=receipt.get("recovery_continuity") or {}
+    need(receipt.get("state")=="NATIVE_OPERATION_NOT_COMPLETED"
+         and receipt.get("effect_authority") is False
+         and run.get("status")=="completed"
+         and run.get("conclusion") in ("failure","cancelled","timed_out")
+         and gate.get("state")=="NONTERMINAL_OR_UNVERIFIED"
+         and gate.get("terminal_response_allowed") is False
+         and gate.get("durable_resume_attested") is False
+         and wait.get("terminal_response_allowed") is False
+         and wait.get("effect_authority") is False
+         and wait.get("repair_attempts_charged")==0
+         and type(wait.get("request_comment_id")) is int and wait["request_comment_id"]>0
+         and binding.get("phase") in ("CLAIM","EVALUATE")
+         and receipt.get("execution_id")==binding.get("execution_id")==state.get("execution_id")
+         and state.get("status")=="IN_PROGRESS" and state.get("effect_authority") is False
+         and isinstance(binding.get("cursor_step"),str) and bool(binding["cursor_step"])
+         and state.get("cursor_step")==binding["cursor_step"]
+         and receipt.get("head_sha")==binding.get("head_sha")==run.get("head_sha")
+         and str(receipt.get("run_id"))==binding.get("run_id")==str(run.get("id"))
+         and proof.get("mandate")==mandate
+         and binding.get("parent_execution_id")==proof.get("local_parent_execution_id")
+         and isinstance(binding.get("parent_execution_id"),str)
+         and bool(binding["parent_execution_id"])
+         and binding.get("mandate_sha256")==mandate.get("mandate_sha256")
+         and binding.get("pr_number")==mandate.get("pr_number")
+         and binding.get("tracking_issue")==mandate.get("tracking_issue")
+         and type(proof.get("attempts_used")) is int and 0<=proof["attempts_used"]<=3
+         and type(handoff.get("comment_id")) is int
+         and handoff["comment_id"]>wait["request_comment_id"])
+    original={k:v for k,v in receipt.items() if k!="pending_wait_handoff"}
+    expected={"action":"RECONCILE_LIVE_BINDING_OR_REENTER_AUTHORIZED_NATIVE_CARRIER",
+        "local_mandate":mandate,"binding":binding,"request_comment_id":wait["request_comment_id"],
+        "reason":receipt["reason"],"attempts_used":proof["attempts_used"],
+        "receipt_sha256":hashlib.sha256((canonical(original)+"\n").encode("utf-8")).hexdigest(),
+        "native_executor_activation_attested":False,"durable_resume_attested":False,
+        "dispatch_consumed":False,"historical_approvals_transfer":False,
+        "global_completion_attested":False,"terminal_response_allowed":False,"effect_authority":False}
+    body="LF_NATIVE_PENDING_CONTINUATION_V1\n"+canonical(expected)
+    need(handoff.get("state")=="DELIVERED_NOT_CONSUMED"
+         and handoff.get("material")==expected
+         and handoff.get("body_sha256")==hashlib.sha256(body.encode("utf-8")).hexdigest())
+    return handoff
+
+
 # The existing Actions artifact is the transport. It is not an execution
 # approval: only exact, authenticated, terminal sandbox provenance is accepted.
+def read_pase_open_exit(receipt, run, mandate):
+    """Project an authenticated open PASE exit, not a consumed dispatch.
+
+    The enclosing archive and cumulative ledger have already been verified.
+    Accumulate independent binding defects; skip descendants of malformed objects.
+    """
+    import hashlib
+    import re
+    if run.get("path") != ".github/workflows/pase.yml" or receipt.get("state") != "PASE_RECOVERY_CANDIDATE_ONLY":
+        return None
+    gate = receipt.get("exit_gate")
+    if not isinstance(gate, dict) or gate.get("reason") != "PASE_OPEN_NATIVE_CONTRACT_NOT_CONSUMED":
+        return None
+    findings = []
+    def check(ok, path):
+        if not ok:
+            findings.append(path)
+    def obj(parent, key, path):
+        value = parent.get(key)
+        check(isinstance(value, dict), path)
+        return value if isinstance(value, dict) else None
+    def sha(value):
+        return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+    def digest(value):
+        return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
+                            separators=(",", ":")).encode("utf-8")).hexdigest()
+    proof = receipt["recovery_continuity"]
+    parent = proof["parent_readback"]
+    eid = receipt.get("execution_id")
+    check(isinstance(eid, str) and bool(eid), "execution_id")
+    check(eid == proof.get("local_parent_execution_id") == parent.get("execution_id"),
+          "recovery_continuity.parent_readback.execution_id")
+    check(proof.get("mandate") == mandate, "recovery_continuity.mandate")
+    check(gate.get("state") == "NONTERMINAL_OR_UNVERIFIED", "exit_gate.state")
+    check(gate.get("next_action") == "RECONCILE_CANONICAL_STATE_AND_CONSUME_AUTHORIZED_NEXT_CONTRACT",
+          "exit_gate.next_action")
+    for key in ("dispatch_consumed", "durable_resume_attested", "historical_approvals_transfer",
+                "effect_authority", "terminal_response_allowed", "parent_completion_attested"):
+        check(gate.get(key) is False, "exit_gate." + key)
+    rb = obj(gate, "canonical_readback", "exit_gate.canonical_readback")
+    if rb is not None:
+        execution = obj(rb, "execution", "canonical_readback.execution")
+        offer = obj(rb, "offer", "canonical_readback.offer")
+        if execution is not None:
+            check(execution.get("execution_id") == eid, "execution.execution_id")
+            check(execution.get("status") == "IN_PROGRESS", "execution.status")
+            check(execution.get("effect_authority") is False, "execution.effect_authority")
+            check(execution.get("schema_version") == "LF_HARNESS_EXECUTION_STATE_V1", "execution.schema_version")
+            check(isinstance(execution.get("cursor_step"), str) and bool(execution["cursor_step"]), "execution.cursor_step")
+            lease = obj(execution, "lease", "execution.lease")
+            if lease is not None:
+                check(lease.get("held") is False, "execution.lease.held")
+                check(type(lease.get("fence")) is int and lease["fence"] >= 0, "execution.lease.fence")
+        if offer is not None:
+            check(offer.get("state") == "OPEN", "offer.state")
+            check(offer.get("effect_authority") is False, "offer.effect_authority")
+            material = obj(offer, "offer", "offer.offer")
+            if material is not None:
+                check(material.get("execution_id") == eid, "offer.offer.execution_id")
+                check(material.get("status") == "QUEUED", "offer.offer.status")
+                check(type(material.get("dispatch_id")) is int and material["dispatch_id"] > 0, "offer.offer.dispatch_id")
+                check(material.get("lane") in ("GPT_NATIVE", "CLAUDE_NATIVE"), "offer.offer.lane")
+                check(material.get("head_sha") == run.get("head_sha"), "offer.offer.head_sha")
+                check(str(material.get("run_id")) == str(run.get("id")), "offer.offer.run_id")
+                check(material.get("operation_revision_sha256") == parent.get("operation_revision_sha256")
+                      and sha(material.get("operation_revision_sha256")), "offer.offer.operation_revision_sha256")
+                check(sha(offer.get("offer_sha256")) and digest(material) == offer["offer_sha256"],
+                      "offer.offer_sha256")
+                if execution is not None:
+                    check(material.get("cursor_step") == execution.get("cursor_step"), "offer.offer.cursor_step")
+    if findings:
+        raise ValueError("ARTIFACT_CARRIER_SCOPE_UNATTESTED:PASE_EXIT:" + ",".join(findings))
+    return {"material": {"execution_id": eid, "cursor": execution["cursor_step"],
+                         "mandate_sha256": mandate["mandate_sha256"],
+                         "head_sha": run["head_sha"], "run_id": str(run["id"]),
+                         "attempts_used": proof["attempts_used"],
+                         "operation_revision_sha256": material["operation_revision_sha256"],
+                         "offer_sha256": offer["offer_sha256"],
+                         "dispatch_consumed": False, "effect_authority": False,
+                         "terminal_response_allowed": False, "durable_resume_attested": False,
+                         "historical_approvals_transfer": False},
+            "boundary": "PASE_READ_ONLY_GITHUB_TRANSPORT"}
+
+
 def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=False):
     import hashlib
     import io
@@ -145,9 +289,54 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
              and all(isinstance(row.get(k),str) and len(row[k])==64
                  and all(c in "0123456789abcdef" for c in row[k])
                  for k in ("artifact_sha256","error_sha256")))
+    continuation=receipt.get("pending_continuation")
+    recovered={}
+    if continuation is not None:
+        # New carriers can resume a verified pending investigation without
+        # treating it as consumed or inheriting authority. Historical
+        # archives without this optional readback remain compatible.
+        material=continuation.get("material",{})
+        stop=receipt.get("stop_readback")
+        graph=receipt.get("pending_causal_graph")
+        def sha(value):
+            return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        need(isinstance(stop,dict) and isinstance(graph,dict)
+             and material.get("execution_id")==receipt.get("execution_id")
+             and material.get("mandate_sha256")==mandate.get("mandate_sha256")
+             and material.get("head_sha")==run.get("head_sha")
+             and str(material.get("run_id"))==str(run.get("id"))
+             and material.get("attempts_used")==proof["attempts_used"]
+             and material.get("stop_sha256")==sha(stop)
+             and material.get("graph_sha256")==sha(graph)
+             and material.get("action")==stop.get("stop_reason",{}).get("next_action")
+             and material.get("state")=="PENDING_EXISTING_CANONICAL_ROUTE"
+             and material.get("terminal_response_allowed") is False
+             and material.get("dispatch_consumed") is False
+             and material.get("historical_approvals_transfer") is False
+             and material.get("effect_authority") is False
+             and all(isinstance(material.get(k),str) and len(material[k])==64
+                     and all(c in "0123456789abcdef" for c in material[k])
+                     for k in ("operation_revision_sha256","artifact_sha256","error_sha256"))
+             and isinstance(material.get("cursor"),str) and bool(material["cursor"])
+             and isinstance(continuation.get("pin_sha256"),str) and len(continuation["pin_sha256"])==64
+             and all(c in "0123456789abcdef" for c in continuation["pin_sha256"])
+             and continuation.get("receipt_ref")=="pg17://"+material["execution_id"]+"/receipt/"+continuation["pin_sha256"]
+             and continuation.get("next_route")=="EXISTING_NATIVE_ADMISSION_OR_CURRENT_CURSOR"
+             and continuation.get("boundary")=="PASE_READ_ONLY_GITHUB_TRANSPORT")
+        # The complete graph remains in the authenticated archive. The prior
+        # ledger pin carries the bounded checkpoint and its archive locator.
+        recovered={"pending_continuation":continuation}
+    wait_handoff=read_pending_wait_archive(receipt,run,mandate)
+    if wait_handoff is not None:
+        need("pending_continuation" not in recovered)
+        recovered["pending_wait_handoff"]=wait_handoff
+    pase_exit = read_pase_open_exit(receipt, run, mandate)
+    # Preserve a more specific incident checkpoint when present.
+    if pase_exit is not None and not recovered:
+        recovered["pending_pase_exit"] = pase_exit
     return {"proof":proof,"artifact_id":artifact["id"],"archive_digest":artifact["digest"],
             "source_run_id":str(run["id"]),"source_head_sha":run["head_sha"],
-            "effect_authority":False, **({"receipt":receipt} if include_receipt else {})}
+            "effect_authority":False, **recovered, **({"receipt":receipt} if include_receipt else {})}
 
 
 def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor,program_binding,mandate):

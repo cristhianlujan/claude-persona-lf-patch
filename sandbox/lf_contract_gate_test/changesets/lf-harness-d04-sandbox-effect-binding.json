@@ -1,0 +1,33 @@
+{
+  "solution_ref": "lf-harness-d04-sandbox-effect-binding",
+  "paths": {
+    "supabase/functions/lf-profiles-governance-caller-v1/harness_lifecycle.ts": "SUPABASE_FUNCTION",
+    "sandbox/lf_contract_gate_test/adaptive_harness/harness_lifecycle_candidate.ts": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/harness_producer_binding_candidate.sql": "RUNTIME_TESTING",
+    "supabase/functions/lf-profiles-governance-caller-v1/harness_lifecycle_test.ts": "SUPABASE_FUNCTION",
+    "sandbox/lf_contract_gate_test/adaptive_harness/test_harness_producer_binding_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-d04-sandbox-effect-binding.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/sandbox_effect_schema_readback.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/sandbox_effect_schema_pg17.sql": "RUNTIME_TESTING",
+    "supabase/migrations/20261216064554_lf_harness_d04_sandbox_effect_authority_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/sandbox_effect_moment_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "skills/profile_creator/validators/evaluate_s26_learning_preflight.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/evals/s26_learning_preflight_matrix.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_plan_check.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_native_evaluation_plan_check.py": "TRANSVERSAL_ASSETS",
+    ".github/workflows/pase.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/f0_workflow_activation/test_scope.py": "CI_PLATFORM_GOVERNANCE",
+    "sandbox/lf_contract_gate_test/nucleo_ci/producer_accreditation_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/input_governance_lifecycle/native_receipt_ed25519_v1.mjs": "INPUT_GOVERNANCE",
+    "sandbox/lf_contract_gate_test/input_governance_lifecycle/native_dispatch_v1.mjs": "INPUT_GOVERNANCE",
+    "sandbox/lf_contract_gate_test/input_governance_lifecycle/native_receipt_ed25519_v1.test.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/edge_function_operation/test_ig_native_dispatch_gate_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql": "RUNTIME_TESTING"
+  }
+}

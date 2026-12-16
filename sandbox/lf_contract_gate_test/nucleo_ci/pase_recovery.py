@@ -303,6 +303,96 @@ def load_consumer():
     finally:
         del sys.path[:2]
 
+def resolve_train_source_paths(receiver,root,steps):
+    """Translate only an exact, authenticated Train rename, not the owner mandate.
+
+    The original literal config remains the identity used by recovery archives.
+    No wildcard or suffix search grants repair authority to another artifact.
+    """
+    effective=json.loads(json.dumps(steps))
+    code="NATIVE_TRAIN_SOURCE_RENAME_UNVERIFIED"
+    def git(*args):
+        return subprocess.check_output(["git",*args],cwd=root,timeout=30)
+    def present(rev,path):
+        return subprocess.run(["git","cat-file","-e",rev+":"+path],cwd=root,
+                              capture_output=True,timeout=30).returncode==0
+    def verify_path_lineage(start,end,path):
+        """Later edits are new exact revisions, not a new source identity.
+        Each first-parent transition preserves the same path. No deletion
+        and recreation, symlink substitution or alternative path is allowed.
+        prepare_steps still pins the actual current file and its bytes.
+        """
+        if start==end:
+            return
+        commits=git("rev-list","--first-parent","--parents",start+".."+end).decode().splitlines()
+        expected=end
+        for row in commits:
+            lineage=row.split()
+            require(len(lineage)>=2 and lineage[0]==expected,code)
+            parent=lineage[1]
+            delta=git("diff-tree","--no-commit-id","-r","--no-renames","--name-status","-z",
+                      parent,expected,"--",path).decode().rstrip("\0").split("\0")
+            require(delta in ([""],["M",path]),code)
+            mode=git("ls-tree",expected,"--",path).decode().split()
+            require(len(mode)>=4 and mode[0]=="100644" and mode[1]=="blob",code)
+            expected=parent
+        require(expected==start,code)
+    for step in effective:
+        aliases={}
+        for logical in step["source_paths"]:
+            if present(receiver.head,logical):
+                continue
+            require(m["governed_migration_source"](logical)
+                    and step["kind"]=="BUILD_CANDIDATE"
+                    and step.get("governed_source_operation")=="ACTUALIZACION_DB_LF"
+                    and step.get("repair_candidate") is None,code)
+            current=logical
+            visited={current}
+            last_rename=None
+            while not present(receiver.head,current):
+                revision=git("log","-1","--first-parent","--format=%H",receiver.head,"--",current).decode().strip()
+                require(re.fullmatch(r"[a-f0-9]{40}",revision) is not None,code)
+                ancestry=git("rev-list","--parents","-n","1",revision).decode().split()
+                require(len(ancestry)==2 and ancestry[0]==revision,code)
+                parent=ancestry[1]
+                delta=git("diff-tree","--no-commit-id","-r","--name-status","-M100%","-z",parent,revision).decode().rstrip("\0").split("\0")
+                require(len(delta)==3 and delta[:2]==["R100",current],code)
+                target=delta[2]
+                require(m["governed_migration_source"](target)
+                        and Path(current).name[15:]==Path(target).name[15:]
+                        and target not in visited and not present(parent,target),code)
+                # GitHub's authenticated commit metadata pins the existing Train
+                # App actor documented by MIGRATION_ROUTE_GUARD_V2, not a
+                # caller-provided rename or a matching filename.
+                record=receiver.gh("repos/"+receiver.repo+"/commits/"+revision)
+                verification=record.get("commit",{}).get("verification",{})
+                require(record.get("sha")==revision
+                        and record.get("author",{}).get("id")==338337340
+                        and record.get("author",{}).get("login")=="lf-migration-train[bot]"
+                        and verification.get("verified") is True
+                        and record.get("commit",{}).get("message")=="chore(migrations): assign merge-train version",code)
+                before=git("rev-parse",parent+":"+current).strip()
+                after=git("rev-parse",revision+":"+target).strip()
+                require(before==after,code)
+                if last_rename is not None:
+                    verify_path_lineage(last_rename,parent,current)
+                last_rename=revision
+                visited.add(target)
+                current=target
+            require(last_rename is not None,code)
+            verify_path_lineage(last_rename,receiver.head,current)
+            aliases[logical]=current
+        if aliases:
+            step["source_paths"]=[aliases.get(path,path) for path in step["source_paths"]]
+            step["allowed_paths"]=[aliases.get(path,path) for path in step.get("allowed_paths",[])]
+            require(len(set(step["source_paths"]))==len(step["source_paths"])
+                    and len(set(step["allowed_paths"]))==len(step["allowed_paths"]),code)
+            print("LF_PASE_TRAIN_SOURCE_RENAME_VERIFIED="+m["compact"]({
+                "head_sha":receiver.head,"source_aliases":aliases,
+                "mandate_preserved":True,"effect_authority":False}),flush=True)
+    return effective
+
+
 def open_carrier(receiver,config,consumer):
     """Use the exact owner event, registered policy and existing admission."""
     m["require_current"](receiver,"NATIVE_HEAD_CHANGED")
@@ -317,6 +407,7 @@ def open_carrier(receiver,config,consumer):
             and all(m["governed_migration_source"](p) for p in steps[0].get("allowed_paths",[])),
             "NATIVE_CANDIDATE_SCOPE_INVALID")
     mandate=m["direct_mandate_identity"](receiver,config)
+    steps=resolve_train_source_paths(receiver,ROOT,steps)
     m["prepare_steps"](receiver,ROOT,steps)
     eid="EXEC-NATIVE-"+receiver.run
     policy=m["modular_policy_source"](receiver,eid,config["scope"])["policy_payload"]
@@ -331,6 +422,10 @@ def open_carrier(receiver,config,consumer):
     init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
     m["bind_prior_recovery"](receiver,eid,mandate,prior)
     require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
+    pending=m["read_pending_recovery_route"](receiver,eid,mandate,prior,init["offer"])
+    if pending is not None:
+        init["pending_recovery_route"]=pending
+        print("LF_PASE_PENDING_RECOVERY_ROUTE="+m["compact"](pending),flush=True)
     return eid,init,steps[0]
 
 class Factory:
@@ -403,9 +498,42 @@ class Factory:
                        "revalidation":(self.adapter.recorded or {}).get("revalidation"),
                        "effect_authority":False}
         recovery=(self.adapter.recorded or {}) if self.adapter is not None else {}
+        # Use the existing canonical nonterminal checkpoint while the real
+        # disposable ledger still exists. A successful SQL replay is not a
+        # consumed native contract or permission to assert terminal closure.
+        checkpoint=m["failure_checkpoint"](self.receiver,self.eid,[],self.init["offer"],
+                                           "PASE_CANONICAL_EXIT_UNVERIFIED")
+        gate=checkpoint["exit_gate"]
+        observed=gate.get("canonical_readback") or {}
+        execution=observed.get("execution") or {}
+        offer=observed.get("offer") or {}
+        pending=(execution.get("execution_id")==self.eid
+                 and execution.get("status")=="IN_PROGRESS"
+                 and execution.get("effect_authority") is False
+                 and offer.get("state")=="OPEN"
+                 and offer.get("offer",{}).get("execution_id")==self.eid
+                 and bool(execution.get("cursor_step"))
+                 and execution.get("cursor_step")==offer["offer"].get("cursor_step"))
+        if pending:
+            gate["reason"]="PASE_OPEN_NATIVE_CONTRACT_NOT_CONSUMED"
+        # A checkpoint is not a CLAIM, a durable lease, or a consumed exit.
+        gate["dispatch_consumed"]=False
+        gate["historical_approvals_transfer"]=False
+        gate["effect_authority"]=False
+        gate["next_action"]="RECONCILE_CANONICAL_STATE_AND_CONSUME_AUTHORIZED_NEXT_CONTRACT"
+        print("LF_PASE_CANONICAL_EXIT_READBACK="+m["compact"]({
+            "execution_id":self.eid,"head_sha":self.receiver.head,
+            "run_id":self.receiver.run,"exit_gate":gate,
+            "attempts_used":proof.get("attempts_used")}),flush=True)
         return {"state":"PASE_RECOVERY_CANDIDATE_ONLY","execution_id":self.eid,"candidate":candidate,
                 "recovery_state":recovery.get("state"),"sufficiency":recovery.get("sufficiency"),
                 "stop_readback":recovery.get("stop_readback"),
+                **({"pending_recovery_route":self.init["pending_recovery_route"]}
+                   if "pending_recovery_route" in self.init else {}),
+                **({"pending_continuation":recovery["continuation_readback"],
+                    "pending_causal_graph":recovery["causal_graph"]}
+                   if recovery.get("continuation_readback") else {}),
+                "exit_gate":gate,
                 "head_sha":self.receiver.head,"run_id":self.receiver.run,
                 "recovery_continuity":proof,"effect_authority":False,
                 "production_write":False,"paid_model_api_calls":0}
