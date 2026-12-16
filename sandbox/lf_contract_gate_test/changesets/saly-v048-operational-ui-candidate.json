@@ -41,6 +41,7 @@
     "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/test_advertising_adapter.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/test_anti_ai_adapter.py": "RUNTIME_TESTING",
     "scripts/saly_creative_blueprint_handoff_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_creative_cognition_v44.py": "RUNTIME_TESTING",
     "scripts/saly_visual_director_v44.py": "RUNTIME_TESTING",
     "scripts/test_saly_creative_blueprint_handoff_v1.py": "RUNTIME_TESTING",
     "tests/pg17/run_saly_p5_candidate_rollback.py": "RUNTIME_TESTING"

@@ -652,5 +652,19 @@ class BlueprintTest(unittest.TestCase):
         self.assertEqual(admitted["admission_comment_id"],1)
         self.assertEqual(len(receiver.shared),1)
 
+    def test_native_blueprint_without_render_dependencies(self):
+        import subprocess, sys
+        code = """
+import sys
+sys.path.insert(0, 'scripts')
+from saly_creative_blueprint_handoff_v1 import creative_knowledge
+knowledge = creative_knowledge()
+assert knowledge['sources']
+assert 'PIL' not in sys.modules
+assert 'playwright' not in sys.modules
+assert 'saly_creative_dispatch_v4' not in sys.modules
+"""
+        subprocess.run([sys.executable, "-S", "-c", code], cwd=ROOT, check=True)
+
 if __name__=="__main__":
     unittest.main()
