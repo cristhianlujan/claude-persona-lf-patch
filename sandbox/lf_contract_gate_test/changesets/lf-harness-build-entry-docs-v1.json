@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-harness-build-entry-docs-v1",
+  "paths": {
+    "docs/pull_request_template.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-build-entry-docs-v1.json": "CHANGESET_MANIFEST"
+  }
+}
