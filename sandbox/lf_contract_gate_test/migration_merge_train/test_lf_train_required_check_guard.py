@@ -201,6 +201,152 @@ class RequiredPaseChecksTests(unittest.TestCase):
         self.assertIn("FAIL_TRAIN_REQUIRED_CHECK_NOT_COMPLETED check=PASE", message)
 
 
+EXPECTED_WORKFLOWS = {
+    "lf-independent-change-admission": ".github/workflows/lf-independent-change-admission.yml",
+    "ig-runtime-candidate-judge": ".github/workflows/lf-ig-runtime-candidate-judge.yml",
+    "PASE": ".github/workflows/pase.yml",
+    "migration-source-parity": ".github/workflows/pase-merge-gate.yml",
+}
+
+
+def emitted(name, suite, conclusion="success", *, app="github-actions", run_id=None, **kw):
+    row = check(name, conclusion, run_id=run_id, **kw)
+    row["app"] = {"slug": app}
+    row["check_suite"] = {"id": suite}
+    return row
+
+
+def emitted_set():
+    """Real-shaped exact-head set: each check from its own workflow suite."""
+    rows = [emitted(name, 100 + i) for i, name in enumerate(EXPECTED_WORKFLOWS)]
+    runs = {"workflow_runs": [
+        {"id": 900 + i, "check_suite_id": 100 + i, "path": path, "head_sha": HEAD}
+        for i, path in enumerate(EXPECTED_WORKFLOWS.values())
+    ]}
+    return {"check_runs": rows}, runs
+
+
+class RequiredCheckEmitterTests(unittest.TestCase):
+    def setUp(self):
+        self.required = guard.load_required_checks()
+        self.emitters = guard.load_required_check_emitters()
+
+    def run_guard(self, payload, runs, final=True):
+        return guard.evaluate(payload, HEAD, self.required, final=final,
+                              emitters=self.emitters, workflow_runs=runs)
+
+    def test_emitters_are_versioned_per_required_check(self):
+        self.assertEqual({k: v["workflow_path"] for k, v in self.emitters.items()}, EXPECTED_WORKFLOWS)
+        self.assertEqual({v["app_slug"] for v in self.emitters.values()}, {"github-actions"})
+
+    def test_expected_emitters_pass(self):
+        payload, runs = emitted_set()
+        self.assertEqual(self.run_guard(payload, runs), (0, "PASS_TRAIN_REQUIRED_PASE_CHECKS"))
+        # Paginated workflow runs (gh --paginate --slurp) are combined too.
+        pages = [{"workflow_runs": runs["workflow_runs"][:2]}, {"workflow_runs": runs["workflow_runs"][2:]}]
+        self.assertEqual(self.run_guard(payload, pages), (0, "PASS_TRAIN_REQUIRED_PASE_CHECKS"))
+
+    def test_same_name_from_another_workflow_fails(self):
+        payload, runs = emitted_set()
+        payload["check_runs"].append(emitted("migration-source-parity", 555, run_id=99999))
+        runs["workflow_runs"].append({"id": 901, "check_suite_id": 555, "head_sha": HEAD,
+                                      "path": ".github/workflows/impostor.yml"})
+        code, message = self.run_guard(payload, runs)
+        self.assertEqual(code, guard.BLOCK)
+        self.assertIn("FAIL_TRAIN_REQUIRED_CHECK_UNEXPECTED_EMITTER check=migration-source-parity", message)
+        self.assertIn("workflow=.github/workflows/impostor.yml", message)
+
+    def test_only_foreign_workflow_fails_even_if_successful(self):
+        payload, runs = emitted_set()
+        runs["workflow_runs"][2]["path"] = ".github/workflows/other.yml"  # PASE suite
+        code, message = self.run_guard(payload, runs, final=False)
+        self.assertEqual(code, guard.BLOCK)
+        self.assertIn("FAIL_TRAIN_REQUIRED_CHECK_UNEXPECTED_EMITTER check=PASE", message)
+
+    def test_same_name_from_another_app_fails(self):
+        payload, runs = emitted_set()
+        payload["check_runs"].append(emitted("PASE", 777, app="some-other-app", run_id=99999))
+        code, message = self.run_guard(payload, runs)
+        self.assertEqual(code, guard.BLOCK)
+        self.assertIn("FAIL_TRAIN_REQUIRED_CHECK_UNEXPECTED_EMITTER check=PASE app=some-other-app", message)
+        self.assertIn(" fix=", message)
+
+    def test_unresolved_emitter_waits_then_blocks(self):
+        payload, runs = emitted_set()
+        runs["workflow_runs"] = [r for r in runs["workflow_runs"] if r["check_suite_id"] != 103]
+        code, message = self.run_guard(payload, runs, final=False)
+        self.assertEqual(code, guard.WAIT)
+        self.assertIn("WAIT_TRAIN_REQUIRED_CHECK_EMITTER_UNRESOLVED check=migration-source-parity", message)
+        code, message = self.run_guard(payload, runs, final=True)
+        self.assertEqual(code, guard.BLOCK)
+        self.assertIn("FAIL_TRAIN_REQUIRED_CHECK_EMITTER_UNRESOLVED", message)
+
+    def test_workflow_run_of_another_head_does_not_resolve(self):
+        payload, runs = emitted_set()
+        runs["workflow_runs"][0]["head_sha"] = "b" * 40
+        code, message = self.run_guard(payload, runs, final=True)
+        self.assertEqual(code, guard.BLOCK)
+        self.assertIn("EMITTER_UNRESOLVED check=lf-independent-change-admission", message)
+
+    def test_invalid_workflow_runs_block(self):
+        payload, _runs = emitted_set()
+        for bad in (None, {}, {"workflow_runs": "x"}, []):
+            self.assertEqual(self.run_guard(payload, bad),
+                             (guard.BLOCK, "FAIL_TRAIN_WORKFLOW_RUNS_INVALID" + guard.FIX_RUNS))
+
+    def test_existing_behaviour_unchanged_with_emitters(self):
+        payload, runs = emitted_set()
+        payload["check_runs"][3]["conclusion"] = "skipped"
+        code, message = self.run_guard(payload, runs)
+        self.assertEqual(code, guard.BLOCK)
+        self.assertIn("FAIL_TRAIN_REQUIRED_CHECK_NOT_SUCCESS check=migration-source-parity", message)
+        self.assertIn("conclusion=skipped", message)
+        payload, runs = emitted_set()
+        payload["check_runs"] = payload["check_runs"][:3]
+        self.assertEqual(self.run_guard(payload, runs, final=False)[0], guard.WAIT)
+        self.assertIn("FAIL_TRAIN_REQUIRED_CHECK_MISSING check=migration-source-parity",
+                      self.run_guard(payload, runs)[1])
+        payload, runs = emitted_set()
+        payload["check_runs"].append(emitted("PASE", 102, "failure", run_id=5))
+        payload["check_runs"][2]["id"] = 4  # older success, newer failure, same expected emitter
+        self.assertIn("FAIL_TRAIN_REQUIRED_CHECK_NOT_SUCCESS check=PASE", self.run_guard(payload, runs)[1])
+
+    def test_config_without_complete_emitters_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp) / "required.json"
+            for emitters in (None, {}, {**{k: {"app_slug": "github-actions", "workflow_path": v}
+                                           for k, v in EXPECTED_WORKFLOWS.items()},
+                                        "extra": {"app_slug": "github-actions", "workflow_path": ".github/workflows/x.yml"}},
+                             {k: {"app_slug": "github-actions", "workflow_path": "x.yml"} for k in EXPECTED_WORKFLOWS}):
+                doc = {"schema_version": "lf-train-required-pre-apply-checks/v1",
+                       "required_checks": list(self.required)}
+                if emitters is not None:
+                    doc["required_check_emitters"] = emitters
+                config.write_text(json.dumps(doc), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "FAIL_TRAIN_REQUIRED_CHECK_EMITTERS_CONFIG_INVALID"):
+                    guard.load_required_check_emitters(config)
+
+    def test_cli_requires_and_uses_workflow_runs(self):
+        import subprocess, sys
+        payload, runs = emitted_set()
+        with tempfile.TemporaryDirectory() as temp:
+            runs_file = Path(temp) / "runs.json"
+            runs_file.write_text(json.dumps([runs]), encoding="utf-8")
+            def cli(*extra, stdin=payload):
+                return subprocess.run([sys.executable, "-I", str(SOURCE), "--head-sha", HEAD, *extra],
+                                      input=json.dumps([stdin]), capture_output=True, text=True)
+            ok = cli("--workflow-runs-file", str(runs_file))
+            self.assertEqual((ok.returncode, ok.stdout.strip()), (0, "PASS_TRAIN_REQUIRED_PASE_CHECKS"))
+            self.assertNotEqual(cli().returncode, 0)  # flag is mandatory
+            runs["workflow_runs"][3]["path"] = ".github/workflows/impostor.yml"
+            runs_file.write_text(json.dumps([runs]), encoding="utf-8")
+            bad = cli("--workflow-runs-file", str(runs_file), "--final")
+            self.assertEqual(bad.returncode, guard.BLOCK)
+            self.assertIn("FAIL_TRAIN_REQUIRED_CHECK_UNEXPECTED_EMITTER check=migration-source-parity", bad.stdout)
+            missing = cli("--workflow-runs-file", str(Path(temp) / "nope.json"))
+            self.assertEqual((missing.returncode, missing.stdout.strip()), (guard.BLOCK, "FAIL_TRAIN_WORKFLOW_RUNS_INVALID" + guard.FIX_RUNS))
+
+
 if __name__ == "__main__":
     unittest.main()
 
