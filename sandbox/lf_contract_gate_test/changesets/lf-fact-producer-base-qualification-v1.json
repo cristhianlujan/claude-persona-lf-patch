@@ -2,6 +2,7 @@
   "solution_ref": "lf-fact-producer-base-qualification-v1",
   "paths": {
     "supabase/tests/lf_evaluator_independent_revision_pg17.mjs": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-fact-producer-base-qualification-v1.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-fact-producer-base-qualification-v1.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261216122100_lf_component_qualify_fact_producer_7bf901951bb0e7dd05a4012d8c20bc344587ad746168673ea9c0a13f53b304eb.sql": "MIGRATION"
   }
 }
