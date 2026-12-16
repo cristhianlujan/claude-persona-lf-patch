@@ -1,0 +1,221 @@
+{
+  "schema_version": "LF_D06_INSTALLATION_CONTRACT_CANDIDATE_V1",
+  "component": "D06",
+  "version": "0.1.0",
+  "status": "CANDIDATE_NOT_ACTIVATED",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "purpose": "Resolve and verify the installed enforcement for an exact authorized native execution without requiring historical PR numbers or SHAs as operator input.",
+  "authority": {
+    "policy_registry": "public.lf_policy_versions",
+    "policy_code": "POL-LF-HARNESS-MODULAR-CONFIGURATION",
+    "new_admission": "Resolve exactly one ACTIVE policy for the authorized scope; use modular_policy_source to verify identity and digest.",
+    "existing_execution": "Use modular_policy_readback and the original verified admission snapshot, not the latest policy as a replacement.",
+    "cost_mode": "ZERO_COST_ONLY",
+    "effect_authority": false,
+    "publication_authority": false,
+    "creates_registry": false,
+    "creates_scheduler": false
+  },
+  "supported_modes": {
+    "GPT_NATIVE": "Requires actual current native carrier and successful qualification of the installed revision.",
+    "CLAUDE_NATIVE": "Requires separately authenticated native mode and equivalent real qualification; do not relabel GPT evidence as Claude."
+  },
+  "entry": {
+    "stable_locator": "sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md#d06-installation-and-activation",
+    "mandatory_source": "AGENTS.md",
+    "routing": "Resolve the applicable existing route from literal owner mandate. This contract only covers the no-effect sandbox carrier. Profile, persistent writes and publication stay on their own governed routes.",
+    "operator_inputs": [
+      "literal authorized mandate",
+      "target source and intended acceptance",
+      "native mode",
+      "existing execution reference when resuming"
+    ],
+    "resolved_not_operator_inputs": [
+      "current qualified source revision",
+      "policy version and digest",
+      "authorized tracking issue",
+      "PR/head/run and dispatch binding",
+      "lease fence and cursor",
+      "recovery budget and prior receipts"
+    ]
+  },
+  "checklist": [
+    {
+      "id": "I01",
+      "stage": "DISCOVER",
+      "action": "Read stable entry and exact applicable source; distinguish installed qualified source from candidates. Resolve current policy for new admissions or the pinned policy for existing executions.",
+      "required_evidence": [
+        "policy identity, scope and verified digest",
+        "source revision and qualification evidence for intended native mode"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "modular_policy_source"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "modular_policy_readback"
+        }
+      ]
+    },
+    {
+      "id": "I02",
+      "stage": "INSTALL_VERIFY",
+      "action": "Verify required core, lease_fence, claim, evaluate and recorder modules and their dependency graph from the resolved policy. Evaluate conditional modules for the mandate. Verify publication, ddl, declarative_dml and effect_authority are disabled in this no-effect scope.",
+      "required_evidence": [
+        "complete policy snapshot and verified module dependencies",
+        "installed compatible implementation and native-mode qualification"
+      ],
+      "source_refs": [
+        {
+          "path": "CLAUDE.md",
+          "symbol": "## Harness modular configuration"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "modular_policy_source"
+        }
+      ]
+    },
+    {
+      "id": "I03",
+      "stage": "ACTIVATE",
+      "action": "Recover the exact matching execution first. If absent, invoke existing authenticated same-repository non-main native sandbox admission with LF_NATIVE_OPERATION_CONFIG and verified owner-owned open tracking issue. Use EVALUATE without allowed write paths for read-only work; BUILD_CANDIDATE only when a material candidate is authorized. Preserve current carrier and parent requirements. Do not invent issue, PR, registry or dispatcher.",
+      "required_evidence": [
+        "exact mandate, authorized route and authenticated owner",
+        "admission receipt, operation/step/rule/effect pins",
+        "execution ID, active cursor and policy snapshot"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "verify_native_tracking_issue"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "admit_operation"
+        },
+        {
+          "path": ".github/workflows/saly-creative-order-create-pg17.yml",
+          "symbol": "LF_NATIVE_OPERATION_CONFIG"
+        }
+      ]
+    },
+    {
+      "id": "I04",
+      "stage": "CLAIM",
+      "action": "Read the complete current offer and verify all binding fields. Publish only canonical response using the existing authenticated native owner. Verify claim and fresh fence before evaluation.",
+      "required_evidence": [
+        "current offer and matching mandate, head, run, cursor, dispatch",
+        "authenticated claim response and accepted fence",
+        "current contract and claim pins"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql",
+          "symbol": "lf_native_sandbox_claim_v1"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py",
+          "symbol": "def build("
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py",
+          "symbol": "def format_response("
+        }
+      ]
+    },
+    {
+      "id": "I05",
+      "stage": "CONSUME",
+      "action": "Evaluate each applicable criterion against pinned source and full contract. Record via existing recorder and settle the current dispatch. Read next cursor and consume eligible successor, preserving scope and authority.",
+      "required_evidence": [
+        "actual native judgment and exact evidence refs",
+        "settlement receipt with state CONSUMED",
+        "next cursor or no open dispatch"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql",
+          "symbol": "lf_native_sandbox_settle_v1"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "terminal_readback"
+        }
+      ]
+    },
+    {
+      "id": "I06",
+      "stage": "RECOVER",
+      "conditional": "A failure or interruption is observed.",
+      "action": "Use existing D07 recovery within the pinned cumulative budget. Reconcile authenticated prior receipts, diagnose material cause, perform authorized repair, or retain an evidence-bound nonterminal checkpoint. Never reuse historical lease, judgment, approval, or treat unknown attempts as zero.",
+      "required_evidence": [
+        "prior archive and digest or explicit missing-evidence checkpoint",
+        "causal diagnosis, budget readback, next eligible contract"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "failure_checkpoint"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py",
+          "symbol": "bounded_recovery_settings"
+        }
+      ]
+    },
+    {
+      "id": "I07",
+      "stage": "EXIT",
+      "action": "Verify terminal readback of the entire local execution and reconcile any parent obligations. Report each contract and any remaining scope separately. An active carrier can govern its own work but cannot wake or force continuity of a closed chat.",
+      "required_evidence": [
+        "all expected contracts issued and consumed, clean ledger and exact receipts",
+        "COMPLETED, no open dispatch, released lease, correct final cursor",
+        "parent reconciliation when applicable"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "terminal_readback"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md",
+          "symbol": "## Exit readback"
+        }
+      ]
+    }
+  ],
+  "acceptance": {
+    "source_installed": "Published compatible revision and required qualification, not merely a draft or merged source.",
+    "active_in_execution": "I01-I04 satisfied by canonical current evidence, not a prompt or policy flag.",
+    "qualified_consumption": "I05 and I07 proven with real native CLAIM/EVALUATE/CONSUMED and readback; I06 required when applicable.",
+    "negative_cases": [
+      "missing or ambiguous active policy",
+      "unverified or foreign pinned snapshot",
+      "disabled required applicable module or unmet dependency",
+      "unqualified native mode",
+      "foreign mandate, revision, run, cursor or lease",
+      "write scope on EVALUATE",
+      "transport delivery without consumption",
+      "local closure with required parent still incomplete",
+      "unknown inherited budget",
+      "host activation claimed without independent evidence"
+    ],
+    "required_before_publication": [
+      "GPT_NATIVE multi-contract continuity",
+      "CLAUDE_NATIVE equivalent authenticated qualification",
+      "integrated correction and CI",
+      "review of this candidate against qualified runtime and existing authorities"
+    ]
+  },
+  "boundary": {
+    "host_activation_attested": false,
+    "production_write": false,
+    "paid_model_api_calls": 0,
+    "official_installation_attested": false,
+    "automatic_activation_on_chat_open": false,
+    "notes": "The checklist is a projection of this contract. It does not create a runtime, add a component type, grant permissions, redefine normative policy, or substitute for existing authoritative receipts. If a required route or mode is absent, record the exact boundary and continue eligible independent work."
+  }
+}
