@@ -1847,6 +1847,105 @@ def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate, pr
     return handoff
 
 
+def publish_pending_wait_continuation(receiver, checkpoint, receipt_path, mandate):
+    """Deliver a nonterminal recovery obligation; never attest native activation.
+
+    The disposable carrier cannot resume its old lease after teardown. The
+    authenticated owning session must reconcile this receipt and use the
+    existing authorized admission route. Delivery is not successor consumption.
+    """
+    wait=checkpoint.get("wait_readback") or {}
+    binding=wait.get("binding") or {}
+    gate=checkpoint.get("exit_gate") or {}
+    state=(gate.get("canonical_readback") or {}).get("execution") or {}
+    proof=checkpoint.get("recovery_continuity") or {}
+    require(checkpoint.get("state")=="NATIVE_OPERATION_NOT_COMPLETED"
+            and checkpoint.get("effect_authority") is False
+            and gate.get("state")=="NONTERMINAL_OR_UNVERIFIED"
+            and gate.get("terminal_response_allowed") is False
+            and gate.get("durable_resume_attested") is False
+            and wait.get("terminal_response_allowed") is False
+            and wait.get("effect_authority") is False
+            and wait.get("repair_attempts_charged")==0
+            and type(wait.get("request_comment_id")) is int and wait["request_comment_id"]>0
+            and binding.get("phase") in ("CLAIM","EVALUATE")
+            and checkpoint.get("execution_id")==binding.get("execution_id")==state.get("execution_id")
+            and state.get("status")=="IN_PROGRESS"
+            and state.get("cursor_step")==binding.get("cursor_step")
+            and state.get("effect_authority") is False
+            and checkpoint.get("head_sha")==binding.get("head_sha")==receiver.head
+            and str(checkpoint.get("run_id"))==binding.get("run_id")==receiver.run
+            and binding.get("event_sha")==receiver.event_sha,
+            "NATIVE_PENDING_CONTINUATION_RECEIPT_INVALID")
+    require(isinstance(mandate,dict) and proof.get("mandate")==mandate
+            and type(proof.get("attempts_used")) is int and proof["attempts_used"]>=0
+            and all(mandate.get(k)==v for k,v in {"repository":receiver.repo,"branch":receiver.branch,
+                "pr_number":receiver.pr_number,"tracking_issue":receiver.issue,
+                "scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT"}.items())
+            and re.fullmatch(r"[0-9a-f]{64}",mandate.get("mandate_sha256") or "")
+            and binding.get("mandate_sha256")==mandate["mandate_sha256"]
+            and binding.get("pr_number")==receiver.pr_number and binding.get("tracking_issue")==receiver.issue,
+            "NATIVE_PENDING_CONTINUATION_SCOPE_INVALID")
+    require(receipt_path.read_bytes()==(compact(checkpoint)+"\n").encode("utf-8"),
+            "NATIVE_PENDING_CONTINUATION_RECEIPT_DRIFT")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    verify_native_tracking_issue(receiver)
+    req=receiver.gh(f"repos/{receiver.repo}/issues/comments/{wait['request_comment_id']}")
+    prefix=receiver.REQUEST
+    raw=req.get("body","")
+    require(req.get("id")==wait["request_comment_id"]
+            and req.get("user",{}).get("login")=="github-actions[bot]"
+            and req.get("issue_url")==f"https://api.github.com/repos/{receiver.repo}/issues/{receiver.issue}"
+            and raw.startswith(prefix),"NATIVE_PENDING_CONTINUATION_REQUEST_UNVERIFIED")
+    request=json.loads(raw[len(prefix):])
+    require(request.get("binding")==binding and request.get("sandbox") is True
+            and request.get("effect_authority") is False,
+            "NATIVE_PENDING_CONTINUATION_REQUEST_UNVERIFIED")
+    original={k:v for k,v in checkpoint.items() if k!="pending_wait_handoff"}
+    material={"action":"RECONCILE_LIVE_BINDING_OR_REENTER_AUTHORIZED_NATIVE_CARRIER",
+        "local_mandate":mandate,"binding":binding,"request_comment_id":wait["request_comment_id"],
+        "reason":checkpoint["reason"],"attempts_used":proof["attempts_used"],
+        "receipt_sha256":hashlib.sha256((compact(original)+"\n").encode("utf-8")).hexdigest(),
+        "native_executor_activation_attested":False,"durable_resume_attested":False,
+        "dispatch_consumed":False,"historical_approvals_transfer":False,
+        "global_completion_attested":False,"terminal_response_allowed":False,"effect_authority":False}
+    body="LF_NATIVE_PENDING_CONTINUATION_V1\n"+compact(material)
+    def exact():
+        return [c for c in receiver.comments() if c.get("body")==body
+                and c.get("user",{}).get("login")=="github-actions[bot]"]
+    matches=exact()
+    require(len(matches)<=1,"NATIVE_PENDING_CONTINUATION_AMBIGUOUS")
+    archived=checkpoint.get("pending_wait_handoff")
+    require(archived is None or len(matches)==1,"NATIVE_PENDING_CONTINUATION_READBACK_UNVERIFIED")
+    if not matches:
+        require_current(receiver,"NATIVE_HEAD_CHANGED")
+        try:
+            posted=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments",
+                               "--method","POST","-f","body="+body)
+        except (RuntimeError,subprocess.TimeoutExpired):
+            matches=exact()
+            require(len(matches)==1,"NATIVE_PENDING_CONTINUATION_TRANSPORT_UNVERIFIED")
+            posted=matches[0]
+    else:
+        posted=matches[0]
+    require(type(posted.get("id")) is int and posted["id"]>0
+            and posted.get("body")==body and posted.get("user",{}).get("login")=="github-actions[bot]",
+            "NATIVE_PENDING_CONTINUATION_TRANSPORT_UNVERIFIED")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    matches=exact()
+    require(len(matches)==1 and matches[0].get("id")==posted["id"],
+            "NATIVE_PENDING_CONTINUATION_READBACK_UNVERIFIED")
+    handoff={"state":"DELIVERED_NOT_CONSUMED","comment_id":posted["id"],
+        "body_sha256":hashlib.sha256(body.encode()).hexdigest(),"material":material}
+    if archived is not None:
+        require(archived==handoff,"NATIVE_PENDING_CONTINUATION_RECEIPT_DRIFT")
+    else:
+        checkpoint["pending_wait_handoff"]=handoff
+        receipt_path.write_text(compact(checkpoint)+"\n",encoding="utf-8")
+    print("LF_NATIVE_PENDING_CONTINUATION="+compact(handoff),flush=True)
+    return handoff
+
+
 def failure_checkpoint(receiver,eid,history,offer,reason):
     # The DB is disposable: an observed cursor is evidence, not a promise of resumability.
     readback=None
@@ -3483,6 +3582,18 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         if continuity is not None:
             checkpoint["recovery_continuity"]=continuity
         receipt_path.write_text(compact(checkpoint)+"\n")
+        if isinstance(wait_evidence,dict) and continuity is not None:
+            try:
+                publish_pending_wait_continuation(receiver,checkpoint,receipt_path,init["direct_mandate"])
+            except Exception as delivery_error:
+                # Preserve the original wait failure and archive even if the
+                # separate continuation delivery cannot be authenticated.
+                checkpoint["pending_wait_delivery_error"]={
+                    "code":str(delivery_error),"native_executor_activation_attested":False,
+                    "terminal_response_allowed":False,"effect_authority":False}
+                receipt_path.write_text(compact(checkpoint)+"\n",encoding="utf-8")
+                print("LF_NATIVE_PENDING_CONTINUATION_UNVERIFIED="+compact(
+                    checkpoint["pending_wait_delivery_error"]),flush=True)
         print("LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE="+compact(checkpoint["exit_gate"]),flush=True)
         raise
 
