@@ -1,7 +1,8 @@
 name: PASE Merge Gate
 
-# Shadow mode (not required checks) until each one's own activation window (X16):
-#   pase-merge-gate and migration-source-parity.
+# pase-merge-gate: shadow mode (not a required check) until its own activation window (X16).
+# migration-source-parity: required check. The Train waits for it on the exact PR head
+#   (sandbox/lf_contract_gate_test/migration_merge_train/lf_train_required_pre_apply_checks_v1.json).
 # Read-only database access only: role lf_ci_readonly via environment lf-ci-readonly.
 # Trusted code only: checkouts of the PR head are read as Git data, never executed.
 on:
