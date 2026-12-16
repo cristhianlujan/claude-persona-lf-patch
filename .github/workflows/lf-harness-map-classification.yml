@@ -1,0 +1,25 @@
+name: LF Harness map classification (informational)
+on:
+  pull_request:
+    paths:
+      - 'scripts/lf_harness_map_v3.py'
+      - 'scripts/tests/test_lf_harness_map_v3.py'
+      - 'scripts/tests/fixtures/lf_harness_map_v3.json'
+      - '.github/workflows/lf-harness-map-classification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  classification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fixture validation
+        run: python3 scripts/tests/test_lf_harness_map_v3.py
+      - name: Informational open PR map (GET only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/lf_harness_map_v3.py
