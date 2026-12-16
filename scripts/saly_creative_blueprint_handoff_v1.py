@@ -482,3 +482,30 @@ def bind_identity_snapshot(artifact, strategy, identity, *, preventive_review=No
         result["preventive_review"] = deepcopy(checked_cycle["payload"]["receipts"][-1])
         result["preventive_review_cycle"] = deepcopy(checked_cycle)
     return seal(result)
+
+
+def verify_reviewed_render_binding(bound):
+    """Replay the existing accepted-art/review/binding chain before rendering.
+    Content binding only: a supplied cognitive response is not native attestation.
+    """
+    p = bound["payload"]
+    require(bound == seal(p), "ARTBOARD_BINDING_HASH")
+    packet = p.get("effective_request")
+    cycle = p.get("preventive_review_cycle")
+    require(isinstance(packet, dict) and isinstance(cycle, dict), "ARTBOARD_CTA_REVIEW_REQUIRED")
+    request_payload = packet.get("payload")
+    cycle_payload = cycle.get("payload")
+    require(isinstance(request_payload, dict) and isinstance(cycle_payload, dict)
+            and packet == seal(request_payload) and cycle == seal(cycle_payload), "ARTBOARD_CTA_REVIEW_REQUIRED")
+    history = cycle_payload.get("history")
+    require(isinstance(history, list) and 1 <= len(history) <= BLUEPRINT_REVIEW_MAX_ATTEMPTS
+            and all(isinstance(row, dict) and set(row) == {"art_response", "review_response"} for row in history),
+            "ARTBOARD_CTA_REVIEW_HISTORY_REQUIRED")
+    require(cycle_payload.get("state") == "BLUEPRINT_REVIEW_PASS", "ARTBOARD_CTA_REVIEW_REQUIRED")
+    require("cta_treatment_contract" in request_payload and "strategy" in request_payload
+            and "identity" in request_payload, "ARTBOARD_CTA_REQUEST_REQUIRED")
+    strategy, identity = request_payload["strategy"], request_payload["identity"]
+    artifact = accept_blueprint(packet, history[-1]["art_response"], strategy, identity)
+    expected = bind_reviewed_identity(artifact, strategy, identity, cycle)
+    require(bound == expected, "ARTBOARD_REVIEWED_BINDING_DRIFT")
+    return expected

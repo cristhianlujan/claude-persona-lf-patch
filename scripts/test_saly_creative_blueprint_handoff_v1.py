@@ -8,7 +8,7 @@ from hashlib import sha256
 from saly_visual_director_v44 import strategy_packet, accept_strategy
 from saly_creative_blueprint_handoff_v1 import (identity_context, request_blueprint, accept_blueprint, bind_identity,
     resolve_identity, bind_identity_snapshot, request_blueprint_review, accept_blueprint_review, seal,
-    review_blueprint_cycle, bind_reviewed_identity)
+    review_blueprint_cycle, bind_reviewed_identity, verify_reviewed_render_binding)
 
 ROOT = Path(__file__).resolve().parents[1]
 class BlueprintTest(unittest.TestCase):
@@ -455,6 +455,43 @@ class BlueprintTest(unittest.TestCase):
     def test_flexible_cta_requires_advertising(self):
         with self.assertRaisesRegex(ValueError,"CTA_FLEX_ADVERTISING_REQUIRED"):
             request_blueprint(self.strategy,self.identity,enriched=True,flexible_cta=True)
+
+
+    def reviewed_flexible_fixture(self, mode="EDITORIAL"):
+        art=self.flexible_cta_artifact(mode)
+        cycle=review_blueprint_cycle(art,self.strategy,self.identity,[],self.advertising_response(art,[]),specialized=True)
+        return bind_reviewed_identity(art,self.strategy,self.identity,cycle)
+
+    def test_render_binding_replays_exact_reviewed_artifact(self):
+        bound=self.reviewed_flexible_fixture()
+        self.assertEqual(verify_reviewed_render_binding(bound),bound)
+
+    def test_render_binding_rejects_resealed_copy(self):
+        p=copy.deepcopy(self.reviewed_flexible_fixture()["payload"])
+        p["plan"]["components"][-1]["copy"]=["Copy distinto"]
+        with self.assertRaisesRegex(ValueError,"ARTBOARD_REVIEWED_BINDING_DRIFT"):
+            verify_reviewed_render_binding(seal(p))
+
+    def test_render_binding_rejects_resealed_geometry_and_style(self):
+        p=copy.deepcopy(self.reviewed_flexible_fixture("OUTLINE")["payload"])
+        for l in (p["plan"]["blueprint"]["layer_specs"][-1],p["plan"]["blueprint"]["design_lock"]["LOCK"]["layer_specs"][-1],p["bindings"][-1]):
+            l["cta_treatment"]["radius_px"]=5
+        with self.assertRaisesRegex(ValueError,"ARTBOARD_REVIEWED_BINDING_DRIFT"):
+            verify_reviewed_render_binding(seal(p))
+
+    def test_render_binding_rejects_self_sealed_minimal_pass(self):
+        p=copy.deepcopy(self.reviewed_flexible_fixture()["payload"])
+        p["preventive_review_cycle"]=seal({"state":"BLUEPRINT_REVIEW_PASS","blueprint_sha256":p["blueprint_sha256"],"review_request":p["preventive_review_cycle"]["payload"]["review_request"]})
+        with self.assertRaisesRegex(ValueError,"ARTBOARD_CTA_REVIEW_HISTORY_REQUIRED"):
+            verify_reviewed_render_binding(seal(p))
+
+    def test_render_binding_rejects_changed_verdict(self):
+        p=copy.deepcopy(self.reviewed_flexible_fixture()["payload"])
+        c=p["preventive_review_cycle"]["payload"]
+        c["history"][-1]["review_response"]["criteria"]["VIS-D01.01"][-1]["status"]="ADJUST"
+        p["preventive_review_cycle"]=seal(c)
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_CYCLE_DRIFT"):
+            verify_reviewed_render_binding(seal(p))
 
 if __name__=="__main__":
     unittest.main()

@@ -6,6 +6,7 @@ from html import escape
 from io import BytesIO
 import json
 from pathlib import Path
+import sys
 from PIL import Image, ImageFont
 from cta_treatment import contract as cta_contract, appearance as cta_appearance, AUDIT_FIELDS_JS
 
@@ -29,6 +30,14 @@ def materialize(bound, resources, output, capture):
     require(bound['sha256'] == digest(canonical(p)), 'ARTBOARD_BINDING_HASH')
     require(p['state'] == 'IDENTITY_BOUND_RESOURCES_PENDING' and p['effect_authority'] is False
             and p['production_ready'] is False, 'ARTBOARD_CANDIDATE_ONLY')
+    flex = "cta_treatment_contract" in p.get("effective_request", {}).get("payload", {})
+    if flex:
+        # Use the existing handoff verifier; a self-sealed receipt is insufficient.
+        scripts = str(Path(__file__).resolve().parents[4] / 'scripts')
+        if scripts not in sys.path:
+            sys.path.insert(0, scripts)
+        from saly_creative_blueprint_handoff_v1 import verify_reviewed_render_binding
+        verify_reviewed_render_binding(bound)
     identity = p['identity_source']
     require(identity['effect_authority'] is False, 'ARTBOARD_IDENTITY_AUTHORITY')
     plan = p['plan']
@@ -75,7 +84,6 @@ def materialize(bound, resources, output, capture):
         family, style = ImageFont.truetype(BytesIO(raw), 20).getname()
         require(family == identity['font_family'] and style.replace(' ','') == styles[weight], 'ARTBOARD_FONT_IDENTITY:'+weight)
         css.append('@font-face{font-family:BlueprintInter;src:url("'+url+'") format("opentype");font-weight:'+weight+';font-style:normal;font-display:block}')
-    flex = "cta_treatment_contract" in p.get("effective_request", {}).get("payload", {})
     if flex:
         require(p["effective_request"]["payload"]["cta_treatment_contract"] == cta_contract(), "ARTBOARD_CTA_CONTRACT_DRIFT")
         cycle = p.get("preventive_review_cycle", {})

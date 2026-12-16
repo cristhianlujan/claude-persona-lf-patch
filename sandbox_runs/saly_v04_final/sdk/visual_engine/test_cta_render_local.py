@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import os
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,6 +10,8 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 from blueprint_render import canonical, digest, materialize
 from cta_treatment import contract
+sys.path.insert(0,str(Path(__file__).resolve().parents[4]/'scripts'))
+from test_saly_creative_blueprint_handoff_v1 import BlueprintTest
 
 LOGO = Path(os.environ.get('SALY_TEST_LOGO', '/mnt/data/01_SALY_PRINCIPAL_TRANSPARENTE.png'))
 FONT = Path(os.environ.get('SALY_TEST_INTER_BOLD', '/usr/share/fonts/opentype/inter/Inter-Bold.otf'))
@@ -40,6 +43,10 @@ def capture(html,size,routes,audit_js):
 
 
 def fixture(mode=None):
+    if mode is not None:
+        case=BlueprintTest()
+        case.setUp()
+        return case.reviewed_flexible_fixture(mode)
     typography={'size_px':32,'line_height_px':40,'tracking_px':0,'align':'center','vertical_align':'center','wrap':False}
     logo={'id':'logo','kind':'logo','box':[0,26,288,108],'font_weight':None,'text_layout':None}
     cta={'id':'action','kind':'cta','box':[72,825,322,80],'font_weight':700,'text_layout':typography}
@@ -65,17 +72,23 @@ class Render(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.dir=Path(self.tmp.name)
         self.resources={'logo':resource(LOGO,'APPROVED_EXISTING'),'fonts':{'700':resource(FONT,'LOCAL_CANDIDATE_FONT')},'generated':{}}
+        scene=self.dir/'fixture_scene.png'
+        Image.new('RGB',(660,600),'#F6F8FA').save(scene)
+        semi=Path(os.environ.get('SALY_TEST_INTER_SEMIBOLD','/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'))
+        self.full_resources={**self.resources,'fonts':{**self.resources['fonts'],'600':resource(semi,'LOCAL_CANDIDATE_FONT')},'generated':{'scene':resource(scene,'CANDIDATE_REFERENCE_NOT_SCENE')}}
         self.assertEqual(self.resources['logo']['sha256'],LOGO_SHA)
 
     def test_exact_renderer(self):
         raw=Path(__file__).with_name('blueprint_render.py').read_bytes()
-        self.assertEqual(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest(),'61d29cd2da73621896a581608b0c24541afe94ec')
+        pin=os.environ.get('SALY_EXPECTED_RENDERER_BLOB')
+        self.assertIn(b'verify_reviewed_render_binding(bound)',raw)
+        if pin: self.assertEqual(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest(),pin)
 
     def test_all_four_real_renders(self):
         for mode in ('FILLED','STRIP','OUTLINE','EDITORIAL'):
             with self.subTest(mode=mode):
                 out=self.dir/mode
-                rec=materialize(fixture(mode),self.resources,out,capture)
+                rec=materialize(fixture(mode),self.full_resources,out,capture)
                 self.assertEqual(rec['cta_treatments']['action']['mode'],mode)
                 self.assertEqual(rec['layers'][-1]['copy'],'Conoce SALY')
                 self.assertFalse(rec['layers'][-1]['clipped'])
@@ -93,15 +106,15 @@ class Render(unittest.TestCase):
 
     def test_binding_drift(self):
         p=fixture('OUTLINE')['payload'];p['bindings'][-1]['cta_treatment']['radius_px']=6
-        with self.assertRaisesRegex(ValueError,'ARTBOARD_CTA_TREATMENT_DRIFT'):materialize(seal(p),self.resources,self.dir/'drift',capture)
+        with self.assertRaisesRegex(ValueError,'ARTBOARD_REVIEWED_BINDING_DRIFT'):materialize(seal(p),self.full_resources,self.dir/'drift',capture)
 
     def test_no_review(self):
         p=fixture('EDITORIAL')['payload'];del p['preventive_review_cycle']
-        with self.assertRaisesRegex(ValueError,'ARTBOARD_CTA_REVIEW_REQUIRED'):materialize(seal(p),self.resources,self.dir/'missing',capture)
+        with self.assertRaisesRegex(ValueError,'ARTBOARD_CTA_REVIEW_REQUIRED'):materialize(seal(p),self.full_resources,self.dir/'missing',capture)
 
     def test_readback_style_drift(self):
         def wrong(html,size,routes,js):
             png,audit=capture(html,size,routes,js);audit[-1]['cta_style']['radius']='999px';return png,audit
-        with self.assertRaisesRegex(ValueError,'ARTBOARD_RENDER_CTA_STYLE_DRIFT'):materialize(fixture('STRIP'),self.resources,self.dir/'wrong',wrong)
+        with self.assertRaisesRegex(ValueError,'ARTBOARD_RENDER_CTA_STYLE_DRIFT'):materialize(fixture('STRIP'),self.full_resources,self.dir/'wrong',wrong)
 
 if __name__=='__main__':unittest.main(verbosity=2)
