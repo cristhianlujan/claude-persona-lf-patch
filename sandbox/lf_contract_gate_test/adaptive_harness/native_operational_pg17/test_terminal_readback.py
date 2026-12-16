@@ -228,6 +228,66 @@ class ClaimQualificationRunpyBoundary(unittest.TestCase):
 
 
 
+class NativeExchangeLatency(unittest.TestCase):
+    """Immediate publication keeps all provenance and HEAD checks."""
+    def scenario(self, *, changed=False, invalid_offer=False):
+        from unittest.mock import Mock, patch
+        import os
+        f=m["exchange"]
+        receiver=Mock()
+        receiver.repo="owner/repo"
+        receiver.issue=1
+        receiver.head="head"
+        receiver.run="run"
+        receiver.event_sha="event"
+        receiver.REQUEST="REQUEST:"
+        receiver.comments.return_value=[]
+        binding={"phase":"CLAIM","head_sha":"head","run_id":"run",
+                 "event_sha":"event","execution_id":"exec","cursor_step":"step",
+                 "dispatch_id":1,"offer_sha256":"offer"}
+        cp={"schema_version":"LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1",
+            "effect_authority":False,"binding":binding,"task":{},"reply_format":{}}
+        receiver.sql.return_value={"state":"OPEN" if not invalid_offer else "CLOSED",
+            "offer_sha256":"offer","offer":{"dispatch_id":1}}
+        def gh(path,*args):
+            if path.endswith("/comments"):
+                return {"id":10,"body":args[-1][5:],"user":{"login":"github-actions[bot]"}}
+            if path.endswith("/issues/1"):
+                return {"state":"open","user":{"id":7}}
+            return {"owner":{"id":7}}
+        receiver.gh.side_effect=gh
+        clock=Mock()
+        clock.monotonic.return_value=0
+        guard=Mock(side_effect=[None,None,None,RuntimeError("NATIVE_HEAD_CHANGED")]
+                   if changed else None)
+        helper={"build":Mock(return_value={}),"format_response":Mock(return_value="canonical")}
+        runpy_port=Mock()
+        runpy_port.run_path.return_value=helper
+        collect=Mock(return_value=[({"id":11},{"material":"{}","material_sha256":"digest"})])
+        self.receiver,self.clock,self.guard=receiver,clock,guard
+        with patch.dict(os.environ,{"LF_NATIVE_CLAIM_QUALIFICATION":"false"}):
+            with patch.dict(f.__globals__,{"require_current":guard,"time":clock,
+                    "runpy":runpy_port,"claim_notice":Mock(),"collect_claim_responses":collect}):
+                return f(receiver,cp)
+
+    def test_immediate_claim_no_fixed_wait_or_duplicate_head_read(self):
+        result=self.scenario()
+        self.assertEqual(result["response_comment_id"],11)
+        self.clock.sleep.assert_not_called()
+        self.assertEqual(self.guard.call_count,4)
+        self.assertEqual(self.receiver.comments.call_count,2)
+
+    def test_invalid_offer_blocks_before_publication(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_OFFER_READBACK_REQUIRED"):
+            self.scenario(invalid_offer=True)
+        self.assertFalse(any("--method" in call.args for call in self.receiver.gh.call_args_list))
+
+    def test_head_change_still_blocks_response_acceptance(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_HEAD_CHANGED"):
+            self.scenario(changed=True)
+        self.assertEqual(self.guard.call_count,4)
+
+
 class TransientNativeCommentRead(unittest.TestCase):
     def scan(self, outcomes, deadline=100, clocks=None, guard=None):
         from unittest.mock import Mock, patch

@@ -1091,6 +1091,7 @@ def _is_claim_qualification_pending(exc):
 
 
 def exchange(receiver,cp):
+    started=time.monotonic()
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
             and cp.get("effect_authority") is False,"NATIVE_HANDOFF_INVALID")
     require_current(receiver,"NATIVE_HANDOFF_INVALID")
@@ -1145,8 +1146,8 @@ def exchange(receiver,cp):
             try: previous=json.loads(c["body"][len(receiver.REQUEST):])
             except ValueError: continue
             require(previous.get("binding")!=binding,"NATIVE_HANDOFF_ALREADY_PUBLISHED")
-    if binding["phase"]=="CLAIM":
-        time.sleep(15)
+    # The exact offer/contract and duplicate-publication checks above, not a
+    # wall-clock delay, authorize publication. Recheck the HEAD before POST.
     require_current(receiver,"NATIVE_HEAD_CHANGED")
     public={"binding":binding,"phase":binding["phase"],"task":cp["task"],"effect_authority":False,
             "sandbox":True,"reply_format":cp["reply_format"]}
@@ -1182,9 +1183,12 @@ def exchange(receiver,cp):
                 "offer":current,"effect_authority":False})
     else:
         claim_notice(receiver,public,posted,"EVALUATION_RESPONSE_CANONICAL_REQUIRED",None)
-    deadline=time.monotonic()+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
+    wait_started=time.monotonic()
+    deadline=wait_started+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
+    polls=0
     while time.monotonic()<deadline:
-        require_current(receiver,"NATIVE_HEAD_CHANGED")
+        # poll_native_comments already checks currentness before every read/retry.
+        polls+=1
         comments=poll_native_comments(receiver,deadline)
         matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
         require(len(matches)<=1,"NATIVE_RESPONSE_AMBIGUOUS")
@@ -1193,6 +1197,11 @@ def exchange(receiver,cp):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             result=json.loads(a["material"])
             require(isinstance(result,dict),"NATIVE_RESPONSE_OBJECT_REQUIRED")
+            print("LF_NATIVE_EXCHANGE_TIMING="+compact({
+                "phase":binding["phase"],"dispatch_id":binding["dispatch_id"],
+                "elapsed_ms":round((time.monotonic()-started)*1000),
+                "response_window_ms":round((time.monotonic()-wait_started)*1000),
+                "polls":polls,"effect_authority":False}),flush=True)
             return {"material":result,"response_ref":f"github://{receiver.repo}/issues/comments/{c['id']}",
                     "request_comment_id":posted["id"],"response_comment_id":c["id"],
                     "owner_id":owner,"material_sha256":a["material_sha256"]}
@@ -2105,6 +2114,7 @@ def prior_runs_of_current_pr(runs,pr_created_at,current_run):
 def previous_recovery_receipt(receiver,mandate,initial=None):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
+    started=time.monotonic()
     root=f"repos/{receiver.repo}/actions"
     current=receiver.gh(f"{root}/runs/{receiver.run}")
     code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
@@ -2125,6 +2135,7 @@ def previous_recovery_receipt(receiver,mandate,initial=None):
     older=sorted((r for r in prior_runs_of_current_pr(runs,pr["created_at"],receiver.run)
                   if recovery_channel(r) is not None),key=lambda r:r["id"])
     archives=[]
+    proven_pre_admission=0
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
     for run in older:
         if run.get("head_repository",{}).get("full_name")!=receiver.repo:
@@ -2181,6 +2192,7 @@ def previous_recovery_receipt(receiver,mandate,initial=None):
             # admitted archives and the cumulative repair budget.
             verifier=verified_pase_bootstrap_failure if channel=="pase" else verified_native_bootstrap_failure
             if verifier(receiver,run,selected[0]):
+                proven_pre_admission+=1
                 continue
         require(len(found)==1 and type(found[0].get("id")) is int,code)
         downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
@@ -2196,7 +2208,13 @@ def previous_recovery_receipt(receiver,mandate,initial=None):
         require(again.get("head_sha")==old and again.get("run_attempt")==1
                 and again.get("status")=="completed" and recovery_channel(again)==channel,code)
         archives.append(prior)
-    return consolidate_recovery_archives(archives,initial)
+    result=consolidate_recovery_archives(archives,initial)
+    print("LF_NATIVE_HISTORY_TIMING="+compact({
+        "eligible_runs":len(older),"verified_archives":len(archives),
+        "proven_pre_admission":proven_pre_admission,
+        "elapsed_ms":round((time.monotonic()-started)*1000),
+        "effect_authority":False}),flush=True)
+    return result
 
 
 def program_prior_recovery(receiver,program,mandate):
