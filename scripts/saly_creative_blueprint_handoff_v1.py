@@ -122,7 +122,73 @@ def creative_knowledge():
     return {"sources": sources, "limitations": snapshot["limitations"],
             "dynamic_ekb": "NOT_CONNECTED", "authority": "CREATIVE_GUIDANCE_ONLY"}
 
-def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, advertising=False, flexible_cta=False):
+# Separate opt-in concept decision; existing packet and receipt hashes remain valid.
+CONCEPT_AXES = ("narrative", "visual_structure", "focal_element")
+CONCEPT_TERRITORY = ("name", "concept", "approach", "benefit", "risk", "counterfactual", *CONCEPT_AXES)
+
+def _concept_words(text):
+    import re, unicodedata
+    normalized = unicodedata.normalize("NFKD", text.casefold())
+    return re.findall(r"\w+", "".join(c for c in normalized if not unicodedata.combining(c)))
+
+def _near_same(a,b):
+    aa,bb = set(_concept_words(a)),set(_concept_words(b))
+    return bool(aa and bb) and len(aa & bb)/len(aa | bb) >= .85
+
+def request_art_concept(strategy, identity):
+    require(strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED"
+            and accept_strategy(strategy_packet(strategy["brief"], [1080,1350]),strategy["strategy"]) == strategy,
+            "ART_CONCEPT_STRATEGY_REQUIRED")
+    require(identity.get("scope") in ("CANDIDATE_MANIFEST_ONLY","RESOLVED_EXPLORATORY")
+            and identity.get("effect_authority") is False,"ART_CONCEPT_IDENTITY_SCOPE")
+    return seal({"schema":"SALY_ART_CONCEPT_REQUEST_V1","role":"NATIVE_GPT_ART_DIRECTOR",
+                 "strategy":strategy,"identity":identity,"canvas":[1080,1350],"knowledge":creative_knowledge(),
+                 "instruction":"Explora dos territorios publicitarios realmente distintos. Compara narrativa, estructura visual y foco; declara beneficios, riesgos y contrafactuales. Selecciona uno por adecuación al objetivo y explica por qué descartas el otro. No construyas capas, cajas, prompt de imagen ni blueprint en esta etapa. Conserva brief e identidad. No confundas comparación con aprobación artística.",
+                 "response_fields":["schema","request_sha256","territories","selected","selection_reason","rejection_reasons"],
+                 "territory_fields":list(CONCEPT_TERRITORY),"effect_authority":False})
+
+def accept_art_concept(packet,response):
+    p=packet["payload"]
+    require(packet == request_art_concept(p["strategy"],p["identity"]),"ART_CONCEPT_REQUEST_DRIFT")
+    fields(response," ".join(p["response_fields"]),"ART_CONCEPT_RESPONSE_FIELDS")
+    require(response["schema"]=="SALY_ART_CONCEPT_RESPONSE_V1" and response["request_sha256"]==packet["sha256"],"ART_CONCEPT_BINDING")
+    ts=response["territories"]
+    require(isinstance(ts,list) and len(ts)==2,"ART_CONCEPT_TWO_TERRITORIES")
+    for t in ts:
+        fields(t," ".join(CONCEPT_TERRITORY),"ART_CONCEPT_TERRITORY_FIELDS")
+        require(all(note(v) for v in t.values()),"ART_CONCEPT_TERRITORY_EMPTY")
+    names=[t["name"] for t in ts]
+    require(len({" ".join(_concept_words(n)) for n in names})==2 and response["selected"] in names,"ART_CONCEPT_SELECTION")
+    require(not _near_same(ts[0]["concept"],ts[1]["concept"])
+            and sum(not _near_same(ts[0][k],ts[1][k]) for k in CONCEPT_AXES)>=2,"ART_CONCEPT_INSUFFICIENT_DISTINCTION")
+    rejected=response["rejection_reasons"]
+    require(note(response["selection_reason"]) and isinstance(rejected,dict)
+            and set(rejected)==set(names)-{response["selected"]}
+            and all(note(v) and not _near_same(v,response["selection_reason"]) for v in rejected.values()),"ART_CONCEPT_COMPARISON_REQUIRED")
+    return seal({"state":"ART_CONCEPT_SELECTED","request_sha256":packet["sha256"],"response":response,
+                 "selected_concept":next(t for t in ts if t["name"]==response["selected"]),
+                 "layers_generated":False,"render_executed":False,"effect_authority":False})
+
+def verify_art_concept(decision,strategy,identity):
+    require(isinstance(decision,dict) and set(decision)=={"payload","sha256"}
+            and isinstance(decision["payload"],dict),"ART_CONCEPT_DECISION_REQUIRED")
+    expected=accept_art_concept(request_art_concept(strategy,identity),decision["payload"].get("response"))
+    require(decision==expected,"ART_CONCEPT_DECISION_DRIFT")
+    return expected
+
+def verify_concept_blueprint(decision,response):
+    selected=decision["payload"]["selected_concept"]
+    concepts=decision["payload"]["response"]["territories"]
+    vision=response["artistic_vision"]
+    require(response["concept"]==selected["concept"] and vision["selected"]==selected["name"]
+            and response["exploration"]==[t["name"] for t in concepts]
+            and vision["territories"]==[{k:t[k] for k in ("name","approach","benefit","risk","counterfactual")} for t in concepts],
+            "ART_CONCEPT_BLUEPRINT_DRIFT")
+    require(len({" ".join(_concept_words(v)) for v in vision["dimension_rationale"].values()})==6,
+            "ART_CONCEPT_DIMENSION_RATIONALE_REPEATED")
+    # Structural and lexical controls only, not semantic artistic approval.
+
+def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, advertising=False, flexible_cta=False, concept_decision=None):
     require(not flexible_cta or advertising, "CTA_FLEX_ADVERTISING_REQUIRED")
     require(not anti_ai or enriched, "ANTI_AI_ENRICHED_REQUIRED")
     require(not advertising or (enriched and anti_ai), "ADVERTISING_DIRECTION_REQUIRES_ANTI_AI")
@@ -159,11 +225,15 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
     if flexible_cta:
         payload["cta_treatment_contract"] = cta_contract()
         payload["instruction"] += "\n" + payload["cta_treatment_contract"]["instruction"] + "\nEn la capa kind=cta añade cta_treatment con exactamente los campos del contrato; no lo añadas en otras capas."
+    if concept_decision is not None:
+        require(enriched,"ART_CONCEPT_ENRICHED_REQUIRED")
+        payload["concept_decision"]=verify_art_concept(concept_decision,strategy,identity)
+        payload["instruction"] += "\nLa selección ya está fijada. Desarrolla solo concept_decision.selected_concept. Conserva literalmente concept, exploration, los territorios y selección de artistic_vision. No maquetes la alternativa descartada. Justifica cada dimensión por su función específica."
     return seal(payload)
 
 def accept_blueprint(packet, response, strategy, identity):
     enriched = packet["payload"].get("schema") == "SALY_ART_BLUEPRINT_REQUEST_V2"
-    require(packet == request_blueprint(strategy, identity, enriched=enriched, anti_ai="anti_pattern_ai" in packet["payload"], advertising="advertising_direction" in packet["payload"], flexible_cta="cta_treatment_contract" in packet["payload"]), "BLUEPRINT_PACKET_CHANGED")
+    require(packet == request_blueprint(strategy, identity, enriched=enriched, anti_ai="anti_pattern_ai" in packet["payload"], advertising="advertising_direction" in packet["payload"], flexible_cta="cta_treatment_contract" in packet["payload"], concept_decision=packet["payload"].get("concept_decision")), "BLUEPRINT_PACKET_CHANGED")
     p = packet["payload"]
     fields(response, " ".join(p["response_fields"]), "BLUEPRINT_RESPONSE_FIELDS")
     require(response["schema"] == ("SALY_ART_BLUEPRINT_RESPONSE_V2" if enriched else "SALY_ART_BLUEPRINT_RESPONSE_V1") and response["request_sha256"] == packet["sha256"], "BLUEPRINT_RESPONSE_BINDING")
@@ -189,6 +259,8 @@ def accept_blueprint(packet, response, strategy, identity):
         require(isinstance(use, dict) and bool(use) and set(use) <= set(by_id) and all(note(v) for v in use.values()), "ART_SOURCE_USE")
         require(isinstance(vision["limitations"], list) and all(note(v) for v in vision["limitations"]), "ART_LIMITATIONS")
         admitted = [{**deepcopy(by_id[k]), "reported_use": v} for k,v in sorted(use.items())]
+        if "concept_decision" in p:
+            verify_concept_blueprint(p["concept_decision"],response)
     require(response["backdrop_role"] in ("white", "tech"), "BLUEPRINT_BACKDROP")
     brief = strategy["brief"]
     copy_keys = set(brief) - {"objective", "audience"}
@@ -369,7 +441,7 @@ def review_blueprint_cycle(artifact, strategy, identity, history, response=None,
     require(not anti_ai or specialized, "ANTI_AI_SPECIALIZED_REVIEW_REQUIRED")
     advertising = "advertising_direction" in artifact["payload"].get("effective_request", {}).get("payload", {})
     flexible_cta = "cta_treatment_contract" in artifact["payload"].get("effective_request", {}).get("payload", {})
-    request = request_blueprint(strategy, identity, enriched=True, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta)
+    request = request_blueprint(strategy, identity, enriched=True, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta, concept_decision=artifact["payload"].get("effective_request",{}).get("payload",{}).get("concept_decision"))
     require(artifact == accept_blueprint(request, artifact["payload"]["art_response"], strategy, identity),
             "BLUEPRINT_ARTIFACT_DRIFT")
     previous = None
@@ -446,7 +518,7 @@ def bind_identity_snapshot(artifact, strategy, identity, *, preventive_review=No
     anti_ai = "anti_pattern_ai" in p.get("effective_request", {}).get("payload", {})
     advertising = "advertising_direction" in p.get("effective_request", {}).get("payload", {})
     flexible_cta = "cta_treatment_contract" in p.get("effective_request", {}).get("payload", {})
-    request = request_blueprint(strategy, identity, enriched=enriched, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta)
+    request = request_blueprint(strategy, identity, enriched=enriched, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta, concept_decision=p.get("effective_request",{}).get("payload",{}).get("concept_decision"))
     require(artifact == accept_blueprint(request, p["art_response"], strategy, identity), "BLUEPRINT_ARTIFACT_DRIFT")
     require(not anti_ai or reviewed_cycle is not None, "ANTI_AI_REVIEW_CYCLE_REQUIRED")
     checked_cycle = None if reviewed_cycle is None else verify_review_cycle(artifact, strategy, identity, reviewed_cycle)

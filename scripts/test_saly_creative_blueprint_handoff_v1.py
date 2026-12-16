@@ -554,6 +554,55 @@ class BlueprintTest(unittest.TestCase):
             history=cycle["payload"]["history"]
         return bridge,packet,cycles
 
+    def test_staged_concept_native_source_and_single_blueprint_binding(self):
+        from saly_creative_blueprint_handoff_v1 import request_art_concept, accept_art_concept
+        from types import SimpleNamespace
+        source="sandbox_runs/saly_v04_final/social_blueprint_staged_creation_probe_v1.json"
+        identity="sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
+        fresh=json.loads((ROOT/source).read_bytes())
+        sr=strategy_packet(fresh["brief"],[1080,1350])
+        strategy=accept_strategy(sr,{**fresh["strategy_response_unbound"],"request_sha256":sr["sha256"]})
+        cr=request_art_concept(strategy,self.identity)
+        response={**fresh["concept_response_unbound"],"request_sha256":cr["sha256"]}
+        decision=accept_art_concept(cr,response)
+        self.assertFalse(decision["payload"]["layers_generated"])
+        self.assertNotIn("layers",decision["payload"]["response"])
+        bad=copy.deepcopy(response)
+        for k,v in bad["territories"][0].items():
+            if k!="name": bad["territories"][1][k]=v
+        with self.assertRaisesRegex(ValueError,"ART_CONCEPT_INSUFFICIENT_DISTINCTION"): accept_art_concept(cr,bad)
+        bad=copy.deepcopy(response);bad["rejection_reasons"]={}
+        with self.assertRaisesRegex(ValueError,"ART_CONCEPT_COMPARISON_REQUIRED"): accept_art_concept(cr,bad)
+        bad=copy.deepcopy(response);bad["selected"]="Otra"
+        with self.assertRaisesRegex(ValueError,"ART_CONCEPT_SELECTION"): accept_art_concept(cr,bad)
+        bad=copy.deepcopy(response);bad["layers"]=[]
+        with self.assertRaisesRegex(ValueError,"ART_CONCEPT_RESPONSE_FIELDS"): accept_art_concept(cr,bad)
+        req=request_blueprint(strategy,self.identity,enriched=True,anti_ai=True,advertising=True,flexible_cta=True,concept_decision=decision)
+        bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
+        receiver=SimpleNamespace(repo="owner/repo",head="a"*40)
+        task={"source_sha256":{f"github://{receiver.repo}@{receiver.head}/{p}":sha256((ROOT/p).read_bytes()).hexdigest() for p in (source,identity)}}
+        fn=bridge["source_request"]
+        with patch.dict(fn.__globals__,{"git_bytes":lambda r,p,s:(ROOT/p).read_bytes()}):
+            self.assertEqual(req,fn(receiver,task,{"request_path":source,"identity_path":identity}))
+        _,art=self.enriched_fixture()
+        art["request_sha256"]=req["sha256"]
+        art["concept"]=decision["payload"]["selected_concept"]["concept"]
+        art["exploration"]=[x["name"] for x in response["territories"]]
+        art["artistic_vision"]["territories"]=[{k:x[k] for k in ("name","approach","benefit","risk","counterfactual")} for x in response["territories"]]
+        art["artistic_vision"]["selected"]=response["selected"]
+        for layer in art["layers"]:
+            if layer["kind"]=="cta": layer["cta_treatment"]={"mode":"FILLED","radius_px":8,"padding_x_px":12,"stroke_px":0}
+        accepted=accept_blueprint(req,art,strategy,self.identity)
+        self.assertEqual(accepted["payload"]["art_response"]["concept"],art["concept"])
+        self.assertEqual(len(accepted["payload"]["native_resource_requests"]),1)
+        bad=copy.deepcopy(art);bad["concept"]=response["territories"][1]["concept"]
+        with self.assertRaisesRegex(ValueError,"ART_CONCEPT_BLUEPRINT_DRIFT"): accept_blueprint(req,bad,strategy,self.identity)
+        bad=copy.deepcopy(art);bad["artistic_vision"]["dimension_rationale"]={k:"Misma justificación" for k in req["payload"]["direction_fields"]}
+        with self.assertRaisesRegex(ValueError,"ART_CONCEPT_DIMENSION_RATIONALE_REPEATED"): accept_blueprint(req,bad,strategy,self.identity)
+        pending=review_blueprint_cycle(accepted,strategy,self.identity,[],specialized=True)
+        self.assertEqual(pending["payload"]["attempt"],1)
+        print("SALY_STAGED_CONCEPT_TRACE "+json.dumps({"brief":strategy["brief"]["headline"],"concept_request_sha256":cr["sha256"],"concept_decision_sha256":decision["sha256"],"selected":response["selected"],"rejected":list(response["rejection_reasons"]),"layers_before_selection":0,"blueprint_request_sha256":req["sha256"],"blueprint_sha256":accepted["sha256"],"native_resources":len(accepted["payload"]["native_resource_requests"]),"effect_authority":False},ensure_ascii=False),flush=True)
+
     def test_fresh_creation_probe_has_distinct_pinned_intake(self):
         from types import SimpleNamespace
         bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))

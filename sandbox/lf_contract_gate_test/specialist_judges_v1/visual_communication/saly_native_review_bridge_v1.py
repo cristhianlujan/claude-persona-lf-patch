@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "scripts"))
 from saly_creative_blueprint_handoff_v1 import (
-    accept_blueprint, identity_context, request_blueprint,
+    accept_blueprint, identity_context, request_blueprint, request_art_concept, accept_art_concept,
     review_blueprint_cycle, seal, BLUEPRINT_REVIEW_MAX_ATTEMPTS,
 )
 from saly_visual_director_v44 import strategy_packet, accept_strategy
@@ -66,8 +66,13 @@ def source_request(receiver, task, spec):
     strategy = accept_strategy(strategy_req, {**source["strategy_response_unbound"],
                                              "request_sha256": strategy_req["sha256"]})
     identity = identity_context(raw[1], hashlib.sha256(raw[1]).hexdigest())
+    decision = None
+    if source.get("schema_version") == "SALY_STAGED_CREATION_PROBE_V1":
+        require(isinstance(source.get("concept_response_unbound"),dict),"ART_CONCEPT_DECISION_REQUIRED")
+        concept_request=request_art_concept(strategy,identity)
+        decision=accept_art_concept(concept_request,{**source["concept_response_unbound"],"request_sha256":concept_request["sha256"]})
     return request_blueprint(strategy, identity, enriched=True, anti_ai=True,
-                             advertising=True, flexible_cta=True)
+                             advertising=True, flexible_cta=True, concept_decision=decision)
 
 
 def replay(packet, cycle):
