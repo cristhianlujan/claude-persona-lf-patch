@@ -269,6 +269,7 @@ class RequiredCheckEmitterTests(unittest.TestCase):
         code, message = self.run_guard(payload, runs)
         self.assertEqual(code, guard.BLOCK)
         self.assertIn("FAIL_TRAIN_REQUIRED_CHECK_UNEXPECTED_EMITTER check=PASE app=some-other-app", message)
+        self.assertIn(" fix=", message)
 
     def test_unresolved_emitter_waits_then_blocks(self):
         payload, runs = emitted_set()
@@ -291,7 +292,7 @@ class RequiredCheckEmitterTests(unittest.TestCase):
         payload, _runs = emitted_set()
         for bad in (None, {}, {"workflow_runs": "x"}, []):
             self.assertEqual(self.run_guard(payload, bad),
-                             (guard.BLOCK, "FAIL_TRAIN_WORKFLOW_RUNS_INVALID"))
+                             (guard.BLOCK, "FAIL_TRAIN_WORKFLOW_RUNS_INVALID" + guard.FIX_RUNS))
 
     def test_existing_behaviour_unchanged_with_emitters(self):
         payload, runs = emitted_set()
@@ -343,7 +344,7 @@ class RequiredCheckEmitterTests(unittest.TestCase):
             self.assertEqual(bad.returncode, guard.BLOCK)
             self.assertIn("FAIL_TRAIN_REQUIRED_CHECK_UNEXPECTED_EMITTER check=migration-source-parity", bad.stdout)
             missing = cli("--workflow-runs-file", str(Path(temp) / "nope.json"))
-            self.assertEqual((missing.returncode, missing.stdout.strip()), (guard.BLOCK, "FAIL_TRAIN_WORKFLOW_RUNS_INVALID"))
+            self.assertEqual((missing.returncode, missing.stdout.strip()), (guard.BLOCK, "FAIL_TRAIN_WORKFLOW_RUNS_INVALID" + guard.FIX_RUNS))
 
 
 if __name__ == "__main__":

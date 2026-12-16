@@ -18,6 +18,21 @@ import sys
 from pathlib import Path
 from typing import Any, Mapping
 
+FIX_EMITTER = (
+    " fix=si el check se movio a otro workflow o app legitimo, actualiza required_check_emitters "
+    "en lf_train_required_pre_apply_checks_v1.json con un PR previo a main; si no, renombra el job "
+    "del otro emisor para que no use el nombre de un check obligatorio"
+)
+FIX_UNRESOLVED = (
+    " fix=quita y vuelve a poner ready-to-merge cuando el workflow del check figure en "
+    "actions/runs?head_sha=<head>; si el workflow no corrio en este head, relanzalo"
+)
+FIX_RUNS = " fix=reintenta el Train; si persiste, revisa que el job tenga permiso actions: read"
+FIX_CONFIG = (
+    " fix=cada check de required_checks necesita una entrada en required_check_emitters con "
+    "app_slug y workflow_path (.github/workflows/...); corrige el JSON por PR"
+)
+
 DEFAULT_CHECKS_FILE = Path(__file__).with_name("lf_train_required_pre_apply_checks_v1.json")
 WAIT = 10
 BLOCK = 2
@@ -44,12 +59,12 @@ def load_required_check_emitters(path: Path = DEFAULT_CHECKS_FILE) -> dict[str, 
     document = json.loads(path.read_text(encoding="utf-8"))
     emitters = document.get("required_check_emitters")
     if not isinstance(emitters, dict) or set(emitters) != set(required):
-        raise ValueError("FAIL_TRAIN_REQUIRED_CHECK_EMITTERS_CONFIG_INVALID")
+        raise ValueError("FAIL_TRAIN_REQUIRED_CHECK_EMITTERS_CONFIG_INVALID" + FIX_CONFIG)
     for name, emitter in emitters.items():
         if (not isinstance(emitter, dict) or set(emitter) != {"app_slug", "workflow_path"}
                 or not all(isinstance(v, str) and v.strip() for v in emitter.values())
                 or not emitter["workflow_path"].startswith(".github/workflows/")):
-            raise ValueError(f"FAIL_TRAIN_REQUIRED_CHECK_EMITTERS_CONFIG_INVALID check={name}")
+            raise ValueError(f"FAIL_TRAIN_REQUIRED_CHECK_EMITTERS_CONFIG_INVALID check={name}" + FIX_CONFIG)
     return {name: dict(emitter) for name, emitter in emitters.items()}
 
 
@@ -81,10 +96,10 @@ def evaluate(payload: Any, expected_head: str, required_checks: tuple[str, ...],
     suite_paths: dict[Any, str] = {}
     if emitters is not None:
         if set(emitters) != set(required_checks):
-            return BLOCK, "FAIL_TRAIN_REQUIRED_CHECK_EMITTERS_CONFIG_INVALID"
+            return BLOCK, "FAIL_TRAIN_REQUIRED_CHECK_EMITTERS_CONFIG_INVALID" + FIX_CONFIG
         resolved = _workflow_paths_by_suite(workflow_runs, expected_head)
         if resolved is None:
-            return BLOCK, "FAIL_TRAIN_WORKFLOW_RUNS_INVALID"
+            return BLOCK, "FAIL_TRAIN_WORKFLOW_RUNS_INVALID" + FIX_RUNS
         suite_paths = resolved
 
     runs = [row for page in pages for row in page["check_runs"]]
@@ -111,14 +126,14 @@ def evaluate(payload: Any, expected_head: str, required_checks: tuple[str, ...],
                 if app_slug != want["app_slug"]:
                     return BLOCK, (
                         f"FAIL_TRAIN_REQUIRED_CHECK_UNEXPECTED_EMITTER check={name} "
-                        f"app={app_slug or 'NOT_OBSERVED'} expected_app={want['app_slug']}"
+                        f"app={app_slug or 'NOT_OBSERVED'} expected_app={want['app_slug']}" + FIX_EMITTER
                     )
                 if workflow_path is None:
                     unresolved.append(row)
                 elif workflow_path != want["workflow_path"]:
                     return BLOCK, (
                         f"FAIL_TRAIN_REQUIRED_CHECK_UNEXPECTED_EMITTER check={name} "
-                        f"workflow={workflow_path} expected_workflow={want['workflow_path']}"
+                        f"workflow={workflow_path} expected_workflow={want['workflow_path']}" + FIX_EMITTER
                     )
                 else:
                     expected_rows.append(row)
@@ -127,7 +142,7 @@ def evaluate(payload: Any, expected_head: str, required_checks: tuple[str, ...],
                 code = "FAIL" if final else "WAIT"
                 return (BLOCK if final else WAIT), (
                     f"{code}_TRAIN_REQUIRED_CHECK_EMITTER_UNRESOLVED check={name} "
-                    f"expected_workflow={want['workflow_path']}"
+                    f"expected_workflow={want['workflow_path']}" + (FIX_UNRESOLVED if final else "")
                 )
             exact_head = expected_rows
 
@@ -189,7 +204,7 @@ def main() -> int:
     try:
         workflow_runs = json.loads(args.workflow_runs_file.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-        print("FAIL_TRAIN_WORKFLOW_RUNS_INVALID")
+        print("FAIL_TRAIN_WORKFLOW_RUNS_INVALID" + FIX_RUNS)
         return BLOCK
     code, message = evaluate(payload, args.head_sha, required_checks, final=args.final,
                              emitters=emitters, workflow_runs=workflow_runs)
