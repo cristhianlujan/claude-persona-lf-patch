@@ -70,6 +70,22 @@ class NativePreAdmissionProof(unittest.TestCase):
         log="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in self.trace().splitlines())
         self.assertTrue(self.check(self.source,log))
 
+    def test_exact_syntax_failure_is_pre_admission(self):
+        import ast
+        bad=self.source.replace("def program_prior_recovery(receiver,program,mandate):",
+                                "def program_prior_recovery(receiver,program,mandate)")
+        with self.assertRaises(SyntaxError) as raised:
+            ast.parse(bad)
+        exc=raised.exception
+        line=bad.splitlines()[exc.lineno-1].strip()
+        log=("Traceback (most recent call last):\n"
+             +f'File "{self.path}", line {exc.lineno}\n    {line}\n'
+             +"    ^\n"
+             +f"SyntaxError: {exc.msg}\n")
+        self.assertTrue(self.check(bad,log))
+        self.assertFalse(self.check(bad,log+"NATIVE_PG17_ADMISSION_OPEN={}"))
+        self.assertFalse(self.check(bad,log.replace(f"line {exc.lineno}",f"line {exc.lineno+1}")))
+
     def program_trace(self):
         return ("Traceback (most recent call last):\n"
                 +self.frame("run","return _run(receiver,native_dispatch)")
