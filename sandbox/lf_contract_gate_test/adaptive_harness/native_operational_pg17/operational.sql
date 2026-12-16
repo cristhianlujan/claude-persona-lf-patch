@@ -193,12 +193,19 @@ BEGIN
     ||(SELECT coalesce(jsonb_agg('pg17://'||(child_proof.pin_payload->>'child_execution_id')||'/receipt/'||x),'[]'::jsonb)
        FROM jsonb_array_elements_text(child_proof.pin_payload->'child_receipt_sha256s') x)));
  END IF;
- body:=jsonb_build_object('contract',ct,'dispatch_claim',claim,'dispatch_claim_sha256',private.lf_canonical_sha256_v1(claim),
+ -- The exact instruction already lives in the admitted operation template.
+ -- Pin its identity rather than copying the growing text into every dispatch.
+ -- The receiver must reconstruct and verify it before delivering EVALUATE.
+ body:=jsonb_build_object('contract',(ct-'instruction')||jsonb_build_object('instruction_ref',jsonb_build_object(
+  'template_sha256',private.lf_canonical_sha256_v1(cfg),
+  'instruction_sha256',private.lf_canonical_sha256_v1(ct->'instruction'))),
+  'dispatch_claim',claim,'dispatch_claim_sha256',private.lf_canonical_sha256_v1(claim),
   'transition_receipt',chk,'effect_authority',false);
  h:=private.lf_canonical_sha256_v1(body);
  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
  VALUES(e.execution_id,'ARTIFACT','native-contract:'||d.dispatch_id,h,body,st);
- RETURN body||jsonb_build_object('contract_pin_sha256',h,'state','CLAIMED','lease',l);
+ RETURN body||jsonb_build_object('contract',(body->'contract')||jsonb_build_object('instruction',ct->'instruction'),
+  'contract_pin_sha256',h,'state','CLAIMED','lease',l);
 END $fn$;
 
 -- A sandbox specialization of the existing operation-neutral recorder.

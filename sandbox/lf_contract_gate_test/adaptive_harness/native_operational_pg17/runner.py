@@ -1490,14 +1490,29 @@ def exchange(receiver,cp):
                 and bool(scope.get("parent_execution_id")),
                 "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
     if binding["phase"]=="EVALUATE":
-        verified=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('valid',true,'contract',p.pin_payload->'contract')
+        verified=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('valid',true,'contract',
+          CASE WHEN p.pin_payload#>'{contract,instruction_ref}' IS NULL THEN p.pin_payload->'contract'
+          ELSE (p.pin_payload->'contract')||jsonb_build_object('instruction',i.instruction) END)
           FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
           JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_key='native-contract:'||d.dispatch_id
+          LEFT JOIN public.lf_operation_contracts cfg ON cfg.operation_code=e.operation_code
+            AND cfg.status='ACTIVE_ENFORCEMENT' AND cfg.allowed ? 'native_continuation_template'
+          CROSS JOIN LATERAL (SELECT cfg.allowed->'native_continuation_template' AS template) t
+          CROSS JOIN LATERAL (SELECT (t.template->>'instruction')||' TAREA REGISTRADA: '||
+            (p.pin_payload#>>'{contract,task,purpose}') AS instruction) i
           WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'
           AND d.status='CLAIMED' AND e.lease_owner=d.claimed_by AND e.lease_fence=:'fence'::bigint
           AND e.lease_expires_at>clock_timestamp() AND e.status='IN_PROGRESS'
           AND p.pin_sha256=:'pin' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
           AND p.pin_payload->>'dispatch_claim_sha256'=:'claim_sha'
+          AND (p.pin_payload#>'{contract,instruction_ref}' IS NULL OR (
+            NOT ((p.pin_payload->'contract') ? 'instruction')
+            AND t.template IS NOT NULL AND i.instruction IS NOT NULL
+            AND p.pin_payload#>>'{contract,instruction_ref,template_sha256}'=private.lf_canonical_sha256_v1(t.template)
+            AND p.pin_payload#>>'{contract,instruction_ref,instruction_sha256}'=private.lf_canonical_sha256_v1(to_jsonb(i.instruction))
+            AND EXISTS (SELECT 1 FROM private.lf_execution_pins_v1 rev WHERE rev.execution_id=e.execution_id
+              AND rev.pin_kind='OPERATION_REVISION'
+              AND rev.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code))))
           AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'),'{}'::jsonb);""",
           binding["execution_id"],binding["cursor_step"],did=str(binding["dispatch_id"]),fence=str(binding["lease_fence"]),
           pin=binding["contract_pin_sha256"],claim_sha=binding["dispatch_claim_sha256"],run_id=receiver.run)
@@ -3529,6 +3544,20 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
             else:
                 raise RuntimeError("NATIVE_WRONG_FENCE_NOT_REFUSED")
             history[-1]["wrong_fence_emission_refused"]=True
+            # On the real referenced contract, a tampered reconstruction must
+            # fail before the receiver can publish any EVALUATE request.
+            if "instruction_ref" in claimed["contract"]:
+                altered={**claimed["contract"],"instruction":claimed["contract"]["instruction"]+" DRIFT"}
+                try:
+                    native_dispatch({**handoff,"task":{**task,"contract":altered}})
+                except RuntimeError as exc:
+                    if str(exc)=="SUPERSEDED_BY_MERGE":
+                        raise
+                    require(str(exc)=="NATIVE_CONTRACT_CLAIM_READBACK_REQUIRED","NATIVE_INSTRUCTION_DRIFT_REFUSAL_MISMATCH")
+                else:
+                    raise RuntimeError("NATIVE_INSTRUCTION_DRIFT_NOT_REFUSED")
+                history[-1]["instruction_drift_emission_refused"]=True
+                print("NATIVE_REFERENCED_INSTRUCTION_DRIFT_REFUSED="+eid+":"+str(did),flush=True)
             answer=native_dispatch(handoff)
             while True:
                 ans=answer["material"]; ref=answer["response_ref"]
