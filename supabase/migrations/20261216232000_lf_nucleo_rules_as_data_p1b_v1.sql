@@ -4,10 +4,10 @@ BEGIN;
 -- UNDETERMINED, never DISJOINT. No dynamic SQL or cognitive evaluation.
 CREATE FUNCTION plataforma.nucleo_efectos_opuestos_v1(a text,b text)
 RETURNS boolean LANGUAGE sql IMMUTABLE
-SET search_path TO 'pg_catalog' AS $
+SET search_path TO 'pg_catalog' AS $effects$
  SELECT coalesce((a='PERMITIR' AND b IN ('BLOQUEAR','ESPERAR','CORREGIR'))
               OR (b='PERMITIR' AND a IN ('BLOQUEAR','ESPERAR','CORREGIR')),false)
-$;
+$effects$;
 REVOKE ALL ON FUNCTION plataforma.nucleo_efectos_opuestos_v1(text,text) FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION plataforma.nucleo_overlap_expr_supported_v1(c jsonb)
