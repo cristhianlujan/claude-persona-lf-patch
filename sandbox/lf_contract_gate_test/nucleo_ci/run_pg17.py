@@ -64,6 +64,99 @@ def psql(container, data, *, check=True):
     return run_cmd(["docker", "exec", "-i", container, "psql", "-X", "-U", "postgres", "-d", "postgres",
                     "-v", "ON_ERROR_STOP=1", "-At"], data=data, check=check)
 
+
+def structured_producer_gaps(details):
+    """Extract explicit fact obligations from terminal structured detail.
+
+    The fact suffix must match the declared resolver reference. No error-name
+    dispatch, free-text guesses, caller-supplied SQL or producer invocation.
+    Preserve the rule, version and occurrence; deduplicate identical obligations.
+    """
+    gaps={}
+    def walk(value, rule=None, version=None):
+        if isinstance(value,list):
+            for child in value:
+                walk(child,rule,version)
+        elif isinstance(value,dict):
+            rule=value.get("rule",value.get("regla",rule))
+            version=value.get("version",version)
+            ref=value.get("resolver_ref")
+            fact=value.get("fact")
+            context=value.get("context")
+            reason=value.get("reason")
+            match=re.fullmatch(r"supabase://([a-z_][a-z_0-9]*)/([a-z_][a-z_0-9]*)#resolved/([A-Za-z_][A-Za-z_0-9]*)",ref) if isinstance(ref,str) else None
+            if (match and fact==match[3] and isinstance(context,dict) and context
+                and isinstance(reason,str) and reason):
+                row={"rule":rule,"version":version,"fact":fact,"resolver_ref":ref,
+                     "routine":match[1]+"."+match[2],"context":context,"reason":reason}
+                gaps[json.dumps(row,sort_keys=True,ensure_ascii=False)]=row
+            for child in value.values():
+                if isinstance(child,(dict,list)):
+                    walk(child,rule,version)
+    walk(details)
+    return [gaps[k] for k in sorted(gaps)]
+
+
+def producer_obligation_readback(container, gaps, sql_runner):
+    """Read the existing authority surfaces, never create or execute a producer.
+
+    Replay failure may have rolled back its transaction. Preserve the observed
+    failure separately from the post-rollback catalog; absence now does not
+    prove absence before the exception. Neither counts nor declarations are
+    accreditation, evidence of effect, or authorization to publish.
+    """
+    def read(query):
+        r=sql_runner(container,query,check=False)
+        if r.returncode:
+            return {"read_error":r.stderr.strip()[:1000]}
+        try:
+            return json.loads(r.stdout)
+        except (TypeError,ValueError):
+            return {"read_error":"invalid JSON readback"}
+    surfaces=read("""SELECT jsonb_build_object(
+      'contracts',to_regclass('public.lf_operation_contracts') IS NOT NULL,
+      'resolvers',to_regclass('private.lf_evidence_resolver_registry_v1') IS NOT NULL,
+      'receipts',to_regclass('private.lf_evidence_ledger_v1') IS NOT NULL);""")
+    if not isinstance(surfaces,dict):
+        surfaces={"read_error":"unexpected catalog readback"}
+    payload=sql_literal(json.dumps(gaps,sort_keys=True,ensure_ascii=False))+"::jsonb"
+    declaration="""SELECT coalesce(jsonb_agg(jsonb_build_object(
+       'operation_code',c.operation_code,'contract_code',c.contract_code,
+       'status',c.status,'resolver_id',c.allowed#>>'{producer_accreditation,resolver_id}',
+       'definition_sha256',c.allowed#>>ARRAY['producer_accreditation','fact_resolver_definitions',g->>'resolver_ref']
+       ) ORDER BY c.operation_code,c.contract_code),'[]'::jsonb)
+       FROM public.lf_operation_contracts c
+       WHERE (c.allowed#>'{producer_accreditation,fact_resolver_definitions}') ? (g->>'resolver_ref')"""
+    registry="""SELECT coalesce(jsonb_agg(jsonb_build_object('resolver_id',r.resolver_id,
+      'active',r.active,'trust_level',r.trust_level,'provider',r.provider)
+      ORDER BY r.resolver_id),'[]'::jsonb)
+      FROM private.lf_evidence_resolver_registry_v1 r
+      WHERE r.resolver_id IN (SELECT d->>'resolver_id' FROM jsonb_array_elements(declarations) d)"""
+    receipts="""SELECT coalesce(jsonb_agg(jsonb_build_object('resolver_id',l.resolver_id,
+       'execution_id',l.execution_id,'verification_state',l.verification_state,
+       'subject_sha256',l.subject_sha256) ORDER BY l.execution_id,l.subject_sha256),'[]'::jsonb)
+       FROM private.lf_evidence_ledger_v1 l
+       WHERE l.subject_ref=g->>'resolver_ref'
+       AND l.gate_code='PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION'
+       AND l.receipt_kind='RESOLVER_RECEIPT'
+       AND l.receipt_payload#>>'{producer_accreditation,fact_code}'=g->>'fact'
+       AND l.receipt_payload#>'{producer_accreditation,context}'=((g->'context')-'operation_code')
+       AND l.resolver_id IN (SELECT d->>'resolver_id' FROM jsonb_array_elements(declarations) d)"""
+    result=read("""WITH obligations AS (SELECT value AS g FROM jsonb_array_elements("""+payload+""")),
+      declared AS (SELECT g,("""+(declaration if surfaces.get("contracts") is True else "SELECT NULL::jsonb")+""") AS declarations,
+      (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+        WHERE p.prokind='f' AND n.nspname||'.'||p.proname=g->>'routine') AS routine_count
+      FROM obligations)
+      SELECT coalesce(jsonb_agg(jsonb_build_object('obligation',g,'routine_count',routine_count,
+        'declarations',declarations,'registry',("""+(registry if surfaces.get("resolvers") is True else "SELECT NULL::jsonb")+"""),
+        'receipt_candidates',("""+(receipts if surfaces.get("receipts") is True else "SELECT NULL::jsonb")+""")
+        ) ORDER BY g::text),'[]'::jsonb) FROM declared;""")
+    return {"basis":"POST_TERMINAL_REPLAY_READBACK","surfaces":surfaces,
+            "obligations":result,"accreditation_verified":False,"effect_authority":False,
+            "next_action":"RESOLVE_EXISTING_PRODUCER_AND_ACCREDITATION_ROUTE",
+            "qualification_required":True}
+
+
 def trace_terminal_replay_failure(container, path, result, *, admitted=None,
                                   source_root=ROOT, sql_runner=psql):
     """Use D07's existing incident entry on a real completed PG17 process.
@@ -87,6 +180,9 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
                  "FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname<>'information_schema';",check=False)
     schemas=set(json.loads(catalog.stdout)) if catalog.returncode==0 else set()
     evidence={}
+    producer_gaps=structured_producer_gaps(observed['details'])
+    producer_node='obligations:producer_accreditation'
+    producer_probe='pg17://producer-accreditation/obligations'
     def catalog_node(ref):
         # Only identifiers from the actual source and schemas from this
         # disposable catalog. No dynamic execution of discovered functions.
@@ -116,8 +212,17 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
         if incident["artifact_sha256"]!=artifact:
             return {**base,"reason":"observation belongs to another source artifact"}
         if key=="incident":
-            return {**base,"state":"FAILED","dependencies":["source:"+str(c["line"]) for c in candidates],
+            return {**base,"state":"FAILED","dependencies":(["source:"+str(c["line"]) for c in candidates]\n                        + ([producer_node] if producer_gaps else [])),
                     "dependencies_complete":len(candidates)==1,"observations":incident["observations"]}
+        if key==producer_node and producer_gaps:
+            data=evidence.get(producer_node)
+            if data is None:
+                return {**base,"source_ref":producer_probe,"obligations":producer_gaps,
+                        "reason":"direct obligation readback required"}
+            return {**base,"source_ref":producer_probe,
+                    "evidence_ref":producer_probe+"#"+hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest(),
+                    "producer_readback":data,
+                    "reason":"verify exact producer qualification through competent route; terminal replay may have rolled back"}
         if key.startswith("source:"):
             item=next(c for c in candidates if str(c["line"])==key.partition(":")[2])
             refs=[r for r in item["references"] if r.partition(".")[0] in schemas]
@@ -147,6 +252,11 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
             if incident["artifact_sha256"]!=artifact:
                 return []
             probes=[]
+            if (producer_gaps and producer_node not in evidence
+                and any(g["node"]==producer_node for g in graph["unresolved"])):
+                probes.append({"probe_ref":producer_probe,"basis_ref":incident["evidence_ref"],
+                    "node":producer_node,"evidence_class":"DIRECT","cost_rank":0,
+                    "available":True,"material":True,"read_only":True})
             for gap in graph["unresolved"]:
                 key=gap["node"]
                 if not key.startswith("catalog:"):
@@ -165,6 +275,13 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
             return probes
         def experiment(self,incident,probe):
             key=probe["node"]
+            if (key==producer_node and producer_gaps and key not in evidence
+                and incident["artifact_sha256"]==artifact and probe["probe_ref"]==producer_probe
+                and len(evidence)<self.investigation_limit):
+                evidence[key]=producer_obligation_readback(container,producer_gaps,sql_runner)
+                result=inspect(incident,key)
+                return {"verified":True,"probe_ref":producer_probe,"evidence_ref":result["evidence_ref"],
+                        "read_only":True,"production_write":False,"paid_model_api_calls":0}
             ref=key.partition(":")[2]
             if (incident["artifact_sha256"]!=artifact or ref in evidence or
                 probe["probe_ref"]!="pg17://catalog/"+ref or not key.startswith("catalog:") or
