@@ -2723,6 +2723,9 @@ jobs:
       group: lf-native-issue-${{ github.event.pull_request.number }}
       cancel-in-progress: false
     steps:
+      - name: Establish bounded native carrier deadline
+        run: |
+          python3 -c 'import time; print("LF_NATIVE_CARRIER_DEADLINE_MONOTONIC="+str(int(time.monotonic())+780))' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -2751,6 +2754,7 @@ jobs:
           # does not certify a consumed operation or durable sandbox resume.
           LF_NATIVE_CLAIM_QUALIFICATION: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_CLAIM_QUALIFICATION -->') }}
           LF_NATIVE_RESPONSE_TIMEOUT: "180"
+          LF_NATIVE_RESPONSE_WINDOWS: "3"
           LF_NATIVE_LEASE_TTL: "240"
           LF_NATIVE_EVALUATION_READBACK_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_EVALUATION_READBACK_PROBE -->') }}
           LF_COST_MODE: ZERO_COST_ONLY
