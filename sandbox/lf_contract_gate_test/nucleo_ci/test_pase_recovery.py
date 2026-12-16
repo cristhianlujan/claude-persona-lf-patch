@@ -518,6 +518,57 @@ class PaseRecovery(unittest.TestCase):
                 p.open_carrier(second,target_cfg,consumer)
             print("LF_PROGRAM_D07_EXTERNAL_PASE_PG17=2_INHERITED; THIRD_REVALIDATED; FOURTH_REFUSED; UNIQUE_ADMISSION_FIXTURE; NO_GLOBAL_CLOSURE",flush=True)
 
+
+    def test_structured_producer_obligation_readback(self):
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        identity={"repository":"fixture/recovery","branch":"fixture-recovery",
+                  "pr_number":1,"tracking_issue":1}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            receiver,db=self.carrier(root,str(uuid.uuid4().int%1000000000+1),head,identity)
+            replay.psql(db,"""CREATE FUNCTION public.fixture_fact_source() RETURNS int LANGUAGE sql AS 'SELECT 1';
+              INSERT INTO public.lf_operation_registry(operation_code,version,status,source_repo,source_paths,
+                 applies_to_asset_type,lifecycle_state_code)
+              VALUES('FIXTURE_PRODUCER','v1','ACTIVE','fixture/recovery','[]','OTHER','OP_ACTIVE');
+              INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_path,status,allowed)
+              VALUES('FIXTURE_PRODUCER','FIXTURE_CONTRACT','fixture.sql','ACTIVE_ENFORCEMENT',
+                '{"producer_accreditation":{"resolver_id":"FIXTURE_RESOLVER","fact_resolver_definitions":
+                {"supabase://public/fixture_fact_source#resolved/registered_fact":"fixture-digest"}}}');
+            """)
+            base={"context":{"lifecycle_stage":"E9","harness_action":"ENTER","effect_scope":"EFFECT"},
+                  "reason":"PRODUCER_ACCREDITATION_MISSING"}
+            missing={**base,"fact":"missing_fact","resolver_ref":"supabase://public/fixture_fact_source#resolved/missing_fact"}
+            registered={**base,"fact":"registered_fact","resolver_ref":"supabase://public/fixture_fact_source#resolved/registered_fact"}
+            foreign={**base,"fact":"foreign_fact","resolver_ref":registered["resolver_ref"]}
+            data={"unresolved_rules":[{"rule":"FIXTURE_RULE","version":7,"evaluation":{"motivos":[
+              {"gaps":[missing,registered,missing,foreign,{"reason":"unrelated"}]}]}}]}
+            gaps=replay.structured_producer_gaps([data])
+            self.assertEqual(len(gaps),2)
+            self.assertTrue(all(g["rule"]=="FIXTURE_RULE" and g["version"]==7 for g in gaps))
+            self.assertEqual(replay.structured_producer_gaps([str(data)]),[])
+            # Actual terminal PostgreSQL exception, not a synthesized result.
+            source="DO $fixture$ BEGIN RAISE EXCEPTION 'FIXTURE_RELEASE_INCOMPLETE' USING DETAIL="+replay.sql_literal(json.dumps(data))+"; END $fixture$;\n"
+            path=root/"fixture.sql";path.write_text(source)
+            result,record=replay.replay_governed_migration(db,path,source,source_root=root)
+            self.assertNotEqual(result.returncode,0)
+            self.assertEqual(record["state"],"NEEDS_MORE_EVIDENCE")
+            self.assertEqual(record["investigation"][0]["evidence_class"],"DIRECT")
+            self.assertEqual(record["investigation"][0]["probe_ref"],"pg17://producer-accreditation/obligations")
+            node=record["causal_graph"]["nodes"]["obligations:producer_accreditation"]
+            rb=node["producer_readback"]
+            self.assertEqual(rb["basis"],"POST_TERMINAL_REPLAY_READBACK")
+            self.assertFalse(rb["accreditation_verified"])
+            self.assertFalse(node["root_cause_verified"])
+            self.assertFalse(rb["effect_authority"])
+            rows={row["obligation"]["fact"]:row for row in rb["obligations"]}
+            self.assertEqual(rows["missing_fact"]["declarations"],[])
+            self.assertEqual(rows["registered_fact"]["declarations"][0]["operation_code"],"FIXTURE_PRODUCER")
+            self.assertEqual(rows["registered_fact"]["routine_count"],1)
+            self.assertEqual(record["budget"]["remaining"],record["budget"]["max_attempts"])
+            self.assertEqual(rb["next_action"],"RESOLVE_EXISTING_PRODUCER_AND_ACCREDITATION_ROUTE")
+            print("LF_D07_STRUCTURED_PRODUCER_READBACK_PG17_PASS direct_probe=true missing_and_declared=true "
+                  "malformed_ref_rejected=true no_authority=true no_repair_charge=true",flush=True)
+
     def test_pase_material_repair_and_cross_channel_budget(self):
         consumer=p.load_consumer()
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
