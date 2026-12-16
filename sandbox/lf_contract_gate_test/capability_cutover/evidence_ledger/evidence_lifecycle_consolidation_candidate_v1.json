@@ -1,0 +1,120 @@
+{
+  "schema_version": "LF_EVIDENCE_LIFECYCLE_CONSOLIDATION_CANDIDATE_V1",
+  "status": "CANDIDATE_NOT_ACTIVATED",
+  "purpose": "Consolidate evidence identity, registration, retention and recovery into one governed capability, preserving historical references and avoiding additional mandatory execution.",
+  "target": {
+    "logical_component": "EVIDENCE_RETENTION_LIFECYCLE",
+    "implementation_base": "EVIDENCE_LEDGER",
+    "existing_storage": [
+      "private.lf_evidence_ledger_v1",
+      "private.lf_p0_review_evidence_objects_v1"
+    ],
+    "existing_entrypoints": [
+      "public.fn_lf_evidence_ledger_anchor_v1",
+      "private.fn_lf_evidence_ledger_guard_v1",
+      "private.fn_lf_p0_evidence_retention_guard_v1"
+    ],
+    "storage_disposition": "Inventory actual metadata and payload ownership; preserve exact historical IDs and references; use one canonical record per evidence; existing distinct payload store may remain only if nonduplicative and referenced, otherwise migrate and retire through authorized procedure. No new table by default.",
+    "final_capability_count": 1,
+    "parallel_transport": false,
+    "parallel_writer": false
+  },
+  "authority": {
+    "orchestration": "HARNESS",
+    "validation": "EXISTING_CONTRACT_JUDGE",
+    "registration": "EVIDENCE_LIFECYCLE",
+    "applicability": "EXISTING_ENFORCEMENT",
+    "incident_recovery": "D07",
+    "no_new_effect_authority": true,
+    "production_write": false,
+    "paid_model_api_calls": 0
+  },
+  "identity": {
+    "reuse_existing": [
+      "receipt_id",
+      "execution_id",
+      "receipt_sha256",
+      "subject_sha256",
+      "provider_ref",
+      "authority_ref"
+    ],
+    "require_exact_action_occurrence": "Resolve existing step/event/pin identity; do not infer from execution_id alone.",
+    "idempotency": "Same occurrence and material may return same receipt. Different occurrence cannot reuse prior receipt by default.",
+    "historical_digest_immutable": true
+  },
+  "retention": {
+    "classification_source": "applicable pinned contract",
+    "classes": [
+      "TEMPORARY",
+      "DEFINITIVE"
+    ],
+    "temporary": "Policy-defined expiry; preserve minimal lineage when required; no deletion without dependency and retention authorization.",
+    "definitive": "Persist integrity and required content or exact resolvable reference; retention per governing policy.",
+    "unknown_policy": "Do not guess or delete; resolve contract."
+  },
+  "continuity": {
+    "semantic_states_are_not_new_runtime_codes": true,
+    "actions": [
+      {
+        "condition": "NOT_DUE",
+        "next": "CONTINUE",
+        "charge_repair_attempt": false
+      },
+      {
+        "condition": "AVAILABLE",
+        "next": "RETURN_EXACT_EVIDENCE",
+        "charge_repair_attempt": false
+      },
+      {
+        "condition": "MISSING_REQUIRED",
+        "next": "RESOLVE_EXACT_SOURCE_OR_INVOKE_DECLARED_PRODUCER",
+        "charge_repair_attempt": false
+      },
+      {
+        "condition": "EXPIRED_REQUIRED",
+        "next": "RECONSTRUCT_OR_REGENERATE_IF_AUTHORIZED",
+        "charge_repair_attempt": false
+      },
+      {
+        "condition": "INVALID_REQUIRED",
+        "next": "INVOKE_PRODUCER_AND_JUDGE",
+        "charge_repair_attempt": false
+      },
+      {
+        "condition": "NORMAL_ROUTE_FAILED",
+        "next": "EXISTING_D07_ADMITTED_CARRIER",
+        "charge_repair_attempt": "ONLY_GOVERNED_MATERIAL_REPAIR"
+      },
+      {
+        "condition": "REVALIDATED",
+        "next": "REGISTER_IF_REQUIRED_AND_RESUME_SAME_MANDATE",
+        "charge_repair_attempt": false
+      },
+      {
+        "condition": "AUTHORITY_OR_BUDGET_EXHAUSTED",
+        "next": "RETURN_EXACT_CAUSE_AND_UNRESOLVED_DEPENDENCY",
+        "charge_repair_attempt": false
+      }
+    ],
+    "recovery_source": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+    "recovery_entry": "resolve_incident",
+    "no_parallel_recovery": true,
+    "no_unbounded_retry": true
+  },
+  "acceptance": [
+    "Exact current contract and consumer inventory readback",
+    "Direct admitted producer can register without separate Ledger dispatch; unauthorized producer and forged judge result rejected",
+    "Preserve old receipts, digests, historical readers and anti-replay",
+    "Distinct occurrences remain distinct, retries idempotent",
+    "Temporary and definitive policy tests including retention safety",
+    "Missing required evidence routes to declared producer; NOT_DUE does not block; D07 only after normal route fails; resume exact mandate",
+    "Compare query counts, dispatch counts and latency under same workload",
+    "One active component and contract; no orphan objects, duplicate data or transport; no destructive retirement until verified and authorized"
+  ],
+  "limitations": [
+    "Candidate definition only, no operational behavior installed",
+    "Exact field/state mappings and existing authority path require live/source verification",
+    "44 textual function matches are inventory leads, not complete dependency closure",
+    "No performance claim until measured"
+  ]
+}
