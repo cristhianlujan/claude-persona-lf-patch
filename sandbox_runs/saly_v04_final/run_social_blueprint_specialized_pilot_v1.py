@@ -27,10 +27,18 @@ def main():
     s=strategy_packet(inp["brief"],[1080,1350])
     strategy=accept_strategy(s,{**inp["strategy_response_unbound"],"request_sha256":s["sha256"]})
     a=request_blueprint(strategy,identity,enriched=True)
-    artifact=accept_blueprint(a,{**inp["art_response_unbound"],"request_sha256":a["sha256"]},strategy,identity)
-    pending=review_blueprint_cycle(artifact,strategy,identity,[],specialized=True)
+    first=inp["first_attempt"]
+    prior=accept_blueprint(a,{**first["art_response_unbound"],"request_sha256":a["sha256"]},strategy,identity)
+    pending=review_blueprint_cycle(prior,strategy,identity,[],specialized=True)
     packet=pending["payload"]["review_request"]
-    cycle=review_blueprint_cycle(artifact,strategy,identity,[],{**inp["review_response_unbound"],"request_sha256":packet["sha256"]},specialized=True)
+    rejected=review_blueprint_cycle(prior,strategy,identity,[],{**first["review_response_unbound"],"request_sha256":packet["sha256"]},specialized=True)
+    assert rejected["payload"]["state"]=="RETURN_TO_ART_DIRECTION"
+    history=rejected["payload"]["history"]
+    artifact=accept_blueprint(a,{**inp["art_response_unbound"],"request_sha256":a["sha256"]},strategy,identity)
+    pending=review_blueprint_cycle(artifact,strategy,identity,history,specialized=True)
+    packet=pending["payload"]["review_request"]
+    cycle=review_blueprint_cycle(artifact,strategy,identity,history,{**inp["review_response_unbound"],"request_sha256":packet["sha256"]},specialized=True)
+    assert cycle["payload"]["attempt"]==2 and cycle["payload"]["remaining_attempts"]==1
     assert cycle["payload"]["state"]=="BLUEPRINT_REVIEW_PASS"
     bound=bind_reviewed_identity(artifact,strategy,identity,cycle)
     return {"scope":"OFFLINE_EXPLORATORY","review_mode":inp["review_mode"],"native_dispatch":False,
