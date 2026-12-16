@@ -4877,7 +4877,7 @@ BEGIN
    PERFORM plataforma.nucleo_juicio_registrar_v1(jsonb_build_object(
     'regla',rv.regla,'hash_evaluado',digest0,'veredicto','PASS',
     'juez','GPT-6.2','modo','CONTEXTO_ACTUAL','revisor_es_productor',true,'llamadas_modelo',0,
-    'evidencia_ref','supabase/migrations/20261214163000_lf_harness_d04_sandbox_effect_authority_v1.sql#d04_contextual_review',
+    'evidencia_ref','https://github.com/cristhianlujan/claude-persona-lf-patch/blob/a687e81e2cda528d3fcef6fe3243818a59183cb1/supabase/migrations/20261214163000_lf_harness_d04_sandbox_effect_authority_v1.sql#L4787',
     'puntajes',review0->'puntajes'));
   END IF;
   IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_juicios j WHERE j.regla=rv.regla AND j.version=rv.version
@@ -4904,7 +4904,27 @@ DECLARE
  j0 jsonb; rv plataforma.nucleo_regla_versiones%ROWTYPE;
  prior plataforma.nucleo_regla_versiones%ROWTYPE;
  tests0 jsonb; prior_tests0 jsonb; digest0 text; outcome0 jsonb; n0 int:=0;
+ c0 public.lf_operation_contracts%ROWTYPE;
+ contract_material0 jsonb; historical_path0 text:='supabase/migrations/20261214163000_lf_harness_d04_sandbox_effect_authority_v1.sql';
+ historical_sha0 text:='caff5864ccc229a1d24e5d96b161465c285fc45b801cbb7a10dc8d7fb9a28472';
+ normalized0 jsonb; g0 record; m0 record; legacy0 text; reviewed_digest0 text; alias_count0 int:=0;
 BEGIN
+ SELECT * INTO STRICT c0 FROM public.lf_operation_contracts
+  WHERE operation_code='HARNESS_SANDBOX_AUDIT_LF' AND status='CANDIDATO_READ_ONLY'
+   AND allowed->>'effect_class'='SANDBOX_SCOPED_WRITE'
+   AND allowed->'sandbox_only'='true'::jsonb AND allowed->'production_allowed'='false'::jsonb
+   AND allowed->'runtime_effect_enabled'='false'::jsonb AND allowed->>'authority_ceiling'='CONTEXT_DECLARATION_ONLY'
+   AND contract_code LIKE '%-D04-E9';
+ contract_material0:=jsonb_build_object('operation_code',c0.operation_code,'contract_code',c0.contract_code,
+  'contract_path',c0.contract_path,'allowed',c0.allowed,'blocked',c0.blocked,
+  'required_before_write',c0.required_before_write,'required_after_write',c0.required_after_write);
+ -- Reconstruct the reviewed contract from the current exact declaration.
+ -- Only a versioned pathname can differ; material or authority changes fail.
+ IF c0.contract_path !~ '^supabase/migrations/[0-9]{14}_lf_harness_d04_sandbox_effect_authority_v1[.]sql$'
+  OR c0.contract_sha IS DISTINCT FROM private.lf_sha256_jsonb_v1(contract_material0)
+  OR historical_sha0 IS DISTINCT FROM private.lf_sha256_jsonb_v1(
+     jsonb_set(contract_material0,'{contract_path}',to_jsonb(historical_path0),false))
+ THEN RAISE EXCEPTION 'D04_DUE_CONTEXTUAL_CONTRACT_PREIMAGE_DRIFT';END IF;
  FOR j0 IN SELECT value FROM jsonb_array_elements(reviews0) LOOP
   SELECT * INTO STRICT rv FROM plataforma.nucleo_regla_versiones
    WHERE regla=j0->>'rule' AND version=(j0->>'version')::int AND estado='CANDIDATA';
@@ -4915,7 +4935,27 @@ BEGIN
    INTO tests0 FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=rv.regla AND t.version=rv.version;
   SELECT jsonb_agg(jsonb_build_object('casuistica',t.casuistica,'entrada',t.entrada,'esperado',t.esperado) ORDER BY t.n)
    INTO prior_tests0 FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=prior.regla AND t.version=prior.version;
-  IF digest0 IS DISTINCT FROM j0->>'sha'
+  -- Reconstruct the exact reviewed package in a local copy, replacing only
+  -- the verified path-dependent NOT_DUE exclusion source. No live mutation.
+  normalized0:=rv.ficha;
+  FOR g0 IN SELECT value,ordinality FROM jsonb_array_elements(rv.ficha#>'{aplicabilidad,groups}') WITH ORDINALITY LOOP
+   FOR m0 IN SELECT value,ordinality FROM jsonb_array_elements(g0.value->'moments') WITH ORDINALITY LOOP
+    IF m0.value->'exclusion_source'=jsonb_build_object('contract_code',c0.contract_code,'contract_sha256',c0.contract_sha)
+     AND m0.value->>'disposition'='NOT_DUE'
+     AND m0.value#>>'{context,operation_code}'=c0.operation_code
+     AND m0.value#>>'{context,effect_scope}'='EFFECT' THEN
+     normalized0:=jsonb_set(normalized0,ARRAY['aplicabilidad','groups',(g0.ordinality-1)::text,'moments',
+       (m0.ordinality-1)::text,'exclusion_source','contract_sha256'],to_jsonb(historical_sha0),false);
+    END IF;
+   END LOOP;
+  END LOOP;
+  SELECT encode(sha256(convert_to(rv.hash||'|'||COALESCE(string_agg(
+   t.n||':'||COALESCE(t.casuistica,'')||':'||t.entrada::text||':'||t.esperado::text,'|' ORDER BY t.n),''),'UTF8')),'hex')
+   INTO legacy0 FROM plataforma.nucleo_regla_pruebas t WHERE t.regla=rv.regla AND t.version=rv.version;
+  reviewed_digest0:=encode(sha256(convert_to(jsonb_build_object('hash_contract','NUCLEO_PACKAGE_APPLICABILITY_V1',
+   'domain','plataforma','legacy_digest',legacy0,'ficha',normalized0,'plazo_dias',rv.plazo_dias)::text,'UTF8')),'hex');
+  IF reviewed_digest0 IS DISTINCT FROM j0->>'sha'
+   OR (normalized0=rv.ficha AND digest0 IS DISTINCT FROM reviewed_digest0)
    OR rv.condicion IS DISTINCT FROM prior.condicion OR rv.efecto IS DISTINCT FROM prior.efecto
    OR rv.autoridad IS DISTINCT FROM prior.autoridad
    OR (rv.ficha-'aplicabilidad'-'tipo'-'origen') IS DISTINCT FROM (prior.ficha-'aplicabilidad'-'tipo'-'origen')
@@ -4924,6 +4964,11 @@ BEGIN
    OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_juicios x WHERE x.regla=prior.regla AND x.version=prior.version
      AND x.hash_evaluado=plataforma.nucleo_hash_paquete_v1(prior.regla,prior.version) AND x.veredicto='PASS')
   THEN RAISE EXCEPTION 'D04_DUE_CONTEXTUAL_PREIMAGE_DRIFT' USING DETAIL=rv.regla||':'||coalesce(digest0,'NULL');END IF;
+  IF digest0 IS DISTINCT FROM reviewed_digest0 THEN
+   alias_count0:=alias_count0+1;
+   RAISE NOTICE 'D04_DUE_CONTEXTUAL_PATH_EQUIVALENCE rule=% reviewed=% current=% contract=% effect_authority=false',
+    rv.regla,reviewed_digest0,digest0,c0.contract_sha;
+  END IF;
   IF EXISTS(SELECT 1 FROM plataforma.nucleo_juicios x WHERE x.regla=rv.regla AND x.version=rv.version
      AND x.hash_evaluado=digest0 AND x.veredicto IS DISTINCT FROM 'PASS')
   THEN RAISE EXCEPTION 'D04_DUE_CONTEXTUAL_CONFLICTING_JUDGMENT' USING DETAIL=rv.regla;END IF;
@@ -4951,7 +4996,7 @@ BEGIN
   n0:=n0+1;
  END LOOP;
  IF n0<>29 THEN RAISE EXCEPTION 'D04_DUE_CONTEXTUAL_COVERAGE_DRIFT';END IF;
- RAISE NOTICE 'D04_DUE_CONTEXTUAL_REVIEW_READBACK count=% mode=CONTEXTO_ACTUAL independent=false runtime_accreditation=false effect_authority=false',n0;
+ RAISE NOTICE 'D04_DUE_CONTEXTUAL_REVIEW_READBACK count=% path_equivalent=% mode=CONTEXTO_ACTUAL independent=false runtime_accreditation=false effect_authority=false',n0,alias_count0;
 END $d04_due_contextual_review$;
 
 -- BEGIN NORMATIVE RELEASE GATE
