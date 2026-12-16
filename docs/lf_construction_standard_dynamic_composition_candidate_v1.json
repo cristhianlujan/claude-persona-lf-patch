@@ -812,20 +812,20 @@
       }
     },
     "method": "For each block map functional requirement to current mechanism or evidenced gap, positive and negative case, exact source/revision, expected outcome and observed readback; cross-block tests cover full mandate lifecycle. No claim of completeness or active enforcement from this specification alone.",
-    "execution_rule": "T01 inventory, T02 exact technical mapping and O design disposition; before T03–T05 any implementation must be separately eligible under O; qualify in existing Harness/PG17 and actual authorized consumer readback. T06 promotion only after authorization and acceptance. No candidate self-activation."
+    "execution_rule": "T01 inventory; T02 exact technical mapping and O design disposition; before T03–T05 implementation must be eligible under O; qualify in existing Harness/PG17 and actual authorized consumer readback. Independently qualified increments may use existing governed promotion route with explicit owner OK at T03 or later; T06 consolidates and closes remaining scope. No candidate self-activation."
   },
   "plan": [
     {
       "stage": "T01",
       "goal": "Inventory and map existing mechanisms across all A–O dimensions, including context, transport, traces, recovery, query paths, security and enforceability gates.",
-      "exit": "Read-only source/live evidence, reuse and gap matrix; no new store or engine assumed.",
+      "exit": "Read-only source/live evidence, reuse and gap matrix; no new store or engine assumed. One read-only inventory using existing readbacks; per A–O exact source, reuse, gap and confidence, explicit Q-A semantic planner and Q-B 17-field existence/coverage. Missing mechanisms are O dispositions, not assumed implementations.",
       "depends_on": [],
       "qualification_refs": []
     },
     {
       "stage": "T02",
       "goal": "Consolidate common descriptive, composition, context, reference, consistency, observability and enforceability contracts using existing authorities.",
-      "exit": "Exact field/interface mappings, compatibility and source ownership; proposed standard remains non-enforceable until qualified. Include evidenced preimplementation impact assessment and disposition under O13–O17. Design disposition only; runtime qualification cases remain pending until their applicable execution stages.",
+      "exit": "Exact field/interface mappings, compatibility and source ownership; proposed standard remains non-enforceable until qualified. Include evidenced preimplementation impact assessment and disposition under O13–O17. Design disposition only; runtime qualification cases remain pending until their applicable execution stages. Single-owner subresponsibility matrix for shared limits, especially D07 across D/I/K/L and Harness across blocks; no new runtime owner assumed.",
       "depends_on": [
         "T01"
       ],
@@ -838,7 +838,7 @@
     {
       "stage": "T03",
       "goal": "Qualify progressive discovery, shared context, reference transport, optimized queries and generic invocation using existing selector and Harness.",
-      "exit": "End-to-end tests with unchanged compatible consumers; freshness, isolation and measured baseline comparison.",
+      "exit": "End-to-end tests with unchanged compatible consumers; freshness, isolation and measured baseline comparison. L09 and L08.2/#5988 may be published incrementally after applicable exact qualification and explicit owner OK through existing governance.",
       "depends_on": [
         "T02"
       ],
@@ -883,8 +883,8 @@
     },
     {
       "stage": "T06",
-      "goal": "Governed promotion, compatible consumer reconciliation, scoped rollout/rollback and retirement of redundant structures.",
-      "exit": "Exact qualification and readback, one canonical architecture, zero orphan or duplicate operational data/transport; destructive actions separately authorized.",
+      "goal": "Consolidate already promoted increments, remaining governed promotion, compatible consumer reconciliation, scoped rollout/rollback and retirement of redundant structures.",
+      "exit": "Exact qualification and readback, one canonical architecture, zero orphan or duplicate operational data/transport; destructive actions separately authorized. No forced republication of already qualified increments; verify aggregate closure and historical lineage.",
       "depends_on": [
         "T05"
       ],
@@ -976,6 +976,131 @@
     "reviewed_baseline": "c51c4078189554384a911599ed304019781069fb",
     "trace_ref": "sandbox/lf_contract_gate_test/capability_cutover/evidence_ledger/transversal_definition_refactor_trace_v1.json",
     "limitations": "No independent verdict, runtime qualification or activation. Six technical decisions remain open. Existing mandatory review requirements outside this phase are unchanged.",
-    "next_stage": "T01_READ_ONLY_INVENTORY"
+    "next_stage": "T01_READ_ONLY_INVENTORY",
+    "external_dictamen": {
+      "reviewer": "Claude (technical reviewer, owner-provided verdict)",
+      "reviewed_commit": "fa19fc840c84d9be88ca395e5c9e32b49ae02ce7",
+      "result": "APPROVED_WITH_CONDITIONS",
+      "criteria_passed": 7,
+      "criteria_total": 9,
+      "conditions": {
+        "C1": "Persist v0.5 crosswalk and #5988 disposition",
+        "C2": "Incremental governed promotion with owner OK",
+        "C3": "T01 read-only matrix in one turn with Q-A/Q-B existence checks",
+        "C4": "T02 single-owner subresponsibility matrix"
+      },
+      "scope": "Reported by owner in chat; not an authenticated runtime verdict or permission to merge."
+    }
+  },
+  "legacy_plan_crosswalk": {
+    "status": "OWNER_AUTHORIZED_CANDIDATE_MAPPING_PENDING_T01_SOURCE_RECONCILIATION",
+    "sequence": [
+      "L09",
+      "L08.2",
+      "L08.1",
+      "L06",
+      "L07"
+    ],
+    "items": [
+      {
+        "id": "L09",
+        "responsibility": "Compatible succession and interface equivalence",
+        "stages": {
+          "T01": "Inventory existing implementation and evidence",
+          "T02": "Map compatibility and reuse",
+          "T03": "Qualify consumption and incremental promotion eligibility",
+          "T06": "Consolidate"
+        },
+        "blocks": [
+          "A",
+          "B",
+          "C",
+          "F",
+          "N"
+        ]
+      },
+      {
+        "id": "L08.2",
+        "responsibility": "Fact producer registry, compatible succession and D03 consumption",
+        "stages": {
+          "T01": "Inventory PR #5988 and its evidence",
+          "T02": "Map compatibility and impact",
+          "T03": "Reuse and qualify producer and actual D03 consumption; eligible for incremental governed publication",
+          "T06": "Consolidate without duplicating changes"
+        },
+        "blocks": [
+          "B",
+          "C",
+          "D",
+          "E",
+          "N"
+        ]
+      },
+      {
+        "id": "L08.1",
+        "responsibility": "Prevent officialization of requirements lacking an accredited operational satisfaction route",
+        "stages": {
+          "T01": "Inventory prior work",
+          "T02": "Design under O01–O17; producer OR competent resolver, not universal mandatory producer",
+          "T05": "Integrate into existing construction/promotion routes and qualify",
+          "T06": "Consolidate"
+        },
+        "blocks": [
+          "F",
+          "O"
+        ]
+      },
+      {
+        "id": "L06",
+        "responsibility": "Scalable contract-driven admission without per-consumer coupling",
+        "stages": {
+          "T01": "Inventory prior work",
+          "T02": "Map admission/authority interfaces",
+          "T03": "Qualify generic consumption and admission",
+          "T04": "Qualify execution/continuation",
+          "T06": "Consolidate"
+        },
+        "blocks": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "N"
+        ]
+      },
+      {
+        "id": "L07",
+        "responsibility": "Flexible construction and dynamic composition",
+        "stages": {
+          "T01": "Inventory prior work",
+          "T02": "Map construction and composition contracts",
+          "T04": "Qualify dynamic composition",
+          "T05": "Integrate existing creators",
+          "T06": "Consolidate"
+        },
+        "blocks": [
+          "A",
+          "B",
+          "C",
+          "F"
+        ]
+      }
+    ],
+    "source_limit": "The v0.5 full source has not yet been recovered; this is the approved mapping of known scope, not proof of exhaustive legacy reconciliation. T01 retains unresolved legacy source as an explicit gap; no silent retirement."
+  },
+  "pr_5988_disposition": {
+    "lot": "L08.2",
+    "pr": 5988,
+    "observed_head": "2fba2bdc2d500c051d1308332103a6372127dea9",
+    "observed_state": "OPEN_DRAFT_NOT_MERGED",
+    "observed_ci": "4/4 terminal workflows SUCCESS",
+    "decision": "PARK_PROMOTION_REUSE_IMPLEMENTATION",
+    "rule": "Keep existing draft unchanged; do not close, duplicate, mark ready or merge now. T01 inventory, T02 compatibility/impact, T03 actual qualified consumption. Eligible for incremental governed publication after exact current HEAD qualification, applicable CI and explicit owner OK. T06 consolidates without replaying publication.",
+    "historical_reference_only": true
+  },
+  "incremental_promotion": {
+    "status": "CANDIDATE_DESIGN",
+    "rule": "Qualified separable increments may publish through existing governed route at their own applicable stage, starting with L09 and L08.2 in T03. Require exact current revision, compatible consumer evidence, relevant Q cases, O impact disposition, current CI/readback and explicit owner authorization; no self-activation or ready/merge without owner OK. Unrelated outstanding work is not a gate unless a material dependency is demonstrated. T06 reconciles already promoted increments, remaining qualification, retirement and global closure; does not force all work to wait.",
+    "no_new_gate_or_engine": true
   }
 }
