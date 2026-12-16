@@ -29,6 +29,13 @@ EXPECTED_TRUSTED_PR = sorted(
         if (WORKFLOWS / "lf-migration-reconcile-lane.yml").is_file()
         else []
     )
+    # Carrier PASE_HARNESS_MAP (trusted main checkout, PR body and labels only).
+    # Preauthorized by exact filename so it can land after this admission.
+    + (
+        ["pase-harness-map.yml"]
+        if (WORKFLOWS / "pase-harness-map.yml").is_file()
+        else []
+    )
 )
 
 
