@@ -127,7 +127,7 @@ def _psql_json(sql: str, *, variables: Mapping[str, str]) -> Any:
         "docker", "run", "--rm", "-i",
         "-e", "PGHOST", "-e", "PGPORT", "-e", "PGUSER", "-e", "PGPASSWORD",
         "-e", "PGDATABASE", "-e", "PGSSLMODE",
-        "postgres:17.6", "psql", "-X", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1",
+        "public.ecr.aws/docker/library/postgres:17.6", "psql", "-X", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1",
     ]
     for key, value in variables.items():
         cmd.extend(["-v", f"{key}={value}"])
